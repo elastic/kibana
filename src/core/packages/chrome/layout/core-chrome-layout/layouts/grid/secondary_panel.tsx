@@ -10,6 +10,8 @@
 import type { ReactNode } from 'react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { css } from '@emotion/react';
+import type { Observable } from 'rxjs';
+import { distinctUntilChanged, skip } from 'rxjs';
 import {
   EuiButtonIcon,
   EuiHorizontalRule,
@@ -25,8 +27,14 @@ import {
 import { layoutVar, layoutVarName } from '@kbn/ui-chrome-layout';
 import type { SecondaryApplicationStart } from '@kbn/core-application-browser';
 
+export type SecondaryViewMode = 'sideBySide' | 'full';
+
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
 const VIEW_MODE_SHORTCUT = IS_MAC ? '⇧⌘J' : 'Ctrl+Shift+J';
+const SECONDARY_VIEW_MODE_STORAGE_KEY = 'twoPanel:poc:viewMode';
+
+const readSavedViewMode = (): SecondaryViewMode =>
+  window.sessionStorage.getItem(SECONDARY_VIEW_MODE_STORAGE_KEY) === 'full' ? 'full' : 'sideBySide';
 
 const ViewModeIcon = ({ mode }: { mode: 'sideBySide' | 'full' }) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -209,13 +217,20 @@ const clampSecondaryWidth = (
 
 export function useSecondaryPanel(
   secondary: SecondaryApplicationStart | undefined,
+  currentAppId$: Observable<string | undefined>,
   navigationWidth: number,
   sidebarWidth: number
 ) {
   const [isOpen, setIsOpen] = useState(() => secondary?.isOpen() ?? false);
+  const [viewMode, setViewModeState] = useState<SecondaryViewMode>(readSavedViewMode);
   const [preferredWidth, setPreferredWidth] = useState(readSavedSecondaryWidth);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [isResizing, setIsResizing] = useState(false);
+
+  const setViewMode = useCallback((mode: SecondaryViewMode) => {
+    setViewModeState(mode);
+    window.sessionStorage.setItem(SECONDARY_VIEW_MODE_STORAGE_KEY, mode);
+  }, []);
 
   useEffect(() => {
     if (!secondary) {
@@ -224,6 +239,16 @@ export function useSecondaryPanel(
     const sub = secondary.isOpen$.subscribe(setIsOpen);
     return () => sub.unsubscribe();
   }, [secondary]);
+
+  // Navigating to a different primary app while in full view reveals it side by side.
+  useEffect(() => {
+    const sub = currentAppId$.pipe(distinctUntilChanged(), skip(1)).subscribe(() => {
+      if (secondary?.isOpen()) {
+        setViewMode('sideBySide');
+      }
+    });
+    return () => sub.unsubscribe();
+  }, [currentAppId$, secondary, setViewMode]);
 
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth);
@@ -268,12 +293,14 @@ export function useSecondaryPanel(
     [width, navigationWidth, sidebarWidth]
   );
 
-  return { isOpen, width, isResizing, onResizeStart };
+  return { isOpen, viewMode, setViewMode, width, isResizing, onResizeStart };
 }
 
 interface SecondaryPanelProps {
   secondary: SecondaryApplicationStart;
   gap: number;
+  viewMode: SecondaryViewMode;
+  onChangeViewMode: (mode: SecondaryViewMode) => void;
   isResizing: boolean;
   onResizeStart: (event: React.PointerEvent<HTMLDivElement>) => void;
   children: ReactNode;
@@ -282,6 +309,8 @@ interface SecondaryPanelProps {
 export const SecondaryPanel = ({
   secondary,
   gap,
+  viewMode,
+  onChangeViewMode,
   isResizing,
   onResizeStart,
   children,
@@ -290,23 +319,27 @@ export const SecondaryPanel = ({
   const { euiTheme } = theme;
   const [isViewModeOpen, setIsViewModeOpen] = useState(false);
   const viewModeTitleId = useGeneratedHtmlId({ prefix: 'twoPanelViewModeTitle' });
+  const isFullView = viewMode === 'full';
 
-  const handleFullView = useCallback(() => {
-    setIsViewModeOpen(false);
-    void secondary.promote();
-  }, [secondary]);
+  const selectViewMode = useCallback(
+    (nextMode: SecondaryViewMode) => {
+      setIsViewModeOpen(false);
+      onChangeViewMode(nextMode);
+    },
+    [onChangeViewMode]
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = IS_MAC ? event.metaKey : event.ctrlKey;
       if (mod && event.shiftKey && event.key.toLowerCase() === 'j') {
         event.preventDefault();
-        handleFullView();
+        selectViewMode(isFullView ? 'sideBySide' : 'full');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleFullView]);
+  }, [isFullView, selectViewMode]);
 
   const viewModeButton = (
     <EuiToolTip content="View mode" disableScreenReaderOutput>
@@ -319,7 +352,7 @@ export const SecondaryPanel = ({
         onClick={() => setIsViewModeOpen((open) => !open)}
         data-test-subj="twoPanelViewModeButton"
       >
-        <ViewModeIcon mode="sideBySide" />
+        <ViewModeIcon mode={viewMode} />
         <EuiIcon type="chevronSingleDown" size="s" aria-hidden={true} />
       </button>
     </EuiToolTip>
@@ -327,14 +360,16 @@ export const SecondaryPanel = ({
 
   return (
     <>
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize secondary panel"
-        css={secondaryResizeHandleStyles(euiTheme, isResizing, gap)}
-        onPointerDown={onResizeStart}
-        data-test-subj="twoPanelResizeHandle"
-      />
+      {!isFullView && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize secondary panel"
+          css={secondaryResizeHandleStyles(euiTheme, isResizing, gap)}
+          onPointerDown={onResizeStart}
+          data-test-subj="twoPanelResizeHandle"
+        />
+      )}
       <div css={secondaryPanelBodyStyles} data-test-subj="twoPanelSecondarySlot">
         {/* Temporary POC-only bar; ownership of view-mode/close controls (AB vs AppHeader) is open. */}
         <div css={secondaryPanelToolbarStyles(euiTheme)}>
@@ -354,29 +389,30 @@ export const SecondaryPanel = ({
               <button
                 type="button"
                 role="menuitemradio"
-                aria-checked={true}
-                css={viewModeOptionStyles(euiTheme, true)}
-                onClick={() => setIsViewModeOpen(false)}
+                aria-checked={!isFullView}
+                css={viewModeOptionStyles(euiTheme, !isFullView)}
+                onClick={() => selectViewMode('sideBySide')}
                 data-test-subj="twoPanelSideBySideOption"
               >
                 <span css={viewModeOptionLabelStyles(euiTheme)}>
                   <ViewModeIcon mode="sideBySide" />
                   Side by side
                 </span>
-                <EuiIcon type="check" size="s" aria-hidden={true} />
+                {!isFullView && <EuiIcon type="check" size="s" aria-hidden={true} />}
               </button>
               <button
                 type="button"
                 role="menuitemradio"
-                aria-checked={false}
-                css={viewModeOptionStyles(euiTheme, false)}
-                onClick={handleFullView}
+                aria-checked={isFullView}
+                css={viewModeOptionStyles(euiTheme, isFullView)}
+                onClick={() => selectViewMode('full')}
                 data-test-subj="twoPanelPromoteButton"
               >
                 <span css={viewModeOptionLabelStyles(euiTheme)}>
                   <ViewModeIcon mode="full" />
                   Full view
                 </span>
+                {isFullView && <EuiIcon type="check" size="s" aria-hidden={true} />}
               </button>
               <EuiHorizontalRule margin="xs" />
               <div css={viewModeFooterStyles(euiTheme)}>

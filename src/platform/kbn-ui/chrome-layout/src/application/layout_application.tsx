@@ -9,11 +9,18 @@
 
 import type { ReactNode } from 'react';
 import React from 'react';
+import { css } from '@emotion/react';
 
 import { APP_MAIN_SCROLL_CONTAINER_ID } from '../constants';
 
 import { styles } from './layout_application.styles';
 import { useLayoutConfig } from '../layout_config_context';
+import { useLayoutState } from '../layout_state_context';
+
+const hiddenApplicationStyles = css`
+  visibility: hidden;
+  pointer-events: none;
+`;
 
 /**
  * The application slot wrapper
@@ -31,9 +38,13 @@ export const LayoutApplication = ({
   bottomBar?: ReactNode;
 }) => {
   const { appearance } = useLayoutConfig();
+  const { isSecondaryFullView } = useLayoutState();
 
   return (
-    <div css={styles.root(appearance)}>
+    <div
+      css={[styles.root(appearance), isSecondaryFullView && hiddenApplicationStyles]}
+      aria-hidden={isSecondaryFullView || undefined}
+    >
       <div
         css={styles.scrollContainer}
         id={APP_MAIN_SCROLL_CONTAINER_ID}

@@ -38,6 +38,7 @@ export interface LayoutState extends LayoutDimensions {
   hasBanner: boolean;
   hasFooter: boolean;
   hasSecondary: boolean;
+  isSecondaryFullView: boolean;
   hasSidebar: boolean;
   hasHeader: boolean;
   hasNavigation: boolean;

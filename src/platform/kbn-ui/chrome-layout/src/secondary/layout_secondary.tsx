@@ -19,28 +19,44 @@ import {
 } from '../constants';
 import type { LayoutAppearance } from '../layout.types';
 import { useLayoutConfig } from '../layout_config_context';
+import { useLayoutState } from '../layout_state_context';
 import type { EmotionFn } from '../types';
 
 const root =
-  (appearance: LayoutAppearance = 'plain'): EmotionFn =>
+  (appearance: LayoutAppearance = 'plain', isFullView = false): EmotionFn =>
   (useEuiTheme: UseEuiTheme) => {
     const { euiTheme } = useEuiTheme;
     const isFramed = appearance === 'framed';
 
     return css`
-      grid-area: secondary;
+      ${
+        isFullView
+          ? css`
+              grid-row: application;
+              grid-column: application-start / secondary-end;
+              margin-left: ${layoutVar('application.marginLeft')};
+              width: calc(
+                100% - ${layoutVar('application.marginLeft')} -
+                  ${layoutVar('application.marginRight')}
+              );
+              z-index: ${layoutLevels.content + 1};
+            `
+          : css`
+              grid-area: secondary;
+              width: calc(100% - ${layoutVar('application.marginRight')});
+              z-index: ${layoutLevels.content};
+            `
+      }
       display: flex;
       flex-direction: column;
       height: calc(
         100% - ${layoutVar('application.marginTop')} - ${layoutVar('application.marginBottom')}
       );
-      width: calc(100% - ${layoutVar('application.marginRight')});
       margin-top: ${layoutVar('application.marginTop')};
       margin-bottom: ${layoutVar('application.marginBottom')};
       margin-right: ${layoutVar('application.marginRight')};
       min-width: 0;
       min-height: 0;
-      z-index: ${layoutLevels.content};
       position: relative;
 
       // Scope the application surface contract to this slot so mounted apps stay slot-agnostic.
@@ -63,7 +79,7 @@ const root =
             `
           : css`
               background-color: ${euiTheme.colors.backgroundBasePlain};
-              border-inline-start: ${euiTheme.border.thin};
+              ${!isFullView && `border-inline-start: ${euiTheme.border.thin};`}
             `
       }
     `;
@@ -71,11 +87,12 @@ const root =
 
 export const LayoutSecondary = ({ children }: { children: ReactNode }) => {
   const { appearance } = useLayoutConfig();
+  const { isSecondaryFullView } = useLayoutState();
 
   return (
     <div
       id={APP_SECONDARY_SCROLL_CONTAINER_ID}
-      css={root(appearance)}
+      css={root(appearance, isSecondaryFullView)}
       data-test-subj="kbnChromeLayoutSecondary"
     >
       {children}

@@ -58,6 +58,7 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
     hasNavigation,
     navigationWidth: hasNavigation ? (layoutConfig.navigationWidth ?? 0) : 0,
     hasSecondary,
+    isSecondaryFullView: hasSecondary && !!layoutConfig.secondaryFullView,
     secondaryWidth: hasSecondary ? (layoutConfig.secondaryWidth ?? 0) : 0,
     hasSidebar,
     sidebarWidth: hasSidebar ? (layoutConfig.sidebarWidth ?? 0) : 0,

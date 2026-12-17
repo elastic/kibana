@@ -97,7 +97,12 @@ export class GridLayout implements LayoutService {
       const footer = useGlobalFooter();
       const sidebarWidth = useSidebarWidth();
       const navigationWidth = useSideNavWidth();
-      const secondaryPanel = useSecondaryPanel(secondary, navigationWidth, sidebarWidth);
+      const secondaryPanel = useSecondaryPanel(
+        secondary,
+        application.currentAppId$,
+        navigationWidth,
+        sidebarWidth
+      );
 
       // Assign main layout parts first
       let header: ReactNode;
@@ -134,6 +139,7 @@ export class GridLayout implements LayoutService {
         applicationMarginRight: frameMargin,
         applicationMarginBottom: frameMargin,
         secondaryWidth: secondaryPanel.isOpen ? secondaryPanel.width : 0,
+        secondaryFullView: secondaryPanel.isOpen && secondaryPanel.viewMode === 'full',
         sidebarWidth,
         navigationWidth,
       };
@@ -143,6 +149,8 @@ export class GridLayout implements LayoutService {
           <SecondaryPanel
             secondary={secondary}
             gap={PROJECT_APPLICATION_MARGIN}
+            viewMode={secondaryPanel.viewMode}
+            onChangeViewMode={secondaryPanel.setViewMode}
             isResizing={secondaryPanel.isResizing}
             onResizeStart={secondaryPanel.onResizeStart}
           >

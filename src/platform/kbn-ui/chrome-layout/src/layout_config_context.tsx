@@ -32,6 +32,7 @@ export type LayoutConfig = Pick<
   | 'applicationMarginRight'
 > & {
   appearance?: LayoutAppearance;
+  secondaryFullView?: boolean;
 };
 
 /** Update function type for layout config */
