@@ -489,6 +489,18 @@ describe('code scores', () => {
     ).toBe(1);
   });
 
+  it('scores 1 for the "Needs review" finding a retired no-hit run attaches, which the row pins', () => {
+    expect(
+      scoreSseAttachment(
+        buildExpected({ sseAttachment: true, needsReview: true }),
+        buildArtifacts({
+          conversation: { id: 'c' },
+          sseEvents: [{ severity: 'low', hunt_result: NEEDS_REVIEW_HUNT_RESULT }],
+        })
+      ).score
+    ).toBe(1);
+  });
+
   it('scores 0 for an SSE attachment whose hunt_result failed huntResultSchema', () => {
     expect(
       scoreSseAttachment(
