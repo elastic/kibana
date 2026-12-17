@@ -155,6 +155,31 @@ describe('replayJoins', () => {
     expect(gateway.debug_decision_settings).toEqual(JOIN_DECISION_SETTINGS);
   });
 
+  it('names the relation scoring would use for a signal outside its window', async () => {
+    const signals = [
+      signalOf({ title: 'Gateway errors', service: 'gateway' }),
+      signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 90 }),
+    ];
+    const callers = Array.from({ length: 11 }, (_, index) => edge(`caller-${index}`, 'gateway'));
+    const nodes = new Map([['hash-Checkout errors', ['gateway']]]);
+
+    const [gateway] = await replayJoins({
+      signals,
+      nodes,
+      dependencyMap: mapOf({ gateway: { edges: callers } }),
+      logger,
+    });
+
+    if ('skipped' in gateway) {
+      throw new Error('the gateway signal should have been replayed');
+    }
+    expect(gateway.stand_ins[0].outcome).toMatchObject({
+      kind: 'outside_window',
+      relation: 'shared_node',
+      via: 'gateway',
+    });
+  });
+
   // An older signal was processed before a newer one existed, so it can never have joined it.
   it('never offers a signal an event that is newer than it', async () => {
     const signals = [

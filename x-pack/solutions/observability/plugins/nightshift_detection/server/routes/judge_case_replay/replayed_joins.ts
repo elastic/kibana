@@ -48,6 +48,12 @@ const UNLIMITED_SETTINGS: JoinSettings = {
   max_shared_dependency_fan_in: Infinity,
 };
 
+/** The real fan-in cap with no window and no age limit, to name the relation a window left out. */
+const WINDOWLESS_SETTINGS: JoinSettings = {
+  ...UNLIMITED_SETTINGS,
+  max_shared_dependency_fan_in: JOIN_SETTINGS.max_shared_dependency_fan_in,
+};
+
 const isBreachedInSource = (signal: DetectionSignal): boolean =>
   signal.status === 'breached' && Boolean(signal.data.source_id);
 
@@ -81,12 +87,14 @@ const getOutcome = ({
   scoring,
   unlimited,
   uncapped,
+  windowless,
 }: {
   signal: DetectionSignal;
   other: DetectionSignal;
   scoring: JoinScoring;
   unlimited: JoinScoring;
   uncapped: JoinScoring;
+  windowless: JoinScoring;
 }): JoinReplayOutcome => {
   const candidate = scoring.candidates.find(({ event_id: id }) => id === other.group_hash);
   if (candidate) {
@@ -117,8 +125,11 @@ const getOutcome = ({
       max_fan_in: JOIN_SETTINGS.max_shared_dependency_fan_in,
     };
   }
-  const windowMinutes = JOIN_SETTINGS.window_minutes[related.relation];
-  const { relation, via, minutes_apart: minutesApart } = related;
+  // Scored with the real fan-in cap, so the relation is the one scoring would name.
+  const outside =
+    windowless.candidates.find(({ event_id: id }) => id === other.group_hash) ?? related;
+  const windowMinutes = JOIN_SETTINGS.window_minutes[outside.relation];
+  const { relation, via, minutes_apart: minutesApart } = outside;
   return {
     kind: 'outside_window',
     relation,
@@ -195,6 +206,12 @@ const replayJoinsOf = async ({
     dependencies,
     settings: { ...JOIN_SETTINGS, max_shared_dependency_fan_in: Infinity },
   });
+  const windowless = scoreJoinCandidates({
+    signal: joinSignal,
+    openEvents,
+    dependencies,
+    settings: WINDOWLESS_SETTINGS,
+  });
   const order = new Map(scoring.candidates.map(({ event_id: id }, index) => [id, index]));
   const standIns = others
     .map((other): JoinReplayStandIn => {
@@ -209,7 +226,7 @@ const replayJoinsOf = async ({
         ...(comparison ? { comparison } : {}),
         outcome: isNewerThan({ signal, other })
           ? { kind: 'newer' }
-          : getOutcome({ signal, other, scoring, unlimited, uncapped }),
+          : getOutcome({ signal, other, scoring, unlimited, uncapped, windowless }),
       };
     })
     .map((standIn, index) => ({ standIn, index, rank: order.get(others[index].group_hash) }))

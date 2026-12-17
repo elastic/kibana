@@ -346,7 +346,7 @@ describe('CasesView', () => {
       expect(rows[index]).toHaveTextContent(title);
     });
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsDecision')).toHaveTextContent(
-      'With the default settings (no relation joins on its own), join scoring would ask the judge about 1 candidate, because no candidate has an accepted relation'
+      'With the settings of this replay (no relation joins on its own), join scoring would ask the judge about 1 candidate, because no candidate has an accepted relation'
     );
     expect(
       within(rows[0]).getByTestId('nightshiftDetectionInspectorCaseJoinsRole')

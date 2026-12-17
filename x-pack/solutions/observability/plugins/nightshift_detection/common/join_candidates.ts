@@ -70,7 +70,7 @@ export interface JoinCandidate {
   relation: JoinRelation;
   /** What the relation runs through: the shared entity or node, the other node or the shared target. */
   via: string;
-  /** Whole minutes from the event's last member activity to the signal, never negative. */
+  /** Whole minutes from where the relation's window starts (the matching member's `last_seen` for `source_wide_event`, otherwise the event's last member activity) to the signal, never negative. */
   minutes_apart: number;
   /** A fixed rank per relation, for ordering only. It decides nothing. */
   score: number;

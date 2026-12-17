@@ -166,8 +166,8 @@ const formatDecisionSettings = (settings?: JoinDecisionSettings): string => {
     ? settings.accept_relations.map((relation) => RELATION_LABEL[relation].toLowerCase())
     : [];
   return accepted.length === 0
-    ? 'With the default settings (no relation joins on its own)'
-    : `With the default settings (only ${accepted.join(', ')} joins on its own)`;
+    ? 'With the settings of this replay (no relation joins on its own)'
+    : `With the settings of this replay (only ${accepted.join(', ')} joins on its own)`;
 };
 
 /**
