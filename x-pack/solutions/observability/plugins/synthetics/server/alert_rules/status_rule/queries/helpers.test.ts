@@ -17,7 +17,8 @@ describe('helpers', () => {
       soId: string,
       monitorQueryId: string,
       name: string,
-      locationIds: string[] = ['loc-1']
+      locationIds: string[] = ['loc-1'],
+      createdAt: string = '2020-01-01T00:00:00.000Z'
     ) => ({
       id: soId,
       type: 'synthetics-monitor' as const,
@@ -31,7 +32,7 @@ describe('helpers', () => {
         tags: [],
         labels: {},
       },
-      created_at: '2020-01-01T00:00:00.000Z',
+      created_at: createdAt,
       references: [],
     });
 
@@ -116,6 +117,63 @@ describe('helpers', () => {
 
       expect(result[`${monitorId}-${locationId}`]).toBeDefined();
       expect(result[`${monitorId}-${locationId}`].configId).toBe(monitorId);
+    });
+  });
+
+  describe('getPendingConfigs for cron monitors', () => {
+    const logger = loggerMock.create();
+    const daily = { cron: '30 9 * * *', timezone: 'UTC' };
+
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-17T15:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const pendingIds = (createdAt: string, cron?: typeof daily) => {
+      const monitor = {
+        id: 'mon-1',
+        type: 'synthetics-monitor',
+        attributes: {
+          id: 'mon-1',
+          name: 'Mon 1',
+          type: 'http',
+          config_id: 'mon-1',
+          locations: [{ id: 'loc-1', label: 'Loc 1' }],
+          tags: [],
+          labels: {},
+        },
+        created_at: createdAt,
+        references: [],
+      };
+      return Object.keys(
+        getPendingConfigs({
+          monitorQueryIds: ['mon-1'],
+          monitorLocationIds: ['loc-1'],
+          upConfigs: {},
+          downConfigs: {},
+          monitorsData: {
+            'mon-1': { scheduleInMs: 1440 * 60000, locations: ['loc-1'], type: 'http', cron },
+          },
+          monitors: [monitor] as any,
+          logger,
+        })
+      );
+    };
+
+    it('is not pending before its first planned run, since cron monitors do not run when saved', () => {
+      // Created at 14:30, the first run is tomorrow at 09:30.
+      expect(pendingIds('2026-12-17T14:30:00.000Z', daily)).toEqual([]);
+    });
+
+    it('is pending once its first planned run has passed without data', () => {
+      expect(pendingIds('2026-12-15T14:30:00.000Z', daily)).toEqual(['mon-1-loc-1']);
+    });
+
+    it('still marks an interval monitor pending a minute after it was created', () => {
+      expect(pendingIds('2026-12-17T14:30:00.000Z')).toEqual(['mon-1-loc-1']);
     });
   });
 

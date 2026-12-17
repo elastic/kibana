@@ -428,10 +428,14 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
   const toMs = Date.parse('2026-03-08T12:00:00.000Z');
   const allPrivateLocations = [{ id: 'pl-1' }] as any;
 
-  const monitorSo = (id: string, schedule: Record<string, string>) => ({
+  const monitorSo = (
+    id: string,
+    schedule: Record<string, string>,
+    namespaces: string[] = ['space1']
+  ) => ({
     id,
     type: 'synthetics-monitor',
-    namespaces: ['space1'],
+    namespaces,
     attributes: { schedule },
   });
 
@@ -497,6 +501,24 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
     editMonitors.mock.calls.flatMap(([configs]) =>
       configs.map(({ config }: { config: { id: string } }) => config.id)
     );
+
+  it('reads a monitor shared to all spaces from a space it is in, never from "*"', async () => {
+    const newYork = { cron: '0 9 * * 1-5', timezone: 'America/New_York' };
+    const { sync, encryptedClient } = buildDeployer({
+      pages: [
+        [
+          monitorSo('shared-and-default', newYork, ['*', 'default']),
+          monitorSo('shared-only', newYork, ['*']),
+        ],
+      ],
+    });
+
+    expect(await sync()).toEqual({ allDeployed: true });
+    expect(encryptedClient.getDecryptedAsInternalUser.mock.calls).toEqual([
+      ['synthetics-monitor', 'shared-and-default', { namespace: 'default' }],
+      ['synthetics-monitor', 'shared-only', { namespace: undefined }],
+    ]);
+  });
 
   it('reads only schedules, and decrypts and deploys only the cron monitors that moved', async () => {
     const { sync, soClient, encryptedClient, editMonitors, scheduleRevisionBumps, close } =

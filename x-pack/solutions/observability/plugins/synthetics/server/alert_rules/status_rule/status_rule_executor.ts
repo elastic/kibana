@@ -185,7 +185,7 @@ export class StatusRuleExecutor {
     const { enabledMonitorQueryIds, maxPeriod, monitorLocationIds, monitorsData } =
       await this.init();
 
-    const { numberOfChecks } = getConditionType(this.params.condition);
+    const { numberOfChecks, useLatestChecks } = getConditionType(this.params.condition);
 
     if (enabledMonitorQueryIds.length === 0) {
       const staleDownConfigs = this.markDeletedConfigs(prevDownConfigs);
@@ -219,6 +219,7 @@ export class StatusRuleExecutor {
       esClient: this.esClient,
       monitorLocationIds: listOfLocationAfterFilter,
       getRange: this.getRange,
+      isRangeByPeriod: useLatestChecks,
       monitorQueryIds: enabledMonitorQueryIds,
       numberOfChecks,
       includeRetests: this.params.condition?.includeRetests,

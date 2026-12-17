@@ -16,6 +16,8 @@ import type {
 } from '../../../../common/runtime_types/alert_rules/common';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../../common/runtime_types';
 import { ConfigKey } from '../../../../common/runtime_types';
+import type { CronSchedule } from '../../../../common/lib/cron_schedule';
+import { getNextCronRuns } from '../../../../common/lib/cron_schedule';
 
 export interface ConfigStats {
   up: number;
@@ -68,15 +70,20 @@ export const getMissingPingMonitorInfo = ({
 const isMonitorReadyForData = ({
   createdAt,
   monitorType,
+  cron,
 }: {
   createdAt?: string;
   monitorType: string;
+  cron?: CronSchedule;
 }) => {
+  if (!createdAt) {
+    return true;
+  }
   const waitMinutesBeforePending = monitorType === 'browser' ? 5 : 1;
-  return (
-    !createdAt ||
-    (createdAt &&
-      moment(createdAt).isBefore(moment().subtract(waitMinutesBeforePending, 'minutes')))
+  // A cron monitor does not run when it is saved, its first data comes at its first planned run.
+  const [firstRunMs] = cron ? getNextCronRuns(cron, Date.parse(createdAt)) : [];
+  return moment(firstRunMs ?? createdAt).isBefore(
+    moment().subtract(waitMinutesBeforePending, 'minutes')
   );
 };
 
@@ -126,7 +133,11 @@ export const getPendingConfigs = ({
         if (res) {
           const { createdAt, ...monitorInfo } = res;
           if (
-            isMonitorReadyForData({ monitorType: monitorsData[monitorQueryId].type, createdAt })
+            isMonitorReadyForData({
+              monitorType: monitorsData[monitorQueryId].type,
+              cron: monitorsData[monitorQueryId].cron,
+              createdAt,
+            })
           ) {
             pendingConfigs[configWithLocationId] = {
               status: 'pending',

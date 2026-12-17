@@ -270,7 +270,12 @@ export class DeployPrivateLocationMonitors {
             typeof cron === 'string' &&
             hasUtcCronChanged({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE }, fromMs, toMs)
           ) {
-            moved.push({ type, id, namespace: namespaces?.[0] });
+            // A monitor shared to all spaces lists '*', which cannot be read from. Any space can read it.
+            moved.push({
+              type,
+              id,
+              namespace: namespaces?.find((namespace) => namespace !== ALL_SPACES_ID),
+            });
           }
         }
       }

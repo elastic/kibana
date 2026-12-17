@@ -216,6 +216,19 @@ export function validateMonitor(
   }
 
   const { cron, timezone } = monitorFields[ConfigKey.SCHEDULE];
+  // The bulk update API takes attributes without a schema, so these may not be strings here.
+  const untypedSchedule: { cron?: unknown; timezone?: unknown } = { cron, timezone };
+  if (
+    (untypedSchedule.cron !== undefined && typeof untypedSchedule.cron !== 'string') ||
+    (untypedSchedule.timezone !== undefined && typeof untypedSchedule.timezone !== 'string')
+  ) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: CRON_FIELDS_NOT_STRINGS,
+      payload: monitorFields,
+    };
+  }
   if (cron !== undefined) {
     const cronTimezone = timezone ?? DEFAULT_CRON_TIMEZONE;
     const cronError = getCronScheduleError({ cron, timezone: cronTimezone });
@@ -865,6 +878,11 @@ const CRON_PRIVATE_LOCATIONS_ONLY = i18n.translate(
   {
     defaultMessage: 'Cron schedules are only supported on private locations.',
   }
+);
+
+const CRON_FIELDS_NOT_STRINGS = i18n.translate(
+  'xpack.synthetics.server.monitors.cronFieldsNotStrings',
+  { defaultMessage: 'schedule.cron and schedule.timezone must be strings.' }
 );
 
 const TIMEZONE_NEEDS_CRON = i18n.translate('xpack.synthetics.server.monitors.timezoneNeedsCron', {

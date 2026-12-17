@@ -533,7 +533,6 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
     props: ({ field, dependencies }) => ({
       cron: field?.value,
       timezone: dependencies?.[0],
-      onChange: field?.onChange,
       isDisabled: readOnly,
     }),
   },
@@ -549,7 +548,6 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
     props: ({ field, dependencies }) => ({
       timezone: field?.value,
       cron: dependencies?.[0],
-      onChange: field?.onChange,
       isDisabled: readOnly,
       hasManagedLocation: ((dependencies?.[1] as FormLocation[] | undefined) ?? []).some(
         (location) => location.isServiceManaged

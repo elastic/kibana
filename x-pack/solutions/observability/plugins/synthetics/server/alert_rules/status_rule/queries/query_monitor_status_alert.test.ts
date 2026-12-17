@@ -74,6 +74,7 @@ describe('queryMonitorStatusAlert', () => {
       esClient,
       monitorLocationIds: ['location1'],
       getRange: () => ({ from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' }),
+      isRangeByPeriod: true,
       monitorQueryIds: ['monitor1'],
       numberOfChecks: 3,
       monitorsData: {
@@ -265,6 +266,7 @@ describe('queryMonitorStatusAlert', () => {
       esClient,
       monitorLocationIds: ['location1', 'location2', 'location3'],
       getRange: () => ({ from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' }),
+      isRangeByPeriod: true,
       monitorQueryIds: ['monitor1'],
       numberOfChecks: 3,
       monitorsData: {
@@ -307,14 +309,62 @@ describe('queryMonitorStatusAlert', () => {
       weekly: { scheduleInMs: 10080 * minute, locations: ['location1'], type: 'http' },
       alsoWeekdays: { scheduleInMs: 4320 * minute, locations: ['location1'], type: 'http' },
     };
+    const daily = (timezone: string) => ({
+      scheduleInMs: 1440 * minute,
+      locations: ['location1'],
+      type: 'http',
+      cron: { cron: '30 9 * * *', timezone },
+    });
     const getRange = (periodMs: number) => ({ from: `now-${periodMs / minute}m`, to: 'now' });
 
     it('keeps interval monitors on one range, and gives each longer cron period its own', () => {
-      expect(getRangeGroups(Object.keys(monitorsData), monitorsData, getRange)).toEqual([
+      expect(
+        getRangeGroups({
+          monitorQueryIds: Object.keys(monitorsData),
+          monitorsData,
+          getRange,
+          isRangeByPeriod: true,
+        })
+      ).toEqual([
         { range: { from: 'now-240m', to: 'now' }, monitorQueryIds: ['oneMinute', 'fourHours'] },
         { range: { from: 'now-4320m', to: 'now' }, monitorQueryIds: ['weekdays', 'alsoWeekdays'] },
         { range: { from: 'now-10080m', to: 'now' }, monitorQueryIds: ['weekly'] },
       ]);
+    });
+
+    it('uses one range for every monitor when the range does not depend on the period', () => {
+      const timeWindow = jest.fn(() => ({ from: 'now-10m', to: 'now' }));
+      expect(
+        getRangeGroups({
+          monitorQueryIds: Object.keys(monitorsData),
+          monitorsData,
+          getRange: timeWindow,
+          isRangeByPeriod: false,
+        })
+      ).toEqual([
+        { range: { from: 'now-10m', to: 'now' }, monitorQueryIds: Object.keys(monitorsData) },
+      ]);
+      expect(timeWindow).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds an hour for cron monitors in a time zone other than UTC, for when clocks go back', () => {
+      expect(
+        getRangeGroups({
+          monitorQueryIds: ['utc', 'newYork'],
+          monitorsData: { utc: daily('UTC'), newYork: daily('America/New_York') },
+          getRange,
+          isRangeByPeriod: true,
+        })
+      ).toEqual([
+        { range: { from: 'now-1440m', to: 'now' }, monitorQueryIds: ['utc'] },
+        { range: { from: 'now-1500m', to: 'now' }, monitorQueryIds: ['newYork'] },
+      ]);
+    });
+
+    it('returns no group without monitors', () => {
+      expect(
+        getRangeGroups({ monitorQueryIds: [], monitorsData, getRange, isRangeByPeriod: false })
+      ).toEqual([]);
     });
 
     it('queries each range separately', async () => {
@@ -326,6 +376,7 @@ describe('queryMonitorStatusAlert', () => {
         esClient,
         monitorLocationIds: ['location1'],
         getRange,
+        isRangeByPeriod: true,
         monitorQueryIds: ['oneMinute', 'weekly'],
         numberOfChecks: 1,
         monitorsData,

@@ -12,7 +12,7 @@ import { render } from '../../../utils/testing/rtl_helpers';
 import { useFormWrapped } from '../../../../../hooks/use_form_wrapped';
 import { useMonitorName } from '../../../hooks/use_monitor_name';
 import type { FormConfig } from '../types';
-import { ConfigKey } from '../types';
+import { ConfigKey, ScheduleUnit } from '../types';
 import { FIELD } from './field_config';
 import { Field } from './field';
 
@@ -59,6 +59,23 @@ const RequiredField = ({
         <Field {...FIELD()[fieldConfigKey]} />
         <button type="submit">submit</button>
       </form>
+    </FormProvider>
+  );
+};
+
+const CronField = ({ trigger }: { trigger: jest.Mock }) => {
+  const methods = useFormWrapped<FormConfig>({
+    mode: 'onSubmit',
+    reValidateMode: 'onSubmit',
+    defaultValues: {
+      [ConfigKey.SCHEDULE]: { number: '10', unit: ScheduleUnit.MINUTES },
+    } as Partial<FormConfig>,
+    shouldFocusError: false,
+  });
+
+  return (
+    <FormProvider {...methods} trigger={trigger}>
+      <Field {...FIELD()['schedule.cron']} />
     </FormProvider>
   );
 };
@@ -117,4 +134,19 @@ describe('Field', () => {
       expect(getByText(error)).toBeInTheDocument();
     }
   );
+
+  it('revalidates the whole form when the cron schedule changes', async () => {
+    // Fields such as the timeout are validated against the schedule, so they need validating again.
+    const trigger = jest.fn().mockResolvedValue(true);
+    const { getByTestId } = render(<CronField trigger={trigger} />);
+
+    await act(async () => {
+      fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(trigger).toHaveBeenCalled();
+  });
 });

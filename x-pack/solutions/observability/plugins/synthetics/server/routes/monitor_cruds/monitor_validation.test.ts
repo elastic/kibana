@@ -300,6 +300,17 @@ describe('validateMonitor', () => {
         });
       });
 
+      it.each([
+        ['a null cron', { cron: null }],
+        ['a numeric cron', { cron: 5 }],
+        ['a numeric time zone', { cron: '0 9 * * *', timezone: 5 }],
+      ])('when the schedule has %s', (_, schedule) => {
+        expect(validateMonitor(withCron(schedule, [privateLocation]), 'default')).toMatchObject({
+          valid: false,
+          details: 'schedule.cron and schedule.timezone must be strings.',
+        });
+      });
+
       it('when a time zone is sent without a cron expression', () => {
         const result = validateMonitor(
           withCron({ timezone: 'Asia/Kolkata' }, [privateLocation]),

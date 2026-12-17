@@ -80,7 +80,11 @@ interface ParsedCron {
   daysOfMonth: number[];
   months: number[];
   daysOfWeek: number[];
-  /** The normalized text of the 5 fields. */
+  /**
+   * The 5 fields rewritten from the parsed values: `*` for a full field, otherwise a list of values and ranges. Heartbeat's
+   * parser rejects some text this parser accepts (a step of 60, leading zeros), and only treats a literal `*` as an
+   * unrestricted day, so the raw text is never sent.
+   */
   text: string[];
 }
 
@@ -138,6 +142,25 @@ const parseField = (text: string, { getName, min, max }: CronFieldSpec): Result<
   return { value: [...values].sort((a, b) => a - b) };
 };
 
+/** Writes sorted values as `*`, or a list in which 3 or more consecutive values become a range. */
+const formatSet = (values: number[], index: number): string => {
+  if (isFull(values, index)) {
+    return '*';
+  }
+  const parts: string[] = [];
+  let start = 0;
+  for (let end = 0; end < values.length; end++) {
+    if (values[end + 1] === values[end] + 1) {
+      continue;
+    }
+    parts.push(
+      end - start >= 2 ? `${values[start]}-${values[end]}` : values.slice(start, end + 1).join(',')
+    );
+    start = end + 1;
+  }
+  return parts.join(',');
+};
+
 const parseCron = (cron: string): Result<ParsedCron> => {
   const fields = cron.trim().split(/\s+/);
   if (fields.length !== FIELD_SPECS.length) {
@@ -165,11 +188,17 @@ const parseCron = (cron: string): Result<ParsedCron> => {
       }),
     };
   }
-  return { value: { minutes, hours, daysOfMonth, months, daysOfWeek, text: fields } };
+  return {
+    value: {
+      minutes,
+      hours,
+      daysOfMonth,
+      months,
+      daysOfWeek,
+      text: parsed.map((values, index) => formatSet(values, index)),
+    },
+  };
 };
-
-const formatSet = (values: number[], index: number): string =>
-  isFull(values, index) ? '*' : values.join(',');
 
 const unique = (values: number[]): number[] => [...new Set(values)].sort((a, b) => a - b);
 

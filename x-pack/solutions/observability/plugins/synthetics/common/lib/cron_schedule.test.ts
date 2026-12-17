@@ -99,8 +99,24 @@ describe('cron_schedule', () => {
   });
 
   describe('cronToUtcCron', () => {
-    it('keeps a UTC expression as it is', () => {
-      expect(cronToUtcCron(utc('*/5   * * * *'), WINTER)).toBe('*/5 * * * *');
+    it('writes a UTC expression out from its parsed values', () => {
+      expect(cronToUtcCron(utc('*/5   * * * *'), WINTER)).toBe(
+        '0,5,10,15,20,25,30,35,40,45,50,55 * * * *'
+      );
+      expect(cronToUtcCron(utc('30 9 * * 1-5'), WINTER)).toBe('30 9 * * 1-5');
+    });
+
+    it('writes only text that Heartbeat parses the same way', () => {
+      // A full range is not "*" for Heartbeat, which would then run on any day of month OR Monday.
+      expect(cronToUtcCron(utc('0 9 1-31 * 1'), WINTER)).toBe('0 9 * * 1');
+      expect(cronToUtcCron(utc('0 9 1 * 0-6'), WINTER)).toBe('0 9 1 * *');
+      // Heartbeat rejects a step larger than the field and leading zeros, and reads "01-05" as 0.
+      expect(cronToUtcCron(utc('*/60 * * * *'), WINTER)).toBe('0 * * * *');
+      expect(cronToUtcCron(utc('005 9 * * *'), WINTER)).toBe('5 9 * * *');
+      expect(cronToUtcCron(utc('0 9 * * 01-05'), WINTER)).toBe('0 9 * * 1-5');
+      expect(cronToUtcCron(utc('0 9 * 01-05 *'), WINTER)).toBe('0 9 * 1-5 *');
+      expect(cronToUtcCron(utc('0 1,2,8,9,10 * * *'), WINTER)).toBe('0 1,2,8-10 * * *');
+      expect(cronToUtcCron(kolkata('0 9 1-31 * 1'), WINTER)).toBe('30 3 * * 1');
     });
 
     it('moves a fixed time by the UTC offset', () => {
@@ -124,7 +140,9 @@ describe('cron_schedule', () => {
     it('shifts the minutes of an every hour expression', () => {
       expect(cronToUtcCron(kolkata('*/15 * * * *'), WINTER)).toBe('0,15,30,45 * * * *');
       expect(cronToUtcCron(kolkata('10 * * * *'), WINTER)).toBe('40 * * * *');
-      expect(cronToUtcCron(newYork('*/5 * * * *'), WINTER)).toBe('*/5 * * * *');
+      expect(cronToUtcCron(newYork('*/5 * * * *'), WINTER)).toBe(
+        '0,5,10,15,20,25,30,35,40,45,50,55 * * * *'
+      );
     });
 
     it('converts times that fall on different UTC days when every day runs', () => {
@@ -134,7 +152,7 @@ describe('cron_schedule', () => {
     });
 
     it('converts a range of hours', () => {
-      expect(cronToUtcCron(kolkata('0 9-11 * * *'), WINTER)).toBe('30 3,4,5 * * *');
+      expect(cronToUtcCron(kolkata('0 9-11 * * *'), WINTER)).toBe('30 3-5 * * *');
     });
 
     it('throws for an expression that cannot be converted', () => {

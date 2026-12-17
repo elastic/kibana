@@ -32,10 +32,10 @@ describe('formatters', () => {
         format({
           number: '5',
           unit: ScheduleUnit.MINUTES,
-          cron: '*/5 * * * *',
+          cron: '*/15 * * * *',
           timezone: 'UTC',
         })
-      ).toEqual('"*/5 * * * *"');
+      ).toEqual('"0,15,30,45 * * * *"');
       expect(
         format({
           number: '1440',

@@ -21,6 +21,7 @@ import {
   OVERVIEW_PAGINATION_DEFAULTS,
 } from '../../../common/constants/monitor_management';
 import { processMonitors } from '../../saved_objects/synthetics_monitor/process_monitors';
+import { getLongestMonitorScheduleMs } from '../../queries/get_longest_monitor_schedule';
 import type { RouteContext } from '../types';
 import type {
   EncryptedSyntheticsMonitorAttributes,
@@ -167,6 +168,9 @@ interface LocationStatusEntry {
   downSince?: string;
 }
 type LocationStatus = LocationStatusEntry[];
+
+const STATUS_LOOKBACK_MARGIN_MS = 20 * 60 * 1000;
+const DEFAULT_STATUS_LOOKBACK_MS = 4 * 60 * 60 * 1000 + STATUS_LOOKBACK_MARGIN_MS;
 
 export const SUMMARIES_PAGE_SIZE = 5000;
 
@@ -825,14 +829,17 @@ export class OverviewStatusService {
    * Compute the `[from, to]` window we use to pull final-summary docs. The
    * overview page always sends the date picker's range, so we honor it whenever
    * it's present. Callers that don't pass a range (e.g. the diagnostics bundle
-   * or embeddables) fall back to a 4h+20m look-back, which always captures the
-   * latest summary for every enabled monitor (max schedule is 4h) — preserving
-   * the legacy "current status" behavior for those consumers.
+   * or embeddables) fall back to `defaultLookbackMs`, 4h+20m unless given, which
+   * captures the latest summary of every enabled interval monitor (max schedule
+   * is 4h) — preserving the legacy "current status" behavior for those consumers.
    */
-  getStatusQueryRange(): { from: string; to: string } {
+  getStatusQueryRange(defaultLookbackMs: number = DEFAULT_STATUS_LOOKBACK_MS): {
+    from: string;
+    to: string;
+  } {
     const params = this.routeContext.request.query || {};
     const { dateRangeStart, dateRangeEnd } = params;
-    const defaultFrom = moment().subtract(4, 'hours').subtract(20, 'minutes').toISOString();
+    const defaultFrom = moment().subtract(defaultLookbackMs, 'milliseconds').toISOString();
 
     if (!dateRangeStart || !dateRangeEnd) {
       return { from: defaultFrom, to: 'now' };
@@ -850,6 +857,23 @@ export class OverviewStatusService {
       from: fromDate.toISOString(),
       to: toDate.toISOString(),
     };
+  }
+
+  /**
+   * Without a date range, how far back the latest summary of every monitor can be. A cron monitor
+   * can go days between runs, longer than any interval monitor.
+   */
+  private async getDefaultStatusLookbackMs(): Promise<number> {
+    const { dateRangeStart, dateRangeEnd, showFromAllSpaces } =
+      this.routeContext.request.query || {};
+    if (dateRangeStart && dateRangeEnd) {
+      return DEFAULT_STATUS_LOOKBACK_MS;
+    }
+    const longestScheduleMs = await getLongestMonitorScheduleMs(
+      this.routeContext.savedObjectsClient,
+      showFromAllSpaces ? [ALL_SPACES_ID] : undefined
+    );
+    return Math.max(DEFAULT_STATUS_LOOKBACK_MS, longestScheduleMs + STATUS_LOOKBACK_MARGIN_MS);
   }
 
   /**
@@ -891,7 +915,7 @@ export class OverviewStatusService {
     const remoteIndexMetadataEnabled = isRemoteIndexMetadataEnabled(this.routeContext.server);
 
     return withApmSpan('monitor_status_data', async () => {
-      const range = this.getStatusQueryRange();
+      const range = this.getStatusQueryRange(await this.getDefaultStatusLookbackMs());
 
       let hasMoreData = true;
       const monitorByIds = new Map<string, LocationStatus>();
@@ -1524,10 +1548,12 @@ export class OverviewStatusService {
       EncryptedSyntheticsMonitorAttributes & { [ConfigKey.URLS]?: string }
     >
   ) {
+    const { number, cron, timezone } = monitor.attributes[ConfigKey.SCHEDULE];
     return {
       name: monitor.attributes[ConfigKey.NAME],
       configId: monitor.attributes[ConfigKey.CONFIG_ID],
-      schedule: monitor.attributes[ConfigKey.SCHEDULE].number,
+      schedule: number,
+      ...(cron ? { cron, timezone } : {}),
       tags: monitor.attributes[ConfigKey.TAGS],
       isEnabled: monitor.attributes[ConfigKey.ENABLED],
       type: monitor.attributes[ConfigKey.MONITOR_TYPE],

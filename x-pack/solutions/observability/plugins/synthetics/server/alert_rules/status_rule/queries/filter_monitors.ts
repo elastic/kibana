@@ -13,12 +13,7 @@ import { ALL_SPACES_ID } from '@kbn/security-plugin/common/constants';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { excludeTiersQuery } from '@kbn/observability-utils-common/es/queries/exclude_tiers_query';
 import type { SyntheticsEsClient } from '../../../lib';
-import { SCHEDULE_INTERVAL_FIELD } from '../../../../common/lib/schedule_to_time';
-import {
-  legacyMonitorAttributes,
-  syntheticsMonitorAttributes,
-  syntheticsMonitorSOTypes,
-} from '../../../../common/types/saved_objects';
+import { getLongestMonitorScheduleMs } from '../../../queries/get_longest_monitor_schedule';
 import {
   FINAL_SUMMARY_FILTER,
   getRangeFilter,
@@ -33,24 +28,8 @@ const LOOKBACK_MARGIN_MS = 60 * 60 * 1000;
  * cron monitor goes longer than that between runs. `schedule_interval_seconds` holds a cron
  * monitor's longest gap between runs.
  */
-export const getPingLookbackMs = async (soClient: SavedObjectsClientContract): Promise<number> => {
-  const { aggregations } = await soClient.find<
-    unknown,
-    { longest: { value: number | null }; legacyLongest: { value: number | null } }
-  >({
-    type: syntheticsMonitorSOTypes,
-    perPage: 0,
-    aggs: {
-      longest: { max: { field: `${syntheticsMonitorAttributes}.${SCHEDULE_INTERVAL_FIELD}` } },
-      legacyLongest: { max: { field: `${legacyMonitorAttributes}.${SCHEDULE_INTERVAL_FIELD}` } },
-    },
-  });
-  const longestSeconds = Math.max(
-    aggregations?.longest.value ?? 0,
-    aggregations?.legacyLongest.value ?? 0
-  );
-  return Math.max(DEFAULT_LOOKBACK_MS, longestSeconds * 1000 + LOOKBACK_MARGIN_MS);
-};
+export const getPingLookbackMs = async (soClient: SavedObjectsClientContract): Promise<number> =>
+  Math.max(DEFAULT_LOOKBACK_MS, (await getLongestMonitorScheduleMs(soClient)) + LOOKBACK_MARGIN_MS);
 
 export async function queryFilterMonitors({
   spaceId,

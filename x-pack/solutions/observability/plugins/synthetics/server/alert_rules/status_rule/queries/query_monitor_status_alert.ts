@@ -22,6 +22,7 @@ import type {
 } from '../../../../common/runtime_types';
 import type { SyntheticsEsClient } from '../../../lib';
 import { ALLOWED_SCHEDULES_IN_MINUTES } from '../../../../common/constants/monitor_defaults';
+import { DEFAULT_CRON_TIMEZONE } from '../../../../common/lib/cron_schedule';
 import { getSearchPingsParams } from './get_search_ping_params';
 import type { ConfigStats } from './helpers';
 import { calculateIsValidPing, getConfigStats, getPendingConfigs } from './helpers';
@@ -34,17 +35,36 @@ interface Range {
   to: string;
 }
 
+// When the clocks go back, a cron monitor in that time zone can go an hour longer than usual between runs.
+const DST_SLACK_MS = 60 * 60 * 1000;
+
+const getLookbackPeriod = ({ scheduleInMs, cron }: MonitorData): number =>
+  cron && cron.timezone !== DEFAULT_CRON_TIMEZONE ? scheduleInMs + DST_SLACK_MS : scheduleInMs;
+
 /**
  * Splits the monitors into the ranges their pings are searched in. Monitors that run at most every
  * `MAX_INTERVAL_MS` share the range of the longest of them. A cron monitor can go days between runs,
  * so each longer period gets a range of its own instead of widening the search for every monitor.
+ * When the range does not depend on the period (a time window), every monitor shares one range.
  */
-export const getRangeGroups = (
-  monitorQueryIds: string[],
-  monitorsData: Record<string, MonitorData>,
-  getRange: (periodMs: number) => Range
-): Array<{ range: Range; monitorQueryIds: string[] }> => {
-  const periods = monitorQueryIds.map((id) => monitorsData[id].scheduleInMs);
+export const getRangeGroups = ({
+  monitorQueryIds,
+  monitorsData,
+  getRange,
+  isRangeByPeriod,
+}: {
+  monitorQueryIds: string[];
+  monitorsData: Record<string, MonitorData>;
+  getRange: (periodMs: number) => Range;
+  isRangeByPeriod: boolean;
+}): Array<{ range: Range; monitorQueryIds: string[] }> => {
+  if (monitorQueryIds.length === 0) {
+    return [];
+  }
+  const periods = monitorQueryIds.map((id) => getLookbackPeriod(monitorsData[id]));
+  if (!isRangeByPeriod) {
+    return [{ range: getRange(Math.max(...periods)), monitorQueryIds }];
+  }
   const sharedPeriod = Math.max(0, ...periods.filter((period) => period <= MAX_INTERVAL_MS));
   const idsByPeriod = new Map<number, string[]>();
   monitorQueryIds.forEach((id, index) => {
@@ -69,6 +89,7 @@ export async function queryMonitorStatusAlert({
   esClient,
   monitorLocationIds,
   getRange,
+  isRangeByPeriod,
   monitorQueryIds,
   numberOfChecks,
   includeRetests = true,
@@ -80,6 +101,8 @@ export async function queryMonitorStatusAlert({
   monitorLocationIds: string[];
   /** The range to search the pings of monitors that run every `periodMs`. */
   getRange: (periodMs: number) => Range;
+  /** False when `getRange` ignores the period, as it does for a time window. */
+  isRangeByPeriod: boolean;
   monitorQueryIds: string[];
   numberOfChecks: number;
   includeRetests?: boolean;
@@ -101,12 +124,16 @@ export async function queryMonitorStatusAlert({
     }
   }
 
-  const pages = getRangeGroups(monitorQueryIds, monitorsData, getRange).flatMap(
-    ({ range, monitorQueryIds: groupIds }) =>
-      times(Math.ceil(groupIds.length / idSize), (i) => ({
-        range,
-        idsToQuery: groupIds.slice(i * idSize, i * idSize + idSize),
-      }))
+  const pages = getRangeGroups({
+    monitorQueryIds,
+    monitorsData,
+    getRange,
+    isRangeByPeriod,
+  }).flatMap(({ range, monitorQueryIds: groupIds }) =>
+    times(Math.ceil(groupIds.length / idSize), (i) => ({
+      range,
+      idsToQuery: groupIds.slice(i * idSize, i * idSize + idSize),
+    }))
   );
 
   await pMap(
