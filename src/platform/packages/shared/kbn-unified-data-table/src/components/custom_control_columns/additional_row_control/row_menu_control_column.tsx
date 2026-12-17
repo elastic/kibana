@@ -17,7 +17,12 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { RowControlColumn, RowControlProps, RowControlRowProps } from '@kbn/discover-utils';
+import type {
+  DataTableRecord,
+  RowControlColumn,
+  RowControlProps,
+  RowControlRowProps,
+} from '@kbn/discover-utils';
 import { useControlColumn } from '../../../hooks/use_control_column';
 
 /**
@@ -33,7 +38,9 @@ export const RowMenuControlCell = ({
   startIndex?: number;
 }) => {
   const { record, rowIndex } = useControlColumn(props);
-  const [isMoreActionsPopoverOpen, setIsMoreActionsPopoverOpen] = useState<boolean>(false);
+  // The menu closes when a different record moves into this row, so its actions never retarget.
+  const [openRecord, setOpenRecord] = useState<DataTableRecord | undefined>();
+  const isMoreActionsPopoverOpen = record !== undefined && openRecord === record;
 
   const buttonLabel = i18n.translate('unifiedDataTable.grid.additionalRowActions', {
     defaultMessage: 'Additional actions',
@@ -52,7 +59,7 @@ export const RowMenuControlCell = ({
               if (record) {
                 onClick?.({ record, rowIndex });
               }
-              setIsMoreActionsPopoverOpen(false);
+              setOpenRecord(undefined);
             }}
           >
             {label}
@@ -90,13 +97,13 @@ export const RowMenuControlCell = ({
             color="text"
             aria-label={buttonLabel}
             onClick={() => {
-              setIsMoreActionsPopoverOpen(!isMoreActionsPopoverOpen);
+              setOpenRecord(isMoreActionsPopoverOpen ? undefined : record);
             }}
           />
         </EuiToolTip>
       }
       isOpen={isMoreActionsPopoverOpen}
-      closePopover={() => setIsMoreActionsPopoverOpen(false)}
+      closePopover={() => setOpenRecord(undefined)}
       panelPaddingSize="none"
       anchorPosition="downLeft"
     >

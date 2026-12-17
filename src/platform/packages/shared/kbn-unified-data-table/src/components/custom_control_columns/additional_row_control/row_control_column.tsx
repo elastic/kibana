@@ -76,22 +76,28 @@ export const RowControlCell = ({
   return record ? rowControlColumn.render(Control, { record, rowIndex }) : null;
 };
 
+interface CachedAvailableControls {
+  rowIndex: number;
+  available: RowControlColumn[];
+}
+
 /**
  * Returns a per-row getter backed by a WeakMap so `isAvailable` is evaluated at most once
- * per record across all consumers (inline slots and the overflow menu).
+ * per record and row index across all consumers (inline slots and the overflow menu).
  */
 export const createAvailableControlsGetter = (
   rowControlColumns: RowControlColumn[]
 ): ((rowProps: RowControlRowProps) => RowControlColumn[]) => {
-  const cache = new WeakMap<DataTableRecord, RowControlColumn[]>();
+  const cache = new WeakMap<DataTableRecord, CachedAvailableControls>();
   return ({ record, rowIndex }) => {
-    let available = cache.get(record);
-    if (!available) {
-      available = rowControlColumns.filter(
-        (col) => col.isAvailable?.({ record, rowIndex }) ?? true
-      );
-      cache.set(record, available);
+    const cached = cache.get(record);
+    if (cached && cached.rowIndex === rowIndex) {
+      return cached.available;
     }
+    const available = rowControlColumns.filter(
+      (col) => col.isAvailable?.({ record, rowIndex }) ?? true
+    );
+    cache.set(record, { rowIndex, available });
     return available;
   };
 };

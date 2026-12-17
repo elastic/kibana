@@ -8,10 +8,13 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { RowMenuControlCell } from './row_menu_control_column';
 import { createAvailableControlsGetter } from './row_control_column';
-import { dataTableContextMock } from '../../../../__mocks__/table_context';
+import {
+  dataTableContextMock,
+  dataTableContextRowsMock,
+} from '../../../../__mocks__/table_context';
 import { mockRowAdditionalLeadingControls } from '../../../../__mocks__/external_control_columns';
 import { UnifiedDataTableContext } from '../../../table_context';
 import userEvent from '@testing-library/user-event';
@@ -69,5 +72,59 @@ describe('RowMenuControlCell', () => {
     await userEvent.click(button);
 
     expect(mockClick).toHaveBeenCalledWith({ record: contextMock.getRowByIndex(1), rowIndex: 1 });
+  });
+
+  it('closes the menu when a different record moves into the row', async () => {
+    const getAvailableControls = createAvailableControlsGetter(mockRowAdditionalLeadingControls);
+    const renderWithContext = (context: typeof contextMock) => (
+      <UnifiedDataTableContext.Provider value={context}>
+        <RowMenuControlCell
+          getAvailableControls={getAvailableControls}
+          rowIndex={1}
+          setCellProps={jest.fn()}
+          columnId="test_row_menu_control"
+          colIndex={0}
+          isDetails={false}
+          isExpandable={false}
+          isExpanded={false}
+        />
+      </UnifiedDataTableContext.Provider>
+    );
+    const { rerender } = render(renderWithContext(contextMock));
+
+    await userEvent.click(
+      screen.getByTestId('unifiedDataTable_additionalRowControl_test_row_menu_controlMenu')
+    );
+    expect(screen.getByTestId('exampleRowControl-heart')).toBeInTheDocument();
+
+    rerender(renderWithContext(contextMock));
+    expect(screen.getByTestId('exampleRowControl-heart')).toBeInTheDocument();
+
+    rerender(
+      renderWithContext({
+        ...contextMock,
+        getRowByIndex: (index: number) => contextMock.getRowByIndex(index === 1 ? 2 : index),
+      })
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId('exampleRowControl-heart')).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('createAvailableControlsGetter', () => {
+  it('re-evaluates availability when a record moves to another row', () => {
+    const isAvailable = jest.fn(({ rowIndex }: { rowIndex: number }) => rowIndex === 0);
+    const getAvailableControls = createAvailableControlsGetter([
+      { ...mockRowAdditionalLeadingControls[0], isAvailable },
+    ]);
+    const [record] = dataTableContextRowsMock;
+
+    expect(getAvailableControls({ record, rowIndex: 0 })).toHaveLength(1);
+    expect(getAvailableControls({ record, rowIndex: 0 })).toHaveLength(1);
+    expect(isAvailable).toHaveBeenCalledTimes(1);
+
+    expect(getAvailableControls({ record, rowIndex: 1 })).toHaveLength(0);
+    expect(isAvailable).toHaveBeenCalledTimes(2);
   });
 });
