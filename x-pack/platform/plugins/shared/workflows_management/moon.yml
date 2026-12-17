@@ -38,10 +38,13 @@ dependsOn:
   - '@kbn/shared-ux-page-solution-nav'
   - '@kbn/shared-ux-prompt-not-found'
   - '@kbn/shared-ux-router'
+  - '@kbn/shared-ux-error-boundary'
   - '@kbn/core-application-browser'
   - '@kbn/navigation-plugin'
   - '@kbn/config-schema'
   - '@kbn/workflows'
+  - '@kbn/workflows-pages-plugin'
+  - '@kbn/core-http-resources-server'
   - '@kbn/secrets'
   - '@kbn/secrets-plugin'
   - '@kbn/secrets-ui'
@@ -58,7 +61,6 @@ dependsOn:
   - '@kbn/features-plugin'
   - '@kbn/workflows-execution-engine'
   - '@kbn/task-manager-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/core-application-common'
   - '@kbn/security-plugin-types-server'
   - '@kbn/spaces-plugin'
@@ -133,8 +135,6 @@ dependsOn:
   - '@kbn/esql-types'
   - '@kbn/esql-language'
   - '@kbn/esql-utils'
-  - '@kbn/inbox-plugin'
-  - '@kbn/inbox-common'
   - '@kbn/presentation-publishing'
   - '@kbn/datemath'
   - '@kbn/controls-plugin'
@@ -155,6 +155,8 @@ dependsOn:
   - '@kbn/recently-accessed'
   - '@kbn/crypto-browser'
   - '@kbn/usage-collection-plugin'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/tooling-log'
 tags:
   - plugin
   - prod
@@ -172,6 +174,7 @@ fileGroups:
     - public/**/*
     - server/**/*
     - test/**/*
+    - scripts/**/*
     - .storybook/**/*.ts
     - .storybook/**/*.tsx
     - server/**/*.json

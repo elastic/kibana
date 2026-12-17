@@ -19,7 +19,7 @@ import {
 import type { AlertZeroTelemetryAnalytics } from '../../telemetry';
 import { buildAlertZeroEnvelope, createAlertZeroTelemetryReporter } from '../../telemetry';
 import { checkWorkflowManaged } from './check_workflow_managed';
-import { describeErrorKind } from './describe_error';
+import { describeErrorKind } from '../../lib/describe_error';
 import { isEventFromItsWorker } from './event_worker_ids';
 import { findOutcomeContradictions } from './find_outcome_contradictions';
 import { reportOutcome } from './report_outcome';

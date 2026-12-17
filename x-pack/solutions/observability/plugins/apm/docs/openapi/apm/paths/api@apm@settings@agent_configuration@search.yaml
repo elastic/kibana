@@ -1,4 +1,5 @@
 post:
+  x-space-isolated: false
   summary: Lookup single agent configuration
   deprecated: true
   description: >

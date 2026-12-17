@@ -52,6 +52,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     conversationEventsService,
     resultStore,
     skillsStore,
+    skillLoads,
     attachmentStateManager,
     logger,
     promptManager,
@@ -71,7 +72,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     licensing,
   } = manager.deps;
 
-  const spaceId = getCurrentSpaceId({ request, spaces });
+  const spaceId = getCurrentSpaceId({ request });
   const toolRegistry = await toolsService.getRegistry({ request });
   const agentRegistry = await manager.deps.agentsService.getRegistry({ request });
   // Under a bound service account's credential the conversation still belongs to the caller.
@@ -126,6 +127,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     }),
     resultStore,
     skillsStore,
+    skillLoads,
     attachmentStateManager,
     stateManager,
     promptManager,
@@ -212,6 +214,7 @@ export const runAgent = async ({
     agentName: agent.name,
     executionId,
     conversationId: agentParams.conversation?.id,
+    rootExecutionId: parentManager.deps.rootExecutionId,
     origin: resolveTelemetryOrigin({
       conversation: agentParams.conversation,
       requestOrigin: agentParams.origin?.type,

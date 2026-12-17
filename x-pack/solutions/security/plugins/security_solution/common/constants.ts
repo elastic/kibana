@@ -280,6 +280,10 @@ export const INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION =
 /** This hidden Kibana Advanced Setting stores gap reason types to exclude from gap monitoring and auto-fill */
 export const EXCLUDED_GAP_REASONS_KEY = 'securitySolution:excludedGapReasons' as const;
 
+/** This hidden Kibana Advanced Setting stores the latest default field formats version seeded on the Security default data view */
+export const DEFAULT_FIELD_FORMATS_VERSION_KEY =
+  'securitySolution:defaultFieldFormatsVersion' as const;
+
 /** The default value for the included data stream namespaces setting (empty = no filter) */
 export const DATA_STREAM_NAMESPACES_DEFAULT_SETTING: string[] = [];
 
@@ -328,6 +332,8 @@ export const DETECTION_ENGINE_INDEX_URL = `${DETECTION_ENGINE_URL}/index` as con
 export const DETECTION_ENGINE_RULES_URL = `${DETECTION_ENGINE_URL}/rules` as const;
 export const DETECTION_ENGINE_RULES_URL_FIND = `${DETECTION_ENGINE_RULES_URL}/_find` as const;
 export const DETECTION_ENGINE_TAGS_URL = `${DETECTION_ENGINE_URL}/tags` as const;
+export const DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL =
+  `${DETECTION_ENGINE_URL}/gap_auto_fill_scheduler` as const;
 export const DETECTION_ENGINE_RULES_BULK_ACTION =
   `${DETECTION_ENGINE_RULES_URL}/_bulk_action` as const;
 export const DETECTION_ENGINE_RULES_PREVIEW = `${DETECTION_ENGINE_RULES_URL}/preview` as const;

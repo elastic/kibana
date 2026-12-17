@@ -7,15 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { LegacyPanelMigration } from './legacy_panel_migrations/types';
+import type { LegacyPanelReplacement } from './legacy_panel_replacements/types';
 
 export interface VisualizationsServerSetup {
   registerReadOnlyVisType: (visType: string) => void;
   /**
-   * Registers a read-time migration of by-value legacy visualization panels of `visType` to
-   * another panel type. Only one migration may be registered per vis type.
+   * Registers a read-time replacement of by-value legacy visualization panels of `visType` to
+   * another panel type. Only one replacement may be registered per vis type.
    */
-  registerLegacyPanelMigration: (visType: string, migration: LegacyPanelMigration) => void;
+  registerLegacyPanelReplacement: (visType: string, replacement: LegacyPanelReplacement) => void;
 }
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface VisualizationsServerStart {}

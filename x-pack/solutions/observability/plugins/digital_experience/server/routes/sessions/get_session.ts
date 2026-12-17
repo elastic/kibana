@@ -25,6 +25,12 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { dateRangeQuery, termQuery } from '@kbn/es-query';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
+  clusterOfIndex,
+  resolveClusterIndices,
+  toSources,
+  type DigitalExperienceIndices,
+} from '../../../common/indices';
+import {
   BROWSER_CSS_SELECTOR,
   BROWSER_NAVIGATION_SAME_DOCUMENT,
   BROWSER_SDK_LANGUAGE,
@@ -47,9 +53,7 @@ import {
   resourceAttributeField,
 } from '../../../common/otel_data';
 import {
-  SESSIONS_INDEX_PATTERN,
   SESSIONS_MAX_SESSION_MS,
-  SESSIONS_SOURCE_INDICES,
   emptyWebVitals,
   toPagePath,
   type SessionActivityCounts,
@@ -275,7 +279,8 @@ export const buildTimeline = (
  * `browser.navigation` at `DOMContentLoaded`, so without its span, whose timestamp is when the
  * navigation started, the errors the loading page throws would land on the page before it. A span
  * not followed by its page load's navigation starts none, as the summary doesn't count it, nor
- * does it take over an in-app navigation to the same page that comes after it.
+ * does it take over an in-app navigation to the same page that comes after it. An in-app
+ * navigation a router makes before `DOMContentLoaded` leaves the page load's navigation pending.
  */
 const pageLoadStarts = (
   events: OtelEventFields[]
@@ -286,12 +291,13 @@ const pageLoadStarts = (
     const event = events[index];
     const startTime = fieldString(event, '@timestamp');
     if (classify(event) === 'page_view') {
-      nextPageView = index;
+      if (attributeString(event, BROWSER_NAVIGATION_SAME_DOCUMENT) === 'false') {
+        nextPageView = index;
+      }
     } else if (
       eventNameOf(event) === EVENT_DOCUMENT_LOAD &&
       startTime &&
       nextPageView !== undefined &&
-      attributeString(events[nextPageView], BROWSER_NAVIGATION_SAME_DOCUMENT) === 'false' &&
       pageOf(events[nextPageView]) === pageOf(event)
     ) {
       starts.set(index, { pageView: nextPageView, startTime });
@@ -361,9 +367,9 @@ export const buildPageVisitsWithEvents = (
   const visitOf = (page: string | null): SessionPageVisit | undefined =>
     visitOwningVital(visits, current, page);
 
-  const open = (page: string | null, url: string | null, startTime: string) => {
+  const open = (page: string | null, url: string | null, startTime: string): SessionPageVisit => {
     close(startTime);
-    current = {
+    const visit: SessionPageVisit = {
       page,
       url,
       startTime,
@@ -378,16 +384,24 @@ export const buildPageVisitsWithEvents = (
       failedRequestCount: 0,
       transferSize: 0,
     };
+    current = visit;
+    return visit;
   };
 
   const loadStarts = pageLoadStarts(events);
   const startedPageViews = new Set([...loadStarts.values()].map(({ pageView }) => pageView));
+  // The visit each page load's navigation belongs to, which an in-app navigation before it may
+  // have closed by the time it is logged.
+  const pageLoadVisits = new Map<number, SessionPageVisit>();
 
   for (const [index, event] of events.entries()) {
     const loadStart = loadStarts.get(index);
     if (loadStart) {
       const pageView = events[loadStart.pageView];
-      open(pageOf(pageView), detailOf('page_view', pageView), loadStart.startTime);
+      pageLoadVisits.set(
+        loadStart.pageView,
+        open(pageOf(pageView), detailOf('page_view', pageView), loadStart.startTime)
+      );
       continue;
     }
     const timelineEvent = toTimelineEvent(event, sessionStartMs);
@@ -425,8 +439,10 @@ export const buildPageVisitsWithEvents = (
         visit.webVitals[vital.name] = vital.value;
       }
     }
-    if (kind === 'page_view' || kind === 'web_vital') {
-      hold(kind === 'web_vital' ? (visitOf(page) ?? current) : current, timelineEvent);
+    if (kind === 'page_view') {
+      hold(pageLoadVisits.get(index) ?? current, timelineEvent);
+    } else if (kind === 'web_vital') {
+      hold(visitOf(page) ?? current, timelineEvent);
     }
   }
   // Raw events can be newer than the summary, which is as fresh as the task's last run.
@@ -477,11 +493,12 @@ const ACTIVITY_EVENT_NAMES = [...CLICK_EVENTS, ...MARKER_EVENT_NAMES];
 /** Timing records of a fetch carry the span ID of its span. */
 const SPAN_ID_FIELD = 'span_id';
 
-const SOURCE_SEARCH = {
-  index: [...SESSIONS_SOURCE_INDICES],
+/** The raw events of the cluster the session was found on: its traces and logs. */
+const sourceSearch = ({ traces, logs }: DigitalExperienceIndices) => ({
+  index: [...toSources(traces), ...toSources(logs)],
   ignore_unavailable: true,
   allow_no_indices: true,
-};
+});
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -534,16 +551,18 @@ const timeRange = (from?: string, to?: string): QueryDslQueryContainer[] =>
 interface LoadedSummary {
   session: SessionSummary;
   startMs: number;
+  /** The indices of the cluster the session lives on, where its events and replay are read. */
+  sources: DigitalExperienceIndices;
   /** Matches the events of the session, and no others. */
   filter: QueryDslQueryContainer[];
 }
 
 const loadSummary = async (
   client: ElasticsearchClient,
-  { serviceName, sessionId }: SessionParams
+  { serviceName, sessionId, indices }: SessionParams
 ): Promise<LoadedSummary | null> => {
   const summaryResponse = await client.search<StoredSessionDocument>({
-    index: SESSIONS_INDEX_PATTERN,
+    index: indices.browserSessions,
     ignore_unavailable: true,
     allow_no_indices: true,
     size: 1,
@@ -554,15 +573,28 @@ const loadSummary = async (
       },
     },
   });
-  const doc = summaryResponse.hits.hits[0]?._source;
-  if (!doc) {
+  const [hit] = summaryResponse.hits.hits;
+  const doc = hit?._source;
+  if (!hit || !doc) {
+    // A cluster the search skipped (`skip_unavailable`) answers with no hit, which would read as
+    // "not found": the session may live there, so it is a failed read the page can retry.
+    const unreachableClusters = Object.entries(summaryResponse._clusters?.details ?? {})
+      .filter(([, { status }]) => status === 'skipped' || status === 'failed')
+      .map(([name]) => name);
+    if (unreachableClusters.length > 0) {
+      throw new Error(
+        `The session summary search skipped or failed on the clusters: ${unreachableClusters.join(', ')}`
+      );
+    }
     return null;
   }
-  const session = toSessionSummary(doc);
+  const session = toSessionSummary(doc, hit._index);
   const startMs = Date.parse(session.startTime);
   return {
     session,
     startMs,
+    // A session lives on one cluster: the one its summary was found on, named by the hit's index.
+    sources: resolveClusterIndices(clusterOfIndex(hit._index)),
     filter: [
       ...termQuery(SOURCE_SESSION_ID_FIELD, sessionId),
       ...termQuery(SOURCE_SERVICE_NAME_FIELD, serviceName),
@@ -579,6 +611,8 @@ const loadSummary = async (
 interface SessionParams {
   serviceName: string;
   sessionId: string;
+  /** The index expressions the session's summary is looked up in: all the clusters searched. */
+  indices: DigitalExperienceIndices;
 }
 
 interface Skeleton extends BuiltPageVisits {
@@ -593,6 +627,7 @@ interface Skeleton extends BuiltPageVisits {
  */
 const withFallbackEvent = async (
   client: ElasticsearchClient,
+  sources: DigitalExperienceIndices,
   filter: QueryDslQueryContainer[],
   events: OtelEventFields[]
 ): Promise<OtelEventFields[]> => {
@@ -600,7 +635,7 @@ const withFallbackEvent = async (
     return events;
   }
   const response = await client.search({
-    ...SOURCE_SEARCH,
+    ...sourceSearch(sources),
     ...eventsSearch({
       filter,
       query: [namedQuery(ACTIVITY_EVENT_NAMES)],
@@ -617,11 +652,11 @@ const withFallbackEvent = async (
  */
 const loadSkeleton = async (
   client: ElasticsearchClient,
-  { session, startMs, filter }: LoadedSummary
+  { session, startMs, filter, sources }: LoadedSummary
 ): Promise<Skeleton> => {
   const [eventsResponse, latestResponse] = await Promise.all([
     client.search({
-      ...SOURCE_SEARCH,
+      ...sourceSearch(sources),
       ...eventsSearch({
         filter,
         query: [namedQuery(SKELETON_EVENT_NAMES)],
@@ -630,7 +665,7 @@ const loadSkeleton = async (
       }),
     }),
     client.search({
-      ...SOURCE_SEARCH,
+      ...sourceSearch(sources),
       size: 0,
       track_total_hits: false,
       query: { bool: { filter } },
@@ -639,7 +674,7 @@ const loadSkeleton = async (
   ]);
   const skeletonEvents = fieldsOf(eventsResponse);
   const eventsCutOff = isCutOff(eventsResponse);
-  const events = await withFallbackEvent(client, filter, skeletonEvents);
+  const events = await withFallbackEvent(client, sources, filter, skeletonEvents);
   const sessionStartMs = sessionStartOf(startMs, events);
   const lastEventMs = events.length > 0 ? timestampMsOf(events[events.length - 1]) : null;
   const latestMs = asRecord(latestResponse.aggregations?.latest).value;
@@ -723,10 +758,11 @@ const visitRangesAgg = (visits: SessionPageVisit[]) => ({
 });
 
 const rollupSearch = (
+  sources: DigitalExperienceIndices,
   filter: QueryDslQueryContainer[],
   visits: SessionPageVisit[]
 ): SearchRequest => ({
-  ...SOURCE_SEARCH,
+  ...sourceSearch(sources),
   size: 0,
   track_total_hits: false,
   query: { bool: { filter } },
@@ -775,14 +811,14 @@ const countsOf = (response: SearchResponse): SessionActivityCounts => {
 const loadClickMarkers = async (
   client: ElasticsearchClient,
   params: SessionParams,
-  filter: QueryDslQueryContainer[]
+  { filter, sources }: Pick<LoadedSummary, 'filter' | 'sources'>
 ): Promise<SearchResponse | undefined> => {
-  const tabId = await getReplayTabId(client, params);
+  const tabId = await getReplayTabId(client, { ...params, indices: sources });
   if (!tabId) {
     return undefined;
   }
   return client.search({
-    ...SOURCE_SEARCH,
+    ...sourceSearch(sources),
     ...eventsSearch({
       filter,
       query: [namedQuery([...CLICK_EVENTS]), ...termQuery(attributeField(BROWSER_TAB_ID), tabId)],
@@ -809,7 +845,7 @@ export const getSession = async (
   const [skeleton, markersResponse, clickMarkersResponse] = await Promise.all([
     loadSkeleton(client, summary),
     client.search({
-      ...SOURCE_SEARCH,
+      ...sourceSearch(summary.sources),
       ...eventsSearch({
         filter,
         query: [namedQuery(MARKER_EVENT_NAMES)],
@@ -818,12 +854,12 @@ export const getSession = async (
       }),
     }),
     // Only the replay draws the clicks.
-    session.hasReplay === true ? loadClickMarkers(client, params, filter) : undefined,
+    session.hasReplay === true ? loadClickMarkers(client, params, summary) : undefined,
   ]);
   const { visits, sessionStartMs } = skeleton;
   const [pageLoadsResponse, rollupsResponse] = await Promise.all([
     client.search({
-      ...SOURCE_SEARCH,
+      ...sourceSearch(summary.sources),
       ...eventsSearch({
         filter,
         query: termQuery(OTEL_EVENT_NAME, EVENT_NAVIGATION_TIMING),
@@ -831,7 +867,7 @@ export const getSession = async (
         fields: REQUEST_FIELDS,
       }),
     }),
-    client.search(rollupSearch(filter, visits)),
+    client.search(rollupSearch(summary.sources, filter, visits)),
   ]);
   const { loads } = buildRequests(fieldsOf(pageLoadsResponse), visits);
   const rollupBuckets = asRecord(rollupsResponse.aggregations?.visits).buckets;
@@ -893,14 +929,14 @@ export const getSessionVisits = async (
     const requestsFrom = start ? iso(Date.parse(start) - VISIT_REQUESTS_BEFORE_MS) : undefined;
     const requestsTo = next ? iso(Date.parse(next) + VISIT_REQUESTS_AFTER_MS) : undefined;
     return [
-      SOURCE_SEARCH,
+      sourceSearch(summary.sources),
       eventsSearch({
         filter,
         query: [...timeRange(start, next), namedQuery(ACTIVITY_EVENT_NAMES)],
         size: SESSION_VISIT_EVENTS_SIZE,
         fields: TIMELINE_FIELDS,
       }),
-      SOURCE_SEARCH,
+      sourceSearch(summary.sources),
       eventsSearch({
         filter,
         query: [...timeRange(requestsFrom, requestsTo), requestsQuery()],
@@ -1037,7 +1073,7 @@ export const getSessionVisitMatches = async (
   const [timedResponse, vitalsResponse] = await Promise.all([
     timedKinds.length > 0
       ? client.search({
-          ...SOURCE_SEARCH,
+          ...sourceSearch(summary.sources),
           size: 0,
           track_total_hits: false,
           query: {
@@ -1058,7 +1094,7 @@ export const getSessionVisitMatches = async (
       : undefined,
     searchesVitals
       ? client.search({
-          ...SOURCE_SEARCH,
+          ...sourceSearch(summary.sources),
           ...eventsSearch({
             filter: summary.filter,
             query: [kindSearchQuery('web_vital', search)],

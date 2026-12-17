@@ -11,7 +11,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { MonacoMessage } from '@kbn/code-editor';
 import { ErrorsWarningsFooterPopover } from './errors_warnings_popover';
-import { getNoTimeFieldWarning, NO_TIME_FIELD_EXAMPLE } from '../no_time_field_warning';
+import { getNoTimeFieldWarning, NO_TIME_FIELD_EXAMPLE } from '../editor_messages';
 
 // The test environment renders a bare code block: expose what the popover asks of it
 jest.mock('@elastic/eui', () => ({

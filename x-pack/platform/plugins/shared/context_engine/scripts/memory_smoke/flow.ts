@@ -49,11 +49,12 @@ export interface RememberBody {
   content: string;
   ai_index_ids?: string[];
   id?: string;
+  occurred_at?: string;
 }
 
 export interface RecallPollOptions {
   query: string;
-  userId: string;
+  userId?: string;
   aiIndexId: string;
   matches: (content: string) => boolean;
   timeoutMs: number;
@@ -282,7 +283,7 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
     while (Date.now() < deadline) {
       last = await publicCall<RecallJsonResponse>('POST', RECALL_PATH, {
         query,
-        user_id: userId,
+        ...(userId !== undefined ? { user_id: userId } : {}),
         include: [`ai_index:${aiIndexId}`],
         format: 'json',
       });
