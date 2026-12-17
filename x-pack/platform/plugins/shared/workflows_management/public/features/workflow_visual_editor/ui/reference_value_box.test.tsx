@@ -276,6 +276,89 @@ describe('ReferenceValueBox', () => {
     });
   });
 
+  describe('a field that takes a whole reference only', () => {
+    const MUST_BE_REFERENCE = 'Must be a reference to data.';
+    const renderStrict = (initial: unknown = undefined) => {
+      const onDraftErrorChange = jest.fn();
+      const onChange = jest.fn();
+      const Controlled = () => {
+        const [value, setValue] = useState<unknown>(initial);
+        return (
+          <ReferenceValueBox
+            catalog={catalog}
+            value={value}
+            form="value"
+            onChange={(next) => {
+              onChange(next);
+              setValue(next);
+            }}
+            referenceOnly
+            onDraftErrorChange={onDraftErrorChange}
+            ariaLabel="Size"
+            data-test-subj={TEST_ID}
+          />
+        );
+      };
+      const view = render(<Controlled />, { wrapper: TestProvider });
+      return { onChange, onDraftErrorChange, ...view };
+    };
+
+    it('keeps typed text as a draft, never as the value, and says why', () => {
+      const { onChange, onDraftErrorChange } = renderStrict(5);
+      type('abc');
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(input()).toHaveValue('abc');
+      expect(onDraftErrorChange).toHaveBeenLastCalledWith(MUST_BE_REFERENCE);
+    });
+
+    it('does not write a reference that is half written', () => {
+      const { onChange, onDraftErrorChange } = renderStrict(5);
+      type('{{ consts.name');
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onDraftErrorChange).toHaveBeenLastCalledWith(MUST_BE_REFERENCE);
+    });
+
+    it('does not write text around a reference', () => {
+      const { onChange } = renderStrict(undefined);
+      type('a {{ consts.name }}');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('writes the whole reference once it is complete, and drops the error', () => {
+      const { onChange, onDraftErrorChange } = renderStrict(undefined);
+      type('{{ consts.name');
+      type('{{ consts.name }}');
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenLastCalledWith('{{ consts.name }}');
+      expect(onDraftErrorChange).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('clears the value when the text is emptied, which drops the draft too', () => {
+      const { onChange, onDraftErrorChange } = renderStrict(5);
+      type('abc');
+      type('');
+
+      expect(onChange).toHaveBeenLastCalledWith(undefined);
+      expect(onDraftErrorChange).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('leaves no error behind when the box goes away with a draft in it', () => {
+      const { onDraftErrorChange, unmount } = renderStrict(5);
+      type('abc');
+      unmount();
+      expect(onDraftErrorChange).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('takes any text in a box that does not ask for a reference only', () => {
+      const { onChange } = renderControlled('');
+      type('abc');
+      expect(onChange).toHaveBeenLastCalledWith('abc');
+    });
+  });
+
   describe('keeping the type', () => {
     it('flags a text-form reference in a value-form box and fixes it in one click', () => {
       const { onChange } = renderBox('{{ consts.name }}', { form: 'value' });

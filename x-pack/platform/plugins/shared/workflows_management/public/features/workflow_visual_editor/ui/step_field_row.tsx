@@ -339,6 +339,10 @@ export function StepFieldRow({
   const referenceForm: ReferenceForm =
     field.kind === 'select' || field.kind === 'connector-id' ? 'text' : 'value';
 
+  // What is not text (a number, a yes/no, a list) takes a whole reference on Data, or nothing: text
+  // typed there stays a draft, as in the expanded editor, so the field never holds it.
+  const dataTakesReferenceOnly =
+    field.kind === 'number' || field.kind === 'boolean' || field.kind === 'list';
   const renderDataBox = (
     overrides: Partial<React.ComponentProps<typeof ReferenceValueBox>> = {}
   ) => (
@@ -350,6 +354,8 @@ export function StepFieldRow({
       isInvalid={isInvalid}
       onBlur={accuseIfInvalid}
       ariaLabel={field.label}
+      referenceOnly={dataTakesReferenceOnly}
+      onDraftErrorChange={dataTakesReferenceOnly ? setDraftError : undefined}
       data-test-subj={testSubj}
       {...overrides}
     />
