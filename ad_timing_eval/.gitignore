@@ -1,0 +1,5 @@
+# measurement output and local state (never commit)
+data/
+insights_dir/
+results/
+judge/r*/

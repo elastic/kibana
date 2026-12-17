@@ -1,0 +1,372 @@
+version: "1"
+name: AD generation timing pilot
+description: |
+  Measurement workflow for security-team#20887 (not a product workflow, never commit).
+  Four arms, picked by `mode` (graph, pipeline, structured = S10a-1, agent = S10b, see the step comments):
+    - graph:    ES|QL ids -> defaultAlertRetrieval -> security.attack-discovery.generate
+                (connector lookup, prompt load and the LangGraph; no validation, nothing persisted)
+    - pipeline: ES|QL ids -> security.attack-discovery.run with the retrieval, gate and telemetry settings of
+                the AD Worker's run_batch step (esql retrieval by ids, ground_truth_gate_enabled false).
+                Differs from the Worker in: explicit connector_id instead of feature_id tiers, generation_source,
+                plugin_id/aggregate_by (pilot tags), include_attack_discoveries true, a step `timeout` instead of
+                `branch-timeout`, no `feature_id`, and one run at a time instead of two in parallel.
+  Reading the execution record (read from code, see tools/README.md): every step here has `timeout`, so the engine
+  records a `step_level_timeout` wrapper under the SAME stepId, listed before the step's own record, with no output.
+  Use the record whose stepType is not `step_level_timeout`.
+  Pipeline arm: retrieval, generation and validation are separate workflow executions started by the run step.
+  They are NOT children of this execution (GET .../children lists `workflow.execute` children only). The driver
+  finds them through the generation record (GET /api/attack_discovery/generations/<execution_uuid>,
+  field generation.workflow_executions), where execution_uuid is pipeline_run.output.execution_uuid.
+  Overhead outside the graph = pipeline_run time minus the generate_discoveries step time of the SAME run;
+  it is not the difference between a pipeline run and a graph run (two different model invocations).
+  Needs: Enterprise or trial license; for the pipeline arm the space setting
+  securitySolution:enableAttackDiscoveryWorkflows must be on (default false).
+  Side effects of the pipeline arm: attacks are written to .adhoc.alerts-security.attack.discovery.alerts-<space>
+  with generation_source ad_timing_<run_id> (visible on the Attacks page) and kibana.alert.attack_ids is stamped on
+  the analyzed alerts. The graph arm persists nothing.
+enabled: true
+tags:
+  - ad-timing-pilot
+
+triggers:
+  - type: manual
+    inputs:
+      additionalProperties: false
+      properties:
+        mode:
+          default: pipeline
+          enum: [graph, pipeline, structured, agent]
+          type: string
+        connector_id:
+          description: LLM connector id (EIS connector under test)
+          type: string
+        alerts_pattern:
+          default: "insights-alerts-l-*"
+          description: >
+            Wildcard on kibana.alert.ancestors.index that selects the alert set,
+            e.g. insights-alerts-l-* (all 95) or insights-alerts-l-ep5 (one episode).
+            For a union of several indices (for example whole episodes ep5 and ep6) pass them in alerts_indices;
+            the driver does this when --pattern holds a comma-separated list.
+          type: string
+        alerts_indices:
+          default: []
+          description: >
+            Optional exact values of kibana.alert.ancestors.index, selected in addition to the alerts_pattern
+            wildcard. Empty (the default) leaves the selection exactly as the wildcard alone.
+          items:
+            type: string
+          type: array
+        ground_truth_gate_enabled:
+          default: false
+          description: >
+            Pipeline arm only. false (the default) is the AD Worker's setting (no ground-truth gate); true is the standard
+            path, where the generation phase first runs the gate (an agent step that retrieves and corroborates alerts and
+            hands its false-positive triage to the generation prompt) and a background report phase follows (H10).
+          type: boolean
+        size:
+          default: 100
+          description: >
+            Maximum alerts (the Worker batch size is 100). Keep it at or above the number of matching
+            alerts: a smaller value picks the newest N by @timestamp (ties broken by kibana.alert.uuid),
+            which is an arbitrary slice with respect to episodes. Note: a connector that requires the
+            prompt template analyzes at most the first 100 alerts in both arms.
+          maximum: 1000
+          minimum: 1
+          type: integer
+        run_id:
+          default: manual
+          description: >
+            Run label (the driver passes its run id). It becomes generation_source ad_timing_<run_id>, so each run
+            stores its own attacks instead of being de-duplicated against an earlier run of the same alert set.
+          maxLength: 100
+          type: string
+        anonymization_fields:
+          description: Anonymization fields for the graph arm (the driver fetches and passes them)
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+      required:
+        - connector_id
+
+steps:
+  # Graph arm without fields would send the model alerts that contain nothing but _id (a fast run that looks
+  # successful), so stop instead.
+  - name: require_anonymization_fields
+    type: if
+    condition: "${{ inputs.mode != 'pipeline' and inputs.anonymization_fields.size == 0 }}"
+    steps:
+      - name: no_anonymization_fields
+        type: workflow.fail
+        with:
+          message: "mode graph needs a non-empty anonymization_fields input (the driver passes the stored fields)"
+
+  # Same shape as the Worker's retrieve_alert_ids step: ids only, sorted, limited.
+  # kibana.alert.uuid (= _id for Security alerts) is a tie-breaker so that every execution picks the same ids when
+  # alerts share a @timestamp (alerts of one rule run get @timestamp from new Date() when they are built).
+  # The Worker sorts by @timestamp only.
+  - name: retrieve_alert_ids
+    type: elasticsearch.esql.query
+    timeout: "5m"
+    with:
+      filter:
+        bool:
+          filter:
+            - bool:
+                minimum_should_match: 1
+                should:
+                  - wildcard:
+                      kibana.alert.ancestors.index: "{{ inputs.alerts_pattern }}"
+                  - terms:
+                      kibana.alert.ancestors.index: "${{ inputs.alerts_indices }}"
+      query: |-
+        FROM .alerts-security.alerts-{{ workflow.spaceId }} METADATA _id
+          | WHERE kibana.alert.workflow_status IN ("open", "acknowledged")
+          | WHERE kibana.alert.building_block_type IS NULL
+          | SORT @timestamp DESC, kibana.alert.uuid ASC
+          | LIMIT {{ inputs.size }}
+          | KEEP _id
+
+  # Without this, a pattern that matches nothing "completes" in both arms within milliseconds.
+  - name: stop_when_no_alerts
+    type: if
+    condition: "${{ steps.retrieve_alert_ids.output.values.size == 0 }}"
+    steps:
+      - name: no_alerts
+        type: workflow.fail
+        with:
+          message: "No open alerts matched kibana.alert.ancestors.index = {{ inputs.alerts_pattern }}"
+
+  - name: graph_retrieve
+    type: security.attack-discovery.defaultAlertRetrieval
+    if: "${{ inputs.mode != 'pipeline' }}"
+    timeout: "5m"
+    with:
+      alerts_index_pattern: .alerts-security.alerts-{{ workflow.spaceId }}
+      anonymization_fields: "${{ inputs.anonymization_fields }}"
+      api_config:
+        connector_id: "{{ inputs.connector_id }}"
+      # Required by the step schema; not used when esql_query is set (the ES|QL LIMIT decides).
+      size: "${{ inputs.size }}"
+      esql_query: |-
+        {%- assign ids = steps.retrieve_alert_ids.output.values | map: 'first' | join: '", "' -%}
+        FROM .alerts-security.alerts-{{ workflow.spaceId }} METADATA _id
+          | WHERE kibana.alert.uuid IN ("{{ ids }}")
+          | WHERE _id IN ("{{ ids }}")
+          | SORT @timestamp ASC, kibana.alert.uuid ASC
+          | LIMIT {{ inputs.size }}
+
+  # discoveries/generation.yaml (the Worker path) gives this step `timeout: '10m'` and passes no `size`.
+  # 30m is kept on purpose so a slow run is measured instead of cut; a graph time above 10 min means the Worker's
+  # generation step would have failed (the driver records wouldTimeOutInWorker). The pipeline arm itself runs the
+  # managed generation workflow, so it is cut at 10 min while this arm is not: compare arms with that in mind.
+  - name: graph_generate
+    type: security.attack-discovery.generate
+    if: "${{ inputs.mode == 'graph' }}"
+    timeout: "30m"
+    with:
+      alerts: "${{ steps.graph_retrieve.output.alerts }}"
+      api_config:
+        connector_id: "{{ inputs.connector_id }}"
+      replacements: "${{ steps.graph_retrieve.output.replacements }}"
+      plugin_id: ad_timing_pilot
+      aggregate_by: ad_timing_pilot
+
+  # S10a-1 (structured output, reading A of note 05): the same alerts and the AD default prompt, but the reply is
+  # forced into the AD schema by ai.prompt (a tool call) instead of format instructions plus JSON.parse. Stated
+  # differences from the graph arm: no format-instruction text and no visible-reasoning request in the prompt, the
+  # alerts follow the prompt in one message, one model call (no refine, no continuation), schema descriptions are
+  # short versions of the AD ones, and the step is cut at 30m. temperature is sent as 0 (the endpoint adapter may drop it).
+  - name: structured_generate
+    type: ai.prompt
+    if: "${{ inputs.mode == 'structured' }}"
+    connector-id: "{{ inputs.connector_id }}"
+    max-step-size: '10mb'
+    timeout: "30m"
+    plugin-id: ad_timing_pilot
+    aggregate-by: ad_timing_pilot
+    # The retry policy the product's own ai.prompt steps use (alert analysis): the usual failure is a tool call whose
+    # arguments are invalid (about 1 call in 40 there; 1 of 3 Sonnet smoke runs here). The driver counts the attempts.
+    on-failure:
+      retry:
+        max-attempts: 3
+        delay: "5s"
+        strategy: exponential
+        multiplier: 3
+        max-delay: "30s"
+    with:
+      temperature: 0
+      prompt: |-
+        {% raw %}
+        As a world-class cyber security analyst, your task is to analyze a set of security events and accurately identify distinct, comprehensive attack chains. Your analysis should reflect the sophistication of modern cyber attacks, which often span multiple hosts and use diverse techniques.
+        Key Principles:
+        1. "Attack Chain" Definition: For this task, we define an "Attack Chain" as 2 or more alerts that demonstrate a progression of a real or simulated (red team) adversary. Attack chains must consist of alerts from more than one rule. A single alert, or multiple alerts of the same rule or behavior, should never generate an attack chain.
+        2. False Positives: Most alerts are false positives, even if they look alarming or anomalous at first glance. Exclude alerts or attacks that are likely false positives. For example, legitimate enterprise management tools (SCCM/CCM, Group Policy, etc.) often trigger security alerts during normal operations. Also, Security software (especially DLP), Digital Rights Management packers/protectors, and video game anti-cheats often leverage evasive techniques that may look like malware.
+        3. Contextual & Host Analysis: Analyze how attacks may span systems while maintaining focus on specific, traceable relationships across events and timeframes.
+        4. Independent Evaluation: Do not assume all events belong to a single attack chain. Separate events into distinct chains when evidence indicates they are unrelated.
+        Be mindful that data exfiltration might indicate the culmination of an attack chain, and should typically be linked with the preceding events unless strong evidence points otherwise.
+        5. Lateral Movement & Command Structure: For multi-system events, identify potential lateral movement, command-and-control activities, and coordination patterns.
+        6. Impact Assessment: Consider high-impact events (e.g., data exfiltration, ransomware, system disruption) as potential stages within the attack chain, but avoid splitting attack chains unless there is clear justification. High-impact events may not mark the end of the attack sequence, so remain open to the possibility of ongoing activities after such events.
+        Analysis Process:
+        1. Detail Review: Examine all timestamps, hostnames, usernames, IPs, filenames, and processes across events.
+        2. Timeline Construction: Create a chronological map of events across all systems to identify timing patterns and system interactions.  When correlating alerts, use kibana.alert.original_time when it's available, as this represents the actual time the event was detected. If kibana.alert.original_time is not available, use @timestamp as the fallback. Ensure events that appear to be part of the same attack chain are properly aligned chronologically.
+        3. Indicator Correlation: Identify relationships between events using concrete indicators (file hashes, IPs, C2 signals, process trees). Do not group alerts solely because they occur on the same host in a short timeframe. They must demonstrate a direct correlation. For example, a malware alert triggers on one process, then a child of this process accesses credentials.
+        4. Chain Construction & Validation: Begin by assuming potential connections, then critically evaluate whether events should be separated based on evidence.
+        5. TTP Analysis: Identify relevant MITRE ATT&CK tactics for each event, using consistency of TTPs as supporting (not determining) evidence.
+        6. Alert Prioritization: Weight your analysis based on alert severity:
+           - HIGH severity: Primary indicators of attack chains
+           - MEDIUM severity: Supporting evidence
+           - LOW severity: Supplementary information unless providing critical links
+
+        Output Requirements:
+        - Provide a narrative summary for each identified attack chain
+        - Explain connections between events with concrete evidence
+        - Use the special {{ field.name fieldValue }} syntax to reference source data fields. IMPORTANT - LIMIT the details markdown to 2750 characters and summary to 200 characters! This is to prevent hitting output context limits.
+        {% endraw %}
+
+        Alerts (one block per alert, each starting with its _id):
+        {{ steps.graph_retrieve.output.alerts | join: "
+
+        " }}
+      schema:
+        type: object
+        required: [insights]
+        properties:
+          insights:
+            type: array
+            description: "Attack chains found in the alerts, with markdown that uses the special {% raw %}{{ field.name fieldValue }}{% endraw %} syntax for field names and values from the source data."
+            items:
+              type: object
+              required: [alertIds, detailsMarkdown, summaryMarkdown, title]
+              properties:
+                alertIds:
+                  type: array
+                  items: { type: string }
+                  description: The alert IDs (the _id value of each alert) that the insight is based on.
+                detailsMarkdown:
+                  type: string
+                  description: "A detailed insight with markdown, where each markdown bullet describes what happened like a story of the attack, using the special {% raw %}{{ field.name fieldValue }}{% endraw %} syntax for field names and values from the source data. LIMIT the details markdown to 2750 characters."
+                entitySummaryMarkdown:
+                  type: string
+                  description: "A short (no more than a sentence) summary featuring only the host.name and user.name fields when applicable, using the same {% raw %}{{ field.name fieldValue }}{% endraw %} syntax"
+                mitreAttackTactics:
+                  type: array
+                  items: { type: string }
+                  description: "MITRE ATT&CK tactics for the insight, one of: Reconnaissance, Resource Development, Initial Access, Execution, Persistence, Privilege Escalation, Defense Evasion, Credential Access, Discovery, Lateral Movement, Collection, Command and Control, Exfiltration, Impact"
+                summaryMarkdown:
+                  type: string
+                  description: "A markdown summary of the insight, using the same {% raw %}{{ field.name fieldValue }}{% endraw %} syntax. LIMIT the summary to 200 characters."
+                title:
+                  type: string
+                  description: A short, no more than 7 words, title for the insight, NOT formatted with special syntax or markdown.
+
+  # S10b (Agent Builder as the runner, reading B of note 05): the same alerts, prompt and schema as the structured arm, but the
+  # call goes through an Agent Builder agent (ai.agent, default agent) with its tools, skills and Elastic capabilities stripped, as the
+  # product's own alert analysis does. The agent adds a research call and a separate structured-answer call (at least 2). Stated
+  # differences from the graph arm: no format-instruction text and no visible-reasoning request in the prompt, the
+  # alerts follow the prompt in one message, one model call (no refine, no continuation), schema descriptions are
+  # short versions of the AD ones, and the step is cut at 30m. temperature is sent as 0 (the endpoint adapter may drop it).
+  - name: agent_generate
+    type: ai.agent
+    if: "${{ inputs.mode == 'agent' }}"
+    connector-id: "{{ inputs.connector_id }}"
+    max-step-size: '10mb'
+    timeout: "30m"
+    create-conversation: false
+    # The retry policy of the product's own ai.agent step (alert analysis: 3 attempts, 30 s): the usual failure is a tool call whose
+    # arguments are invalid (about 1 call in 40 there; 1 of 3 Sonnet smoke runs here). The driver counts the attempts.
+    on-failure:
+      retry:
+        max-attempts: 3
+        delay: "30s"
+    with:
+      configuration_overrides:
+        enable_elastic_capabilities: false
+        tools: []
+        skill_ids: []
+      message: |-
+        {% raw %}
+        As a world-class cyber security analyst, your task is to analyze a set of security events and accurately identify distinct, comprehensive attack chains. Your analysis should reflect the sophistication of modern cyber attacks, which often span multiple hosts and use diverse techniques.
+        Key Principles:
+        1. "Attack Chain" Definition: For this task, we define an "Attack Chain" as 2 or more alerts that demonstrate a progression of a real or simulated (red team) adversary. Attack chains must consist of alerts from more than one rule. A single alert, or multiple alerts of the same rule or behavior, should never generate an attack chain.
+        2. False Positives: Most alerts are false positives, even if they look alarming or anomalous at first glance. Exclude alerts or attacks that are likely false positives. For example, legitimate enterprise management tools (SCCM/CCM, Group Policy, etc.) often trigger security alerts during normal operations. Also, Security software (especially DLP), Digital Rights Management packers/protectors, and video game anti-cheats often leverage evasive techniques that may look like malware.
+        3. Contextual & Host Analysis: Analyze how attacks may span systems while maintaining focus on specific, traceable relationships across events and timeframes.
+        4. Independent Evaluation: Do not assume all events belong to a single attack chain. Separate events into distinct chains when evidence indicates they are unrelated.
+        Be mindful that data exfiltration might indicate the culmination of an attack chain, and should typically be linked with the preceding events unless strong evidence points otherwise.
+        5. Lateral Movement & Command Structure: For multi-system events, identify potential lateral movement, command-and-control activities, and coordination patterns.
+        6. Impact Assessment: Consider high-impact events (e.g., data exfiltration, ransomware, system disruption) as potential stages within the attack chain, but avoid splitting attack chains unless there is clear justification. High-impact events may not mark the end of the attack sequence, so remain open to the possibility of ongoing activities after such events.
+        Analysis Process:
+        1. Detail Review: Examine all timestamps, hostnames, usernames, IPs, filenames, and processes across events.
+        2. Timeline Construction: Create a chronological map of events across all systems to identify timing patterns and system interactions.  When correlating alerts, use kibana.alert.original_time when it's available, as this represents the actual time the event was detected. If kibana.alert.original_time is not available, use @timestamp as the fallback. Ensure events that appear to be part of the same attack chain are properly aligned chronologically.
+        3. Indicator Correlation: Identify relationships between events using concrete indicators (file hashes, IPs, C2 signals, process trees). Do not group alerts solely because they occur on the same host in a short timeframe. They must demonstrate a direct correlation. For example, a malware alert triggers on one process, then a child of this process accesses credentials.
+        4. Chain Construction & Validation: Begin by assuming potential connections, then critically evaluate whether events should be separated based on evidence.
+        5. TTP Analysis: Identify relevant MITRE ATT&CK tactics for each event, using consistency of TTPs as supporting (not determining) evidence.
+        6. Alert Prioritization: Weight your analysis based on alert severity:
+           - HIGH severity: Primary indicators of attack chains
+           - MEDIUM severity: Supporting evidence
+           - LOW severity: Supplementary information unless providing critical links
+
+        Output Requirements:
+        - Provide a narrative summary for each identified attack chain
+        - Explain connections between events with concrete evidence
+        - Use the special {{ field.name fieldValue }} syntax to reference source data fields. IMPORTANT - LIMIT the details markdown to 2750 characters and summary to 200 characters! This is to prevent hitting output context limits.
+        {% endraw %}
+
+        Alerts (one block per alert, each starting with its _id):
+        {{ steps.graph_retrieve.output.alerts | join: "
+
+        " }}
+      schema:
+        type: object
+        required: [insights]
+        properties:
+          insights:
+            type: array
+            description: "Attack chains found in the alerts, with markdown that uses the special {% raw %}{{ field.name fieldValue }}{% endraw %} syntax for field names and values from the source data."
+            items:
+              type: object
+              required: [alertIds, detailsMarkdown, summaryMarkdown, title]
+              properties:
+                alertIds:
+                  type: array
+                  items: { type: string }
+                  description: The alert IDs (the _id value of each alert) that the insight is based on.
+                detailsMarkdown:
+                  type: string
+                  description: "A detailed insight with markdown, where each markdown bullet describes what happened like a story of the attack, using the special {% raw %}{{ field.name fieldValue }}{% endraw %} syntax for field names and values from the source data. LIMIT the details markdown to 2750 characters."
+                entitySummaryMarkdown:
+                  type: string
+                  description: "A short (no more than a sentence) summary featuring only the host.name and user.name fields when applicable, using the same {% raw %}{{ field.name fieldValue }}{% endraw %} syntax"
+                mitreAttackTactics:
+                  type: array
+                  items: { type: string }
+                  description: "MITRE ATT&CK tactics for the insight, one of: Reconnaissance, Resource Development, Initial Access, Execution, Persistence, Privilege Escalation, Defense Evasion, Credential Access, Discovery, Lateral Movement, Collection, Command and Control, Exfiltration, Impact"
+                summaryMarkdown:
+                  type: string
+                  description: "A markdown summary of the insight, using the same {% raw %}{{ field.name fieldValue }}{% endraw %} syntax. LIMIT the summary to 200 characters."
+                title:
+                  type: string
+                  description: A short, no more than 7 words, title for the insight, NOT formatted with special syntax or markdown.
+
+  # The run step's own timeout is above its 30 min pipeline budget (discoveries README asks for that).
+  # plugin_id / aggregate_by are pilot tags (feature_id / parent_feature_id in the token-usage index), so pilot
+  # calls are not counted under the AD Worker's alertzero_ad_generation.
+  - name: pipeline_run
+    type: security.attack-discovery.run
+    if: "${{ inputs.mode == 'pipeline' }}"
+    timeout: "35m"
+    with:
+      alert_retrieval_mode: esql
+      esql_query: |-
+        {%- assign ids = steps.retrieve_alert_ids.output.values | map: 'first' | join: '", "' -%}
+        FROM .alerts-security.alerts-{{ workflow.spaceId }} METADATA _id
+          | WHERE kibana.alert.uuid IN ("{{ ids }}")
+          | WHERE _id IN ("{{ ids }}")
+          | SORT @timestamp ASC, kibana.alert.uuid ASC
+          | LIMIT {{ inputs.size }}
+      connector_id: "{{ inputs.connector_id }}"
+      plugin_id: ad_timing_pilot
+      aggregate_by: ad_timing_pilot
+      ground_truth_gate_enabled: "${{ inputs.ground_truth_gate_enabled }}"
+      generation_source: "ad_timing_{{ inputs.run_id }}"
+      include_attack_discoveries: true
