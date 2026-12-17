@@ -10,7 +10,7 @@ import { render } from '../../../lib/helper/rtl_helpers';
 import { ActionMenuContent } from './action_menu_content';
 
 describe('ActionMenuContent', () => {
-  it('renders alerts dropdown', () => {
+  it('renders alerts dropdown trigger', () => {
     const { getByLabelText } = render(<ActionMenuContent />);
 
     expect(getByLabelText('Open alerts and rules context menu')).toBeInTheDocument();
