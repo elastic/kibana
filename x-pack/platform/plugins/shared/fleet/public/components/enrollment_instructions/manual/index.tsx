@@ -135,34 +135,34 @@ export const ManualInstructions = ({
 
   const linuxAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-linux-arm64.tar.gz ${curlDownloadSourceProxyArgs}
 tar xzvf ${packageName}-${agentVersion}-linux-arm64.tar.gz
-cd ${packageName}-${agentVersion}-linux-arm64
+cd elastic-agent-${agentVersion}-linux-arm64
 sudo ./elastic-agent install ${getEnrollArgsByPlatForm('linux_aarch64')}`;
 
   const linuxX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-linux-x86_64.tar.gz ${curlDownloadSourceProxyArgs}
 tar xzvf ${packageName}-${agentVersion}-linux-x86_64.tar.gz
-cd ${packageName}-${agentVersion}-linux-x86_64
+cd elastic-agent-${agentVersion}-linux-x86_64
 sudo ./elastic-agent install ${getEnrollArgsByPlatForm('linux_x86_64')}`;
 
   const macAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-darwin-aarch64.tar.gz ${curlDownloadSourceProxyArgs}
 tar xzvf ${packageName}-${agentVersion}-darwin-aarch64.tar.gz
-cd ${packageName}-${agentVersion}-darwin-aarch64
+cd elastic-agent-${agentVersion}-darwin-aarch64
 sudo ./elastic-agent install ${getEnrollArgsByPlatForm('mac_aarch64')}`;
 
   const macX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-darwin-x86_64.tar.gz ${curlDownloadSourceProxyArgs}
 tar xzvf ${packageName}-${agentVersion}-darwin-x86_64.tar.gz
-cd ${packageName}-${agentVersion}-darwin-x86_64
+cd elastic-agent-${agentVersion}-darwin-x86_64
 sudo ./elastic-agent install ${getEnrollArgsByPlatForm('mac_x86_64')}`;
 
   const windowsCommand = `$ProgressPreference = 'SilentlyContinue'
 Invoke-WebRequest -Uri ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-windows-x86_64.zip -OutFile ${packageName}-${agentVersion}-windows-x86_64.zip ${windowsDownloadSourceProxyArgs}
 Expand-Archive .\\${packageName}-${agentVersion}-windows-x86_64.zip -DestinationPath .
-cd ${packageName}-${agentVersion}-windows-x86_64
+cd elastic-agent-${agentVersion}-windows-x86_64
 .\\elastic-agent.exe install ${getEnrollArgsByPlatForm('windows')}`;
 
   const windowsArm64Command = `$ProgressPreference = 'SilentlyContinue'
 Invoke-WebRequest -Uri ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-windows-arm64.zip -OutFile ${packageName}-${agentVersion}-windows-arm64.zip ${windowsDownloadSourceProxyArgs}
 Expand-Archive .\\${packageName}-${agentVersion}-windows-arm64.zip -DestinationPath .
-cd ${packageName}-${agentVersion}-windows-arm64
+cd elastic-agent-${agentVersion}-windows-arm64
 .\\elastic-agent.exe install ${getEnrollArgsByPlatForm('windows_arm64')}`;
 
   const windowsMSICommand = `$ProgressPreference = 'SilentlyContinue'

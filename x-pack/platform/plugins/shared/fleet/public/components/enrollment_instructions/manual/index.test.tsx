@@ -570,34 +570,31 @@ describe('ManualInstructions', () => {
       isFips: true,
     });
 
-    it('should return FIPS instructions for linux_x86_64', () => {
+    it('should download the FIPS package for linux_x86_64 and cd into the regular folder', () => {
       expect(result.linux_x86_64.split('\n')).toEqual([
         'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-linux-x86_64.tar.gz ',
         'tar xzvf elastic-agent-fips-9.0.0-linux-x86_64.tar.gz',
-        'cd elastic-agent-fips-9.0.0-linux-x86_64',
+        'cd elastic-agent-9.0.0-linux-x86_64',
         'sudo ./elastic-agent install --url=https://testhost --enrollment-token=APIKEY',
       ]);
     });
 
-    it('should return FIPS instructions for deb_aarch64', () => {
-      expect(result.deb_aarch64.split('\n')).toEqual([
-        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-arm64.deb ',
-        'sudo dpkg -i elastic-agent-fips-9.0.0-arm64.deb',
-        'sudo systemctl enable elastic-agent ',
-        'sudo systemctl start elastic-agent ',
-        'sudo elastic-agent enroll --url=https://testhost --enrollment-token=APIKEY ',
-        '',
+    it('should download the FIPS package for mac_aarch64 and cd into the regular folder', () => {
+      expect(result.mac_aarch64.split('\n')).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-darwin-aarch64.tar.gz ',
+        'tar xzvf elastic-agent-fips-9.0.0-darwin-aarch64.tar.gz',
+        'cd elastic-agent-9.0.0-darwin-aarch64',
+        'sudo ./elastic-agent install --url=https://testhost --enrollment-token=APIKEY',
       ]);
     });
 
-    it('should return FIPS instructions for rpm_x86_64', () => {
-      expect(result.rpm_x86_64.split('\n')).toEqual([
-        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-x86_64.rpm ',
-        'sudo rpm -vi elastic-agent-fips-9.0.0-x86_64.rpm',
-        'sudo systemctl enable elastic-agent ',
-        'sudo systemctl start elastic-agent ',
-        'sudo elastic-agent enroll --url=https://testhost --enrollment-token=APIKEY ',
-        '',
+    it('should download the FIPS package for windows_arm64 and cd into the regular folder', () => {
+      expect(result.windows_arm64.split('\n')).toEqual([
+        "$ProgressPreference = 'SilentlyContinue'",
+        'Invoke-WebRequest -Uri https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-windows-arm64.zip -OutFile elastic-agent-fips-9.0.0-windows-arm64.zip ',
+        'Expand-Archive .\\elastic-agent-fips-9.0.0-windows-arm64.zip -DestinationPath .',
+        'cd elastic-agent-9.0.0-windows-arm64',
+        '.\\elastic-agent.exe install --url=https://testhost --enrollment-token=APIKEY',
       ]);
     });
   });

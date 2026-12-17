@@ -13,7 +13,10 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { PLATFORM_TYPE } from '../../../hooks';
-import { useFleetServerHostsForPolicy } from '../../../hooks';
+import {
+  useFleetServerHostsForPolicy,
+  FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS,
+} from '../../../hooks';
 import { useStartServices, useKibanaVersion, useFleetStatus } from '../../../hooks';
 
 import { PlatformSelector } from '../..';
@@ -135,6 +138,7 @@ const InstallFleetServerStepContent: React.FunctionComponent<{
         installCommand={getInstallCommands(false)}
         fipsInstallCommand={getInstallCommands(true)}
         defaultFipsEnabled={Boolean(isFipsEnabled)}
+        fipsSupportedPlatforms={FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS}
         hasK8sIntegration={false}
         hasK8sIntegrationMultiPage={false}
         hasFleetServer={true}

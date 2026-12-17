@@ -41,44 +41,44 @@ function getArtifact(
       downloadCommand: [
         `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-linux-arm64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
         `tar xzvf ${packageName}-${kibanaVersion}-linux-arm64.tar.gz`,
-        `cd ${packageName}-${kibanaVersion}-linux-arm64`,
+        `cd elastic-agent-${kibanaVersion}-linux-arm64`,
       ].join(`\n`),
     },
     linux_x86_64: {
       downloadCommand: [
         `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-linux-x86_64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
         `tar xzvf ${packageName}-${kibanaVersion}-linux-x86_64.tar.gz`,
-        `cd ${packageName}-${kibanaVersion}-linux-x86_64`,
+        `cd elastic-agent-${kibanaVersion}-linux-x86_64`,
       ].join(`\n`),
     },
     mac_aarch64: {
       downloadCommand: [
         `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-darwin-aarch64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
         `tar xzvf ${packageName}-${kibanaVersion}-darwin-aarch64.tar.gz`,
-        `cd ${packageName}-${kibanaVersion}-darwin-aarch64`,
+        `cd elastic-agent-${kibanaVersion}-darwin-aarch64`,
       ].join(`\n`),
     },
     mac_x86_64: {
       downloadCommand: [
         `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-darwin-x86_64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
         `tar xzvf ${packageName}-${kibanaVersion}-darwin-x86_64.tar.gz`,
-        `cd ${packageName}-${kibanaVersion}-darwin-x86_64`,
+        `cd elastic-agent-${kibanaVersion}-darwin-x86_64`,
       ].join(`\n`),
     },
     windows: {
       downloadCommand: [
         `$ProgressPreference = 'SilentlyContinue'`,
         `Invoke-WebRequest -Uri ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-windows-x86_64.zip -OutFile ${packageName}-${kibanaVersion}-windows-x86_64.zip${appendWindowsDownloadSourceProxyArgs}`,
-        `Expand-Archive .\\${packageName}-${kibanaVersion}-windows-x86_64.zip`,
-        `cd ${packageName}-${kibanaVersion}-windows-x86_64`,
+        `Expand-Archive .\\${packageName}-${kibanaVersion}-windows-x86_64.zip -DestinationPath .`,
+        `cd elastic-agent-${kibanaVersion}-windows-x86_64`,
       ].join(`\n`),
     },
     windows_arm64: {
       downloadCommand: [
         `$ProgressPreference = 'SilentlyContinue'`,
         `Invoke-WebRequest -Uri ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-windows-arm64.zip -OutFile ${packageName}-${kibanaVersion}-windows-arm64.zip${appendWindowsDownloadSourceProxyArgs}`,
-        `Expand-Archive .\\${packageName}-${kibanaVersion}-windows-arm64.zip`,
-        `cd ${packageName}-${kibanaVersion}-windows-arm64`,
+        `Expand-Archive .\\${packageName}-${kibanaVersion}-windows-arm64.zip -DestinationPath .`,
+        `cd elastic-agent-${kibanaVersion}-windows-arm64`,
       ].join(`\n`),
     },
     windows_msi: {

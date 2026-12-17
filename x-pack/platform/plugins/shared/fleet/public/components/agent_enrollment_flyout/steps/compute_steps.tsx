@@ -23,11 +23,12 @@ import {
   useAgentVersion,
   useFleetStatus,
 } from '../../../hooks';
-import type { AgentPolicy } from '../../../types';
 import { useFetchFullPolicy } from '../hooks';
 
 import type { InstructionProps } from '../types';
 import { usePollingAgentCount } from '../confirm_agent_enrollment';
+
+import { getDefaultFipsEnabled } from './get_default_fips_enabled';
 
 import {
   InstallCloudFormationManagedAgentStep,
@@ -47,11 +48,6 @@ import {
   InstallManagedAgentStep,
   IncomingDataConfirmationStep,
 } from '.';
-
-const getDefaultFipsEnabled = (
-  isFipsEnabled: boolean | undefined,
-  agentPolicy: AgentPolicy | undefined
-): boolean => Boolean(isFipsEnabled) || (agentPolicy?.fips_agents ?? 0) > 0;
 
 export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
   agentPolicy,

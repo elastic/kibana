@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   EuiText,
   EuiSpacer,
@@ -35,8 +35,9 @@ import {
   VISIBLE_PLATFORM_OPTIONS,
   EXTENDED_PLATFORM_OPTIONS,
   KUBERNETES_PLATFORM_OPTION,
-  isFipsSupportedPlatform,
+  FIPS_SUPPORTED_PLATFORMS,
 } from '../hooks';
+import type { PLATFORM_TYPE } from '../hooks';
 
 import type { CommandsByPlatform } from '../applications/fleet/components/fleet_server_instructions/utils';
 
@@ -47,8 +48,10 @@ interface Props {
   installCommand: CommandsByPlatform;
   /** FIPS-compliant install commands. When provided, a FIPS switch is displayed. */
   fipsInstallCommand?: CommandsByPlatform;
-  /** Initial state of the FIPS switch. */
+  /** Initial state of the FIPS switch, followed until the user changes the switch. */
   defaultFipsEnabled?: boolean;
+  /** Platforms with a FIPS-compliant package. Defaults to FIPS_SUPPORTED_PLATFORMS. */
+  fipsSupportedPlatforms?: readonly PLATFORM_TYPE[];
   hasK8sIntegration: boolean;
   cloudSecurityIntegration?: CloudSecurityIntegration | undefined;
   hasK8sIntegrationMultiPage: boolean;
@@ -64,6 +67,7 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
   installCommand,
   fipsInstallCommand,
   defaultFipsEnabled = false,
+  fipsSupportedPlatforms = FIPS_SUPPORTED_PLATFORMS,
   hasK8sIntegration,
   cloudSecurityIntegration,
   hasK8sIntegrationMultiPage,
@@ -77,14 +81,28 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
   const { platform, setPlatform } = usePlatform();
   const [showExtendedPlatforms, setShowExtendedPlatforms] = useState(false);
   const [isFipsSelected, setIsFipsSelected] = useState(defaultFipsEnabled);
+  const hasUserChangedFips = useRef(false);
 
+  // The default can change after the first render (e.g. once the policy loads): follow it until
+  // the user has made an explicit choice, then keep the user's choice.
   useEffect(() => {
-    setIsFipsSelected(defaultFipsEnabled);
+    if (!hasUserChangedFips.current) {
+      setIsFipsSelected(defaultFipsEnabled);
+    }
   }, [defaultFipsEnabled]);
 
-  const showFipsSwitch = fipsInstallCommand !== undefined;
+  const onFipsChange = (checked: boolean) => {
+    hasUserChangedFips.current = true;
+    setIsFipsSelected(checked);
+  };
+
+  // The multipage Kubernetes flow hides the platform selector, so FIPS can't be turned off there.
+  const showFipsSwitch = fipsInstallCommand !== undefined && !hasK8sIntegrationMultiPage;
   const isFips = showFipsSwitch && isFipsSelected;
-  const isPlatformUnavailableForFips = isFips && !isFipsSupportedPlatform(platform);
+  const isDisabledForFips = (platformType: PLATFORM_TYPE): boolean =>
+    isFips && !fipsSupportedPlatforms.includes(platformType);
+  const isPlatformUnavailableForFips = isDisabledForFips(platform);
+  // `fipsInstallCommand` is always defined when `isFips` is true; checked again for type narrowing.
   const currentInstallCommand = isFips && fipsInstallCommand ? fipsInstallCommand : installCommand;
 
   useEffect(() => {
@@ -157,7 +175,7 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
       data-test-subj="platformSelectorFipsUnavailableCallout"
       title={i18n.translate('xpack.fleet.enrollmentInstructions.fipsUnavailableCallout', {
         defaultMessage:
-          'No FIPS-compliant package is available for {platform}. Turn off FIPS or select a Linux, DEB or RPM platform.',
+          'No FIPS-compliant package is available for {platform}. Turn off the FIPS-compliant agent switch or select another platform.',
         values: { platform: platformLabel },
       })}
     />
@@ -175,7 +193,7 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
   return (
     <>
       <>
-        {!hasK8sIntegrationMultiPage && showFipsSwitch && (
+        {showFipsSwitch && (
           <>
             <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
               <EuiFlexItem grow={false}>
@@ -184,7 +202,7 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
                     defaultMessage: 'FIPS-compliant agent',
                   })}
                   checked={isFipsSelected}
-                  onChange={(e) => setIsFipsSelected(e.target.checked)}
+                  onChange={(e) => onFipsChange(e.target.checked)}
                   data-test-subj="platformSelectorFipsSwitch"
                 />
               </EuiFlexItem>
@@ -194,7 +212,7 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
                   color="subdued"
                   content={i18n.translate('xpack.fleet.enrollmentInstructions.fipsSwitchTooltip', {
                     defaultMessage:
-                      'Install the FIPS-compliant Elastic Agent package. FIPS packages are available for Linux, DEB and RPM platforms.',
+                      'Install the FIPS-compliant Elastic Agent package. Platforms without a FIPS-compliant package are disabled.',
                   })}
                 />
               </EuiFlexItem>
@@ -214,7 +232,7 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
                 isToggle
                 isSelected={platform === option.id}
                 hasActiveFilters={platform === option.id}
-                isDisabled={isFips && !isFipsSupportedPlatform(option.id)}
+                isDisabled={isDisabledForFips(option.id)}
                 onClick={() => setPlatform(option.id)}
                 data-test-subj={option['data-test-subj']}
               >
@@ -262,13 +280,12 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
                   key: option.id,
                   label: option.label,
                   checked: platform === option.id ? 'on' : undefined,
-                  disabled: isFips && !isFipsSupportedPlatform(option.id),
-                  append:
-                    isFips && !isFipsSupportedPlatform(option.id) ? (
-                      <EuiText size="xs" color="subdued">
-                        {noFipsPackageLabel}
-                      </EuiText>
-                    ) : undefined,
+                  disabled: isDisabledForFips(option.id),
+                  append: isDisabledForFips(option.id) ? (
+                    <EuiText size="xs" color="subdued">
+                      {noFipsPackageLabel}
+                    </EuiText>
+                  ) : undefined,
                   'data-test-subj': option['data-test-subj'],
                 }))}
                 onChange={(_allOptions, _event, option) => {

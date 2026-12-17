@@ -224,21 +224,22 @@ describe('StandaloneInstructions', () => {
       isFips: true,
     });
 
-    it('should return FIPS instructions for linux_aarch64', () => {
+    it('should download the FIPS package for linux_aarch64 and cd into the regular folder', () => {
       expect(result.linux_aarch64.split('\n')).toEqual([
         'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-linux-arm64.tar.gz ',
         'tar xzvf elastic-agent-fips-9.0.0-linux-arm64.tar.gz',
-        'cd elastic-agent-fips-9.0.0-linux-arm64',
+        'cd elastic-agent-9.0.0-linux-arm64',
         'sudo ./elastic-agent install',
       ]);
     });
 
-    it('should return FIPS instructions for rpm_aarch64', () => {
-      expect(result.rpm_aarch64.split('\n')).toEqual([
-        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-aarch64.rpm ',
-        'sudo rpm -vi elastic-agent-fips-9.0.0-aarch64.rpm ',
-        'sudo systemctl enable elastic-agent ',
-        'sudo systemctl start elastic-agent',
+    it('should download the FIPS package for windows and cd into the regular folder', () => {
+      expect(result.windows.split('\n')).toEqual([
+        "$ProgressPreference = 'SilentlyContinue'",
+        'Invoke-WebRequest -Uri https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-windows-x86_64.zip -OutFile elastic-agent-fips-9.0.0-windows-x86_64.zip ',
+        'Expand-Archive .\\elastic-agent-fips-9.0.0-windows-x86_64.zip -DestinationPath .',
+        'cd elastic-agent-9.0.0-windows-x86_64',
+        '.\\elastic-agent.exe install',
       ]);
     });
   });

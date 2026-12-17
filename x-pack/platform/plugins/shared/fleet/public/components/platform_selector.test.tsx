@@ -10,6 +10,7 @@ import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../mock';
 import type { CommandsByPlatform } from '../applications/fleet/components/fleet_server_instructions/utils';
+import { FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS } from '../hooks';
 import type { PLATFORM_TYPE } from '../hooks';
 
 import { PlatformSelector } from './platform_selector';
@@ -84,21 +85,24 @@ describe('PlatformSelector', () => {
     expect(results.getByTestId('enrollmentInstructionsCodeBlock')).toHaveTextContent(
       'fips linux_aarch64'
     );
-    expect(results.getByTestId('platformTypeMac')).toBeDisabled();
-    expect(results.getByTestId('platformTypeLinuxDeb')).not.toBeDisabled();
+    expect(results.getByTestId('platformTypeLinuxDeb')).toBeDisabled();
+    expect(results.getByTestId('platformTypeLinuxRpm')).toBeDisabled();
+    expect(results.getByTestId('platformTypeMac')).not.toBeDisabled();
   });
 
   it('shows a warning instead of a command when FIPS is turned on for an unsupported platform', () => {
     const results = render({ fipsInstallCommand });
 
     act(() => {
-      fireEvent.click(results.getByTestId('platformTypeMac'));
+      fireEvent.click(results.getByTestId('platformTypeLinuxDeb'));
     });
     act(() => {
       fireEvent.click(results.getByTestId('platformSelectorFipsSwitch'));
     });
 
-    expect(results.getByTestId('platformSelectorFipsUnavailableCallout')).toBeInTheDocument();
+    expect(results.getByTestId('platformSelectorFipsUnavailableCallout')).toHaveTextContent(
+      'DEB aarch64'
+    );
     expect(results.queryByTestId('enrollmentInstructionsCodeBlock')).not.toBeInTheDocument();
   });
 
@@ -110,15 +114,69 @@ describe('PlatformSelector', () => {
     });
 
     await waitFor(() => {
-      expect(results.getByRole('option', { name: /Windows x86_64/ })).toHaveAttribute(
+      expect(results.getByRole('option', { name: /Windows MSI/ })).toHaveAttribute(
         'aria-disabled',
         'true'
       );
     });
-    expect(results.getByRole('option', { name: /Linux x86_64/ })).not.toHaveAttribute(
+    expect(results.getByRole('option', { name: /RPM x86_64/ })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(results.getByRole('option', { name: /Windows x86_64/ })).not.toHaveAttribute(
       'aria-disabled',
       'true'
     );
     expect(results.getAllByText('No FIPS build').length).toBeGreaterThan(0);
+  });
+
+  it('only enables the platforms passed in fipsSupportedPlatforms', () => {
+    const results = render({
+      fipsInstallCommand,
+      defaultFipsEnabled: true,
+      fipsSupportedPlatforms: FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS,
+    });
+
+    expect(results.getByTestId('platformTypeMac')).toBeDisabled();
+    expect(results.getByTestId('platformTypeLinux')).not.toBeDisabled();
+  });
+
+  it('does not apply FIPS in the multipage Kubernetes flow, where the switch is hidden', () => {
+    const results = render({
+      fipsInstallCommand,
+      defaultFipsEnabled: true,
+      hasK8sIntegration: true,
+      hasK8sIntegrationMultiPage: true,
+    });
+
+    expect(results.queryByTestId('platformSelectorFipsSwitch')).not.toBeInTheDocument();
+    expect(results.queryByTestId('platformSelectorFipsUnavailableCallout')).not.toBeInTheDocument();
+  });
+
+  it('follows defaultFipsEnabled until the user changes the switch', () => {
+    const results = render({ fipsInstallCommand, defaultFipsEnabled: false });
+    const rerender = (defaultFipsEnabled: boolean) =>
+      results.rerender(
+        <PlatformSelector
+          installCommand={installCommand}
+          fipsInstallCommand={fipsInstallCommand}
+          defaultFipsEnabled={defaultFipsEnabled}
+          hasK8sIntegration={false}
+          hasK8sIntegrationMultiPage={false}
+        />
+      );
+    const fipsSwitch = () => results.getByTestId('platformSelectorFipsSwitch');
+
+    // The default loads after the first render: the switch follows it.
+    rerender(true);
+    expect(fipsSwitch()).toHaveAttribute('aria-checked', 'true');
+
+    // The user turns FIPS off: a later default change keeps the user's choice.
+    act(() => {
+      fireEvent.click(fipsSwitch());
+    });
+    rerender(false);
+    rerender(true);
+    expect(fipsSwitch()).toHaveAttribute('aria-checked', 'false');
   });
 });
