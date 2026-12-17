@@ -47,11 +47,6 @@ interface AcceptedEvent {
   readonly serializedData: string;
 }
 
-/** @internal */
-export interface PubSubServiceOptions {
-  readonly createEventStore?: typeof createEventStore;
-}
-
 interface Subscription {
   readonly topic: string;
   /** Full consumer name, `${pluginId}.${consumer}`. */
@@ -76,15 +71,13 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   private readonly subscriptions: Subscription[] = [];
   /** In dev mode, data that does not survive the JSON round trip is rejected instead of delivered mangled. */
   private readonly checkJsonRoundTrip: boolean;
-  private readonly createEventStore: typeof createEventStore;
   /** Only set when a durable topic is registered. */
   private eventStore?: EventStore;
   private phase: Phase = 'created';
 
-  constructor(coreContext: CoreContext, options: PubSubServiceOptions = {}) {
+  constructor(coreContext: CoreContext) {
     this.logger = coreContext.logger.get('pubsub');
     this.checkJsonRoundTrip = coreContext.env.mode.dev;
-    this.createEventStore = options.createEventStore ?? createEventStore;
   }
 
   public setup(): InternalPubSubSetup {
@@ -115,7 +108,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
 
     const hasDurableTopics = [...this.topics.values()].some(({ durable }) => durable);
     if (hasDurableTopics) {
-      const eventStore = this.createEventStore(
+      const eventStore = createEventStore(
         elasticsearchClient,
         this.logger.get('durable'),
         esCapabilities

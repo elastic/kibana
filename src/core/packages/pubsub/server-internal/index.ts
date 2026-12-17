@@ -8,7 +8,6 @@
  */
 
 export { PubSubService } from './src/pubsub_service';
-export type { PubSubServiceOptions } from './src/pubsub_service';
 export type {
   InternalPubSubSetup,
   InternalPubSubStart,

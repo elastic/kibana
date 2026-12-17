@@ -11,8 +11,18 @@ import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, Topic } from '@kbn/core-pubsub-server';
-import type { AppendResult, EventStore, EventToStore } from './durable/event_store';
+import type {
+  AppendResult,
+  createEventStore,
+  EventStore,
+  EventToStore,
+} from './durable/event_store';
 import { PubSubService } from './pubsub_service';
+
+const mockCreateEventStore = jest.fn<EventStore, Parameters<typeof createEventStore>>();
+jest.mock('./durable/event_store', () => ({
+  createEventStore: (...args: Parameters<typeof createEventStore>) => mockCreateEventStore(...args),
+}));
 
 const PLUGIN = 'ordersPlugin';
 
@@ -70,8 +80,8 @@ const createInMemoryEventStore = () => {
 
 const createHarness = ({ durable = true }: { durable?: boolean } = {}) => {
   const eventStore = createInMemoryEventStore();
-  const createEventStore = jest.fn(() => eventStore.store);
-  const service = new PubSubService(mockCoreContext.create(), { createEventStore });
+  mockCreateEventStore.mockReset().mockReturnValue(eventStore.store);
+  const service = new PubSubService(mockCoreContext.create());
   const setup = service.setup();
   const topic = defineTopic<OrdersTopic>('orders');
   const received: Array<PubSubEvent<{ total: number }>> = [];
@@ -83,16 +93,16 @@ const createHarness = ({ durable = true }: { durable?: boolean } = {}) => {
     },
   });
 
-  return { eventStore, createEventStore, service, topic, received };
+  return { eventStore, service, topic, received };
 };
 
 describe('PubSubService durable topics', () => {
   it('does not touch Elasticsearch when no durable topic is registered', async () => {
-    const { service, createEventStore } = createHarness({ durable: false });
+    const { service } = createHarness({ durable: false });
 
     await service.start(startDeps);
 
-    expect(createEventStore).not.toHaveBeenCalled();
+    expect(mockCreateEventStore).not.toHaveBeenCalled();
   });
 
   it('fails to start when the events index can not be prepared', async () => {

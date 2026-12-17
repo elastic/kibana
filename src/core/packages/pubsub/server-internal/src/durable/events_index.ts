@@ -23,7 +23,7 @@ export const EVENTS_CONCRETE_INDEX = `${EVENTS_INDEX}_1`;
 /** Version of the stored-event shape, written into every event. */
 export const EVENT_SCHEMA_VERSION = 1;
 
-/** Bumped on every additive mapping change, so that an older index gets the new fields. */
+/** Bump on every mapping change, along with a step that updates the mappings of older indices. */
 export const EVENTS_MAPPING_VERSION = 1;
 
 /** One stored event, as written to the events index. */

@@ -55,12 +55,8 @@ const createServerlessClient = ({ indexExists }: { readonly indexExists: boolean
     }
     return { acknowledged: true, shards_acknowledged: true, index: EVENTS_CONCRETE_INDEX };
   });
-  client.indices.existsAlias.mockResolvedValue(true);
   client.indices.getSettings.mockResolvedValue({
     [EVENTS_CONCRETE_INDEX]: { settings: { index: { hidden: 'true' } } },
-  });
-  client.indices.getMapping.mockResolvedValue({
-    [EVENTS_CONCRETE_INDEX]: { mappings: { _meta: { mapping_version: 1 } } },
   });
   return client;
 };
@@ -148,7 +144,6 @@ describe('EventStore.ensureIndex', () => {
   it('fails at once, without retrying, when the existing index has several primary shards', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.indices.create.mockRejectedValue(alreadyExists());
-    client.indices.existsAlias.mockResolvedValue(true);
     client.indices.getSettings.mockResolvedValue({
       [EVENTS_CONCRETE_INDEX]: { settings: { index: { number_of_shards: '2' } } },
     });
@@ -178,13 +173,34 @@ describe('EventStore.ensureIndex', () => {
   it('fails at once, without restoring it, when the existing index lost its alias', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.indices.create.mockRejectedValue(alreadyExists());
-    client.indices.existsAlias.mockResolvedValue(false);
+    client.indices.getSettings.mockRejectedValue(
+      new esErrors.ResponseError(
+        elasticsearchClientMock.createApiResponse({
+          statusCode: 404,
+          body: { error: { type: 'index_not_found_exception' } },
+        })
+      )
+    );
 
     await expect(
       createEventStore(client, loggerMock.create(), stateful).ensureIndex()
     ).rejects.toThrow(/exists without its alias/);
     expect(client.indices.create).toHaveBeenCalledTimes(1);
     expect(client.indices.putAlias).not.toHaveBeenCalled();
+  });
+
+  it('fails at once when the alias points to another index', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.indices.create.mockRejectedValue(alreadyExists());
+    client.indices.getSettings.mockResolvedValue({
+      [EVENTS_CONCRETE_INDEX]: { settings: { index: { number_of_shards: '1' } } },
+      '.kibana_event_bus_events_2': { settings: { index: { number_of_shards: '1' } } },
+    });
+
+    await expect(
+      createEventStore(client, loggerMock.create(), stateful).ensureIndex()
+    ).rejects.toThrow(/points to \[\.kibana_event_bus_events_1, \.kibana_event_bus_events_2\]/);
+    expect(client.indices.create).toHaveBeenCalledTimes(1);
   });
 
   it('still fails on serverless when the existing index reports several primary shards', async () => {

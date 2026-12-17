@@ -73,12 +73,12 @@ describe('durable pubsub topics on Elasticsearch', () => {
   });
 
   /** An events index as an earlier version, or an operator, could have left it. */
-  const createEventsIndex = (settings: Record<string, number>, properties = {}) =>
+  const createEventsIndex = (settings: Record<string, number>) =>
     client.indices.create({
       index: EVENTS_CONCRETE_INDEX,
       aliases: { [EVENTS_INDEX]: {} },
       settings,
-      mappings: { dynamic: 'strict', properties },
+      mappings: { dynamic: 'strict', properties: {} },
     });
 
   afterAll(async () => {
@@ -130,15 +130,6 @@ describe('durable pubsub topics on Elasticsearch', () => {
     await expect(startPubSub()).rejects.toThrow(
       `Index "${EVENTS_CONCRETE_INDEX}" has 2 primary shards. Durable pubsub topics need exactly one`
     );
-  });
-
-  it('adds new fields to an events index created by an older version', async () => {
-    await createEventsIndex({ number_of_shards: 1 }, { topic: { type: 'keyword' } });
-
-    const { publish } = await startPubSub();
-    await publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } });
-
-    expect(await storedEvents()).toHaveLength(1);
   });
 
   it('stores each event with the stored-event contract fields', async () => {

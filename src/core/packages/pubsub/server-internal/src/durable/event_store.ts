@@ -19,7 +19,6 @@ import {
   EVENT_SCHEMA_VERSION,
   EVENTS_CONCRETE_INDEX,
   EVENTS_INDEX,
-  EVENTS_MAPPING_VERSION,
   eventsMappings,
   getEventsSettings,
   type EventDocument,
@@ -61,6 +60,8 @@ const isResponseError = (error: Error): error is errors.ResponseError =>
 
 const isConflict = (error: Error): boolean => isResponseError(error) && error.statusCode === 409;
 
+const isNotFound = (error: Error): boolean => isResponseError(error) && error.statusCode === 404;
+
 const isAlreadyExists = (error: Error): boolean =>
   isResponseError(error) && error.body?.error?.type === 'resource_already_exists_exception';
 
@@ -90,23 +91,28 @@ export const createEventStore = (
    * Kibana creates the index and its alias together, and restoring the feature state restores both.
    * An index without its alias was tampered with, so its contents can not be trusted.
    */
-  const assertAlias = async (): Promise<void> => {
-    const exists = await client.indices.existsAlias({ name: EVENTS_INDEX });
-    if (!exists) {
-      throw new Error(
-        `Index "${EVENTS_CONCRETE_INDEX}" exists without its alias "${EVENTS_INDEX}". Restore the Kibana feature state from a snapshot, or delete the index.`
-      );
+  const getIndexSettings = async () => {
+    try {
+      return Object.entries(await client.indices.getSettings({ index: EVENTS_INDEX }));
+    } catch (error) {
+      if (isNotFound(error)) {
+        throw new Error(
+          `Index "${EVENTS_CONCRETE_INDEX}" exists without its alias "${EVENTS_INDEX}". Restore the Kibana feature state from a snapshot, or delete the index.`
+        );
+      }
+      throw error;
     }
   };
 
-  const assertSingleShard = async (): Promise<void> => {
-    const indices = Object.entries(await client.indices.getSettings({ index: EVENTS_INDEX }));
-    if (indices.length !== 1) {
+  const assertUsableIndex = async (): Promise<void> => {
+    const indices = await getIndexSettings();
+    const names = indices.map(([name]) => name);
+    if (names.length !== 1 || names[0] !== EVENTS_CONCRETE_INDEX) {
       throw new Error(
-        `Alias "${EVENTS_INDEX}" points to ${indices.length} indices. Durable pubsub topics need exactly one.`
+        `Alias "${EVENTS_INDEX}" points to [${names.join(', ')}]. Durable pubsub topics need it on "${EVENTS_CONCRETE_INDEX}" only.`
       );
     }
-    const [[name, { settings }]] = indices;
+    const [[, { settings }]] = indices;
     const shardsSetting = settings?.index?.number_of_shards;
     // Serverless may hide the setting. Only Kibana can create the index there, without it.
     if (shardsSetting === undefined && esCapabilities.serverless) {
@@ -115,16 +121,8 @@ export const createEventStore = (
     const shards = Number(shardsSetting);
     if (shards !== 1) {
       throw new Error(
-        `Index "${name}" has ${shards} primary shards. Durable pubsub topics need exactly one, to keep events in order. Delete or restore the index with a single primary shard.`
+        `Index "${EVENTS_CONCRETE_INDEX}" has ${shards} primary shards. Durable pubsub topics need exactly one, to keep events in order. Delete or restore the index with a single primary shard.`
       );
-    }
-  };
-
-  const updateOlderMappings = async (): Promise<void> => {
-    const [{ mappings }] = Object.values(await client.indices.getMapping({ index: EVENTS_INDEX }));
-    const version = Number(mappings?._meta?.mapping_version ?? 0);
-    if (version < EVENTS_MAPPING_VERSION) {
-      await client.indices.putMapping({ index: EVENTS_INDEX, ...eventsMappings });
     }
   };
 
@@ -133,9 +131,7 @@ export const createEventStore = (
     if (created) {
       return;
     }
-    await assertAlias();
-    await assertSingleShard();
-    await updateOlderMappings();
+    await assertUsableIndex();
   };
 
   const ensureIndex = (): Promise<void> =>
