@@ -30,9 +30,6 @@ export interface SystemIdentity {
 }
 
 /**
- * Authentication services available on the security plugin's start contract.
- */
-/**
  * Exchanges a UIAM token that another Elastic service presented for a token this Kibana holds.
  */
 export interface UiamTokenExchange {
@@ -46,8 +43,9 @@ export interface UiamTokenExchange {
    * The returned token keeps the presented token's expiration. Callers must not persist it.
    *
    * Throws if the request is a fake request, if it carries no UIAM bearer token, or if it carries
-   * no client authentication. UIAM failures propagate unchanged (as `Boom` errors with UIAM's
-   * status code).
+   * no client authentication. A UIAM failure is thrown as a `Boom` error with UIAM's status code.
+   * Its message holds only that status and UIAM's error code, never UIAM's own message, so callers
+   * can log it.
    *
    * @param request The real inbound request that carries the presented token.
    * @param signal Aborts the in-flight request to UIAM.
@@ -55,6 +53,9 @@ export interface UiamTokenExchange {
   exchangeInboundToken(request: KibanaRequest, signal?: AbortSignal): Promise<string>;
 }
 
+/**
+ * Authentication services available on the security plugin's start contract.
+ */
 export interface AuthenticationServiceStart {
   apiKeys: NativeAPIKeysType;
   getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;

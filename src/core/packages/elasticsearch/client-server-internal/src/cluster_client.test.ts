@@ -1539,6 +1539,52 @@ describe('ClusterClient', () => {
       expect(internalClient.child).not.toHaveBeenCalled();
     });
 
+    it("accepts Kibana's own client authentication next to a UIAM bearer token on asCurrentUser", () => {
+      // The authentication providers check a UIAM session this way: a plain object with the
+      // session's access token and Kibana's own client authentication.
+      const providerRequest = {
+        headers: {
+          [AUTHORIZATION_HEADER]: 'Bearer essu_session_token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
+        },
+      };
+
+      client = createClusterClient().asScoped(providerRequest).asCurrentUser;
+
+      expect(scopedClient.child).toHaveBeenCalledWith(
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            [AUTHORIZATION_HEADER]: 'Bearer essu_session_token',
+            [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
+          }),
+        })
+      );
+    });
+
+    it("accepts Kibana's own client authentication next to a UIAM bearer token on asSecondaryAuthUser", () => {
+      const fakeRequest = httpServerMock.createFakeKibanaRequest({
+        headers: {
+          [AUTHORIZATION_HEADER]: 'Bearer essu_session_token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
+        },
+      });
+
+      expect(() => createClusterClient().asScoped(fakeRequest).asSecondaryAuthUser).not.toThrow();
+    });
+
+    it("refuses a client authentication that only starts like Kibana's own", () => {
+      const fakeRequest = httpServerMock.createFakeKibanaRequest({
+        headers: {
+          [AUTHORIZATION_HEADER]: 'Bearer essu_presented_token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret-and-more',
+        },
+      });
+
+      expect(() => createClusterClient().asScoped(fakeRequest).asCurrentUser).toThrow(
+        'must not carry a UIAM bearer token together with'
+      );
+    });
+
     it('sends the shared secret for a fake request that carries only a UIAM bearer token Kibana holds', () => {
       const fakeRequest = httpServerMock.createFakeKibanaRequest({
         headers: { [AUTHORIZATION_HEADER]: 'Bearer essu_exchanged_token' },

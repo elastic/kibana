@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
+
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import {
   HTTPAuthorizationHeader,
@@ -22,6 +24,27 @@ import type { UiamServicePublic } from '../uiam';
 const exchangeResponseSchema = lazySchema(() =>
   z.object({ token: z.string().min(1).max(SERVICE_ACCOUNT_TOKEN_MAX_LENGTH) })
 );
+
+/** UIAM error codes are upper-case identifiers. Anything else is dropped rather than echoed. */
+const UIAM_ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,99}$/;
+
+/**
+ * Rebuilds a UIAM failure from its status code and UIAM error code only. UIAM's own message and
+ * payload can echo request details, and callers log the error they receive.
+ */
+const sanitizeExchangeError = (error: unknown): Error => {
+  if (!Boom.isBoom(error)) {
+    return new Error('UIAM token exchange failed: the request to UIAM did not complete.');
+  }
+
+  const { statusCode } = error.output;
+  const code = (error.output.payload as { error?: { code?: unknown } } | null)?.error?.code;
+  const qualifier =
+    typeof code === 'string' && UIAM_ERROR_CODE_PATTERN.test(code) ? ` [${code}]` : '';
+  return new Boom.Boom(`UIAM token exchange failed (HTTP status: ${statusCode})${qualifier}.`, {
+    statusCode,
+  });
+};
 
 interface UiamInboundTokenExchangeOptions {
   logger: Logger;
@@ -61,12 +84,18 @@ export class UiamInboundTokenExchange implements UiamTokenExchange {
       );
     }
 
-    // UIAM call failures are logged (status only) by the UIAM service and propagate unchanged.
-    const response = await this.uiam.exchangeToken(
-      authorization,
-      { sharedSecret: clientAuthentication },
-      signal
-    );
+    // The UIAM service logs a failure with its status only. The error itself is rebuilt here, so
+    // that no caller logs UIAM's raw message.
+    let response: unknown;
+    try {
+      response = await this.uiam.exchangeToken(
+        authorization,
+        { sharedSecret: clientAuthentication },
+        signal
+      );
+    } catch (error) {
+      throw sanitizeExchangeError(error);
+    }
 
     const parsed = exchangeResponseSchema.safeParse(response);
     if (!parsed.success || !isUiamCredential(parsed.data.token)) {

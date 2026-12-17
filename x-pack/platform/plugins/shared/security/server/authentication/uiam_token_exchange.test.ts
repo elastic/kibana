@@ -98,11 +98,57 @@ describe('UiamInboundTokenExchange', () => {
     expect(uiam.exchangeToken).not.toHaveBeenCalled();
   });
 
-  it('propagates UIAM failures unchanged', async () => {
-    const failure = Boom.unauthorized('invalid client authentication');
-    uiam.exchangeToken.mockRejectedValue(failure);
+  describe('UIAM failures', () => {
+    const uiamFailure = (statusCode: number, payload: unknown) => {
+      const failure = new Boom.Boom(`[SOME_CODE] rejected token ${RELAY_TOKEN}`);
+      failure.output = { statusCode, payload: payload as Boom.Payload, headers: {} };
+      return failure;
+    };
 
-    await expect(tokenExchange.exchangeInboundToken(createInboundRequest())).rejects.toBe(failure);
+    it.each([401, 403, 500, 503])(
+      'keeps the %s status code and drops the message from UIAM',
+      async (statusCode) => {
+        uiam.exchangeToken.mockRejectedValue(
+          uiamFailure(statusCode, {
+            error: {
+              code: 'TOKEN_EPHEMERAL_DEPRECATED_SECOND_FACTOR_EXPIRED',
+              message: RELAY_TOKEN,
+            },
+          })
+        );
+
+        const error = await tokenExchange
+          .exchangeInboundToken(createInboundRequest())
+          .catch((e: unknown) => e);
+
+        expect(Boom.isBoom(error) && error.output.statusCode).toBe(statusCode);
+        expect((error as Error).message).toBe(
+          `UIAM token exchange failed (HTTP status: ${statusCode}) [TOKEN_EPHEMERAL_DEPRECATED_SECOND_FACTOR_EXPIRED].`
+        );
+        expect(JSON.stringify(Boom.isBoom(error) && error.output)).not.toContain(RELAY_TOKEN);
+      }
+    );
+
+    it('drops a UIAM error code that is not an identifier', async () => {
+      uiam.exchangeToken.mockRejectedValue(uiamFailure(500, { error: { code: RELAY_TOKEN } }));
+
+      await expect(tokenExchange.exchangeInboundToken(createInboundRequest())).rejects.toThrow(
+        /^UIAM token exchange failed \(HTTP status: 500\)\.$/
+      );
+    });
+
+    it('replaces an error that did not come from a UIAM response', async () => {
+      uiam.exchangeToken.mockRejectedValue(new Error(`connect ECONNREFUSED ${RELAY_TOKEN}`));
+
+      const error = await tokenExchange
+        .exchangeInboundToken(createInboundRequest())
+        .catch((e: unknown) => e);
+
+      expect(Boom.isBoom(error)).toBe(false);
+      expect((error as Error).message).toBe(
+        'UIAM token exchange failed: the request to UIAM did not complete.'
+      );
+    });
   });
 
   it.each([
