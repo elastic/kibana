@@ -99,9 +99,13 @@ it('retries activation without recreating successful sources', async () => {
 it('links an already active automation and finishes without changing it', async () => {
   mockDraft.isEnabled = true;
   openReview();
-  expect(screen.getByRole('link', { name: 'Manage in Automations' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: /Manage in Automations/ })).toHaveAttribute(
     'href',
     '/automations/draft'
+  );
+  expect(screen.getByRole('link', { name: /Manage in Automations/ })).toHaveAttribute(
+    'target',
+    '_blank'
   );
   expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
@@ -138,7 +142,7 @@ it('resubmits only failed sources before enabling the automation', async () => {
 it('links to repair a missing workflow and offers sources-only completion', async () => {
   mockMissingWorkflow = true;
   openReview();
-  expect(screen.getByRole('link', { name: 'Manage in Automations' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: /Manage in Automations/ })).toHaveAttribute(
     'href',
     '/automations/draft'
   );

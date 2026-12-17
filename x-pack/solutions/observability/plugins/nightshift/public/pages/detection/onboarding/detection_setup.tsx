@@ -95,10 +95,11 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
   const missingWorkflow = detail.data?.isWorkflowMissing === true;
   const draftUnavailable = ensure.isError || missingWorkflow;
   const draft = missingWorkflow ? undefined : ensure.data && (detail.data ?? ensure.data);
-  const openLink = (href: string) => (
+  const openLink = (href: string, target?: '_blank') => (
     <EuiLink
       data-test-subj="nightshiftDetectionSetupCompletionLink"
       href={href}
+      target={target}
       {...getEbtProps({
         action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION,
         element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
@@ -233,7 +234,10 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
                         })
                       : getFormattedError(ensure.error).message}
                   </p>
-                  {openLink(ensure.data ? automationsHref + '/' + ensure.data.id : automationsHref)}
+                  {openLink(
+                    ensure.data ? automationsHref + '/' + ensure.data.id : automationsHref,
+                    '_blank'
+                  )}
                   <EuiButtonEmpty
                     data-test-subj="nightshiftDetectionSetupRetry"
                     onClick={() => ensure.mutate()}
@@ -342,10 +346,13 @@ const InvestigationChoice = ({
         <>
           <EuiSwitch
             label={labels.toggle}
-            labelProps={getEbtLabelProps({
-              action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTO_INVESTIGATION,
-              element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-            })}
+            labelProps={getEbtLabelProps(
+              {
+                action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTO_INVESTIGATION,
+                element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+              },
+              disabled
+            )}
             checked={checked}
             disabled={disabled}
             onChange={(e) => onChange(e.target.checked)}
@@ -397,6 +404,7 @@ const InvestigationChoice = ({
           <EuiLink
             data-test-subj="nightshiftDetectionSetupExistingAutomation"
             href={automationsHref + '/' + automation.id}
+            target="_blank"
             {...getEbtProps({
               action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION,
               element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
