@@ -320,6 +320,37 @@ describe('validateWorkflowInputs', () => {
     });
   });
 
+  describe('text template values', () => {
+    const workflows = createWorkflowsResponse([
+      {
+        id: 'child-wf',
+        name: 'Child Workflow',
+        properties: {
+          kind: { type: 'string', enum: ['bug', 'idea'] },
+          count: { type: 'number' },
+          label: { type: ['string', 'null'] },
+        },
+      },
+    ]);
+    const validate = (inputs: Record<string, unknown>) =>
+      validateWorkflowInputs(
+        { steps: { 'my-step': createWorkflowExecuteStep('my-step', 'child-wf', inputs) } },
+        workflows,
+        mockLineCounter
+      );
+
+    it('does not check the template text against an enum', () => {
+      expect(validate({ kind: '{{ inputs.kind }}', label: '{{ inputs.label }}' })).toEqual([]);
+    });
+
+    it('reports a template for an input that takes no text', () => {
+      const results = validate({ count: '{{ inputs.count }}' });
+      expect(results).toEqual([expect.objectContaining({ ruleId: 'invalidInputType' })]);
+      expect(results[0].message).toContain('renders as text');
+      expect(validate({ count: '${{ inputs.count }}' })).toEqual([]);
+    });
+  });
+
   describe('if/then/else rules of the child inputs', () => {
     const workflows: WorkflowsResponse = {
       totalWorkflows: 1,
@@ -423,11 +454,7 @@ describe('validateWorkflowInputs', () => {
 
     it('requires only the root fields when a value is a template', () => {
       expect(validate({ kind: '${{ inputs.kind }}' })).toEqual([]);
-      expect(
-        validate({ kind: '{{ inputs.kind }}' }).filter(
-          ({ ruleId }) => ruleId === 'missingRequiredInput'
-        )
-      ).toEqual([]);
+      expect(validate({ kind: '{{ inputs.kind }}' })).toEqual([]);
     });
   });
 

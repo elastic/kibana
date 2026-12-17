@@ -14,9 +14,12 @@ import {
   hasConditionalRules,
   resolveConditionalSchema,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
+import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import { isDynamicValue, isReferenceValue } from '@kbn/workflows-yaml';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
+import { isTextTemplate } from '../../../../common/lib/workflow_dependents/find_call_sites';
+import { typesOverlap } from '../../../../common/lib/workflow_dependents/workflow_contract';
 import type { WorkflowsResponse } from '../../../entities/workflows/model/types';
 import {
   getValueFromValueNode,
@@ -158,7 +161,9 @@ function processOneInputEntry(
   if (!propSchemaRaw || typeof propSchemaRaw !== 'object') {
     return [];
   }
-  const errorMessages = validateInputValueType(rawValue, propSchemaRaw as JSONSchema7, schema);
+  const errorMessages = isTextTemplate(rawValue)
+    ? validateTextTemplateType(propSchemaRaw as JSONSchema7, schema)
+    : validateInputValueType(rawValue, propSchemaRaw as JSONSchema7, schema);
   if (!errorMessages) {
     return [];
   }
@@ -171,6 +176,27 @@ function processOneInputEntry(
     errorMessages
   );
   return result ? [result] : [];
+}
+
+/**
+ * A `{{ ... }}` value always renders as text, and its text is known only at run time. So the only
+ * certain error is an input that takes no text at all, such as a number. The literal template text
+ * is not a value to check against `enum`, `pattern` or a format.
+ */
+function validateTextTemplateType(
+  propSchema: JSONSchema7,
+  schema: JsonModelSchemaType
+): string | null {
+  const resolved = (propSchema.$ref && resolveRef(propSchema.$ref, schema)) || propSchema;
+  const { type } = resolved;
+  const typeLabel = Array.isArray(type) ? type.join(' | ') : type;
+  if (typesOverlap('string', typeLabel)) {
+    return null;
+  }
+  return i18n.translate('workflows.validateWorkflowInputs.templateRendersAsText', {
+    defaultMessage: 'a template value renders as text, but the input expects {type}',
+    values: { type: typeLabel },
+  });
 }
 
 function validateInputValueType(
