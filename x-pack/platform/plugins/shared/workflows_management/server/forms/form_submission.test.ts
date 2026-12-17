@@ -57,7 +57,10 @@ const missingForm = () => ({
 const setup = (overrides: Partial<FormSubmissionDeps> = {}) => ({
   areFormsEnabled: jest.fn(async () => true),
   resolveWorkflowForm: jest.fn(async (): Promise<ResolveWorkflowFormResult> => ({ workflow, ref })),
-  executeWorkflowAsServiceAccount: jest.fn(async () => ({ workflowExecutionId: 'exec-1' })),
+  executeWorkflowAsServiceAccount: jest.fn(async () => ({
+    workflowExecutionId: 'exec-1',
+    status: 'scheduled' as const,
+  })),
   consumeSubmitBudget: jest.fn((): InboundRateLimitDecision => ({ allowed: true })),
   ...overrides,
 });
@@ -413,6 +416,25 @@ describe('submitForm', () => {
       outcome: 'error',
       reason: 'run_failed',
       error,
+      ref,
+    });
+  });
+
+  it('returns the 404 with the form when the run failed before it started', async () => {
+    const deps = setup({
+      executeWorkflowAsServiceAccount: jest.fn(async () => ({
+        workflowExecutionId: 'exec-1',
+        status: 'failed' as const,
+      })),
+    });
+
+    const result = await submitForm(deps, request, { summary: 'Login fails' });
+
+    expect(result).toEqual({
+      status: 'not_found',
+      outcome: 'error',
+      reason: 'run_failed',
+      error: new Error('Workflow execution exec-1 failed before it started'),
       ref,
     });
   });

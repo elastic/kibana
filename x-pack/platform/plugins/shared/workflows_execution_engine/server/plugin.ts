@@ -1849,6 +1849,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       if (followUp === 'stop' || workflowExecution.status === ExecutionStatus.FAILED) {
         return {
           workflowExecutionId: workflowExecution.id,
+          status: 'failed',
         };
       }
 
@@ -1870,6 +1871,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         }
         return {
           workflowExecutionId: workflowExecution.id,
+          status: 'scheduled',
         };
       }
 
@@ -1915,6 +1917,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       return {
         workflowExecutionId: workflowExecution.id,
+        status: 'scheduled',
       };
     };
 
@@ -1974,6 +1977,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       if (followUp === 'stop' || workflowExecution.status === ExecutionStatus.FAILED) {
         return {
           workflowExecutionId: workflowExecution.id as string,
+          status: 'failed',
         };
       }
 
@@ -1992,6 +1996,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         }
         return {
           workflowExecutionId: workflowExecution.id as string,
+          status: 'scheduled',
         };
       }
 
@@ -2008,6 +2013,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       return {
         workflowExecutionId: workflowExecution.id as string,
+        status: 'scheduled',
       };
     };
 
@@ -2354,6 +2360,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       if (workflowExecution.status === ExecutionStatus.FAILED) {
         return {
           workflowExecutionId: workflowExecution.id as string,
+          status: 'failed',
         };
       }
 
@@ -2372,6 +2379,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       return {
         workflowExecutionId: workflowExecution.id as string,
+        status: 'scheduled',
       };
     };
 
