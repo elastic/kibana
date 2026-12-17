@@ -43,6 +43,7 @@ export {
   ALERTING_V2_RULES_ALL_ROLE,
   ALERTING_V2_RULES_READ_ROLE,
   ALERTING_V2_ALERTS_ALL_ROLE,
+  ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE,
   ALERTING_V2_ALERTS_READ_ROLE,
   ALERTING_V2_ALERTS_MINIMAL_ALL_ROLE,
   ALERTING_V2_ACTION_POLICIES_ALL_ROLE,
@@ -62,6 +63,7 @@ export {
   buildCreateRuleData,
   buildCreateActionPolicyData,
   buildExternalSourceAttributes,
+  buildCreateExternalSourceData,
   buildRuleTemplateData,
   buildV1RuleTemplateAttributes,
   buildWorkflowYaml,
@@ -115,6 +117,8 @@ export {
   getAlertDeletionPreviewUrl,
   getAlertDeletionUrl,
   getAlertDeletionLastRunUrl,
+  getConnectorUrl,
+  getConnectorsUrl,
 } from '../../urls';
 export {
   ACTION_POLICY_PER_PAGE_MAX,

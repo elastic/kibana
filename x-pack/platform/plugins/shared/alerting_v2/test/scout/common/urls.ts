@@ -195,3 +195,8 @@ export const getAlertDeletionUrl = (spaceId: string): string =>
 
 export const getAlertDeletionLastRunUrl = (spaceId: string): string =>
   withSpace(ALERTS_DELETE_LAST_RUN_API_PATH, spaceId);
+
+export const getConnectorUrl = (id: string, spaceId?: string): string =>
+  withSpace(`/api/actions/connector/${encodeURIComponent(id)}`, spaceId);
+
+export const getConnectorsUrl = (): string => '/api/actions/connectors';

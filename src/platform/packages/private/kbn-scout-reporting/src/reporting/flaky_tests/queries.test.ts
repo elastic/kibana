@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { INFRA_FAILURE_RULES } from '../infra_failure_rules';
 import { ESQL_ROW_LIMIT } from './esql';
 import {
   buildBranchSetupsQuery,
@@ -15,6 +16,7 @@ import {
   buildBranchCountsQuery,
   buildFilePipelineStatsQuery,
   buildFileUnrecoveredDaysQuery,
+  buildInfraFailureBuildsQuery,
   buildSetupBuildsQuery,
   buildTestMetadataQuery,
   buildTestStatsQuery,
@@ -22,6 +24,7 @@ import {
   fetchFailingFiles,
   fetchBranchCounts,
   fetchFilePipelineStats,
+  fetchInfraFailureBuilds,
   fetchSampleFailures,
   fetchSetupBuilds,
   fetchTargetStats,
@@ -1105,6 +1108,93 @@ describe('fetchTargetStats', () => {
       { pipeline: 'appex-qa-stateful-kibana-ftr-tests', runScope: undefined, builds: 5 },
       { pipeline: undefined, runScope: undefined, builds: 50 },
     ]);
+  });
+});
+
+describe('buildInfraFailureBuildsQuery', () => {
+  const query = buildInfraFailureBuildsQuery(scope, ['p1', 'f1']);
+
+  it('reads the failed attempts of the tests, in the frameworks the rules apply to', () => {
+    expect(query).toContain('buildkite.pipeline.slug IN ("kibana-on-merge")');
+    expect(query).toContain(
+      'event.action == "test-end" AND reporter.type IN ("playwright", "ftr") AND ' +
+        'test.status IN ("failed", "timedOut") AND test.id IN ("p1", "f1")'
+    );
+  });
+
+  it('matches each rule on the runs it applies to, in the error or the console errors', () => {
+    // Scout and FTR on Cloud, in the stack trace or the message
+    expect(query).toContain(
+      '(((reporter.type == "playwright" AND test_run.target.type == "cloud") OR ' +
+        '(reporter.type == "ftr" AND test_run.target.type == "cloud")) AND ' +
+        '(event.error.stack_trace LIKE "*role is not defined*" OR ' +
+        'event.error.message LIKE "*role is not defined*"))'
+    );
+    // Scout anywhere, FTR on Cloud only
+    expect(query).toContain(
+      '((reporter.type == "playwright" OR ' +
+        '(reporter.type == "ftr" AND test_run.target.type == "cloud")) AND ' +
+        '(event.error.stack_trace LIKE "*ECONNREFUSED*" OR event.error.message LIKE "*ECONNREFUSED*"))'
+    );
+    // Scout on Cloud, in the console errors
+    expect(query).toContain(
+      '(((reporter.type == "playwright" AND test_run.target.type == "cloud")) AND ' +
+        '(MV_CONCAT(test.console_errors::keyword, "\\n") LIKE "*ChunkLoadError*" OR '
+    );
+    expect(query).toContain(
+      'MV_CONCAT(test.console_errors::keyword, "\\n") LIKE "*net::ERR_CONNECTION_RESET*"'
+    );
+  });
+
+  it('covers every rule', () => {
+    expect(query.match(/\(\(+reporter\.type == /g)).toHaveLength(INFRA_FAILURE_RULES.length);
+    for (const { substrings } of INFRA_FAILURE_RULES) {
+      for (const substring of substrings) {
+        expect(query).toContain(`LIKE "*${substring}*"`);
+      }
+    }
+  });
+
+  it('keeps the builds where every failed attempt of the test matches a rule', () => {
+    expect(query).toContain(
+      'STATS failures = COUNT(*), infra_failures = SUM(infra) BY test.id, buildkite.build.id | ' +
+        'WHERE infra_failures == failures | ' +
+        'STATS build_ids = VALUES(buildkite.build.id) BY test.id | RENAME test.id AS test_id'
+    );
+  });
+});
+
+describe('fetchInfraFailureBuilds', () => {
+  it('returns the build ids per test, for the tests of the frameworks the rules apply to', async () => {
+    const { client, esql } = mockEs([
+      { test_id: 'p1', build_ids: ['build-1', 'build-2'] },
+      // `VALUES` gives a single value as itself
+      { test_id: 'f1', build_ids: 'build-3' },
+    ]);
+
+    const builds = await fetchInfraFailureBuilds(client, scope, [
+      { testId: 'p1', framework: 'playwright' },
+      { testId: 'f1', framework: 'ftr' },
+      { testId: 'j1', framework: 'jest' },
+    ]);
+
+    expect(builds).toEqual(
+      new Map([
+        ['p1', new Set(['build-1', 'build-2'])],
+        ['f1', new Set(['build-3'])],
+      ])
+    );
+    expect(esql).toHaveBeenCalledTimes(1);
+    expect(esql.mock.calls[0][0].query).toContain('test.id IN ("p1", "f1")');
+  });
+
+  it('skips the query when no test is of a framework the rules apply to', async () => {
+    const { client, esql } = mockEs([]);
+
+    expect(
+      await fetchInfraFailureBuilds(client, scope, [{ testId: 'j1', framework: 'jest' }])
+    ).toEqual(new Map());
+    expect(esql).not.toHaveBeenCalled();
   });
 });
 

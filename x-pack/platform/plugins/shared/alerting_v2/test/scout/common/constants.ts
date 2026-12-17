@@ -73,4 +73,7 @@ export {
   ALERTING_V2_INTERNAL_ALERTS_DELETE_API_PATH as ALERTS_DELETE_API_PATH,
   ALERTING_V2_INTERNAL_ALERTS_DELETE_LAST_RUN_API_PATH as ALERTS_DELETE_LAST_RUN_API_PATH,
 } from '@kbn/alerting-v2-constants';
-export { RULE_TEMPLATE_SAVED_OBJECT_TYPE } from '../../../common/saved_object_types';
+export {
+  EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
+  RULE_TEMPLATE_SAVED_OBJECT_TYPE,
+} from '../../../common/saved_object_types';

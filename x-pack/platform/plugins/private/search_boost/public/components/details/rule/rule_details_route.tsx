@@ -21,7 +21,7 @@ import { DEFAULT_RULE_BADGE, EDIT_RULE_LABEL, RULES_TAB_LABEL } from '../../../t
 import type { DeleteTarget } from '../../delete/delete_confirmation';
 import { DeleteConfirmation } from '../../delete/delete_confirmation';
 import type { SaveTarget } from '../../save/save_flyout';
-import { SaveFlyout } from '../../save/save_flyout';
+import { SaveFlyout, getRuleEditTarget } from '../../save/save_flyout';
 import { DetailsLayout, getDeleteHeaderAction, getEditHeaderAction } from '../details_layout';
 import { useLeaveAfterAction } from '../use_leave_after_action';
 import { RuleDetailsPage } from './rule_details_page';
@@ -77,30 +77,30 @@ export const RuleDetailsRoute = ({
       },
     [listedRule, simulation]
   );
-  const editableRule = canEdit && rule && !isDefaultRule(rule) ? rule : undefined;
+  const deletableRule = canEdit && rule && !isDefaultRule(rule) ? rule : undefined;
   const headerActions = useMemo(
     () =>
-      editableRule
+      deletableRule
         ? [
             getDeleteHeaderAction({
-              run: () => setDeleteTarget({ kind: 'rule', rule: editableRule }),
+              run: () => setDeleteTarget({ kind: 'rule', rule: deletableRule }),
               testId: 'searchBoostDetailsDeleteRule',
             }),
           ]
         : undefined,
-    [editableRule]
+    [deletableRule]
   );
-  const editAction = useMemo(
-    () =>
-      editableRule
-        ? getEditHeaderAction({
-            label: EDIT_RULE_LABEL,
-            run: () => setSaveTarget({ kind: 'rule', rule: editableRule }),
-            testId: 'searchBoostDetailsEditRule',
-          })
-        : undefined,
-    [editableRule]
-  );
+  const editAction = useMemo(() => {
+    if (!canEdit || !rule) {
+      return undefined;
+    }
+    const target = getRuleEditTarget(rule);
+    return getEditHeaderAction({
+      label: EDIT_RULE_LABEL,
+      run: () => setSaveTarget(target),
+      testId: 'searchBoostDetailsEditRule',
+    });
+  }, [canEdit, rule]);
   const profile = rule && lists?.profiles.find(({ name }) => name === rule.boost_profile);
 
   const getMatchLinkProps = (name: string): LinkProps | undefined => {

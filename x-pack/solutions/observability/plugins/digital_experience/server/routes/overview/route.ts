@@ -9,12 +9,16 @@ import { lazySchema, z } from '@kbn/zod/v4';
 import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 import { getIndices } from '../../lib/helpers/get_indices';
 import { supportsSessionTrends } from '../../../common/histogram';
-import { OVERVIEW_PERCENTILES } from '../../../common/overview_filters';
+import {
+  OVERVIEW_FILTER_MAX_LENGTHS,
+  OVERVIEW_PERCENTILES,
+} from '../../../common/overview_filters';
 import { readOverviewFilters } from '../../../common/overview_filters_param';
 import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import type {
   ApplicationEntryPagesResponse,
   ApplicationOverviewKpisResponse,
+  ApplicationPageDetailsResponse,
   ApplicationOverviewResponse,
   ApplicationTrendSourceResponse,
 } from '../../../common/types/overview';
@@ -44,6 +48,7 @@ import {
   timeZoneShape,
 } from '../params';
 import { getEntryPages } from './otel/get_entry_pages';
+import { getPageDetails } from './otel/get_page_details';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
 import { getVersionComparison, getVersionTrends, getVersions } from './otel/get_versions';
@@ -61,6 +66,9 @@ export const APPLICATION_ENTRY_PAGES_ENDPOINT =
 
 export const APPLICATION_OVERVIEW_KPIS_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/kpis';
+
+export const APPLICATION_PAGE_DETAILS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/page-details';
 
 export const APPLICATION_VERSIONS_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/versions';
@@ -245,6 +253,47 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/**
+ * One page of Top pages, for its flyout: its web vitals with their ratings, from the events (APM's
+ * privilege), and its sessions, from the session summaries, in the Overview's range and filters.
+ */
+const pageDetailsRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_PAGE_DETAILS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: z
+        .object({
+          ...filteredTimeRangeShape(),
+          // The page as Top pages names it: its route, or its URL without the query string
+          page: z.string().min(1).max(OVERVIEW_FILTER_MAX_LENGTHS.pageUrl),
+        })
+        .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+    })
+  ),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<ApplicationPageDetailsResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    const summaries = await getSummariesReachFor({
+      indices: search.indices,
+      getSessionsServices,
+      logger,
+    });
+    try {
+      return await getPageDetails({ ...search, page: params.query.page, summaries });
+    } catch (error) {
+      throw toReadError(error, logger, 'the page details');
+    }
+  },
+});
+
 /** The busiest and the newest versions of the application, with their metrics. */
 const versionsRoute = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_VERSIONS_ENDPOINT,
@@ -331,6 +380,7 @@ export const overviewRouteRepository = {
   ...trendSourceRoute,
   ...overviewKpisRoute,
   ...entryPagesRoute,
+  ...pageDetailsRoute,
   ...versionsRoute,
   ...versionComparisonRoute,
   ...versionTrendsRoute,

@@ -54,6 +54,36 @@ describe('getExecutionsByIds', () => {
     expect(result.missing).toEqual(['b']);
   });
 
+  it('throws when mget returns an error instead of found: false', async () => {
+    const { esClient, logger } = createSetup();
+    esClient.mget.mockResolvedValue({
+      docs: [
+        { _id: 'a', _index: DEFAULT_INDEX, found: true, _source: { id: 'a' } },
+        { _id: 'b', _index: DEFAULT_INDEX, error: { type: 'no_shard_available_action_exception' } },
+      ],
+    } as never);
+
+    await expect(
+      getExecutionsByIds({ esClient, ids: ['a', 'b'], defaultIndex: DEFAULT_INDEX, logger })
+    ).rejects.toThrow('Incomplete Elasticsearch read for executions [b]');
+  });
+
+  it('treats a missing default index as absence', async () => {
+    const { esClient, logger } = createSetup();
+    esClient.mget.mockResolvedValue({
+      docs: [{ _id: 'a', _index: DEFAULT_INDEX, error: { type: 'index_not_found_exception' } }],
+    } as never);
+
+    const result = await getExecutionsByIds({
+      esClient,
+      ids: ['a'],
+      defaultIndex: DEFAULT_INDEX,
+      logger,
+    });
+
+    expect(result.missing).toEqual(['a']);
+  });
+
   it('puts all ids in missing when none are found', async () => {
     const { esClient, logger } = createSetup();
     esClient.mget.mockResolvedValue({

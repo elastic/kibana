@@ -68,8 +68,3 @@ export const getTableRow = ({
     .eq(rowIndex)
     .should('exist');
 };
-
-export const openRowActionMenu = (options?: ListRowOptions): Cypress.Chainable => {
-  getTableRow(options).findByTestSubj('endpointTableRowActions', { log: true }).click();
-  return cy.getByTestSubj('tableRowActionsMenuPanel');
-};

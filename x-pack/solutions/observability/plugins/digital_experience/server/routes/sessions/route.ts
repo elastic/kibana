@@ -492,6 +492,7 @@ const sessionFilterFields = () => ({
   withoutUser: z.stringbool().optional(),
   frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+  visitedPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
   minDurationMs: durationMs(),
   maxDurationMs: durationMs(),
 });
@@ -538,6 +539,7 @@ const filterParamsOf = ({
   withoutUser,
   frustrationTarget,
   frustrationPage,
+  visitedPage,
   minDurationMs,
   maxDurationMs,
   ...rest
@@ -560,6 +562,7 @@ const filterParamsOf = ({
       withoutUser,
       frustrationTarget,
       frustrationPage,
+      visitedPage,
       minDurationMs,
       maxDurationMs,
     },
