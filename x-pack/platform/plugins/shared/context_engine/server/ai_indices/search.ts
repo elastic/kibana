@@ -13,6 +13,7 @@ import { isIndexPattern } from '../../common/ai_index_dest';
 import { MAX_AI_INDEX_QUERY_LIMIT } from '../../common/constants';
 import type { AiIndexItem, QueryAiIndicesResponse } from '../../common/http_api/ai_indices';
 import { isKiJsonObject } from '../../common/ki_lifecycle_status';
+import { isSemanticSearchAvailable } from '../utils/semantic_search_availability';
 import { AiIndexThrottledError } from './errors';
 import { probeAiIndices, type ProbedAiIndex } from './filter_readable_ai_indices';
 import { executeAiIndexQuery } from './query';
@@ -28,6 +29,8 @@ export interface SearchAiIndicesRequest {
 
 export interface SearchAiIndicesParams extends SearchAiIndicesRequest {
   readonly esClient: ElasticsearchClient;
+  /** Checks that the inference endpoints of the semantic fields exist. */
+  readonly internalEsClient: ElasticsearchClient;
   readonly aiIndexService: Pick<AiIndexService, 'list'>;
   readonly logger: Logger;
   readonly spaceId: string;
@@ -85,16 +88,30 @@ const probeReadable = async ({
   }
 };
 
+const KEEP = '| KEEP _index, _id, id, updated_at, @timestamp, content, attributes';
+
+const fromSources = (targets: readonly AiIndexItem[]): string =>
+  `FROM ${targets
+    .map(({ dest }) => JSON.stringify(dest.value))
+    .join(', ')} METADATA _id, _index, _score`;
+
+const buildLexicalQuery = (targets: readonly AiIndexItem[]): string =>
+  [
+    fromSources(targets),
+    '| WHERE MATCH(content, ?query)',
+    '| SORT _score DESC, _id ASC',
+    KEEP,
+  ].join('\n');
+
 const buildHybridQuery = (targets: readonly AiIndexItem[], size: number): string => {
-  const fromSources = targets.map(({ dest }) => JSON.stringify(dest.value)).join(', ');
   return [
-    `FROM ${fromSources} METADATA _id, _index, _score`,
+    fromSources(targets),
     '| FORK',
     `    ( WHERE MATCH(content, ?query) | SORT _score DESC | LIMIT ${size} )`,
     `    ( WHERE MATCH(content.semantic, ?query) | SORT _score DESC | LIMIT ${size} )`,
     '| FUSE',
     '| SORT _score DESC, _id ASC',
-    '| KEEP _index, _id, id, updated_at, @timestamp, content, attributes',
+    KEEP,
   ].join('\n');
 };
 
@@ -111,6 +128,7 @@ const nonEmptyString = (value: KiJsonValue | undefined): string | undefined =>
  */
 export const searchAiIndices = async ({
   esClient,
+  internalEsClient,
   aiIndexService,
   logger,
   spaceId,
@@ -163,12 +181,18 @@ export const searchAiIndices = async ({
     return stream?.dest.type === 'data_stream' ? stream.id : undefined;
   };
 
+  const semantic = await isSemanticSearchAvailable({
+    esClient: internalEsClient,
+    index: targets.map(({ dest }) => dest.value),
+    field: 'content.semantic',
+  });
+
   let response: QueryAiIndicesResponse;
   try {
     response = await executeAiIndexQuery({
       esClient,
       spaceId,
-      query: buildHybridQuery(targets, size),
+      query: semantic ? buildHybridQuery(targets, size) : buildLexicalQuery(targets),
       params: { query },
       limit: size,
       user_id: userId,

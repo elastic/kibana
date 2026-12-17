@@ -51,6 +51,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
   constructor(
     private readonly deps: {
       esClient: ElasticsearchClient;
+      internalEsClient: ElasticsearchClient;
       spaceId: string;
       auditLogger: AuditLogger;
       aiIndexService: Pick<AiIndexService, 'get' | 'list'>;
@@ -157,10 +158,11 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
   }
 
   async search(request: SearchAiIndicesRequest): Promise<AiIndexSearchResult[]> {
-    const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
+    const { esClient, internalEsClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
       const results = await searchAiIndices({
         esClient,
+        internalEsClient,
         aiIndexService,
         logger,
         spaceId,

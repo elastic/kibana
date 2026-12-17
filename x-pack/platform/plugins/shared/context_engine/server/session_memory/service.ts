@@ -13,6 +13,7 @@ import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
 import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
 import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { toIsoDate } from '../../common/validation';
+import { isSemanticSearchAvailable } from '../utils/semantic_search_availability';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
@@ -300,22 +301,29 @@ export const createSessionMemoryService = (
       ...(uniqueSessionIds.length > 0 ? [{ terms: { session_id: uniqueSessionIds } }] : []),
     ];
 
+    const semantic = await isSemanticSearchAvailable({
+      esClient,
+      index: SESSION_MEMORY_DATA_STREAM,
+      field: 'content.semantic_text',
+    });
     const ranked = await esClient.search<StoredSessionMemory>({
       index: SESSION_MEMORY_DATA_STREAM,
       ignore_unavailable: true,
       allow_partial_search_results: false,
       size: fetchSize,
       _source: ['id'],
-      retriever: {
-        rrf: {
-          retrievers: [
-            { standard: { query: { match: { content: query } } } },
-            { standard: { query: { match: { 'content.semantic_text': query } } } },
-          ],
-          filter,
-          rank_window_size: fetchSize,
-        },
-      },
+      retriever: semantic
+        ? {
+            rrf: {
+              retrievers: [
+                { standard: { query: { match: { content: query } } } },
+                { standard: { query: { match: { 'content.semantic_text': query } } } },
+              ],
+              filter,
+              rank_window_size: fetchSize,
+            },
+          }
+        : { standard: { query: { match: { content: query } }, filter } },
     });
     const rankedHits = ranked.hits.hits.flatMap(({ _id: docId, _source }) =>
       docId && typeof _source?.id === 'string' && _source.id !== ''

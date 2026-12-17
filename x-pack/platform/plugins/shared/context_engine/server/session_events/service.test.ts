@@ -18,9 +18,14 @@ import {
   MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
   MAX_SESSION_EVENTS_SEARCH_SIZE,
 } from '../../common/constants';
+import { isSemanticSearchAvailable } from '../utils/semantic_search_availability';
 import { SESSION_EVENTS_DATA_STREAM } from './data_streams';
 import { createSessionEventsService } from './service';
 import type { SessionEventInput, SessionEventsScope, StoredSessionEvent } from './types';
+
+jest.mock('../utils/semantic_search_availability');
+
+const isSemanticSearchAvailableMock = jest.mocked(isSemanticSearchAvailable);
 
 const NOW = new Date('2026-11-16T10:00:00.000Z');
 const scope: SessionEventsScope = { space: 'default', userId: 'jdoe' };
@@ -511,6 +516,30 @@ describe('createSessionEventsService', () => {
     beforeEach(() => {
       esClient.search.mockReset();
       esClient.search.mockResolvedValue(searchHitsResponse([]));
+      isSemanticSearchAvailableMock.mockReset();
+      isSemanticSearchAvailableMock.mockResolvedValue(true);
+    });
+
+    it('runs a lexical search when semantic search is unavailable', async () => {
+      isSemanticSearchAvailableMock.mockResolvedValue(false);
+
+      await service.search(scope, { query: 'connection pool', size: 25 });
+
+      expect(isSemanticSearchAvailableMock).toHaveBeenCalledWith({
+        esClient,
+        index: SESSION_EVENTS_DATA_STREAM,
+        field: 'content.semantic_text',
+      });
+      expect(searchRequest()?.retriever).toEqual({
+        standard: {
+          query: { match: { content: 'connection pool' } },
+          filter: [
+            { term: { space: 'default' } },
+            { term: { user_id: 'jdoe' } },
+            { terms: { type: ['user', 'assistant'] } },
+          ],
+        },
+      });
     });
 
     it('runs a single hybrid RRF search in the caller scope for user and assistant events', async () => {

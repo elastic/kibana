@@ -11,9 +11,14 @@ import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
 import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
+import { isSemanticSearchAvailable } from '../utils/semantic_search_availability';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import { createSessionMemoryService } from './service';
 import type { StoredSessionMemory } from './types';
+
+jest.mock('../utils/semantic_search_availability');
+
+const isSemanticSearchAvailableMock = jest.mocked(isSemanticSearchAvailable);
 
 const NOW = new Date('2026-11-09T10:00:00.000Z');
 const scope = { space: 'default', userId: 'jdoe' };
@@ -569,6 +574,25 @@ describe('createSessionMemoryService', () => {
 
     beforeEach(() => {
       esClient.search.mockResolvedValue(searchResponse([]));
+      isSemanticSearchAvailableMock.mockResolvedValue(true);
+    });
+
+    it('runs a lexical search when semantic search is unavailable', async () => {
+      isSemanticSearchAvailableMock.mockResolvedValue(false);
+
+      await service.search(scope, { query: 'connection pool', size: 10 });
+
+      expect(isSemanticSearchAvailableMock).toHaveBeenCalledWith({
+        esClient,
+        index: SESSION_MEMORY_DATA_STREAM,
+        field: 'content.semantic_text',
+      });
+      expect(searchRequest(0)?.retriever).toEqual({
+        standard: {
+          query: { match: { content: 'connection pool' } },
+          filter: [{ term: { space: 'default' } }, { term: { user_id: 'jdoe' } }],
+        },
+      });
     });
 
     it('runs a hybrid RRF search with overfetch in the caller scope and skips Query 2 when empty', async () => {
