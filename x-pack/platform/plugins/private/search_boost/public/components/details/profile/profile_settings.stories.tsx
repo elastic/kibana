@@ -6,13 +6,18 @@
  */
 
 import type { Meta, StoryObj } from '@storybook/react';
+import { ALL_PUBLIC_FIELD_ACCESS, MOCK_INDICES_DEFAULTS } from '../../test_utils/mock_boost_data';
 import { getMockProfile } from '../../test_utils/mock_details_data';
 import { ProfileSettings } from './profile_settings';
 
 const meta: Meta<typeof ProfileSettings> = {
   component: ProfileSettings,
   title: 'Search boost/Details/Profile settings',
-  args: { profile: getMockProfile('catalog-fast') },
+  args: {
+    profile: getMockProfile('catalog-fast'),
+    fieldAccess: ALL_PUBLIC_FIELD_ACCESS,
+    indicesDefaults: MOCK_INDICES_DEFAULTS,
+  },
 };
 
 export default meta;

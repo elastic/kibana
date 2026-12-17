@@ -8,12 +8,14 @@
 import React, { useMemo, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import { reactRouterNavigate } from '@kbn/kibana-react-plugin/public';
+import { getIndicesFieldDefaults } from '../../../../common/profile_restrictions';
 import { isManagedProfile } from '../../../../common/profiles';
 import { isDefaultRule } from '../../../../common/rules';
 import type { BoostRuleListItem } from '../../../../common/types';
 import type { BoostLists } from '../../../api';
-import { useBoostSimulation } from '../../../api';
+import { useBoostSimulation, useProfileFieldAccess } from '../../../api';
 import { useSearchBoostServices } from '../../../services_context';
+import { LoadErrorState } from '../../page_states';
 import { withStorageSizes } from '../../usage';
 import { PROFILES_PATH, getRulePath, getRulesListLocation } from '../../../links';
 import {
@@ -49,6 +51,15 @@ export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDeta
 
   const { http } = useSearchBoostServices();
   const profile = lists?.profiles.find(({ name }) => name === profileName);
+  const {
+    data: fieldAccess,
+    error: fieldAccessError,
+    isFetching: isFetchingFieldAccess,
+    refetch: refetchFieldAccess,
+  } = useProfileFieldAccess(http);
+  const indicesDefaults = fieldAccess
+    ? getIndicesFieldDefaults(lists?.profiles ?? [], fieldAccess.indices)
+    : {};
   const { data: simulation } = useBoostSimulation(http, profile && { profile });
   const rules = useMemo(
     () =>
@@ -99,19 +110,30 @@ export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDeta
         actions={headerActions}
         primaryAction={editAction}
       >
-        <ProfileDetailsPage
-          profile={profile}
-          rules={rules}
-          periodSizes={simulation?.periodSizes}
-          isLoading={!lists}
-          backLinkProps={reactRouterNavigate(history, PROFILES_PATH)}
-          getRuleLinkProps={(name) => reactRouterNavigate(history, getRulePath(name))}
-          getRulesListLinkProps={(name) => reactRouterNavigate(history, getRulesListLocation(name))}
-          canEdit={canEdit}
-          onCreateRule={() => setSaveTarget({ kind: 'rule', profileName })}
-          onEditRule={(rule) => setSaveTarget(getRuleEditTarget(rule))}
-          onDeleteRule={(rule) => setDeleteTarget({ kind: 'rule', rule })}
-        />
+        {fieldAccessError && !isFetchingFieldAccess ? (
+          <LoadErrorState
+            message={fieldAccessError.body?.message ?? fieldAccessError.message}
+            onRetry={() => refetchFieldAccess()}
+          />
+        ) : (
+          <ProfileDetailsPage
+            profile={profile}
+            fieldAccess={fieldAccess}
+            indicesDefaults={indicesDefaults}
+            rules={rules}
+            periodSizes={simulation?.periodSizes}
+            isLoading={!lists}
+            backLinkProps={reactRouterNavigate(history, PROFILES_PATH)}
+            getRuleLinkProps={(name) => reactRouterNavigate(history, getRulePath(name))}
+            getRulesListLinkProps={(name) =>
+              reactRouterNavigate(history, getRulesListLocation(name))
+            }
+            canEdit={canEdit}
+            onCreateRule={() => setSaveTarget({ kind: 'rule', profileName })}
+            onEditRule={(rule) => setSaveTarget(getRuleEditTarget(rule))}
+            onDeleteRule={(rule) => setDeleteTarget({ kind: 'rule', rule })}
+          />
+        )}
       </DetailsLayout>
       {saveTarget && (
         <SaveFlyout

@@ -52,7 +52,7 @@ const setup = (
       kibanaResponseFactory
     );
   };
-  return { callSimulate, aborted$ };
+  return { callSimulate, aborted$, core };
 };
 
 describe('POST a boost simulation', () => {
@@ -75,6 +75,70 @@ describe('POST a boost simulation', () => {
     const response = await callSimulate({ profile: { name: 'catalog-fast', type: 'indices' } });
 
     expect(response.payload).toMatchObject({ outrankedByRuleNames: {} });
+  });
+
+  it('simulates a profile with only its public fields', async () => {
+    const simulate = jest.fn(async () => SIMULATED);
+    const { callSimulate, core } = setup(simulate);
+    core.elasticsearch.client.asInternalUser.cluster.getSettings.mockResolvedValue({
+      defaults: {
+        serverless: {
+          search: {
+            boost_profile: {
+              restrictions: { public: ['indices.min_boost', 'indices.max_boost'], read_only: [] },
+            },
+          },
+        },
+      },
+    } as never);
+
+    await callSimulate({
+      profile: { name: 'catalog-fast', type: 'indices', min_boost: 1, max_boost: 3, prewarm: true },
+    });
+
+    expect(simulate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: { profile: { name: 'catalog-fast', type: 'indices', min_boost: 1, max_boost: 3 } },
+      }),
+      expect.anything()
+    );
+  });
+
+  it('simulates a data streams profile with only its public period fields', async () => {
+    const simulate = jest.fn(async () => SIMULATED);
+    const { callSimulate, core } = setup(simulate);
+    core.elasticsearch.client.asInternalUser.cluster.getSettings.mockResolvedValue({
+      defaults: {
+        serverless: {
+          search: {
+            boost_profile: {
+              restrictions: {
+                public: ['data_streams.recent.min_boost', 'data_streams.recent.max_boost'],
+                read_only: ['data_streams.recent.max_age'],
+              },
+            },
+          },
+        },
+      },
+    } as never);
+
+    await callSimulate({
+      profile: {
+        name: 'logs',
+        type: 'data_streams',
+        recent: { min_boost: 2, max_boost: 19, max_age: '12h' },
+        background: { min_boost: 1, max_boost: 2 },
+      },
+    });
+
+    expect(simulate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: {
+          profile: { name: 'logs', type: 'data_streams', recent: { min_boost: 2, max_boost: 19 } },
+        },
+      }),
+      expect.anything()
+    );
   });
 
   it('names the rule that a simulated rule ties with', async () => {

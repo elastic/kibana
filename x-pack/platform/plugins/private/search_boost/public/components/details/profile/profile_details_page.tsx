@@ -7,6 +7,11 @@
 
 import React from 'react';
 import { EuiHorizontalRule, EuiSpacer } from '@elastic/eui';
+import { isCompleteDataStreamsProfile } from '../../../../common/profiles';
+import type {
+  IndicesFieldDefaults,
+  ProfileFieldAccess,
+} from '../../../../common/profile_restrictions';
 import type { BoostPeriodSizes, BoostProfile, BoostRuleListItem } from '../../../../common/types';
 import type { LinkProps } from '../../../types';
 import { getUsage } from '../../usage';
@@ -28,6 +33,9 @@ import {
 export interface ProfileDetailsPageProps {
   /** Left out once loaded means the profile wasn't found. */
   profile?: BoostProfile;
+  /** Which settings the project shows. Left out while loading. */
+  fieldAccess?: ProfileFieldAccess;
+  indicesDefaults: IndicesFieldDefaults;
   /** The boost rules that use the profile. Must keep its identity between renders. */
   rules: BoostRuleListItem[];
   periodSizes?: BoostPeriodSizes;
@@ -49,6 +57,8 @@ export interface ProfileDetailsPageProps {
 
 export const ProfileDetailsPage = ({
   profile,
+  fieldAccess,
+  indicesDefaults,
   rules,
   periodSizes,
   isLoading = false,
@@ -61,7 +71,7 @@ export const ProfileDetailsPage = ({
   onDuplicateRule,
   onDeleteRule,
 }: ProfileDetailsPageProps) => {
-  if (isLoading) return <LoadingState />;
+  if (isLoading || !fieldAccess) return <LoadingState />;
   if (!profile) {
     return (
       <DetailsNotFound
@@ -75,7 +85,13 @@ export const ProfileDetailsPage = ({
   return (
     <>
       <DetailsColumns
-        start={<ProfileSettings profile={profile} />}
+        start={
+          <ProfileSettings
+            profile={profile}
+            fieldAccess={fieldAccess}
+            indicesDefaults={indicesDefaults}
+          />
+        }
         end={
           <ProfileUsage
             profile={profile}
@@ -86,7 +102,7 @@ export const ProfileDetailsPage = ({
       />
       <EuiHorizontalRule margin="none" />
       <EuiSpacer size="l" />
-      {profile.type === 'data_streams' && (
+      {isCompleteDataStreamsProfile(profile) && (
         <>
           <BoostTimelineSection
             profile={profile}

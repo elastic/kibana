@@ -28,8 +28,9 @@ type ProfileItem = ContentListItem &
   BoostProfile & {
     source: BoostProfile;
     isManaged: boolean;
-    minBoost: number;
-    maxBoost: number;
+    /** Left out when the project keeps the boost private. */
+    minBoost?: number;
+    maxBoost?: number;
     typeLabel: string;
     ruleCount: number;
     defaultRuleType?: BoostProfileType;
@@ -64,7 +65,7 @@ const toItems = (profiles: BoostProfile[], rules: BoostRule[]): ProfileItem[] =>
   return profiles.map((profile) => {
     // Data streams profiles show their recent period's boost.
     const { min_boost: minBoost, max_boost: maxBoost } =
-      profile.type === 'indices' ? profile : profile.recent;
+      (profile.type === 'indices' ? profile : profile.recent) ?? {};
     return {
       ...profile,
       source: profile,

@@ -7,14 +7,17 @@
 
 import React from 'react';
 import { EuiBadge, EuiHealth, EuiSpacer, EuiText, EuiTextColor, useEuiTheme } from '@elastic/eui';
-import type { ProfileFieldFlags } from '../../../../common/profile_fields';
-import {
-  INDICES_FIELD_DEFAULTS,
-  PROFILE_FIELD_FLAGS,
-  resolveProfileFieldFlags,
-} from '../../../../common/profile_fields';
+import { isCompleteDataStreamsProfile } from '../../../../common/profiles';
 import type {
+  IndicesFieldDefaults,
+  ProfileFieldAccess,
+} from '../../../../common/profile_restrictions';
+import { BOOST_PERIOD_NAMES, isFieldShown } from '../../../../common/profile_restrictions';
+import type {
+  BoostAgedPeriod,
+  BoostPeriod,
   BoostProfile,
+  CompleteDataStreamsBoostProfile,
   DataStreamsBoostProfile,
   IndicesBoostProfile,
 } from '../../../../common/types';
@@ -24,6 +27,8 @@ import {
   getBoostPeriods,
   useBoostPeriodColors,
 } from '../../boost_timeline';
+import { BOOST_PERIOD_LABELS, formatAge } from '../../boost_timeline/boost_periods';
+import { formatBoost } from '../../format';
 import { DetailsSection } from '../details_section';
 import type { SettingsListItem } from '../settings_list';
 import { SettingsList } from '../settings_list';
@@ -35,54 +40,70 @@ import {
   PROFILE_SETTING_DESCRIPTIONS,
   PROFILE_SETTING_LABELS,
   SKIPPED_LABEL,
+  formatMaxBoostOnly,
+  formatMinBoostOnly,
   formatPeriodBoost,
+  formatPeriodMaxAge,
 } from '../../../translations';
 
 const OnOffBadge = ({ isOn }: { isOn: boolean }) => (
   <EuiBadge color={isOn ? 'success' : 'default'}>{isOn ? ON_LABEL : OFF_LABEL}</EuiBadge>
 );
 
-const IndicesSettings = ({
-  profile,
-  fieldFlags,
-}: {
-  profile: IndicesBoostProfile;
-  fieldFlags: ProfileFieldFlags;
-}) => {
-  const items: Array<SettingsListItem | false> = [
-    {
-      id: 'boost',
-      label: PROFILE_SETTING_LABELS.boost,
-      value: formatBoostRange(profile),
-    },
-    fieldFlags.oneExtraCopy && {
-      id: 'oneExtraCopy',
-      label: PROFILE_SETTING_LABELS.oneExtraCopy,
-      info: PROFILE_SETTING_DESCRIPTIONS.oneExtraCopy,
-      value: <OnOffBadge isOn={profile.availability === 'one_extra_copy'} />,
-    },
-    fieldFlags.prewarm && {
-      id: 'prewarm',
-      label: PROFILE_SETTING_LABELS.prewarm,
-      info: PROFILE_SETTING_DESCRIPTIONS.prewarm,
-      value: <OnOffBadge isOn={profile.prewarm ?? INDICES_FIELD_DEFAULTS.prewarm} />,
-    },
-    fieldFlags.pinned && {
-      id: 'pinned',
-      label: PROFILE_SETTING_LABELS.pinned,
-      info: PROFILE_SETTING_DESCRIPTIONS.pinned,
-      value: <OnOffBadge isOn={profile.pinned ?? INDICES_FIELD_DEFAULTS.pinned} />,
-    },
-  ];
-  return (
-    <SettingsList
-      data-test-subj="searchBoostProfileSettingsList"
-      items={items.filter((item): item is SettingsListItem => item !== false)}
-    />
-  );
+// When only one boost comes, it shows alone with its label.
+const formatPartialBoostRange = ({
+  min_boost: min,
+  max_boost: max,
+}: Partial<BoostPeriod>): string | undefined => {
+  if (min !== undefined && max !== undefined)
+    return formatBoostRange({ min_boost: min, max_boost: max });
+  if (min !== undefined) return formatMinBoostOnly(formatBoost(min));
+  return max === undefined ? undefined : formatMaxBoostOnly(formatBoost(max));
 };
 
-const DataStreamsSettings = ({ profile }: { profile: DataStreamsBoostProfile }) => {
+// Required fields show when they came; optional ones show unless private. A read-only one left out
+// shows the builtin's value.
+const getIndicesItems = (
+  profile: IndicesBoostProfile,
+  fieldAccess: ProfileFieldAccess['indices'],
+  defaults: IndicesFieldDefaults
+): SettingsListItem[] => {
+  const boost = formatPartialBoostRange(profile);
+  const availability = profile.availability ?? defaults.availability;
+  const prewarm = profile.prewarm ?? defaults.prewarm;
+  const pinned = profile.pinned ?? defaults.pinned;
+  const items: Array<SettingsListItem | false> = [
+    boost !== undefined && {
+      id: 'boost',
+      label: PROFILE_SETTING_LABELS.boost,
+      value: boost,
+    },
+    isFieldShown(fieldAccess.availability) &&
+      availability !== undefined && {
+        id: 'oneExtraCopy',
+        label: PROFILE_SETTING_LABELS.oneExtraCopy,
+        info: PROFILE_SETTING_DESCRIPTIONS.oneExtraCopy,
+        value: <OnOffBadge isOn={availability === 'one_extra_copy'} />,
+      },
+    isFieldShown(fieldAccess.prewarm) &&
+      prewarm !== undefined && {
+        id: 'prewarm',
+        label: PROFILE_SETTING_LABELS.prewarm,
+        info: PROFILE_SETTING_DESCRIPTIONS.prewarm,
+        value: <OnOffBadge isOn={prewarm} />,
+      },
+    isFieldShown(fieldAccess.pinned) &&
+      pinned !== undefined && {
+        id: 'pinned',
+        label: PROFILE_SETTING_LABELS.pinned,
+        info: PROFILE_SETTING_DESCRIPTIONS.pinned,
+        value: <OnOffBadge isOn={pinned} />,
+      },
+  ];
+  return items.filter((item): item is SettingsListItem => item !== false);
+};
+
+const CompleteDataStreamsSettings = ({ profile }: { profile: CompleteDataStreamsBoostProfile }) => {
   const { euiTheme } = useEuiTheme();
   const colors = useBoostPeriodColors();
 
@@ -121,21 +142,63 @@ const DataStreamsSettings = ({ profile }: { profile: DataStreamsBoostProfile }) 
   return <SettingsList items={items} data-test-subj="searchBoostProfileSettingsList" />;
 };
 
+/** Each period with the fields that came, when the project keeps some of them private. */
+const getPartialDataStreamsItems = (profile: DataStreamsBoostProfile): SettingsListItem[] =>
+  BOOST_PERIOD_NAMES.flatMap((id) => {
+    const period: Partial<BoostAgedPeriod> = profile[id] ?? {};
+    const range = formatPartialBoostRange(period);
+    const boost = range === undefined ? undefined : formatPeriodBoost(range);
+    const maxAge =
+      period.max_age === undefined ? undefined : formatPeriodMaxAge(formatAge(period.max_age));
+    if (!boost && !maxAge) return [];
+    return [
+      {
+        id,
+        label: BOOST_PERIOD_LABELS[id],
+        info: BOOST_PERIOD_DESCRIPTIONS[id],
+        value: (
+          <EuiTextColor component="div" color="inherit">
+            {boost}
+            {maxAge && (
+              <EuiText size="xs" color="subdued">
+                {maxAge}
+              </EuiText>
+            )}
+          </EuiTextColor>
+        ),
+      },
+    ];
+  });
+
 export interface ProfileSettingsProps {
   profile: BoostProfile;
-  /** Which of the optional indices fields to show. */
-  fieldFlags?: ProfileFieldFlags;
+  fieldAccess: ProfileFieldAccess;
+  indicesDefaults: IndicesFieldDefaults;
 }
 
+/** Left out when the project keeps every setting of the profile private. */
 export const ProfileSettings = ({
   profile,
-  fieldFlags = PROFILE_FIELD_FLAGS,
-}: ProfileSettingsProps) => (
-  <DetailsSection title={SETTINGS_TITLE} data-test-subj="searchBoostProfileSettings">
-    {profile.type === 'indices' ? (
-      <IndicesSettings profile={profile} fieldFlags={resolveProfileFieldFlags(fieldFlags)} />
-    ) : (
-      <DataStreamsSettings profile={profile} />
-    )}
-  </DetailsSection>
-);
+  fieldAccess,
+  indicesDefaults,
+}: ProfileSettingsProps) => {
+  if (isCompleteDataStreamsProfile(profile)) {
+    return (
+      <DetailsSection title={SETTINGS_TITLE} data-test-subj="searchBoostProfileSettings">
+        <CompleteDataStreamsSettings profile={profile} />
+      </DetailsSection>
+    );
+  }
+  const items =
+    profile.type === 'indices'
+      ? getIndicesItems(profile, fieldAccess.indices, indicesDefaults)
+      : getPartialDataStreamsItems(profile);
+  if (items.length === 0) {
+    return null;
+  }
+  return (
+    <DetailsSection title={SETTINGS_TITLE} data-test-subj="searchBoostProfileSettings">
+      <SettingsList items={items} data-test-subj="searchBoostProfileSettingsList" />
+    </DetailsSection>
+  );
+};

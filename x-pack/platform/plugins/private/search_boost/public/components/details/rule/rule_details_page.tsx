@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { EuiHorizontalRule, EuiSpacer } from '@elastic/eui';
+import { isCompleteDataStreamsProfile } from '../../../../common/profiles';
 import type { BoostPeriodSizes, BoostProfile, BoostRuleListItem } from '../../../../common/types';
 import type { LinkProps } from '../../../types';
 import { MatchesTable } from '../../matches/matches_table';
@@ -75,7 +76,7 @@ export const RuleDetailsPage = ({
       />
       <EuiHorizontalRule margin="none" />
       <EuiSpacer size="l" />
-      {profile?.type === 'data_streams' && (
+      {profile && isCompleteDataStreamsProfile(profile) && (
         <>
           <BoostTimelineSection
             profile={profile}

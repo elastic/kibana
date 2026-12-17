@@ -9,6 +9,7 @@ import type { HttpStart, IHttpFetchError } from '@kbn/core/public';
 import { useQuery } from '@kbn/react-query';
 import {
   BOOST_LIMITS_API_PATH,
+  PROFILE_FIELD_ACCESS_API_PATH,
   PROFILES_API_PATH,
   RULES_API_PATH,
   SIMULATE_API_PATH,
@@ -33,10 +34,12 @@ import type {
   GetBoostRulesResponse,
   GetBoostTargetsResponse,
   GetProfileDeletedRulesResponse,
+  GetProfileFieldAccessResponse,
   GetRuleFallbacksResponse,
   SimulateBoostRequest,
   SimulateBoostResponse,
 } from '../common/types';
+import type { ProfileFieldAccess } from '../common/profile_restrictions';
 
 export type BoostFetchError = IHttpFetchError<{ message: string }>;
 
@@ -54,6 +57,7 @@ export const BOOST_QUERY_KEYS = {
   lists: ['searchBoost', 'lists'],
   targets: ['searchBoost', 'targets'],
   limits: ['searchBoost', 'limits'],
+  fieldAccess: ['searchBoost', 'fieldAccess'],
   ruleFallbacks: (ruleName: string) => ['searchBoost', 'ruleFallbacks', ruleName],
   profileDeletedRules: (profileName: string) => ['searchBoost', 'profileDeletedRules', profileName],
   simulations: SIMULATIONS_KEY,
@@ -83,6 +87,19 @@ const LOAD_ON_OPEN_QUERY_OPTIONS = {
   refetchOnWindowFocus: false,
   cacheTime: 0,
 } as const;
+
+/** Which profile fields the project makes public, read-only or private. */
+export const useProfileFieldAccess = (http: HttpStart) =>
+  useQuery<ProfileFieldAccess, BoostFetchError>({
+    queryKey: BOOST_QUERY_KEYS.fieldAccess,
+    queryFn: async ({ signal }) =>
+      (await http.get<GetProfileFieldAccessResponse>(PROFILE_FIELD_ACCESS_API_PATH, { signal }))
+        .fieldAccess,
+    // Operator settings that rarely change, read again on the next page load.
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
 /** Every index and data stream a rule can target, per type. */
 export const useBoostTargets = (http: HttpStart) =>

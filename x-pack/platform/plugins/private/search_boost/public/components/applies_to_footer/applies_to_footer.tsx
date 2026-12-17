@@ -23,6 +23,7 @@ import type {
   BoostProfileType,
   BoostRuleMatch,
 } from '../../../common/types';
+import { isCompleteDataStreamsProfile } from '../../../common/profiles';
 import { formatTargetCount } from '../../translations';
 import { BoostTimeline } from '../boost_timeline';
 import { formatStorageSize } from '../format';
@@ -104,7 +105,7 @@ export const AppliesToFooter = ({
         )}
       </EuiFlexItem>
     </EuiFlexGroup>
-    {profile?.type === 'data_streams' ? (
+    {profile && isCompleteDataStreamsProfile(profile) ? (
       <>
         <EuiSpacer size="s" />
         <BoostTimeline profile={profile} sizes={periodSizes} />

@@ -19,10 +19,13 @@ import type {
   BoostProfile,
   BoostProfileInput,
   BoostProfileType,
-  DataStreamsBoostProfile,
+  CompleteDataStreamsBoostProfile,
 } from '../../../common/types';
-import type { ProfileFieldFlags } from '../../../common/profile_fields';
-import { INDICES_FIELD_DEFAULTS } from '../../../common/profile_fields';
+import type {
+  IndicesFieldDefaults,
+  ProfileFieldAccess,
+} from '../../../common/profile_restrictions';
+import { withPublicFields } from '../../../common/profile_restrictions';
 
 /** The numbers are the text in their fields, so they can be empty while the user retypes them. */
 export interface BoostRangeValues {
@@ -82,18 +85,20 @@ const getDefaultRange = (limits: BoostLimits): BoostRangeValues => {
  */
 export const getDefaultValues = (
   type: BoostProfileType,
-  limits: BoostLimitsByType
+  limits: BoostLimitsByType,
+  indicesDefaults: IndicesFieldDefaults
 ): ProfileFormValues => {
   const indicesRange = getDefaultRange(limits.indices);
   const dataStreamsRange = getDefaultRange(limits.data_streams);
+  const prewarm = indicesDefaults.prewarm ?? true;
   return {
     name: '',
     type,
     indices: {
       ...indicesRange,
-      oneExtraCopy: false,
-      prewarm: true,
-      pinned: true,
+      oneExtraCopy: indicesDefaults.availability === 'one_extra_copy',
+      prewarm,
+      pinned: prewarm && (indicesDefaults.pinned ?? true),
     },
     recent: { ...dataStreamsRange, maxAge: '1', maxAgeUnit: 'd' },
     standard: { ...dataStreamsRange, maxAge: '7', maxAgeUnit: 'd' },
@@ -101,21 +106,34 @@ export const getDefaultValues = (
   };
 };
 
-const toRangeValues = ({ min_boost: min, max_boost: max }: BoostPeriod): BoostRangeValues => ({
-  minBoost: String(min),
-  maxBoost: String(max),
+const toRangeValues = (
+  { min_boost: min, max_boost: max }: Partial<BoostPeriod> = {},
+  fallback: BoostRangeValues
+): BoostRangeValues => ({
+  minBoost: min === undefined ? fallback.minBoost : String(min),
+  maxBoost: max === undefined ? fallback.maxBoost : String(max),
 });
 
-const toAgedPeriodValues = (period: BoostAgedPeriod): AgedPeriodValues => {
+const toAgedPeriodValues = (
+  period: Partial<BoostAgedPeriod> = {},
+  fallback: AgedPeriodValues
+): AgedPeriodValues => {
+  const range = toRangeValues(period, fallback);
+  if (period.max_age === undefined) {
+    return { ...range, maxAge: fallback.maxAge, maxAgeUnit: fallback.maxAgeUnit };
+  }
   const maxAge = parseMaxAge(period.max_age);
   return {
-    ...toRangeValues(period),
+    ...range,
     maxAge: maxAge ? String(maxAge.value) : '',
     maxAgeUnit: maxAge?.unit ?? 'd',
   };
 };
 
-/** Fills in the settings of a profile, keeping the name and the values of the other type. */
+/**
+ * Fills in the settings of a profile, keeping the name and the values of the other type. A field
+ * the profile came without, because the project keeps it private, keeps its value from `values`.
+ */
 export const withProfileSettings = (
   values: ProfileFormValues,
   profile: BoostProfile
@@ -123,14 +141,17 @@ export const withProfileSettings = (
   if (profile.type === 'indices') {
     const {
       availability,
-      prewarm = INDICES_FIELD_DEFAULTS.prewarm,
-      pinned = INDICES_FIELD_DEFAULTS.pinned,
+      prewarm = values.indices.prewarm,
+      pinned = values.indices.pinned,
     } = profile;
     return {
       ...values,
       indices: {
-        ...toRangeValues(profile),
-        oneExtraCopy: availability === 'one_extra_copy',
+        ...toRangeValues(profile, values.indices),
+        oneExtraCopy:
+          availability === undefined
+            ? values.indices.oneExtraCopy
+            : availability === 'one_extra_copy',
         prewarm,
         pinned: prewarm && pinned,
       },
@@ -138,9 +159,9 @@ export const withProfileSettings = (
   }
   return {
     ...values,
-    recent: toAgedPeriodValues(profile.recent),
-    standard: toAgedPeriodValues(profile.standard),
-    background: toRangeValues(profile.background),
+    recent: toAgedPeriodValues(profile.recent, values.recent),
+    standard: toAgedPeriodValues(profile.standard, values.standard),
+    background: toRangeValues(profile.background, values.background),
   };
 };
 
@@ -157,32 +178,35 @@ const toAgedPeriod = (values: AgedPeriodValues): BoostAgedPeriod => ({
   }),
 });
 
-/** The profile to save, from values that passed validation. */
+/** The profile to save, from values that passed validation, without the fields that aren't public. */
 export const toProfileInput = (
   { name, type, indices, recent, standard, background }: ProfileFormValues,
-  fieldFlags: ProfileFieldFlags
+  fieldAccess: ProfileFieldAccess
 ): BoostProfileInput => {
   if (type === 'indices') {
     const { oneExtraCopy, prewarm, pinned } = indices;
-    return {
+    return withPublicFields(
+      {
+        name,
+        type,
+        ...toPeriod(indices),
+        availability: oneExtraCopy ? 'one_extra_copy' : 'base',
+        prewarm,
+        pinned: prewarm && pinned,
+      },
+      fieldAccess
+    );
+  }
+  return withPublicFields(
+    {
       name,
       type,
-      ...toPeriod(indices),
-      // A hidden field is left out, so Elasticsearch applies its default.
-      ...(fieldFlags.oneExtraCopy && {
-        availability: oneExtraCopy ? 'one_extra_copy' : 'base',
-      }),
-      ...(fieldFlags.prewarm && { prewarm }),
-      ...(fieldFlags.pinned && { pinned: prewarm && pinned }),
-    };
-  }
-  return {
-    name,
-    type,
-    recent: toAgedPeriod(recent),
-    standard: toAgedPeriod(standard),
-    background: toPeriod(background),
-  };
+      recent: toAgedPeriod(recent),
+      standard: toAgedPeriod(standard),
+      background: toPeriod(background),
+    },
+    fieldAccess
+  );
 };
 
 const toTimelineBoost = (text: string, fallback: string): number => {
@@ -216,7 +240,7 @@ const toTimelineAgedPeriod = (
 export const toTimelineProfile = (
   values: ProfileFormValues,
   fallback: ProfileFormValues
-): DataStreamsBoostProfile => ({
+): CompleteDataStreamsBoostProfile => ({
   name: values.name,
   is_builtin: false,
   type: 'data_streams',

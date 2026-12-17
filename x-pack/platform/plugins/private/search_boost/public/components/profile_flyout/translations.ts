@@ -190,6 +190,49 @@ export const PINNED_NEEDS_PREWARM_TOOLTIP = i18n.translate(
   { defaultMessage: 'Turn on prewarm to protect cached data.' }
 );
 
+export const RESET_OPTIONS_TITLE = i18n.translate(
+  'xpack.searchBoost.profileFlyout.resetOptionsTitle',
+  { defaultMessage: 'Reset read-only options?' }
+);
+
+export const RESET_OPTIONS_BODY = i18n.translate(
+  'xpack.searchBoost.profileFlyout.resetOptionsBody',
+  {
+    defaultMessage:
+      'These options are read-only in this project, so saving resets them to the default instead of keeping the saved values.',
+  }
+);
+
+export const RESET_OPTIONS_TABLE_LABEL = i18n.translate(
+  'xpack.searchBoost.profileFlyout.resetOptionsTableLabel',
+  { defaultMessage: 'Options that saving resets' }
+);
+
+export const RESET_OPTIONS_OPTION_COLUMN = i18n.translate(
+  'xpack.searchBoost.profileFlyout.resetOptionsOptionColumn',
+  { defaultMessage: 'Option' }
+);
+
+export const RESET_OPTIONS_SAVED_COLUMN = i18n.translate(
+  'xpack.searchBoost.profileFlyout.resetOptionsSavedColumn',
+  { defaultMessage: 'Saved' }
+);
+
+export const RESET_OPTIONS_AFTER_COLUMN = i18n.translate(
+  'xpack.searchBoost.profileFlyout.resetOptionsAfterColumn',
+  { defaultMessage: 'After saving' }
+);
+
+export const RESET_OPTIONS_UNKNOWN_LABEL = i18n.translate(
+  'xpack.searchBoost.profileFlyout.resetOptionsUnknown',
+  { defaultMessage: 'Unknown' }
+);
+
+export const RESET_OPTIONS_CONFIRM = i18n.translate(
+  'xpack.searchBoost.profileFlyout.resetOptionsConfirm',
+  { defaultMessage: 'Save and reset' }
+);
+
 export const SAVE_BUTTON_LABEL = i18n.translate('xpack.searchBoost.profileFlyout.saveButton', {
   defaultMessage: 'Save',
 });

@@ -7,6 +7,7 @@
 
 import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
+import { ALL_PUBLIC_FIELD_ACCESS, MOCK_INDICES_DEFAULTS } from '../../test_utils/mock_boost_data';
 import { getMockProfile, getMockRulesUsing } from '../../test_utils/mock_details_data';
 import { ProfileDetailsPage } from './profile_details_page';
 
@@ -17,6 +18,8 @@ const meta: Meta<typeof ProfileDetailsPage> = {
   title: 'Search boost/Details/Profile details page',
   args: {
     profile: getMockProfile('catalog-fast'),
+    fieldAccess: ALL_PUBLIC_FIELD_ACCESS,
+    indicesDefaults: MOCK_INDICES_DEFAULTS,
     rules: getMockRulesUsing('catalog-fast'),
     backLinkProps: linkProps('boost profiles'),
     getRuleLinkProps: linkProps,

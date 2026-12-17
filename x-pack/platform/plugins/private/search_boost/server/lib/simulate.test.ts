@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import type { BoostProfile, BoostRule } from '../../common/types';
+import type { BoostRule } from '../../common/types';
 import { getOutrankedByRuleNames, simulateBoost, toSimulationSizes } from './simulate';
 
 const SIZES = { recent: 1, standard: 20, background: 300 };
@@ -34,26 +34,6 @@ describe('simulateBoost', () => {
         },
       },
       { signal: undefined }
-    );
-  });
-
-  it('simulates a profile without `is_builtin`', async () => {
-    const client = elasticsearchServiceMock.createElasticsearchClient();
-    const profile: BoostProfile = {
-      name: 'recent',
-      type: 'data_streams',
-      is_builtin: true,
-      recent: { min_boost: 1, max_boost: 5, max_age: '1d' },
-      standard: { min_boost: 1, max_boost: 2, max_age: '7d' },
-      background: { min_boost: 1, max_boost: 1 },
-    };
-
-    await simulateBoost(client, { profile });
-
-    const { is_builtin: _, ...expected } = profile;
-    expect(client.transport.request).toHaveBeenCalledWith(
-      expect.objectContaining({ body: { profile: expected } }),
-      expect.anything()
     );
   });
 });

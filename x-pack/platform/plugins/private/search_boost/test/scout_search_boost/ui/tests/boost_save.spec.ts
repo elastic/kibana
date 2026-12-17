@@ -9,7 +9,18 @@ import { expect } from '@kbn/scout/ui';
 import { isBoostFixed } from '../../../../common/profile_validation';
 import { deleteBoostItems, getBoostItem, getBoostTestData } from '../../common/boost_test_data';
 import type { ValidBoosts } from '../../common/elasticsearch';
-import { getEsBoostLimits, getValidBoosts } from '../../common/elasticsearch';
+import type {
+  FieldAccess,
+  ProfileFieldAccess,
+  ProfileRestrictions,
+} from '../../../../common/profile_restrictions';
+import {
+  getEsBoostLimits,
+  getEsProfileFieldAccess,
+  getEsProfileRestrictions,
+  getValidBoosts,
+  isReturnedByEs,
+} from '../../common/elasticsearch';
 import { SEARCH_BOOST_MANAGE_ROLE } from '../../common/roles';
 import { test } from '../fixtures';
 
@@ -34,6 +45,10 @@ const profileSavedToast = (name: string) => `Saved boost profile "${name}"`;
 test.describe('Search boost create and edit', { tag: ['@local-serverless-vectordb'] }, () => {
   let indicesBoosts: ValidBoosts;
   let isIndicesBoostFixed: boolean;
+  let fieldAccess: ProfileFieldAccess;
+  let restrictions: ProfileRestrictions;
+  // What pinned saves as after the edit unchecks it, by its access in the UI.
+  let expectedPinned: Record<FieldAccess, string | undefined>;
 
   // A fixed boost opens read-only on its value, so the test leaves it.
   const getIndicesProfileForm = (name: string) =>
@@ -46,6 +61,14 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
     const limits = await getEsBoostLimits(esClient);
     indicesBoosts = getValidBoosts(limits.indices);
     isIndicesBoostFixed = isBoostFixed(limits.indices);
+    fieldAccess = await getEsProfileFieldAccess(esClient);
+    restrictions = await getEsProfileRestrictions(esClient);
+    expectedPinned = {
+      public: 'false',
+      read_only: 'true',
+      // Pinned hidden because prewarm is private still comes back with its default.
+      private: isReturnedByEs(restrictions, 'indices.pinned') ? 'true' : undefined,
+    };
   });
 
   test.beforeEach(async ({ browserAuth }) => {
@@ -79,7 +102,7 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
       expect(violations).toStrictEqual([]);
     });
 
-    await test.step('creates the profile, leaving out the fields that are hidden', async () => {
+    await test.step('creates the profile, leaving out the fields that are not public', async () => {
       await searchBoost.fillIndicesProfile(getIndicesProfileForm(names.indicesProfile));
       await profileFlyout.getByTestId('searchBoostProfileFlyoutSave-save').click();
 
@@ -88,29 +111,41 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
       await searchBoost.search(testData.namespace);
       await expect(searchBoost.row(profilesTable, names.indicesProfile)).toBeVisible();
 
-      // The save succeeding shows the hidden field was left out: Elasticsearch rejects
-      // `availability` on Vector DB.
-      expect(await getBoostItem(esClient, 'profile', names.indicesProfile)).toMatchObject({
+      // The save succeeding shows the fields that aren't public were left out, since
+      // Elasticsearch rejects them. Fields that aren't private in Elasticsearch come back with their defaults.
+      const saved = await getBoostItem(esClient, 'profile', names.indicesProfile);
+      expect(saved).toMatchObject({
         type: 'indices',
         min_boost: indicesBoosts.minBoost,
         max_boost: indicesBoosts.maxBoost,
-        prewarm: expect.stringMatching(/^true$/),
-        pinned: expect.stringMatching(/^true$/),
+      });
+      const shownFields = (['prewarm', 'pinned'] as const).filter((field) =>
+        isReturnedByEs(restrictions, `indices.${field}`)
+      );
+      expect({ prewarm: saved?.prewarm, pinned: saved?.pinned }).toStrictEqual({
+        prewarm: undefined,
+        pinned: undefined,
+        ...Object.fromEntries(shownFields.map((field) => [field, 'true'])),
       });
     });
 
     await test.step('edits the profile', async () => {
       await searchBoost.openEdit(profilesTable, names.indicesProfile);
       await expect(profileFlyout).toContainText(`Edit boost profile "${names.indicesProfile}"`);
-      await profileFlyout.getByTestId('searchBoostProfileFlyoutPinned').uncheck();
-      await profileFlyout.getByTestId('searchBoostProfileFlyoutSave-saveChanges').click();
+      const saveChanges = profileFlyout.getByTestId('searchBoostProfileFlyoutSave-saveChanges');
+      // The form, and with it its fields, shows once the boost settings load.
+      await expect(saveChanges).toBeVisible();
+      const pinned = profileFlyout.getByTestId('searchBoostProfileFlyoutPinned');
+      const pinnedAccess = fieldAccess.indices.pinned;
+      expect(await searchBoost.getFieldAccess(pinned)).toBe(pinnedAccess);
+      await searchBoost.uncheckIfEditable(pinned);
+      await saveChanges.click();
 
       await expect(profileFlyout).toBeHidden();
       await expect(searchBoost.toast(profileSavedToast(names.indicesProfile))).toBeVisible();
-      expect(await getBoostItem(esClient, 'profile', names.indicesProfile)).toMatchObject({
-        prewarm: expect.stringMatching(/^true$/),
-        pinned: expect.stringMatching(/^false$/),
-      });
+      expect((await getBoostItem(esClient, 'profile', names.indicesProfile))?.pinned).toBe(
+        expectedPinned[pinnedAccess]
+      );
     });
   });
 

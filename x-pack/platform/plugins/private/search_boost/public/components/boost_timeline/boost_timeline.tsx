@@ -14,7 +14,7 @@ import {
   LifecycleTimelineTicks,
   LifecycleTimelineTrack,
 } from '@kbn/data-lifecycle-phases';
-import type { BoostPeriodSizes, DataStreamsBoostProfile } from '../../../common/types';
+import type { BoostPeriodSizes, CompleteDataStreamsBoostProfile } from '../../../common/types';
 import { formatStorageSize } from '../format';
 import { formatPeriodBoost } from '../../translations';
 import { formatBoostRange, getBoostPeriods } from './boost_periods';
@@ -25,7 +25,7 @@ const ARIA_LABEL = i18n.translate('xpack.searchBoost.boostTimeline.ariaLabel', {
 });
 
 export interface BoostTimelineProps {
-  profile: DataStreamsBoostProfile;
+  profile: CompleteDataStreamsBoostProfile;
   sizes?: Partial<BoostPeriodSizes>;
   'data-test-subj'?: string;
 }

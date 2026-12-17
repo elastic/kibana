@@ -5,13 +5,15 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import type { ObjectType } from '@kbn/config-schema';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import { DEFAULT_RULE_PROFILE_API_ROUTE } from '../../common/api_paths';
+import { PROFILES_API_PATH } from '../../common/constants';
 import type { BoostRule } from '../../common/types';
 import { MAX_NAME_LENGTH } from '../../common/validation';
-import { registerSaveRoutes } from './save_routes';
+import { registerSaveRoutes, simulatedProfileSchema } from './save_routes';
 
 const DEFAULT_RULE: BoostRule = {
   name: 'default_indices',
@@ -115,5 +117,132 @@ describe('PUT the profile of a default rule', () => {
       message: `Boost rule [${CUSTOM_RULE.name}] is not a default rule`,
     });
     expect(putRequests).toEqual([]);
+  });
+});
+
+describe('simulatedProfileSchema', () => {
+  it('drops `is_builtin`, which simulate rejects, from a stored profile', () => {
+    const profile = {
+      name: 'recent',
+      type: 'data_streams',
+      recent: { min_boost: 1, max_boost: 5, max_age: '1d' },
+      standard: { min_boost: 1, max_boost: 2, max_age: '7d' },
+      background: { min_boost: 1, max_boost: 1 },
+    };
+
+    expect(simulatedProfileSchema.validate({ ...profile, is_builtin: true })).toStrictEqual(
+      profile
+    );
+  });
+});
+
+describe('POST a new profile', () => {
+  const setupCreate = (restrictions: { public?: string[]; read_only?: string[] }) => {
+    const router = httpServiceMock.createRouter();
+    registerSaveRoutes(router);
+    const route = router.post.mock.calls.find(([{ path }]) => path === PROFILES_API_PATH);
+    if (!route) {
+      throw new Error('Expected the route that creates a profile');
+    }
+    const [config, handler] = route;
+    const bodySchema = (config.validate as { body: ObjectType }).body;
+
+    const core = coreMock.createRequestHandlerContext();
+    core.elasticsearch.client.asInternalUser.cluster.getSettings.mockResolvedValue({
+      defaults: { serverless: { search: { boost_profile: { restrictions } } } },
+    } as never);
+    const putRequests: EsRequest[] = [];
+    core.elasticsearch.client.asCurrentUser.transport.request.mockImplementation(async (params) => {
+      const esRequest = params as EsRequest;
+      if (esRequest.method === 'PUT') {
+        putRequests.push(esRequest);
+        return {};
+      }
+      // The name is free.
+      throw new errors.ResponseError({
+        statusCode: 404,
+        body: {},
+        headers: {},
+        warnings: [],
+        meta: {} as never,
+      });
+    });
+
+    const createProfile = (body: object) =>
+      handler(
+        coreMock.createCustomRequestHandlerContext({ core }),
+        httpServerMock.createKibanaRequest({ method: 'post', body }),
+        kibanaResponseFactory
+      );
+    return { bodySchema, createProfile, putRequests };
+  };
+
+  it('accepts a profile without the fields the form leaves out', () => {
+    const { bodySchema } = setupCreate({});
+
+    expect(() => bodySchema.validate({ name: 'catalog', type: 'indices' })).not.toThrow();
+    expect(() =>
+      bodySchema.validate({ name: 'logs', type: 'data_streams', recent: { min_boost: 1 } })
+    ).not.toThrow();
+  });
+
+  it('sends Elasticsearch only the public fields', async () => {
+    const { createProfile, putRequests } = setupCreate({
+      public: ['indices.min_boost', 'indices.max_boost', 'indices.pinned'],
+      read_only: ['indices.prewarm'],
+    });
+
+    const response = await createProfile({
+      name: 'catalog',
+      type: 'indices',
+      min_boost: 1,
+      max_boost: 3,
+      availability: 'one_extra_copy',
+      prewarm: true,
+      pinned: true,
+    });
+
+    expect(response.status).toBe(200);
+    expect(putRequests).toEqual([
+      {
+        method: 'PUT',
+        path: '/_boost/profile/catalog',
+        body: { type: 'indices', min_boost: 1, max_boost: 3, pinned: true },
+      },
+    ]);
+  });
+
+  it('sends Elasticsearch only the public period fields of a data streams profile', async () => {
+    const { createProfile, putRequests } = setupCreate({
+      public: [
+        'data_streams.recent.min_boost',
+        'data_streams.recent.max_boost',
+        'data_streams.standard.min_boost',
+        'data_streams.standard.max_boost',
+        'data_streams.standard.max_age',
+      ],
+      read_only: ['data_streams.recent.max_age'],
+    });
+
+    const response = await createProfile({
+      name: 'logs',
+      type: 'data_streams',
+      recent: { min_boost: 2, max_boost: 19, max_age: '12h' },
+      standard: { min_boost: 1, max_boost: 10, max_age: '3d' },
+      background: { min_boost: 1, max_boost: 2 },
+    });
+
+    expect(response.status).toBe(200);
+    expect(putRequests).toEqual([
+      {
+        method: 'PUT',
+        path: '/_boost/profile/logs',
+        body: {
+          type: 'data_streams',
+          recent: { min_boost: 2, max_boost: 19 },
+          standard: { min_boost: 1, max_boost: 10, max_age: '3d' },
+        },
+      },
+    ]);
   });
 });

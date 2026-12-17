@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { timeValueToMs } from '../../../common/time_value';
-import type { BoostPeriod, DataStreamsBoostProfile } from '../../../common/types';
+import type { BoostPeriod, CompleteDataStreamsBoostProfile } from '../../../common/types';
 import { formatBoost, formatDuration } from '../format';
 
 export type BoostPeriodId = 'recent' | 'standard' | 'background';
@@ -95,7 +95,7 @@ export const getBoostPeriods = ({
   recent,
   standard,
   background,
-}: DataStreamsBoostProfile): BoostPeriodRange[] => {
+}: CompleteDataStreamsBoostProfile): BoostPeriodRange[] => {
   const recentMaxAge = toAge(recent.max_age);
   const standardMaxAge = toAge(standard.max_age);
 

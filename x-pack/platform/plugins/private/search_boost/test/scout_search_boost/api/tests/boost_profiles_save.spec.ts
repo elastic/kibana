@@ -8,9 +8,14 @@
 import type { ApiClientFixture } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type {
+  ProfileFieldAccess,
+  ProfileRestrictions,
+} from '../../../../common/profile_restrictions';
+import type {
   BoostProfileInput,
   GetBoostLimitsResponse,
   GetBoostProfilesResponse,
+  GetProfileFieldAccessResponse,
 } from '../../../../common/types';
 import {
   deleteBoostItems,
@@ -22,13 +27,17 @@ import type { ValidBoosts } from '../../common/elasticsearch';
 import {
   getBuiltinProfileName,
   getEsBoostLimits,
+  getEsProfileFieldAccess,
+  getEsProfileRestrictions,
   getEsRejectionReason,
   getValidBoosts,
+  isReturnedByEs,
 } from '../../common/elasticsearch';
 import { SEARCH_BOOST_MANAGE_ROLE } from '../../common/roles';
 import {
   BOOST_LIMITS_PATH,
   COMMON_HEADERS,
+  PROFILE_FIELD_ACCESS_PATH,
   PROFILES_PATH,
   apiTest,
   getProfilePath,
@@ -39,6 +48,7 @@ const testData = getBoostTestData('scout-api-profiles');
 const indicesProfileName = `${testData.namespace}-created-fast`;
 const dataStreamsProfileName = `${testData.namespace}-created-recent`;
 const defaultsProfileName = `${testData.namespace}-created-defaults`;
+const optionalFieldsProfileName = `${testData.namespace}-created-optional`;
 
 apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vectordb'] }, () => {
   let manageHeaders: Record<string, string>;
@@ -46,20 +56,29 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
   let indicesBoosts: ValidBoosts;
   let indicesSettings: ReturnType<typeof getIndicesSettings>;
   let dataStreamsSettings: ReturnType<typeof getDataStreamsSettings>;
+  let fieldAccess: ProfileFieldAccess;
+  let restrictions: ProfileRestrictions;
 
   apiTest.beforeAll(async ({ esClient, samlAuth }) => {
     await testData.setUp(esClient);
     const limits = await getEsBoostLimits(esClient);
+    fieldAccess = await getEsProfileFieldAccess(esClient);
+    restrictions = await getEsProfileRestrictions(esClient);
     indicesBoosts = getValidBoosts(limits.indices);
-    indicesSettings = getIndicesSettings(indicesBoosts);
-    dataStreamsSettings = getDataStreamsSettings(getValidBoosts(limits.data_streams));
+    indicesSettings = getIndicesSettings(indicesBoosts, fieldAccess);
+    dataStreamsSettings = getDataStreamsSettings(getValidBoosts(limits.data_streams), fieldAccess);
     const { cookieHeader } = await samlAuth.asInteractiveUser(SEARCH_BOOST_MANAGE_ROLE);
     manageHeaders = { ...COMMON_HEADERS, ...cookieHeader };
   });
 
   apiTest.afterAll(async ({ esClient }) => {
     await deleteBoostItems(esClient, {
-      profiles: [indicesProfileName, dataStreamsProfileName, defaultsProfileName],
+      profiles: [
+        indicesProfileName,
+        dataStreamsProfileName,
+        defaultsProfileName,
+        optionalFieldsProfileName,
+      ],
     });
     await testData.tearDown(esClient);
   });
@@ -97,8 +116,43 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
       is_builtin: false,
       ...indicesSettings,
       max_boost: indicesBoosts.otherMaxBoost,
-      pinned: true,
+      // Unless private in Elasticsearch, pinned comes back as sent or with its default, both true.
+      ...(isReturnedByEs(restrictions, 'indices.pinned') && { pinned: true }),
     });
+  });
+
+  apiTest('leaves out the fields that are not public', async ({ apiClient }) => {
+    const created = await apiClient.post(PROFILES_PATH, {
+      headers: manageHeaders,
+      // Every optional field, which Elasticsearch rejects unless it's public.
+      body: {
+        name: optionalFieldsProfileName,
+        ...indicesSettings,
+        availability: 'one_extra_copy',
+        prewarm: true,
+        pinned: true,
+      },
+      responseType: 'json',
+    });
+    expect(created).toHaveStatusCode(200);
+
+    const listed = (await listProfiles(apiClient)).find(
+      ({ name }) => name === optionalFieldsProfileName
+    );
+    const privateFields = (['availability', 'prewarm', 'pinned'] as const).filter(
+      (field) => !isReturnedByEs(restrictions, `indices.${field}`)
+    );
+    expect(privateFields.filter((field) => listed && field in listed)).toStrictEqual([]);
+  });
+
+  apiTest('returns the field access set in the cluster settings', async ({ apiClient }) => {
+    const response = await apiClient.get(PROFILE_FIELD_ACCESS_PATH, {
+      headers: manageHeaders,
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(200);
+    expect((response.body as GetProfileFieldAccessResponse).fieldAccess).toStrictEqual(fieldAccess);
   });
 
   apiTest('creates an indices profile without the optional settings', async ({ apiClient }) => {

@@ -7,6 +7,7 @@
 
 import type { Locator, ScoutPage } from '@kbn/scout';
 import { escapeRegExp } from 'lodash';
+import type { FieldAccess } from '../../../../../common/profile_restrictions';
 import type { BoostProfileType } from '../../../../../common/types';
 import { getProfilePath, getRulePath } from '../../../../../public/links';
 
@@ -174,6 +175,19 @@ export class SearchBoostPage {
     await this.row(table, name)
       .getByTestId(/^searchBoostEdit(Rule|Profile)$/)
       .click();
+  }
+
+  /** How a form field shows: editable, disabled or hidden, as for public, read-only and private. */
+  async getFieldAccess(field: Locator): Promise<FieldAccess> {
+    if (!(await field.isVisible())) return 'private';
+    return (await field.isDisabled()) ? 'read_only' : 'public';
+  }
+
+  /** Unchecks a checkbox the user can edit, leaving a read-only or hidden one as it is. */
+  async uncheckIfEditable(field: Locator) {
+    if ((await this.getFieldAccess(field)) === 'public') {
+      await field.uncheck();
+    }
   }
 
   /**

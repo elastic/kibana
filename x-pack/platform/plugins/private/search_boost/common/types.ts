@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ProfileFieldAccess } from './profile_restrictions';
 import type { BoostLimits } from './profile_validation';
 
 // Profiles and rules mirror the Elasticsearch `_boost` API responses.
@@ -27,10 +28,12 @@ export interface BoostProfileBase {
   is_builtin: boolean;
 }
 
+// Elasticsearch leaves out the fields the project keeps private, so every setting is optional.
+
 export interface IndicesBoostProfile extends BoostProfileBase {
   type: 'indices';
-  min_boost: number;
-  max_boost: number;
+  min_boost?: number;
+  max_boost?: number;
   availability?: BoostAvailability;
   prewarm?: boolean;
   pinned?: boolean;
@@ -38,6 +41,13 @@ export interface IndicesBoostProfile extends BoostProfileBase {
 
 export interface DataStreamsBoostProfile extends BoostProfileBase {
   type: 'data_streams';
+  recent?: Partial<BoostAgedPeriod>;
+  standard?: Partial<BoostAgedPeriod>;
+  background?: Partial<BoostPeriod>;
+}
+
+/** A data streams profile with every period field, which the timeline needs. */
+export interface CompleteDataStreamsBoostProfile extends DataStreamsBoostProfile {
   recent: BoostAgedPeriod;
   standard: BoostAgedPeriod;
   background: BoostPeriod;
@@ -105,6 +115,10 @@ export interface GetBoostTargetsResponse {
 
 export interface GetBoostLimitsResponse {
   limits: BoostLimitsByType;
+}
+
+export interface GetProfileFieldAccessResponse {
+  fieldAccess: ProfileFieldAccess;
 }
 
 export interface SaveBoostResponse {

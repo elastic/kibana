@@ -11,6 +11,7 @@ import { AuthzDisabled } from '@kbn/core-security-server';
 import { handleEsError } from '@kbn/es-ui-shared-plugin/server';
 import {
   BOOST_LIMITS_API_PATH,
+  PROFILE_FIELD_ACCESS_API_PATH,
   PROFILES_API_PATH,
   RULES_API_PATH,
   SIMULATE_API_PATH,
@@ -22,10 +23,13 @@ import type {
   GetBoostProfilesResponse,
   GetBoostRulesResponse,
   GetBoostTargetsResponse,
+  GetProfileFieldAccessResponse,
   SimulateBoostResponse,
 } from '../../common/types';
+import { withPublicFields } from '../../common/profile_restrictions';
 import { getBoostProfiles } from '../lib/boost_client';
 import { getBoostLimits } from '../lib/boost_limits';
+import { getProfileFieldAccess } from '../lib/profile_restrictions';
 import { getRuleListItems, groupTargets } from '../lib/coverage';
 import { getDataStreams } from '../lib/data_streams';
 import { toSaveError } from '../lib/es_errors';
@@ -34,7 +38,7 @@ import { loadCoverage } from '../lib/load_coverage';
 import { getOutrankedByRuleNames, simulateBoost, toSimulationSizes } from '../lib/simulate';
 import { getTargetDetails } from '../lib/target_details';
 import { registerDeleteRoutes } from './delete_routes';
-import { registerSaveRoutes } from './save_routes';
+import { registerSaveRoutes, simulatedProfileSchema } from './save_routes';
 import { NAME, SECURITY } from './shared';
 
 export const registerRoutes = (router: IRouter) => {
@@ -112,6 +116,29 @@ export const registerRoutes = (router: IRouter) => {
     }
   );
 
+  router.get(
+    {
+      path: PROFILE_FIELD_ACCESS_API_PATH,
+      security: {
+        authz: AuthzDisabled.fromReason(
+          'Reads the operator field restrictions as the internal user, since reading cluster settings needs `monitor`. The profile form and details follow them for every user of the app.'
+        ),
+      },
+      validate: false,
+    },
+    async (context, _request, response) => {
+      const { client } = (await context.core).elasticsearch;
+      try {
+        const body: GetProfileFieldAccessResponse = {
+          fieldAccess: await getProfileFieldAccess(client.asInternalUser),
+        };
+        return response.ok({ body });
+      } catch (error) {
+        return handleEsError({ error, response });
+      }
+    }
+  );
+
   registerDeleteRoutes(router);
   registerSaveRoutes(router);
 
@@ -128,15 +155,7 @@ export const registerRoutes = (router: IRouter) => {
         { unknowns: 'ignore' }
       ),
     }),
-    schema.object({
-      profile: schema.object(
-        {
-          name: NAME,
-          type: schema.oneOf([schema.literal('indices'), schema.literal('data_streams')]),
-        },
-        { unknowns: 'allow' }
-      ),
-    }),
+    schema.object({ profile: simulatedProfileSchema }),
   ]);
 
   router.post(
@@ -147,11 +166,17 @@ export const registerRoutes = (router: IRouter) => {
       const controller = new AbortController();
       const aborted = request.events.aborted$.subscribe(() => controller.abort());
       try {
-        const simulated = await simulateBoost(
-          client.asCurrentUser,
-          request.body,
-          controller.signal
-        );
+        // Elasticsearch rejects any field that isn't public, as it does on save.
+        const target =
+          'profile' in request.body
+            ? {
+                profile: withPublicFields(
+                  request.body.profile,
+                  await getProfileFieldAccess(client.asInternalUser)
+                ),
+              }
+            : request.body;
+        const simulated = await simulateBoost(client.asCurrentUser, target, controller.signal);
         const body: SimulateBoostResponse = {
           ...toSimulationSizes(simulated),
           outrankedByRuleNames:

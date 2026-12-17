@@ -25,7 +25,7 @@ export interface SimulateResponse {
   indices?: Record<string, SimulatedEntry>;
 }
 
-// Simulate rejects `is_builtin`, which saved rules and profiles have.
+// Simulate rejects `is_builtin`, which saved rules have. The profile schema already drops it.
 const withoutIsBuiltin = <T extends object>(definition: T): T => {
   const { is_builtin: _, ...rest } = definition as T & { is_builtin?: boolean };
   return rest as T;
@@ -42,9 +42,7 @@ export const simulateBoost = (
       path: '/_boost/simulate',
       querystring: { storage_size: true },
       body:
-        'rule' in target
-          ? { rule: withoutIsBuiltin(target.rule) }
-          : { profile: withoutIsBuiltin(target.profile) },
+        'rule' in target ? { rule: withoutIsBuiltin(target.rule) } : { profile: target.profile },
     },
     { signal }
   );

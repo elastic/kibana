@@ -8,6 +8,8 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { BoostLimits } from '../../common/profile_validation';
 import type { BoostLimitsByType, BoostProfileType } from '../../common/types';
+import type { ClusterSettingsResponse } from './cluster_settings';
+import { bySettingsPriority } from './cluster_settings';
 
 /** What Elasticsearch applies when the operator sets no limit. */
 const DEFAULT_LIMITS: BoostLimits = { minBoost: 0, maxBoost: 5000 };
@@ -21,21 +23,13 @@ interface SettingsGroup {
   serverless?: { search?: { boost_profile?: { boost_range_limits?: RangeLimitSettings } } };
 }
 
-export interface BoostLimitsSettingsResponse {
-  transient?: SettingsGroup;
-  persistent?: SettingsGroup;
-  defaults?: SettingsGroup;
-}
+export type BoostLimitsSettingsResponse = ClusterSettingsResponse<SettingsGroup>;
 
 const LIMITS_FILTER_PATH = '*.serverless.search.boost_profile.boost_range_limits';
 
 /** Reads the limits of each type, with transient settings over persistent ones over defaults. */
-export const toBoostLimits = ({
-  transient,
-  persistent,
-  defaults,
-}: BoostLimitsSettingsResponse): BoostLimitsByType => {
-  const settingsGroups = [transient, persistent, defaults].map(
+export const toBoostLimits = (response: BoostLimitsSettingsResponse): BoostLimitsByType => {
+  const settingsGroups = bySettingsPriority(response).map(
     (group) => group?.serverless?.search?.boost_profile?.boost_range_limits
   );
   const readLimit = (type: BoostProfileType, key: RangeLimitKey): number | undefined =>

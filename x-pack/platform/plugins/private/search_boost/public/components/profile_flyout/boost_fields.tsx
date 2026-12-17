@@ -28,6 +28,8 @@ import { css } from '@emotion/react';
 import type { Control, RefCallBack } from 'react-hook-form';
 import { useController } from 'react-hook-form';
 
+import type { FieldAccess, ProfileFieldAccess } from '../../../common/profile_restrictions';
+import { isFieldShown } from '../../../common/profile_restrictions';
 import type { BoostLimits, MaxAgeUnit } from '../../../common/profile_validation';
 import {
   MAX_AGE_MAX_VALUES,
@@ -69,6 +71,16 @@ const FIELDS_TYPES: Readonly<Record<BoostRangeFieldsName, BoostProfileType>> = {
 };
 
 const toRuleResult = (error?: ValidationError<string>): string | true => error?.message ?? true;
+
+const isRangeShown = (
+  access: Readonly<Partial<Record<'min_boost' | 'max_boost' | 'max_age', FieldAccess>>>
+): boolean =>
+  [access.min_boost, access.max_boost, access.max_age].some(
+    (fieldAccess) => fieldAccess !== undefined && isFieldShown(fieldAccess)
+  );
+
+const getRangeAccess = (name: BoostRangeFieldsName, fieldAccess: ProfileFieldAccess) =>
+  name === 'indices' ? fieldAccess.indices : fieldAccess.data_streams[name];
 
 interface NumberFieldProps {
   label: string;
@@ -190,23 +202,33 @@ const MaxAgeUnitMenu = ({ name, unit, isDisabled, onChange }: MaxAgeUnitMenuProp
 interface MaxAgeFieldProps {
   control: Control<ProfileFormValues>;
   name: AgedPeriodName;
+  fieldAccess: ProfileFieldAccess;
   isDisabled: boolean;
 }
 
 /** The whole number of hours or days up to which data is in a period. */
-const MaxAgeField = ({ control, name, isDisabled }: MaxAgeFieldProps) => {
+const MaxAgeField = ({ control, name, fieldAccess, isDisabled }: MaxAgeFieldProps) => {
+  const { recent: recentAccess, standard: standardAccess } = fieldAccess.data_streams;
+  const access = fieldAccess.data_streams[name].max_age;
   const maxAgeName = `${name}.maxAge` as const;
   const dependentMaxAges = name === 'recent' ? ['standard.maxAge' as const] : [];
   const { field, fieldState } = useController({
     control,
     name: maxAgeName,
     rules: {
+      // A field that isn't public isn't sent, so it isn't checked. It's checked against the other
+      // max age when that one shows, and the recent one against a standard one it can't change.
       validate: (_maxAge, values) =>
-        values.type === 'data_streams'
+        values.type === 'data_streams' && access === 'public'
           ? toRuleResult(
               validateMaxAge(
                 toMaxAge(values[name]),
-                name === 'standard' ? toMaxAge(values.recent) : undefined
+                name === 'standard' && isFieldShown(recentAccess.max_age)
+                  ? toMaxAge(values.recent)
+                  : undefined,
+                name === 'recent' && standardAccess.max_age === 'read_only'
+                  ? toMaxAge(values.standard)
+                  : undefined
               )
             )
           : true,
@@ -231,11 +253,11 @@ const MaxAgeField = ({ control, name, isDisabled }: MaxAgeFieldProps) => {
         <MaxAgeUnitMenu
           name={name}
           unit={unitField.value}
-          isDisabled={isDisabled}
+          isDisabled={isDisabled || access === 'read_only'}
           onChange={unitField.onChange}
         />
       }
-      isDisabled={isDisabled}
+      isDisabled={isDisabled || access === 'read_only'}
       inputRef={field.ref}
       onChange={field.onChange}
       onBlur={field.onBlur}
@@ -248,6 +270,7 @@ interface BoostRangeFieldsProps {
   control: Control<ProfileFormValues>;
   name: BoostRangeFieldsName;
   limits: BoostLimits;
+  fieldAccess: ProfileFieldAccess;
   isDisabled: boolean;
 }
 
@@ -257,9 +280,18 @@ const getMaxAgeColumnStyles = ({ base }: EuiThemeComputed) => css`
 `;
 
 /** Min and max boost side by side, with the max age for the recent and standard periods. */
-const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeFieldsProps) => {
+const BoostRangeFields = ({
+  control,
+  name,
+  limits,
+  fieldAccess,
+  isDisabled,
+}: BoostRangeFieldsProps) => {
+  const access = getRangeAccess(name, fieldAccess);
   const { euiTheme } = useEuiTheme();
-  const isShown = (values: ProfileFormValues) => values.type === FIELDS_TYPES[name];
+  // A field that isn't public isn't sent, so it isn't checked.
+  const isChecked = (values: ProfileFormValues, boostAccess: FieldAccess) =>
+    values.type === FIELDS_TYPES[name] && boostAccess === 'public';
   const minBoostName = `${name}.minBoost` as const;
   const maxBoostName = `${name}.maxBoost` as const;
 
@@ -272,7 +304,16 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
     name: minBoostName,
     rules: {
       validate: (minBoost, values) =>
-        isShown(values) ? toRuleResult(validateMinBoost(parseNumber(minBoost), limits)) : true,
+        isChecked(values, access.min_boost)
+          ? toRuleResult(
+              validateMinBoost(
+                parseNumber(minBoost),
+                limits,
+                // A max boost the user can't change is checked from the min boost instead.
+                access.max_boost === 'read_only' ? parseNumber(values[name].maxBoost) : undefined
+              )
+            )
+          : true,
       deps: maxBoostName,
     },
   });
@@ -282,18 +323,34 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
     name: maxBoostName,
     rules: {
       validate: (maxBoost, values) =>
-        isShown(values)
+        isChecked(values, access.max_boost)
           ? toRuleResult(
-              validateMaxBoost(parseNumber(maxBoost), parseNumber(values[name].minBoost), limits)
+              validateMaxBoost(
+                parseNumber(maxBoost),
+                // A hidden min boost holds a default, so the max isn't checked against it.
+                isFieldShown(access.min_boost) ? parseNumber(values[name].minBoost) : undefined,
+                limits
+              )
             )
           : true,
     },
   });
 
   // Only bounds the stepper: a typed value above it stays, for validation to report.
-  const highestMaxBoost = getHighestAcceptableMaxBoost(parseNumber(minField.value), limits);
+  const highestMaxBoost = getHighestAcceptableMaxBoost(
+    isFieldShown(access.min_boost) ? parseNumber(minField.value) : undefined,
+    limits
+  );
   const integersOnly = limits.integersOnly ?? false;
-  const minStepper = getBoostInputBounds(integersOnly, limits.minBoost, limits.maxBoost);
+  // A max boost the user can't change also bounds the min boost.
+  const fixedMaxBoost = access.max_boost === 'read_only' ? parseNumber(maxField.value) : undefined;
+  const minStepper = getBoostInputBounds(
+    integersOnly,
+    limits.minBoost,
+    fixedMaxBoost !== undefined && Number.isFinite(fixedMaxBoost)
+      ? Math.min(limits.maxBoost, fixedMaxBoost)
+      : limits.maxBoost
+  );
   const maxStepper = getBoostInputBounds(integersOnly, limits.minBoost, highestMaxBoost);
 
   // Read-only only when the form opened on the fixed value, so a saved boost outside it can be fixed.
@@ -306,41 +363,51 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
 
   return (
     <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
-      <EuiFlexItem>
-        <NumberField
-          label={MIN_BOOST_LABEL}
-          value={minField.value}
-          error={minState.error?.message}
-          min={minStepper.min}
-          max={minStepper.max}
-          step={minStepper.step}
-          isDisabled={isDisabled}
-          isReadOnly={isReadOnly}
-          inputRef={minField.ref}
-          onChange={minField.onChange}
-          onBlur={minField.onBlur}
-          data-test-subj={`searchBoostProfileFlyoutMinBoost-${name}`}
-        />
-      </EuiFlexItem>
-      <EuiFlexItem>
-        <NumberField
-          label={MAX_BOOST_LABEL}
-          value={maxField.value}
-          error={maxState.error?.message}
-          min={maxStepper.min}
-          max={maxStepper.max}
-          step={maxStepper.step}
-          isDisabled={isDisabled}
-          isReadOnly={isReadOnly}
-          inputRef={maxField.ref}
-          onChange={maxField.onChange}
-          onBlur={maxField.onBlur}
-          data-test-subj={`searchBoostProfileFlyoutMaxBoost-${name}`}
-        />
-      </EuiFlexItem>
-      {name === 'recent' || name === 'standard' ? (
+      {isFieldShown(access.min_boost) ? (
+        <EuiFlexItem>
+          <NumberField
+            label={MIN_BOOST_LABEL}
+            value={minField.value}
+            error={minState.error?.message}
+            min={minStepper.min}
+            max={minStepper.max}
+            step={minStepper.step}
+            isDisabled={isDisabled || access.min_boost === 'read_only'}
+            isReadOnly={isReadOnly}
+            inputRef={minField.ref}
+            onChange={minField.onChange}
+            onBlur={minField.onBlur}
+            data-test-subj={`searchBoostProfileFlyoutMinBoost-${name}`}
+          />
+        </EuiFlexItem>
+      ) : null}
+      {isFieldShown(access.max_boost) ? (
+        <EuiFlexItem>
+          <NumberField
+            label={MAX_BOOST_LABEL}
+            value={maxField.value}
+            error={maxState.error?.message}
+            min={maxStepper.min}
+            max={maxStepper.max}
+            step={maxStepper.step}
+            isDisabled={isDisabled || access.max_boost === 'read_only'}
+            isReadOnly={isReadOnly}
+            inputRef={maxField.ref}
+            onChange={maxField.onChange}
+            onBlur={maxField.onBlur}
+            data-test-subj={`searchBoostProfileFlyoutMaxBoost-${name}`}
+          />
+        </EuiFlexItem>
+      ) : null}
+      {(name === 'recent' || name === 'standard') &&
+      isFieldShown(fieldAccess.data_streams[name].max_age) ? (
         <EuiFlexItem css={getMaxAgeColumnStyles(euiTheme)}>
-          <MaxAgeField control={control} name={name} isDisabled={isDisabled} />
+          <MaxAgeField
+            control={control}
+            name={name}
+            fieldAccess={fieldAccess}
+            isDisabled={isDisabled}
+          />
         </EuiFlexItem>
       ) : null}
       {/* Keeps the background fields as wide as those of the periods above it. */}
@@ -352,7 +419,9 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
 };
 
 const PeriodPanel = ({ period, children }: { period: BoostPeriodId; children: ReactNode }) => {
-  const titleId = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutPeriod' });
+  const titleId = useGeneratedHtmlId({
+    prefix: 'searchBoostProfileFlyoutPeriod',
+  });
 
   return (
     <EuiPanel
@@ -379,26 +448,51 @@ export interface BoostFieldsProps {
   control: Control<ProfileFormValues>;
   type: BoostProfileType;
   limits: BoostLimits;
+  fieldAccess: ProfileFieldAccess;
   isDisabled: boolean;
 }
 
-/** The boost fields of a profile type: one range for indices, one panel per period for data streams. */
-export const BoostFields = ({ control, type, limits, isDisabled }: BoostFieldsProps) =>
+/** Whether a profile type has a boost field to show. */
+export const hasShownBoostFields = (type: BoostProfileType, fieldAccess: ProfileFieldAccess) =>
+  type === 'indices'
+    ? isRangeShown(getRangeAccess('indices', fieldAccess))
+    : PERIODS.some((period) => isRangeShown(getRangeAccess(period, fieldAccess)));
+
+/**
+ * The boost fields of a profile type: one range for indices, one panel per period for data streams.
+ * Hides private fields and disables read-only ones.
+ */
+export const BoostFields = ({
+  control,
+  type,
+  limits,
+  fieldAccess,
+  isDisabled,
+}: BoostFieldsProps) =>
   type === 'indices' ? (
-    <BoostRangeFields control={control} name="indices" limits={limits} isDisabled={isDisabled} />
+    <BoostRangeFields
+      control={control}
+      name="indices"
+      limits={limits}
+      fieldAccess={fieldAccess}
+      isDisabled={isDisabled}
+    />
   ) : (
     <EuiFlexGroup direction="column" gutterSize="s">
-      {PERIODS.map((period) => (
-        <EuiFlexItem key={period}>
-          <PeriodPanel period={period}>
-            <BoostRangeFields
-              control={control}
-              name={period}
-              limits={limits}
-              isDisabled={isDisabled}
-            />
-          </PeriodPanel>
-        </EuiFlexItem>
-      ))}
+      {PERIODS.filter((period) => isRangeShown(getRangeAccess(period, fieldAccess))).map(
+        (period) => (
+          <EuiFlexItem key={period}>
+            <PeriodPanel period={period}>
+              <BoostRangeFields
+                control={control}
+                name={period}
+                limits={limits}
+                fieldAccess={fieldAccess}
+                isDisabled={isDisabled}
+              />
+            </PeriodPanel>
+          </EuiFlexItem>
+        )
+      )}
     </EuiFlexGroup>
   );

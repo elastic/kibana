@@ -13,6 +13,11 @@ import type {
   BoostRuleMatch,
   DataRetention,
 } from '../../../common/types';
+import {
+  PROFILE_FIELD_PATHS,
+  getIndicesFieldDefaults,
+  resolveProfileFieldAccess,
+} from '../../../common/profile_restrictions';
 
 export const mockProfiles: BoostProfile[] = [
   {
@@ -220,3 +225,33 @@ export const withOutranked = (
   matches.map((match, index) =>
     indexes.includes(index) ? { ...match, outrankedByRuleName } : match
   );
+
+/** Every field public, so profiles of both types can be created and edited. */
+export const ALL_PUBLIC_FIELD_ACCESS = resolveProfileFieldAccess({
+  public: PROFILE_FIELD_PATHS,
+  read_only: [],
+});
+
+/** Every field read-only, so profiles can't set any. */
+export const ALL_READ_ONLY_FIELD_ACCESS = resolveProfileFieldAccess({
+  public: [],
+  read_only: PROFILE_FIELD_PATHS,
+});
+
+/** The builtin profile's values, as the read-only fields take them. */
+export const READ_ONLY_INDICES_DEFAULTS = getIndicesFieldDefaults(
+  mockProfiles,
+  ALL_READ_ONLY_FIELD_ACCESS.indices
+);
+
+/** No default, as with every field public. */
+export const MOCK_INDICES_DEFAULTS = getIndicesFieldDefaults(
+  mockProfiles,
+  ALL_PUBLIC_FIELD_ACCESS.indices
+);
+
+/** What Elasticsearch sets for Vector DB projects: every field public but one extra copy. */
+export const VECTOR_DB_FIELD_ACCESS = resolveProfileFieldAccess({
+  public: PROFILE_FIELD_PATHS.filter((path) => path !== 'indices.availability'),
+  read_only: [],
+});
