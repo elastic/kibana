@@ -90,7 +90,7 @@ Every check is deterministic except Dashboard Reply, which judges reply wording 
 
 Forty-six examples, because each dashboard example costs 150k–300k input tokens:
 
-- **Creation** (`datasets/creation.ts`, 4): a rich logs dashboard, two requested sections, six compact KPIs, and four KPIs above a time series.
+- **Creation** (`datasets/creation.ts`, 5): a rich logs dashboard, two requested sections, six compact KPIs, four KPIs above a time series, and a header with a logo from a URL, which must be a markdown panel since custom content panels cannot load images from a URL.
 - **Routing** (`datasets/routing.ts`, 4): a standalone chart, ES|QL help, and field discovery, which must stay out of the dashboard skill, and a dashboard over a `nonexistent-*` index, which loads the skill but must end without a dashboard (`noDashboard`). Nothing is generated, so these are cheap.
 - **ML panels** (`datasets/ml_panels.ts`, 2): a swim lane with anomaly charts, and a single metric viewer, each for a job named in the prompt. They check that the agent reads the panel config references.
 - **Enhance** (`datasets/enhance.ts`, 3), all over the same seeded dashboard, and none may change a dashboard setting (`settings: {}`):
