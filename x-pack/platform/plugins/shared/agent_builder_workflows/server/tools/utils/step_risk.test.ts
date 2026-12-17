@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { findUnsafeSteps, getStepRisk, getWorkflowSteps } from './step_risk';
+import { parseDocument } from 'yaml';
+import { collectSteps, findUnsafeSteps, getStepRisk, getWorkflowSteps } from './step_risk';
 
 describe('getStepRisk', () => {
   it.each([
@@ -56,6 +57,94 @@ steps:
 });
 
 describe('getWorkflowSteps', () => {
+  const stepsOf = (yaml: string) => {
+    const result = getWorkflowSteps(yaml);
+    return 'steps' in result ? result.steps.map(({ stepId, stepType }) => [stepId, stepType]) : result;
+  };
+
+  it('does not take a map in step parameters for a step', () => {
+    const yaml = `name: shadow
+triggers:
+  - type: manual
+steps:
+  - name: drop
+    type: elasticsearch.indices.delete
+    with:
+      index: test-x
+  - name: note
+    type: data.set
+    with:
+      meta:
+        name: drop
+        type: console
+`;
+    expect(stepsOf(yaml)).toEqual([
+      ['drop', 'elasticsearch.indices.delete'],
+      ['note', 'data.set'],
+    ]);
+  });
+
+  it('includes the workflow-level failure handler', () => {
+    const yaml = `name: fallback
+settings:
+  on-failure:
+    fallback:
+      - name: drop
+        type: elasticsearch.indices.delete
+        with:
+          index: test-x
+triggers:
+  - type: manual
+steps:
+  - name: read
+    type: elasticsearch.search
+`;
+    expect(stepsOf(yaml)).toEqual([
+      ['read', 'elasticsearch.search'],
+      ['drop', 'elasticsearch.indices.delete'],
+    ]);
+  });
+
+  it('includes parallel branches, switch cases and step failure handlers', () => {
+    const yaml = `name: containers
+triggers:
+  - type: manual
+steps:
+  - name: fan
+    type: parallel
+    branches:
+      - name: a
+        steps:
+          - name: write_a
+            type: elasticsearch.index
+  - name: pick
+    type: switch
+    cases:
+      - match: x
+        steps:
+          - name: case_x
+            type: http
+    default:
+      - name: case_default
+        type: console
+  - name: guarded
+    type: console
+    on-failure:
+      fallback:
+        - name: on_fail
+          type: slack
+`;
+    expect(stepsOf(yaml)).toEqual([
+      ['fan', 'parallel'],
+      ['write_a', 'elasticsearch.index'],
+      ['pick', 'switch'],
+      ['case_x', 'http'],
+      ['case_default', 'console'],
+      ['guarded', 'console'],
+      ['on_fail', 'slack'],
+    ]);
+  });
+
   it('resolves YAML aliases in step names and types', () => {
     const yaml = `name: alias
 triggers:
@@ -95,8 +184,8 @@ steps:
     const result = getWorkflowSteps(yaml);
     const steps = 'steps' in result ? result.steps : [];
     expect(steps.map(({ stepId, stepType }) => [stepId, stepType])).toEqual([
-      ['drop', 'elasticsearch.indices.delete'],
       ['loop', 'foreach'],
+      ['drop', 'elasticsearch.indices.delete'],
     ]);
   });
 
@@ -117,5 +206,24 @@ steps:
     expect(getWorkflowSteps(laughs)).toEqual({
       error: expect.stringContaining('Workflow YAML aliases cannot be expanded'),
     });
+  });
+});
+
+describe('collectSteps', () => {
+  it('returns a parallel step with the steps of its branches', () => {
+    const doc = parseDocument(`name: fan
+steps:
+  - name: fan
+    type: parallel
+    branches:
+      - name: a
+        steps:
+          - name: write_a
+            type: elasticsearch.index
+`);
+    const [fan] = collectSteps(doc.get('steps', true));
+    expect(findUnsafeSteps(collectSteps(fan.stepYamlNode)).map(({ step }) => step.stepId)).toEqual([
+      'write_a',
+    ]);
   });
 });

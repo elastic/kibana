@@ -5,18 +5,15 @@
  * 2.0.
  */
 
-import YAML, { LineCounter, parseDocument } from 'yaml';
+import YAML, { parseDocument } from 'yaml';
 import { ToolType } from '@kbn/agent-builder-common';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { i18n } from '@kbn/i18n';
 import { ExecutionStatus, TerminalExecutionStatuses } from '@kbn/workflows';
 import {
-  buildWorkflowLookup,
   isNestedStepKey,
   isWorkflowValidationError,
   NESTED_STEP_KEYS,
-  type StepInfo,
-  type WorkflowLookup,
 } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
@@ -27,7 +24,14 @@ import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import { hasWorkflowExecutePrivilege } from '@kbn/agent-builder-tools-base/workflows';
 import { confirmToolCall, hashDefinition } from './utils/confirm_tool_call';
 import { formatCodeBlock } from './utils/code_block';
-import { findUnsafeSteps, resolveYamlAliases, type UnsafeStep } from './utils/step_risk';
+import {
+  collectSteps,
+  findUnsafeSteps,
+  getDocumentSteps,
+  resolveYamlAliases,
+  type UnsafeStep,
+  type WorkflowStep,
+} from './utils/step_risk';
 
 export const WORKFLOW_EXECUTE_STEP_TOOL_ID = 'platform.workflows.workflow_execute_step';
 
@@ -55,12 +59,6 @@ const findWorkflowYamlAttachment = (
   return { yaml: data.yaml, workflowId: data.workflowId };
 };
 
-const buildLookup = (yaml: string): WorkflowLookup => {
-  const lineCounter = new LineCounter();
-  const doc = parseDocument(yaml, { lineCounter });
-  return buildWorkflowLookup(doc, lineCounter);
-};
-
 const getYamlParseError = (yaml: string): string | null => {
   try {
     const doc = parseDocument(yaml);
@@ -71,34 +69,6 @@ const getYamlParseError = (yaml: string): string | null => {
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-};
-
-/**
- * Collects all descendant step IDs of a given step using parentStepId links.
- */
-const getDescendantStepIds = (stepId: string, allSteps: Record<string, StepInfo>): string[] => {
-  const descendants: string[] = [];
-  for (const [id, info] of Object.entries(allSteps)) {
-    if (info.parentStepId === stepId) {
-      descendants.push(id);
-      descendants.push(...getDescendantStepIds(id, allSteps));
-    }
-  }
-  return descendants;
-};
-
-/**
- * A step is safe only if its own type and every descendant's type are safe.
- * Returns the steps that need confirmation (self first, then descendants).
- */
-const findUnsafeStepsIn = (stepId: string, allSteps: Record<string, StepInfo>): UnsafeStep[] => {
-  const step = allSteps[stepId];
-  if (!step) return [];
-
-  const descendants = getDescendantStepIds(stepId, allSteps)
-    .map((id) => allSteps[id])
-    .filter((descendant): descendant is StepInfo => descendant !== undefined);
-  return findUnsafeSteps([step, ...descendants]);
 };
 
 /**
@@ -346,7 +316,7 @@ const buildConfirmationMessage = ({
   contextOverride,
   confirmationBody,
 }: {
-  stepInfo: StepInfo;
+  stepInfo: WorkflowStep;
   unsafeSteps: UnsafeStep[];
   contextOverride?: Record<string, unknown>;
   confirmationBody?: string;
@@ -532,8 +502,11 @@ If the user declines a confirmation, do NOT retry the same step. Acknowledge the
       }
       yaml = resolved.yaml;
 
-      const lookup = buildLookup(yaml);
-      const stepInfo = lookup.steps[stepName];
+      // Steps are read the way the engine runs them, not from the editor lookup.
+      const namedSteps = getDocumentSteps(parseDocument(yaml)).filter(
+        ({ stepId }) => stepId === stepName
+      );
+      const [stepInfo] = namedSteps;
       if (!stepInfo) {
         return createToolResult({
           success: false,
@@ -544,7 +517,10 @@ If the user declines a confirmation, do NOT retry the same step. Acknowledge the
         });
       }
 
-      const unsafeSteps = findUnsafeStepsIn(stepName, lookup.steps);
+      // The step and every step it contains; a duplicate name checks each step that has it.
+      const unsafeSteps = findUnsafeSteps(
+        namedSteps.flatMap(({ stepYamlNode }) => collectSteps(stepYamlNode))
+      );
       const isCondition = CONDITION_STEP_TYPES.has(stepInfo.stepType);
 
       // Conditions with unsafe descendants: stub the children and run the

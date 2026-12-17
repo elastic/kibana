@@ -365,6 +365,51 @@ steps:
       expect(result.prompt.message).not.toContain('drop');
     });
 
+    it.each([
+      ['without', false],
+      ['with', true],
+    ])(
+      'shows the steps of a managed workflow only to a caller with the managed read privilege (%s)',
+      async (_label, hasReadManaged) => {
+        const getWorkflow = jest
+          .fn()
+          .mockResolvedValue({ name: 'Notify', yaml: UNSAFE_YAML, managed: true });
+        const atSpace = jest
+          .fn()
+          .mockImplementation(async (_space: string, { kibana }: { kibana: string[] }) => ({
+            hasAllRequested: kibana.every(
+              (action) => hasReadManaged || action !== 'api:workflowsManagement:managed:read'
+            ),
+          }));
+        const readSecurity = () =>
+          ({
+            authz: {
+              actions: { api: { get: (a: string) => `api:${a}` } },
+              checkPrivilegesWithRequest: () => ({ atSpace }),
+            },
+          } as any);
+        const tool = executeWorkflowTool({
+          workflowsManagement: { management: { getWorkflow } } as any,
+          getSecurity: readSecurity,
+        });
+
+        const result = (await tool.handler(
+          { workflowId: 'wf-1' } as never,
+          buildContext({ interactive: true })
+        )) as any;
+
+        expect(executeWorkflowMock).not.toHaveBeenCalled();
+        if (hasReadManaged) {
+          expect(result.prompt.title).toContain('Notify');
+          expect(result.prompt.message).toContain('drop');
+        } else {
+          expect(result.prompt.title).toContain('wf-1');
+          expect(result.prompt.title).not.toContain('Notify');
+          expect(result.prompt.message).not.toContain('drop');
+        }
+      }
+    );
+
     it('runs after the user accepts', async () => {
       executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
       const tool = executeWorkflowTool({ workflowsManagement, getSecurity });

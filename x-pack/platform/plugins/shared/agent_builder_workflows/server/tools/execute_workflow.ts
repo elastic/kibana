@@ -18,6 +18,7 @@ import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 import {
   executeWorkflow,
   hasWorkflowExecutePrivilege,
+  hasWorkflowReadManagedPrivilege,
   hasWorkflowReadPrivilege,
 } from '@kbn/agent-builder-tools-base/workflows';
 import { stringify } from 'yaml';
@@ -121,7 +122,9 @@ const confirmRun = ({
 }) => {
   const { request, spaceId } = toolContext;
   // Loaded once: the prompt key and the prompt must describe the same definition.
-  let definition: Promise<{ persisted?: { name?: string }; workflowYaml?: string }> | undefined;
+  let definition:
+    | Promise<{ persisted?: { name?: string; managed?: boolean }; workflowYaml?: string }>
+    | undefined;
   const loadDefinition = () => {
     definition ??= (async () => {
       const persisted =
@@ -156,9 +159,13 @@ const confirmRun = ({
       }
 
       // Execute and read are separate privileges, so an execute-only caller sees no step details.
+      // A managed workflow also needs the managed read privilege, as in the Workflows API.
+      const security = getSecurity();
       const canReadDefinition =
         persisted === undefined ||
-        (await hasWorkflowReadPrivilege({ security: getSecurity(), request, spaceId }));
+        ((await hasWorkflowReadPrivilege({ security, request, spaceId })) &&
+          (persisted.managed !== true ||
+            (await hasWorkflowReadManagedPrivilege({ security, request, spaceId }))));
       const workflowName = name ?? (canReadDefinition ? persisted?.name : undefined) ?? workflowId;
       return {
         title: workflowName

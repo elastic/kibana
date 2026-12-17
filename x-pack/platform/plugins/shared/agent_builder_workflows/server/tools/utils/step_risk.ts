@@ -5,8 +5,63 @@
  * 2.0.
  */
 
-import { LineCounter, parseDocument, stringify, visit } from 'yaml';
-import { buildWorkflowLookup, type StepInfo } from '@kbn/workflows-yaml';
+import type { Document, YAMLMap } from 'yaml';
+import { isMap, isScalar, isSeq, parseDocument, stringify, visit } from 'yaml';
+
+/** A step as the workflow engine runs it. */
+export interface WorkflowStep {
+  stepId: string;
+  stepType: string;
+  stepYamlNode: YAMLMap;
+}
+
+/**
+ * Keys that hold child steps. The walk never enters other keys, so a map in step
+ * parameters (for example `with:`) that has `name` and `type` is not taken for a step.
+ */
+const STEP_CONTAINER_KEYS: ReadonlySet<string> = new Set([
+  'steps',
+  'else',
+  'branches',
+  'cases',
+  'default',
+  'on-failure',
+  'iteration-on-failure',
+  'fallback',
+]);
+
+const collectInto = (node: unknown, steps: WorkflowStep[]): void => {
+  if (isSeq(node)) {
+    node.items.forEach((item) => collectInto(item, steps));
+    return;
+  }
+  if (!isMap(node)) {
+    return;
+  }
+  const stepId = node.get('name');
+  const stepType = node.get('type');
+  if (typeof stepId === 'string' && typeof stepType === 'string') {
+    steps.push({ stepId, stepType, stepYamlNode: node as YAMLMap });
+  }
+  for (const item of node.items) {
+    if (isScalar(item.key) && STEP_CONTAINER_KEYS.has(String(item.key.value))) {
+      collectInto(item.value, steps);
+    }
+  }
+};
+
+/** Returns a step and all the steps it contains, the step first, in document order. */
+export const collectSteps = (node: unknown): WorkflowStep[] => {
+  const steps: WorkflowStep[] = [];
+  collectInto(node, steps);
+  return steps;
+};
+
+/** Returns every step of a workflow document, including the workflow-level failure handler. */
+export const getDocumentSteps = (doc: Document): WorkflowStep[] => [
+  ...collectSteps(doc.get('steps', true)),
+  ...collectSteps(doc.getIn(['settings', 'on-failure'], true)),
+];
 
 export interface StepRisk {
   /** True when the step runs without a confirmation dialog. */
@@ -83,18 +138,18 @@ const WAIT_STEPS_WITH_CHANNELS = new Set(['waitForInput', 'waitForApproval']);
  * Classifies one step. A wait step with `channels` sends messages through connectors
  * before it pauses, so it asks like a connector step.
  */
-const getRiskOf = ({ stepType, stepYamlNode }: StepInfo): StepRisk =>
+const getRiskOf = ({ stepType, stepYamlNode }: WorkflowStep): StepRisk =>
   WAIT_STEPS_WITH_CHANNELS.has(stepType) && stepYamlNode.hasIn(['with', 'channels'])
     ? UNSAFE
     : getStepRisk(stepType);
 
 export interface UnsafeStep {
-  step: StepInfo;
+  step: WorkflowStep;
   risk: StepRisk;
 }
 
 /** Returns the steps that need confirmation, in workflow order. */
-export const findUnsafeSteps = (steps: StepInfo[]): UnsafeStep[] =>
+export const findUnsafeSteps = (steps: WorkflowStep[]): UnsafeStep[] =>
   steps.map((step) => ({ step, risk: getRiskOf(step) })).filter(({ risk }) => !risk.safe);
 
 /**
@@ -133,15 +188,14 @@ export const resolveYamlAliases = (yaml: string): { yaml: string } | { error: st
  * Parses workflow YAML into its steps. Returns an empty list when the YAML does not
  * parse, and an error when its aliases cannot be expanded.
  */
-export const getWorkflowSteps = (yaml: string): { steps: StepInfo[] } | { error: string } => {
+export const getWorkflowSteps = (yaml: string): { steps: WorkflowStep[] } | { error: string } => {
   const resolved = resolveYamlAliases(yaml);
   if ('error' in resolved) {
     return resolved;
   }
-  const lineCounter = new LineCounter();
-  const doc = parseDocument(resolved.yaml, { lineCounter });
+  const doc = parseDocument(resolved.yaml);
   if (doc.errors.length > 0) {
     return { steps: [] };
   }
-  return { steps: Object.values(buildWorkflowLookup(doc, lineCounter).steps) };
+  return { steps: getDocumentSteps(doc) };
 };
