@@ -181,17 +181,9 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
       ? {
           severity: 'error',
           title: i18n.translate('embeddableApi.error.popoverButton', {
-            defaultMessage: 'An error occurred.',
+            defaultMessage: 'An error occurred',
           }),
-          body: (
-            <>
-              {error.message?.length
-                ? error.message
-                : i18n.translate('embeddableApi.emptyErrorMessage', {
-                    defaultMessage: 'Error',
-                  })}
-            </>
-          ),
+          body: <>{error.message?.length ? error.message : error.name}</>,
         }
       : undefined);
 
