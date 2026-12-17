@@ -36,8 +36,8 @@ describe('ProductTourBanner', () => {
     renderBanner();
 
     const banner = screen.getByTestId(PRODUCT_TOUR_BANNER_TEST_ID);
-    expect(banner).toHaveTextContent('Smarter Entity analytics to kick off your hunt');
-    expect(banner).toHaveTextContent('Take a short tour, or dive in.');
+    expect(banner).toHaveTextContent('Find what needs attention faster with Entity analytics');
+    expect(banner).toHaveTextContent('Take a short tour or dive right in.');
   });
 
   it('starts the tour from the primary action', () => {

@@ -77,7 +77,7 @@ describe('ProductTour', () => {
 
   it.each([
     [1, 'attention', 'Start with what needs attention'],
-    [2, 'huntWithAi', 'Get a head start from AI'],
+    [2, 'huntWithAi', 'Get a head start with AI'],
     [3, 'rows', 'Choose your level of detail'],
   ])('renders step %i (%s)', async (currentStep, stepId, title) => {
     renderTour({ currentStep });
