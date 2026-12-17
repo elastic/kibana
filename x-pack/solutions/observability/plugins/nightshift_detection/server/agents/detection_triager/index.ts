@@ -27,7 +27,7 @@ export const DETECTION_TRIAGER_AGENT_DESCRIPTION =
  * Stored with each answer. Bump it whenever the instructions change. They adapt the grounding and
  * hypothesis steps of the Discovery agent (significant_events, source commit `ce35fdd7fb31`).
  */
-export const DETECTION_TRIAGER_INSTRUCTIONS_VERSION = '1';
+export const DETECTION_TRIAGER_INSTRUCTIONS_VERSION = '2';
 
 /** Tool calls one case may make; a call past it returns `capped`. A starting point, not measured. */
 export const DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE = 6;
@@ -47,6 +47,12 @@ export const detectionTriagerAgentType = {
     skill_ids: [],
     // The tool set is explicit and read-only: the generic platform tools only add noise.
     enable_elastic_capabilities: false,
+    // `enable_elastic_capabilities` does not cover these, so turn them off explicitly.
+    capabilities: {
+      attachment_tools: { enabled: false },
+      api_tools: { enabled: false },
+      bash_tool: { enabled: false },
+    },
     connector_ids: [],
     tools: [{ tool_ids: [...DETECTION_TRIAGER_TOOL_IDS] }],
   },

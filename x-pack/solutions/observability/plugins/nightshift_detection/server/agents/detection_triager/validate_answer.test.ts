@@ -101,6 +101,32 @@ describe('validateAnswer', () => {
       ]);
     });
 
+    it.each([
+      ['no entry', {}],
+      ['an explicit 0', { E1: 0 }],
+    ])(
+      'turns off_topic on found evidence with %s in returnedRows into inconclusive',
+      (_name, returnedRows) => {
+        const result = run(
+          {
+            ...validAnswer,
+            verdicts: [
+              { evidence_id: 'E1', verdict: 'off_topic', note: 'x' },
+              ...validAnswer.verdicts.slice(1),
+            ],
+          },
+          { returnedRows }
+        );
+
+        expect(result).toMatchObject({ status: 'valid' });
+        if (result.status !== 'valid') return;
+        expect(result.answer.verdicts[0].verdict).toBe('inconclusive');
+        expect(result.corrections).toEqual([
+          expect.objectContaining({ code: 'verdict_without_rows', path: 'verdicts[0]' }),
+        ]);
+      }
+    );
+
     it('records evidence without a verdict as inconclusive', () => {
       const result = run({ ...validAnswer, verdicts: [validAnswer.verdicts[0]] });
 

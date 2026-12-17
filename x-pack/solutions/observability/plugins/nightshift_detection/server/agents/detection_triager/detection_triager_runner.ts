@@ -85,6 +85,16 @@ const refutesSignal = (answer: TriagerAnswer): boolean =>
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : 'The run failed.';
 
+const rejectOnAbort = (signal: AbortSignal): { promise: Promise<never>; dispose: () => void } => {
+  let onAbort = () => {};
+  const promise = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new Error('The run was cancelled or timed out.'));
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  return { promise, dispose: () => signal.removeEventListener('abort', onAbort) };
+};
+
 /** Creates the runner of one engine run. */
 export const createDetectionTriagerRunner =
   ({
@@ -118,21 +128,27 @@ export const createDetectionTriagerRunner =
       // An already-aborted signal fires no event: stop before the agent costs anything.
       if (signal?.aborted) throw new Error('The run was cancelled before it started.');
       signal?.addEventListener('abort', abortRun, { once: true });
-      const { events$ } = await execution.executeAgent({
-        mode: AgentExecutionMode.standalone,
-        request,
-        executionId,
-        // The tools read the case from this node's memory.
-        useTaskManager: false,
-        abortSignal: controller.signal,
-        params: {
-          agentId: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
-          ...(connectorId ? { connectorId } : {}),
-          nextInput: { message: JSON.stringify(judgeCase) },
-          structuredOutput: true,
-          outputSchema: getTriagerOutputSchema(),
-        },
-      });
+      // Starting the run can stall too: race it against the abort so the timeout or a cancel still
+      // ends the run and releases the case.
+      const startAbort = rejectOnAbort(controller.signal);
+      const { events$ } = await Promise.race([
+        execution.executeAgent({
+          mode: AgentExecutionMode.standalone,
+          request,
+          executionId,
+          // The tools read the case from this node's memory.
+          useTaskManager: false,
+          abortSignal: controller.signal,
+          params: {
+            agentId: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
+            ...(connectorId ? { connectorId } : {}),
+            nextInput: { message: JSON.stringify(judgeCase) },
+            structuredOutput: true,
+            outputSchema: getTriagerOutputSchema(),
+          },
+        }),
+        startAbort.promise,
+      ]).finally(startAbort.dispose);
 
       const output = await new Promise<object | undefined>((resolve, reject) => {
         let structured: object | undefined;

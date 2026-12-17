@@ -35,7 +35,7 @@ Spend the calls in this order: E1; then, in a join case, one member's evidence p
 These hold in every case. The code checks them after you answer.
 
 - Citations must exist. An evidence id that is not in the case, a `join_event_id` that is not a listed candidate or the closed event, a row ref the tools did not return, two verdicts for one item, or a `reach` numerator over its denominator makes the whole answer invalid and it is discarded.
-- A verdict of `confirms` or `off_topic` needs an item with rows. A `refutes` needs a cited row of the item it refutes. Without the rows or the citation the verdict becomes `inconclusive`, as does an item you leave without a verdict.
+- A verdict of `confirms` or `off_topic` needs rows you read with `read_evidence`: a `found` item you did not open counts as unread. A `refutes` needs a cited row of the item it refutes. Without the rows or the citation the verdict becomes `inconclusive`, as does an item you leave without a verdict.
 - A severity below `medium`, or `critical`, needs `severity_row_refs`. Without a returned row, `low` becomes `medium` and `critical` becomes `high`.
 - `in_topology` is set by the dependency lookup, whatever you write.
 
@@ -58,7 +58,7 @@ Give each evidence item one verdict, with a note and the `row_refs` it rests on.
 - `confirms`: a found row directly supports a failure, degradation or exposure, in the service, error type and mechanism the signal names; for a failure, the error is itself the mechanism. A failure the system caught, retried or handled still confirms: containment lowers severity, not the verdict. A line whose message reports a failure of another component is a report of that failure and supports it, even at a low level. A returned row alone does not confirm: a query that matched a keyword can return rows about something else.
 - `refutes`: the rows show no failure: a healthy, positive or routine result once level, status and message are read together (successful logins, created accounts, completed requests). A signal that reports routine activity is refuted by its own rows, and a refuted signal opens no event, because there is nothing for an operator to act on.
 - `off_topic`: the rows are real but about something else. This rejects the hypothesis, not what the rows show: when an off-topic row carries a concrete error the system does not demonstrably tolerate, say so in `assessment_note`, because it may be a separate incident.
-- `inconclusive`: no rows, or rows that do not settle it. Items that are `empty`, `error` or `skipped` always get this.
+- `inconclusive`: no rows, rows you did not read, or rows that do not settle it. Items that are `empty`, `error` or `skipped` always get this.
 
 ## Step 3: join decision (join and new-episode cases)
 

@@ -158,6 +158,19 @@ describe('createDetectionTriagerRunner', () => {
     expect(registry.get(executeAgent.mock.calls[0][0].executionId)).toBeUndefined();
   });
 
+  it('fails and releases the case when the agent never finishes starting', async () => {
+    const { runner, registry, executeAgent } = setup({
+      timeoutMs: 20,
+      executeResult: () => new Promise(() => {}),
+    });
+
+    expect(await run(runner)).toEqual({
+      status: 'failed',
+      reason: 'The run was cancelled or timed out.',
+    });
+    expect(registry.get(executeAgent.mock.calls[0][0].executionId)).toBeUndefined();
+  });
+
   it('does not start the agent when the caller signal is already aborted', async () => {
     const { runner, executeAgent } = setup();
 

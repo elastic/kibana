@@ -130,12 +130,16 @@ export const validateAnswer = ({
     const { verdict: value, evidence_id: evidenceId, row_refs: refs } = verdict;
     if (
       (value === 'confirms' || value === 'off_topic') &&
-      evidenceStatus.get(evidenceId) !== 'found'
+      (evidenceStatus.get(evidenceId) !== 'found' || (returnedRows[evidenceId] ?? 0) === 0)
     ) {
+      const status = evidenceStatus.get(evidenceId);
       corrections.push({
         code: 'verdict_without_rows',
         path,
-        message: `${evidenceId} has no rows to read (${evidenceStatus.get(evidenceId)}), so ${value} became inconclusive.`,
+        message:
+          status === 'found'
+            ? `${evidenceId} was never read, so ${value} became inconclusive.`
+            : `${evidenceId} has no rows to read (${status}), so ${value} became inconclusive.`,
       });
       return { ...verdict, verdict: 'inconclusive' };
     }
