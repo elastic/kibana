@@ -6,7 +6,6 @@
  */
 import type { Subscription } from 'rxjs';
 import { i18n } from '@kbn/i18n';
-import { extractApiKeyIdFromAuthzHeader } from '@kbn/core-security-server';
 import type { PublicMethodsOf, Writable } from '@kbn/utility-types';
 import type { UsageCollectionSetup, UsageCounter } from '@kbn/usage-collection-plugin/server';
 import type {
@@ -22,7 +21,9 @@ import type {
   SavedObjectsBulkGetObject,
   ISavedObjectsRepository,
 } from '@kbn/core/server';
+import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';
+import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
 import type {
   EncryptedSavedObjectsClient,
   EncryptedSavedObjectsPluginSetup,
@@ -154,14 +155,14 @@ export interface PluginSetupContract {
     Config extends ActionTypeConfig = ActionTypeConfig,
     Secrets extends ActionTypeSecrets = ActionTypeSecrets,
     Params extends ActionTypeParams = ActionTypeParams,
-    ExecutorResultData = void
+    ExecutorResultData = void,
   >(
     actionType: ActionType<Config, Secrets, Params, ExecutorResultData>
   ): void;
 
   registerSubActionConnectorType<
     Config extends ActionTypeConfig = ActionTypeConfig,
-    Secrets extends ActionTypeSecrets = ActionTypeSecrets
+    Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   >(
     connector: SubActionConnectorType<Config, Secrets>
   ): void;
@@ -315,11 +316,14 @@ const includedHiddenTypes = [
   CONNECTOR_TOKEN_SAVED_OBJECT_TYPE,
 ];
 
-export class ActionsPlugin
-  implements
-    Plugin<PluginSetupContract, PluginStartContract, ActionsPluginsSetup, ActionsPluginsStart>
-{
+export class ActionsPlugin implements Plugin<
+  PluginSetupContract,
+  PluginStartContract,
+  ActionsPluginsSetup,
+  ActionsPluginsStart
+> {
   private readonly logger: Logger;
+  private readonly kibanaVersion: string;
   private readonly actionsConfig: ActionsConfig;
   private taskRunnerFactory?: TaskRunnerFactory;
   private actionTypeRegistry?: ActionTypeRegistry;
@@ -358,6 +362,7 @@ export class ActionsPlugin
 
   constructor(initContext: PluginInitializerContext) {
     this.logger = initContext.logger.get();
+    this.kibanaVersion = initContext.env.packageInfo.version;
     this.clientLeasePool = new LeasePool<unknown>(this.logger);
     this.actionsConfig = getValidatedConfig(
       this.logger,
@@ -547,7 +552,6 @@ export class ActionsPlugin
       http: core.http,
       getStartServices: core.getStartServices,
       logger: this.logger,
-      spaces: this.spaces,
       inMemoryConnectors: this.inMemoryConnectors,
       getConnectorEventEmitter: () => this.connectorEventEmitter,
     });
@@ -557,7 +561,7 @@ export class ActionsPlugin
       });
     }
     defineRoutes({
-      getSpaceId: (request) => this.spaces?.spacesService.getSpaceId(request) ?? 'default',
+      getSpaceId: (request) => request.spaceId,
       router,
       licenseState: this.licenseState,
       actionsConfigUtils,
@@ -573,7 +577,7 @@ export class ActionsPlugin
         Config extends ActionTypeConfig = ActionTypeConfig,
         Secrets extends ActionTypeSecrets = ActionTypeSecrets,
         Params extends ActionTypeParams = ActionTypeParams,
-        ExecutorResultData = void
+        ExecutorResultData = void,
       >(
         actionType: ActionType<Config, Secrets, Params, ExecutorResultData>
       ) => {
@@ -582,7 +586,7 @@ export class ActionsPlugin
       },
       registerSubActionConnectorType: <
         Config extends ActionTypeConfig = ActionTypeConfig,
-        Secrets extends ActionTypeSecrets = ActionTypeSecrets
+        Secrets extends ActionTypeSecrets = ActionTypeSecrets,
       >(
         connector: SubActionConnectorType<Config, Secrets>
       ) => {
@@ -852,36 +856,23 @@ export class ActionsPlugin
     /**
      * Resolves profile UID from the `Authorization` API-key header for callers that run under a
      * `FakeRequest` (action executor / background execution), where there is no browser session
-     * and `userProfiles.getCurrent` cannot run. For real `KibanaRequest` traffic, use
-     * `getCurrentUserProfileIdFromRequest` instead.
+     * and `userProfiles.getCurrent` cannot run. Core resolves an Elasticsearch key by looking it up,
+     * and a UIAM key, which Elasticsearch can't look up, from the creator UIAM reports. For real
+     * `KibanaRequest` traffic, use `getCurrentUserProfileIdFromRequest` instead.
      */
     async function getCurrentUserProfileIdFromAPIKey(
       request: KibanaRequest
     ): Promise<string | undefined> {
+      // Sessions and Basic credentials fall back to the executor's current user; resolving them
+      // here would read the session or activate the profile on every run.
+      if (HTTPAuthorizationHeader.parseFromRequest(request)?.scheme.toLowerCase() !== 'apikey') {
+        return undefined;
+      }
       try {
-        const id = extractApiKeyIdFromAuthzHeader(request.headers.authorization);
-        if (!id) {
-          logger.debug(`Failed to decode API key ID from Authorization header.`);
-          return undefined;
-        }
-
-        const response = await core.elasticsearch.client
-          .asScoped(request)
-          .asCurrentUser.security.getApiKey({
-            with_profile_uid: true,
-            id,
-          });
-
-        if (response.api_keys && response.api_keys.length > 0) {
-          return response.api_keys[0].profile_uid;
-        }
-
-        logger.debug(
-          `No API keys were returned from query, cannot retrieve associated profile id.`
-        );
+        return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
       } catch (error) {
         logger.debug(
-          `Failed to retrieve API key for user profile retrieval: ${
+          `Failed to resolve the profile ID of the API key: ${
             error instanceof Error ? error.message : String(error)
           }`
         );
@@ -919,6 +910,7 @@ export class ActionsPlugin
       },
       analyticsService: core.analytics,
       getCurrentUserProfileIdFromAPIKey,
+      kibanaVersion: this.kibanaVersion,
     });
 
     taskRunnerFactory!.initialize({
@@ -1015,14 +1007,7 @@ export class ActionsPlugin
   private getUnsecuredSavedObjectsClientWithFakeRequest = (
     savedObjects: CoreStart['savedObjects']
   ) => {
-    const fakeRequest = {
-      headers: {},
-      getBasePath: () => '',
-      path: '/',
-      route: { settings: {} },
-      url: { href: {} },
-      raw: { req: { url: '/' } },
-    } as unknown as KibanaRequest;
+    const fakeRequest = kibanaRequestFactory({ headers: {}, path: '/' });
     return savedObjects.getScopedClient(fakeRequest, {
       excludedExtensions: [SECURITY_EXTENSION_ID],
       includedHiddenTypes,

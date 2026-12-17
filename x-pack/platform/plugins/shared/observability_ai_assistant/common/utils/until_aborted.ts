@@ -7,7 +7,7 @@
 
 import type { OperatorFunction } from 'rxjs';
 import { Observable, takeUntil } from 'rxjs';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 
 export function untilAborted<T>(signal: AbortSignal): OperatorFunction<T, T> {
   return (source$) => {

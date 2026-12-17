@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import moment from 'moment-timezone';
 import type { IUiSettingsClient, CoreSetup } from '@kbn/core/public';
 import { stubIndexPattern, stubFields } from '@kbn/data-plugin/public/stubs';
 import type { TimefilterSetup } from '@kbn/data-plugin/public';
@@ -249,6 +250,8 @@ describe('FieldSuggestions', () => {
     });
 
     it('should round timefilter `to` value', async () => {
+      // The expected values are New York times.
+      moment.tz.setDefault('America/New_York');
       getTimeMock.mockReturnValue({ from: '2022-10-27||/d', to: '2022-10-27||/d' });
 
       const [field] = stubFields.filter(

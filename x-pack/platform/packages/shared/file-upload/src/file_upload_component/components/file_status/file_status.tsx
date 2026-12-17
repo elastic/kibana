@@ -50,6 +50,7 @@ enum TAB {
 interface Props {
   index: number;
   showFileContentPreview?: boolean;
+  maxPreviewDocs?: number;
   showFileContents?: boolean;
   lite: boolean;
   showOverrideButton?: boolean;
@@ -61,6 +62,7 @@ export const FileStatus: FC<Props> = ({
   lite,
   index,
   showFileContentPreview = true,
+  maxPreviewDocs,
   showFileContents = false,
   showOverrideButton = false,
   showExplanationButton = true,
@@ -294,6 +296,7 @@ export const FileStatus: FC<Props> = ({
                           sampleDocs={fileStatus.sampleDocs}
                           mappings={fileStatus.results!.mappings as MappingTypeMapping}
                           index={index}
+                          maxDocs={maxPreviewDocs}
                         />
                       ) : (
                         <FileContents
@@ -331,12 +334,14 @@ export const FileStatus: FC<Props> = ({
                     />
                   ) : null}
 
-                  {selectedTab === TAB.PIPELINE && pipelines[index] !== undefined ? (
-                    <IngestPipeline
-                      pipeline={pipelines[index] as IngestPipelineType}
-                      showTitle={false}
-                      setPipeline={fileUploadManager.updatePipeline(index)}
-                    />
+                  {lite === false && pipelines[index] !== undefined ? (
+                    <div hidden={selectedTab !== TAB.PIPELINE}>
+                      <IngestPipeline
+                        pipeline={pipelines[index] as IngestPipelineType}
+                        showTitle={false}
+                        setPipeline={fileUploadManager.updatePipeline(index)}
+                      />
+                    </div>
                   ) : null}
                 </>
               ) : null}

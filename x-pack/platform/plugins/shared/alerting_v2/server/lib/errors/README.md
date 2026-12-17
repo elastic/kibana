@@ -70,7 +70,7 @@ Two helper sources of codes:
 
 - `server/lib/errors/error_codes.ts` — `ALERTING_ERROR_CODES`: the
   authoritative catalog of domain-specific codes.
-- `server/routes/derive_error_code.ts` — `deriveErrorCodeFromStatus(statusCode)`:
+- `server/lib/errors/derive_error_code.ts` — `deriveErrorCodeFromStatus(statusCode)`:
   the floor mapping from HTTP status to a generic code (`NOT_FOUND`,
   `CONFLICT`, …). Used only when a domain code is not attached.
 
@@ -94,6 +94,7 @@ backwards compatible. Renaming or removing a code is a breaking change.
 | `INVALID_STATE_TRANSITION_CONFIG`   | 400    | A recovery delay (`state_transition.recovering`) is set while `recovery.strategy` is `manual`, where it is inert                    | `{ rule_id }`                              |
 | `BUILDER_TYPE_UNKNOWN`              | 400 / 200 (per-item) | A create, update, upsert or restore carries a `metadata.builder.type` that no plugin registered; an update checks only the type the request sends, a restore the one held in the snapshot; bulk create reports it per item | `{ builder_type }`                         |
 | `BUILDER_TYPE_NOT_CLEARED`          | 400    | An update changes `query` on a builder rule while omitting `metadata.builder`; send `metadata.builder: null` to move the rule to ES\|QL mode, or `metadata.builder: { type }` to keep it in builder mode | _(none)_                                   |
+| `INVALID_REASON_TEMPLATE`           | 400 / 200 (per-item) | A create, update, upsert or restore carries a `reason.template` that is not a valid template; an update checks it only when the request sends `reason`; bulk create reports it per item | `{ field: 'reason.template' }`             |
 | `BULK_QUERY_MATCH_LIMIT_EXCEEDED`   | 400    | By-query bulk operation with `force: true` matched more resources than the per-request cap; rejected before any resource is mutated | `{ match_count, limit }`                   |
 | `IMMUTABLE_FIELDS_CHANGED`          | 409    | PUT (upsert) request changes a field flagged as immutable                                                                           | `{ fields }`                               |
 | `INVALID_FILTER_SYNTAX`             | 400    | The `filter` is not valid KQL                                                                                                       | —                                          |
@@ -122,6 +123,15 @@ backwards compatible. Renaming or removing a code is a breaking change.
 | `ACTION_POLICY_CLOUD_API_KEY_NOT_SUPPORTED` | 400 | Create / update / upsert / API key rotation is rejected because the request is authenticated with a user-created Cloud API key (a raw `essu_` credential), which has no key id and cannot be stored or used by the dispatcher. `bulk_update_api_key` reports it per item. | — |
 | `ACTION_POLICY_TEST_INVALID_DESTINATIONS` | 400 | Send test notification (`_test`) names workflows that are not destinations of the policy. Checked before any workflow runs. | `{ action_policy_id, destination_ids }` |
 
+### External sources (`server/lib/external_source_client/`)
+
+| Code                             | Status | When                                                                                                                     | `details`               |
+| -------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| `EXTERNAL_SOURCE_NOT_FOUND`        | 404    | `getExternalSource` / `updateExternalSource` / `deleteExternalSource` cannot find an external source by id                       | `{ external_source_id }`  |
+| `EXTERNAL_SOURCE_ALREADY_EXISTS`   | 409    | `createExternalSource` collides with an existing id                                                                        | `{ external_source_id }`  |
+| `EXTERNAL_SOURCE_VERSION_CONFLICT` | 409    | An update races another writer                                                                                           | `{ external_source_id }`  |
+| `INVALID_EXTERNAL_SOURCE_DATA`     | 400    | The submitted body fails the domain-level schema check. In-process callers only (HTTP callers are rejected at the route) | `{ context, errors }`   |
+
 ### Alert actions (`server/lib/alert_actions_client/`)
 
 | Code                               | Status               | When                                                                                                                                                                                                                                                     | `details`                                                 |
@@ -145,6 +155,7 @@ backwards compatible. Renaming or removing a code is a breaking change.
 | Code                | Status | When                                                                                                                                                     | `details` |
 | ------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | `ALERTING_DISABLED` | 503    | `BaseAlertingRoute.handle` short-circuits when `alerting:v2:enabled` is off so every route refuses requests until the operator turns the engine back on. | _(none)_  |
+| `ALERTING_NOT_READY` | 503   | An Elasticsearch resource the request writes to (the `.rule-events` or `.alert-actions` data stream) is not initialized yet, typically while Kibana is starting. Raised by the alert action and alert event clients without waiting for initialization. A resource that failed to initialize answers with its error instead. Safe to retry. | _(none)_  |
 
 ### Generic fallback codes
 
@@ -207,8 +218,9 @@ where no route validation has run:
 | `BAD_REQUEST`                | Every HTTP caller               |
 | `INVALID_RULE_DATA`          | In-process `RulesClient` callers |
 | `INVALID_ACTION_POLICY_DATA` | In-process `ActionPolicyClient` callers |
+| `INVALID_EXTERNAL_SOURCE_DATA` | In-process `ExternalSourceClient` callers |
 
-All three carry the same treeified `details.errors`. Only `details.source` is a
+All four carry the same treeified `details.errors`. Only `details.source` is a
 stable key; the `details.errors` tree is library-owned and must not be branched
 on (see [`details` stability](#details-stability)).
 

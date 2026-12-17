@@ -12,9 +12,12 @@ import { Parser } from '@elastic/esql';
 import {
   esqlCommandRegistry,
   getNamedSubqueries,
+  getUnmappedFieldsStrategy,
+  type ESQLColumnData,
   type ESQLCommandSummary,
   type ESQLCommandSummaryContext,
   type FieldSummary,
+  type IAdditionalFields,
   type NamedSubquery,
 } from '@kbn/esql-language';
 import { parseEsqlCached } from './parse_esql_cached';
@@ -236,4 +239,39 @@ export function getSummaryPerCommand(
  */
 export function isComputedColumn(fieldName: string, summary: ESQLCommandSummary): boolean {
   return summary.newColumns.has(fieldName) || Boolean(summary.metadataColumns?.has(fieldName));
+}
+
+/** Returns the names of the columns that the query creates and outputs, without asking for the fields of its sources. */
+export async function getComputedColumnsInOutput(query: string): Promise<ReadonlySet<string>> {
+  const { root, errors } = parseEsqlCached(query);
+  // Elasticsearch reports the errors of the query when it runs
+  if (errors.length > 0) {
+    return new Set();
+  }
+
+  const noFields = async () => [];
+  const additionalFields: IAdditionalFields = {
+    fromJoin: noFields,
+    fromEnrich: noFields,
+    fromFrom: noFields,
+    fromPromql: noFields,
+    namedSubqueries: getNamedSubqueries(root.header),
+  };
+
+  const unmappedFieldsStrategy = getUnmappedFieldsStrategy(root.header);
+  let columns: ESQLColumnData[] = [];
+  for (const command of root.commands) {
+    const columnsAfter = esqlCommandRegistry.getCommandByName(command.name)?.methods.columnsAfter;
+    if (columnsAfter) {
+      columns = await columnsAfter(
+        command,
+        columns,
+        query,
+        additionalFields,
+        unmappedFieldsStrategy
+      );
+    }
+  }
+
+  return new Set(columns.map(({ name }) => name));
 }

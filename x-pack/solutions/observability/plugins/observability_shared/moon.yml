@@ -34,7 +34,6 @@ dependsOn:
   - '@kbn/core-application-browser'
   - '@kbn/datemath'
   - '@kbn/rison'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/shared-ux-router'
   - '@kbn/embeddable-plugin'
   - '@kbn/profiling-utils'
@@ -52,6 +51,8 @@ dependsOn:
   - '@kbn/agent-builder-browser'
   - '@kbn/controls-constants'
   - '@kbn/apm-types'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

@@ -29,7 +29,6 @@ import {
   SETTINGS_PAGE_TITLE,
   SOURCES_PAGE_TITLE,
 } from '../components/app_header';
-import { useIntroBannerDismissal } from '../components/use_intro_banner_dismissal';
 import { useSignificantEventsAvailability } from '../data/availability/use_significant_events_availability';
 import {
   isNightshiftSetUp,
@@ -44,6 +43,7 @@ import {
   isDeveloperModeTab,
 } from '../pages/detection/detection_tabs';
 import { KNOWLEDGE_TAB_IDS } from '../pages/knowledge/knowledge_tabs';
+import { NightshiftModelBanners } from '../pages/landing/model_banners';
 import { useOnboardingVisibility } from '../pages/landing/onboarding/use_onboarding_visibility';
 
 /** Onboarding has a second column for the "Get started" card. */
@@ -275,7 +275,6 @@ export function NightshiftPage(): React.ReactElement | null {
   const onboardingFinishedThisLoad =
     onboardingFinishedSpace === spaceBasePath ||
     onboardingFinishedSpacesThisLoad.has(spaceBasePath);
-  const introBannerDismissal = useIntroBannerDismissal();
   // All five onboarding steps replace the usual header actions, including First automation.
   const hidesHeaderActions = isOnboarding || onboarding.isLoading;
 
@@ -391,10 +390,10 @@ export function NightshiftPage(): React.ReactElement | null {
               <EuiLoadingSpinner size="xl" />
             </EuiFlexGroup>
           ) : (
-            <SetupNightshiftOnboarding
-              onFinish={finishOnboarding}
-              introBannerDismissal={introBannerDismissal}
-            />
+            <>
+              <NightshiftModelBanners />
+              <SetupNightshiftOnboarding onFinish={finishOnboarding} />
+            </>
           )}
         </EuiPageTemplate.Section>
       </ObservabilityPageTemplate>
@@ -418,12 +417,14 @@ export function NightshiftPage(): React.ReactElement | null {
         paddingSize: 'none',
         css: css`
           background: ${pageBackground};
-          ${isDetectionWorkspaceFixedHeight
-            ? `
+          ${
+            isDetectionWorkspaceFixedHeight
+              ? `
             min-height: 0;
             overflow: hidden;
           `
-            : ''}
+              : ''
+          }
         `,
         ...(isDetectionWorkspaceFixedHeight
           ? {
@@ -521,8 +522,8 @@ export function NightshiftPage(): React.ReactElement | null {
               canUseAutomationsPage
                 ? false
                 : isOnboarding || onboarding.isLoading
-                ? ONBOARDING_MAX_WIDTH
-                : '1000px'
+                  ? ONBOARDING_MAX_WIDTH
+                  : '1000px'
             }
           >
             {canUseAutomationsPage ? (
@@ -532,12 +533,14 @@ export function NightshiftPage(): React.ReactElement | null {
                 <Route path="/automations" component={AutomationsPage} />
               </Routes>
             ) : isOnboarding ? (
-              <NightshiftOnboarding
-                latestInvestigation={onboarding.latestInvestigation}
-                automationsHref={canUseAutomations ? automationsHref : undefined}
-                onFinish={finishOnboarding}
-                introBannerDismissal={introBannerDismissal}
-              />
+              <>
+                <NightshiftModelBanners />
+                <NightshiftOnboarding
+                  latestInvestigation={onboarding.latestInvestigation}
+                  automationsHref={canUseAutomations ? automationsHref : undefined}
+                  onFinish={finishOnboarding}
+                />
+              </>
             ) : onboarding.isLoading ? (
               <EuiFlexGroup justifyContent="center" data-test-subj="nightshiftOnboardingLoading">
                 <EuiLoadingSpinner size="xl" />

@@ -304,9 +304,8 @@ export class HttpServer {
     // only hot-reloading TLS config - don't need to subscribe if TLS is initially disabled,
     // given we can't hot-switch from/to enabled/disabled.
     if (config.ssl.enabled) {
-      const configSubscription = config$
-        .pipe(pairwise())
-        .subscribe(([{ ssl: prevSslConfig }, { ssl: newSslConfig }]) => {
+      const configSubscription = config$.pipe(pairwise()).subscribe({
+        next: ([{ ssl: prevSslConfig }, { ssl: newSslConfig }]) => {
           if (prevSslConfig.enabled !== newSslConfig.enabled) {
             this.log.warn(
               'Incompatible TLS config change detected - TLS cannot be toggled without a full server reboot.'
@@ -320,7 +319,15 @@ export class HttpServer {
             this.log.info('TLS configuration change detected - reloading TLS configuration.');
             setTlsConfig(this.server!, newSslConfig);
           }
-        });
+        },
+        // Without this the error terminates the subscription silently, and TLS stops hot-reloading
+        // for the rest of the process lifetime.
+        error: (error) => {
+          this.log.error(
+            `Reloaded configuration is invalid, so TLS configuration will no longer be reloaded: ${error.message}`
+          );
+        },
+      });
       this.subscriptions.push(configSubscription);
     }
 
@@ -551,12 +558,14 @@ export class HttpServer {
     const log = this.logger.get('http', 'server', 'response');
 
     this.handleServerResponseEvent = (request) => {
-      const logAtInfo =
-        (request.route?.settings as { app?: KibanaRouteOptions } | undefined)?.app
-          ?.httpResponseLogLevel === 'info';
+      const routeOptions = (request.route?.settings as { app?: KibanaRouteOptions } | undefined)
+        ?.app;
+      const logAtInfo = routeOptions?.httpResponseLogLevel === 'info';
 
       if (log.isLevelEnabled('debug')) {
-        const { message, meta } = getEcsResponseLog(request, this.log);
+        const { message, meta } = routeOptions?.httpResponseLogRedact
+          ? getSlimInfoResponseLog(request)
+          : getEcsResponseLog(request, this.log);
         log.debug(message!, meta);
         return;
       }
@@ -721,7 +730,7 @@ export class HttpServer {
         // directly here because this handler is async and would use its
         // own user-activity
         try {
-          const kibanaRequest = CoreKibanaRequest.from(request);
+          const kibanaRequest = CoreKibanaRequest.fromCached(request);
           const redactedSessionId = await this.redactedSessionIdGetter(kibanaRequest);
           (request.app as KibanaRequestState).redactedSessionId = redactedSessionId;
         } catch {
@@ -1099,6 +1108,7 @@ export class HttpServer {
         {
           excludeFromRateLimiter: route.options.excludeFromRateLimiter,
           httpResponseLogLevel: route.options.httpResponseLogLevel,
+          httpResponseLogRedact: route.options.httpResponseLogRedact,
         },
         isNil
       ),

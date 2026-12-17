@@ -21,6 +21,7 @@ import type { DiscoveriesPluginStartDeps } from '../../../types';
 import { resolveConnectorDetails } from '../../helpers/resolve_connector_details';
 import { resolveDefaultConnectorId } from '../../helpers/resolve_default_connector_id';
 import { checkManagedWorkflowIntegrity } from '../../../managed_workflows/check_managed_workflow_integrity';
+import { DEFAULT_RUN_STEP_FEATURE_ID } from './constants';
 
 /**
  * Server-side implementation of the Attack Discovery run step.
@@ -101,17 +102,14 @@ export const getRunStepDefinition = ({
         // Resolve the space from the (space-scoped) fake request the same way
         // `executeGenerationWorkflow` does for its authorization guard, so the
         // alerts index is bounded to the schedule's space rather than `-default`.
-        const spaceId = getSpaceId({
-          request,
-          spaces: pluginsStart.spaces?.spacesService,
-        });
+        const spaceId = getSpaceId({ request });
 
         const actionsClient = await pluginsStart.actions.getActionsClientWithRequest(request);
 
         const effectiveConnectorId = connectorId
           ? connectorId
           : await resolveDefaultConnectorId({
-              featureId,
+              featureId: featureId ?? DEFAULT_RUN_STEP_FEATURE_ID,
               inference: pluginsStart.inference,
               logger,
               request,

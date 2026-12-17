@@ -12,6 +12,7 @@ import {
 } from '@kbn/agent-builder-dashboards-common';
 import { parseVegaSpec } from '@kbn/dashboard-agent-authoring';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 
 export const GRID_COLUMNS = 48;
 
@@ -102,7 +103,7 @@ const collectVegaDataSources = (value: unknown): PanelDataSources => {
 
 /** The data behind a Lens or Vega panel. */
 export const getPanelDataSources = (panel: AttachmentPanel): PanelDataSources =>
-  panel.type === 'vega'
+  panel.type === VEGA_EMBEDDABLE_TYPE
     ? collectVegaDataSources(parseVegaSpec(panel.config.spec))
     : { queries: getPanelQueries(panel), indices: [] };
 
@@ -182,3 +183,30 @@ export const formatDashboard = (dashboard: DashboardAttachmentData): string =>
     ),
     formatControls(dashboard),
   ].join('\n');
+
+export interface DecoratedTableColumn {
+  entry: Record<string, unknown>;
+  /** The bound column, or the entry's path when it has none. */
+  name: string;
+  path: string;
+}
+
+/**
+ * Columns of a data table with a cell decoration: a badge, a colored value or background,
+ * or a bar. `undefined` for any other kind.
+ */
+export const getDecoratedTableColumns = (
+  panel: AttachmentPanel
+): DecoratedTableColumn[] | undefined =>
+  getPanelKind(panel) === 'data_table'
+    ? (['rows', 'metrics'] as const).flatMap((key) => {
+        const value = panel.config[key];
+        const entries: unknown[] = Array.isArray(value) ? value : [];
+        return entries.flatMap((entry, index): DecoratedTableColumn[] => {
+          const path = `${key}[${index}]`;
+          return isRecord(entry) && entry.apply_color_to !== undefined
+            ? [{ entry, name: typeof entry.column === 'string' ? entry.column : path, path }]
+            : [];
+        });
+      })
+    : undefined;

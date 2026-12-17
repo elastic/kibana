@@ -574,7 +574,7 @@ Use \`set_metadata\` to name the rule and add a description or \`tags\` so the u
 
 #### \`operation: \\"set_kind\\"\`
 
-Use \`set_kind\` to choose a rule kind matching the user's goal: detect and respond (\`alert\`) or collect evidence (\`signal\`). Switching to \`signal\` drops the alert-only \`recovery\`, \`no_data\`, \`state_transition\` and \`metadata.routing_tags\` settings.
+Use \`set_kind\` to choose a rule kind matching the user's goal: detect and respond (\`alert\`) or collect evidence (\`signal\`). Switching to \`signal\` drops the alert-only \`recovery\`, \`no_data\`, \`state_transition\`, \`metadata.routing_tags\` and \`reason\` settings.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -706,6 +706,7 @@ exports[`schema_to_skill_docs generateRuleSchemaDoc matches the snapshot 1`] = `
 | \`kind\` | \\"alert\\" \\\\| \\"signal\\" | required | Whether the rule creates alerts (\`alert\`) or only stores matching events (\`signal\`). |
 | \`enabled\` | boolean | optional | Whether the rule is enabled. Defaults to \`true\` when omitted. A disabled rule is saved but does not run until you enable it. |
 | \`metadata\` | object | required | Rule metadata. |
+| \`reason\` | object | optional | Alert reason configuration. Only allowed when kind is \\"alert\\". \`template\` is the alert reason template, for example \\"CPU on {{data.host.name}} was {{data.cpu_pct}}%.\\" Whitespace is preserved. Empty or whitespace-only templates are rejected. Omit to leave it unset. Null is not accepted. |
 | \`time_field\` | string | required | Document field Kibana uses with \`schedule.lookback\` to time-filter \`query.base\`. (min length: 1, max length: 256, default: \\"@timestamp\\") |
 | \`schedule\` | object | required | Execution schedule configuration. |
 | \`query\` | object | required | ES\\\\|QL query the rule evaluates. \`base\` is required. \`breach\` is an optional clause appended to it. |

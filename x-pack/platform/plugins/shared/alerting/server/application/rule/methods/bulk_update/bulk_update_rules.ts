@@ -8,6 +8,7 @@
 import Boom from '@hapi/boom';
 import pMap from 'p-map';
 import { withSpan } from '@kbn/apm-utils';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import type { SavedObject, SavedObjectsBulkCreateObject } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import { RuleChangeTrackingAction, type RuleChangeTracking } from '@kbn/alerting-types';
@@ -45,7 +46,7 @@ import type {
   Pending,
   PreparedUpdate,
 } from './types';
-import { loadPending, prepareUpdate, updateTaskSchedules } from './utils';
+import { loadPending, prepareUpdate, reloadPending, updateTaskSchedules } from './utils';
 
 export async function bulkUpdateRules<Params extends RuleParams = never>(
   context: RulesClientContext,
@@ -187,7 +188,13 @@ async function runBatch<Params extends RuleParams>({
   const updatedInterval: string[] = [];
   for (const { item, original } of toPrepare) {
     const { enabled, schedule } = original.attributes;
-    if (enabled && schedule?.interval && schedule.interval !== item.data.schedule.interval) {
+    if (!enabled || !isIntervalSchedule(item.data.schedule)) {
+      continue;
+    }
+    // An rrule schedule is not counted yet, so moving from rrule to interval only adds load
+    if (!isIntervalSchedule(schedule)) {
+      updatedInterval.push(item.data.schedule.interval);
+    } else if (schedule.interval !== item.data.schedule.interval) {
       prevInterval.push(schedule.interval);
       updatedInterval.push(item.data.schedule.interval);
     }
@@ -320,7 +327,7 @@ async function writeWithRetry<Params extends RuleParams>({
     logger.debug(`bulkUpdateRules conflict, retrying ${attempt.conflicts.length} rule(s) ...`);
     await new Promise((resolve) => setTimeout(resolve, RetryForConflictsDelay));
     retries -= 1;
-    remaining = await loadPending(context, byId, attempt.conflicts, errors);
+    remaining = await reloadPending(context, byId, attempt.conflicts, errors);
   }
 
   return { successfulIds, errors };

@@ -56,7 +56,7 @@ export function ProcessingNodeStats({ slot }: ProcessingNodeStatsProps) {
         display: flex;
         flex-direction: column;
         justify-content: center;
-        min-height: ${euiTheme.size.xxl};
+        min-height: ${euiTheme.size.xl};
       `}
     >
       {stats.status === 'error' && (

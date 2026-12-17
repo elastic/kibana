@@ -11,6 +11,7 @@ import { setPostCloudSolutionDataRoute } from './set_cloud_data_route';
 import type { CloudRequestHandlerContext } from './types';
 import { setElasticsearchRoute } from './elasticsearch_route';
 import { setGetCloudSolutionDataRoute } from './get_cloud_data_route';
+import { setOrganizationAccessRoute } from './organization_access_route';
 
 export interface RouteOptions {
   logger: Logger;
@@ -24,4 +25,5 @@ export function defineRoutes(opts: RouteOptions) {
   setElasticsearchRoute({ logger, elasticsearchUrl, router });
   setGetCloudSolutionDataRoute({ logger, router });
   setPostCloudSolutionDataRoute({ logger, router });
+  setOrganizationAccessRoute({ logger, router });
 }

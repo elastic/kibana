@@ -81,7 +81,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({ isCrawler }) => 
                     {!isCrawler
                       ? i18n.translate(
                           'xpack.enterpriseSearch.connectorStats.h4.connectorSummaryLabel',
-                          { defaultMessage: 'Connector summary' }
+                          { defaultMessage: 'Content crawler summary' }
                         )
                       : i18n.translate(
                           'xpack.enterpriseSearch.connectorStats.h4.crawlerSummaryLabel',
@@ -97,26 +97,29 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({ isCrawler }) => 
                       ? i18n.translate(
                           'xpack.enterpriseSearch.connectorStats.multipleConnectorsText',
                           {
-                            defaultMessage: '{count} connectors',
+                            defaultMessage: '{count} content crawlers',
                             values: { count: connectorCount },
                           }
                         )
                       : i18n.translate(
                           'xpack.enterpriseSearch.connectorStats.singleConnectorText',
                           {
-                            defaultMessage: '{count} connector',
+                            defaultMessage: '{count} content crawler',
                             values: { count: connectorCount },
                           }
                         )
                     : hasMultipleConnectors
-                    ? i18n.translate('xpack.enterpriseSearch.connectorStats.multipleCrawlersText', {
-                        defaultMessage: '{count} web crawlers',
-                        values: { count: connectorCount },
-                      })
-                    : i18n.translate('xpack.enterpriseSearch.connectorStats.singleCrawlerText', {
-                        defaultMessage: '{count} web crawler',
-                        values: { count: connectorCount },
-                      })}
+                      ? i18n.translate(
+                          'xpack.enterpriseSearch.connectorStats.multipleCrawlersText',
+                          {
+                            defaultMessage: '{count} web crawlers',
+                            values: { count: connectorCount },
+                          }
+                        )
+                      : i18n.translate('xpack.enterpriseSearch.connectorStats.singleCrawlerText', {
+                          defaultMessage: '{count} web crawler',
+                          values: { count: connectorCount },
+                        })}
                 </EuiText>
               </EuiFlexItem>
             </EuiFlexGroup>

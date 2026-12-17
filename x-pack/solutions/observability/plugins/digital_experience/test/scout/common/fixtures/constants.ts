@@ -55,6 +55,9 @@ export const STAGING_ENVIRONMENT = 'staging';
 // routes, so no page has any.
 const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
 
+// Nor do they carry a browser, system, device or country, so no segment has any.
+const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
+
 /**
  * The usage of `OTEL_APPS.shop` inside `TIME_RANGE`; every duration is a
  * single sample, so the percentiles are exact.
@@ -73,18 +76,24 @@ export const OTEL_SHOP_USAGE = {
   breakdowns: {
     pageLoads: 5,
     browsers: [
-      { name: 'Chrome', pageLoads: 3 },
-      { name: 'Safari', pageLoads: 1 },
+      { name: 'Chrome', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+      { name: 'Safari', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
     ],
     operatingSystems: [
-      { name: 'macOS', pageLoads: 3 },
-      { name: 'iOS', pageLoads: 1 },
+      { name: 'macOS', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+      { name: 'iOS', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
     ],
     devices: [
-      { name: 'MacBook Pro', pageLoads: 3 },
-      { name: 'iPhone', pageLoads: 1 },
+      { name: 'MacBook Pro', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+      { name: 'iPhone', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
+    ],
+    countries: [
+      { name: 'DE', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
+      { name: 'FR', pageLoads: 1, ...NO_SEGMENT_SIGNALS },
     ],
   },
+  // The vitals of the fixture carry no country, so the country map has nothing to draw.
+  hasCountryVitals: false,
   topClicks: [
     { cssSelector: '#add-to-cart', tagName: 'BUTTON', count: 2 },
     { cssSelector: '.nav-link', tagName: 'A', count: 1 },
@@ -109,14 +118,31 @@ export const OTEL_SHOP_USAGE = {
   ],
 } as const;
 
+/**
+ * A JS error group's histogram of the Errors tab: its 24 buckets, from the errors per bucket
+ * (`{ [index]: count }`). Over the hour of `TIME_RANGE` a bucket is 2.5 minutes.
+ */
+export const errorHistogram = (counts: Record<number, number>): number[] =>
+  Array.from({ length: 24 }, (_, index) => counts[index] ?? 0);
+
+/** What the Errors tab's histograms are split by: `TIME_RANGE` as the route returns it. */
+export const ERRORS_HISTOGRAM_RANGE = {
+  start: TIME_RANGE.rangeFrom,
+  end: TIME_RANGE.rangeTo,
+};
+
 /** The Errors tab of `OTEL_APPS.shop` inside `TIME_RANGE`. */
 export const OTEL_SHOP_ERRORS = [
   {
+    // SHA-256 of `TypeError|checkout@app.js`: the type and the frame, without its line and column.
+    fingerprint: 'c49bfe714b7d2a3fbe8b61e02d68b13836d19ad99a886e571c79e6088e63ba96',
     type: 'TypeError',
     stacktrace: 'TypeError: x is undefined\n    at checkout (app.js:10:5)',
     message: 'x is undefined',
     count: 1,
     lastSeen: '2021-01-18T12:20:00.000Z',
+    // 12:20, the ninth bucket
+    histogram: errorHistogram({ 8: 1 }),
   },
 ] as const;
 
@@ -139,6 +165,26 @@ export const OTEL_SHOP_NETWORK = {
       failedCount: 1,
       failedRatio: 1,
     },
+  ],
+  /**
+   * The trace of the slowest request of `POST /api/checkout`, a group of one request, which a
+   * backend service (`otel-shop-api`) has a span in. The four `GET /api` requests tie in duration,
+   * so any of their traces may be its slowest, and none has a backend span. The span is an OTel
+   * SDK's, with no `processor.event`, so APM has no transaction to open the trace by. Its
+   * `traceIndices`, the indices of APM's settings, are left out as they depend on the deployment.
+   */
+  checkoutTrace: {
+    traceId: '00000000000000000000000000000a05',
+    startTime: '2021-01-18T12:32:30.000Z',
+    durationMs: 50,
+    backendSpanCount: 1,
+    openableInApm: false,
+  },
+  getApiTraceIds: [
+    '00000000000000000000000000000a01',
+    '00000000000000000000000000000a02',
+    '00000000000000000000000000000a03',
+    '00000000000000000000000000000a04',
   ],
   slowestResources: [
     {

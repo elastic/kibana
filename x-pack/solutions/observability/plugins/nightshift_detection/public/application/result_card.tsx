@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   EuiAccordion,
   EuiBadge,
@@ -17,7 +17,9 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
+import type { JudgeCaseReplayResponse } from '../../common/judge_case_replay';
 import type { ReconcileRulesResponse } from '../../common/reconcile';
+import { CasesView } from './judge_case/cases_view';
 import type { TickResult } from '../../common/tick';
 import { ReconcileResultView } from './reconcile_result_view';
 import type { DiscoverLinks } from './signals_in_discover';
@@ -28,6 +30,7 @@ import { TickResultView } from './tick_result_view';
 export type ActionOutcome =
   | { view: 'tick'; response: TickResult }
   | { view: 'reconcile'; response: ReconcileRulesResponse }
+  | { view: 'cases'; response: JudgeCaseReplayResponse }
   | { view: 'raw'; response: unknown };
 
 /** What one call returned, kept for the session so consecutive runs can be compared. */
@@ -62,6 +65,8 @@ function OutcomeView({
       );
     case 'reconcile':
       return <ReconcileResultView result={outcome.response} />;
+    case 'cases':
+      return <CasesView result={outcome.response} />;
     case 'raw':
       return null;
   }
@@ -74,6 +79,9 @@ interface ResultCardProps {
 
 /** One call: what was run and how long it took, its shaped view, and the raw response. */
 export function ResultCard({ result, getSignalsHref }: ResultCardProps) {
+  // A closed accordion keeps its children mounted, and a large response highlighted as JSON slows
+  // the page's scrolling, so the block is built only while it is open.
+  const [isRawOpen, setIsRawOpen] = useState(false);
   const rawJson = (
     <EuiCodeBlock language="json" fontSize="s" paddingSize="s" isCopyable>
       {JSON.stringify(result.outcome.response, null, 2)}
@@ -108,8 +116,9 @@ export function ResultCard({ result, getSignalsHref }: ResultCardProps) {
             id={`nightshiftDetectionInspectorRaw-${result.key}`}
             buttonContent={<EuiText size="xs">Raw response</EuiText>}
             paddingSize="s"
+            onToggle={setIsRawOpen}
           >
-            {rawJson}
+            {isRawOpen && rawJson}
           </EuiAccordion>
         </>
       )}

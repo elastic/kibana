@@ -10,7 +10,6 @@ import {
   getModelName,
   getModelCreator,
   getModelTitle,
-  getProviderKeyForCreator,
   getTaskTypeCategoryLabel,
   groupEndpointsByModel,
   getProviderOptions,
@@ -31,7 +30,7 @@ const makeEndpoint = (
     service: 'elastic',
     service_settings: { model_id: '' },
     ...overrides,
-  } as EisInferenceEndpoint);
+  }) as EisInferenceEndpoint;
 
 const makeGroupedModel = (overrides: Partial<GroupedModel> = {}): GroupedModel => ({
   service: 'elastic',
@@ -177,23 +176,6 @@ describe('utils', () => {
 
     it('does not remove a partial word match', () => {
       expect(getModelTitle('JinaAI Reranker v2', 'Jina')).toBe('JinaAI Reranker v2');
-    });
-  });
-
-  describe('getProviderKeyForCreator', () => {
-    it.each([
-      ['Anthropic', 'anthropic'],
-      ['Elastic', 'elastic'],
-      ['Google', 'googleaistudio'],
-      ['OpenAI', 'openai'],
-      ['Jina', 'jinaai'],
-      ['Microsoft', 'azureopenai'],
-    ])('%s → %s', (creator, expectedKey) => {
-      expect(getProviderKeyForCreator(creator)).toBe(expectedKey);
-    });
-
-    it('returns undefined for unknown creators', () => {
-      expect(getProviderKeyForCreator('UnknownCorp')).toBeUndefined();
     });
   });
 

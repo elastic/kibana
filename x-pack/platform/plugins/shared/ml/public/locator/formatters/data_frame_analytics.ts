@@ -9,7 +9,7 @@
  * Creates URL to the DataFrameAnalytics page
  */
 import { isEmpty } from 'lodash';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { ListingPageUrlState } from '@kbn/ml-url-state';
 import type {
   DataFrameAnalyticsExplorationQueryState,

@@ -13,7 +13,7 @@
     {
       "id": "customer_insights",
       "name": "Customer insights",
-      "description": "Customer problems, resolutions, churn risks and preferences, with program metrics, segment insights and trends, from support conversations and data queries."
+      "description": "Customer problems, resolutions, churn risks and preferences, with business metrics, segment insights and trends, from support conversations and data queries."
     },
     {
       "id": "technical_support",

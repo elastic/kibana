@@ -142,7 +142,7 @@ describe('getOptionDisplayLabel', () => {
     expect(
       getOptionDisplayLabel(
         { start, end, label: 'May 25, 00:00:00.000 → May 27, 23:59:59.999' },
-        { timePrecision: 'none' }
+        { timePrecision: 'm' }
       )
     ).toBe(
       `${moment.utc(start).local().format('MMM D, HH:mm')} → ${moment
@@ -405,7 +405,7 @@ describe('formatDateRange', () => {
     expect(formatDateRange(start, end, 'ms')).toBe(
       'Feb 10, 2026, 10:15:30.500 to Feb 11, 2026, 23:30:00.000'
     );
-    expect(formatDateRange(start, end, 'none')).toBe('Feb 10, 2026, 10:15 to Feb 11, 2026, 23:30');
+    expect(formatDateRange(start, end, 'm')).toBe('Feb 10, 2026, 10:15 to Feb 11, 2026, 23:30');
   });
 
   it('handles same-day ranges', () => {
@@ -437,9 +437,29 @@ describe('msToAutoRefreshInterval (auto unit)', () => {
   });
 });
 
-describe('msToAutoRefreshInterval (explicit unit)', () => {
-  it('rounds count to the chosen unit', () => {
-    expect(msToAutoRefreshInterval(90_000, 'm')).toEqual({ count: 2, unit: 'm' });
+describe('msToAutoRefreshInterval (preferred unit)', () => {
+  it('uses the preferred unit when the count has up to two decimals', () => {
+    expect(msToAutoRefreshInterval(120_000, 's')).toEqual({ count: 120, unit: 's' });
+    expect(msToAutoRefreshInterval(3_600_000, 'm')).toEqual({ count: 60, unit: 'm' });
+    expect(msToAutoRefreshInterval(90_000, 'm')).toEqual({ count: 1.5, unit: 'm' });
+    expect(msToAutoRefreshInterval(1_800_000, 'h')).toEqual({ count: 0.5, unit: 'h' });
+  });
+
+  it('falls back to the largest whole unit when the preferred unit needs more decimals', () => {
+    expect(msToAutoRefreshInterval(10_000, 'm')).toEqual({ count: 10, unit: 's' });
+    expect(msToAutoRefreshInterval(59_000, 'm')).toEqual({ count: 59, unit: 's' });
+    expect(msToAutoRefreshInterval(60_000, 'h')).toEqual({ count: 1, unit: 'm' });
+  });
+});
+
+describe('autoRefreshIntervalToMs', () => {
+  it('converts decimal counts without floating-point noise', () => {
+    expect(autoRefreshIntervalToMs(1.1, 'm')).toBe(66_000);
+    expect(autoRefreshIntervalToMs(1.5, 's')).toBe(1_500);
+  });
+
+  it('rounds the count to two decimals', () => {
+    expect(autoRefreshIntervalToMs(1.255, 'm')).toBe(75_000);
   });
 });
 

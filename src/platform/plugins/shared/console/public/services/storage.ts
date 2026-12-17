@@ -8,7 +8,7 @@
  */
 
 import { transform, keys, startsWith } from 'lodash';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 
 type IStorageEngine = typeof window.localStorage;
 
@@ -20,7 +20,10 @@ export enum StorageKeys {
 }
 
 export class Storage {
-  constructor(private readonly engine: IStorageEngine, private readonly prefix: string) {}
+  constructor(
+    private readonly engine: IStorageEngine,
+    private readonly prefix: string
+  ) {}
 
   encode(val: unknown) {
     return JSON.stringify(val);

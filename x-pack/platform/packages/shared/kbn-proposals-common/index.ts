@@ -16,6 +16,8 @@ export {
   PROPOSALS_INDEX_NAME,
   PROPOSALS_INTERNAL_URL,
   PROPOSAL_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_WINDOW_MS,
   PROPOSAL_CATEGORY_TODO,
   PROPOSAL_UNCATEGORIZED,
   PROPOSALS_RESUME_CHANNEL,
@@ -54,6 +56,7 @@ export {
   isGatelessProposal,
   isTodoProposal,
   isExpired,
+  isAborted,
   isProposalSettling,
   isAwaitingRetry,
   isTerminal,
@@ -76,6 +79,7 @@ export {
   proposalChartsSummaryQuerySchema,
   proposalStatusSchema,
   proposalUserSchema,
+  undecidedEndStatus,
 } from './src/proposal';
 
 export type {
