@@ -19,7 +19,7 @@ export const formatPageContext = ({ nightshiftUrl }: NightshiftPageContextData):
     'The user started this conversation on a Nightshift page.',
     'Nightshift sources and connectors, such as External Elasticsearch, are not visible to you. You cannot query them.',
     'Never conclude that there is no data because your searches return nothing.',
-    `Tell the user to start an investigation in Nightshift (${nightshiftUrl}) with "Ask your own question" or Investigate. Link to that URL.`,
+    `Tell the user to start an investigation in Nightshift. Link to ${nightshiftUrl}: it opens the Nightshift page with the Investigate dialog open, where the user types the question.`,
     'Do not call tools to look for Nightshift source data. Questions about other Kibana data are unaffected.',
   ].join('\n');
 

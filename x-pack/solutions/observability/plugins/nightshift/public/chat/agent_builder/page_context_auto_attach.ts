@@ -10,6 +10,7 @@ import type { ApplicationStart, ChromeStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { NIGHTSHIFT_PAGE_CONTEXT_ATTACHMENT_TYPE } from '../../../common/page_context_attachment';
+import { buildNightshiftStartInvestigationUrl } from '../../common/url_params';
 import {
   createIdGenerator,
   createSignificantEventAttachmentIdRegenerationSubscription,
@@ -69,7 +70,7 @@ export const registerPageContextAutoAttach = ({
           type: NIGHTSHIFT_PAGE_CONTEXT_ATTACHMENT_TYPE,
           hidden: true,
           data: {
-            nightshiftUrl: application.getUrlForApp(NIGHTSHIFT_APP_ID, { absolute: true }),
+            nightshiftUrl: buildNightshiftStartInvestigationUrl(application.getUrlForApp),
           },
         });
       });
