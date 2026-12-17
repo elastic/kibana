@@ -992,8 +992,8 @@ describe('registerHuntCoordinatorRoute', () => {
     });
 
     it.each(shapes)(
-      'leaves sse and the impact list as they are for the same run without the rows, on %s',
-      async (_name, result) => {
+      'stores one entry per uncorroborated match and leaves sse and the impact list as for the same run without the rows, on %s',
+      async (_name, result, unconfirmedTechniqueIds) => {
         const { stored } = await store(result);
         const { stored: today } = await store(withoutMatchRows(result) as HuntCoordinatorResult);
 
@@ -1001,24 +1001,6 @@ describe('registerHuntCoordinatorRoute', () => {
           sse: withoutRows(stored.sse),
           impacted: stored.impacted_entities,
         }).toEqual({ sse: today.sse, impacted: today.impacted_entities });
-      }
-    );
-
-    it('stores neither sse nor an impact list on a run with matches only', async () => {
-      const [[, matchesOnly]] = shapes;
-      const { stored } = await store(matchesOnly);
-
-      expect({ sse: stored.sse, impacted: stored.impacted_entities }).toEqual({
-        sse: undefined,
-        impacted: undefined,
-      });
-    });
-
-    it.each(shapes)(
-      'stores one entry for each match the run did not corroborate, on %s',
-      async (_name, result, unconfirmedTechniqueIds) => {
-        const { stored } = await store(result);
-
         expect(
           stored.unconfirmed_sse?.map(({ attachment_id: id, data }) => ({
             id,
@@ -1039,6 +1021,16 @@ describe('registerHuntCoordinatorRoute', () => {
         );
       }
     );
+
+    it('stores neither sse nor an impact list on a run with matches only', async () => {
+      const [[, matchesOnly]] = shapes;
+      const { stored } = await store(matchesOnly);
+
+      expect({ sse: stored.sse, impacted: stored.impacted_entities }).toEqual({
+        sse: undefined,
+        impacted: undefined,
+      });
+    });
 
     it('stores none for an ad hoc hunt, which has no report to attach to', async () => {
       const [[, matchesOnly]] = shapes;

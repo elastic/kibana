@@ -1928,46 +1928,6 @@ describe('huntCoordinator', () => {
     );
   });
 
-  it('does not count a match it could not tie to the report as a part of the hunt that did not run', async () => {
-    const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
-    mockT2.mockResolvedValueOnce({
-      status: 'behaviors_proposed',
-      behaviors: [{ technique_id: 'T1078.004' }],
-      indexed_behaviors: [],
-      has_hit: false,
-      incomplete: [
-        {
-          reason: 'unlinked_to_report',
-          technique_id: 'T1543.002',
-          detail: 'T1543.002 matched 2 rows',
-        },
-        {
-          reason: 'generation_budget',
-          technique_id: 'T1059',
-          detail: 'budget reached before T1059',
-        },
-      ],
-      next_step: 'partial',
-    });
-
-    const result = await huntCoordinator(
-      { esClient, reportsEsClient: esClient },
-      allTiers({} as ScopedModel),
-      logger,
-      {
-        spaceId: 'default',
-        indexPatterns: INDEX_PATTERNS,
-        trigger: 'scheduled',
-        run_id: 'run-mixed-gaps',
-        text: 'report text',
-      }
-    );
-
-    expect(result.next_step).toContain(
-      'Behaviors proposed, but 1 part(s) of this hunt did not run and 1 match(es) could not be tied to the report: '
-    );
-  });
-
   it('surfaces a budget-truncated Behavior Hunt as retryable, without failing the run', async () => {
     const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
     mockT2.mockResolvedValueOnce({
@@ -2091,22 +2051,54 @@ describe('huntCoordinator', () => {
     );
   });
 
-  it('hands Behavior Hunt only the hosts, users and roles IOC Hunt matched on an indicator as its link to the report', async () => {
+  describe('what IOC Hunt hands Behavior Hunt as its link to the report', () => {
     const { huntForThreat: mockT1 } = jest.requireMock('./tier1/hunt_for_threat');
     const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
-    mockT2.mockClear();
-    mockT1.mockResolvedValueOnce({
-      status: 'environment_hits_found',
-      has_confirmed_hit: true,
-      searched_iocs: 1,
-      searched_ioc_count: 1,
-      searched_techniques: 1,
-      resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
-      resolved_techniques: ['T1543.002'],
-      time_range: { from: 'now-7d', to: 'now' },
-      counts: { total_hits: 9, returned_hits: 0, affected_hosts: 2, affected_users: 2 },
-      hits: [],
-      affected_assets: {
+    const named = (prefix: string, count: number, over: Record<string, unknown> = {}) =>
+      Array.from({ length: count }, (_, i) => ({
+        name: `${prefix}-${i}`,
+        hit_count: 100 - i,
+        ...over,
+      }));
+    const articleContextFor = async (affectedAssets: Record<string, Array<{ name: string }>>) => {
+      mockT2.mockClear();
+      mockT1.mockResolvedValueOnce({
+        status: 'environment_hits_found',
+        has_confirmed_hit: true,
+        searched_iocs: 1,
+        searched_ioc_count: 1,
+        searched_techniques: 1,
+        resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
+        resolved_techniques: ['T1543.002'],
+        time_range: { from: 'now-7d', to: 'now' },
+        counts: {
+          total_hits: 9,
+          returned_hits: 0,
+          affected_hosts: affectedAssets.hosts.length,
+          affected_users: affectedAssets.users.length,
+        },
+        hits: [],
+        affected_assets: affectedAssets,
+        per_index: [],
+      });
+      await huntCoordinator(
+        { esClient, reportsEsClient: esClient },
+        allTiers({} as ScopedModel),
+        logger,
+        {
+          spaceId: 'default',
+          indexPatterns: INDEX_PATTERNS,
+          trigger: 'scheduled',
+          run_id: 'run-indicator-link',
+          text: 'report text',
+        }
+      );
+      const [, , { article_context: articleContext }] = mockT2.mock.calls[0];
+      return articleContext;
+    };
+
+    it('hands over only the hosts, users and roles IOC Hunt matched on an indicator', async () => {
+      const articleContext = await articleContextFor({
         hosts: [
           { name: 'web-host', hit_count: 5, indicator_hit_count: 2 },
           { name: 'build-host', hit_count: 4 },
@@ -2119,80 +2111,33 @@ describe('huntCoordinator', () => {
           { name: 'escalated-role', hit_count: 6, indicator_hit_count: 3 },
           { name: 'ci-role', hit_count: 1 },
         ],
-      },
-      per_index: [],
+      });
+
+      expect(articleContext).toEqual(
+        expect.objectContaining({
+          affected_hosts: ['web-host', 'build-host'],
+          affected_users: ['alice', 'bob'],
+          indicator_hosts: ['web-host'],
+          indicator_users: ['alice', 'escalated-role'],
+        })
+      );
     });
-    const mockModels = allTiers({} as ScopedModel);
 
-    await huntCoordinator({ esClient, reportsEsClient: esClient }, mockModels, logger, {
-      spaceId: 'default',
-      indexPatterns: INDEX_PATTERNS,
-      trigger: 'scheduled',
-      run_id: 'run-indicator-link',
-      text: 'report text',
-    });
-
-    const [, , { article_context: articleContext }] = mockT2.mock.calls[0];
-    expect(articleContext).toEqual(
-      expect.objectContaining({
-        affected_hosts: ['web-host', 'build-host'],
-        affected_users: ['alice', 'bob'],
-        indicator_hosts: ['web-host'],
-        indicator_users: ['alice', 'escalated-role'],
-      })
-    );
-  });
-
-  it('keeps every indicator host and user in a context the Behavior Hunt route accepts when IOC Hunt lists more assets than its top 50', async () => {
-    const { huntForThreat: mockT1 } = jest.requireMock('./tier1/hunt_for_threat');
-    const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
-    mockT2.mockClear();
-    const busiest = (prefix: string) =>
-      Array.from({ length: 50 }, (_, i) => ({ name: `${prefix}-busy-${i}`, hit_count: 100 - i }));
-    const onIndicator = (prefix: string) =>
-      Array.from({ length: 50 }, (_, i) => ({
-        name: `${prefix}-indicator-${i}`,
-        hit_count: 1,
-        indicator_hit_count: 1,
-      }));
-    mockT1.mockResolvedValueOnce({
-      status: 'environment_hits_found',
-      has_confirmed_hit: true,
-      searched_iocs: 1,
-      searched_ioc_count: 1,
-      searched_techniques: 1,
-      resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
-      resolved_techniques: ['T1543.002'],
-      time_range: { from: 'now-7d', to: 'now' },
-      counts: { total_hits: 9, returned_hits: 0, affected_hosts: 100, affected_users: 50 },
-      hits: [],
-      affected_assets: {
-        hosts: [...busiest('host'), ...onIndicator('host')],
-        users: [...busiest('user'), ...onIndicator('user')],
+    it('keeps every indicator host and user in a context the route accepts when IOC Hunt lists more assets than its top 50', async () => {
+      const onIndicator = (prefix: string) =>
+        named(`${prefix}-indicator`, 50, { hit_count: 1, indicator_hit_count: 1 });
+      const articleContext = await articleContextFor({
+        hosts: [...named('host-busy', 50), ...onIndicator('host')],
+        users: [...named('user-busy', 50), ...onIndicator('user')],
         services: onIndicator('role'),
-      },
-      per_index: [],
+      });
+
+      expect(HuntBehaviorArticleContext.safeParse(articleContext).error).toBeUndefined();
+      expect(articleContext.indicator_hosts).toEqual(onIndicator('host').map(({ name }) => name));
+      expect(articleContext.indicator_users).toEqual(
+        [...onIndicator('user'), ...onIndicator('role')].map(({ name }) => name)
+      );
     });
-
-    await huntCoordinator(
-      { esClient, reportsEsClient: esClient },
-      allTiers({} as ScopedModel),
-      logger,
-      {
-        spaceId: 'default',
-        indexPatterns: INDEX_PATTERNS,
-        trigger: 'scheduled',
-        run_id: 'run-indicator-link-many',
-        text: 'report text',
-      }
-    );
-
-    const [, , { article_context: articleContext }] = mockT2.mock.calls[0];
-    expect(HuntBehaviorArticleContext.safeParse(articleContext).error).toBeUndefined();
-    expect(articleContext.indicator_hosts).toEqual(onIndicator('host').map(({ name }) => name));
-    expect(articleContext.indicator_users).toEqual(
-      [...onIndicator('user'), ...onIndicator('role')].map(({ name }) => name)
-    );
   });
 
   it('forwards IOC Hunt sample_event_summaries into Behavior Hunt article_context', async () => {
@@ -3281,51 +3226,72 @@ describe('huntCoordinator', () => {
           per_index: [{ index: 'logs-aws.cloudtrail-default', hit_count: 1, required: true }],
         });
 
-      it('keeps its gap when nothing else corroborated the technique', async () => {
-        mockT1.mockResolvedValueOnce(tier1Result());
+      it.each([
+        {
+          name: 'keeps its gap when nothing else corroborated the technique',
+          corroborated: undefined,
+          techniques: ['T1543.002'],
+          kept: ['T1543.002'],
+          completeness: 'incomplete_final',
+        },
+        {
+          name: 'drops its gap when IOC Hunt corroborated the technique, so the run does not retire on it',
+          corroborated: 'T1543.002',
+          techniques: ['T1543.002'],
+          kept: [],
+          completeness: 'complete',
+        },
+        {
+          name: 'keeps the gap of a technique IOC Hunt did not corroborate beside a corroborated one',
+          corroborated: 'T1543.002',
+          techniques: ['T1543.002', 'T1059'],
+          kept: ['T1059'],
+          completeness: 'incomplete_final',
+        },
+      ])('$name', async ({ corroborated, techniques, kept, completeness }) => {
+        mockT1.mockResolvedValueOnce(corroborated ? tier1HitFor(corroborated) : tier1Result());
         mockT2.mockResolvedValueOnce(
           tier2Result({
-            behaviors: [unlinkedBehavior('T1543.002')],
-            incomplete: [unlinkedGap('T1543.002')],
+            behaviors: techniques.map(unlinkedBehavior),
+            incomplete: techniques.map(unlinkedGap),
           })
         );
 
-        const result = await run('run-unlinked-uncorroborated');
+        const result = await run('run-unlinked');
 
-        expect(result.tier2?.incomplete).toEqual([unlinkedGap('T1543.002')]);
-        expect(result.completeness).toBe('incomplete_final');
+        expect(result.has_confirmed_hit).toBe(corroborated !== undefined);
+        expect(result.tier2?.incomplete ?? []).toEqual(kept.map(unlinkedGap));
+        expect(result.completeness).toBe(completeness);
+        if (kept.length === 0) {
+          expect(result.next_step).not.toContain('could not be tied to the report');
+        } else {
+          expect(result.next_step).toContain(
+            `${kept.length} match(es) could not be tied to the report`
+          );
+        }
       });
 
-      it('drops its gap when IOC Hunt corroborated the technique, so the run does not retire on it', async () => {
-        mockT1.mockResolvedValueOnce(tier1HitFor('T1543.002'));
+      it('does not count a match it could not tie to the report as a part of the hunt that did not run', async () => {
         mockT2.mockResolvedValueOnce(
           tier2Result({
-            behaviors: [unlinkedBehavior('T1543.002')],
-            incomplete: [unlinkedGap('T1543.002')],
+            behaviors: [{ technique_id: 'T1078.004' }],
+            incomplete: [
+              unlinkedGap('T1543.002'),
+              {
+                reason: 'generation_budget',
+                technique_id: 'T1059',
+                detail: 'budget reached before T1059',
+              },
+            ],
+            next_step: 'partial',
           })
         );
 
-        const result = await run('run-unlinked-corroborated');
+        const result = await run('run-mixed-gaps');
 
-        expect(result.has_confirmed_hit).toBe(true);
-        expect(result.tier2?.incomplete ?? []).toEqual([]);
-        expect(result.completeness).toBe('complete');
-        expect(result.next_step).not.toContain('could not be tied to the report');
-      });
-
-      it('keeps the gap of a technique IOC Hunt did not corroborate beside a corroborated one', async () => {
-        mockT1.mockResolvedValueOnce(tier1HitFor('T1543.002'));
-        mockT2.mockResolvedValueOnce(
-          tier2Result({
-            behaviors: [unlinkedBehavior('T1543.002'), unlinkedBehavior('T1059')],
-            incomplete: [unlinkedGap('T1543.002'), unlinkedGap('T1059')],
-          })
+        expect(result.next_step).toContain(
+          'Behaviors proposed, but 1 part(s) of this hunt did not run and 1 match(es) could not be tied to the report: '
         );
-
-        const result = await run('run-unlinked-mixed');
-
-        expect(result.tier2?.incomplete).toEqual([unlinkedGap('T1059')]);
-        expect(result.next_step).toContain('1 match(es) could not be tied to the report');
       });
     });
 
