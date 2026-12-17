@@ -505,81 +505,81 @@ export const AutomationDetailFlyout = ({
           `}
         >
           {hasTopBar && (
-          <div
-            css={css`
-              display: flex;
-              align-items: center;
-              gap: 8px;
-              padding: 0 ${isEditing ? euiTheme.size.base : euiTheme.size.s};
-              min-height: ${euiTheme.size.xxxl};
-              border-bottom: ${euiTheme.border.thin};
-              position: sticky;
-              top: 0;
-              z-index: 2;
-              background: ${euiTheme.colors.backgroundBasePlain};
-            `}
-          >
-            {isRunsTab && selectedRun && !historyKey ? (
-              <EuiButtonEmpty
-                iconType="undo"
-                size="xs"
-                color="text"
-                data-test-subj="automationRunDetailBack"
-                {...getEbtProps({
-                  action: NIGHTSHIFT_EBT_ACTIONS.BACK_TO_AUTOMATION_RUNS,
-                  element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
-                })}
-                onClick={() => {
-                  setSelectedRunId(undefined);
-                  navigate(`/automations/${automation.id}/runs`);
-                }}
-              >
-                {labels.back}
-              </EuiButtonEmpty>
-            ) : isEditing ? (
-              <EuiTitle size="xs">
-                <h2 id={titleId}>{labels.editAutomation}</h2>
-              </EuiTitle>
-            ) : isInList ? (
-              <>
-                <EuiToolTip content={labels.previous} disableScreenReaderOutput>
-                  <EuiButtonIcon
-                    iconType="chevronSingleUp"
-                    size="xs"
-                    color="text"
-                    aria-label={labels.previous}
-                    data-test-subj="automationPreviousButton"
-                    isDisabled={!previous}
-                    onClick={() => previous && selectAutomation(previous)}
-                  />
-                </EuiToolTip>
-                <EuiToolTip content={labels.next} disableScreenReaderOutput>
-                  <EuiButtonIcon
-                    iconType="chevronSingleDown"
-                    size="xs"
-                    color="text"
-                    aria-label={labels.next}
-                    data-test-subj="automationNextButton"
-                    isDisabled={!next}
-                    onClick={() => next && selectAutomation(next)}
-                  />
-                </EuiToolTip>
-              </>
-            ) : null}
-            <EuiFlexItem />
-            {!historyKey && (
-              <EuiToolTip content={labels.close} disableScreenReaderOutput>
-                <EuiButtonIcon
-                  data-test-subj="automationCloseButton"
-                  iconType="cross"
+            <div
+              css={css`
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 0 ${isEditing ? euiTheme.size.base : euiTheme.size.s};
+                min-height: ${euiTheme.size.xxxl};
+                border-bottom: ${euiTheme.border.thin};
+                position: sticky;
+                top: 0;
+                z-index: 2;
+                background: ${euiTheme.colors.backgroundBasePlain};
+              `}
+            >
+              {isRunsTab && selectedRun && !historyKey ? (
+                <EuiButtonEmpty
+                  iconType="undo"
                   size="xs"
                   color="text"
-                  aria-label={labels.close}
-                  onClick={requestClose}
-                />
-              </EuiToolTip>
-            )}
-          </div>
+                  data-test-subj="automationRunDetailBack"
+                  {...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.BACK_TO_AUTOMATION_RUNS,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                  })}
+                  onClick={() => {
+                    setSelectedRunId(undefined);
+                    navigate(`/automations/${automation.id}/runs`);
+                  }}
+                >
+                  {labels.back}
+                </EuiButtonEmpty>
+              ) : isEditing ? (
+                <EuiTitle size="xs">
+                  <h2 id={titleId}>{labels.editAutomation}</h2>
+                </EuiTitle>
+              ) : isInList ? (
+                <>
+                  <EuiToolTip content={labels.previous} disableScreenReaderOutput>
+                    <EuiButtonIcon
+                      iconType="chevronSingleUp"
+                      size="xs"
+                      color="text"
+                      aria-label={labels.previous}
+                      data-test-subj="automationPreviousButton"
+                      isDisabled={!previous}
+                      onClick={() => previous && selectAutomation(previous)}
+                    />
+                  </EuiToolTip>
+                  <EuiToolTip content={labels.next} disableScreenReaderOutput>
+                    <EuiButtonIcon
+                      iconType="chevronSingleDown"
+                      size="xs"
+                      color="text"
+                      aria-label={labels.next}
+                      data-test-subj="automationNextButton"
+                      isDisabled={!next}
+                      onClick={() => next && selectAutomation(next)}
+                    />
+                  </EuiToolTip>
+                </>
+              ) : null}
+              <EuiFlexItem />
+              {!historyKey && (
+                <EuiToolTip content={labels.close} disableScreenReaderOutput>
+                  <EuiButtonIcon
+                    data-test-subj="automationCloseButton"
+                    iconType="cross"
+                    size="xs"
+                    color="text"
+                    aria-label={labels.close}
+                    onClick={requestClose}
+                  />
+                </EuiToolTip>
+              )}
+            </div>
           )}
           {isRunsTab && selectedRun ? (
             <RunDetail
