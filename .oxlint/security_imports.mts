@@ -95,6 +95,14 @@ const SECURITY_RESTRICTED_IMPORT_PATTERNS = [
     group: ['liquidjs/*'],
     message: LIQUID_ENGINE_MESSAGE,
   },
+  {
+    group: ['@kbn/entity-access-control/*'],
+    message: ENTITY_ACCESS_CONTROL_MESSAGE,
+  },
+  {
+    group: ['@kbn/entity-access-control-ui/*'],
+    message: ENTITY_ACCESS_CONTROL_MESSAGE,
+  },
 ];
 
 /**
