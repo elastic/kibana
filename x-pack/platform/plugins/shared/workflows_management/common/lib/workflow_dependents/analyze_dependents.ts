@@ -465,7 +465,8 @@ const getActiveBranch = (
       : undefined;
     fields[name] = { ...field, required: required.has(name), schema: rootSchema };
     const property = getOwn(properties, name);
-    if (isRecord(property) && !property.$ref) {
+    // The converter resolves a `$ref` against the inputs schema.
+    if (isRecord(property)) {
       branchFields[name] = { ...fields[name], schema: property as FieldSchema };
     }
   }

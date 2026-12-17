@@ -1985,6 +1985,27 @@ describe('analyzeDependents with if/then/else inputs', () => {
     expect(statusById(analysis)).toEqual({ bug: 'breaking' });
   });
 
+  it('checks a branch-only input that a `$ref` declares', () => {
+    const child = (minLength: number) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: { kind: { type: 'string' } },
+            definitions: { label: { type: 'string', minLength } },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { steps: { $ref: '#/definitions/label' } } },
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug', steps: 'x' } })]);
+    const analysis = analyzeWith([bug], child(5), child(1));
+    expect(statusById(analysis)).toEqual({ bug: 'breaking' });
+  });
+
   it('checks a branch default against the branch field', () => {
     const bugOnly = workflow('bug-only', [callStep('ctx', { inputs: { kind: 'bug' } })]);
     const analysis = analyzeWith(
