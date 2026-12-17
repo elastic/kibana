@@ -8,7 +8,11 @@
  */
 
 import type { JSONSchema7 } from 'json-schema';
-import { buildFieldsZodShape, buildFieldsZodValidator } from './build_fields_zod_validator';
+import {
+  buildFieldsZodShape,
+  buildFieldsZodValidator,
+  convertJsonSchemaToZod,
+} from './build_fields_zod_validator';
 import {
   getAllConditionalFields,
   getConditionalRules,
@@ -277,6 +281,14 @@ describe('buildFieldsZodValidator with rules', () => {
       data: { kind: 'bug', severity: 'low' },
     });
     expect(validate(schema, { kind: 'idea' })).toEqual({ success: true, data: { kind: 'idea' } });
+  });
+});
+
+describe('convertJsonSchemaToZod with rules', () => {
+  it('applies the rules of a root schema, as the resume form needs', () => {
+    const schema = convertJsonSchemaToZod(reportSchema as JSONSchema7);
+    expect(schema.safeParse({ kind: 'bug' }).success).toBe(false);
+    expect(schema.safeParse({ kind: 'bug', steps: 'open it' }).success).toBe(true);
   });
 });
 

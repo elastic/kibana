@@ -135,6 +135,10 @@ export function convertJsonSchemaToZod(jsonSchema: JSONSchema7 | null | undefine
   if (jsonSchema.$ref) {
     return z.any();
   }
+  // A fields schema with `if`/`then`/`else` rules, such as a wait-for-input schema.
+  if (hasConditionalRules(jsonSchema)) {
+    return buildFieldsZodValidator(jsonSchema as RootSchemaType);
+  }
   const zodSchema = fromJSONSchema(jsonSchema as Record<string, unknown>);
   if (zodSchema !== undefined) {
     return enrichZodSchema(jsonSchema, zodSchema, convertJsonSchemaToZod);
