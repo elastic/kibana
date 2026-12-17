@@ -205,6 +205,7 @@
     "alertzero.reportWorkerOutcome",
     "alertzero.resolveProposals",
     "alertzero.resolveRemoteIndexTargets",
+    "alertzero.resolveWorkerRunVerdict",
     "alertzero.triage.groupFpCandidates",
     "alertzero.triage.headroom",
     "alertzero.triage.joinProposal",
@@ -719,6 +720,7 @@
     "data.find",
     "data.map",
     "data.parseJson",
+    "data.parseXml",
     "data.parseYaml",
     "data.regexExtract",
     "data.regexReplace",
@@ -1522,6 +1524,7 @@
     "prometheus.listSilences",
     "prometheus.queryPrometheus",
     "prometheus.queryRangePrometheus",
+    "proposals.abortProposal",
     "proposals.checkDecidePrivileges",
     "proposals.cloneProposal",
     "proposals.createProposal",
@@ -2084,11 +2087,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "de31e2a4349f59af102827ac556dcabe6a86640ea99f50cec2058d204df50e80"
+      "sha256": "531f9fa4d6303aa1576235e923cf0ab921f1fc2bee02d7369b31262fb0fa3237"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "db51675044cd4eb5d89a1d4a556d51725d113025505ad751414e84f672938687"
+      "sha256": "668f7c65e273692dba5d0b3c1b26b42e4a36e72e8f2b3a1efdc89abaef495927"
     }
   }
 }
