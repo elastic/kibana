@@ -67,12 +67,18 @@ const SESSION_APDEX_LABEL = i18n.translate(
   { defaultMessage: 'Session Apdex' }
 );
 
-/** Only the session summaries rate sessions, so the events a page filter or a query reads have none. */
-const NO_SESSION_APDEX_HINT = i18n.translate(
-  'xpack.digitalExperience.overview.kpis.noSessionApdex',
+const PAGE_FILTER_NO_SESSION_APDEX_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.noSessionApdexPageFilter',
   {
     defaultMessage:
-      "No rated sessions: sessions are rated from their summaries, which a page filter, a query or a recent time range doesn't use.",
+      "Session Apdex is per application, so a page filter or a query doesn't apply to it. The Apdex of each page is in Top pages.",
+  }
+);
+
+const NOT_SUMMARIZED_NO_SESSION_APDEX_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.noSessionApdexNotSummarized',
+  {
+    defaultMessage: "Sessions aren't summarized for the whole time range, so they can't be rated.",
   }
 );
 
@@ -271,14 +277,20 @@ const SessionApdexFooter = ({
   experienceScore,
   apdexThreshold,
   counts,
+  hasPageFilterOrQuery,
 }: {
   experienceScore: number | null;
   apdexThreshold: ApdexThreshold;
   counts: KpiCounts;
+  hasPageFilterOrQuery: boolean;
 }) => (
   <EuiText size="xs" color="subdued">
     <div data-test-subj="digitalExperienceOverviewExperienceScoreCounts">
-      {experienceScore === null ? NO_SESSION_APDEX_HINT : experienceCountsLabel(counts.experience)}
+      {experienceScore === null
+        ? hasPageFilterOrQuery
+          ? PAGE_FILTER_NO_SESSION_APDEX_HINT
+          : NOT_SUMMARIZED_NO_SESSION_APDEX_HINT
+        : experienceCountsLabel(counts.experience)}
     </div>
     <div data-test-subj="digitalExperienceOverviewApdexThreshold">
       {apdexTargetLabel(apdexThreshold)}
@@ -298,6 +310,7 @@ export function OverviewKpis({
   isComparing,
   isLoading,
   alertContext,
+  hasPageFilterOrQuery,
   onApdexThresholdSaved,
 }: {
   serviceName: string;
@@ -311,6 +324,8 @@ export function OverviewKpis({
   isLoading: boolean;
   /** Current application/filter context for creating alerts directly from KPI tiles. */
   alertContext?: OverviewAlertContext;
+  /** A page filter or a KQL query applies, which the Session Apdex of the application ignores. */
+  hasPageFilterOrQuery: boolean;
   /** Called once the Apdex target is saved, to load the figures that depend on it again. */
   onApdexThresholdSaved: () => void;
 }) {
@@ -364,6 +379,7 @@ export function OverviewKpis({
                     experienceScore={kpis.experienceScore.value}
                     apdexThreshold={apdexThreshold}
                     counts={counts}
+                    hasPageFilterOrQuery={hasPageFilterOrQuery}
                   />
                 )
               }

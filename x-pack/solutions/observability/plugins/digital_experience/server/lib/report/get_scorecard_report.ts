@@ -148,12 +148,10 @@ const getSummaryData = async (
   // Scorecard periods exclude the end, but session overlap queries include it.
   const scope = ({ start, end }: ScorecardPeriod) => ({ ...search, start, end: end - 1 });
   const kpisOf = async (period: ScorecardPeriod) => {
-    // The scorecard has no Apdex, so it skips its search.
-    const row = await getSessionPeriodKpis(
-      esClient,
-      { ...scope(period), percentile: DEFAULT_OVERVIEW_PERCENTILE },
-      { withScores: false }
-    );
+    const row = await getSessionPeriodKpis(esClient, {
+      ...scope(period),
+      percentile: DEFAULT_OVERVIEW_PERCENTILE,
+    });
     return row && toSessionPeriodKpis(row);
   };
   const vitalsOf = (period: ScorecardPeriod) =>

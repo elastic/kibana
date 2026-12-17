@@ -10,6 +10,7 @@ import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { WebApplicationSummary } from '../../../../common/types/applications';
 import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
+import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import { getSessionsApplications } from './get_sessions_applications';
 import { savedExperienceAggregationKey } from './sessions_search_requests';
 
@@ -76,8 +77,12 @@ const ratings = (good: number, tolerating: number, frustrated: number) => ({
   },
 });
 
+/** Summaries that reach past the time range's start. */
+const SUMMARIES = { until: 10, lagThresholdMs: 1, from: 0, summarizedFrom: null };
+
 const PARAMS = {
   apdexThresholdOf,
+  summaries: Promise.resolve<SummariesReach | null>(SUMMARIES),
   indices: LOCAL_INDICES,
   start: 1,
   end: 2,
@@ -233,6 +238,61 @@ describe('getSessionsApplications', () => {
           isDefault: false,
         },
       ]);
+    });
+
+    it.each([
+      ['no reach', null],
+      ['a reach that ends at the start of the range', { ...SUMMARIES, until: PARAMS.start }],
+      ['a reach that ends before the range', { ...SUMMARIES, until: 0 }],
+      ['summaries that start after the range start', { ...SUMMARIES, from: PARAMS.start + 1 }],
+      [
+        'summaries that were backfilled after the range start',
+        { ...SUMMARIES, summarizedFrom: PARAMS.start + 1 },
+      ],
+    ])('has no experience on any row with %s', async (_, summaries) => {
+      const { tracedEsClient } = setup({
+        environments: terms(),
+        environmentNotDefined: { doc_count: 0 },
+        inEnvironment: {
+          applications: {
+            buckets: [
+              application('shop-web', { experience: ratings(55, 10, 35) }),
+              application('strict-app', { experience: ratings(10, 0, 0) }),
+            ],
+          },
+          startedInRange: startedInRange(),
+        },
+      });
+
+      const { applications } = await getSessionsApplications({
+        tracedEsClient,
+        ...PARAMS,
+        summaries: Promise.resolve(summaries),
+      });
+
+      expect((applications as WebApplicationSummary[]).map(({ experience }) => experience)).toEqual(
+        [null, null]
+      );
+      // The other metrics of the rows are untouched.
+      expect(applications[0]).toMatchObject({ serviceName: 'shop-web', pageLoads: { count: 1 } });
+    });
+
+    it('starts the searches without waiting for the reach of the summaries', async () => {
+      const { tracedEsClient, search } = setup({
+        environments: terms(),
+        environmentNotDefined: { doc_count: 0 },
+        inEnvironment: { applications: { buckets: [] }, startedInRange: startedInRange() },
+      });
+      let resolveReach: (reach: SummariesReach) => void = () => {};
+      const reach = new Promise<SummariesReach>((resolve) => {
+        resolveReach = resolve;
+      });
+
+      const result = getSessionsApplications({ tracedEsClient, ...PARAMS, summaries: reach });
+
+      expect(search).toHaveBeenCalledTimes(2);
+      resolveReach(SUMMARIES);
+      await result;
     });
 
     it('has no score without a session', async () => {

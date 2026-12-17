@@ -934,6 +934,29 @@ describe('sessions routes', () => {
     );
   });
 
+  it('reads no summaries for a range that starts at or after where they reach', async () => {
+    jest.mocked(getSessionsTask).mockResolvedValue(
+      taskManagerMock.createTask({
+        state: {
+          version: SESSIONS_VERSION,
+          checkpoint: START,
+          summariesFrom: '2026-10-19T00:00:00.000Z',
+          summarizedFrom: '2026-10-01T00:00:00.000Z',
+        },
+      })
+    );
+    jest.mocked(listSessions).mockResolvedValue({ sessions: [] } as never);
+    const { result } = runHandler(SESSIONS_LIST_ENDPOINT, {
+      params: { path: { serviceName: 'web' }, query: { start: START, end: END } },
+    });
+    await result;
+
+    expect(listSessions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ summariesFrom: null })
+    );
+  });
+
   it('lists sessions as the current user with the environment, facets and filters', async () => {
     const oldestWeek = '2026-10-19T00:00:00.000Z';
     jest.mocked(getSessionsTask).mockResolvedValue(

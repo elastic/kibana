@@ -26,7 +26,7 @@ import {
 import type { ApplicationOverviewKpisResponse } from '../../../../common/types/overview';
 import { runEsql, timeFilter } from '../../../lib/esql';
 import { otelSearchDefaults, serviceDocuments } from '../../../lib/otel/queries';
-import type { SummariesReach } from '../../../services/sessions/summaries_reach';
+import { comparisonFrom, type SummariesReach } from '../../../services/sessions/summaries_reach';
 import {
   retainedSummaries,
   summariesCover,
@@ -42,8 +42,8 @@ import {
   type OverviewKpiCountsRow,
   type OverviewKpisRow,
 } from './kpis_query';
-import { getSessionsKpis, type SessionsKpisRow } from './sessions_kpis';
-import { canReadSummaries } from './summary_filters';
+import { getSessionApdexCounts, getSessionsKpis, type SessionsKpisRow } from './sessions_kpis';
+import { canReadSummaries, canScoreSessions } from './summary_filters';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
@@ -75,7 +75,7 @@ const extrapolatedCounts = (countRows: readonly OverviewKpiCountsRow[]): KpiCoun
 /**
  * The KPIs of one period: the row of the load time and the latency, and the counts. A missing row
  * or column has no data. `request_latency_ms`, from the session summaries, replaces the events'
- * `request_duration` when set. Only the summaries rate sessions, so the events have no Session Apdex.
+ * `request_duration` when set. The Session Apdex is read apart (`getSessionApdex`).
  */
 const toKpis = (
   row: (OverviewKpisRow & { request_latency_ms?: number | null }) | undefined,
@@ -86,8 +86,7 @@ const toKpis = (
     js_errors: jsErrors,
     http_requests: httpRequests,
     failed_http_requests: failedHttpRequests,
-  }: KpiCounts,
-  experienceCounts: ExperienceCounts = NO_EXPERIENCE_COUNTS
+  }: KpiCounts
 ) => {
   const requestDuration = row?.request_duration ?? null;
   const eventsLatency =
@@ -104,8 +103,6 @@ const toKpis = (
     failedHttpRequests,
     failedHttpRatio: ratioOf(failedHttpRequests, httpRequests),
     requestLatency: row?.request_latency_ms !== undefined ? row.request_latency_ms : eventsLatency,
-    experienceScore: experienceScore(experienceCounts),
-    experienceCounts,
   };
 };
 
@@ -188,6 +185,14 @@ const getEventsCoverage = async ({
   return first !== undefined && first <= start ? undefined : { from: first ?? null };
 };
 
+/** The compared KPIs, without the Session Apdex, which comes from the summaries alone. */
+export type ComparedKpis = Omit<
+  ApplicationOverviewKpisResponse,
+  'discover' | 'experienceScore' | 'counts'
+> & {
+  counts: Omit<ApplicationOverviewKpisResponse['counts'], 'experience'>;
+};
+
 const COMPARED_KPIS = [
   'sessions',
   'errorFreeSessions',
@@ -196,30 +201,27 @@ const COMPARED_KPIS = [
   'jsErrors',
   'failedHttpRequests',
   'requestLatency',
-  'experienceScore',
 ] as const;
 
 /**
  * Events that start after the time range hold nothing of the period before it, which is not zero
- * sessions or page loads: no comparison, as with summaries that don't reach it.
+ * sessions or page loads: no comparison, as with summaries that don't reach it. The Session Apdex
+ * comes from the summaries alone (`getSessionApdex`), so it keeps its own comparison.
  */
-const withoutPrevious = (
-  kpis: Omit<ApplicationOverviewKpisResponse, 'discover'>
-): Omit<ApplicationOverviewKpisResponse, 'discover'> => ({
+export const withoutPrevious = <T extends ComparedKpis>(kpis: T): T => ({
   ...kpis,
   ...Object.fromEntries(COMPARED_KPIS.map((kpi) => [kpi, toComparedValue(kpis[kpi].value, null)])),
 });
 
-/** Without events there is nothing to count, which is not zero sessions, page loads or errors. */
-const withoutCounts = (
-  kpis: Omit<ApplicationOverviewKpisResponse, 'discover'>
-): Omit<ApplicationOverviewKpisResponse, 'discover'> => ({
+/**
+ * Without events there is nothing to count, which is not zero sessions, page loads or errors. The
+ * Session Apdex and its counts come from the summaries, so they stay.
+ */
+export const withoutCounts = <T extends ComparedKpis>(kpis: T): T => ({
   ...kpis,
   sessions: toComparedValue(null, null),
   pageLoads: toComparedValue(null, null),
   jsErrors: toComparedValue(null, null),
-  experienceScore: toComparedValue(null, null),
-  counts: { ...kpis.counts, experience: NO_EXPERIENCE_COUNTS },
 });
 
 /** The KPIs of one period, `start` included and `end` not. */
@@ -353,8 +355,47 @@ const getSummariesKpis = async ({
   };
 };
 
+/**
+ * The sessions by rating of both periods, from the summaries whichever source the other KPIs come
+ * from: a session is rated whole, so only `canScoreSessions` gates it. The previous period needs the
+ * summaries to hold every session of it (`comparisonFrom`), so a stale checkpoint never shows as a
+ * drop. Without a read of the summaries there is no Session Apdex, which is not an error.
+ */
+const getSessionApdex = async ({
+  esClient,
+  start,
+  end,
+  filters,
+  thresholdMs,
+  application,
+  previousPeriod,
+  summaries,
+}: KpisSearch): Promise<{
+  current: ExperienceCounts;
+  previous: ExperienceCounts | null;
+} | null> => {
+  if (!canScoreSessions(start, summaries, filters, application.kuery)) {
+    return null;
+  }
+  const params = {
+    serviceName: application.serviceName,
+    environment: application.environment,
+    filters,
+    indices: application.indices,
+    thresholdMs,
+  };
+  const from = comparisonFrom(summaries, end);
+  const [current, previous] = await Promise.all([
+    getSessionApdexCounts(esClient, { ...params, start, end }),
+    from !== null && previousPeriod.start >= from
+      ? getSessionApdexCounts(esClient, { ...params, ...previousPeriod })
+      : undefined,
+  ]);
+  return current ? { current, previous: previous ?? null } : null;
+};
+
 export const toSessionPeriodKpis = (row: SessionsKpisRow): PeriodKpis =>
-  toKpis(row, row.counts, row.experience);
+  toKpis(row, row.counts);
 
 export const getOtelOverviewKpis = async ({
   esClient,
@@ -387,11 +428,20 @@ export const getOtelOverviewKpis = async ({
     previousPeriod,
     summaries,
   };
-  const [{ current, previous }, eventsCoverage] = await Promise.all([
+  const [{ current, previous }, eventsCoverage, apdex] = await Promise.all([
     getSummariesKpis(search).then((kpis) => kpis ?? getEventsKpis(search)),
     getEventsCoverage(search),
+    getSessionApdex(search),
   ]);
-  const compared = comparePeriodKpis(current, previous, percentile, apdexThreshold);
+  const comparedKpis = comparePeriodKpis(current, previous, percentile, apdexThreshold);
+  const compared = {
+    ...comparedKpis,
+    experienceScore: toComparedValue(
+      apdex ? experienceScore(apdex.current) : null,
+      apdex?.previous ? experienceScore(apdex.previous) : null
+    ),
+    counts: { ...comparedKpis.counts, experience: apdex?.current ?? NO_EXPERIENCE_COUNTS },
+  };
   const covered = eventsCoverage ? withoutPrevious(compared) : compared;
   // No event up to the end of the range: nothing to count, which is not zero.
   const noEvents = eventsCoverage && (eventsCoverage.from === null || eventsCoverage.from >= end);
@@ -413,13 +463,12 @@ export const comparePeriodKpis = (
   previous: PeriodKpis | null,
   percentile: OverviewPercentile = DEFAULT_OVERVIEW_PERCENTILE,
   apdexThreshold: ApdexThreshold = DEFAULT_APDEX_THRESHOLD
-): Omit<ApplicationOverviewKpisResponse, 'discover'> => {
-  const compared = (key: Exclude<keyof PeriodKpis, 'experienceCounts'>) =>
+): ComparedKpis => {
+  const compared = (key: keyof PeriodKpis) =>
     toComparedValue(current[key], previous?.[key] ?? null);
   return {
     percentile,
     apdexThreshold,
-    experienceScore: compared('experienceScore'),
     sessions: compared('sessions'),
     errorFreeSessions: compared('errorFreeSessions'),
     pageLoads: compared('pageLoads'),
@@ -430,7 +479,6 @@ export const comparePeriodKpis = (
     counts: {
       sessionsWithErrors: current.sessionsWithErrors,
       loadTimeSamples: current.loadTimeSamples,
-      experience: current.experienceCounts,
       httpRequests: current.httpRequests,
       failedHttpRequests: current.failedHttpRequests,
     },

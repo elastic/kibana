@@ -1254,8 +1254,15 @@ Like Apdex it goes from 0 to 1, shows two decimals, is rated by the same bands a
 without a session. It is computed in `common/experience_score.ts`, over the same sessions the other
 KPIs count (those that overlap the period), with the web sessions rated at the application's T.
 
-- Only the session summaries rate sessions: with a page filter or a KQL query, or a range the
-  summaries don't reach, the Overview reads events and has no Session Apdex ("No rated sessions").
+- Only the session summaries rate sessions. The score (Overview and Applications list) needs
+  summaries from the start of the range (`canScoreSessions`): they must reach into the range and
+  hold it from its start, so a range longer than their retention or a late backfill has none, and
+  there is none with a page filter or a KQL query ("No rated sessions": the score is per
+  application). The Sessions list (`canRateSessions`) only needs them to reach into the range, and
+  may show a partly summarized one. A session is rated whole, so on short ranges the sessions
+  crossing the edges are rated in full, as in the Sessions tab, and the Overview rates them even
+  where its other KPIs read events. Its change against the previous period shows only when the
+  summaries hold that whole period, and does not depend on where the other KPIs are read from.
   The trend's Session Apdex is of the sessions that started in each bucket, so it needs the sessions
   trend (wide enough buckets); the classic APM rows have none.
 - The Overview tile shows the sessions by rating under the score, then the T that rates the web

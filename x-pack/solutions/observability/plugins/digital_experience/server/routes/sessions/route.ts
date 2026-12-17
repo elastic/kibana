@@ -61,6 +61,7 @@ import {
 } from '../../services/sessions/sessions_platforms';
 import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
 import { comparisonFrom } from '../../services/sessions/summaries_reach';
+import { canRateSessions } from '../overview/otel/summary_filters';
 import { EXPERIENCE_RATINGS } from '../../../common/experience_rating';
 import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
@@ -614,8 +615,9 @@ const listRoute = createDigitalExperienceServerRoute({
         getApdexThreshold(savedObjects.client, params.path.serviceName),
       ]);
       const end = Date.parse(filterQuery.end);
-      const summariesFrom =
-        reach && Date.parse(filterQuery.start) < reach.until ? comparisonFrom(reach, end) : null;
+      const summariesFrom = canRateSessions(Date.parse(filterQuery.start), reach)
+        ? comparisonFrom(reach, end)
+        : null;
       const list = await listSessions(elasticsearch.client.asCurrentUser, {
         ...filterParamsOf(filterQuery),
         indices,

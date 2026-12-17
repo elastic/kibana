@@ -12,7 +12,7 @@ import {
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
-import { getSessionPeriodKpis, sessionsScoresSearch } from './sessions_kpis';
+import { getSessionApdexCounts, getSessionPeriodKpis, sessionsApdexSearch } from './sessions_kpis';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -27,9 +27,9 @@ const PARAMS = {
 
 const SUMMARY_ROW = { recorded_sessions: 40, sessions: 40 };
 
-describe('sessionsScoresSearch', () => {
+describe('sessionsApdexSearch', () => {
   it('counts the sessions by rating of the sessions that overlap the period, at T, and no page loads by band', () => {
-    const request = sessionsScoresSearch({
+    const request = sessionsApdexSearch({
       ...PARAMS,
       environment: 'production',
       thresholdMs: 2000,
@@ -50,10 +50,37 @@ describe('sessionsScoresSearch', () => {
   });
 });
 
+const FORBIDDEN = new errors.ResponseError({
+  statusCode: 403,
+  body: { error: { type: 'security_exception', reason: 'unauthorized' } },
+  headers: {},
+  warnings: null,
+  meta: {} as never,
+});
+
 describe('getSessionPeriodKpis', () => {
-  it('reads the rating counts of the period alongside its KPIs', async () => {
+  it('reads the KPIs of the period without rating its sessions', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockResolvedValue(esqlResponse([SUMMARY_ROW]) as never);
+
+    const row = await getSessionPeriodKpis(esClient, PARAMS);
+
+    expect(row?.counts.sessions).toBe(40);
+    expect(row).not.toHaveProperty('experience');
+    expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it('has no summaries when the user cannot read them', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockRejectedValue(FORBIDDEN);
+
+    await expect(getSessionPeriodKpis(esClient, PARAMS)).resolves.toBeUndefined();
+  });
+});
+
+describe('getSessionApdexCounts', () => {
+  it('reads the rating counts of the period at T', async () => {
+    const { client, esClient } = createTracedEsClientMock();
     client.search.mockResolvedValue({
       aggregations: {
         experience: {
@@ -66,48 +93,37 @@ describe('getSessionPeriodKpis', () => {
       },
     } as never);
 
-    const row = await getSessionPeriodKpis(esClient, { ...PARAMS, thresholdMs: 2500 });
+    const counts = await getSessionApdexCounts(esClient, { ...PARAMS, thresholdMs: 2500 });
 
-    expect(row?.experience).toEqual({ good: 30, tolerating: 6, frustrated: 4 });
+    expect(counts).toEqual({ good: 30, tolerating: 6, frustrated: 4 });
     expect(JSON.stringify(client.search.mock.calls[0][0])).toEqual(
-      JSON.stringify(sessionsScoresSearch({ ...PARAMS, thresholdMs: 2500 }))
+      JSON.stringify(sessionsApdexSearch({ ...PARAMS, thresholdMs: 2500 }))
     );
   });
 
   it('uses the default T when none is given, and counts nothing without sessions', async () => {
     const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockResolvedValue(esqlResponse([SUMMARY_ROW]) as never);
     client.search.mockResolvedValue({ hits: { hits: [] } } as never);
 
-    const row = await getSessionPeriodKpis(esClient, PARAMS);
+    const counts = await getSessionApdexCounts(esClient, PARAMS);
 
-    expect(row?.experience).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+    expect(counts).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
     expect(JSON.stringify(client.search.mock.calls[0][0])).toEqual(
-      JSON.stringify(sessionsScoresSearch({ ...PARAMS, thresholdMs: 3000 }))
+      JSON.stringify(sessionsApdexSearch({ ...PARAMS, thresholdMs: 3000 }))
     );
   });
 
-  it('has no summaries when the user cannot read them, as for the other KPIs', async () => {
+  it('has no counts when the user cannot read the summaries', async () => {
     const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockResolvedValue(esqlResponse([SUMMARY_ROW]) as never);
-    client.search.mockRejectedValue(
-      new errors.ResponseError({
-        statusCode: 403,
-        body: { error: { type: 'security_exception', reason: 'unauthorized' } },
-        headers: {},
-        warnings: null,
-        meta: {} as never,
-      })
-    );
+    client.search.mockRejectedValue(FORBIDDEN);
 
-    await expect(getSessionPeriodKpis(esClient, PARAMS)).resolves.toBeUndefined();
+    await expect(getSessionApdexCounts(esClient, PARAMS)).resolves.toBeUndefined();
   });
 
-  it('does not hide another failure of the scores search', async () => {
+  it('does not hide another failure of the search', async () => {
     const { client, esClient } = createTracedEsClientMock();
-    client.esql.query.mockResolvedValue(esqlResponse([SUMMARY_ROW]) as never);
     client.search.mockRejectedValue(new Error('shard failure'));
 
-    await expect(getSessionPeriodKpis(esClient, PARAMS)).rejects.toThrow('shard failure');
+    await expect(getSessionApdexCounts(esClient, PARAMS)).rejects.toThrow('shard failure');
   });
 });

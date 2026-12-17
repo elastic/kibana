@@ -14,6 +14,8 @@ import {
 import { environmentFilter } from '../../../lib/helpers/environment';
 import { termsFilterClauses } from '../../../lib/helpers/filter_clauses';
 import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
+import type { SummariesReach } from '../../../services/sessions/summaries_reach';
+import { retainedSummaries } from '../../../services/sessions/summaries_cover';
 import { SESSION_FACET_FIELDS } from '../../sessions/list_sessions';
 
 /**
@@ -39,6 +41,33 @@ export const summaryFilterClauses = (filters: OverviewFilters): QueryDslQueryCon
  */
 export const canReadSummaries = (filters: OverviewFilters, kuery: unknown): boolean =>
   !kuery && PAGE_FILTER_NAMES.every((name) => (filters[name] ?? []).length === 0);
+
+/**
+ * Whether sessions can be rated for a range starting at `start`: the summaries reach into it and no
+ * page filter or KQL query applies. A session is rated whole, so unlike the summed counts this
+ * needs no cover of the range or bound on the sessions crossing its edges.
+ */
+export const canRateSessions = (
+  start: number,
+  reach: SummariesReach | null,
+  filters: OverviewFilters = {},
+  kuery?: unknown
+): boolean => reach != null && start < reach.until && canReadSummaries(filters, kuery);
+
+/**
+ * Whether a score can be given for a range starting at `start`: sessions can be rated
+ * (`canRateSessions`) and the summaries hold them from the start of the range, which retention or a
+ * late backfill moves forward. A list may show a partly summarized range, a score must not.
+ */
+export const canScoreSessions = (
+  start: number,
+  reach: SummariesReach | null,
+  filters: OverviewFilters = {},
+  kuery?: unknown
+): boolean => {
+  const retained = retainedSummaries(reach);
+  return canRateSessions(start, reach, filters, kuery) && retained != null && start >= retained.from;
+};
 
 /** The summaries of an application's sessions that a summaries query reads. */
 export interface SummariesScope {

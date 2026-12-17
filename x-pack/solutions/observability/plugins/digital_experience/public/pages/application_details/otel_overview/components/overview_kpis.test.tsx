@@ -87,9 +87,11 @@ const renderKpis = ({
   percentile = 75,
   discoverHrefs = {},
   alertContext,
+  hasPageFilterOrQuery = false,
   onApdexThresholdSaved = jest.fn(),
 }: {
   onApdexThresholdSaved?: () => void;
+  hasPageFilterOrQuery?: boolean;
   alertContext?: ComponentProps<typeof OverviewKpis>['alertContext'];
   discoverHrefs?: OverviewDiscoverHrefs;
   kpis?: ApplicationOverviewKpisResponse;
@@ -109,6 +111,7 @@ const renderKpis = ({
           isComparing={isComparing}
           isLoading={isLoading}
           alertContext={alertContext}
+          hasPageFilterOrQuery={hasPageFilterOrQuery}
         />
       </EuiProvider>
     </I18nProvider>
@@ -218,15 +221,28 @@ describe('OverviewKpis', () => {
     ).toHaveAttribute('data-rating', 'unrated');
   });
 
-  it('says why there is no Session Apdex without rated sessions', () => {
-    renderKpis({ kpis: { ...KPIS, experienceScore: compared(null, null) } });
+  it('says a page filter or a query does not apply to the Session Apdex', () => {
+    renderKpis({
+      kpis: { ...KPIS, experienceScore: compared(null, null) },
+      hasPageFilterOrQuery: true,
+    });
 
     expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreValue')).toHaveTextContent(
       '—'
     );
     expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts')).toHaveTextContent(
-      /^No rated sessions/
+      "Session Apdex is per application, so a page filter or a query doesn't apply to it. The Apdex of each page is in Top pages."
     );
+  });
+
+  it('says the sessions are not summarized without a page filter or a query', () => {
+    renderKpis({ kpis: { ...KPIS, experienceScore: compared(null, null) } });
+
+    const hint = screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts');
+    expect(hint).toHaveTextContent(
+      "Sessions aren't summarized for the whole time range, so they can't be rated."
+    );
+    expect(hint).not.toHaveTextContent(/page filter/);
   });
 
   it('shows the T that rates the sessions under the Session Apdex, with no Apdex of the page loads', () => {

@@ -547,6 +547,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
             isComparing={compare === 'true'}
             isLoading={kpis.isLoading}
             alertContext={alertContext}
+            hasPageFilterOrQuery={hasUnappliedFilters}
           />
         </>
       )}

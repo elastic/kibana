@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { NO_EXPERIENCE_COUNTS } from '../../../common/experience_score';
 import { LOCAL_INDICES } from '../../../common/indices';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
 import { getOtelPeriodKpis } from '../../routes/overview/otel/get_otel_overview_kpis';
@@ -44,8 +43,6 @@ const PERIOD_KPIS = {
   pageLoads: 100,
   loadTime: 1800,
   loadTimeSamples: 100,
-  experienceScore: null,
-  experienceCounts: NO_EXPERIENCE_COUNTS,
   jsErrors: 2,
   httpRequests: 25,
   failedHttpRequests: 1,
@@ -61,8 +58,6 @@ const NO_KPIS = {
   pageLoads: 0,
   loadTime: null,
   loadTimeSamples: 0,
-  experienceScore: null,
-  experienceCounts: NO_EXPERIENCE_COUNTS,
   jsErrors: 0,
   httpRequests: 0,
   failedHttpRequests: 0,

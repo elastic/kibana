@@ -11,7 +11,13 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { getOtelOverviewKpis, getOtelPeriodKpis } from './get_otel_overview_kpis';
+import {
+  comparePeriodKpis,
+  getOtelOverviewKpis,
+  getOtelPeriodKpis,
+  withoutCounts,
+  withoutPrevious,
+} from './get_otel_overview_kpis';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -283,7 +289,40 @@ describe('getOtelOverviewKpis', () => {
     expect(kpis.counts.loadTimeSamples).toBe(0);
   });
 
-  it('has no Session Apdex from the events, which rate no session', async () => {
+  it('reads the Session Apdex from the summaries when a short range takes the other KPIs from the events', async () => {
+    const { client, esClient } = setup();
+    mockKpis(client, {
+      current: [CURRENT_ROW],
+      previous: [PREVIOUS_ROW],
+      currentCounts: [CURRENT_COUNTS],
+      previousCounts: [PREVIOUS_COUNTS],
+    });
+    mockSummariesRatings(
+      client,
+      {
+        current: { good: 30, tolerating: 10, frustrated: 0 },
+        previous: { good: 20, tolerating: 10, frustrated: 10 },
+      },
+      HOUR
+    );
+
+    const kpis = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
+      esClient,
+      serviceName: 'storefront-web',
+      start: 2 * HOUR,
+      end: 3 * HOUR,
+      summaries: reach(3 * HOUR),
+    });
+
+    // The range is shorter than the summaries are tried for: the counts come from the events.
+    expect(queriesOf(client).summaries).toHaveLength(0);
+    expect(kpis.sessions.value).toBe(40);
+    expect(kpis.experienceScore).toEqual({ value: 0.875, previous: 0.625, delta: 0.25 });
+    expect(kpis.counts.experience).toEqual({ good: 30, tolerating: 10, frustrated: 0 });
+  });
+
+  it('has no Session Apdex without summaries, and does not search them', async () => {
     const { client, esClient } = setup();
     mockKpis(client, {
       current: [CURRENT_ROW],
@@ -298,11 +337,99 @@ describe('getOtelOverviewKpis', () => {
       serviceName: 'storefront-web',
       start: 2 * HOUR,
       end: 3 * HOUR,
-      summaries: reach(3 * HOUR),
+      summaries: null,
     });
 
+    expect(summariesSearches(client)).toHaveLength(0);
     expect(kpis.experienceScore).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.counts.experience).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+  });
+
+  it('has no Session Apdex when the range starts at or after the summaries reach', async () => {
+    const { client, esClient } = setup();
+    mockKpis(client, {
+      current: [CURRENT_ROW],
+      previous: [PREVIOUS_ROW],
+      currentCounts: [CURRENT_COUNTS],
+      previousCounts: [PREVIOUS_COUNTS],
+    });
+
+    const kpis = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
+      esClient,
+      serviceName: 'storefront-web',
+      start: 2 * HOUR,
+      end: 3 * HOUR,
+      summaries: reach(2 * HOUR),
+    });
+
+    expect(summariesSearches(client)).toHaveLength(0);
+    expect(kpis.experienceScore).toEqual({ value: null, previous: null, delta: null });
+  });
+
+  it('has no Session Apdex when the summaries start after the range start', async () => {
+    const { client, esClient } = setup();
+    mockKpis(client, {
+      current: [CURRENT_ROW],
+      previous: [PREVIOUS_ROW],
+      currentCounts: [CURRENT_COUNTS],
+      previousCounts: [PREVIOUS_COUNTS],
+    });
+
+    const kpis = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
+      esClient,
+      serviceName: 'storefront-web',
+      start: HOUR,
+      end: 3 * HOUR,
+      summaries: { ...reach(3 * HOUR), from: 2 * HOUR },
+    });
+
+    expect(summariesSearches(client)).toHaveLength(0);
+    expect(kpis.experienceScore).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.counts.experience).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+  });
+
+  describe('the changes the events make', () => {
+    const PERIOD = {
+      sessions: 40,
+      sessionsWithErrors: 4,
+      errorFreeSessions: 0.9,
+      pageLoads: 120,
+      loadTime: 1800,
+      loadTimeSamples: 100,
+      jsErrors: 6,
+      httpRequests: 50,
+      failedHttpRequests: 5,
+      failedHttpRatio: 0.1,
+      requestLatency: 250,
+    };
+    const EXPERIENCE = { good: 55, tolerating: 10, frustrated: 35 };
+    const withSessionApdex = {
+      ...comparePeriodKpis(PERIOD, PERIOD),
+      experienceScore: { value: 0.6, previous: 0.7, delta: -0.1 },
+    };
+    const kpis = {
+      ...withSessionApdex,
+      counts: { ...withSessionApdex.counts, experience: EXPERIENCE },
+    };
+
+    it('keeps the Session Apdex comparison when the events do not cover the previous period', () => {
+      const result = withoutPrevious(kpis);
+
+      expect(result.sessions.previous).toBeNull();
+      expect(result.requestLatency.previous).toBeNull();
+      expect(result.experienceScore).toEqual({ value: 0.6, previous: 0.7, delta: -0.1 });
+    });
+
+    it('keeps the Session Apdex and its counts when there are no events', () => {
+      const result = withoutCounts(kpis);
+
+      expect(result.sessions.value).toBeNull();
+      expect(result.pageLoads.value).toBeNull();
+      expect(result.experienceScore).toEqual({ value: 0.6, previous: 0.7, delta: -0.1 });
+      expect(result.counts.experience).toEqual(EXPERIENCE);
+    });
   });
 
   it('returns the Discover query of each tile, with the environment, filters and KQL query', async () => {
@@ -920,6 +1047,110 @@ describe('getOtelOverviewKpis', () => {
       expect(kpis.experienceScore.value).toBeCloseTo(0.8);
       expect(kpis.experienceScore.previous).toBeNull();
       expect(kpis.experienceScore.delta).toBeNull();
+    });
+
+    describe('Session Apdex', () => {
+      const CURRENT_RATINGS = { good: 55, tolerating: 10, frustrated: 35 };
+      const PREVIOUS_RATINGS = { good: 70, tolerating: 20, frustrated: 10 };
+      const EVENT_ROWS = {
+        currentCounts: [CURRENT_COUNTS],
+        previousCounts: [PREVIOUS_COUNTS],
+        current: [CURRENT_ROW],
+        previous: [PREVIOUS_ROW],
+      };
+
+      it('is read from the summaries when more than 2% of the sessions cross the range edges and the other KPIs come from the events', async () => {
+        const { client, esClient } = setup();
+        mockKpis(
+          client,
+          {
+            ...EVENT_ROWS,
+            summaries: { current: { ...CURRENT_SUMMARY, sessions: 100, crossing_sessions: 20 } },
+          },
+          DAY
+        );
+        mockSummariesRatings(client, { current: CURRENT_RATINGS, previous: PREVIOUS_RATINGS });
+
+        const kpis = await getOtelOverviewKpis({
+          indices: LOCAL_INDICES,
+          esClient,
+          ...DAY_RANGE,
+        });
+
+        expect(queriesOf(client).events).toHaveLength(4);
+        expect(kpis.sessions.value).toBe(40);
+        expect(kpis.experienceScore.value).toBeCloseTo(0.6);
+        expect(kpis.experienceScore.previous).toBeCloseTo(0.8);
+        expect(kpis.counts.experience).toEqual(CURRENT_RATINGS);
+      });
+
+      it.each([
+        ['a page filter', { filters: { pageUrl: [{ value: '/checkout' }] } }],
+        ['a query', { kuery: { term: { 'url.path': '/checkout' } } }],
+      ])('is null with %s, and the summaries are not searched', async (_, narrowing) => {
+        const { client, esClient } = setup();
+        mockKpis(client, EVENT_ROWS, DAY);
+        mockSummariesRatings(client, { current: CURRENT_RATINGS, previous: PREVIOUS_RATINGS });
+
+        const kpis = await getOtelOverviewKpis({
+          indices: LOCAL_INDICES,
+          esClient,
+          ...DAY_RANGE,
+          ...narrowing,
+        });
+
+        expect(summariesSearches(client)).toHaveLength(0);
+        expect(kpis.experienceScore).toEqual({ value: null, previous: null, delta: null });
+        expect(kpis.counts.experience).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+      });
+
+      it.each([
+        ['has no comparison checkpoint (it lags the range end)', reach(3 * DAY - HOUR)],
+        ['starts after the previous period', { ...reach(3 * DAY), summarizedFrom: DAY + HOUR }],
+      ])('has no previous score when the summaries %s', async (_, summaries) => {
+        const { client, esClient } = setup();
+        mockKpis(client, { ...EVENT_ROWS, summaries: SUMMARIES }, DAY);
+        mockSummariesRatings(client, { current: CURRENT_RATINGS, previous: PREVIOUS_RATINGS });
+
+        const kpis = await getOtelOverviewKpis({
+          indices: LOCAL_INDICES,
+          esClient,
+          ...DAY_RANGE,
+          summaries,
+        });
+
+        expect(summariesSearches(client)).toHaveLength(1);
+        expect(kpis.experienceScore.value).toBeCloseTo(0.6);
+        expect(kpis.experienceScore.previous).toBeNull();
+        expect(kpis.experienceScore.delta).toBeNull();
+      });
+
+      it('is null, not an error, when the user cannot read the summaries', async () => {
+        const { client, esClient } = setup();
+        mockKpis(client, { summaries: SUMMARIES }, DAY);
+        client.search.mockImplementation(((request: { index: string }) =>
+          request.index === LOCAL_INDICES.browserSessions
+            ? Promise.reject(
+                new errors.ResponseError({
+                  statusCode: 403,
+                  body: { error: { type: 'security_exception', reason: 'unauthorized' } },
+                  headers: {},
+                  warnings: null,
+                  meta: {} as never,
+                })
+              )
+            : Promise.resolve({ hits: { hits: [] } })) as never);
+
+        const kpis = await getOtelOverviewKpis({
+          indices: LOCAL_INDICES,
+          esClient,
+          ...DAY_RANGE,
+        });
+
+        expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
+        expect(kpis.experienceScore).toEqual({ value: null, previous: null, delta: null });
+        expect(kpis.counts.experience).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+      });
     });
 
     it('reads every KPI from the summaries, with no events query', async () => {

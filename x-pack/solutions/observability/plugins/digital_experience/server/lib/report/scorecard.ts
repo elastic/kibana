@@ -9,7 +9,7 @@ import { i18n } from '@kbn/i18n';
 import { CORE_WEB_VITAL, getVitalRating } from '../../../common/core_web_vitals';
 import type { CoreWebVital } from '../../../common/core_web_vitals';
 import type { VitalRatings, WebVitals } from '../../../common/types/applications';
-import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
+import type { ComparedKpis } from '../../routes/overview/otel/get_otel_overview_kpis';
 import { getDirection, type BetterWhen } from '../../../common/change_direction';
 import type { ChangeUnit } from '../../../common/negligible_change';
 import {
@@ -162,7 +162,7 @@ export const NO_BASELINE_KPIS: BaselineKpis = {
 
 export interface BuildScorecardParams {
   /** The KPIs of the period against the previous one. */
-  kpis: Omit<ApplicationOverviewKpisResponse, 'discover'>;
+  kpis: ComparedKpis;
   serviceName: string;
   /** The web vitals of the period and of the previous one. */
   webVitals: WebVitals;

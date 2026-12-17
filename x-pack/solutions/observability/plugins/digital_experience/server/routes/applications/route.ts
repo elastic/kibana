@@ -20,6 +20,7 @@ import { getSessionsApplications } from './otel/get_sessions_applications';
 import { getMobileApplications } from './mobile/get_mobile_applications';
 import { getApdexThresholds } from '../../lib/apdex/apdex_thresholds';
 import { getIndices } from '../../lib/helpers/get_indices';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getMobileComparisonFrom } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
@@ -114,7 +115,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
 
     return getApplications({
       histogram: { interval: histogram.interval, start, end },
-      getOtelApplications: () =>
+      getOtelApplications: async () =>
         getSessionsApplications({
           tracedEsClient: createDigitalExperienceTracedEsClient({
             client: esClient,
@@ -127,6 +128,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           histogram,
           indices,
           apdexThresholdOf,
+          summaries: getSummariesReachFor({ indices, getSessionsServices, logger }),
         }),
       getClassicApplications: getClassic,
       getMobileApplications: async () =>
