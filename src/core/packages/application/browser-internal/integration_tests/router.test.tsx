@@ -178,10 +178,12 @@ describe('AppRouter', () => {
       resolveMount = resolve;
     });
     let href: string | undefined;
+    let pathname: string | undefined;
 
     mounter.mount.mockImplementation(async ({ history }) => {
       await mountPromise;
       history.listen(jest.fn());
+      ({ pathname } = history.location);
       href = history.createHref({ pathname: '/page' });
       history.replace('/redirected');
       history.push('/pushed');
@@ -194,6 +196,7 @@ describe('AppRouter', () => {
     resolveMount();
     await update();
 
+    expect(pathname).toEqual('/settings');
     expect(href).toEqual('/app/app1/page');
     expect(globalHistory.location.pathname).toEqual('/app/app2');
     expect(unmount).toHaveBeenCalledTimes(1);

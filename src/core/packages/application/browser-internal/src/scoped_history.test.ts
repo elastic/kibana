@@ -193,9 +193,19 @@ describe('ScopedHistory', () => {
       expect(gh.length).toBe(2);
       const h = new ScopedHistory(gh, '/app/wow');
       gh.push('/app/other'); // Make it fall out of scope
-      expect(h.location.pathname).toEqual('/app/other');
       expect(h.length).toBe(1);
       expect(h.action).toBe('PUSH');
+    });
+
+    it('keeps returning the last location within scope', () => {
+      const gh = createMemoryHistory();
+      gh.push('/app/wow');
+      const h = new ScopedHistory(gh, '/app/wow');
+      gh.push('/app/wow/page?a=b');
+      gh.push('/app/other'); // Make it fall out of scope
+      gh.push('/app/another');
+
+      expect(h.location).toMatchObject({ pathname: '/page', search: '?a=b' });
     });
 
     it('ignores navigation calls', () => {

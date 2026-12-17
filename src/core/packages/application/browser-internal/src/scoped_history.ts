@@ -30,9 +30,14 @@ export class CoreScopedHistory<
 > implements ScopedHistory<HistoryLocationState> {
   /**
    * Tracks whether or not the user has left this history's scope. Once scope has been left, navigation methods are
-   * no-ops, `listen` and `block` return no-op callbacks, and `createHref` keeps building hrefs.
+   * no-ops, `listen` and `block` return no-op callbacks, `createHref` keeps building hrefs, and `location` stays
+   * at the last location within scope.
    */
   private isActive = true;
+  /**
+   * The last location within this history's scope, with the base path stripped.
+   */
+  private lastActiveLocation: Location<HistoryLocationState>;
   /**
    * All active listeners on this history instance.
    */
@@ -62,6 +67,7 @@ export class CoreScopedHistory<
       );
     }
 
+    this.lastActiveLocation = this.stripBasePath(this.parentHistory.location);
     this.locationKeys.push(this.parentHistory.location.key);
     this.setupHistoryListener();
   }
@@ -87,7 +93,9 @@ export class CoreScopedHistory<
    * The current location of the history stack.
    */
   public get location() {
-    return this.stripBasePath(this.parentHistory.location);
+    return this.isActive
+      ? this.stripBasePath(this.parentHistory.location)
+      : this.lastActiveLocation;
   }
 
   /**
@@ -317,8 +325,9 @@ export class CoreScopedHistory<
         throw new Error(`Unrecognized history action: ${action}`);
       }
 
+      this.lastActiveLocation = this.stripBasePath(location);
       [...this.listeners].forEach((listener) => {
-        listener(this.stripBasePath(location), action);
+        listener(this.lastActiveLocation, action);
       });
     });
   }
