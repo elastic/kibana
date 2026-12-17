@@ -238,6 +238,68 @@ describe('summarizeUnitStats', () => {
       ]);
     });
 
+    it('says why a destination fails from what its failures have in common', () => {
+      const cause = {
+        collection: null,
+        reason: null,
+        status_code: null,
+        outcome: null,
+        kept_in_failure_store: false,
+        rate: { value: 0.4, unit: '{item}', time_unit: 's' },
+      };
+      const { findings, destinations } = summarizeUnitStats({
+        unit: statsUnit,
+        stats: healthyStats({
+          destinations: {
+            'es-cash': destinationStats({ failed: 0.5 }),
+            'es-audit': destinationStats({ incoming: 1 }),
+          },
+        }),
+        failureCauses: {
+          'es-cash': [
+            {
+              ...cause,
+              collection: 'logs-cash.otel-default',
+              outcome: 'failure_store',
+              kept_in_failure_store: true,
+            },
+            {
+              ...cause,
+              status_code: 500,
+              outcome: 'internal_server_error',
+              rate: { ...cause.rate, value: 0.1 },
+            },
+          ],
+        },
+        failureStoreErrors: {
+          'logs-cash.otel-default': [
+            {
+              type: 'document_parsing_exception',
+              documents: 360,
+              example: 'failed to parse field [amount] of type [long]',
+            },
+          ],
+        },
+      });
+
+      expect(findings[0].message).toBe(
+        'Destination "Cash logs" (es-cash) fails 0.5 item/s (4.17% of what it receives): ' +
+          '0.4 item/s on "logs-cash.otel-default" are documents the data stream rejected and kept in its failure store: ' +
+          'document_parsing_exception (for example: failed to parse field [amount] of type [long]). ' +
+          '0.1 item/s with internal_server_error, HTTP 500.'
+      );
+      expect(destinations[0].top_failure_causes).toEqual([
+        {
+          collection: 'logs-cash.otel-default',
+          outcome: 'failure_store',
+          kept_in_failure_store: true,
+          rate: '0.4 item/s',
+          failure_store_errors: [expect.objectContaining({ type: 'document_parsing_exception' })],
+        },
+        { status_code: 500, outcome: 'internal_server_error', rate: '0.1 item/s' },
+      ]);
+    });
+
     it('says a destination fails when it is not for its credentials', () => {
       const { findings } = summarizeUnitStats({
         unit: statsUnit,

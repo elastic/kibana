@@ -6,15 +6,29 @@
  */
 
 import type { StreamsUnit } from '@kbn/streams-schema';
-import type { DestinationCollection } from '../unit_stats/client';
+import type { DestinationCollection, DestinationFailureCause } from '../unit_stats/client';
+import type { FailureStoreError } from './read_failure_store_errors';
 import { routesOf, sourceIdsOf } from './unit_wiring';
 
 type UnitConfiguration = StreamsUnit.Configuration;
 type Pipeline = UnitConfiguration['pipelines'][number];
 type Liveness = StreamsUnit.HealthResponse['liveness'];
-type FailureCause = NonNullable<
+type AuthFailureCause = NonNullable<
   StreamsUnit.StatsDestinationResult['events']['failed']['authentication']['breakdown']
 >[number];
+
+export interface FailureCauseSummary {
+  collection?: string;
+  /** The error type the destination's exporter reported. */
+  reason?: string;
+  status_code?: number;
+  outcome?: string;
+  /** The data stream rejected the documents and kept them in its failure store. */
+  kept_in_failure_store?: true;
+  rate: string;
+  /** Why the failure store of the collection took documents in the window. */
+  failure_store_errors?: FailureStoreError[];
+}
 
 interface StatsValue {
   value: number | null;
@@ -30,6 +44,8 @@ export const NO_DATA = 'no data';
 const MAX_FAILURE_CAUSES = 3;
 const MAX_FAILED_STATUSES = 3;
 const MAX_COLLECTIONS = 10;
+
+type FailureStoreErrorsByDataStream = Record<string, FailureStoreError[]>;
 
 export interface UnitStatsComponentRef {
   kind: 'source' | 'processor' | 'destination';
@@ -95,7 +111,7 @@ export interface DestinationStatsSummary {
   failed_share?: string;
   authentication_failures?: string;
   authorization_failures?: string;
-  top_failure_causes?: Array<{ collection?: string; reason?: string; rate: string }>;
+  top_failure_causes?: FailureCauseSummary[];
   average_latency?: string;
   written_to?: DestinationCollection[];
   error?: string;
@@ -214,24 +230,87 @@ const summarizeProcessor = (
   ...(error ? { error: error.reason } : {}),
 });
 
-const summarizeCause = ({ collection, reason, rate }: FailureCause) => ({
+const summarizeAuthCause = ({
+  collection,
+  reason,
+  rate,
+}: AuthFailureCause): FailureCauseSummary => ({
   ...(collection ? { collection } : {}),
   ...(reason ? { reason } : {}),
   rate: formatRate(rate),
 });
 
+const summarizeCause = (
+  {
+    collection,
+    reason,
+    status_code: statusCode,
+    outcome,
+    kept_in_failure_store: keptInFailureStore,
+    rate,
+  }: DestinationFailureCause,
+  failureStoreErrors: FailureStoreErrorsByDataStream | undefined
+): FailureCauseSummary => {
+  const errors =
+    keptInFailureStore && collection !== null && failureStoreErrors
+      ? failureStoreErrors[collection]
+      : undefined;
+  return {
+    ...(collection ? { collection } : {}),
+    ...(reason ? { reason } : {}),
+    ...(statusCode === null ? {} : { status_code: statusCode }),
+    ...(outcome ? { outcome } : {}),
+    ...(keptInFailureStore ? { kept_in_failure_store: true as const } : {}),
+    rate: formatRate(rate),
+    ...(errors ? { failure_store_errors: errors } : {}),
+  };
+};
+
+// The causes of all failures when they were read, or else those of the refused credentials,
+// which come with the stats.
+const topFailureCauses = (
+  { failed }: StreamsUnit.StatsDestinationResult['events'],
+  causes: DestinationFailureCause[] | undefined,
+  failureStoreErrors: FailureStoreErrorsByDataStream | undefined
+): FailureCauseSummary[] =>
+  causes && causes.length > 0
+    ? causes.slice(0, MAX_FAILURE_CAUSES).map((cause) => summarizeCause(cause, failureStoreErrors))
+    : [...(failed.authentication.breakdown ?? []), ...(failed.authorization.breakdown ?? [])]
+        .sort((left, right) => (right.rate.value ?? 0) - (left.rate.value ?? 0))
+        .slice(0, MAX_FAILURE_CAUSES)
+        .map(summarizeAuthCause);
+
+const describeCause = ({
+  collection,
+  reason,
+  status_code: statusCode,
+  outcome,
+  kept_in_failure_store: keptInFailureStore,
+  rate,
+  failure_store_errors: errors,
+}: FailureCauseSummary): string => {
+  const where = collection ? ` on "${collection}"` : '';
+  if (keptInFailureStore) {
+    const why = errors
+      ? `: ${errors
+          .map(({ type, example }) => (example ? `${type} (for example: ${example})` : type))
+          .join('; ')}`
+      : ', and why was not read';
+    return `${rate}${where} are documents the data stream rejected and kept in its failure store${why}`;
+  }
+  const what = [reason, outcome, statusCode === undefined ? undefined : `HTTP ${statusCode}`]
+    .filter(Boolean)
+    .join(', ');
+  return `${rate}${where}${what ? ` with ${what}` : ''}`;
+};
+
 const summarizeDestination = (
   destination: UnitConfiguration['destinations'][number],
   { events, latency, error }: StreamsUnit.StatsDestinationResult,
-  collections: DestinationCollection[] | undefined
+  collections: DestinationCollection[] | undefined,
+  causes: FailureCauseSummary[]
 ): DestinationStatsSummary => {
   const { failed, incoming } = events;
-  const causes = [
-    ...(failed.authentication.breakdown ?? []),
-    ...(failed.authorization.breakdown ?? []),
-  ]
-    .sort((left, right) => (right.rate.value ?? 0) - (left.rate.value ?? 0))
-    .slice(0, MAX_FAILURE_CAUSES);
   // A destination that reported nothing gets one "no data" and not one per number.
   const isSilent = [incoming.rate, incoming.total, failed.rate, latency.average].every(
     ({ value }) => value === null
@@ -249,7 +328,7 @@ const summarizeDestination = (
           failed_share: formatPercentage(failed.percentage),
           authentication_failures: formatRate(failed.authentication.rate),
           authorization_failures: formatRate(failed.authorization.rate),
-          ...(causes.length > 0 ? { top_failure_causes: causes.map(summarizeCause) } : {}),
+          ...(causes.length > 0 ? { top_failure_causes: causes } : {}),
           average_latency: formatValue(latency.average),
         }),
     ...(collections
@@ -391,7 +470,8 @@ const findProcessorIssues = (
 
 const findDestinationIssues = (
   unit: UnitConfiguration,
-  stats: StreamsUnit.StatsResponse['components']
+  stats: StreamsUnit.StatsResponse['components'],
+  causesOf: (id: string) => FailureCauseSummary[]
 ): UnitStatsFinding[] =>
   unit.destinations.flatMap((destination): UnitStatsFinding[] => {
     const result = stats.destinations[destination.id];
@@ -417,13 +497,16 @@ const findDestinationIssues = (
       ];
     }
     if (isPositive(failed.rate)) {
+      const causes = causesOf(destination.id).map(describeCause);
       return [
         {
           code: 'destination_failing',
           severity: 'problem',
           message: `Destination ${labelOf(destination)} fails ${formatRate(
             failed.rate
-          )} (${formatPercentage(failed.percentage)} of what it receives).`,
+          )} (${formatPercentage(failed.percentage)} of what it receives)${
+            causes.length > 0 ? `: ${causes.join('. ')}` : ''
+          }.`,
           components: [ref],
         },
       ];
@@ -462,20 +545,29 @@ export const summarizeUnitStats = ({
   unit,
   stats,
   collections,
+  failureCauses,
+  failureStoreErrors,
   liveness,
 }: {
   unit: UnitConfiguration;
   stats: StreamsUnit.StatsResponse;
   collections?: Record<string, DestinationCollection[]>;
+  /** What the exporters reported of the failed items, by destination id. */
+  failureCauses?: Record<string, DestinationFailureCause[]>;
+  failureStoreErrors?: FailureStoreErrorsByDataStream;
   liveness?: Liveness;
 }): UnitStatsSummary => {
   const { components } = stats;
+  const causesOf = (id: string): FailureCauseSummary[] => {
+    const result = components.destinations[id];
+    return result ? topFailureCauses(result.events, failureCauses?.[id], failureStoreErrors) : [];
+  };
   return {
     findings: [
       ...findLiveness(liveness),
       ...findSourceIssues(unit, components),
       ...findProcessorIssues(unit, components),
-      ...findDestinationIssues(unit, components),
+      ...findDestinationIssues(unit, components, causesOf),
     ],
     no_failure_numbers: findUnknownFailures(unit, components),
     sources: unit.sources.flatMap((source) => {
@@ -489,7 +581,14 @@ export const summarizeUnitStats = ({
     destinations: unit.destinations.flatMap((destination) => {
       const result = components.destinations[destination.id];
       return result
-        ? [summarizeDestination(destination, result, collections?.[destination.id])]
+        ? [
+            summarizeDestination(
+              destination,
+              result,
+              collections?.[destination.id],
+              causesOf(destination.id)
+            ),
+          ]
         : [];
     }),
   };

@@ -16,6 +16,7 @@ import type { StreamsUnit } from '@kbn/streams-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import dedent from 'dedent';
 import { STREAMS_DEFAULT_UNIT_ID } from '../../../common/constants';
+import { readFailureStoreErrors } from '../../lib/unit_copilot/read_failure_store_errors';
 import { NO_DATA, summarizeUnitStats } from '../../lib/unit_copilot/summarize_unit_stats';
 import {
   STREAMS_DESIGN_UNIT_TOOL_ID as DESIGN_UNIT,
@@ -73,7 +74,12 @@ const RESULT_NOTE =
   `Rates are averages over the window. "${NO_DATA}" means the component reported nothing in the window, which is not the same as zero. ` +
   'findings is what the numbers show, worked out for you: start your answer from it. ' +
   'When it is empty, nothing in the numbers shows a failure. Say that nothing is failing only when no_failure_numbers is empty too: a component listed there reported no failure numbers, so whether it fails is not known. ' +
+  'top_failure_causes of a destination is what its failed items have in common, highest rate first: the data stream or index, the HTTP status and the error type when they were reported. ' +
+  'kept_in_failure_store means the data stream rejected those documents and kept them in its failure store, so they are not lost and not in the data stream either; failure_store_errors then gives the error types that store holds for the window, each with one message as an example. Quote the message when it names the field or value at fault. ' +
   'The numbers are of the saved unit that is running.';
+
+// The failure stores read for one answer, the ones that took the most first.
+const MAX_FAILURE_STORES = 5;
 
 const UNSAVED_NOTE =
   ' The Streams Map has unsaved changes, which are not running: a component that exists only in the draft has no numbers yet.';
@@ -120,9 +126,9 @@ export const createGetUnitStatsTool = (
     **When NOT to use:**
     - To see how the pipeline is built, where it sends data or what a node does: the Streams Map attachment or ${GET_UNIT} holds that
     - To change the unit: use ${DESIGN_UNIT}
-    - To look inside the records: this returns counts and rates, not data
+    - To look inside the records: this returns counts, rates and the errors of rejected documents, not the records
 
-    **Result:** findings (what the numbers show, each with the components it is about), no_failure_numbers (the components whose failures are not known), and per source, processor and destination its rates. Nothing is changed.
+    **Result:** findings (what the numbers show, each with the components it is about), no_failure_numbers (the components whose failures are not known), and per source, processor and destination its rates. A failing destination also has what its failures have in common, and why its data stream rejected documents. Nothing is changed.
   `),
   tags: ['streams'],
   annotations: {
@@ -141,7 +147,7 @@ export const createGetUnitStatsTool = (
     try {
       const { logger } = deps;
       const clients = await getUnitClients({ ...deps, request, spaceId, privilege: 'read' });
-      const { unitStatsClient } = clients;
+      const { unitStatsClient, scopedClusterClient } = clients;
 
       const stored = await getSavedUnit({ clients, logger, unitId });
       if (!stored) {
@@ -170,8 +176,8 @@ export const createGetUnitStatsTool = (
         ? refs.flatMap(({ kind, id }) => (kind === 'destination' ? [id] : []))
         : unit.destinations.map(({ id }) => id);
 
-      // The answer stands without the liveness and the collections, so neither may fail it.
-      const [stats, liveness, collections] = await Promise.all([
+      // The answer stands without the liveness, the collections and the causes, so none may fail it.
+      const [stats, liveness, collections, failureCauses] = await Promise.all([
         unitStatsClient.getStats({
           unitId,
           unit,
@@ -187,7 +193,30 @@ export const createGetUnitStatsTool = (
             );
             return undefined;
           }),
+        unitStatsClient
+          .getDestinationFailureCauses({ unitId, destinationIds, window: timeRange })
+          .catch((error) => {
+            logger.debug(
+              `Could not read why the destinations of Streams unit [${unitId}] fail: ${error}`
+            );
+            return undefined;
+          }),
       ]);
+
+      const failureStores = Object.values(failureCauses ?? {})
+        .flat()
+        .filter(({ kept_in_failure_store: kept }) => kept)
+        .sort((left, right) => (right.rate.value ?? 0) - (left.rate.value ?? 0))
+        .flatMap(({ collection }) => (collection === null ? [] : [collection]));
+      const failureStoreErrors =
+        failureStores.length > 0
+          ? await readFailureStoreErrors({
+              esClient: scopedClusterClient.asCurrentUser,
+              dataStreams: [...new Set(failureStores)].slice(0, MAX_FAILURE_STORES),
+              window: timeRange,
+              logger,
+            })
+          : undefined;
 
       const notInUnit = (refs ?? []).filter((ref) => !isInUnit(unit, ref));
       const hasUnsavedChanges =
@@ -202,7 +231,14 @@ export const createGetUnitStatsTool = (
               exists: true,
               window: { name: window, ...stats.meta.window },
               ...describeLiveness(liveness),
-              ...summarizeUnitStats({ unit, stats, collections, liveness }),
+              ...summarizeUnitStats({
+                unit,
+                stats,
+                collections,
+                failureCauses,
+                failureStoreErrors,
+                liveness,
+              }),
               ...(notInUnit.length > 0 ? { not_in_saved_unit: notInUnit } : {}),
               note: `${RESULT_NOTE}${hasUnsavedChanges ? UNSAVED_NOTE : ''}`,
             },

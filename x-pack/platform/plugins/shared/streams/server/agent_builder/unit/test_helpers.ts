@@ -32,12 +32,14 @@ export const createUnitToolDeps = ({
     getUnitLiveness: jest.fn(),
     getStats: jest.fn(),
     getDestinationCollections: jest.fn(),
+    getDestinationFailureCauses: jest.fn().mockResolvedValue({}),
   };
+  const searchAsUser = jest.fn();
   const clients = {
     unitSoClient: {},
     encryptedSavedObjectsClient: {},
     canEncrypt: true,
-    scopedClusterClient: {},
+    scopedClusterClient: { asCurrentUser: { search: searchAsUser } },
     isSecurityEnabled: true,
     uiSettingsClient: { get: jest.fn().mockResolvedValue(canvasEnabled) },
     unitStatsClient,
@@ -57,7 +59,7 @@ export const createUnitToolDeps = ({
     logger: loggingSystemMock.createLogger(),
   } as unknown as UnitToolDependencies;
 
-  return { deps, checkPrivileges, unitStatsClient };
+  return { deps, checkPrivileges, unitStatsClient, searchAsUser };
 };
 
 /** What the attachment manager of a conversation with one Streams Map attachment answers. */

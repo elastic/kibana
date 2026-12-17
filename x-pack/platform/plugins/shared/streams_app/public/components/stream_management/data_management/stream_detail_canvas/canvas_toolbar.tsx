@@ -16,10 +16,12 @@ import {
   EuiPanel,
   EuiText,
   EuiToolTip,
+  useEuiFontSize,
   useEuiTheme,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { AiButton } from '@kbn/shared-ux-ai-components';
 
 interface ToolButtonProps {
   iconType: IconType;
@@ -52,7 +54,6 @@ interface AddResourceButtonProps {
   dataTestSubj: string;
   onClick: () => void;
   isDisabled?: boolean;
-  iconType?: IconType;
 }
 
 function AddResourceButton({
@@ -61,7 +62,6 @@ function AddResourceButton({
   dataTestSubj,
   onClick,
   isDisabled,
-  iconType = 'plus',
 }: AddResourceButtonProps) {
   const { euiTheme } = useEuiTheme();
   return (
@@ -84,7 +84,7 @@ function AddResourceButton({
       >
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           <EuiFlexItem grow={false}>
-            <EuiIcon type={iconType} aria-hidden />
+            <EuiIcon type="plus" aria-hidden />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiText
@@ -99,6 +99,37 @@ function AddResourceButton({
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiPanel>
+    </EuiToolTip>
+  );
+}
+
+function BuildWithAiButton({ onClick, isDisabled }: { onClick: () => void; isDisabled: boolean }) {
+  const { euiTheme } = useEuiTheme();
+  const { fontSize } = useEuiFontSize('xs');
+  return (
+    <EuiToolTip
+      content={i18n.translate('xpack.streams.canvas.toolbar.buildWithAiTooltip', {
+        defaultMessage: 'Describe a pipeline and get a draft on the Map to review before you save',
+      })}
+      disableScreenReaderOutput
+    >
+      <AiButton
+        size="s"
+        iconType="sparkles"
+        iconSize="s"
+        onClick={onClick}
+        isDisabled={isDisabled}
+        data-test-subj="streamsCanvasBuildWithAi"
+        // The label matches the ones of the buttons next to it.
+        css={css`
+          font-size: ${fontSize};
+          font-weight: ${euiTheme.font.weight.medium};
+        `}
+      >
+        {i18n.translate('xpack.streams.canvas.toolbar.buildWithAi', {
+          defaultMessage: 'Build with AI',
+        })}
+      </AiButton>
     </EuiToolTip>
   );
 }
@@ -211,19 +242,7 @@ export function CanvasToolbar({
           <>
             <EuiFlexItem grow={false}>{verticalRule}</EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <AddResourceButton
-                dataTestSubj="streamsCanvasBuildWithAi"
-                iconType="sparkles"
-                label={i18n.translate('xpack.streams.canvas.toolbar.buildWithAi', {
-                  defaultMessage: 'Build with AI',
-                })}
-                tooltip={i18n.translate('xpack.streams.canvas.toolbar.buildWithAiTooltip', {
-                  defaultMessage:
-                    'Describe a pipeline and get a draft on the Map to review before you save',
-                })}
-                onClick={onBuildWithAi}
-                isDisabled={!canAdd}
-              />
+              <BuildWithAiButton onClick={onBuildWithAi} isDisabled={!canAdd} />
             </EuiFlexItem>
           </>
         )}

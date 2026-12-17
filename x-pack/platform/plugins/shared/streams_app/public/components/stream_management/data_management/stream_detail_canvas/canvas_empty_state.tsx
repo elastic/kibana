@@ -17,6 +17,7 @@ import {
 } from '@elastic/eui';
 import { aerospace } from '@elastic/eui-illustrations';
 import { i18n } from '@kbn/i18n';
+import { AiButton } from '@kbn/shared-ux-ai-components';
 import { useCanvasReadOnly } from './canvas_read_only_context';
 
 /**
@@ -114,8 +115,7 @@ export function CanvasEmptyState({
                 </EuiFlexItem>
                 {onBuildWithAi && (
                   <EuiFlexItem grow={false}>
-                    <EuiButton
-                      color="primary"
+                    <AiButton
                       iconType="sparkles"
                       onClick={onBuildWithAi}
                       data-test-subj="streamsCanvasEmptyStateBuildWithAi"
@@ -126,7 +126,7 @@ export function CanvasEmptyState({
                       {i18n.translate('xpack.streams.canvas.emptyState.buildWithAiButton', {
                         defaultMessage: 'Build with AI',
                       })}
-                    </EuiButton>
+                    </AiButton>
                   </EuiFlexItem>
                 )}
               </EuiFlexGroup>

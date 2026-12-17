@@ -1585,3 +1585,65 @@ describe('UnitStatsClient.getUnitLiveness', () => {
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('UnitStatsClient.getDestinationFailureCauses', () => {
+  const window = { start: '2026-10-19T11:45:00.000Z', end: '2026-10-19T12:00:00.000Z' };
+  const causesResponse: EsqlResponse = {
+    columns: [
+      { name: 'id', type: 'keyword' },
+      { name: 'collection', type: 'keyword' },
+      { name: 'reason', type: 'keyword' },
+      { name: 'status_code', type: 'long' },
+      { name: 'outcome', type: 'keyword' },
+      { name: 'failed_rate', type: 'double' },
+    ],
+    values: [
+      ['es-prod', 'logs-app.otel-default', null, null, 'failure_store', 2.5],
+      ['es-prod', null, null, 500, 'internal_server_error', 0.5],
+      ['es-unknown', null, null, 500, 'internal_server_error', 9],
+    ],
+  };
+
+  beforeEach(() => {
+    hasPrivileges.mockReset().mockResolvedValue({ has_all_requested: true });
+  });
+
+  it('lists what the failed items of each named destination have in common, and none for one that does not fail', async () => {
+    const esql = jest.fn(async ({ query }: { query: string }) =>
+      isProbe(query) ? responses.probe : causesResponse
+    );
+    const causes = await new UnitStatsClient({
+      esClient: {
+        esql: { query: esql },
+        security: { hasPrivileges },
+      } as unknown as ElasticsearchClient,
+      logger: loggingSystemMock.createLogger(),
+    }).getDestinationFailureCauses({
+      unitId: 'default',
+      destinationIds: ['es-prod', 'es-idle'],
+      window,
+    });
+
+    expect(causes).toEqual({
+      'es-prod': [
+        {
+          collection: 'logs-app.otel-default',
+          reason: null,
+          status_code: null,
+          outcome: 'failure_store',
+          kept_in_failure_store: true,
+          rate: { value: 2.5, unit: '{item}', time_unit: 's' },
+        },
+        {
+          collection: null,
+          reason: null,
+          status_code: 500,
+          outcome: 'internal_server_error',
+          kept_in_failure_store: false,
+          rate: { value: 0.5, unit: '{item}', time_unit: 's' },
+        },
+      ],
+      'es-idle': [],
+    });
+  });
+});

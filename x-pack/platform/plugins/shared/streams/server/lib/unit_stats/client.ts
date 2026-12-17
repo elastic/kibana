@@ -15,6 +15,8 @@ import { StatusError } from '../streams/errors/status_error';
 import { toEsqlRequest } from '../streams/helpers/esql';
 import {
   ESQL_MAX_ROWS,
+  FAILURE_STORE_OUTCOME,
+  MAX_FAILURE_BREAKDOWN_ENTRIES,
   STATS_COLUMN,
   UNIT_METRICS_STREAM,
   UNIT_STATS_DEFAULT_WINDOW_MS,
@@ -24,7 +26,8 @@ import { getDestinationAuthFailures, getNoAuthFailures } from './destination_aut
 import { getDestinationDeliverySeries } from './destination_delivery_series';
 import { toSearchError } from './errors/search_errors';
 import { mostActionableFailure, STATS_ERROR_CODE, UnitStatsError } from './errors/unit_stats_error';
-import { toRows, type EsqlRow } from './mappers/esql_rows';
+import { numberOrNull, stringOrNull, toRows, type EsqlRow } from './mappers/esql_rows';
+import { toItemRate, type StatsRate } from './mappers/stats_values';
 import {
   joinDestinationRows,
   mapDestinationStatsRows,
@@ -43,6 +46,7 @@ import {
 } from './mappers/map_source_stats_result';
 import { readHeartbeatLastSeen, toUnitLiveness } from './mappers/map_unit_liveness';
 import { buildDestinationCollectionsQuery } from './query_builders/build_destination_collections_query';
+import { buildDestinationFailureCausesQuery } from './query_builders/build_destination_failure_causes_query';
 import {
   buildDestinationRateQuery,
   buildDestinationSumsQuery,
@@ -70,6 +74,17 @@ import { getSeriesBucketMs } from './utils/series_bucket';
 export interface DestinationCollection {
   name: string;
   documents: number;
+}
+
+/** What the exporter reported of some failed items of a destination, and their rate. */
+export interface DestinationFailureCause {
+  collection: string | null;
+  reason: string | null;
+  status_code: number | null;
+  outcome: string | null;
+  /** The document was rejected and the failure store of its data stream kept it. */
+  kept_in_failure_store: boolean;
+  rate: StatsRate;
 }
 
 /** The results of one kind, and the error when its queries failed. */
@@ -188,6 +203,65 @@ export class UnitStatsClient {
       }
 
       return collections;
+    } catch (error) {
+      const failure = toSearchError(error, what);
+      this.logFailure(failure, { unitId, what });
+      throw failure;
+    }
+  }
+
+  /**
+   * The failed rate of each destination split by cause, highest first, see
+   * `buildDestinationFailureCausesQuery`. A destination with no failures, or a unit that has not
+   * reported yet, has an empty list. A failure throws as a `UnitStatsError`.
+   */
+  async getDestinationFailureCauses({
+    unitId,
+    destinationIds,
+    window,
+  }: {
+    unitId: string;
+    destinationIds: string[];
+    window: StatsQueryBaseParams['window'];
+  }): Promise<Record<string, DestinationFailureCause[]>> {
+    const what = 'destination failure causes';
+    const causes: Record<string, DestinationFailureCause[]> = Object.fromEntries(
+      destinationIds.map((id) => [id, []])
+    );
+    if (destinationIds.length === 0) return causes;
+
+    try {
+      if (!(await this.doesUnitMetricsStreamExist())) return causes;
+
+      const rowGroups = await Promise.all(
+        chunk(destinationIds, MAX_STREAMS_UNIT_STATS_COMPONENTS).map((ids) =>
+          this.runQuery(buildDestinationFailureCausesQuery({ unitId, window, ids }))
+        )
+      );
+      for (const row of rowGroups.flat()) {
+        const id = stringOrNull(row[STATS_COLUMN.id]);
+        const rate = numberOrNull(row[STATS_COLUMN.failedRate]);
+        if (
+          id === null ||
+          rate === null ||
+          rate <= 0 ||
+          !Object.hasOwn(causes, id) ||
+          causes[id].length >= MAX_FAILURE_BREAKDOWN_ENTRIES
+        ) {
+          continue;
+        }
+        const outcome = stringOrNull(row[STATS_COLUMN.outcome]);
+        causes[id].push({
+          collection: stringOrNull(row[STATS_COLUMN.collection]),
+          reason: stringOrNull(row[STATS_COLUMN.reason]),
+          status_code: numberOrNull(row[STATS_COLUMN.statusCode]),
+          outcome,
+          kept_in_failure_store: outcome === FAILURE_STORE_OUTCOME,
+          rate: toItemRate(rate),
+        });
+      }
+
+      return causes;
     } catch (error) {
       const failure = toSearchError(error, what);
       this.logFailure(failure, { unitId, what });

@@ -86,6 +86,7 @@ export const streamsUnitSkill = defineSkillType({
     - "no data" means the component reported nothing in the window. Do not call it zero and do not call it a failure: say that it reported nothing, and that it may receive nothing or may not be running yet.
     - A finding with severity "note" is not a failure. A destination that receives nothing while its source accepts records can simply have a condition that matches no record right now: say what the conditions on the way are, from the unit, and let the user judge.
     - The numbers are of the saved unit. When the Map has unsaved changes, say that the draft is not running and that its new components have no numbers yet.
+    - A failing destination has top_failure_causes. Give the cause with the highest rate first, in plain words: which data stream, and the error when one is given. Documents with kept_in_failure_store were rejected by the data stream and kept in its failure store: say so, and give the reason from failure_store_errors, with the field or value its example names. Without failure_store_errors, say that the reason could not be read.
     - Do not guess at a cause the numbers do not show, and do not offer a fix the user did not ask for. When they ask for one, it is a change: ${DESIGN_UNIT}. A destination refused for its credentials is fixed by the user in the destination's own form, never by you.
     - Name the components of a finding by their ids, since those are the labels on the Map.
     </running_pipeline>

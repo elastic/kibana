@@ -35,7 +35,7 @@ const setup = ({
   hasUnsavedChanges,
   ...access
 }: { canvasEnabled?: boolean; hasPrivilege?: boolean; hasUnsavedChanges?: boolean } = {}) => {
-  const { deps, checkPrivileges, unitStatsClient } = createUnitToolDeps(access);
+  const { deps, checkPrivileges, unitStatsClient, searchAsUser } = createUnitToolDeps(access);
   unitStatsClient.getStats.mockResolvedValue(healthyStats());
   unitStatsClient.getUnitLiveness.mockResolvedValue({ state: 'up', last_seen: NOW.toISOString() });
   unitStatsClient.getDestinationCollections.mockResolvedValue({
@@ -65,7 +65,7 @@ const setup = ({
     const [result] = output.results;
     return { type: result.type, data: result.data as Record<string, unknown> };
   };
-  return { run, checkPrivileges, unitStatsClient };
+  return { run, checkPrivileges, unitStatsClient, searchAsUser };
 };
 
 describe('get unit stats tool', () => {
@@ -181,6 +181,67 @@ describe('get unit stats tool', () => {
     expect(data).not.toHaveProperty('liveness');
     expect((data.destinations as Array<Record<string, unknown>>)[0]).not.toHaveProperty(
       'written_to'
+    );
+  });
+
+  it('reads why a data stream kept the failed documents of a destination in its failure store', async () => {
+    const { run, unitStatsClient, searchAsUser } = setup();
+    unitStatsClient.getStats.mockResolvedValue(
+      healthyStats({ destinations: { 'es-cash': destinationStats({ failed: 0.5 }) } })
+    );
+    unitStatsClient.getDestinationFailureCauses.mockResolvedValue({
+      'es-cash': [
+        {
+          collection: 'logs-cash.otel-default',
+          reason: null,
+          status_code: null,
+          outcome: 'failure_store',
+          kept_in_failure_store: true,
+          rate: { value: 0.5, unit: '{item}', time_unit: 's' },
+        },
+      ],
+    });
+    searchAsUser.mockResolvedValue({
+      aggregations: {
+        types: {
+          buckets: [
+            {
+              key: 'document_parsing_exception',
+              doc_count: 450,
+              newest: {
+                hits: {
+                  hits: [{ _source: { error: { message: 'failed to parse field [amount]' } } }],
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const { data } = await run();
+
+    expect(searchAsUser).toHaveBeenCalledWith(
+      expect.objectContaining({ index: 'logs-cash.otel-default::failures' })
+    );
+    expect((data.findings as Array<{ message: string }>)[0].message).toContain(
+      'document_parsing_exception (for example: failed to parse field [amount])'
+    );
+  });
+
+  it('answers without the causes of the failures when they cannot be read', async () => {
+    const { run, unitStatsClient, searchAsUser } = setup();
+    unitStatsClient.getStats.mockResolvedValue(
+      healthyStats({ destinations: { 'es-cash': destinationStats({ failed: 0.5 }) } })
+    );
+    unitStatsClient.getDestinationFailureCauses.mockRejectedValue(new Error('search failed'));
+
+    const { data } = await run();
+
+    expect(searchAsUser).not.toHaveBeenCalled();
+    expect((data.findings as Array<{ code: string }>)[0].code).toBe('destination_failing');
+    expect((data.destinations as Array<Record<string, unknown>>)[0]).not.toHaveProperty(
+      'top_failure_causes'
     );
   });
 
