@@ -1758,9 +1758,10 @@ task or index is needed.
 1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
 rate and read as 1. The Overview KPIs split the summaries' counts by rate and scale them up with
 `extrapolatedCount`, as the events' counts are, so that both sources count every session a sampled
-one stands for. The Session Apdex weights each session by `1 / rate` too (`summaryWeightSum`),
-while its minimum-sample floor counts recorded sessions. Percentiles, sample counts and the latency
-stay those of the recorded sessions.
+one stands for. The Session Apdex and the shares built from weighted counts (such as error-free
+sessions) weigh each session by `1 / rate` too (`summaryWeightSum`), while the Apdex's
+minimum-sample floor counts recorded sessions. Percentiles, sample counts and the latency stay
+those of the recorded sessions.
 
 **Histograms.** A percentile across sessions can't come from each session's own p75: on the
 synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP

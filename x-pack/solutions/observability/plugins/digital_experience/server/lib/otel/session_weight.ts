@@ -58,9 +58,14 @@ export const sessionWeightSum = (): estypes.AggregationsAggregationContainer => 
   sum: { field: SESSION_WEIGHT_FIELD },
 });
 
-/** The rule of a session summary's weight: `1 / rate` for a rate in (0, 1], else 1. */
+/**
+ * The rule of a session summary's weight: `1 / rate` for a rate in (0, 1], else 1. An index that
+ * doesn't map the rate field reads as no rate, instead of failing the search.
+ */
 const SUMMARY_WEIGHT_RATE = `
-  double rate = doc[params.rate].size() > 0 ? doc[params.rate].value : 1.0;
+  double rate = doc.containsKey(params.rate) && doc[params.rate].size() > 0
+    ? doc[params.rate].value
+    : 1.0;
   boolean valid = rate > 0 && rate <= 1;
 `;
 

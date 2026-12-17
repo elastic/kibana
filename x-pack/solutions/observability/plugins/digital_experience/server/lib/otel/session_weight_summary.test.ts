@@ -17,9 +17,18 @@ describe('summaryWeightSum', () => {
 
   it('returns 1 / rate for a rate in (0, 1], and 1 for a missing one or outside of it', () => {
     const { source } = (summaryWeightSum() as { sum: { script: { source: string } } }).sum.script;
-    expect(source).toContain('doc[params.rate].size() > 0 ? doc[params.rate].value : 1.0');
+    expect(source).toContain('doc[params.rate].value');
+    expect(source).toContain(': 1.0');
     expect(source).toContain('rate > 0 && rate <= 1');
     expect(source).toContain('valid ? 1 / rate : 1.0');
+  });
+
+  it('reads the rate only where the field is mapped and has a value, so an unmapped one cannot fail the search', () => {
+    const { source } = (summaryWeightSum() as { sum: { script: { source: string } } }).sum.script;
+    expect(source).toContain('doc.containsKey(params.rate) && doc[params.rate].size() > 0');
+    expect(source.indexOf('doc.containsKey(params.rate)')).toBeLessThan(
+      source.indexOf('doc[params.rate].value')
+    );
   });
 
   it('scales the value of a field with the same rule', () => {
