@@ -7,7 +7,6 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { externalSourceKeys } from '../../hooks/query_key_factory';
 import { createTestQueryClient, ListPageTestProviders } from '../../test_utils/test_providers';
 import { ExternalSourcesPage } from './external_sources_page';
 
@@ -39,16 +38,11 @@ jest.mock('../../components/external_source_form/create_external_source_flyout',
 }));
 
 const renderPage = () => {
-  const queryClient = createTestQueryClient();
-  const invalidateQueries = jest.spyOn(queryClient, 'invalidateQueries');
-
   render(
-    <ListPageTestProviders queryClient={queryClient}>
+    <ListPageTestProviders queryClient={createTestQueryClient()}>
       <ExternalSourcesPage />
     </ListPageTestProviders>
   );
-
-  return { invalidateQueries };
 };
 
 describe('ExternalSourcesPage', () => {
@@ -77,23 +71,21 @@ describe('ExternalSourcesPage', () => {
     expect(screen.getByTestId('mockCreateExternalSourceFlyout')).toBeInTheDocument();
   });
 
-  it('closes the flyout without refetching the list when it is dismissed', () => {
-    const { invalidateQueries } = renderPage();
+  it('closes the flyout when it is dismissed', () => {
+    renderPage();
 
     fireEvent.click(screen.getByTestId('connectExternalSourceButton'));
     fireEvent.click(screen.getByTestId('mockFlyoutClose'));
 
     expect(screen.queryByTestId('mockCreateExternalSourceFlyout')).not.toBeInTheDocument();
-    expect(invalidateQueries).not.toHaveBeenCalled();
   });
 
-  it('closes the flyout and refetches the list when a source was connected', () => {
-    const { invalidateQueries } = renderPage();
+  it('closes the flyout when a source was connected', () => {
+    renderPage();
 
     fireEvent.click(screen.getByTestId('connectExternalSourceButton'));
     fireEvent.click(screen.getByTestId('mockFlyoutDone'));
 
     expect(screen.queryByTestId('mockCreateExternalSourceFlyout')).not.toBeInTheDocument();
-    expect(invalidateQueries).toHaveBeenCalledWith(externalSourceKeys.all);
   });
 });

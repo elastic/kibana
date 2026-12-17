@@ -136,6 +136,9 @@ describe('CreateExternalSourceFlyout', () => {
       }),
     });
     expect(notifications.toasts.addError).not.toHaveBeenCalled();
+    expect(notifications.toasts.addSuccess).toHaveBeenCalledWith(
+      'Connected external source "Production Datadog"'
+    );
     expect(screen.queryByTestId('externalSourceCredentials')).not.toBeInTheDocument();
   }, 30_000);
 

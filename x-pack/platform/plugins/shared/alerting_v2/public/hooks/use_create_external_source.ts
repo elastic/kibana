@@ -5,13 +5,14 @@
  * 2.0.
  */
 
-import { useMutation } from '@kbn/react-query';
+import { useMutation, useQueryClient } from '@kbn/react-query';
 import type { CreateExternalSourceData, ExternalSourceResponse } from '@kbn/alerting-v2-schemas';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '@kbn/alerting-v2-constants';
 import { CoreStart, useService } from '@kbn/core-di-browser';
 import { isHttpFetchError } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 import { enrichHttpErrorMessage } from '../utils/enrich_http_error';
+import { externalSourceKeys } from './query_key_factory';
 import {
   ALERTS_PRIVILEGE_LABEL,
   CONNECTORS_PRIVILEGE_LABEL,
@@ -42,16 +43,26 @@ const getErrorToastOptions = (error: Error) =>
     ? { title: FORBIDDEN_ERROR_TITLE, toastMessage: FORBIDDEN_ERROR_MESSAGE }
     : { title: CREATE_ERROR_TITLE };
 
-/** Creates an external source and the connector it receives events through. */
+/** Creates an external source and the connector it receives events through, then refreshes the list. */
 export const useCreateExternalSource = () => {
   const http = useService(CoreStart('http'));
   const { toasts } = useService(CoreStart('notifications'));
+  const queryClient = useQueryClient();
 
   return useMutation<ExternalSourceResponse, Error, CreateExternalSourceData>({
     mutationFn: (data) =>
       http.post<ExternalSourceResponse>(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
         body: JSON.stringify(data),
       }),
+    onSuccess: (_source, { metadata: { name } }) => {
+      queryClient.invalidateQueries({ queryKey: externalSourceKeys.all });
+      toasts.addSuccess(
+        i18n.translate('xpack.alertingV2.externalSources.createSuccess', {
+          defaultMessage: 'Connected external source "{name}"',
+          values: { name },
+        })
+      );
+    },
     onError: (error) => {
       toasts.addError(enrichHttpErrorMessage(error), getErrorToastOptions(error));
     },

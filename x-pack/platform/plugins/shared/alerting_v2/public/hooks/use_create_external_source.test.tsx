@@ -12,6 +12,7 @@ import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { createDiTestWrapper } from '../test_utils/di_test_wrapper';
+import { externalSourceKeys } from './query_key_factory';
 import { useCreateExternalSource } from './use_create_external_source';
 
 const payload: CreateExternalSourceData = {
@@ -31,12 +32,13 @@ describe('useCreateExternalSource', () => {
   const renderUseCreateExternalSource = () => {
     const http = httpServiceMock.createStartContract();
     const notifications = notificationServiceMock.createStartContract();
-    const { Wrapper } = createDiTestWrapper((container) => {
+    const { Wrapper, queryClient } = createDiTestWrapper((container) => {
       container.bind(CoreStart('http')).toConstantValue(http);
       container.bind(CoreStart('notifications')).toConstantValue(notifications);
     });
+    const invalidateQueries = jest.spyOn(queryClient, 'invalidateQueries');
     const rendered = renderHook(() => useCreateExternalSource(), { wrapper: Wrapper });
-    return { http, notifications, ...rendered };
+    return { http, notifications, invalidateQueries, ...rendered };
   };
 
   it('posts the payload to the external sources API and resolves with the created source', async () => {
@@ -53,7 +55,32 @@ describe('useCreateExternalSource', () => {
     });
     expect(created).toEqual({ id: 'source-1', type: 'datadog', connector_id: 'connector-1' });
     expect(notifications.toasts.addError).not.toHaveBeenCalled();
+  });
+
+  it('shows a success toast and refreshes the external sources list once created', async () => {
+    const { http, notifications, invalidateQueries, result } = renderUseCreateExternalSource();
+    http.post.mockResolvedValue({ id: 'source-1', type: 'datadog', connector_id: 'connector-1' });
+
+    await act(async () => {
+      await result.current.mutateAsync(payload);
+    });
+
+    expect(notifications.toasts.addSuccess).toHaveBeenCalledWith(
+      'Connected external source "Production Datadog"'
+    );
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: externalSourceKeys.all });
+  });
+
+  it('neither shows a success toast nor refreshes the list when the create fails', async () => {
+    const { http, notifications, invalidateQueries, result } = renderUseCreateExternalSource();
+    http.post.mockRejectedValue(new Error('Network down'));
+
+    await act(async () => {
+      await expect(result.current.mutateAsync(payload)).rejects.toThrow('Network down');
+    });
+
     expect(notifications.toasts.addSuccess).not.toHaveBeenCalled();
+    expect(invalidateQueries).not.toHaveBeenCalled();
   });
 
   it('names both privileges in the toast when the request is forbidden', async () => {
