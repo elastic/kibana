@@ -11,7 +11,7 @@ import {
 } from '@kbn/significant-events-schema';
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
 import type { DetectionSignal } from '../../../common/detection_signal';
-import type { TriageReplayDetection, TriageReplayUnmapped } from '../../../common/triage_replay';
+import type { CaseDetection, UnmappedDetection } from '../../../common/detection_case';
 import { MINUTE_MS } from '../../../common/time';
 import { wrapReading } from '../signals/wrap_reading';
 import { compileEvidenceQuery } from '../strategies/known_failures/compile_known_failure_query';
@@ -36,7 +36,7 @@ const COMPUTED_FEATURE_IDS: ReadonlySet<string> = new Set(COMPUTED_FEATURE_TYPES
 export interface DetectionsToSignalsResult {
   /** One per mapped detection, in the order of the detections. */
   signals: DetectionSignal[];
-  unmapped: TriageReplayUnmapped[];
+  unmapped: UnmappedDetection[];
 }
 
 /**
@@ -53,7 +53,7 @@ export function detectionsToSignals({
   spaceId,
   cpsEnabled,
 }: {
-  detections: TriageReplayDetection[];
+  detections: CaseDetection[];
   /** The query knowledge indicators of the detections' sources. */
   knowledgeIndicators: QueryLink[];
   /** The entity features of the detections' sources. */
@@ -71,7 +71,7 @@ export function detectionsToSignals({
   );
 
   const signals: DetectionSignal[] = [];
-  const unmapped: TriageReplayUnmapped[] = [];
+  const unmapped: UnmappedDetection[] = [];
   for (const detection of detections) {
     const knowledgeIndicator = byRule.get(`${detection.source_id}:${detection.rule_uuid}`);
     if (!knowledgeIndicator) {
@@ -158,8 +158,8 @@ function compileEvidence(range: Parameters<typeof compileEvidenceQuery>[0]): str
 }
 
 function unmappedOf(
-  { detection_id: detectionId, rule_uuid: ruleUuid }: TriageReplayDetection,
-  reason: TriageReplayUnmapped['reason']
-): TriageReplayUnmapped {
+  { detection_id: detectionId, rule_uuid: ruleUuid }: CaseDetection,
+  reason: UnmappedDetection['reason']
+): UnmappedDetection {
   return { detection_id: detectionId, rule_uuid: ruleUuid, reason };
 }

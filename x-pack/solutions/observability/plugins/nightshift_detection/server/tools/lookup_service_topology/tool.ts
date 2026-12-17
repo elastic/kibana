@@ -14,8 +14,9 @@ import type {
   DependencyDirection,
   DependencyEdgeKind,
 } from '../../../common/dependency_map';
-import type { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
+import { getDetectionCase } from '../../agents/detection_triager/detection_case_attachment';
 import { DEPENDENCY_MAP_SETTINGS } from '../../lib/dependency_map/constants';
+import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 
 /** In the protected `platform.nightshift` namespace, so only this plugin can register the id. */
 export const LOOKUP_SERVICE_TOPOLOGY_TOOL_ID = 'platform.nightshift.lookup_service_topology';
@@ -31,7 +32,10 @@ export const readDependenciesInputSchema = lazySchema(() =>
 
 export type ReadDependenciesInput = z.infer<typeof readDependenciesInputSchema>;
 
-/** Edges around a name, bounded as the dependency map's neighborhood is (5 hops, 100 edges). */
+/**
+ * Edges around a name, bounded as the dependency map's neighborhood is (5 hops, 100 edges).
+ * `no_case` when the conversation has no detection case.
+ */
 export type ReadDependenciesToolResult =
   | {
       status: 'read';
@@ -46,9 +50,7 @@ export type ReadDependenciesToolResult =
       }>;
       omitted_edges: number;
     }
-  | { status: 'capped'; cap: 'case_tool_calls' }
-  /** The run is not on this node, so the case is not here: the runner fails the run. */
-  | { status: 'missing_run_state' };
+  | { status: 'no_case' };
 
 const toResult = (data: ReadDependenciesToolResult) => ({
   results: [{ type: ToolResultType.other, data }],
@@ -63,10 +65,11 @@ const NOT_READ: ReadDependenciesToolResult = {
 };
 
 export const createLookupServiceTopologyTool = ({
-  registry,
+  getBuilder,
   availability,
 }: {
-  registry: CaseRunRegistry;
+  /** The builder, available once the plugin has started. */
+  getBuilder: () => DetectionCaseBuilder;
   availability?: ToolAvailabilityConfig;
 }): BuiltinToolDefinition<typeof readDependenciesInputSchema> => ({
   id: LOOKUP_SERVICE_TOPOLOGY_TOOL_ID,
@@ -88,23 +91,21 @@ Args:
     openWorldHint: false,
   },
   excludeFromMcp: true,
-  handler: async ({ name }, { runContext }) => {
-    const state = registry.forRun(runContext);
-    if (!state) return toResult({ status: 'missing_run_state' });
-
-    if (state.toolCallsLeft <= 0) return toResult({ status: 'capped', cap: 'case_tool_calls' });
-    state.toolCallsLeft -= 1;
+  handler: async ({ name }, { attachments, request, spaceId }) => {
+    const detectionCase = getDetectionCase(attachments);
+    if (!detectionCase) return toResult({ status: 'no_case' });
 
     const service = name.trim();
-    if (service === '' || !state.dependencyMap) return toResult(NOT_READ);
+    if (service === '') return toResult(NOT_READ);
 
-    const graph = await state.dependencyMap.neighborhoodOf({
+    const graph = await getBuilder().neighborhoodOf({
+      request,
+      spaceId,
+      sourceId: detectionCase.source_id,
       service,
-      sourceId: state.sourceId,
       depth: DEPENDENCY_MAP_SETTINGS.max_graph_depth,
     });
     const inTopology = graph.in_topology ?? null;
-    state.dependencyLookups[service] = inTopology;
 
     return toResult({
       status: 'read',

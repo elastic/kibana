@@ -97,6 +97,29 @@ export class DetectionAccountService {
     return allowed;
   }
 
+  /** Whether the request's user holds the Nightshift manage privilege in the space. */
+  public async canManageNightshift({
+    request,
+    spaceId,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+  }): Promise<boolean> {
+    const { has_all_requested: allowed } = await this.elasticsearch.client
+      .asScoped(request)
+      .asCurrentUser.security.hasPrivileges({
+        application: [
+          {
+            application: 'kibana-.kibana',
+            resources: [`space:${spaceId}`],
+            privileges: [`api:${NIGHTSHIFT_API_PRIVILEGES.manage}`],
+          },
+        ],
+      });
+
+    return allowed;
+  }
+
   /**
    * Runs `fn` with a request authenticated as the account bound to the space's detection engine.
    * With `expectedAccountId`, refuses when the space was rebound to another account in between.

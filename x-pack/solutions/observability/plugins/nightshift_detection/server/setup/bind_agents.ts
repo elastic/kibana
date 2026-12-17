@@ -10,24 +10,28 @@ import type { AgentBuilderPluginSetup, AgentBuilderPluginStart } from '@kbn/agen
 import { Logger, OnSetup, OnStart, PluginSetup, PluginStart } from '@kbn/core-di';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { registerDetectionTriagerAgentType } from '../agents/detection_triager';
-import { CaseRunRegistry } from '../agents/detection_triager/case_run_registry';
+import { createDetectionCaseAttachmentType } from '../agents/detection_triager/detection_case_attachment';
 import { installDetectionTriagerAgent } from '../agents/detection_triager/install_detection_triager_agent';
 import { AvailabilityService } from '../lib/availability/availability_service';
+import { DetectionCaseBuilder } from '../lib/judge_case/detection_case_builder';
+import { DetectionCaseBuilderRef } from '../lib/judge_case/detection_case_builder_ref';
 import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
 import { createDetectionReadCaseEvidenceTool } from '../tools/detection_read_case_evidence/tool';
 import { createLookupServiceTopologyTool } from '../tools/lookup_service_topology/tool';
 import { createToolAvailability } from '../tools/tool_availability';
 
 /**
- * The triager agent. The plugin only loads when `xpack.nightshiftDetection.enabled` is true (the
- * same gate as the engine inspector page), so the type, the tools and the agent are never
- * registered by default.
+ * The triager agent, its case attachment type and its tools. The plugin only loads when
+ * `xpack.nightshiftDetection.enabled` is true (the same gate as the engine inspector page), so none
+ * of them is registered by default.
  */
 export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
-  bind(CaseRunRegistry).toSelf().inSingletonScope();
+  bind(DetectionCaseBuilder).toSelf().inSingletonScope();
+  bind(DetectionCaseBuilderRef).toSelf().inSingletonScope();
 
   bind(OnSetup).toResolvedValue(
-    (agentBuilder, registry, logger) => (container) => {
+    (agentBuilder, builderRef, logger) => (container) => {
+      const getBuilder = () => builderRef.get();
       // The service needs start contracts, so it resolves when the first check runs.
       const availability = createToolAvailability({
         getAvailability: () => container.get(AvailabilityService),
@@ -35,15 +39,22 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
         logger,
       });
       registerDetectionTriagerAgentType(agentBuilder);
-      agentBuilder.tools.register(createDetectionReadCaseEvidenceTool({ registry, availability }));
-      agentBuilder.tools.register(createLookupServiceTopologyTool({ registry, availability }));
+      // Widened to the registry's `string, unknown` definition, as other attachment types are.
+      agentBuilder.attachments.registerType(
+        createDetectionCaseAttachmentType({ getBuilder }) as Parameters<
+          typeof agentBuilder.attachments.registerType
+        >[0]
+      );
+      agentBuilder.tools.register(createDetectionReadCaseEvidenceTool({ availability }));
+      agentBuilder.tools.register(createLookupServiceTopologyTool({ getBuilder, availability }));
     },
-    [PluginSetup<AgentBuilderPluginSetup>('agentBuilder'), CaseRunRegistry, Logger]
+    [PluginSetup<AgentBuilderPluginSetup>('agentBuilder'), DetectionCaseBuilderRef, Logger]
   );
 
   // `OnStart` is not awaited: a failed install is logged and the next start retries it.
   bind(OnStart).toResolvedValue(
-    (agentBuilder, spaceGate, availabilityService, logger) => () => {
+    (agentBuilder, spaceGate, availabilityService, logger, builder, builderRef) => () => {
+      builderRef.set(builder);
       const availability = createToolAvailability({
         getAvailability: () => availabilityService,
         spaceGate: () => spaceGate,
@@ -67,6 +78,8 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
       NightshiftSpaceGate,
       AvailabilityService,
       Logger,
+      DetectionCaseBuilder,
+      DetectionCaseBuilderRef,
     ]
   );
 }

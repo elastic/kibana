@@ -5,11 +5,14 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
-import type { DependencyGraph, IDependencyMap } from '../../../common/dependency_map';
-import { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
-import { EXECUTION_ID, caseRunState, runContextOf } from '../../test_utils/triager_case';
+import type { DependencyGraph } from '../../../common/dependency_map';
+import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import { attachmentsOf, detectionCaseData } from '../../test_utils/triager_case';
 import { createLookupServiceTopologyTool } from './tool';
+
+const request = {} as KibanaRequest;
 
 const graph = (overrides: Partial<DependencyGraph> = {}): DependencyGraph => ({
   root: 'checkout',
@@ -30,26 +33,25 @@ const graph = (overrides: Partial<DependencyGraph> = {}): DependencyGraph => ({
 
 const setup = ({
   result,
-  withMap = true,
-}: { result?: DependencyGraph; withMap?: boolean } = {}) => {
+  caseData = detectionCaseData(),
+}: { result?: DependencyGraph; caseData?: unknown } = {}) => {
   const neighborhoodOf = jest.fn().mockResolvedValue(result ?? graph());
-  const dependencyMap = { neighborhoodOf, edgesOf: jest.fn() } as unknown as IDependencyMap;
-  const registry = new CaseRunRegistry();
-  const state = caseRunState(withMap ? { dependencyMap } : {});
-  registry.register(EXECUTION_ID, state);
-  const tool = createLookupServiceTopologyTool({ registry });
+  const builder = { neighborhoodOf } as unknown as DetectionCaseBuilder;
+  const tool = createLookupServiceTopologyTool({ getBuilder: () => builder });
   const read = async (name: string) => {
     const output = await tool.handler({ name }, {
-      runContext: runContextOf(),
+      attachments: attachmentsOf(caseData),
+      request,
+      spaceId: 'space-1',
     } as unknown as ToolHandlerContext);
     return 'results' in output ? output.results[0].data : undefined;
   };
-  return { state, read, neighborhoodOf };
+  return { read, neighborhoodOf };
 };
 
 describe('lookup_service_topology', () => {
-  it('returns the edges, coverage and in_topology of a name, and records the lookup', async () => {
-    const { read, state, neighborhoodOf } = setup();
+  it("reads the name's neighborhood in the case's source, as the caller, in the caller's space", async () => {
+    const { read, neighborhoodOf } = setup();
 
     expect(await read(' checkout ')).toEqual({
       status: 'read',
@@ -59,44 +61,32 @@ describe('lookup_service_topology', () => {
       omitted_edges: 0,
     });
     expect(neighborhoodOf).toHaveBeenCalledWith({
-      service: 'checkout',
+      request,
+      spaceId: 'space-1',
       sourceId: 'source-1',
+      service: 'checkout',
       depth: 5,
     });
-    expect(state.dependencyLookups).toEqual({ checkout: true });
   });
 
-  it('returns an empty result with in_topology false for a name that matches nothing', async () => {
-    const { read, state } = setup({ result: graph({ edges: [], in_topology: false }) });
+  it('reports the edges cut at the limit', async () => {
+    const { read } = setup({ result: graph({ omitted_edges: 7 }) });
 
-    expect(await read('nowhere')).toMatchObject({ in_topology: false, edges: [] });
-    expect(state.dependencyLookups).toEqual({ nowhere: false });
+    expect(await read('checkout')).toMatchObject({ omitted_edges: 7 });
   });
 
   it('returns in_topology null, not false, when the map cannot say', async () => {
-    const { read, state } = setup({
+    const { read } = setup({
       result: graph({ edges: [], coverage: 'unavailable', in_topology: undefined }),
     });
 
     expect(await read('checkout')).toMatchObject({ in_topology: null, coverage: 'unavailable' });
-    expect(state.dependencyLookups).toEqual({ checkout: null });
   });
 
-  it('returns not read when the run has no map', async () => {
-    const { read } = setup({ withMap: false });
+  it('returns no_case, without reading the map, for a conversation with no detection case', async () => {
+    const { read, neighborhoodOf } = setup({ caseData: null });
 
-    expect(await read('checkout')).toMatchObject({
-      status: 'read',
-      in_topology: null,
-      coverage: 'unavailable',
-      edges: [],
-    });
-  });
-
-  it('returns capped after the per-case tool call cap', async () => {
-    const { read, state } = setup();
-    state.toolCallsLeft = 0;
-
-    expect(await read('checkout')).toEqual({ status: 'capped', cap: 'case_tool_calls' });
+    expect(await read('checkout')).toEqual({ status: 'no_case' });
+    expect(neighborhoodOf).not.toHaveBeenCalled();
   });
 });

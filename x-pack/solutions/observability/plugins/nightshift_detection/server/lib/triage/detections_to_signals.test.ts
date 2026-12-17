@@ -6,7 +6,7 @@
  */
 
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
-import type { TriageReplayDetection } from '../../../common/triage_replay';
+import type { CaseDetection } from '../../../common/detection_case';
 import { detectionsToSignals } from './detections_to_signals';
 
 const CHANGE_POINT_AT = '2026-11-13T10:00:00.000Z';
@@ -46,7 +46,7 @@ const CHECKOUT_SERVICE = {
   properties: { name: 'checkout' },
 } as unknown as Feature;
 
-const detection = (overrides: Partial<TriageReplayDetection> = {}): TriageReplayDetection => ({
+const detection = (overrides: Partial<CaseDetection> = {}): CaseDetection => ({
   '@timestamp': '2026-11-13T10:05:00.000Z',
   detection_id: 'detection-1',
   rule_uuid: 'rule-1',
@@ -63,7 +63,7 @@ const map = ({
   knowledgeIndicators = [knowledgeIndicator()],
   features = [CHECKOUT_SERVICE],
 }: {
-  detections?: TriageReplayDetection[];
+  detections?: CaseDetection[];
   knowledgeIndicators?: QueryLink[];
   features?: Feature[];
 } = {}) =>
