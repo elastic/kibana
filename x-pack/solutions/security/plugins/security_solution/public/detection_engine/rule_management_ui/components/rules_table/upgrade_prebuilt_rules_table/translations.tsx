@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { ReactNode } from 'react';
 
-export const STATE_COLUMN = i18n.translate(
+export const COLUMN_STATE = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.upgradeRules.stateColumnLabel',
   { defaultMessage: 'State' }
 );

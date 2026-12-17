@@ -32,7 +32,7 @@ import type { UpgradePrebuiltRulesTableActions } from './upgrade_prebuilt_rules_
 import { useUpgradePrebuiltRulesTableContext } from './upgrade_prebuilt_rules_table_context';
 import { usePrebuiltRulesCustomizationStatus } from '../../../../rule_management/logic/prebuilt_rules/use_prebuilt_rules_customization_status';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
-import * as statusI18n from './translations';
+import { COLUMN_STATE, DISABLED_STATUS, ENABLED_STATUS } from './translations';
 
 export type TableColumn = EuiBasicTableColumn<RuleUpgradeState>;
 
@@ -72,11 +72,14 @@ const RULE_NAME_COLUMN: TableColumn = {
 
 const STATE_COLUMN: TableColumn = {
   field: 'current_rule.enabled',
-  name: statusI18n.STATE_COLUMN,
+  name: COLUMN_STATE,
   sortable: true,
   render: (enabled: boolean) => (
-    <EuiBadge color={enabled ? 'primary' : 'default'}>
-      {enabled ? statusI18n.ENABLED_STATUS : statusI18n.DISABLED_STATUS}
+    <EuiBadge
+      color={enabled ? 'primary' : 'default'}
+      data-test-subj="upgradeRulesTableStateColumnBadge"
+    >
+      {enabled ? ENABLED_STATUS : DISABLED_STATUS}
     </EuiBadge>
   ),
   width: '100px',
