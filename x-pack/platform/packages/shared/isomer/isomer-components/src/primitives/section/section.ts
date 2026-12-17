@@ -19,7 +19,9 @@ import { sectionReactRenderer } from './section_react';
 const sectionSchema = z.object({
   type: z.literal('section'),
   title: plainText(150).describe('The section label, in plain text, such as "Impact".'),
-  collapsible: z.boolean().optional().describe('Whether Slack lets the reader collapse it.'),
+  subtitle: plainText(150)
+    .optional()
+    .describe('A line under the title saying what the section holds, in plain text.'),
   body: z.array(unresolvedBodyNodeSchema).min(1).describe('The section content, in order.'),
 });
 
@@ -27,7 +29,7 @@ const sectionSchema = z.object({
 export interface SectionNode extends PrimitiveNode {
   type: 'section';
   title: string;
-  collapsible?: boolean;
+  subtitle?: string;
   body: readonly PrimitiveNode[];
 }
 
@@ -67,7 +69,10 @@ export const section = definePrimitive<SectionNode, typeof sectionSchema>({
     type: 'section',
     purpose: 'A labeled part of a message, such as "Impact" or "Conclusion", holding its content.',
     useWhen: ['A part of the message needs a short label above the content it groups.'],
-    avoidWhen: ['The label has no content under it. Use a `header`.'],
+    avoidWhen: [
+      'The label has no content under it. Use a `header`.',
+      'The reader should be able to collapse it. Use a `disclosure`.',
+    ],
     example,
   },
   icon,
@@ -76,26 +81,34 @@ export const section = definePrimitive<SectionNode, typeof sectionSchema>({
     {
       type: 'section',
       title: 'Next steps',
-      collapsible: true,
+      subtitle: 'What to do first, and how to tell it worked',
       body: [nextSteps, divider, conclusion],
     },
   ],
   children: ({ body }) => body.map((node, index) => ({ node, path: `body[${index}]` })),
   renderers: {
     react: sectionReactRenderer,
-    text: ({ title, body }, { scope }) =>
-      [oneLine(title), ...body.map((child) => scope.renderText(child))]
+    text: ({ title, subtitle, body }, { scope }) =>
+      [
+        oneLine(title),
+        subtitle && oneLine(subtitle),
+        ...body.map((child) => scope.renderText(child)),
+      ]
         .filter(Boolean)
         .join('\n\n'),
-    markdown: ({ title, body }, { scope }) => [
+    markdown: ({ title, subtitle, body }, { scope }) => [
       md.heading(TITLE_DEPTH, oneLine(title)),
+      ...(subtitle ? [md.paragraph(md.emphasis(oneLine(subtitle)))] : []),
       ...body.map((child) => scope.renderMarkdownContent(child)),
     ],
-    slack: ({ title, collapsible, body }, { collector, scope }) =>
+    slack: ({ title, subtitle, body }, { collector, scope }) =>
       slackContainer(
         oneLine(title),
         body.flatMap((child) => scope.renderSlack(child, collector)),
-        { ...(collapsible ? { is_collapsible: true } : {}), fallbackLevel: 3 }
+        {
+          ...(subtitle ? { subtitle: { type: 'plain_text', text: oneLine(subtitle) } } : {}),
+          fallbackLevel: 3,
+        }
       ),
   },
 });
