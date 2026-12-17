@@ -230,6 +230,7 @@ describe('triage load alerts step', () => {
       alerts: { ids: ['a-1', 'a-2'], index: '.alerts-security.alerts-team-a' },
       sourceIncludes: [...LOADED_ALERT_FIELDS, ESQL_COLUMNS_FIELD],
       maxBytes: 9 * 1024 * 1024,
+      literalKeyGroups: ['Esql'],
     });
     expect(output).toEqual({
       alerts: [{ _id: 'a-1', _index: 'idx' }],

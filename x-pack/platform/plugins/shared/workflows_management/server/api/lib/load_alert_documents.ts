@@ -45,6 +45,12 @@ export interface LoadAlertDocumentsRequest {
   sourceIncludes?: readonly string[];
   /** Fail with `AlertDocumentsTooLargeError` once the loaded documents exceed this many bytes. */
   maxBytes?: number;
+  /**
+   * Names of top-level objects (such as `Esql`) whose flattened keys are not expanded. The rest of
+   * a key after `<group>.` stays one literal key of that object, so `Esql.session.ips` loads as
+   * `{ Esql: { 'session.ips': … } }` and two keys with a common start stay two entries.
+   */
+  literalKeyGroups?: readonly string[];
 }
 
 export type LoadedAlertDocument = DocumentSelection & Record<string, unknown>;
@@ -100,9 +106,37 @@ const searchAlertSourcesByIds = async ({
   return documents;
 };
 
+const expandKeepingLiteralKeys = (
+  alert: Alert,
+  literalKeyGroups: readonly string[]
+): Record<string, unknown> => {
+  const expandable: Record<string, unknown> = {};
+  const literal: Record<string, Record<string, unknown>> = {};
+  for (const [key, value] of Object.entries(alert)) {
+    const group = literalKeyGroups.find((candidate) => key.startsWith(`${candidate}.`));
+    if (group) {
+      const columns = literal[group] ?? {};
+      columns[key.slice(group.length + 1)] = value;
+      literal[group] = columns;
+    } else {
+      expandable[key] = value;
+    }
+  }
+  const expanded = expandFlattenedAlert(expandable) as Record<string, unknown>;
+  for (const [group, entries] of Object.entries(literal)) {
+    const existing = expanded[group];
+    expanded[group] = {
+      ...(existing !== null && typeof existing === 'object' ? existing : {}),
+      ...entries,
+    };
+  }
+  return expanded;
+};
+
 const formatAndExpand = (
   { _id, _index, _source }: FetchedSource,
-  ruleTypes: AlertRuleTypes
+  ruleTypes: AlertRuleTypes,
+  literalKeyGroups: readonly string[] = []
 ): LoadedAlertDocument => {
   let alert = _source as Alert;
   const ruleTypeId = get(alert, ALERT_RULE_TYPE_ID) as string | undefined;
@@ -110,7 +144,13 @@ const formatAndExpand = (
   if (formatAlert) {
     alert = formatAlert(alert) as Alert;
   }
-  return { _id, _index, ...(expandFlattenedAlert(alert) as Record<string, unknown>) };
+  return {
+    _id,
+    _index,
+    ...(literalKeyGroups.length > 0
+      ? expandKeepingLiteralKeys(alert, literalKeyGroups)
+      : (expandFlattenedAlert(alert) as Record<string, unknown>)),
+  };
 };
 
 /** Returns a check that adds documents to a running byte total and throws once it exceeds `maxBytes`. */
@@ -139,6 +179,7 @@ export const loadAlertDocuments = async ({
   alerts: lookup,
   sourceIncludes,
   maxBytes,
+  literalKeyGroups,
   esClient,
   ruleTypes,
   logger,
@@ -147,7 +188,9 @@ export const loadAlertDocuments = async ({
   const chargeByteBudget = createByteBudget(maxBytes);
   const loaded: LoadedAlertDocument[] = [];
   const addDocuments = (documents: readonly FetchedSource[]): void => {
-    const formatted = documents.map((document) => formatAndExpand(document, ruleTypes));
+    const formatted = documents.map((document) =>
+      formatAndExpand(document, ruleTypes, literalKeyGroups)
+    );
     chargeByteBudget(formatted);
     loaded.push(...formatted);
   };
