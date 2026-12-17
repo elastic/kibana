@@ -144,22 +144,57 @@ export type ServiceMapGroup =
   | NoValueServiceMapGroup
   | NoSavedGroupServiceMapGroup;
 
-/** One way of grouping the map's services. */
-export interface ServiceGroupingStrategy {
+/** A strategy's groups, before whether they read well is judged. */
+export interface ServiceGroupingPartition {
   source: ServiceGroupingSource;
-  /** Whether this grouping passed the readability checks. */
-  passes: boolean;
   /** This strategy's own groups. The same id can hold different services in another strategy. */
   groups: ServiceMapGroup[];
   /** `assignment[i]` is the index in `groups` of `services[i]`. */
   assignment: number[];
 }
 
+/**
+ * How a strategy's groups measured in each category when scored.
+ */
+export interface ServiceGroupingMetrics {
+  /** Share of the map's services in a group that isn't a catch-all. */
+  coverage: number;
+  /**
+   * Share of the calls covered services make, by weight, that stay inside their group.
+   */
+  locality: number;
+  /** How much more of those calls stays inside groups than chance gives: Newman modularity. */
+  modularity: number;
+  /**
+   * How evenly covered services spread over the groups: 1 when the groups are all the same size,
+   * 0 with a single group.
+   */
+  balance: number;
+  /** Groups that aren't catch-alls. */
+  groupCount: number;
+  /** The largest group's share of the map's services, catch-alls aside. */
+  largestGroupShare: number;
+  /** Share of the covered services alone in their group. */
+  singletonShare: number;
+}
+
+/** One way of grouping the map's services. */
+export interface ServiceGroupingStrategy extends ServiceGroupingPartition {
+  /** Whether this grouping passed the readability checks. */
+  passes: boolean;
+  /** How well the groups read, higher is better. Only comparable between strategies of one map. */
+  score: number;
+  /** What the score and the readability checks were worked out from. */
+  metrics: ServiceGroupingMetrics;
+}
+
 /** Every grouping the map can show, and the one shown automatically. */
 export interface ServiceMapGrouping {
   /** Every service on the map, sorted. */
   services: string[];
-  /** The strategy shown automatically. Always one of `strategies`. */
+  /**
+   * The strategy shown automatically. Always one of `strategies`
+   */
   automatic: ServiceGroupingSource;
   strategies: ServiceGroupingStrategy[];
 }
