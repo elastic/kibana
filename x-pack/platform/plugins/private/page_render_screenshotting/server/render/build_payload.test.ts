@@ -192,6 +192,26 @@ describe('buildRenderPageRequest', () => {
       expect(payload.browser?.viewport?.deviceScaleFactor).toBe(2);
     });
 
+    it('caps the width at 7680px and decides the zoom on the capped size', () => {
+      // 14400 x 400 at zoom 2 would be 23Mpx; capped to 7680 x 400 it is 12.3Mpx, still zoom 2.
+      const wide = buildRenderPageRequest(
+        pngOptions({ layout: preserveLayout(14400, 400) }),
+        security
+      );
+      // 7680 x 1000 at zoom 2 is 30.7Mpx, over the budget.
+      const wideAndTall = buildRenderPageRequest(
+        pngOptions({ layout: preserveLayout(14400, 1000) }),
+        security
+      );
+
+      expect(wide.browser?.viewport).toEqual({ width: 7680, height: 1200, deviceScaleFactor: 2 });
+      expect(wideAndTall.browser?.viewport).toEqual({
+        width: 7680,
+        height: 1200,
+        deviceScaleFactor: 1,
+      });
+    });
+
     it('steps the zoom down to 1 when the measured height is over 8000px', () => {
       const payload = buildRenderPageRequest(
         pdfOptions({ layout: preserveLayout(1200, 8001) }),
