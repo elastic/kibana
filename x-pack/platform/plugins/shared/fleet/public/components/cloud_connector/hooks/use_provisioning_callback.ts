@@ -26,7 +26,7 @@ import { IAC_PROVISIONER_API_ROUTES } from '../../../../common/constants';
 
 export const PROVISIONING_CALLBACK_POLL_INTERVAL_MS = 3_000;
 /** Stop polling after this even if the record has not expired yet. */
-export const PROVISIONING_CALLBACK_POLL_TIMEOUT_MS = 10 * 60 * 1000;
+export const PROVISIONING_CALLBACK_POLL_TIMEOUT_MS = 3 * 60 * 1000;
 /** How much longer to wait each time the deadline finds the stack's report still being applied. */
 export const PROVISIONING_CALLBACK_RECEIVING_GRACE_MS = 60 * 1000;
 

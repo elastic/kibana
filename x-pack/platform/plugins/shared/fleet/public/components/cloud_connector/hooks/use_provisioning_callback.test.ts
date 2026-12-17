@@ -477,14 +477,14 @@ describe('useProvisioningCallback', () => {
       it('still ends as expired when the record itself expires first', async () => {
         mockedCreate.mockResolvedValue({
           data: {
-            item: pendingItem('cb-1', { expires_at: '2026-10-13T10:05:00.000Z' }),
+            item: pendingItem('cb-1', { expires_at: '2026-10-13T10:02:00.000Z' }),
             token: 'tok-1',
           },
           error: null,
         } as any);
         const result = await startUnretired();
 
-        jest.setSystemTime(new Date('2026-10-13T10:05:01.000Z'));
+        jest.setSystemTime(new Date('2026-10-13T10:02:01.000Z'));
         await poll();
 
         expect(result.current.status).toBe('expired');
