@@ -372,14 +372,15 @@ export const generateExecutorFunction = ({
 
     try {
       let data = {};
-      const isDiscovery = dynamicActions?.discoveryAction === subAction;
-      const res = isDiscovery
-        ? await withDiscoveryCache({
-            key: getDiscoveryCacheKey({ connectorId, profileUid, config, secrets }),
-            refresh: (subActionParams as { refresh?: unknown } | undefined)?.refresh === true,
-            load: () => action.handler(actionContext, subActionParams),
-          })
-        : await action.handler(actionContext, subActionParams);
+      // A caller without a user profile gets no cache entry, so listings are never shared.
+      const res =
+        isDiscoveryAction && profileUid
+          ? await withDiscoveryCache({
+              key: getDiscoveryCacheKey({ connectorId, profileUid, config, secrets }),
+              refresh: (subActionParams as { refresh?: unknown } | undefined)?.refresh === true,
+              load: () => action.handler(actionContext, subActionParams),
+            })
+          : await action.handler(actionContext, subActionParams);
 
       if (res != null) {
         data = res as Record<string, unknown>;

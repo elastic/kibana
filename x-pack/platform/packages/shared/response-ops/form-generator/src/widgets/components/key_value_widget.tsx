@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { MutableRefObject } from 'react';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   EuiButton,
@@ -70,7 +71,17 @@ interface KeyValueEditorProps {
   maxItems: number;
   label?: string;
   helpText?: string;
+  /** The row problem that blocks saving, read by the field's validation. */
+  rowError: MutableRefObject<string | undefined>;
 }
+
+const getRowError = (rows: Row[]): string | undefined => {
+  const keys = rows.map(({ key }) => key).filter((key) => key !== '');
+  if (new Set(keys).size < keys.length) return translations.duplicateKey;
+  return rows.some(({ key, value }) => key === '' && value !== '')
+    ? translations.missingKey
+    : undefined;
+};
 
 const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
   field,
@@ -79,6 +90,7 @@ const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
   maxItems,
   label,
   helpText,
+  rowError,
 }) => {
   const [rows, setRows] = useState<Row[]>(() => toRows(field.value));
   const nextId = useRef(rows.length);
@@ -86,10 +98,11 @@ const KeyValueEditor: React.FC<KeyValueEditorProps> = ({
   const update = useCallback(
     (next: Row[]) => {
       setRows(next);
+      rowError.current = getRowError(next);
       const record = toRecord(next);
       field.setValue(Object.keys(record).length > 0 ? record : undefined);
     },
-    [field]
+    [field, rowError]
   );
 
   const setRowPart = (id: number, part: Partial<Pick<Row, 'key' | 'value'>>) =>
@@ -214,11 +227,17 @@ export const KeyValueWidget: React.FC<KeyValueWidgetProps> = ({
     helpText?: string;
   };
   const { label, ...config } = fieldConfig;
+  // A record cannot hold a duplicate or a missing key, so those rows are checked here.
+  const rowError = useRef<string>();
+  const validations = [
+    ...(config.validations ?? []),
+    { validator: () => (rowError.current ? { message: rowError.current } : undefined) },
+  ];
 
   return (
     <UseField
       path={path}
-      config={config}
+      config={{ ...config, validations }}
       component={KeyValueEditor}
       componentProps={{
         readOnly: formConfig.disabled === true,
@@ -226,6 +245,7 @@ export const KeyValueWidget: React.FC<KeyValueWidgetProps> = ({
         maxItems: maxItems ?? DEFAULT_MAX_ITEMS,
         label: label as string | undefined,
         helpText,
+        rowError,
       }}
     />
   );

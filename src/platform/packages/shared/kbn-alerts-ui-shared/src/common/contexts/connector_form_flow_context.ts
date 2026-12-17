@@ -10,21 +10,15 @@
 import { createContext } from 'react';
 
 /** What a connector form field does once its connector has been saved. */
-export type ConnectorFormNextStep = 'authorize' | 'discover';
-
 export interface ConnectorFormFlow {
   /**
-   * Provided while creating a connector. Creates it from the current form values, then runs `step`
-   * on the same form, so a field that needs a saved connector does not make the user enter the
-   * form twice.
+   * Provided while creating a connector. Saves the current form values and keeps the form open, so
+   * a field that needs a saved connector does not make the user enter the form twice. Resolves to
+   * whether the connector was saved.
    */
-  saveAndContinue?: (step: ConnectorFormNextStep) => Promise<void>;
+  saveAndContinue?: () => Promise<boolean>;
   /** The id of the connector created by `saveAndContinue`, once there is one. */
   savedConnectorId?: string;
-  /** The step the user asked for; the field runs it once the connector exists. */
-  pendingStep?: ConnectorFormNextStep;
-  /** Called when the field starts `pendingStep`, so it does not run again. */
-  consumePendingStep?: () => void;
 }
 
 export const ConnectorFormFlowContext = createContext<ConnectorFormFlow>({});

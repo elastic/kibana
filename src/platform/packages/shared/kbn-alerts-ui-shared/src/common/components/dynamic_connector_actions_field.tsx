@@ -24,7 +24,6 @@ import { OAuthRedirectMode, useConnectorOAuthConnect } from '@kbn/response-ops-o
 import type { ConnectorActionDef } from '../apis/fetch_connector_spec';
 import { fetchConnectorAuthStatus } from '../apis/fetch_connector_auth_status';
 import { ConnectorFormFlowContext } from '../contexts/connector_form_flow_context';
-import type { ConnectorFormNextStep } from '../contexts/connector_form_flow_context';
 import { ConnectorActionSelector } from './connector_action_selector';
 
 interface DiscoveredTool {
@@ -84,12 +83,8 @@ export const DynamicConnectorActionsField: React.FC<DynamicConnectorActionsField
   readOnly,
   errorMessage,
 }) => {
-  const {
-    saveAndContinue,
-    savedConnectorId: createdConnectorId,
-    pendingStep,
-    consumePendingStep,
-  } = useContext(ConnectorFormFlowContext);
+  const { saveAndContinue, savedConnectorId: createdConnectorId } =
+    useContext(ConnectorFormFlowContext);
   // A connector that is still being created has no id until a step saves it.
   const connectorId = savedConnectorId ?? createdConnectorId;
 
@@ -116,7 +111,14 @@ export const DynamicConnectorActionsField: React.FC<DynamicConnectorActionsField
         }
       );
       if (res.status !== 'ok') {
-        throw new Error(res.message ?? res.service_message ?? 'The server returned an error.');
+        // `message` is generic; the cause is in `service_message`.
+        throw new Error(
+          res.service_message ??
+            res.message ??
+            i18n.translate('alertsUIShared.dynamicConnectorActions.unknownError', {
+              defaultMessage: 'The server returned an error.',
+            })
+        );
       }
       const tools = Array.isArray(res.data) ? res.data.filter(isDiscoveredTool) : [];
       const found: ConnectorActionDef[] = tools.map((tool) => ({
@@ -177,27 +179,31 @@ export const DynamicConnectorActionsField: React.FC<DynamicConnectorActionsField
   const needsAuthorization = requiresAuthorization && isAuthorized !== true;
   const isAuthorizing = isConnecting || isAwaitingCallback;
 
-  const [isSavingFirst, setIsSavingFirst] = useState(false);
   // While creating, every step saves the form first, since the server only knows the saved
   // settings. That also applies the changes made after an earlier save, e.g. a corrected URL.
-  // The form stays as it is and the step runs once the connector has been saved.
-  const savesFirst = saveAndContinue !== undefined;
+  // Without a way to save, an unsaved connector can do neither step.
+  const mode = saveAndContinue ? 'savesFirst' : connectorId ? 'saved' : 'unsaved';
+  const [isSavingFirst, setIsSavingFirst] = useState(false);
+  const [pendingStep, setPendingStep] = useState<'authorize' | 'discover'>();
 
-  const runAfterSaving = async (step: ConnectorFormNextStep) => {
+  const runAfterSaving = async (step: 'authorize' | 'discover') => {
+    if (!saveAndContinue) return;
     setIsSavingFirst(true);
     try {
-      await saveAndContinue?.(step);
+      if (await saveAndContinue()) {
+        setPendingStep(step);
+      }
     } finally {
       setIsSavingFirst(false);
     }
   };
 
-  // The step the user asked for runs once the connector has been saved.
+  // The step the user asked for runs once the saved connector's id (and status) is known here.
   useEffect(() => {
     const step = pendingStep;
     if (!connectorId || !step) return;
     if (step === 'authorize' && (!requiresAuthorization || isAuthorized === undefined)) return;
-    consumePendingStep?.();
+    setPendingStep(undefined);
     if (step === 'authorize' && needsAuthorization) {
       connect();
     } else {
@@ -211,7 +217,6 @@ export const DynamicConnectorActionsField: React.FC<DynamicConnectorActionsField
     needsAuthorization,
     connect,
     discover,
-    consumePendingStep,
   ]);
 
   // Names saved earlier stay selectable before (or without) a discovery, so they can be unticked.
@@ -223,23 +228,24 @@ export const DynamicConnectorActionsField: React.FC<DynamicConnectorActionsField
     return [...(discovered ?? []), ...savedOnly];
   }, [discovered, value]);
 
-  const helpText = savesFirst
-    ? i18n.translate('alertsUIShared.dynamicConnectorActions.saveAndContinueHelp', {
-        defaultMessage: 'The connector is saved first, then it connects to list its tools.',
-      })
-    : !connectorId
-      ? i18n.translate('alertsUIShared.dynamicConnectorActions.saveFirstHelp', {
-          defaultMessage: 'Create the connector first, then edit it to discover its tools.',
+  const helpText =
+    mode === 'savesFirst'
+      ? i18n.translate('alertsUIShared.dynamicConnectorActions.saveAndContinueHelp', {
+          defaultMessage: 'The connector is saved first, then it connects to list its tools.',
         })
-      : needsAuthorization
-        ? i18n.translate('alertsUIShared.dynamicConnectorActions.authorizeHelp', {
-            defaultMessage:
-              'Authorize this connector with your account before discovering its tools.',
+      : mode === 'unsaved'
+        ? i18n.translate('alertsUIShared.dynamicConnectorActions.saveFirstHelp', {
+            defaultMessage: 'Create the connector first, then edit it to discover its tools.',
           })
-        : i18n.translate('alertsUIShared.dynamicConnectorActions.discoverHelp', {
-            defaultMessage:
-              'Connects with the saved settings. Save changes to the URL or credentials before discovering.',
-          });
+        : needsAuthorization
+          ? i18n.translate('alertsUIShared.dynamicConnectorActions.authorizeHelp', {
+              defaultMessage:
+                'Authorize this connector with your account before discovering its tools.',
+            })
+          : i18n.translate('alertsUIShared.dynamicConnectorActions.discoverHelp', {
+              defaultMessage:
+                'Connects with the saved settings. Save changes to the URL or credentials before discovering.',
+            });
 
   return (
     <>
@@ -257,16 +263,16 @@ export const DynamicConnectorActionsField: React.FC<DynamicConnectorActionsField
                 size="s"
                 fill
                 iconType="link"
-                onClick={savesFirst ? () => runAfterSaving('authorize') : connect}
+                onClick={mode === 'savesFirst' ? () => runAfterSaving('authorize') : connect}
                 isLoading={
                   isAuthorizing ||
                   isSavingFirst ||
                   (isAuthorized === undefined && Boolean(connectorId))
                 }
-                isDisabled={(!connectorId && !savesFirst) || readOnly}
+                isDisabled={mode === 'unsaved' || readOnly}
                 data-test-subj="dynamicConnectorActionsAuthorizeButton"
               >
-                {connectorId && !savesFirst
+                {mode === 'saved'
                   ? i18n.translate('alertsUIShared.dynamicConnectorActions.authorizeButton', {
                       defaultMessage: 'Authorize',
                     })
@@ -297,12 +303,12 @@ export const DynamicConnectorActionsField: React.FC<DynamicConnectorActionsField
             <EuiButton
               size="s"
               iconType="refresh"
-              onClick={savesFirst ? () => runAfterSaving('discover') : discover}
+              onClick={mode === 'savesFirst' ? () => runAfterSaving('discover') : discover}
               isLoading={isLoading || isSavingFirst}
-              isDisabled={(!connectorId && !savesFirst) || !discoveryAction || readOnly}
+              isDisabled={mode === 'unsaved' || !discoveryAction || readOnly}
               data-test-subj="dynamicConnectorActionsDiscoverButton"
             >
-              {connectorId && !savesFirst
+              {mode === 'saved'
                 ? i18n.translate('alertsUIShared.dynamicConnectorActions.discoverButton', {
                     defaultMessage: 'Discover tools',
                   })

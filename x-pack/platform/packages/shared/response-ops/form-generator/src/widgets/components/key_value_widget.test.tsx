@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { z } from '@kbn/zod/v4';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
@@ -49,7 +49,10 @@ const renderWidget = ({
     );
   };
   render(<TestForm />, { wrapper });
-  return { getValue: () => formRef?.getFormData().headers };
+  return {
+    getValue: () => formRef?.getFormData().headers,
+    validate: () => formRef?.validate(),
+  };
 };
 
 describe('KeyValueWidget', () => {
@@ -75,16 +78,19 @@ describe('KeyValueWidget', () => {
     expect(getValue()).toEqual({ b: '2' });
   });
 
-  it('flags a duplicate key', async () => {
-    renderWidget({ defaultValue: { a: '1' } });
+  it('flags a duplicate key and blocks saving', async () => {
+    const { validate } = renderWidget({ defaultValue: { a: '1' } });
 
     await userEvent.click(screen.getByTestId('headers-add'));
     await userEvent.type(screen.getByTestId('headers-key-1'), 'a');
 
     expect(await screen.findAllByText('Keys must be unique')).not.toHaveLength(0);
+    await act(async () => {
+      expect(await validate()).toBe(false);
+    });
   });
 
-  it('masks values for a sensitive schema and shows them otherwise', () => {
+  it('masks values for a sensitive schema', () => {
     renderWidget({ defaultValue: { a: '1' }, sensitive: true });
     expect(screen.getByTestId('headers-value-0')).toHaveAttribute('type', 'password');
   });

@@ -45,11 +45,16 @@ export const generateParamsSchema = (
     return { schema: staticSchema };
   }
 
-  // Discovered action names are not known here: accept any name with free-form params. The
-  // handler and the server it calls validate the params.
+  // Discovered action names are not known here: accept any other name with free-form params. The
+  // handler and the server it calls validate the params. Spec actions are excluded, so their
+  // params cannot skip the strict schema above.
   const dynamicSchema = z4
     .object({
-      subAction: z4.string().min(1).max(256),
+      subAction: z4
+        .string()
+        .min(1)
+        .max(256)
+        .refine((name) => !actionKeys.includes(name)),
       subActionParams: z4.record(z4.string().max(256), z4.unknown()),
       fetchOptions: fetchOptionsSchema,
     })

@@ -12,7 +12,12 @@ import { i18n } from '@kbn/i18n';
 import type { ActionType } from '@kbn/actions-types';
 import type { DocLinksStart, HttpSetup, IUiSettingsClient } from '@kbn/core/public';
 import type { IconType } from '@elastic/eui';
-import { getConnectorSpec, isInboundOnlyConnectorSpec } from '@kbn/connector-specs';
+import {
+  EARS_AUTH_ID,
+  OAUTH_AUTHORIZATION_CODE_AUTH_ID,
+  getConnectorSpec,
+  isInboundOnlyConnectorSpec,
+} from '@kbn/connector-specs';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { fromConnectorSpecSchema, narrowSecretsSchemaForAuthMode } from '@kbn/connector-specs';
 import type { ConnectorZodSchema } from '@kbn/connector-specs';
@@ -224,8 +229,8 @@ export function transformSpecToActionTypeModel(
         }>({ watch: ['secrets.authType', 'config.authType'] });
         const selectedAuthType = formSecrets?.authType ?? formConfig?.authType;
         const requiresAuthorization =
-          selectedAuthType === 'oauth_authorization_code' ||
-          selectedAuthType === 'ears' ||
+          selectedAuthType === OAUTH_AUTHORIZATION_CODE_AUTH_ID ||
+          selectedAuthType === EARS_AUTH_ID ||
           authMode === 'per-user';
         if (specActions.length <= 1 && !isDynamic) {
           return configFields;

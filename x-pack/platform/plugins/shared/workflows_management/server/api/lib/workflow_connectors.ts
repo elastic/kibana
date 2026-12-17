@@ -60,9 +60,8 @@ const toDiscoveredTools = (data: unknown): DiscoveredTool[] =>
       )
     : [];
 
-// Not cached across requests: what a server lists can depend on who is asking (per-user
-// authorization), and a failing or slow server must not break listing connectors; its selected
-// tools stay available by name.
+// The actions executor caches the listing per connector and user. A failing or slow server must
+// not break listing connectors; its selected tools stay available by name.
 const listRemoteTools = async (
   actionsClient: PublicMethodsOf<ActionsClient>,
   connectorId: string,

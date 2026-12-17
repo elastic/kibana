@@ -30,14 +30,14 @@ export const getDiscoveryCacheKey = ({
   secrets,
 }: {
   connectorId: string;
-  profileUid?: string;
+  profileUid: string;
   config: Record<string, unknown>;
   secrets: Record<string, unknown>;
 }): string => {
   const settingsHash = createHash('sha256')
     .update(stableStringify({ config, secrets }))
     .digest('hex');
-  return `${connectorId}:${profileUid ?? 'no-user'}:${settingsHash}`;
+  return `${connectorId}:${profileUid}:${settingsHash}`;
 };
 
 /** Runs `load` unless a recent result is cached. Failures are never cached. */

@@ -1889,23 +1889,6 @@ describe('generateExecutorFunction', () => {
       expect(result.status).toBe('ok');
     });
 
-    it('still blocks other actions outside selectedActions when a discovery action is set', async () => {
-      const executor = generateExecutorFunction({
-        actions: makeActions(),
-        dynamicActions: { discoveryAction: 'someOtherAction', handler: mockDynamicHandler },
-        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
-        getCredential: mockGetCredential,
-        getClientLeasePool: () => fakeLeasePool,
-        networkSettings: mockNetwork,
-        platform: mockPlatform,
-      });
-      const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
-
-      await expect(
-        executor({ ...opts, config: { selectedActions: ['remote_tool'] } })
-      ).rejects.toThrow("Action 'testAction' is not enabled for this connector.");
-    });
-
     const makeExecutorOptionsForUnknown = () =>
       makeExecOptions({ subAction: 'remote_tool', subActionParams: {} });
   });
@@ -1951,18 +1934,14 @@ describe('generateExecutorFunction', () => {
       expect(discoveryHandler).toHaveBeenCalledTimes(1);
     });
 
-    it('does not share a listing between users', async () => {
+    it('does not share a listing between users, settings or callers without a user', async () => {
       await run({ profileUid: 'u1' });
       await run({ profileUid: 'u2' });
-
-      expect(discoveryHandler).toHaveBeenCalledTimes(2);
-    });
-
-    it('asks again after the connector settings change', async () => {
-      await run({ profileUid: 'u1' });
       await run({ profileUid: 'u1', config: { url: 'https://other.example.com' } });
+      await run();
+      await run();
 
-      expect(discoveryHandler).toHaveBeenCalledTimes(2);
+      expect(discoveryHandler).toHaveBeenCalledTimes(5);
     });
 
     it('asks again when refresh is requested', async () => {

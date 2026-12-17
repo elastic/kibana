@@ -50,10 +50,7 @@ const TestConnector: React.FunctionComponent<ActionConnectorFieldsProps> = ({
         }}
       />
       {saveAndContinue ? (
-        <EuiButton
-          onClick={() => saveAndContinue('discover')}
-          data-test-subj="test-connector-save-and-continue"
-        >
+        <EuiButton onClick={saveAndContinue} data-test-subj="test-connector-save-and-continue">
           {'Save and continue'}
         </EuiButton>
       ) : null}

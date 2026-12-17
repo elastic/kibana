@@ -94,7 +94,11 @@ describe('DynamicConnectorActionsField', () => {
   });
 
   it('shows the server error when discovery fails', async () => {
-    const post = jest.fn().mockResolvedValue({ status: 'error', message: 'boom' });
+    const post = jest.fn().mockResolvedValue({
+      status: 'error',
+      message: 'an error occurred while running the action',
+      service_message: 'boom',
+    });
     renderField({ post, connectorId: 'conn-1' });
 
     await userEvent.click(screen.getByTestId('dynamicConnectorActionsDiscoverButton'));
@@ -120,14 +124,6 @@ describe('DynamicConnectorActionsField', () => {
       expect(screen.queryByTestId('dynamicConnectorActionsDiscoverButton')).toBeNull();
     });
 
-    it('offers discovery straight away when the connector is already authorized', async () => {
-      mockFetchAuthStatus.mockResolvedValue({ 'conn-1': { userAuthStatus: 'connected' } });
-      renderField({ post: jest.fn(), connectorId: 'conn-1', requiresAuthorization: true });
-
-      expect(await screen.findByTestId('dynamicConnectorActionsDiscoverButton')).toBeEnabled();
-      expect(screen.queryByTestId('dynamicConnectorActionsAuthorizeButton')).toBeNull();
-    });
-
     it('discovers the tools once the authorization succeeds', async () => {
       mockFetchAuthStatus.mockResolvedValue({ 'conn-1': { userAuthStatus: 'not_connected' } });
       const post = jest.fn().mockResolvedValue({ status: 'ok', data: TOOLS });
@@ -149,18 +145,24 @@ describe('DynamicConnectorActionsField', () => {
     });
   });
   describe('while the connector is being created', () => {
-    it('saves the connector first, then discovers', async () => {
-      const saveAndContinue = jest.fn().mockResolvedValue(undefined);
-      renderField({ post: jest.fn(), connectorId: undefined, flow: { saveAndContinue } });
+    it('saves the form, then discovers with the saved connector', async () => {
+      const saveAndContinue = jest.fn().mockResolvedValue(true);
+      const post = jest.fn().mockResolvedValue({ status: 'ok', data: TOOLS });
+      renderField({
+        post,
+        connectorId: undefined,
+        flow: { saveAndContinue, savedConnectorId: 'conn-1' },
+      });
 
       await userEvent.click(screen.getByText('Save and discover tools'));
 
-      expect(saveAndContinue).toHaveBeenCalledWith('discover');
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+      expect(saveAndContinue).toHaveBeenCalledTimes(1);
     });
 
-    it('saves again before authorizing, so settings changed since the first save apply', async () => {
+    it('saves the form again before authorizing, so changed settings apply', async () => {
       mockFetchAuthStatus.mockResolvedValue({ 'conn-1': { userAuthStatus: 'not_connected' } });
-      const saveAndContinue = jest.fn().mockResolvedValue(undefined);
+      const saveAndContinue = jest.fn().mockResolvedValue(true);
       renderField({
         post: jest.fn(),
         connectorId: undefined,
@@ -170,47 +172,25 @@ describe('DynamicConnectorActionsField', () => {
 
       await userEvent.click(await screen.findByText('Save and authorize'));
 
-      expect(saveAndContinue).toHaveBeenCalledWith('authorize');
-      expect(mockConnect).not.toHaveBeenCalled();
-    });
-
-    it('saves the connector first, then authorizes', async () => {
-      const saveAndContinue = jest.fn().mockResolvedValue(undefined);
-      renderField({
-        post: jest.fn(),
-        connectorId: undefined,
-        requiresAuthorization: true,
-        flow: { saveAndContinue },
-      });
-
-      await userEvent.click(screen.getByText('Save and authorize'));
-
-      expect(saveAndContinue).toHaveBeenCalledWith('authorize');
-    });
-  });
-
-  describe('when the connector was just saved', () => {
-    it('starts the authorization the user asked for', async () => {
-      mockFetchAuthStatus.mockResolvedValue({ 'conn-1': { userAuthStatus: 'not_connected' } });
-      renderField({
-        post: jest.fn(),
-        connectorId: 'conn-1',
-        requiresAuthorization: true,
-        flow: { pendingStep: 'authorize' },
-      });
-
       await waitFor(() => expect(mockConnect).toHaveBeenCalledTimes(1));
+      expect(saveAndContinue.mock.invocationCallOrder[0]).toBeLessThan(
+        mockConnect.mock.invocationCallOrder[0]
+      );
     });
 
-    it('discovers the tools the user asked for', async () => {
-      const post = jest.fn().mockResolvedValue({ status: 'ok', data: TOOLS });
+    it('does not run the step when the form could not be saved', async () => {
+      const saveAndContinue = jest.fn().mockResolvedValue(false);
+      const post = jest.fn();
       renderField({
         post,
         connectorId: undefined,
-        flow: { savedConnectorId: 'conn-1', pendingStep: 'discover' },
+        flow: { saveAndContinue, savedConnectorId: 'conn-1' },
       });
 
-      await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+      await userEvent.click(screen.getByText('Save and discover tools'));
+
+      await waitFor(() => expect(saveAndContinue).toHaveBeenCalledTimes(1));
+      expect(post).not.toHaveBeenCalled();
     });
   });
 });

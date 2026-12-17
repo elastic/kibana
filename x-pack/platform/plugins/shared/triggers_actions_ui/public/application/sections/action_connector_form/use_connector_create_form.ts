@@ -152,33 +152,20 @@ export const useConnectorCreateForm = ({
         }
 
         const { actionTypeId: typeId, name, config, secrets, id, isInboundEventsEnabled } = data;
-        if (existingConnectorId) {
-          return updateConnector({
-            id: existingConnectorId,
-            name: name ?? '',
-            config: config ?? {},
-            secrets: secrets ?? {},
-            ...(specVersion !== undefined ? { specVersion } : {}),
-            ...isInboundEventsEnabledPayload(
-              typeId,
-              isInboundEventsEnabled,
-              isClusterInboundEventsEnabled
-            ),
-          });
-        }
-        return createConnector({
-          actionTypeId: typeId,
+        const values = {
           name: name ?? '',
           config: config ?? {},
           secrets: secrets ?? {},
-          id: id ?? '',
           ...(specVersion !== undefined ? { specVersion } : {}),
           ...isInboundEventsEnabledPayload(
             typeId,
             isInboundEventsEnabled,
             isClusterInboundEventsEnabled
           ),
-        });
+        };
+        return existingConnectorId
+          ? updateConnector({ ...values, id: existingConnectorId })
+          : createConnector({ ...values, actionTypeId: typeId, id: id ?? '' });
       }
 
       setShowFormErrors(true);

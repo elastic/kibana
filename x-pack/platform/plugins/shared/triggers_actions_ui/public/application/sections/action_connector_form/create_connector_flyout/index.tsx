@@ -31,7 +31,6 @@ import {
   ConnectorFormFlowContext,
   type ConnectorFormFlow,
   type ConnectorFormHiddenSection,
-  type ConnectorFormNextStep,
 } from '@kbn/alerts-ui-shared';
 import { i18n } from '@kbn/i18n';
 import {
@@ -233,7 +232,6 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   // Set once a field that needs a saved connector (listing a server's tools, authorizing) has had
   // the connector created from this form. The form stays as it is; saving it again updates it.
   const [savedConnector, setSavedConnector] = useState<ActionConnector>();
-  const [pendingStep, setPendingStep] = useState<ConnectorFormNextStep>();
   const [editTab, setEditTab] = useState(EditConnectorTabs.Test);
   const [isFormModified, setIsFormModified] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -326,27 +324,17 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
 
   // Create the connector now so the field can reach its server. Hosts hear about it when the
   // flyout is saved or closed, because many close the flyout as soon as they are told.
-  const saveAndContinue = useCallback(
-    async (step: ConnectorFormNextStep) => {
-      const saved = await validateAndCreateConnector(savedConnector?.id);
-      if (!saved) {
-        return;
-      }
+  const saveAndContinue = useCallback(async () => {
+    const saved = await validateAndCreateConnector(savedConnector?.id);
+    if (saved) {
       setSavedConnector(saved);
-      setPendingStep(step);
-    },
-    [validateAndCreateConnector, savedConnector?.id]
-  );
+    }
+    return saved !== undefined;
+  }, [validateAndCreateConnector, savedConnector?.id]);
 
-  const consumePendingStep = useCallback(() => setPendingStep(undefined), []);
   const formFlow = useMemo<ConnectorFormFlow>(
-    () => ({
-      saveAndContinue,
-      pendingStep,
-      consumePendingStep,
-      savedConnectorId: savedConnector?.id,
-    }),
-    [saveAndContinue, pendingStep, consumePendingStep, savedConnector?.id]
+    () => ({ saveAndContinue, savedConnectorId: savedConnector?.id }),
+    [saveAndContinue, savedConnector?.id]
   );
 
   const closeFlyout = useCallback(() => {

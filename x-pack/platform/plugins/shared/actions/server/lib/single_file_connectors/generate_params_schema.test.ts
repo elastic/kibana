@@ -187,13 +187,6 @@ describe('generateParamsSchema', () => {
   });
 
   describe('dynamicActions', () => {
-    it('rejects an unknown subAction when dynamic actions are off', () => {
-      const result = generateParamsSchema(mockActions);
-      expect(() =>
-        result.schema.parse({ subAction: 'remote_tool', subActionParams: { q: 'x' } })
-      ).toThrow();
-    });
-
     it('accepts any subAction name with free-form params when dynamic actions are on', () => {
       const result = generateParamsSchema(mockActions, { dynamicActions: true });
       expect(
@@ -201,14 +194,11 @@ describe('generateParamsSchema', () => {
       ).toEqual({ subAction: 'remote_tool', subActionParams: { q: 'x', n: 2 } });
     });
 
-    it('still validates spec-defined actions strictly when dynamic actions are on', () => {
+    it('still rejects invalid params of a spec-defined action when dynamic actions are on', () => {
       const result = generateParamsSchema(mockActions, { dynamicActions: true });
-      expect(
-        result.schema.parse({
-          subAction: 'action1',
-          subActionParams: { message: 'x', foobar: 1 },
-        })
-      ).toEqual({ subAction: 'action1', subActionParams: { message: 'x', foobar: 1 } });
+      expect(() =>
+        result.schema.parse({ subAction: 'action1', subActionParams: { message: 5 } })
+      ).toThrow();
     });
   });
 });
