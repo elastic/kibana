@@ -60,6 +60,7 @@ import {
   type SessionActivityKind,
   type SessionDetailResponse,
   type SessionPageVisit,
+  type SessionReplayTab,
   type SessionSummary,
   type SessionTimelineEvent,
   type SessionTimelineEventKind,
@@ -82,7 +83,7 @@ import {
 } from './event_fields';
 import { toSessionSummary, type StoredSessionDocument } from './list_sessions';
 import { REQUEST_FIELDS, buildRequests, requestsQuery } from './session_requests';
-import { getReplayTabId } from './session_replay';
+import { getReplayTabs } from './session_replay';
 
 export type { OtelEventFields } from './event_fields';
 
@@ -611,6 +612,8 @@ const loadSummary = async (
 interface SessionParams {
   serviceName: string;
   sessionId: string;
+  /** The tab whose recording the replay plays, when the session has it; else its first tab. */
+  replayTabId?: string;
   /** The index expressions the session's summary is looked up in: all the clusters searched. */
   indices: DigitalExperienceIndices;
 }
@@ -803,29 +806,42 @@ const countsOf = (response: SearchResponse): SessionActivityCounts => {
   };
 };
 
+/** The recording of a session: its tabs, the one played, and the clicks of that tab. */
+interface LoadedReplay {
+  tabs: SessionReplayTab[];
+  tabId: string | null;
+  clickMarkers: SearchResponse | undefined;
+}
+
 /**
- * The clicks to draw on the replay: those of the browser tab whose recording the player plays, as
- * the other tabs' clicks did not happen on the page it shows. `undefined` when there is no
- * recording to place them on.
+ * The browser tabs that recorded the session, and the clicks to draw on the replay: those of the
+ * tab whose recording the player plays, as the other tabs' clicks did not happen on the page it
+ * shows. The tab played is the one asked for when the session has it, else the first. Without a
+ * recording there is no tab, and no click is looked for.
  */
-const loadClickMarkers = async (
+const loadReplay = async (
   client: ElasticsearchClient,
-  params: SessionParams,
+  { replayTabId, ...params }: SessionParams,
   { filter, sources }: Pick<LoadedSummary, 'filter' | 'sources'>
-): Promise<SearchResponse | undefined> => {
-  const tabId = await getReplayTabId(client, { ...params, indices: sources });
-  if (!tabId) {
-    return undefined;
+): Promise<LoadedReplay> => {
+  const tabs = await getReplayTabs(client, { ...params, indices: sources });
+  const tab = tabs.find(({ tabId }) => tabId === replayTabId) ?? tabs[0];
+  if (!tab) {
+    return { tabs, tabId: null, clickMarkers: undefined };
   }
-  return client.search({
+  const clickMarkers = await client.search({
     ...sourceSearch(sources),
     ...eventsSearch({
       filter,
-      query: [namedQuery([...CLICK_EVENTS]), ...termQuery(attributeField(BROWSER_TAB_ID), tabId)],
+      query: [
+        namedQuery([...CLICK_EVENTS]),
+        ...termQuery(attributeField(BROWSER_TAB_ID), tab.tabId),
+      ],
       size: SESSION_CLICK_MARKERS_SIZE,
       fields: CLICK_MARKER_FIELDS,
     }),
   });
+  return { tabs, tabId: tab.tabId, clickMarkers };
 };
 
 /**
@@ -842,7 +858,7 @@ export const getSession = async (
     return null;
   }
   const { session, filter } = summary;
-  const [skeleton, markersResponse, clickMarkersResponse] = await Promise.all([
+  const [skeleton, markersResponse, replay] = await Promise.all([
     loadSkeleton(client, summary),
     client.search({
       ...sourceSearch(summary.sources),
@@ -854,7 +870,7 @@ export const getSession = async (
       }),
     }),
     // Only the replay draws the clicks.
-    session.hasReplay === true ? loadClickMarkers(client, params, summary) : undefined,
+    session.hasReplay === true ? loadReplay(client, params, summary) : undefined,
   ]);
   const { visits, sessionStartMs } = skeleton;
   const [pageLoadsResponse, rollupsResponse] = await Promise.all([
@@ -883,10 +899,12 @@ export const getSession = async (
     pageVisitsTruncated: skeleton.truncated,
     markers: buildTimeline(fieldsOf(markersResponse), sessionStartMs),
     markersTruncated: isCutOff(markersResponse),
-    clickMarkers: clickMarkersResponse
-      ? buildTimeline(fieldsOf(clickMarkersResponse), sessionStartMs)
+    clickMarkers: replay?.clickMarkers
+      ? buildTimeline(fieldsOf(replay.clickMarkers), sessionStartMs)
       : [],
-    clickMarkersTruncated: clickMarkersResponse ? isCutOff(clickMarkersResponse) : false,
+    clickMarkersTruncated: replay?.clickMarkers ? isCutOff(replay.clickMarkers) : false,
+    replayTabs: replay?.tabs ?? [],
+    replayTabId: replay?.tabId ?? null,
     counts: countsOf(rollupsResponse),
   };
 };

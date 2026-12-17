@@ -654,6 +654,51 @@ const latestResponse = (latestMs?: number): SearchResponse => ({
   aggregations: { latest: { value: latestMs ?? null } },
 });
 
+interface ReplayTabBucket {
+  key: string;
+  events: {
+    first: { value: number | null };
+    last: { value: number | null };
+    segments: { value: number };
+  };
+  snapshots: { segments: { value: number } };
+  starts: { first: { hits: { hits: Array<{ fields?: Record<string, unknown[]> }> } } };
+}
+
+/** A tab bucket of the replay search's aggregation: one playable page load unless told otherwise. */
+const replayTabBucket = (
+  tabId: string,
+  {
+    segments = 1,
+    snapshots = segments,
+    trigger,
+  }: { segments?: number; snapshots?: number; trigger?: string } = {}
+): ReplayTabBucket => ({
+  key: tabId,
+  events: {
+    first: { value: 1_000 },
+    last: { value: 5_000 },
+    segments: { value: segments },
+  },
+  snapshots: { segments: { value: snapshots } },
+  starts: {
+    first: {
+      hits: {
+        hits: trigger ? [{ fields: { 'attributes.elastic.replay.trigger': [trigger] } }] : [],
+      },
+    },
+  },
+});
+
+const replayTabsResponse = (buckets: ReplayTabBucket[]): SearchResponse =>
+  ({
+    took: 1,
+    timed_out: false,
+    _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+    hits: { total: { value: 0, relation: 'eq' }, hits: [] },
+    aggregations: { tabs: { buckets } },
+  }) as unknown as SearchResponse;
+
 describe('getSession and getSessionVisits', () => {
   let client: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 
@@ -670,8 +715,8 @@ describe('getSession and getSessionVisits', () => {
     markers?: SearchResponse;
     /** The clicks for the replay's markers. */
     clicks?: SearchResponse;
-    /** The browser tab the player plays; `null` for a session with no recording to play. */
-    replayTabId?: string | null;
+    /** The browser tabs that recorded the session, as the replay search aggregates them. */
+    replayTabs?: ReplayTabBucket[];
     pageLoads?: SearchResponse;
     rollups?: SearchResponse;
   }
@@ -683,7 +728,7 @@ describe('getSession and getSessionVisits', () => {
     latestMs,
     markers = eventsResponse([]),
     clicks = eventsResponse([]),
-    replayTabId = 'tab-1',
+    replayTabs = [replayTabBucket('tab-1')],
     pageLoads = eventsResponse([]),
     rollups = rollupResponse([]),
   }: Responses) =>
@@ -692,9 +737,7 @@ describe('getSession and getSessionVisits', () => {
         return summary;
       }
       if (request?.index === REPLAY_INDEX) {
-        return eventsResponse(
-          replayTabId === null ? [] : [{ 'attributes.browser.tab.id': [replayTabId] }]
-        );
+        return replayTabsResponse(replayTabs);
       }
       if (request?.aggs && 'latest' in request.aggs) {
         return latestResponse(latestMs);
@@ -1028,7 +1071,7 @@ describe('getSession and getSessionVisits', () => {
         answer({
           summary: withReplay,
           skeleton: eventsResponse(skeletonEvents),
-          replayTabId: 'tab-2',
+          replayTabs: [replayTabBucket('tab-2')],
         });
 
         await getSession(client, params);
@@ -1041,6 +1084,72 @@ describe('getSession and getSessionVisits', () => {
           .map(([searched]) => searched)
           .filter((searched) => searched?.index === REPLAY_INDEX);
         expect(JSON.stringify(tabSearch?.query)).toContain('"abc"');
+      });
+
+      it('plays the first tab unless another is asked for, and lists them all', async () => {
+        answer({
+          summary: withReplay,
+          skeleton: eventsResponse(skeletonEvents),
+          replayTabs: [
+            replayTabBucket('tab-1', { trigger: 'sampled' }),
+            replayTabBucket('tab-2', { segments: 3, snapshots: 2, trigger: 'error' }),
+          ],
+        });
+
+        const first = await getSession(client, params);
+
+        expect(first?.replayTabId).toBe('tab-1');
+        expect(first?.replayTabs).toEqual([
+          {
+            tabId: 'tab-1',
+            startTimestamp: 1_000,
+            endTimestamp: 5_000,
+            segments: 1,
+            playableSegments: 1,
+            trigger: 'sampled',
+          },
+          {
+            tabId: 'tab-2',
+            startTimestamp: 1_000,
+            endTimestamp: 5_000,
+            segments: 3,
+            playableSegments: 2,
+            trigger: 'error',
+          },
+        ]);
+      });
+
+      it('scopes the clicks to the tab asked for, and to the first when the session has no such tab', async () => {
+        answer({
+          summary: withReplay,
+          skeleton: eventsResponse(skeletonEvents),
+          replayTabs: [replayTabBucket('tab-1'), replayTabBucket('tab-2')],
+        });
+
+        const second = await getSession(client, { ...params, replayTabId: 'tab-2' });
+        const unknown = await getSession(client, { ...params, replayTabId: 'gone' });
+
+        expect(second?.replayTabId).toBe('tab-2');
+        expect(unknown?.replayTabId).toBe('tab-1');
+        const [secondSearch, unknownSearch] = clickSearches();
+        expect(JSON.stringify(secondSearch?.query)).toContain(
+          '"attributes.browser.tab.id":"tab-2"'
+        );
+        expect(JSON.stringify(unknownSearch?.query)).toContain(
+          '"attributes.browser.tab.id":"tab-1"'
+        );
+      });
+
+      it('reads no trigger it does not know', async () => {
+        answer({
+          summary: withReplay,
+          skeleton: eventsResponse(skeletonEvents),
+          replayTabs: [replayTabBucket('tab-1', { trigger: 'manual' }), replayTabBucket('tab-2')],
+        });
+
+        const detail = await getSession(client, params);
+
+        expect(detail?.replayTabs.map(({ trigger }) => trigger)).toEqual([null, null]);
       });
 
       it('loads the clicks of a session with a replay whose summary counts none yet', async () => {
@@ -1069,7 +1178,7 @@ describe('getSession and getSessionVisits', () => {
           summary: withReplay,
           skeleton: eventsResponse(skeletonEvents),
           clicks: eventsResponse([clickEvent(2_000, 'button.add')]),
-          replayTabId: null,
+          replayTabs: [],
         });
 
         const detail = await getSession(client, params);
@@ -1077,6 +1186,8 @@ describe('getSession and getSessionVisits', () => {
         expect(clickSearches()).toHaveLength(0);
         expect(detail?.clickMarkers).toEqual([]);
         expect(detail?.clickMarkersTruncated).toBe(false);
+        expect(detail?.replayTabs).toEqual([]);
+        expect(detail?.replayTabId).toBeNull();
       });
 
       it('flags clicks cut off at their size, and leaves the waterfall markers alone', async () => {

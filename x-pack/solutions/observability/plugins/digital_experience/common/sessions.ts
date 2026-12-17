@@ -721,7 +721,38 @@ export interface SessionDetailResponse {
    */
   clickMarkers: SessionTimelineEvent[];
   clickMarkersTruncated: boolean;
+  /**
+   * The browser tabs that recorded the session, in the order they started; empty for a session
+   * without a recording.
+   */
+  replayTabs: SessionReplayTab[];
+  /**
+   * The tab the replay plays, and whose clicks `clickMarkers` holds: the one asked for when the
+   * session has it, else the first. Null without a recording.
+   */
+  replayTabId: string | null;
   counts: SessionActivityCounts;
+}
+
+/** Why the recording of a tab was started. */
+export type SessionReplayTrigger = 'sampled' | 'error';
+
+/** The recording of one browser tab of a session: its page loads played back to back. */
+export interface SessionReplayTab {
+  tabId: string;
+  /** Epoch milliseconds of the tab's first replay event. */
+  startTimestamp: number;
+  /** Epoch milliseconds of the tab's last replay event. */
+  endTimestamp: number;
+  /** The page loads the tab recorded. */
+  segments: number;
+  /** The page loads that hold a full snapshot, the others cannot be played. */
+  playableSegments: number;
+  /**
+   * How the tab's recording started, from its first start record; null when it has none or names
+   * a trigger this version does not know.
+   */
+  trigger: SessionReplayTrigger | null;
 }
 
 /** What happened in one page visit: its journey events and its requests. */

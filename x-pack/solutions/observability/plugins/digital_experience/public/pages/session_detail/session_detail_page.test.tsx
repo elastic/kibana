@@ -23,6 +23,7 @@ import {
   type SessionActivityKind,
   type SessionDetailResponse,
   type SessionPageVisit,
+  type SessionReplayTab,
   type SessionRequest,
   type SessionSummary,
   type SessionTimelineEvent,
@@ -90,7 +91,20 @@ interface Fixture {
   /** What the session-level search for the replay's clicks returns, if the test sets it. */
   clickMarkers?: SessionTimelineEvent[];
   clickMarkersTruncated?: boolean;
+  /** The browser tabs that recorded the session; one for a session with a replay unless set. */
+  replayTabs?: SessionReplayTab[];
+  replayTabId?: string | null;
 }
+
+const replayTab = (tabId: string, overrides: Partial<SessionReplayTab> = {}): SessionReplayTab => ({
+  tabId,
+  startTimestamp: 1_000,
+  endTimestamp: 9_000,
+  segments: 1,
+  playableSegments: 1,
+  trigger: 'sampled',
+  ...overrides,
+});
 
 /** The visit an event happened in: the last one that started at or before it. */
 const visitIndexOf = (fixture: Fixture, { timestamp }: SessionTimelineEvent): number =>
@@ -130,6 +144,13 @@ const toSkeleton = (fixture: Fixture): SessionDetailResponse => {
     markersTruncated: false,
     clickMarkers: fixture.clickMarkers ?? [],
     clickMarkersTruncated: fixture.clickMarkersTruncated ?? false,
+    replayTabs:
+      fixture.replayTabs ?? (fixture.session.hasReplay === true ? [replayTab('tab-1')] : []),
+    replayTabId:
+      fixture.replayTabId ??
+      (fixture.replayTabs ?? (fixture.session.hasReplay === true ? [replayTab('tab-1')] : []))[0]
+        ?.tabId ??
+      null,
     counts,
   };
 };
@@ -507,6 +528,62 @@ describe('SessionDetailPage', () => {
       const base = detail();
       return { ...base, session: { ...base.session, hasReplay } };
     };
+
+    describe('browser tabs', () => {
+      const twoTabs = [
+        replayTab('tab-1'),
+        replayTab('tab-2', { segments: 2, playableSegments: 1, trigger: 'error' }),
+      ];
+
+      beforeEach(() => mockReplayPlayer.mockClear());
+
+      it('lists the tabs, plays the first and says how it was started', async () => {
+        mockDetail.mockResolvedValue({ ...withReplay(true), replayTabs: twoTabs });
+        renderPage();
+
+        const select = await screen.findByTestId('digitalExperienceSessionReplayTabSelect');
+
+        expect(select).toHaveValue('tab-1');
+        expect(screen.getByTestId('digitalExperienceSessionReplayTrigger')).toHaveAttribute(
+          'data-trigger',
+          'sampled'
+        );
+        expect(mockDetail).toHaveBeenCalledWith(DETAIL_ENDPOINT, {
+          signal: expect.anything(),
+          params: { path: { serviceName: 'shop', sessionId: 'abcdef123456' } },
+        });
+      });
+
+      it('loads the session again for the tab that was chosen, with its clicks', async () => {
+        mockDetail.mockImplementation(async (_endpoint, options) => ({
+          ...withReplay(true),
+          replayTabs: twoTabs,
+          replayTabId: options.params.query?.replayTab ?? 'tab-1',
+        }));
+        renderPage();
+        const select = await screen.findByTestId('digitalExperienceSessionReplayTabSelect');
+
+        fireEvent.change(select, { target: { value: 'tab-2' } });
+
+        await waitFor(() =>
+          expect(mockDetail).toHaveBeenLastCalledWith(DETAIL_ENDPOINT, {
+            signal: expect.anything(),
+            params: {
+              path: { serviceName: 'shop', sessionId: 'abcdef123456' },
+              query: { replayTab: 'tab-2' },
+            },
+          })
+        );
+        await waitFor(() =>
+          expect(screen.getByTestId('digitalExperienceSessionReplayTabSelect')).toHaveValue('tab-2')
+        );
+        expect(screen.getByTestId('digitalExperienceSessionReplayTrigger')).toHaveAttribute(
+          'data-trigger',
+          'error'
+        );
+        expect(screen.getByTestId('digitalExperienceSessionReplayUnplayable')).toBeInTheDocument();
+      });
+    });
 
     it('plays the replay above the timeline when the session has one', async () => {
       mockDetail.mockResolvedValue(withReplay(true));

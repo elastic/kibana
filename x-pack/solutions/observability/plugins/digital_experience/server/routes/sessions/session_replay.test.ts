@@ -13,6 +13,7 @@ import {
   SESSION_REPLAY_PAGE_MAX_BYTES,
   SESSION_REPLAY_PAGE_RECORDS,
   InvalidReplayCursorError,
+  getReplayTabs,
   getSessionReplayEvents,
 } from './session_replay';
 
@@ -203,35 +204,39 @@ describe('getSessionReplayEvents', () => {
       tabResponse(TAB),
       response([
         record({ sequence: 0, event: meta }),
+        record({ sequence: 1, event: snapshot }),
         record({
-          sequence: 1,
-          event: snapshot,
+          sequence: 2,
+          event: input,
           body: json.slice(0, 10),
           chunk: { index: 0, count: 3 },
         }),
         record({
-          sequence: 1,
-          event: snapshot,
+          sequence: 2,
+          event: input,
           body: json.slice(20),
           chunk: { index: 2, count: 3 },
         }),
-        record({ sequence: 2, event: input, body: '{not json' }),
-        record({ sequence: 3, event: input, body: JSON.stringify({ note: 'no type' }) }),
-        record({ sequence: 4, event: input, body: 'garbage', packed: true }),
-        record({ sequence: 5, event: input }),
+        record({ sequence: 3, event: input, body: '{not json' }),
+        record({ sequence: 4, event: input, body: JSON.stringify({ note: 'no type' }) }),
+        record({ sequence: 5, event: input, body: 'garbage', packed: true }),
+        record({ sequence: 6, event: input }),
       ]),
     ]);
 
     const { events } = await getSessionReplayEvents(client, params);
 
-    expect(events).toEqual([meta, input]);
+    expect(events).toEqual([meta, snapshot, input]);
   });
 
   it('continues a full page from its last complete event, so a split event is read whole', async () => {
     const { client, read } = setup();
     const json = JSON.stringify(snapshot);
     const hits = Array.from({ length: SESSION_REPLAY_PAGE_RECORDS - 2 }, (_, index) =>
-      record({ sequence: index, event: { ...input, timestamp: 2_000 + index } })
+      record({
+        sequence: index,
+        event: index === 0 ? snapshot : { ...input, timestamp: 2_000 + index },
+      })
     );
     read([
       tabResponse(TAB),
@@ -408,7 +413,7 @@ describe('getSessionReplayEvents', () => {
   it('ends a page that has read its share of bytes and carries on from the next event', async () => {
     const { client, read } = setup();
     const largeEvent = (sequence: number) => ({
-      type: 3,
+      type: sequence === 0 ? 2 : 3,
       timestamp: 2_000 + sequence,
       data: { padding: 'x'.repeat(12 * 1024 * 1024) },
     });
@@ -487,5 +492,244 @@ describe('getSessionReplayEvents', () => {
       })
     ).rejects.toThrow(InvalidReplayCursorError);
     expect(client.search).not.toHaveBeenCalled();
+  });
+});
+
+describe('getSessionReplayEvents, tabs and segments', () => {
+  const SEGMENT_B = 'segment-2';
+
+  it('plays the tab it is asked for, without looking for the first', async () => {
+    const { client, read } = setup();
+    read([response([record({ sequence: 0, event: meta })])]);
+
+    await getSessionReplayEvents(client, { ...params, tabId: 'tab-9' });
+
+    expect(client.search).toHaveBeenCalledTimes(1);
+    const [request] = client.search.mock.calls.map(([searched]) => searched);
+    expect(JSON.stringify(request?.query)).toContain('"attributes.browser.tab.id":"tab-9"');
+  });
+
+  it('keeps the tab of the cursor over the one asked for', async () => {
+    const { client, read } = setup();
+    read([
+      tabResponse(TAB),
+      response(
+        Array.from({ length: SESSION_REPLAY_PAGE_RECORDS }, (_, index) =>
+          record({ sequence: index, event: index === 0 ? snapshot : input })
+        )
+      ),
+    ]);
+    const first = await getSessionReplayEvents(client, params);
+    read([response([])]);
+
+    await getSessionReplayEvents(client, { ...params, tabId: 'tab-9', cursor: first.nextCursor });
+
+    const request = client.search.mock.calls[2]?.[0];
+    expect(JSON.stringify(request?.query)).toContain(`"attributes.browser.tab.id":"${TAB}"`);
+    expect(JSON.stringify(request?.query)).not.toContain('tab-9');
+  });
+
+  it('plays a segment that lost its first full snapshot from its next one', async () => {
+    const { client, read } = setup();
+    const later = { ...snapshot, timestamp: 3_001 };
+    read([
+      tabResponse(TAB),
+      response([
+        record({ sequence: 5, event: { ...input, timestamp: 3_000 } }),
+        record({ sequence: 6, event: { ...input, timestamp: 3_000 } }),
+        record({ sequence: 7, event: { ...meta, timestamp: 3_001 } }),
+        record({ sequence: 8, event: later }),
+        record({ sequence: 9, event: { ...input, timestamp: 3_002 } }),
+      ]),
+    ]);
+
+    const { events } = await getSessionReplayEvents(client, params);
+
+    expect(events).toEqual([{ ...meta, timestamp: 3_001 }, later, { ...input, timestamp: 3_002 }]);
+  });
+
+  it('leaves out a segment that has no full snapshot at all, keeping what frames the page', async () => {
+    const { client, read } = setup();
+    read([
+      tabResponse(TAB),
+      response([record({ sequence: 0, event: meta }), record({ sequence: 1, event: input })]),
+    ]);
+
+    const { events } = await getSessionReplayEvents(client, params);
+
+    expect(events).toEqual([meta]);
+  });
+
+  it('plays the segments that follow a segment that cannot be played', async () => {
+    const { client, read } = setup();
+    const next = (event: object, sequence: number) =>
+      record({ sequence, event, segmentId: SEGMENT_B });
+    read([
+      tabResponse(TAB),
+      response([
+        record({ sequence: 3, event: { ...input, timestamp: 2_000 } }),
+        { ...next({ ...meta, timestamp: 4_000 }, 0), sort: [4_000, SEGMENT_B, 0, 0] },
+        { ...next({ ...snapshot, timestamp: 4_001 }, 1), sort: [4_001, SEGMENT_B, 1, 0] },
+        { ...next({ ...input, timestamp: 4_002 }, 2), sort: [4_002, SEGMENT_B, 2, 0] },
+      ]),
+    ]);
+
+    const { events } = await getSessionReplayEvents(client, params);
+
+    expect(events).toEqual([
+      { ...meta, timestamp: 4_000 },
+      { ...snapshot, timestamp: 4_001 },
+      { ...input, timestamp: 4_002 },
+    ]);
+  });
+
+  it('carries the segment being played to the next page', async () => {
+    const { client, read } = setup();
+    read([
+      tabResponse(TAB),
+      response(
+        Array.from({ length: SESSION_REPLAY_PAGE_RECORDS }, (_, index) =>
+          record({ sequence: index, event: index === 0 ? snapshot : input })
+        )
+      ),
+    ]);
+    const first = await getSessionReplayEvents(client, params);
+    read([response([record({ sequence: SESSION_REPLAY_PAGE_RECORDS, event: input })])]);
+
+    const second = await getSessionReplayEvents(client, { ...params, cursor: first.nextCursor });
+
+    expect(first.events).toHaveLength(SESSION_REPLAY_PAGE_RECORDS);
+    // The second page has no snapshot of its own, and its event is still played.
+    expect(second.events).toEqual([input]);
+  });
+
+  it('does not play the events of a segment whose snapshot a page ago belonged to another', async () => {
+    const { client } = setup();
+    const cursor = Buffer.from(
+      JSON.stringify({ tabId: TAB, playing: 'another-segment', after: [1_000, SEGMENT, 4, 0] })
+    ).toString('base64url');
+    client.search.mockResolvedValueOnce(response([record({ sequence: 5, event: input })]));
+
+    const { events } = await getSessionReplayEvents(client, { ...params, cursor });
+
+    expect(events).toEqual([]);
+  });
+});
+
+describe('getReplayTabs', () => {
+  const bucket = (
+    key: string,
+    {
+      first = 1_000,
+      last = 9_000,
+      segments = 2,
+      snapshots = 2,
+      trigger,
+    }: {
+      first?: number | null;
+      last?: number | null;
+      segments?: number;
+      snapshots?: number;
+      trigger?: string;
+    } = {}
+  ) => ({
+    key,
+    events: { first: { value: first }, last: { value: last }, segments: { value: segments } },
+    snapshots: { segments: { value: snapshots } },
+    starts: {
+      first: {
+        hits: {
+          hits: trigger ? [{ fields: { 'attributes.elastic.replay.trigger': [trigger] } }] : [],
+        },
+      },
+    },
+  });
+
+  const tabsResponse = (buckets: Array<ReturnType<typeof bucket>>): SearchResponse =>
+    ({
+      _shards: SHARDS,
+      timed_out: false,
+      hits: { hits: [] },
+      aggregations: { tabs: { buckets } },
+    }) as unknown as SearchResponse;
+
+  it('lists the tabs with their page loads, the ones that can be played and how they started', async () => {
+    const { client, read } = setup();
+    read([
+      tabsResponse([
+        bucket('tab-1', { trigger: 'sampled' }),
+        bucket('tab-2', { first: 2_000, last: 3_000, segments: 3, snapshots: 1, trigger: 'error' }),
+      ]),
+    ]);
+
+    const tabs = await getReplayTabs(client, params);
+
+    expect(tabs).toEqual([
+      {
+        tabId: 'tab-1',
+        startTimestamp: 1_000,
+        endTimestamp: 9_000,
+        segments: 2,
+        playableSegments: 2,
+        trigger: 'sampled',
+      },
+      {
+        tabId: 'tab-2',
+        startTimestamp: 2_000,
+        endTimestamp: 3_000,
+        segments: 3,
+        playableSegments: 1,
+        trigger: 'error',
+      },
+    ]);
+  });
+
+  it('reads no event body: it aggregates the records of the session, in the order the tabs started', async () => {
+    const { client, read } = setup();
+    read([tabsResponse([])]);
+
+    await getReplayTabs(client, params);
+
+    const [request] = client.search.mock.calls.map(([searched]) => searched);
+    expect(request).toMatchObject({ index: 'logs-rum.replay.otel-*', size: 0, _source: false });
+    expect(request?.aggs?.tabs).toMatchObject({
+      terms: { field: 'attributes.browser.tab.id', order: { 'events>first': 'asc' } },
+    });
+    const filter = JSON.stringify(request?.query);
+    expect(filter).toContain('"attributes.session.id":"s1"');
+    expect(filter).toContain('"resource.attributes.service.name":"shop"');
+    expect(filter).toContain('elastic.replay.event');
+    expect(filter).toContain('elastic.replay.start');
+    expect(JSON.stringify(request?.aggs)).toContain('"attributes.elastic.replay.event.type":2');
+  });
+
+  it('lists no tab that has start records and no event, and reads no trigger it does not know', async () => {
+    const { client, read } = setup();
+    read([
+      tabsResponse([
+        bucket('empty', { first: null, last: null, segments: 0, snapshots: 0 }),
+        bucket('tab-1', { trigger: 'manual' }),
+      ]),
+    ]);
+
+    const tabs = await getReplayTabs(client, params);
+
+    expect(tabs.map(({ tabId, trigger }) => ({ tabId, trigger }))).toEqual([
+      { tabId: 'tab-1', trigger: null },
+    ]);
+  });
+
+  it('lists no tab for a session without a recording', async () => {
+    const { client, read } = setup();
+    read([{ _shards: SHARDS, timed_out: false, hits: { hits: [] } } as unknown as SearchResponse]);
+
+    expect(await getReplayTabs(client, params)).toEqual([]);
+  });
+
+  it('fails when the search was incomplete, as a missing tab would hide a recording', async () => {
+    const { client, read } = setup();
+    read([{ ...tabsResponse([]), timed_out: true }]);
+
+    await expect(getReplayTabs(client, params)).rejects.toThrow('The replay search was incomplete');
   });
 });
