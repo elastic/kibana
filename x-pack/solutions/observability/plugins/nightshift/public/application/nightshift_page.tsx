@@ -69,6 +69,8 @@ const getExecutionContextPage = (pathname: string, canUseAutomationsPage: boolea
       return 'sources';
     case 'automations':
       return canUseAutomationsPage ? 'automations' : 'landing';
+    case 'homepage-v2':
+      return 'homepage-v2';
     default:
       return 'landing';
   }
@@ -123,6 +125,12 @@ const NightshiftOnboarding = dynamic(loadNightshiftOnboarding, {
 const SetupNightshiftOnboarding = dynamic(loadNightshiftOnboarding, {
   fallback: getCenteredLoadingFallback('nightshiftOnboardingLazyLoading'),
 });
+
+const HomepageV2Page = dynamic(
+  () =>
+    import('../pages/homepage_v2/page').then(({ HomepageV2Page: Page }) => ({ default: Page })),
+  { fallback: getPageSectionLoadingFallback('nightshiftHomepageV2PageLazyLoading') }
+);
 
 const SettingsPage = dynamic(
   () => import('../pages/settings/page').then(({ SettingsPage: Page }) => ({ default: Page })),
@@ -236,6 +244,7 @@ export function NightshiftPage(): React.ReactElement | null {
   const isSourcesPage = pathname === '/sources' || pathname.startsWith('/sources/');
   const isDetectionPage = pathname === '/detections' || pathname.startsWith('/detections/');
   const isSettingsPage = pathname === '/settings' || pathname.startsWith('/settings/');
+  const isHomepageV2Page = pathname === '/homepage-v2' || pathname.startsWith('/homepage-v2/');
   const canUseAutomationsPage = canUseAutomations && pathname.startsWith('/automations');
   const isAutomationDetailRoute = pathname.startsWith('/automations/');
 
@@ -368,6 +377,20 @@ export function NightshiftPage(): React.ReactElement | null {
   const pageBackgroundCss = css`
     background: ${pageBackground};
   `;
+
+  // The homepage v2 prototype owns its own onboarding, so it renders whether or not the space is
+  // set up.
+  if (isHomepageV2Page) {
+    return (
+      <ObservabilityPageTemplate
+        data-test-subj="nightshiftPage"
+        restrictWidth={false}
+        pageSectionProps={{ paddingSize: 'none', css: pageBackgroundCss }}
+      >
+        <HomepageV2Page />
+      </ObservabilityPageTemplate>
+    );
+  }
 
   // Until the space is set up, every page shows the regular onboarding, which starts at its
   // "Enable Elastic nightshift" step, for everyone: only admins can complete it.
