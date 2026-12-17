@@ -66,6 +66,36 @@ describe('runReconciliation', () => {
     expect(result.processed).toBe(1);
   });
 
+  it('hands the writer each case rebuilt from its raw hit, space and references included', async () => {
+    const so = {
+      ...makeCase('case-A'),
+      namespaces: ['space-1'],
+      references: [{ type: 'action', id: 'connector-1', name: 'connectorId' }],
+    };
+    const { client, writer } = setup([so]);
+
+    await runReconciliation({ savedObjectsClient: client, writer, logger, lastRunAt: undefined });
+
+    expect(writer.bulkUpsertCasesAwait).toHaveBeenCalledWith([so]);
+  });
+
+  it('rejects without a new cursor when the writer fails, so the caller keeps the old one', async () => {
+    const { client, writer } = setup([makeCase('case-A')]);
+    writer.bulkUpsertCasesAwait.mockRejectedValue(
+      new Error('Incomplete case observable preview search')
+    );
+
+    await expect(
+      runReconciliation({
+        savedObjectsClient: client,
+        writer,
+        logger,
+        lastRunAt: '2026-05-04T00:00:00.000Z',
+      })
+    ).rejects.toThrow('Incomplete case observable preview search');
+    expect(client.closePointInTime).toHaveBeenCalledWith('new-pit');
+  });
+
   it('reconciles never-patched cases created since lastRunAt and skips older never-patched cases', async () => {
     // A newly-created case whose writer hook failed has
     // `updated_at: null` until someone patches it. The null branch is

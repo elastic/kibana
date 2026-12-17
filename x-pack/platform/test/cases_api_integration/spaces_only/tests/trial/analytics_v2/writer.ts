@@ -139,6 +139,54 @@ export default ({ getService }: FtrProviderContext): void => {
       expect(rebuilt.case.total_observables).to.be(2);
     });
 
+    it('keeps objects of another space or owner that reference the case out of the preview', async () => {
+      const typeKey = OBSERVABLE_TYPE_IPV4.key;
+      const caseA = await createCase(supertestWithoutAuth, getPostCaseRequest(), 200, auth);
+      const defaultSpaceAuth = getAuthWithSuperUser(null);
+      const caseB = await createCase(
+        supertestWithoutAuth,
+        getPostCaseRequest(),
+        200,
+        defaultSpaceAuth
+      );
+      await waitForAnalyticsCase(es, caseA.id);
+      await waitForAnalyticsCase(es, caseB.id);
+      const seed = (caseId: string, space: string, owner: string, id: string, value: string) =>
+        seedObservables({
+          es,
+          caseId,
+          owner,
+          space,
+          observables: [{ id, typeKey, value, createdAt: '2026-01-01T00:00:00.000Z' }],
+        });
+      await seed(caseA.id, 'space1', caseA.owner, 'own-a', '10.0.2.1');
+      await seed(caseA.id, 'default', caseA.owner, 'other-space', '10.0.2.2');
+      await seed(caseA.id, 'space1', 'observabilityFixture', 'other-owner', '10.0.2.3');
+      await seed(caseB.id, 'default', caseB.owner, 'own-b', '10.0.2.4');
+
+      const title = 'case referenced from another space and owner';
+      await updateCase({
+        supertest: supertestWithoutAuth,
+        params: { cases: [{ id: caseA.id, version: caseA.version, title }] },
+        auth,
+      });
+      await waitForAnalyticsCaseUpdate(es, caseA.id, (doc) => doc.case.title === title);
+      expect((await getAnalyticsCase(es, caseA.id)).case.observables).to.eql({
+        [typeKey]: ['10.0.2.1'],
+      });
+
+      // The reset reads both cases in one preview search across both spaces.
+      await resetV2(supertest);
+      await waitForAnalyticsCase(es, caseA.id);
+      await waitForAnalyticsCase(es, caseB.id);
+      expect((await getAnalyticsCase(es, caseA.id)).case.observables).to.eql({
+        [typeKey]: ['10.0.2.1'],
+      });
+      expect((await getAnalyticsCase(es, caseB.id)).case.observables).to.eql({
+        [typeKey]: ['10.0.2.4'],
+      });
+    });
+
     it('deleteCase → analytics doc removed', async () => {
       const created = await createCase(supertestWithoutAuth, getPostCaseRequest(), 200, auth);
       await waitForAnalyticsCase(es, created.id);
