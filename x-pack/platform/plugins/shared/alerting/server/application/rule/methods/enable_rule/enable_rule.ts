@@ -8,7 +8,6 @@ import Boom from '@hapi/boom';
 import { omit } from 'lodash';
 import type { SavedObject } from '@kbn/core/server';
 import { TaskStatus } from '@kbn/task-manager-plugin/server';
-import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import type { RawRule, RuleTypeParams } from '../../../../types';
 import { resetMonitoringLastRun, getNextRuleRun } from '../../../../lib';
 import { WriteOperations, AlertingAuthorizationEntity } from '../../../../authorization';
@@ -76,14 +75,10 @@ async function enableWithOCC(context: RulesClientContext, params: EnableRulePara
     version = alert.version;
   }
 
-  // TODO: rrule schedules are not counted towards the schedule limit yet, see
-  // https://github.com/elastic/kibana-team/issues/2683
-  const validationPayload = isIntervalSchedule(attributes.schedule)
-    ? await validateScheduleLimit({
-        context,
-        updatedInterval: attributes.schedule.interval,
-      })
-    : null;
+  const validationPayload = await validateScheduleLimit({
+    context,
+    updatedSchedule: attributes.schedule,
+  });
 
   if (validationPayload) {
     throw Boom.badRequest(

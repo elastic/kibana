@@ -16,7 +16,7 @@ import type {
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { RuleChangeTracking } from '@kbn/alerting-types';
 import { RuleChangeTrackingAction } from '@kbn/alerting-types';
-import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
+import type { Schedule } from '@kbn/response-ops-scheduling-types';
 import { logRuleChanges } from '../../../application/rule/methods/common_utils/log_rule_changes';
 import type { RuleParams } from '../../../application/rule/types';
 import type { ValidateScheduleLimitResult } from '../../../application/rule/methods/get_schedule_frequency';
@@ -50,8 +50,8 @@ export interface BulkEditOccOptions<Params extends RuleParams> {
   changeTracking?: RuleChangeTracking;
 }
 
-const isValidInterval = (interval: string | undefined): interval is string => {
-  return interval !== undefined;
+const isValidSchedule = (schedule: Schedule | undefined): schedule is Schedule => {
+  return schedule !== undefined;
 };
 
 export async function bulkEditRulesOcc<Params extends RuleParams>(
@@ -74,21 +74,17 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
   const apiKeysMap: ApiKeysMap = new Map();
   const username = await context.getUserName();
   const profileUid = await context.getProfileUid();
-  const prevInterval: string[] = [];
+  // The current schedules of the enabled rules, credited back only for the rules that get updated
+  const prevScheduleById = new Map<string, Schedule>();
   const migratedRuleIds = new Set<string>();
 
   for await (const response of rulesFinder.find()) {
     if (options.shouldValidateSchedule) {
-      const intervals = response.saved_objects
-        .filter((rule) => rule.attributes.enabled)
-        .map((rule) =>
-          isIntervalSchedule(rule.attributes.schedule)
-            ? rule.attributes.schedule.interval
-            : undefined
-        )
-        .filter(isValidInterval);
-
-      prevInterval.concat(intervals);
+      for (const { id, attributes } of response.saved_objects) {
+        if (attributes.enabled && isValidSchedule(attributes.schedule)) {
+          prevScheduleById.set(id, attributes.schedule);
+        }
+      }
     }
 
     const migratedIds = await bulkMigrateLegacyActions({
@@ -116,18 +112,17 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
   await rulesFinder.close();
 
   if (options.shouldValidateSchedule) {
-    const updatedInterval = rules
+    const prevSchedule = rules.map((rule) => prevScheduleById.get(rule.id)).filter(isValidSchedule);
+    const updatedSchedule = rules
       .filter((rule) => rule.attributes.enabled)
-      .map((rule) =>
-        isIntervalSchedule(rule.attributes.schedule) ? rule.attributes.schedule.interval : undefined
-      )
-      .filter(isValidInterval);
+      .map((rule) => rule.attributes.schedule)
+      .filter(isValidSchedule);
 
     let validationPayload: ValidateScheduleLimitResult = null;
     validationPayload = await validateScheduleLimit({
       context,
-      prevInterval,
-      updatedInterval,
+      prevSchedule,
+      updatedSchedule,
     });
 
     if (validationPayload) {
@@ -152,7 +147,7 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
             interval: validationPayload!.interval,
             intervalAvailable: validationPayload!.intervalAvailable,
             action: 'bulkEdit',
-            rules: updatedInterval.length,
+            rules: updatedSchedule.length,
           }),
           rule: {
             id: rule.id,

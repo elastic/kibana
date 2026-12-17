@@ -39,11 +39,9 @@ const mockRruleSchedule = {
   rrule: { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] },
 };
 
-describe('rule model version 18', () => {
-  const schemas = ruleModelVersions['18']?.schemas;
-
-  const validateForwardCompatibility = (attributes: Record<string, unknown>) => {
-    const forwardCompatibility = schemas?.forwardCompatibility;
+const getForwardCompatibilityValidator =
+  (version: string) => (attributes: Record<string, unknown>) => {
+    const forwardCompatibility = ruleModelVersions[version]?.schemas?.forwardCompatibility;
     if (!forwardCompatibility) {
       throw new Error('Missing forwardCompatibility schema');
     }
@@ -51,6 +49,10 @@ describe('rule model version 18', () => {
       ? forwardCompatibility(attributes)
       : forwardCompatibility.validate(attributes);
   };
+
+describe('rule model version 18', () => {
+  const schemas = ruleModelVersions['18']?.schemas;
+  const validateForwardCompatibility = getForwardCompatibilityValidator('18');
 
   it('reads rules with an interval or rrule schedule', () => {
     expect(() =>
@@ -70,5 +72,28 @@ describe('rule model version 18', () => {
   // rrule rules are not counted by the schedule limit yet, so they can't be created or imported
   it('does not create rules with an rrule schedule', () => {
     expect(() => schemas?.create?.validate({ ...mockRule, schedule: mockRruleSchedule })).toThrow();
+  });
+});
+
+describe('rule model version 19', () => {
+  const schemas = ruleModelVersions['19']?.schemas;
+  const validateForwardCompatibility = getForwardCompatibilityValidator('19');
+
+  it('reads rules with an interval or rrule schedule', () => {
+    expect(() =>
+      validateForwardCompatibility({ ...mockRule, schedule: mockIntervalSchedule })
+    ).not.toThrow();
+    expect(() =>
+      validateForwardCompatibility({ ...mockRule, schedule: mockRruleSchedule })
+    ).not.toThrow();
+  });
+
+  it('creates rules with an interval or rrule schedule', () => {
+    expect(() =>
+      schemas?.create?.validate({ ...mockRule, schedule: mockIntervalSchedule })
+    ).not.toThrow();
+    expect(() =>
+      schemas?.create?.validate({ ...mockRule, schedule: mockRruleSchedule })
+    ).not.toThrow();
   });
 });

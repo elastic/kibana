@@ -8,7 +8,8 @@
 import Boom from '@hapi/boom';
 import pMap from 'p-map';
 import { withSpan } from '@kbn/apm-utils';
-import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
+import { isEqual } from 'lodash';
+import type { Schedule } from '@kbn/response-ops-scheduling-types';
 import type { SavedObject, SavedObjectsBulkCreateObject } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import { RuleChangeTrackingAction, type RuleChangeTracking } from '@kbn/alerting-types';
@@ -184,33 +185,30 @@ async function runBatch<Params extends RuleParams>({
     }
   );
 
-  const prevInterval: string[] = [];
-  const updatedInterval: string[] = [];
+  const prevSchedule: Schedule[] = [];
+  const updatedSchedule: Schedule[] = [];
   for (const { item, original } of toPrepare) {
     const { enabled, schedule } = original.attributes;
-    if (!enabled || !isIntervalSchedule(item.data.schedule)) {
+    if (!enabled || !item.data.schedule || isEqual(schedule, item.data.schedule)) {
       continue;
     }
-    // An rrule schedule is not counted yet, so moving from rrule to interval only adds load
-    if (!isIntervalSchedule(schedule)) {
-      updatedInterval.push(item.data.schedule.interval);
-    } else if (schedule.interval !== item.data.schedule.interval) {
-      prevInterval.push(schedule.interval);
-      updatedInterval.push(item.data.schedule.interval);
+    if (schedule) {
+      prevSchedule.push(schedule);
     }
+    updatedSchedule.push(item.data.schedule);
   }
 
-  if (updatedInterval.length > 0) {
+  if (updatedSchedule.length > 0) {
     const overflow = await withSpan(
       { name: 'bulkUpdateRules.runBatch.validateScheduleLimit', type: 'rules' },
-      () => validateScheduleLimit({ context, prevInterval, updatedInterval })
+      () => validateScheduleLimit({ context, prevSchedule, updatedSchedule })
     );
     if (overflow) {
       const message = getRuleCircuitBreakerErrorMessage({
         interval: overflow.interval,
         intervalAvailable: overflow.intervalAvailable,
         action: 'bulkUpdate',
-        rules: updatedInterval.length,
+        rules: updatedSchedule.length,
       });
       const circuitBreaker = (item: BulkUpdateRulesItem<Params>): BulkOperationError => ({
         message,

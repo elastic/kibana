@@ -12,7 +12,6 @@ import { AlertConsumers } from '@kbn/rule-data-utils';
 import type { SavedObject } from '@kbn/core/server';
 import { SavedObjectsUtils } from '@kbn/core/server';
 import { withSpan } from '@kbn/apm-utils';
-import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import type { SanitizedRule, RawRule } from '../../../../types';
 import { getDefaultMonitoring } from '../../../../lib';
 import { WriteOperations, AlertingAuthorizationEntity } from '../../../../authorization';
@@ -78,14 +77,10 @@ export async function cloneRule<Params extends RuleParams = never>(
   }
 
   let validationPayload: ValidateScheduleLimitResult = null;
-  // TODO: rrule schedules are not counted towards the schedule limit yet, see
-  // https://github.com/elastic/kibana-team/issues/2683
   if (ruleSavedObject.attributes.enabled) {
     validationPayload = await validateScheduleLimit({
       context,
-      updatedInterval: isIntervalSchedule(ruleSavedObject.attributes.schedule)
-        ? ruleSavedObject.attributes.schedule.interval
-        : [],
+      updatedSchedule: ruleSavedObject.attributes.schedule,
     });
   }
   if (validationPayload) {

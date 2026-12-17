@@ -258,7 +258,7 @@ describe('clone', () => {
       });
 
       expect(validateScheduleLimit).toHaveBeenCalledWith(
-        expect.objectContaining({ updatedInterval: '10s' })
+        expect.objectContaining({ updatedSchedule: { interval: '10s' } })
       );
     });
 

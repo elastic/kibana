@@ -236,18 +236,14 @@ async function preValidate<Params extends RuleParams>({
   );
 
   // Phase A3: schedule-limit circuit breaker across all enabled rules upfront.
-  // TODO: rrule schedules are not counted towards the schedule limit yet, see
-  // https://github.com/elastic/kibana-team/issues/2683
-  const updatedInterval = [...validated.values()]
+  const updatedSchedule = [...validated.values()]
     .filter((v) => v.rule.data.enabled)
-    .flatMap((v) =>
-      isIntervalSchedule(v.rule.data.schedule) ? [v.rule.data.schedule.interval] : []
-    );
+    .map((v) => v.rule.data.schedule);
 
-  if (updatedInterval.length > 0) {
+  if (updatedSchedule.length > 0) {
     const overflow = await withSpan(
       { name: 'bulkCreateRules.preValidate.validateScheduleLimit', type: 'rules' },
-      () => validateScheduleLimit({ context, updatedInterval })
+      () => validateScheduleLimit({ context, updatedSchedule })
     );
     if (overflow) {
       throw Boom.badRequest(
@@ -255,7 +251,7 @@ async function preValidate<Params extends RuleParams>({
           interval: overflow.interval,
           intervalAvailable: overflow.intervalAvailable,
           action: 'bulkCreate',
-          rules: updatedInterval.length,
+          rules: updatedSchedule.length,
         })
       );
     }
