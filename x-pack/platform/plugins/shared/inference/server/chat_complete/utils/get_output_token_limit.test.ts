@@ -12,7 +12,7 @@ import { getOutputTokenLimit } from './get_output_token_limit';
 const connector = {
   type: InferenceConnectorType.OpenAI,
   config: { defaultModel: 'gpt-4o' },
-} as InferenceConnector;
+} as unknown as InferenceConnector;
 
 describe('getOutputTokenLimit', () => {
   it('omits an invalid cap', () => {
@@ -28,37 +28,56 @@ describe('getOutputTokenLimit', () => {
     });
   });
 
-  it.each([
-    'o1',
-    'o1-mini',
-    'o3',
-    'o4-mini',
-    'gpt-5',
-    'gpt-5.2-chat',
-    'openai/gpt-5',
-    'llm-gateway/gpt-5.2-chat',
-    '.openai-gpt-5.4-chat',
-  ])('sends max_completion_tokens for %s', (modelName) => {
-    expect(getOutputTokenLimit(16000, { connector, modelName })).toEqual({
-      max_completion_tokens: 16000,
-    });
+  it('sends max_completion_tokens for reasoning model names', () => {
+    for (const modelName of [
+      'o1',
+      'o1-mini',
+      'o3',
+      'o4-mini',
+      'gpt-5',
+      'gpt-5.2-chat',
+      'openai/gpt-5',
+      'llm-gateway/gpt-5.2-chat',
+      '.openai-gpt-5.4-chat',
+    ]) {
+      expect(getOutputTokenLimit(16000, { connector, modelName })).toEqual({
+        max_completion_tokens: 16000,
+      });
+    }
   });
 
-  it.each(['foo1', 'bar-o3x', 'gpt-4o', 'gpt-4.1', 'prod-reasoning'])(
-    'sends max_tokens for %s',
-    (modelName) => {
+  it('sends max_tokens for non-reasoning model names', () => {
+    for (const modelName of ['foo1', 'bar-o3x', 'gpt-4o', 'gpt-4.1', 'prod-reasoning']) {
       expect(getOutputTokenLimit(16000, { connector, modelName })).toEqual({ max_tokens: 16000 });
     }
-  );
+  });
 
   it('uses the connector default model when the call does not name one', () => {
     const reasoningConnector = {
       type: InferenceConnectorType.OpenAI,
       config: { defaultModel: 'gpt-5' },
-    } as InferenceConnector;
+    } as unknown as InferenceConnector;
 
     expect(getOutputTokenLimit(16000, { connector: reasoningConnector })).toEqual({
       max_completion_tokens: 16000,
+    });
+  });
+
+  it('reads the model from an Azure OpenAI deployment URL when the connector has no model', () => {
+    const azure = (deployment: string) =>
+      ({
+        type: InferenceConnectorType.OpenAI,
+        config: {
+          apiProvider: 'Azure OpenAI',
+          apiUrl: `https://example.openai.azure.com/openai/deployments/${deployment}/chat/completions?api-version=2025-01-01-preview`,
+        },
+      }) as unknown as InferenceConnector;
+
+    expect(getOutputTokenLimit(16000, { connector: azure('gpt-5-chat') })).toEqual({
+      max_completion_tokens: 16000,
+    });
+    expect(getOutputTokenLimit(16000, { connector: azure('gpt-4.1') })).toEqual({
+      max_tokens: 16000,
     });
   });
 
@@ -67,7 +86,7 @@ describe('getOutputTokenLimit', () => {
       ({
         type: InferenceConnectorType.Inference,
         config: { defaultModel: 'gpt-4o', maxTokens },
-      } as unknown as InferenceConnector);
+      }) as unknown as InferenceConnector;
 
     it('applies when the caller sends no cap', () => {
       expect(getOutputTokenLimit(undefined, { connector: capped(2048) })).toEqual({

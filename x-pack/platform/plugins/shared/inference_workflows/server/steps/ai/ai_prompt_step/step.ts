@@ -382,11 +382,19 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         const invocationResult = await runnable.invoke(modelInput, {
           signal: context.abortSignal,
         });
+        const rawMessage = invocationResult.raw;
+        // Structured output types `raw` as BaseMessage. Tool calls live on the AI message subclass.
+        const toolCalls =
+          rawMessage !== undefined &&
+          'tool_calls' in rawMessage &&
+          Array.isArray(rawMessage.tool_calls)
+            ? rawMessage.tool_calls
+            : undefined;
         assertVisibleAnswerWithinTokenCap(
-          invocationResult.raw?.content,
+          rawMessage?.content,
           reasoningLevel,
           maxTokens,
-          invocationResult.raw?.tool_calls
+          toolCalls
         );
         return {
           // We modify the output to match the expected schema

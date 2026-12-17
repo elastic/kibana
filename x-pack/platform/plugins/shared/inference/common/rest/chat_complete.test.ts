@@ -48,19 +48,25 @@ describe('createChatCompleteRestApi', () => {
   it('forwards a positive maxTokens and drops an invalid one', async () => {
     http.fetch.mockResolvedValue({});
 
+    const lastRequestBody = () => {
+      // HttpHandler's last overload is a single options object, but this API calls fetch(path, options).
+      const call = http.fetch.mock.lastCall as unknown as [string, { body: string }];
+      return JSON.parse(call[1].body) as Record<string, unknown>;
+    };
+
     await chatComplete({
       connectorId: 'my-connector',
       messages: [{ role: MessageRole.User, content: 'question' }],
       maxTokens: 16000,
     });
-    expect(JSON.parse(http.fetch.mock.lastCall![1].body as string).maxTokens).toBe(16000);
+    expect(lastRequestBody().maxTokens).toBe(16000);
 
     await chatComplete({
       connectorId: 'my-connector',
       messages: [{ role: MessageRole.User, content: 'question' }],
       maxTokens: -1,
     });
-    expect(JSON.parse(http.fetch.mock.lastCall![1].body as string)).not.toHaveProperty('maxTokens');
+    expect(lastRequestBody()).not.toHaveProperty('maxTokens');
   });
 
   it('calls http.fetch with the right parameters when stream is true', async () => {

@@ -325,21 +325,44 @@ export const chatCompleteSuite = (
       });
     });
 
-    describe('output token limit', () => {
-      const chatComplete = async (id: string, body: Record<string, unknown> = {}) => {
-        const response = await supertest
+    // Bedrock connectors have no output token setting to exercise here
+    const describeOutputTokenLimit = connectorType === '.bedrock' ? describe.skip : describe;
+
+    describeOutputTokenLimit('output token limit', () => {
+      const chatComplete = (id: string, body: Record<string, unknown> = {}) =>
+        supertest
           .post(`/internal/inference/chat_complete`)
           .set('kbn-xsrf', 'kibana')
-          .send({ connectorId: id, messages: LONG_ANSWER_MESSAGES, ...body })
-          .expect(200);
-        return response.body as { tokens?: { completion: number } };
+          .send({ connectorId: id, messages: LONG_ANSWER_MESSAGES, ...body });
+
+      // The model must be able to finish its answer, otherwise there is nothing to compare to.
+      const chatCompleteUncapped = async (id: string) => {
+        const response = await chatComplete(id, { maxTokens: 4096 });
+        expect(response.status).to.eql(
+          200,
+          `chat_complete failed for ${id}: ${JSON.stringify(response.body)}`
+        );
+        return response.body as { tokens: { completion: number } };
+      };
+
+      // A capped response ends one of two ways: the model finishes inside the cap and reports at
+      // most that many completion tokens, or it is cut off (finish_reason `length`, which is what
+      // reasoning models do when they spend the cap thinking) and the API returns this error.
+      const expectOutputLimited = (response: { status: number; body: any }, id: string) => {
+        const details = `chat_complete for ${id}: ${JSON.stringify(response.body)}`;
+        if (response.status === 200) {
+          expect(response.body.tokens?.completion).to.be.greaterThan(0, details);
+          expect(response.body.tokens.completion).to.be.lessThan(OUTPUT_TOKEN_CAP + 1, details);
+        } else {
+          expect(response.body.code).to.eql('outputTokenLimitReachedError', details);
+        }
       };
 
       it('stops generating at the maxTokens sent by the caller', async () => {
-        const { tokens } = await chatComplete(connectorId, { maxTokens: OUTPUT_TOKEN_CAP });
-
-        expect(tokens?.completion).to.be.greaterThan(0);
-        expect(tokens!.completion).to.be.lessThan(OUTPUT_TOKEN_CAP + 1);
+        expectOutputLimited(
+          await chatComplete(connectorId, { maxTokens: OUTPUT_TOKEN_CAP }),
+          connectorId
+        );
       });
 
       // `maxTokens` in the connector config is only supported by the External Inference connector
@@ -378,23 +401,20 @@ export const chatCompleteSuite = (
           });
 
           it('answers at length without the cap, so the cap is what stops it', async () => {
-            const { tokens } = await chatComplete(connectorId, { maxTokens: 256 });
+            const { tokens } = await chatCompleteUncapped(connectorId);
 
-            expect(tokens!.completion).to.be.greaterThan(OUTPUT_TOKEN_CAP);
+            expect(tokens.completion).to.be.greaterThan(OUTPUT_TOKEN_CAP);
           });
 
           it('limits the output when the caller sends no maxTokens', async () => {
-            const { tokens } = await chatComplete(cappedConnectorId);
-
-            expect(tokens?.completion).to.be.greaterThan(0);
-            expect(tokens!.completion).to.be.lessThan(OUTPUT_TOKEN_CAP + 1);
+            expectOutputLimited(await chatComplete(cappedConnectorId), cappedConnectorId);
           });
 
           it('lowers a larger maxTokens sent by the caller to the connector value', async () => {
-            const { tokens } = await chatComplete(cappedConnectorId, { maxTokens: 256 });
-
-            expect(tokens?.completion).to.be.greaterThan(0);
-            expect(tokens!.completion).to.be.lessThan(OUTPUT_TOKEN_CAP + 1);
+            expectOutputLimited(
+              await chatComplete(cappedConnectorId, { maxTokens: 4096 }),
+              cappedConnectorId
+            );
           });
         });
       }

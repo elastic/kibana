@@ -39,6 +39,18 @@ const modelRequiresMaxCompletionTokens = (model: string): boolean => {
 };
 
 /**
+ * Azure OpenAI connectors have no model setting: the model is the deployment name in the URL path
+ * (`.../openai/deployments/gpt-5-chat/chat/completions`).
+ */
+const getAzureDeploymentName = (apiUrl: unknown): string | undefined => {
+  if (typeof apiUrl !== 'string') {
+    return undefined;
+  }
+  const match = /\/deployments\/([^/?#]+)/i.exec(apiUrl);
+  return match ? decodeURIComponent(match[1]) : undefined;
+};
+
+/**
  * Maps a caller token cap onto the OpenAI-shaped field the target model accepts.
  * Invalid caps are omitted so the provider default applies.
  */
@@ -62,7 +74,8 @@ export const getOutputTokenLimit = (
     modelName?.trim() ||
     modelId?.trim() ||
     connector?.config?.providerConfig?.model_id ||
-    connector?.config?.defaultModel;
+    connector?.config?.defaultModel ||
+    getAzureDeploymentName(connector?.config?.apiUrl);
 
   if (typeof model === 'string' && modelRequiresMaxCompletionTokens(model)) {
     return { max_completion_tokens: normalized };

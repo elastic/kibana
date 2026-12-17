@@ -294,7 +294,7 @@ describe('inferenceAdapter', () => {
           }),
         }),
       });
-      expect(executorMock.invoke.mock.calls[0][0].subActionParams.body).not.toHaveProperty(
+      expect(executorMock.invoke.mock.calls[0]?.[0]?.subActionParams?.body).not.toHaveProperty(
         'max_tokens'
       );
     });
