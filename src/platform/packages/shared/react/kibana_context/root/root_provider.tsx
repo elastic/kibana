@@ -110,7 +110,7 @@ export const KibanaRootContextProvider: FC<PropsWithChildren<KibanaRootContextPr
     );
     return rootContextProvider;
   } else {
-    const { theme, globalStyles, colorMode, modify, mountElement } = props;
+    const { theme, globalStyles, colorMode, modify, mountElement, flyoutContainer } = props;
     return (
       <KibanaEuiProvider
         {...{
@@ -120,6 +120,7 @@ export const KibanaRootContextProvider: FC<PropsWithChildren<KibanaRootContextPr
           colorMode,
           modify,
           mountElement,
+          flyoutContainer,
         }}
       >
         {rootContextProvider}

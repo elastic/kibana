@@ -41,6 +41,8 @@ export interface KibanaEuiProviderProps extends Pick<EuiProviderProps<{}>, 'modi
    * resolves its nearest ancestor `EuiBreakpointContainer` synchronously on the first render.
    */
   mountElement?: HTMLElement | null;
+  /** Overrides the default `EuiFlyout` container selector (`#app-main-container`). */
+  flyoutContainer?: string;
 }
 
 const sharedCacheOptions = {
@@ -110,29 +112,31 @@ const useIsStaticRender = () =>
 
 /**
  * Resolves the host DOM element when a caller did not pass `mountElement` (e.g. `rendering.addContext`).
- * Renders a hidden `<span>` next to `{children}` until `useLayoutEffect` reads `parentElement` before paint.
+ * Renders only a hidden `<span>` on Pass 1 so `{children}` mount once in Pass 2 (before paint)
+ * with the resolved container scope.
  */
 const useResolvedMountElement = (
   explicitMountElement: HTMLElement | null | undefined,
   isStaticRender: boolean
 ) => {
   const markerRef = useRef<HTMLSpanElement>(null);
-  const [detectedElement, setDetectedElement] = useState<HTMLElement | null>(null);
+  const [detectedElement, setDetectedElement] = useState<HTMLElement | null | undefined>(undefined);
   const needsMarker = explicitMountElement === undefined && !isStaticRender;
 
   useLayoutEffect(() => {
     if (!needsMarker) {
-      setDetectedElement(null);
+      setDetectedElement(undefined);
       return;
     }
     const parent = markerRef.current?.parentElement;
-    setDetectedElement(parent?.isConnected ? parent : document.body);
+    setDetectedElement(parent?.isConnected ? parent : null);
   }, [needsMarker]);
 
   return {
     markerRef,
-    showMarker: needsMarker && detectedElement === null,
-    resolvedElement: explicitMountElement !== undefined ? explicitMountElement : detectedElement,
+    showMarker: needsMarker && detectedElement === undefined,
+    resolvedElement:
+      explicitMountElement !== undefined ? explicitMountElement : (detectedElement ?? null),
   };
 };
 
@@ -147,6 +151,7 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
   colorMode: colorModeProp,
   modify,
   mountElement,
+  flyoutContainer,
   children,
 }) => {
   const { theme$ } = theme;
@@ -189,6 +194,20 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
   // elsewhere.  Should be a passive addition to anyone using the older theme provider(s).
   const globalStyles = globalStylesProp === false ? false : undefined;
 
+  const resolvedComponentDefaults = useMemo(
+    () =>
+      flyoutContainer
+        ? {
+            ...componentDefaults,
+            EuiFlyout: {
+              ...componentDefaults.EuiFlyout,
+              container: flyoutContainer,
+            },
+          }
+        : componentDefaults,
+    [flyoutContainer]
+  );
+
   return (
     <EuiProvider
       {...{
@@ -199,12 +218,11 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
         utilityClasses: globalStyles,
         highContrastMode,
         theme: _theme,
-        componentDefaults,
+        componentDefaults: resolvedComponentDefaults,
       }}
     >
       <EuiBreakpointScope element={resolvedElement}>
-        {showMarker && <span hidden ref={markerRef} />}
-        {children}
+        {showMarker ? <span hidden ref={markerRef} /> : children}
       </EuiBreakpointScope>
     </EuiProvider>
   );
