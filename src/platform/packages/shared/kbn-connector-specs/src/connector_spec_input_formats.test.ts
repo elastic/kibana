@@ -188,6 +188,63 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  // OpenCTI takes an object's internal id (a UUID) or its STIX id; values seen on OpenCTI 7.261210.0.
+  ...['id', 'entityId', 'createdBy'].map((field) => ({
+    connector: '.opencti',
+    field,
+    accepts: [
+      '33e85bd2-14e5-4441-8156-a2b13a617b6e',
+      'indicator--5c8199b1-1d87-5581-8529-00573648bf17',
+      'ipv4-addr--7413ddce-a9e8-55d7-b915-129c50abc215',
+    ],
+    rejects: ['203.0.113.7', 'kibana-test', ''],
+  })),
+  {
+    connector: '.opencti',
+    field: 'labelId',
+    accepts: [
+      'e2fb54f4-b94f-4108-8910-5c83d0f82c4f',
+      'label--3f42fe71-d9ec-5e63-a791-7d206963bed3',
+    ],
+    rejects: ['kibana-test', 'indicator--5c8199b1-1d87-5581-8529-00573648bf17'],
+  },
+  {
+    connector: '.opencti',
+    field: 'ids',
+    accepts: [
+      ['33e85bd2-14e5-4441-8156-a2b13a617b6e', 'indicator--5c8199b1-1d87-5581-8529-00573648bf17'],
+      ['file--50e7f8e7-c324-536e-a240-a1a5f0913d5d'],
+    ],
+    rejects: [['203.0.113.7'], ['kibana-test']],
+  },
+  {
+    connector: '.opencti',
+    field: 'labelIds',
+    accepts: [
+      ['e2fb54f4-b94f-4108-8910-5c83d0f82c4f', 'label--3f42fe71-d9ec-5e63-a791-7d206963bed3'],
+    ],
+    rejects: [['kibana-test'], ['indicator--5c8199b1-1d87-5581-8529-00573648bf17']],
+  },
+  {
+    connector: '.opencti',
+    field: 'markingIds',
+    accepts: [
+      [
+        'd7747e20-d449-417c-bcb6-648cff8841ce',
+        'marking-definition--34098fce-860f-48ae-8e50-ebd3cc5e41da',
+      ],
+    ],
+    rejects: [['TLP:GREEN'], ['label--3f42fe71-d9ec-5e63-a791-7d206963bed3']],
+  },
+  {
+    connector: '.opencti',
+    field: 'hash',
+    accepts: [
+      'e3913063f1ca6e0c321ed6c7ce906949',
+      '5708078044029788AC128A0DA604860EB498087F4A1289101159805FC996393F',
+    ],
+    rejects: ['sha256:5708078044029788', 'not a hash'],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
@@ -202,11 +259,16 @@ const hasField = (input: ActionDefinition['input'], field: string): boolean => {
   return schema.properties?.[field] !== undefined;
 };
 
-/** The issues an input raises at the field, leaving out those for the fields it doesn't give. */
+/**
+ * The issues an input raises at the field, or at an element of it when the field is an array,
+ * leaving out those for the fields it doesn't give.
+ */
 const issuesAt = (input: ActionDefinition['input'], field: string, value: unknown) =>
   input
     ?.safeParse({ [field]: value })
-    .error?.issues.filter(({ path }) => path.join('.') === field) ?? [];
+    .error?.issues.filter(
+      ({ path }) => path[0] === field && path.slice(1).every((key) => typeof key === 'number')
+    ) ?? [];
 
 describe('connector input formats', () => {
   describe.each(FIELDS)(

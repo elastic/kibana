@@ -1,0 +1,91 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "name": "query about",
+        "source": "opencti"
+      },
+      {
+        "name": "query me",
+        "source": "opencti"
+      }
+    ],
+    "addLabel": [
+      {
+        "name": "mutation stixCoreObjectEdit",
+        "source": "opencti"
+      }
+    ],
+    "createIndicator": [
+      {
+        "name": "mutation indicatorAdd",
+        "source": "opencti"
+      }
+    ],
+    "createObservable": [
+      {
+        "name": "mutation stixCyberObservableAdd",
+        "source": "opencti"
+      }
+    ],
+    "deleteObject": [
+      {
+        "name": "mutation stixCoreObjectEdit",
+        "source": "opencti"
+      }
+    ],
+    "getIndicators": [
+      {
+        "name": "query indicators",
+        "source": "opencti"
+      }
+    ],
+    "getObservables": [
+      {
+        "name": "query stixCyberObservables",
+        "source": "opencti"
+      }
+    ],
+    "listLabels": [
+      {
+        "name": "query labels",
+        "source": "opencti"
+      }
+    ],
+    "listMarkingDefinitions": [
+      {
+        "name": "query markingDefinitions",
+        "source": "opencti"
+      }
+    ],
+    "removeLabel": [
+      {
+        "name": "mutation stixCoreObjectEdit",
+        "source": "opencti"
+      }
+    ],
+    "updateIndicator": [
+      {
+        "name": "mutation indicatorFieldPatch",
+        "source": "opencti"
+      }
+    ],
+    "updateObservable": [
+      {
+        "name": "mutation stixCyberObservableEdit",
+        "source": "opencti"
+      }
+    ]
+  },
+  "sources": {
+    "opencti": {
+      "endpoints": [
+        "https://example.com/graphql"
+      ],
+      "fetchedAt": "2026-12-16T15:59:11.527Z",
+      "format": "graphql",
+      "note": "OpenCTI is self-hosted, so it has no API host of its own. The endpoint is the URL recording samples for the required url config (https://example.com/) with graphql appended, as the connector builds it. The full printed schema is used because opencti.graphql leaves out the module types (Indicator, IndicatorAddInput, me).",
+      "url": "https://raw.githubusercontent.com/OpenCTI-Platform/opencti/master/opencti-platform/opencti-front/src/schema/relay.schema.graphql"
+    }
+  }
+}

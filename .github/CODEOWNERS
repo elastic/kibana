@@ -2833,6 +2833,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/one_drive/** @elastic
 src/platform/packages/shared/kbn-connector-specs/src/specs/argocd/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/one_password/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/onelogin/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/opencti/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/opensearch_aws_opensearch_service/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/oracle/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/outlook/** @elastic/workchat-eng
