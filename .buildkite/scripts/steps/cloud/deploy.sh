@@ -3,8 +3,10 @@
 set -euo pipefail
 
 source .buildkite/scripts/common/util.sh
+source .buildkite/scripts/steps/artifacts/cdn_assets.sh
 
 load_cloud_deploy_credentials
+load_cdn_config
 
 ES_SNAPSHOTS_DAILY_BASE_URL="https://storage.googleapis.com/kibana-ci-es-snapshots-daily"
 ES_SHA_PATTERN="^[0-9a-f]{40}$"
@@ -75,16 +77,16 @@ if is_pr_with_label "ci:cloud-redeploy" || is_pr_with_label "ci:entity-store-per
 fi
 
 echo "--- Create Deployment"
-# ECH starts Kibana without kibana-docker, so PR images can't redirect it to the PR CDN; serve assets from Kibana instead
-KIBANA_CDN_DISABLED_SETTING='feature_flags.overrides.core.http.cdn.enabled: false'
+# ECH starts Kibana without kibana-docker, so the image's CDN override doesn't apply; point Kibana at the PR CDN through user settings
+KIBANA_CDN_SETTINGS="server.cdn.url: $GCS_SA_CDN_URL"$'\nfeature_flags.overrides.core.http.cdn.enabled: true'
 
 CLOUD_DEPLOYMENT_ID=$(ecctl deployment list --output json | jq -r '.deployments[] | select(.name == "'$CLOUD_DEPLOYMENT_NAME'") | .id')
 if [ -z "${CLOUD_DEPLOYMENT_ID}" ] || [ "${CLOUD_DEPLOYMENT_ID}" = 'null' ]; then
   # Stack monitoring (shipped to the deployment itself) and verbose logging are part of the
   # create request, so Cloud applies them in the initial plan instead of two follow-up plans.
-  jq --slurpfile monitoring .buildkite/scripts/steps/cloud/stack_monitoring.json --arg cdn_disabled "$KIBANA_CDN_DISABLED_SETTING" '
+  jq --slurpfile monitoring .buildkite/scripts/steps/cloud/stack_monitoring.json --arg cdn_settings "$KIBANA_CDN_SETTINGS" '
     .settings.observability = $monitoring[0].settings.observability |
-    .resources.kibana[0].plan.kibana.user_settings_yaml = "logging.root.level: all\n" + $cdn_disabled |
+    .resources.kibana[0].plan.kibana.user_settings_yaml = "logging.root.level: all\n" + $cdn_settings |
     .resources.kibana[0].plan.kibana.docker_image = "'$KIBANA_CLOUD_IMAGE'" |
     .resources.elasticsearch[0].plan.elasticsearch.docker_image = "'$ELASTICSEARCH_CLOUD_IMAGE'" |
     .name = "'$CLOUD_DEPLOYMENT_NAME'" |
@@ -115,10 +117,13 @@ if [ -z "${CLOUD_DEPLOYMENT_ID}" ] || [ "${CLOUD_DEPLOYMENT_ID}" = 'null' ]; the
     username="$CLOUD_DEPLOYMENT_USERNAME" \
     password="$CLOUD_DEPLOYMENT_PASSWORD"
 else
-  ecctl deployment show "$CLOUD_DEPLOYMENT_ID" --generate-update-payload | jq --arg cdn_disabled "$KIBANA_CDN_DISABLED_SETTING" '
+  # Keeps user settings added by hand, replacing only the CDN lines
+  ecctl deployment show "$CLOUD_DEPLOYMENT_ID" --generate-update-payload | jq --arg cdn_settings "$KIBANA_CDN_SETTINGS" '
     .resources.kibana[0].plan.kibana.docker_image = "'$KIBANA_CLOUD_IMAGE'" |
     .resources.kibana[0].plan.kibana.user_settings_yaml |= (
-      (. // "") | if contains($cdn_disabled) then . else (if . == "" then "" else . + "\n" end) + $cdn_disabled end
+      (. // "") | split("\n")
+      | map(select(test("^(server\\.cdn\\.url|feature_flags\\.overrides\\.core\\.http\\.cdn\\.enabled):") | not))
+      | . + ($cdn_settings | split("\n")) | map(select(. != "")) | join("\n")
     ) |
     (.. | select(.version? != null).version) = "'$VERSION'" |
     (.resources.elasticsearch[0].plan.cluster_topology[]? | select(.zone_count != null) | .zone_count) = '$ES_ZONE_COUNT' |
