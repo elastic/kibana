@@ -88,6 +88,7 @@ const conversations = {
   bulkGet: jest.fn(),
   create: jest.fn(),
   patchMetadata: jest.fn(),
+  update: jest.fn(),
   addEvents: jest.fn(),
 };
 
@@ -2566,6 +2567,30 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
       });
     }
   );
+
+  // Agent Builder titles only an untitled conversation, so only a failure may title one.
+  it.each([
+    [
+      'titles an untitled investigation whose run failed',
+      'failure',
+      DEFAULT_CONVERSATION_TITLE,
+      true,
+    ],
+    ['keeps the title Agent Builder generated', 'failure', 'Checkout latency regression', false],
+    ['leaves a working run to Agent Builder', 'ensure', DEFAULT_CONVERSATION_TITLE, false],
+  ] as const)('%s', async (_, call, title, titled) => {
+    withExecution();
+    withConversations(makeConversation({ id: 'inv-1', title }));
+    const client = makeClient();
+
+    await (call === 'failure'
+      ? client.ensureForFailure('inv-1', 'exec-1', 'Deadline exceeded')
+      : client.ensureOrCreate('inv-1', 'exec-1'));
+
+    expect(conversations.update.mock.calls).toEqual(
+      titled ? [[{ id: 'inv-1', title: 'Latency is too high' }]] : []
+    );
+  });
 
   describe('getNotCreatedNoticeContext', () => {
     const notificationDestinations = [

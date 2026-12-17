@@ -28,8 +28,8 @@ const startInvestigationModel = {
 };
 
 /**
- * Accepted for compatibility but not stored as the investigation's title: Agent Builder generates
- * that from the investigation's first round.
+ * Not the investigation's title while its run works: Agent Builder generates that from the
+ * investigation's first round. It becomes the title only when the run fails before then.
  */
 const titleSchema = z.string().min(1).max(MAX_TITLE_LENGTH);
 

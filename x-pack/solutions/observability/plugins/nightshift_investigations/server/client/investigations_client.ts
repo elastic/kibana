@@ -44,7 +44,7 @@ import {
   investigationRunFailedEventSchema,
 } from '@kbn/agentic-investigations-plugin/common';
 import { assertNever } from '@kbn/std';
-import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
+import { MAX_TITLE_LENGTH, SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import {
   resolveNightshiftModelForRequest,
   type NightshiftInferenceFeatureEndpoints,
@@ -1146,8 +1146,8 @@ export class NightshiftInvestigationsClient {
       throw new InvestigationNotFoundError(investigationId);
     }
 
-    // Agent Builder titles the conversation on the run's first round; the run's `title` input is
-    // not stored.
+    // Agent Builder titles the conversation on the run's first round; the run's `title` input
+    // becomes its title only when the run fails before that (see `titleUntitledInvestigation`).
     const conversations = await agentBuilder.conversations.getScopedClient({
       request: this.request,
     });
@@ -1179,6 +1179,7 @@ export class NightshiftInvestigationsClient {
 
     let failureEventError: Error | undefined;
     if (failureReason !== undefined) {
+      await this.titleUntitledInvestigation(conversations, conversation, inputs?.title);
       failureEventError = await this.recordInvestigationRunFailure({
         conversations,
         conversationId: conversation.id,
@@ -1229,6 +1230,33 @@ export class NightshiftInvestigationsClient {
     // Preserve subject recovery while allowing the sweep to retry a missing timeline entry.
     if (failureEventError) throw new InvestigationFailureContextError(failureEventError);
     return conversation.id;
+  }
+
+  /**
+   * Gives an investigation whose run failed before Agent Builder titled it the title the run
+   * started with, so lists show and search it by that instead of the placeholder. Agent Builder
+   * titles only an untitled conversation, so this happens only on failure: a run that succeeds
+   * keeps the title Agent Builder generates. A failure here is logged and does not fail the caller.
+   */
+  private async titleUntitledInvestigation(
+    conversations: ConversationPublicClient,
+    { id, title }: InvestigationConversation,
+    runTitle: unknown
+  ): Promise<void> {
+    const trimmed = typeof runTitle === 'string' ? runTitle.trim() : '';
+    if (!isInvestigationTitlePending(title) || trimmed.length === 0) {
+      return;
+    }
+    try {
+      // Cut, because a run started outside the start API may bring a longer title.
+      await conversations.update({ id, title: trimmed.slice(0, MAX_TITLE_LENGTH) });
+    } catch (error) {
+      this.logger.warn(
+        `Could not title failed investigation "${id}" with its run's title: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   private async recordInvestigationRunFailure({
