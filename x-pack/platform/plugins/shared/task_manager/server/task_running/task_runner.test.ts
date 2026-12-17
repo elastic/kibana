@@ -4361,6 +4361,35 @@ describe('TaskManagerRunner', () => {
       expect(store.partialUpdate).toHaveBeenCalledTimes(2);
     });
 
+    test('keeps the run result of a recurring task that was removed while it was running', async () => {
+      const id = 'removed-during-run';
+      const { runner, store, logger } = await readyToRunStageSetup({
+        instance: { id, schedule: { interval: '1m' } },
+        definitions: {
+          bar: {
+            title: 'Bar!',
+            createTaskRunner: () => ({
+              async run() {
+                return { state: { runs: 1 } };
+              },
+            }),
+          },
+        },
+      });
+      store.partialUpdate.mockRejectedValue({
+        type: 'task',
+        id,
+        status: 404,
+        error: { type: 'document_missing_exception', reason: `[task:${id}]: document missing` },
+      });
+
+      await expect(runner.run()).resolves.toEqual(asOk({ state: { runs: 1 } }));
+
+      expect(store.partialUpdate).toHaveBeenCalledTimes(1);
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
     test('Prints debug logs on task start/end', async () => {
       const { runner, logger } = await readyToRunStageSetup({
         definitions: {
