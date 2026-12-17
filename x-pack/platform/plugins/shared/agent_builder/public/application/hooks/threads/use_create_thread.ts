@@ -7,6 +7,13 @@
 
 import type { UseMutationResult } from '@kbn/react-query';
 import { useMutation, useQueryClient } from '@kbn/react-query';
+import type { Conversation, ThreadCreatedEvent } from '@kbn/agent-builder-common';
+import {
+  TimelineEventType,
+  canStartThreadAt,
+  isThreadCreatedEvent,
+  isThreadStartedEvent,
+} from '@kbn/agent-builder-common';
 import type { CreateThreadResponse } from '../../../../common/http_api/conversations';
 import { useConversationContext } from '../../context/conversation/conversation_context';
 import { mutationKeys } from '../../mutation_keys';
@@ -20,6 +27,42 @@ export interface CreateThreadVars {
   readonly message?: string;
   readonly cutEventId?: string;
 }
+
+/**
+ * The cached parent with the `thread_created` event the server just wrote, so the thread can show
+ * the message it was started at before the parent is read again.
+ */
+const withThreadCreated = (
+  parent: Conversation | undefined,
+  thread: CreateThreadResponse,
+  cutEventId?: string
+): Conversation | undefined => {
+  const parentEvents = parent?.events ?? [];
+  const threadStarted = thread.events?.find(isThreadStartedEvent);
+  const isRecorded = parentEvents.some(
+    (event) => isThreadCreatedEvent(event) && event.data.conversation_id === thread.id
+  );
+
+  if (!parent || !threadStarted || isRecorded) {
+    return parent;
+  }
+
+  const resolvedCutEventId = cutEventId ?? parentEvents.findLast(canStartThreadAt)?.id;
+  const { created_at: createdAt, actor } = threadStarted;
+
+  const threadCreated: ThreadCreatedEvent = {
+    id: `thread_created::${thread.id}`,
+    type: TimelineEventType.threadCreated,
+    created_at: createdAt,
+    actor,
+    data: {
+      conversation_id: thread.id,
+      ...(resolvedCutEventId ? { cut_event_id: resolvedCutEventId } : {}),
+    },
+  };
+
+  return { ...parent, events: [...parentEvents, threadCreated] };
+};
 
 export const useCreateThread = (): UseMutationResult<
   CreateThreadResponse,
@@ -49,6 +92,10 @@ export const useCreateThread = (): UseMutationResult<
       });
       const { id: threadId, agent_id: agentId } = thread;
       queryClient.setQueryData(queryKeys.conversations.byId(threadId), thread);
+      queryClient.setQueryData<Conversation | undefined>(
+        queryKeys.conversations.byId(parentConversationId),
+        (cachedParent) => withThreadCreated(cachedParent, thread, cutEventId)
+      );
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
       queryClient.invalidateQueries({
         queryKey: queryKeys.conversations.byId(parentConversationId),

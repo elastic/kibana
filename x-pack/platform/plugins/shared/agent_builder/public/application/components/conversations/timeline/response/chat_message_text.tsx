@@ -52,6 +52,10 @@ interface Props {
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
   isStreaming?: boolean;
+  /** Steps of earlier turns, when they are not the current conversation's saved turns. */
+  stepsFromPreviousTurns?: ConversationRoundStep[];
+  /** Renders attachments without their actions. */
+  readOnly?: boolean;
 }
 
 const { tagName, attributes } = renderAttachmentElement;
@@ -70,6 +74,8 @@ export function ChatMessageText({
   attachmentRefs,
   conversationId,
   isStreaming = false,
+  stepsFromPreviousTurns: providedStepsFromPreviousTurns,
+  readOnly = false,
 }: Props) {
   const content = useMemo(() => ensureBlankLineBeforeTables(rawContent), [rawContent]);
   const { euiTheme } = useEuiTheme();
@@ -85,7 +91,8 @@ export function ChatMessageText({
 
   const { attachmentsService, renderersService, conversationsService, startDependencies } =
     useAgentBuilderServices();
-  const stepsFromPreviousTurns = useStepsFromSavedTurns();
+  const stepsFromSavedTurns = useStepsFromSavedTurns();
+  const stepsFromPreviousTurns = providedStepsFromPreviousTurns ?? stepsFromSavedTurns;
   const { isEmbeddedContext: isSidebar } = useConversationContext();
   const {
     services: { http, application, uiSettings },
@@ -115,6 +122,7 @@ export function ChatMessageText({
         isSidebar,
         attachmentsService,
         isStreaming,
+        readOnly,
       }),
     [
       conversationAttachments,
@@ -123,6 +131,7 @@ export function ChatMessageText({
       isSidebar,
       attachmentsService,
       isStreaming,
+      readOnly,
     ]
   );
 

@@ -17,6 +17,7 @@ import { CustomEvent } from './items/custom_event';
 import { AgentTurn } from './agent_turn';
 import { ConversationDateDivider } from './conversation_date_divider';
 import { ThreadStartedDivider } from './thread_started_divider';
+import { ThreadParentMessage } from './thread_parent_message';
 import type { TimelineItem } from './types';
 import { itemDate, showsDateDivider, spaceBefore } from './timeline_layout';
 import type { TimelineSpace } from './timeline_layout';
@@ -25,6 +26,10 @@ interface TimelineProps {
   items: TimelineItem[];
   agent?: AgentDefinition | null;
   conversationAttachments?: VersionedAttachment[];
+  /** The conversation the timeline belongs to. */
+  conversationId?: string;
+  /** The parent conversation, when the timeline belongs to a thread. */
+  parentConversationId?: string;
   /** True while an answered prompt's resume is in flight; spins the last turn's avatar. */
   isResuming?: boolean;
   /** True while an execution is in flight in this conversation; passed to custom event renderers. */
@@ -39,6 +44,8 @@ export const Timeline: React.FC<TimelineProps> = ({
   items,
   agent,
   conversationAttachments,
+  conversationId,
+  parentConversationId,
   isResuming = false,
   isStreaming = false,
   threadSummaries,
@@ -66,7 +73,19 @@ export const Timeline: React.FC<TimelineProps> = ({
           let content: React.ReactNode;
           switch (item.kind) {
             case 'threadStarted':
-              content = <ThreadStartedDivider event={item.event} />;
+              content = (
+                <ThreadStartedDivider
+                  event={item.event}
+                  parentMessage={
+                    conversationId && parentConversationId ? (
+                      <ThreadParentMessage
+                        parentConversationId={parentConversationId}
+                        threadId={conversationId}
+                      />
+                    ) : undefined
+                  }
+                />
+              );
               break;
             case 'userMessage':
               content = (

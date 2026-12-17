@@ -34,6 +34,8 @@ interface InlineAttachmentWithActionsProps {
    * Shared preview state for header actions/badges.
    */
   previewBadgeState?: AttachmentPreviewState;
+  /** Renders the attachment without its action buttons. */
+  readOnly?: boolean;
 }
 
 const areInlineAttachmentPropsEqual = (
@@ -47,6 +49,7 @@ const areInlineAttachmentPropsEqual = (
   prevProps.attachmentsService === nextProps.attachmentsService &&
   prevProps.conversationId === nextProps.conversationId &&
   prevProps.isSidebar === nextProps.isSidebar &&
+  prevProps.readOnly === nextProps.readOnly &&
   prevProps.previewBadgeState === nextProps.previewBadgeState &&
   prevProps.screenContext === nextProps.screenContext &&
   prevProps.attachment.versionData?.version === nextProps.attachment.versionData?.version &&
@@ -62,6 +65,7 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
   conversationId,
   screenContext,
   previewBadgeState,
+  readOnly = false,
 }) => {
   const { openCanvas: openCanvasContext, previewedAttachmentKey } = useCanvasContext();
   const { conversationActions } = useConversationContext();
@@ -162,7 +166,7 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
         subtitle={header?.subtitle}
         badges={header?.badges}
         color={header?.color}
-        actionButtons={inlineActionButtons}
+        actionButtons={readOnly ? [] : inlineActionButtons}
         previewBadgeState={resolvedPreviewBadgeState}
         isHeaderOnly={isHeaderOnly}
       />

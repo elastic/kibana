@@ -82,6 +82,7 @@ interface RenderAttachmentRendererProps {
   conversationId?: string;
   isSidebar: boolean;
   isStreaming: boolean;
+  readOnly?: boolean;
 }
 /**
  * Creates a renderer for <render_attachment> tags.
@@ -93,6 +94,7 @@ export const createRenderAttachmentRenderer = ({
   conversationId,
   isSidebar,
   isStreaming,
+  readOnly = false,
 }: RenderAttachmentRendererProps) => {
   const screenContext = getScreenContext(conversationAttachments);
 
@@ -133,6 +135,7 @@ export const createRenderAttachmentRenderer = ({
         attachmentsService={attachmentsService}
         isSidebar={isSidebar}
         screenContext={screenContext}
+        readOnly={readOnly}
       />
     );
   };

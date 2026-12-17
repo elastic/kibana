@@ -9,8 +9,11 @@ import React from 'react';
 import type { PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { EventActorType, TimelineEventType, type Conversation } from '@kbn/agent-builder-common';
 import { useConversationContext } from '../../context/conversation/conversation_context';
 import type { ConversationActions } from '../../context/conversation/use_conversation_actions';
+import { createExecutionTerminatedEvent } from '../../components/conversations/timeline/items/execution_terminated_event.factory';
+import { createUserMessageEvent } from '../../components/conversations/timeline/items/user_message_event.factory';
 import { queryKeys } from '../../query_keys';
 import { useConversationStream } from '../use_conversation_stream';
 import { useNavigation } from '../use_navigation';
@@ -253,6 +256,58 @@ describe('useCreateThread', () => {
     });
     expect(invalidate).not.toHaveBeenCalledWith({
       queryKey: queryKeys.conversations.byId('other-conv'),
+    });
+  });
+
+  describe('the cached parent', () => {
+    const threadStarted = {
+      id: 'thread_started::thread-1',
+      type: TimelineEventType.threadStarted,
+      created_at: '2025-01-01T00:00:00.000Z',
+      actor: { type: EventActorType.user, id: 'user-1' },
+      data: {},
+    };
+
+    const cachedParentEvents = () =>
+      queryClient.getQueryData<Conversation>(queryKeys.conversations.byId('parent-1'))?.events;
+
+    beforeEach(() => {
+      queryClient.setQueryData(queryKeys.conversations.byId('parent-1'), {
+        id: 'parent-1',
+        events: [
+          createUserMessageEvent({ id: 'user-1' }),
+          createExecutionTerminatedEvent({ id: 'term-1', execution_id: 'exec-1' }),
+          createUserMessageEvent({ id: 'user-2' }),
+          createExecutionTerminatedEvent({ id: 'term-2', execution_id: 'exec-2' }),
+          createUserMessageEvent({ id: 'user-3' }),
+        ],
+      });
+    });
+
+    it.each([
+      ['the given cut event', { cutEventId: 'term-1' }, 'term-1'],
+      ['the last event a thread can start at when none is given', {}, 'term-2'],
+    ])('records the thread at %s', async (_label, vars, expectedCutEventId) => {
+      mockCreateThread.mockResolvedValue({ ...thread, events: [threadStarted] });
+      const { result } = renderHook(() => useCreateThread(), { wrapper });
+
+      await act(() => result.current.mutateAsync(vars));
+
+      expect(cachedParentEvents()?.at(-1)).toEqual({
+        id: 'thread_created::thread-1',
+        type: TimelineEventType.threadCreated,
+        created_at: threadStarted.created_at,
+        actor: threadStarted.actor,
+        data: { conversation_id: 'thread-1', cut_event_id: expectedCutEventId },
+      });
+    });
+
+    it('is left as is when the new thread has no thread_started event', async () => {
+      const { result } = renderHook(() => useCreateThread(), { wrapper });
+
+      await act(() => result.current.mutateAsync({}));
+
+      expect(cachedParentEvents()).toHaveLength(5);
     });
   });
 });

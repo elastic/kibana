@@ -77,6 +77,9 @@ test.describe('Agent Builder — threads', { tag: [...tags.stateful.classic] }, 
         await expect(marker).toContainText(`New thread started from ${PARENT_TITLE}`, {
           timeout: RUN_TIMEOUT_MS,
         });
+        await expect(page.testSubj.locator('agentBuilderThreadParentMessage')).toContainText(
+          PARENT_RESPONSE
+        );
         await expect(page.testSubj.locator('agentBuilderUserMessageLayout')).toHaveCount(0);
         await expect(page.testSubj.locator('agentBuilderResponseMessage')).toHaveCount(0);
         await expect(page.testSubj.locator('agentBuilderCreateThreadButton')).toHaveCount(0);
