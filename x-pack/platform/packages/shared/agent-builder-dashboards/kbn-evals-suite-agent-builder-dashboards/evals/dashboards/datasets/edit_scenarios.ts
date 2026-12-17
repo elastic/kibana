@@ -177,7 +177,7 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
       { panel: 'top-urls', decoratedTableColumns: ['Requests'] },
       { panel: 'errors-by-host', decoratedTableColumns: ['host.keyword', 'Requests'] },
       {
-        // The prompt leaves the new table's decoration entirely to the agent.
+        // No colors asked: the table rules badge a column of codes when no measure qualifies.
         panel: { added: 'data_table' },
         decoratedTableColumns: ['response.keyword'],
         config: {
