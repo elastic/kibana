@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Frequency } from '@kbn/rrule';
 import { validateScheduleLimit } from './get_schedule_frequency';
 import { RulesClient } from '../../../../rules_client';
 import { getRulesClientMockParams } from '../../../../test_utils';
@@ -37,6 +38,26 @@ const getMockAggregationResult = (
     saved_objects: [],
   };
 };
+
+const mockIntervals = (...intervals: string[]) => intervals.map((interval) => ({ interval }));
+
+// Every 30 minutes
+const mockRruleSchedule = {
+  rrule: { freq: Frequency.HOURLY, interval: 1, tzid: 'UTC', byminute: [0, 30] },
+} as const;
+
+const getMockRruleRulesResult = (count: number) => ({
+  page: 1,
+  per_page: 1000,
+  total: count,
+  saved_objects: Array.from({ length: count }, (_, i) => ({
+    id: `rrule-rule-${i}`,
+    type: 'alert',
+    references: [],
+    score: 1,
+    attributes: { schedule: mockRruleSchedule },
+  })),
+});
 
 describe('getScheduleFrequency()', () => {
   beforeEach(() => {
@@ -102,6 +123,25 @@ describe('getScheduleFrequency()', () => {
     expect(result.remainingSchedulesPerMinute).toEqual(88);
   });
 
+  test('should count the enabled rules with an rrule schedule', async () => {
+    internalSavedObjectsRepository.find
+      .mockResolvedValueOnce(getMockAggregationResult([{ interval: '1m', count: 6 }]))
+      .mockResolvedValueOnce(getMockRruleRulesResult(4));
+
+    const rulesClient = new RulesClient(rulesClientParams);
+    const result = await rulesClient.getScheduleFrequency();
+
+    expect(internalSavedObjectsRepository.find).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filter: 'alert.attributes.enabled: true AND NOT alert.attributes.schedule.interval: *',
+        fields: ['schedule'],
+      }),
+      undefined
+    );
+    // 6 + (4 * 2/60)
+    expect(result.totalScheduledPerMinute).toBeCloseTo(6 + 8 / 60, 10);
+  });
+
   test('should not go below 0 for remaining schedules', async () => {
     internalSavedObjectsRepository.find.mockResolvedValue(
       getMockAggregationResult([
@@ -145,7 +185,7 @@ describe('validateScheduleLimit', () => {
     expect(
       await validateScheduleLimit({
         context,
-        updatedInterval: ['1m', '1m'],
+        updatedSchedule: mockIntervals('1m', '1m'),
       })
     ).toBeNull();
   });
@@ -154,7 +194,7 @@ describe('validateScheduleLimit', () => {
     expect(
       await validateScheduleLimit({
         context,
-        updatedInterval: ['1m', '1m', '1m', '2m'],
+        updatedSchedule: mockIntervals('1m', '1m', '1m', '2m'),
       })
     ).toEqual({
       interval: 3.5,
@@ -170,8 +210,8 @@ describe('validateScheduleLimit', () => {
     expect(
       await validateScheduleLimit({
         context,
-        prevInterval: ['1m', '1m'],
-        updatedInterval: ['2m', '2m'],
+        prevSchedule: mockIntervals('1m', '1m'),
+        updatedSchedule: mockIntervals('2m', '2m'),
       })
     ).toBeNull();
   });
@@ -184,12 +224,42 @@ describe('validateScheduleLimit', () => {
     expect(
       await validateScheduleLimit({
         context,
-        prevInterval: ['1m'],
-        updatedInterval: ['30s'],
+        prevSchedule: mockIntervals('1m'),
+        updatedSchedule: mockIntervals('30s'),
       })
     ).toEqual({
       interval: 2,
       intervalAvailable: 0,
     });
+  });
+
+  test('should count an updated rrule schedule', async () => {
+    internalSavedObjectsRepository.find.mockResolvedValue(
+      getMockAggregationResult([{ interval: '1m', count: 5 }])
+    );
+
+    expect(
+      await validateScheduleLimit({
+        context,
+        updatedSchedule: mockRruleSchedule,
+      })
+    ).toEqual({
+      interval: 2 / 60,
+      intervalAvailable: 0,
+    });
+  });
+
+  test('should add back a previous rrule schedule', async () => {
+    internalSavedObjectsRepository.find.mockResolvedValue(
+      getMockAggregationResult([{ interval: '1m', count: 5 }])
+    );
+
+    expect(
+      await validateScheduleLimit({
+        context,
+        prevSchedule: mockRruleSchedule,
+        updatedSchedule: mockIntervals('30m'),
+      })
+    ).toBeNull();
   });
 });

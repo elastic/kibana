@@ -1227,10 +1227,12 @@ describe('enable()', () => {
       );
     });
 
-    it('does not run the schedule limit check for rrule schedules', async () => {
+    it('runs the schedule limit check with the rrule schedule', async () => {
       await rulesClient.enableRule({ id: '1' });
 
-      expect(validateScheduleLimit).not.toHaveBeenCalled();
+      expect(validateScheduleLimit).toHaveBeenCalledWith(
+        expect.objectContaining({ updatedSchedule: mockRruleSchedule })
+      );
     });
   });
 });
