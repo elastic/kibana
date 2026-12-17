@@ -16,6 +16,8 @@ import type { ScheduledReportType } from '../../types';
 
 interface ConstructorOpts {
   runAt: Date;
+  /** Attempts the report may make; one if not given. */
+  maxAttempts?: number;
   kibanaId: string;
   kibanaName: string;
   queueTimeout: number;
@@ -28,7 +30,8 @@ export class ScheduledReport extends Report {
    * Create a report from a scheduled_report saved object
    */
   constructor(opts: ConstructorOpts) {
-    const { kibanaId, kibanaName, runAt, scheduledReport, spaceId, queueTimeout } = opts;
+    const { kibanaId, kibanaName, runAt, scheduledReport, spaceId, queueTimeout, maxAttempts } =
+      opts;
     const now = moment.utc();
     const startTime = now.toISOString();
     const expirationTime = now.add(queueTimeout).toISOString();
@@ -65,7 +68,7 @@ export class ScheduledReport extends Report {
         process_expiration: expirationTime,
         kibana_id: kibanaId,
         kibana_name: kibanaName,
-        max_attempts: 1,
+        max_attempts: maxAttempts ?? 1,
         started_at: startTime,
         timeout: queueTimeout,
         scheduled_report_id: scheduledReport.id,

@@ -5,16 +5,14 @@
  * 2.0.
  */
 
-import moment from 'moment';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { ConcreteTaskInstance, TaskInstance } from '@kbn/task-manager-plugin/server';
 
 import { ScheduleType } from '@kbn/reporting-server';
-import { EXPORT_TYPE_SINGLE, JOB_STATUS } from '@kbn/reporting-common';
+import { EXPORT_TYPE_SINGLE } from '@kbn/reporting-common';
 import type { ReportTaskParams } from '.';
 import { REPORTING_EXECUTE_TYPE } from '.';
-import { SavedReport } from '../store';
-import type { ReportProcessingFields } from '../store/store';
+import type { SavedReport } from '../store';
 import { errorLogger } from './error_logger';
 import { InterruptedReportError } from './interrupted_report_error';
 import { ReportAlreadyFinishedError } from './report_already_finished_error';
@@ -33,87 +31,6 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
 
   public get TYPE() {
     return REPORTING_EXECUTE_TYPE;
-  }
-
-  /** `newAttempt` is false when the last run was only queuing for page-render-service. */
-  private async claimJob(task: ReportTaskParams, newAttempt = true): Promise<SavedReport> {
-    const store = await this.opts.reporting.getStore();
-    const report = await store.findReportFromTask(task); // receives seq_no and primary_term
-
-    // A report is only saved as failed once it will not be attempted again. The task can still
-    // run again if Kibana stopped before the task was removed, and must not repeat the export.
-    if (report.status === 'completed' || report.status === 'failed') {
-      throw new ReportAlreadyFinishedError(
-        `Can not claim the report job: it is already ${report.status}!`
-      );
-    }
-
-    if (newAttempt) {
-      const hasNoAttemptsLeft = report.attempts >= this.getMaxAttempts().maxTaskAttempts;
-      // An attempt that ends, however badly, moves the report out of processing or clears its
-      // expiration. One cut short by Kibana stopping does neither.
-      const wasInterrupted =
-        report.status === JOB_STATUS.PROCESSING && Boolean(report.process_expiration);
-      if (wasInterrupted) {
-        // Kibana can stop for a reason unrelated to the report, so an interrupted first attempt
-        // is retried. A second interruption is taken as caused by the report. Only the last
-        // attempt is known to have been interrupted, so an earlier error counts against it too.
-        const isFirstAttempt = report.attempts <= 1;
-        const isAbandoned =
-          hasNoAttemptsLeft ||
-          (!isFirstAttempt && (await this.isAbandonedWhenInterrupted(report.jobtype)));
-        if (isAbandoned) {
-          throw new InterruptedReportError(report);
-        }
-        this.logger.warn(
-          `Report ${report._id} did not record the outcome of attempt ${report.attempts}, most likely because Kibana stopped unexpectedly. It will be generated again.`,
-          { tags: [report._id] }
-        );
-      }
-      // Task Manager no longer enforces this limit, as it is allowed one attempt more.
-      if (hasNoAttemptsLeft) {
-        throw new Error(`Can not claim the report job: it has no attempts left!`);
-      }
-    }
-
-    const m = moment();
-    const startTime = m.toISOString();
-    const expirationTime = m.add(this.queueTimeout).toISOString();
-
-    const doc: ReportProcessingFields = {
-      kibana_id: this.kibanaId,
-      kibana_name: this.kibanaName,
-      attempts: newAttempt ? report.attempts + 1 : report.attempts,
-      max_attempts: this.getMaxAttempts().maxTaskAttempts,
-      started_at: startTime,
-      timeout: this.queueTimeout,
-      process_expiration: expirationTime,
-    };
-
-    const claimedReport = new SavedReport({ ...report, ...doc });
-
-    this.logger.info(
-      `Claiming ${claimedReport.jobtype} ${report._id} ` +
-        `[_index: ${report._index}] ` +
-        `[_seq_no: ${report._seq_no}] ` +
-        `[_primary_term: ${report._primary_term}] ` +
-        `[attempts: ${doc.attempts}] ` +
-        `[process_expiration: ${expirationTime}]`,
-      { tags: [report._id] }
-    );
-
-    // event tracking of claimed job
-    if (newAttempt) {
-      const eventTracker = this.getEventTracker(report);
-      const timeSinceCreation = Date.now() - new Date(report.created_at).valueOf();
-      eventTracker?.claimJob({ timeSinceCreation, scheduleType: ScheduleType.SINGLE });
-    }
-
-    const resp = await store.setReportClaimed(claimedReport, doc);
-    claimedReport._seq_no = resp._seq_no!;
-    claimedReport._primary_term = resp._primary_term!;
-
-    return claimedReport;
   }
 
   protected async prepareJob(taskInstance: ConcreteTaskInstance): Promise<PrepareJobResults> {
