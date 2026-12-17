@@ -281,7 +281,8 @@ export const AutomationDetailFlyout = ({
   const startedRuns = runCounts && runCounts.succeeded + runCounts.running + runCounts.failed;
   const dailyLimit = automation.runtime.dailyDispatchLimit;
   const currentIndex = automations.findIndex(({ id: rowId }) => rowId === automation.id);
-  const isInList = currentIndex !== -1;
+  const isInList = currentIndex !== -1 && !historyKey;
+  const hasTopBar = !historyKey || isEditing;
   const previous = isInList ? automations[currentIndex - 1] : undefined;
   const next = isInList ? automations[currentIndex + 1] : undefined;
   const runCount = (status: Run['status']) => runCounts?.[status] ?? 0;
@@ -503,6 +504,7 @@ export const AutomationDetailFlyout = ({
             min-height: calc(100% + 2 * ${euiTheme.size.base});
           `}
         >
+          {hasTopBar && (
           <div
             css={css`
               display: flex;
@@ -517,7 +519,7 @@ export const AutomationDetailFlyout = ({
               background: ${euiTheme.colors.backgroundBasePlain};
             `}
           >
-            {isRunsTab && selectedRun ? (
+            {isRunsTab && selectedRun && !historyKey ? (
               <EuiButtonEmpty
                 iconType="undo"
                 size="xs"
@@ -578,6 +580,7 @@ export const AutomationDetailFlyout = ({
               </EuiToolTip>
             )}
           </div>
+          )}
           {isRunsTab && selectedRun ? (
             <RunDetail
               run={selectedRun}
@@ -592,7 +595,7 @@ export const AutomationDetailFlyout = ({
                 <div
                   css={css`
                     position: sticky;
-                    top: ${euiTheme.size.xxxl};
+                    top: ${hasTopBar ? euiTheme.size.xxxl : 0};
                     z-index: 1;
                     background: ${euiTheme.colors.backgroundBasePlain};
                   `}
