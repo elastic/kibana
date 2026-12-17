@@ -73,7 +73,7 @@ None of this gates the investigation and escalation details flyout. The `agentic
 
 AlertZero's own queue and escalations pages gate every investigation and escalation action on the Agentic Investigations UI capabilities alone (`useAlertZeroInvestigationsCapabilities`). The queue's impact pills and entity filter need `readInvestigations`; without it the queue skips those requests and shows a callout naming the missing Agentic Investigations Read privilege.
 
-These availability checks gate **UI and API access only**. They do not stop, disable, or unschedule background work when a subscription changes.
+Subscription and privilege checks govern UI and API access. Background work can continue after a subscription or privilege change. See [Worker lifecycle](#worker-lifecycle) for how the per-space advanced setting pauses Workers.
 
 ### Worker lifecycle
 

@@ -33,7 +33,7 @@ import type {
   WorkflowPermissions,
 } from '@kbn/workflows';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
-import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import { GLOBAL_WORKFLOW_SPACE_ID, INTERNAL_TEST_WORKFLOW_ID } from '@kbn/workflows/server';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
 import type { WorkflowCrudService } from './workflow_crud_service';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
@@ -48,9 +48,6 @@ export const WORKFLOW_READ_ACCESS_QUERY = {
 
 /** Workflow id stored on the executions of an unsaved workflow run from the editor. */
 export const EPHEMERAL_WORKFLOW_ID = 'ephemeral-workflow';
-
-/** Workflow id stored on the executions of an unsaved workflow test run from the editor. */
-export const INTERNAL_TEST_WORKFLOW_ID = 'internal-test-workflow';
 
 const READABLE_WORKFLOW_IDS_LIMIT = 10000;
 

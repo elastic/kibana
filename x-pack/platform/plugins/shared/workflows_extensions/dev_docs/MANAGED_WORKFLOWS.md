@@ -721,9 +721,11 @@ await managed.execute(request, MY_WORKFLOW_ID, {
 
 ### Pausing new executions
 
-An owner can pass `canStartExecution` to `registerManagedWorkflowOwner`. The async check receives the registered `definitionId` and the execution `spaceId`. Keep this check inexpensive because the engine calls it for each new execution of the owner's managed workflows.
+An owner can pass `canStartExecution` to `registerManagedWorkflowOwner`. Register each owner ID once. Registering the same ID twice throws. The async check receives the registered `definitionId` and the execution `spaceId`. Keep this check inexpensive because the engine calls it for each new execution of the owner's managed workflows.
 
-When the check returns `false`, the engine skips the scheduled tick and keeps the schedule. Other individual requests receive a conflict, and bulk requests receive an error for that item. Runs admitted before the pause can continue.
+When the check returns `false`, the engine skips the scheduled tick and keeps the schedule. `executeWorkflow` and step test runs return a 409 conflict. Bulk scheduling returns an error for that item. The event dispatcher counts an event-triggered refusal as a scheduling failure and logs a warning. Runs admitted before the pause can continue.
+
+If the check throws or rejects, the scheduled tick fails and execution requests receive the error.
 
 ### Global workflows at execution time
 

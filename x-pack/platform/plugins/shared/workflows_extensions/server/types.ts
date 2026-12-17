@@ -28,6 +28,7 @@ export type ManagedWorkflowExecutionSubject = Pick<
   'managed' | 'managedBy' | 'originManagedWorkflowId'
 >;
 
+/** Returning false pauses new executions and preserves schedules and existing executions. */
 export type CanStartManagedWorkflowExecution = (params: {
   definitionId: string;
   spaceId: string;
@@ -74,7 +75,7 @@ export interface WorkflowsExtensionsServerPluginSetup {
 
   /**
    * Registers a managed workflow owner and an optional check that runs before each new execution.
-   * Returning false pauses new executions while keeping schedules and existing executions.
+   * @throws Error if the owner ID is already registered.
    */
   registerManagedWorkflowOwner(
     pluginId: string,

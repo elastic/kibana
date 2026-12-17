@@ -276,7 +276,7 @@ describe('workflow:scheduled task runner', () => {
     });
   });
 
-  it('keeps the schedule and resumes execution after the owner reopens its gate', async () => {
+  it('keeps the schedule, recovers abandoned runs while paused, and resumes execution', async () => {
     setupPlugin();
     const workflow = {
       id: workflowId,
@@ -310,11 +310,22 @@ describe('workflow:scheduled task runner', () => {
       space_id: spaceId,
       outcome: 'skipped',
     });
-    expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+    expect(mockCheckAndSkipIfExistingScheduledExecution).toHaveBeenCalledWith(
+      workflow,
+      spaceId,
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ createSkippedForInFlightDuplicates: false })
+    );
     expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
     expect(mockRunWorkflow).not.toHaveBeenCalled();
 
     await runTick();
+    expect(mockCheckAndSkipIfExistingScheduledExecution.mock.calls[1][6]).toMatchObject({
+      createSkippedForInFlightDuplicates: true,
+    });
     expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
     expect(mockRunWorkflow).toHaveBeenCalledTimes(1);
   });

@@ -50,6 +50,7 @@ import {
   WorkflowExecutionInvalidStatusError,
   WorkflowNotFoundError,
 } from '@kbn/workflows/common/errors';
+import { INTERNAL_TEST_WORKFLOW_ID } from '@kbn/workflows/server';
 import type {
   ChildWorkflowExecutionItem,
   WorkflowPartialDetailDto,
@@ -116,7 +117,6 @@ import { updateWorkflowYamlFields } from '../../common/lib/yaml/update_workflow_
 import {
   EPHEMERAL_WORKFLOW_ID,
   getWorkflowDeleteOperation,
-  INTERNAL_TEST_WORKFLOW_ID,
 } from '../services/workflow_access_control';
 import type {
   BulkCreateWorkflowsResult,
@@ -1407,8 +1407,7 @@ export class WorkflowsManagementApi {
       stepId,
       executionContext,
       contextOverride,
-      request,
-      { storedWorkflow: existingWorkflow ?? undefined }
+      request
     );
     return executeResponse.workflowExecutionId;
   }

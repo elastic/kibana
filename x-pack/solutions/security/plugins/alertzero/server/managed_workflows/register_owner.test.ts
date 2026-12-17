@@ -31,7 +31,7 @@ describe('AlertZero managed workflow execution gate', () => {
   };
 
   it.each(SYSTEM_SECURITY_WORKER_IDS)(
-    'pauses %s when AlertZero is off by default',
+    'pauses %s when the space has no enabled AlertZero setting',
     async (definitionId) => {
       const { canStartExecution } = setup();
 

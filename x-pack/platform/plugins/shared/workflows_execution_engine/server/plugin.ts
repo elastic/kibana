@@ -38,7 +38,7 @@ import type {
   WorkflowSettings,
 } from '@kbn/workflows';
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
-import { computeDefinitionBinding } from '@kbn/workflows/server';
+import { computeDefinitionBinding, INTERNAL_TEST_WORKFLOW_ID } from '@kbn/workflows/server';
 import type { ManagedWorkflowExecutionSubject } from '@kbn/workflows-extensions/server';
 import {
   getConcurrencyGroupLock,
@@ -1204,27 +1204,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   );
                   return { state: taskInstance.state };
                 }
-                if (
-                  !(await pluginsStart.workflowsExtensions.canStartManagedWorkflow(
-                    workflow,
-                    spaceId
-                  ))
-                ) {
-                  logger.debug(
-                    `Skipping scheduled workflow ${workflowId} in space ${spaceId}: its owner "${workflow.managedBy}" has paused executions.`
-                  );
-                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                    workflow_id: workflowId,
-                    space_id: spaceId,
-                    outcome: 'skipped',
-                  });
-                  return { state: taskInstance.state };
-                }
-                logger.debug(`Running scheduled workflow task for workflow ${workflow.id}`);
-
-                // Overlap / recovery: always run so past-tick abandoned `pending` orphans are
-                // reaped even on the first attempt of a new schedule interval. Defer in-flight
-                // SKIPPED only when concurrency key+strategy will enforce collisions.
+                const canStart = await pluginsStart.workflowsExtensions.canStartManagedWorkflow(
+                  workflow,
+                  spaceId
+                );
+                // Recover abandoned executions even during a pause, without recording a new skip.
                 const concurrency = workflow.definition?.settings?.concurrency;
                 const deferInFlightDuplicatesToConcurrency = Boolean(
                   concurrency?.key?.trim() && concurrency?.strategy
@@ -1238,12 +1222,24 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   taskInstance,
                   logger,
                   {
-                    createSkippedForInFlightDuplicates: !deferInFlightDuplicatesToConcurrency,
+                    createSkippedForInFlightDuplicates:
+                      canStart && !deferInFlightDuplicatesToConcurrency,
                     getRunName: (execution) => this.getRunName(execution, coreStart, dependencies),
                     hasActiveTaskForExecution: (executionId) =>
                       workflowTaskManager.hasActiveTaskForExecution(executionId),
                   }
                 );
+                if (!canStart) {
+                  logger.debug(
+                    `Skipping scheduled workflow ${workflowId} in space ${spaceId}: its owner "${workflow.managedBy}" has paused executions.`
+                  );
+                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                    workflow_id: workflowId,
+                    space_id: spaceId,
+                    outcome: 'skipped',
+                  });
+                  return { state: taskInstance.state };
+                }
                 if (skipResult.skipped) {
                   stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
                     workflow_execution_id: skipResult.workflowExecutionId,
@@ -1253,6 +1249,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   });
                   return;
                 }
+                logger.debug(`Running scheduled workflow task for workflow ${workflow.id}`);
 
                 // Check for RRule triggers and log details
                 const scheduledTriggers =
@@ -2351,8 +2348,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       stepId,
       executionContext,
       contextOverride,
-      request,
-      options
+      request
     ) => {
       await checkLicense(plugins.licensing);
       if (workflow.definition?.settings?.run_as) {
@@ -2363,7 +2359,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       const spaceId = workflow.spaceId || 'default';
       await ensureWorkflowEnabled(workflow, spaceId);
-      await ensureManagedWorkflowCanStart(options?.storedWorkflow ?? workflow, spaceId);
+      if (workflow.id !== INTERNAL_TEST_WORKFLOW_ID) {
+        const storedWorkflow = await workflowRepository.getWorkflow(workflow.id, spaceId, {
+          includeGlobal: true,
+        });
+        await ensureManagedWorkflowCanStart(storedWorkflow ?? workflow, spaceId);
+      }
       const context: Record<string, unknown> = {
         ...(executionContext ?? {}),
         contextOverride,

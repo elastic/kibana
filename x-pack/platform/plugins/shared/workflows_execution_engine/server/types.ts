@@ -17,7 +17,6 @@ import type {
 import type { UsageApiSetup } from '@kbn/usage-api-plugin/server';
 import type { BulkScheduleWorkflowResult, WorkflowExecutionEngineModel } from '@kbn/workflows';
 import type {
-  ManagedWorkflowExecutionSubject,
   WorkflowsExtensionsServerPluginSetup,
   WorkflowsExtensionsServerPluginStart,
 } from '@kbn/workflows-extensions/server';
@@ -128,8 +127,7 @@ export type ExecuteWorkflowStep = (
   stepId: string,
   executionContext: Record<string, unknown> | undefined,
   contextOverride: Record<string, unknown>,
-  request: KibanaRequest,
-  options?: { storedWorkflow?: ManagedWorkflowExecutionSubject }
+  request: KibanaRequest
 ) => Promise<ExecuteWorkflowStepResponse>;
 
 export type CancelWorkflowExecution = (

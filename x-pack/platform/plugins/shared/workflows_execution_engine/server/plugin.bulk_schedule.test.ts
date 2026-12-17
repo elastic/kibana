@@ -194,7 +194,7 @@ describe('bulkScheduleWorkflow', () => {
       managedBy: 'owner',
       originManagedWorkflowId: 'managed-definition',
     };
-    mockGetWorkflow.mockResolvedValue(stored);
+    mockGetWorkflow.mockResolvedValueOnce(stored);
     workflowsExtensions.canStartManagedWorkflow.mockResolvedValueOnce(false);
 
     await expect(

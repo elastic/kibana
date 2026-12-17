@@ -5,8 +5,13 @@
  * 2.0.
  */
 
-import type { HuntWorkerIndexCoverageResponse } from '@kbn/alertzero-common';
-import { ALERTZERO_WORKERS_URL, HUNT_WORKER_INDEX_COVERAGE_URL } from '@kbn/alertzero-common';
+import type { HuntWorkerIndexCoverageResponse, ListWorkersResponse } from '@kbn/alertzero-common';
+import {
+  ALERTZERO_WORKERS_URL,
+  HUNT_WORKER_INDEX_COVERAGE_URL,
+  SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
+} from '@kbn/alertzero-common';
+import type { ApiClientFixture } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import {
   apiTest,
@@ -19,6 +24,7 @@ import {
   setupHuntPrerequisites,
   spaceUrl,
   tags,
+  waitForExecution,
   waitForFinishedSweepGate,
   withHuntHeaders,
 } from '../fixtures';
@@ -29,15 +35,6 @@ const SPACE = `hunt-cov-sweep-${RUN}`;
 const CUSTOM_PATTERN = `custom-edr-b-${RUN}-*`;
 const CUSTOM_INDEX = `custom-edr-b-${RUN}-1`;
 const DEPLOYMENT_SUPPLY_KEYS: readonly SupplyWorkflowKey[] = ['ingest', 'enrich'];
-const HUNT_WORKER_ID_FRAGMENT = 'hunt-continuous-threat-hunt';
-
-interface WorkerRow {
-  id: string;
-  workflowId: string | null;
-  workflowOutdated: boolean;
-  state: string;
-  stateReason?: string;
-}
 
 /**
  * The Hunt worker's index coverage route, sweep path: the worker's own view of the default data
@@ -52,6 +49,24 @@ apiTest.describe(
     let adminHeaders: Record<string, string>;
     let prerequisites: HuntPrerequisites;
     const initialSupplyEnabled: Partial<Record<SupplyWorkflowKey, boolean>> = {};
+
+    const readHuntWorker = async (apiClient: ApiClientFixture) => {
+      const listed = await apiClient.get<ListWorkersResponse>(
+        spaceUrl(ALERTZERO_WORKERS_URL, SPACE),
+        {
+          headers: adminHeaders,
+          responseType: 'json',
+        }
+      );
+      expect(listed).toHaveStatusCode(200);
+      const worker = listed.body.workers.find(
+        ({ id }) => id === SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID
+      );
+      if (!worker?.workflowId) {
+        throw new Error(`The Hunt Worker is missing its installed workflow in ${SPACE}`);
+      }
+      return { ...worker, workflowId: worker.workflowId };
+    };
 
     apiTest.beforeAll(async ({ apiServices, samlAuth, apiClient, esClient }) => {
       await apiServices.spaces.create({ id: SPACE, name: SPACE });
@@ -81,6 +96,14 @@ apiTest.describe(
         spaceId: SPACE,
         patterns: [CUSTOM_PATTERN],
       });
+      const enabled = await setHuntEnabled({
+        apiClient,
+        headers: adminHeaders,
+        spaceId: SPACE,
+        enabled: true,
+        serviceAccountId: prerequisites.serviceAccountId,
+      });
+      expect(enabled.statusCode).toBe(200);
     });
 
     apiTest.afterAll(async ({ apiServices, apiClient, esClient }) => {
@@ -120,33 +143,16 @@ apiTest.describe(
       ]);
     });
 
-    apiTest('honors the space setting after a sweep', async ({ apiClient, requestAuth }) => {
-      const enabled = await setHuntEnabled({
-        apiClient,
-        headers: adminHeaders,
-        spaceId: SPACE,
-        enabled: true,
-        serviceAccountId: prerequisites.serviceAccountId,
-      });
-      expect(enabled.statusCode).toBe(200);
-
-      const listed = await apiClient.get(spaceUrl(ALERTZERO_WORKERS_URL, SPACE), {
-        headers: adminHeaders,
-        responseType: 'json',
-      });
-      const installed = (listed.body as { workers: WorkerRow[] }).workers.find(({ id }) =>
-        id.includes(HUNT_WORKER_ID_FRAGMENT)
-      );
-      const workflowId = installed?.workflowId;
-      expect(typeof workflowId).toBe('string');
+    apiTest('reads the last sweep and reports the worker as degraded', async ({ apiClient }) => {
+      const installed = await readHuntWorker(apiClient);
       // The copy was just installed from the current template, so it reads back as up to date.
-      expect(installed?.workflowOutdated).toBe(false);
+      expect(installed.workflowOutdated).toBe(false);
 
       const gate = await waitForFinishedSweepGate({
         apiClient,
         headers: adminHeaders,
         spaceId: SPACE,
-        workflowId: workflowId as string,
+        workflowId: installed.workflowId,
       });
       expect(gate?.output).toBeDefined();
 
@@ -163,49 +169,67 @@ apiTest.describe(
         missing_for_everyone: [],
       });
 
-      const after = await apiClient.get(spaceUrl(ALERTZERO_WORKERS_URL, SPACE), {
-        headers: adminHeaders,
-        responseType: 'json',
-      });
-      const hunt = (after.body as { workers: WorkerRow[] }).workers.find(({ id }) =>
-        id.includes(HUNT_WORKER_ID_FRAGMENT)
-      );
-      expect(hunt?.state).toBe('degraded');
-      expect(hunt?.stateReason).toContain(body.account_label);
-
-      const { apiKeyHeader } = await requestAuth.getApiKey('admin');
-      const runHunt = () =>
-        apiClient.post<{ workflowExecutionId: string }>(
-          spaceUrl(`api/workflows/workflow/${workflowId}/run`, SPACE),
-          {
-            headers: { ...withHuntHeaders(apiKeyHeader), 'elastic-api-version': '2023-10-31' },
-            body: { inputs: {} },
-            responseType: 'json',
-          }
-        );
-      try {
-        await setAlertZeroEnabledInSpace({
-          apiClient,
-          headers: adminHeaders,
-          spaceId: SPACE,
-          enabled: false,
-        });
-        const paused = await runHunt();
-        expect(paused).toHaveStatusCode(409);
-        expect(paused.body).toMatchObject({
-          message: expect.stringContaining('paused by its owner'),
-        });
-      } finally {
-        await setAlertZeroEnabledInSpace({
-          apiClient,
-          headers: adminHeaders,
-          spaceId: SPACE,
-          enabled: true,
-        });
-      }
-      const resumed = await runHunt();
-      expect(resumed).toHaveStatusCode(200);
-      expect(resumed.body.workflowExecutionId).toMatch(/\S/);
+      const hunt = await readHuntWorker(apiClient);
+      expect(hunt.state).toBe('degraded');
+      expect(hunt.stateReason).toContain(body.account_label);
     });
+
+    apiTest(
+      'pauses manual Hunt runs when enableAlertZero is off and resumes them with saved settings',
+      async ({ apiClient, requestAuth }) => {
+        const before = await readHuntWorker(apiClient);
+        expect(before.enabled).toBe(true);
+        const { apiKeyHeader } = await requestAuth.getApiKey('admin');
+        const workflowHeaders = {
+          ...withHuntHeaders(apiKeyHeader),
+          'elastic-api-version': '2023-10-31',
+        };
+        const runHunt = () =>
+          apiClient.post<{ workflowExecutionId: string }>(
+            spaceUrl(`api/workflows/workflow/${before.workflowId}/run`, SPACE),
+            {
+              headers: workflowHeaders,
+              body: { inputs: {} },
+              responseType: 'json',
+            }
+          );
+        try {
+          await setAlertZeroEnabledInSpace({
+            apiClient,
+            headers: adminHeaders,
+            spaceId: SPACE,
+            enabled: false,
+          });
+          const paused = await runHunt();
+          expect(paused).toHaveStatusCode(409);
+          expect(paused.body).toMatchObject({
+            message: expect.stringContaining('paused by its owner'),
+          });
+        } finally {
+          await setAlertZeroEnabledInSpace({
+            apiClient,
+            headers: adminHeaders,
+            spaceId: SPACE,
+            enabled: true,
+          });
+        }
+        const after = await readHuntWorker(apiClient);
+        expect(after).toMatchObject({
+          workflowId: before.workflowId,
+          enabled: true,
+          settings: before.settings,
+          settingsRevision: before.settingsRevision,
+        });
+        const resumed = await runHunt();
+        expect(resumed).toHaveStatusCode(200);
+        await waitForExecution(
+          apiClient,
+          workflowHeaders,
+          resumed.body.workflowExecutionId,
+          20_000,
+          SPACE
+        );
+      }
+    );
   }
 );

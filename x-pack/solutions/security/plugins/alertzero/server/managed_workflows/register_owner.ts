@@ -21,6 +21,7 @@ export const registerOwner = ({
 }): void => {
   workflowsExtensions.registerManagedWorkflowOwner(ALERTZERO_MANAGED_WORKFLOW_OWNER_ID, {
     canStartExecution: async ({ definitionId, spaceId }) => {
+      // Check Worker entry points so child workflows of runs already started can finish.
       if (!workerDefinitionIds.has(definitionId)) {
         return true;
       }
@@ -29,7 +30,7 @@ export const registerOwner = ({
       const settings = uiSettings.asScopedToClient(
         savedObjects.getUnsafeInternalClient().asScopedToNamespace(spaceId)
       );
-      // Bypass the local cache so writes on another Kibana instance take effect on the next run.
+      // A settings write only invalidates the cache on the Kibana instance that handled it.
       const values = await settings.getUserProvided<boolean>(true);
       const { userValue } = values[ALERTZERO_ENABLED_SETTING_ID] ?? {};
       return (userValue ?? settings.getRegistered()[ALERTZERO_ENABLED_SETTING_ID]?.value) === true;

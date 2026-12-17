@@ -48,7 +48,7 @@ export type WorkflowStatus =
   | { status: 'missing' }
   | { status: 'unknown' };
 
-const workflowExecutionStateSource = [
+const WORKFLOW_EXECUTION_STATE_SOURCE_FIELDS = [
   'enabled',
   'spaceId',
   'owner_id',
@@ -59,11 +59,11 @@ const workflowExecutionStateSource = [
   'originManagedWorkflowId',
 ] as const;
 
-type WorkflowExecutionAdmissionFields = Pick<
+type StoredWorkflowExecutionFields = Pick<
   EsWorkflow,
-  Exclude<(typeof workflowExecutionStateSource)[number], 'spaceId'>
+  Exclude<(typeof WORKFLOW_EXECUTION_STATE_SOURCE_FIELDS)[number], 'spaceId'>
 >;
-type WorkflowExecutionStateSource = WorkflowExecutionAdmissionFields & { spaceId?: string };
+type WorkflowExecutionStateSource = StoredWorkflowExecutionFields & { spaceId?: string };
 
 export class WorkflowRepository {
   private options: WorkflowRepositoryOptions;
@@ -266,12 +266,12 @@ export class WorkflowRepository {
     return new Map([...states].map(([key, state]) => [key, state.enabled]));
   }
 
-  /** Loads execution admission metadata in one query, with missing and deleted workflows disabled. */
+  /** Loads enabled state, ACLs, workflow UID, and managed-origin fields in one query. */
   async getWorkflowExecutionStates(
     refs: Array<{ workflowId: string; spaceId: string }>,
     options?: WorkflowLookupOptions
-  ): Promise<Map<string, WorkflowExecutionAdmissionFields>> {
-    const result = new Map<string, WorkflowExecutionAdmissionFields>();
+  ): Promise<Map<string, StoredWorkflowExecutionFields>> {
+    const result = new Map<string, StoredWorkflowExecutionFields>();
     if (refs.length === 0) {
       return result;
     }
@@ -309,7 +309,7 @@ export class WorkflowRepository {
     try {
       const response = await this.options.esClient.search({
         index: this.options.indexName,
-        _source: [...workflowExecutionStateSource],
+        _source: [...WORKFLOW_EXECUTION_STATE_SOURCE_FIELDS],
         allow_partial_search_results: false,
         size: uniqueKeys.size,
         track_total_hits: false,
