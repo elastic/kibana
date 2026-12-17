@@ -65,7 +65,8 @@ export const useEsqlTimeField = ({
   const hasSourceQuery = sourceQuery !== '';
   const trimmedQuery = query.trim();
   const [timeColumns, setTimeColumns] = useState<EsqlTimeColumns>(EMPTY_TIME_COLUMNS);
-  const [isLoading, setIsLoading] = useState(false);
+  // a query with a source is loading until its columns are first fetched
+  const [isLoading, setIsLoading] = useState(hasSourceQuery);
 
   useEffect(() => {
     if (!hasSourceQuery) {

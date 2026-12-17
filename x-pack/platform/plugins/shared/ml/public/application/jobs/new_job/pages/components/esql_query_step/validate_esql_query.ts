@@ -16,12 +16,14 @@ export interface EsqlQueryProblem {
    * - `changedAfterStats`: an EVAL or RENAME command after the last STATS.
    * - `renamedTimeColumn`: a date column that does not keep the name of a source date field, so
    *   cannot be the job's time field, e.g. `t = BUCKET(@timestamp, 1 hour)`.
+   * - `noTimeColumn`: the query returns no date column, so the job has no time field.
    */
   readonly type:
     | 'unnamedColumn'
     | 'unsupportedStatsColumn'
     | 'changedAfterStats'
-    | 'renamedTimeColumn';
+    | 'renamedTimeColumn'
+    | 'noTimeColumn';
   /** The query text of the expression or command, e.g. `COUNT(*)`. */
   readonly expression: string;
   /** A corrected expression, e.g. `@timestamp = BUCKET(@timestamp, 1 hour)`. */
@@ -161,19 +163,31 @@ const getSourceDateField = (
     : query.slice(column.location.min, column.location.max + 1);
 };
 
+// Suggests a time grouping on the source's @timestamp field, or its first date field
+const getNoTimeColumnProblem = (sourceDateFields: readonly string[]): EsqlQueryProblem => {
+  const field = sourceDateFields.includes(TBUCKET_FIELD) ? TBUCKET_FIELD : sourceDateFields[0];
+  return {
+    type: 'noTimeColumn',
+    expression: '',
+    example: field === undefined ? undefined : `${field} = BUCKET(${field}, 1 hour)`,
+    severity: 'error',
+  };
+};
+
 /**
- * Explains why date columns of the query cannot be the job's time field. Elasticsearch filters the
+ * Explains why the query has no column that can be the job's time field. Elasticsearch filters the
  * source on the job's time field and reads the output column of the same name, so a date column
  * named differently from its source field, e.g. `t = BUCKET(@timestamp, 1 hour)`, returns no data.
  * Where the column is a STATS grouping, the problem suggests the grouping named after its field.
+ * A query with no date column at all gets a single problem suggesting a time grouping.
  */
-export const getRenamedTimeColumnProblems = (
+export const getTimeColumnProblems = (
   query: string,
   renamedTimeColumns: readonly string[],
   sourceDateFields: readonly string[]
 ): EsqlQueryProblem[] => {
   if (renamedTimeColumns.length === 0) {
-    return [];
+    return [getNoTimeColumnProblem(sourceDateFields)];
   }
   let groupExpressions: Readonly<Record<string, AstNode>> = {};
   try {

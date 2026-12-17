@@ -59,7 +59,7 @@ import { useEsqlTimeField } from './use_esql_time_field';
 import { extractSourceQuery } from './extract_source_query';
 import { getEsqlSummaryCountField } from './get_esql_summary_count_field';
 import {
-  getRenamedTimeColumnProblems,
+  getTimeColumnProblems,
   validateEsqlQuery,
   type EsqlQueryProblem,
 } from './validate_esql_query';
@@ -128,6 +128,19 @@ const QueryProblemMessage: FC<{ problem: EsqlQueryProblem }> = ({ problem }) => 
           id="xpack.ml.newJob.wizard.esqlQueryStep.changedAfterStatsProblem"
           defaultMessage="Remove {expression}, or move it before the last {stats} command. Its columns cannot be changed afterwards."
           values={{ expression, stats: <EuiCode>STATS</EuiCode> }}
+        />
+      );
+    case 'noTimeColumn':
+      return problem.example !== undefined ? (
+        <FormattedMessage
+          id="xpack.ml.newJob.wizard.esqlQueryStep.noTimeColumnProblem"
+          defaultMessage="The query returns no date column for the job's time field. Group by a time bucket, for example {example}, or keep a date field of the source."
+          values={{ example: <EuiCode>{problem.example}</EuiCode> }}
+        />
+      ) : (
+        <FormattedMessage
+          id="xpack.ml.newJob.wizard.esqlQueryStep.noTimeColumnNoSourceDateProblem"
+          defaultMessage="The query returns no time column for the job's time field."
         />
       );
     case 'renamedTimeColumn':
@@ -277,13 +290,14 @@ export const EsqlQueryStep: FC<StepProps> = ({ setCurrentStep, isCurrentStep }) 
     () => [
       ...validateEsqlQuery(query.esql, { isAdvanced }),
       // only when the query has no usable time field, as other date columns can stay
-      ...(timeFieldOptions.length === 0 && !isLoadingTimeFields
-        ? getRenamedTimeColumnProblems(query.esql, renamedTimeColumns, sourceDateFields)
+      ...(hasSourceQuery && timeFieldOptions.length === 0 && !isLoadingTimeFields
+        ? getTimeColumnProblems(query.esql, renamedTimeColumns, sourceDateFields)
         : []),
     ],
     [
       query.esql,
       isAdvanced,
+      hasSourceQuery,
       timeFieldOptions,
       isLoadingTimeFields,
       renamedTimeColumns,
@@ -295,7 +309,10 @@ export const EsqlQueryStep: FC<StepProps> = ({ setCurrentStep, isCurrentStep }) 
   // the advanced wizard can use the query when its only errors are columns it allows
   const isUsableWhenAdvanced =
     isAdvanced === false &&
-    queryErrors.every(({ type }) => type !== 'unnamedColumn' && type !== 'renamedTimeColumn');
+    queryErrors.every(
+      ({ type }) =>
+        type !== 'unnamedColumn' && type !== 'renamedTimeColumn' && type !== 'noTimeColumn'
+    );
 
   const navigateToMlManagement = useNavigateToManagementMlLink('anomaly_detection');
   const convertToAdvanced = useCallback(() => {
@@ -539,7 +556,12 @@ export const EsqlQueryStep: FC<StepProps> = ({ setCurrentStep, isCurrentStep }) 
       <EuiSpacer />
       <WizardNav
         next={onNext}
-        nextActive={query.esql.trim() !== '' && queryErrors.length === 0 && !isCreatingDataView}
+        nextActive={
+          query.esql.trim() !== '' &&
+          currentTimeFieldIsOption &&
+          queryErrors.length === 0 &&
+          !isCreatingDataView
+        }
       />
     </>
   );

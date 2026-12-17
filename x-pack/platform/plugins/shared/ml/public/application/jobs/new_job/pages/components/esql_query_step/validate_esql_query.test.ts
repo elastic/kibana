@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getRenamedTimeColumnProblems, validateEsqlQuery } from './validate_esql_query';
+import { getTimeColumnProblems, validateEsqlQuery } from './validate_esql_query';
 
 const unnamed = (expression: string) => ({ type: 'unnamedColumn', expression, severity: 'error' });
 const unsupported = (expression: string, severity = 'error') => ({
@@ -132,7 +132,7 @@ describe('validateEsqlQuery', () => {
   });
 });
 
-describe('getRenamedTimeColumnProblems', () => {
+describe('getTimeColumnProblems', () => {
   const renamed = (expression: string, example?: string) => ({
     type: 'renamedTimeColumn',
     expression,
@@ -142,7 +142,7 @@ describe('getRenamedTimeColumnProblems', () => {
 
   it('suggests naming a BUCKET grouping after its field', () => {
     expect(
-      getRenamedTimeColumnProblems(
+      getTimeColumnProblems(
         'FROM kibana_sample_data_logs | STATS doc_count = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)',
         ['bucket'],
         ['@timestamp', 'timestamp']
@@ -154,7 +154,7 @@ describe('getRenamedTimeColumnProblems', () => {
 
   it('suggests @timestamp for a TBUCKET grouping when the source has it', () => {
     expect(
-      getRenamedTimeColumnProblems(
+      getTimeColumnProblems(
         'FROM logs | STATS c = COUNT(*) BY t = TBUCKET(1 hour)',
         ['t'],
         ['@timestamp']
@@ -164,14 +164,10 @@ describe('getRenamedTimeColumnProblems', () => {
 
   it('names the column only when it is not a STATS grouping of a source date field', () => {
     expect(
-      getRenamedTimeColumnProblems(
-        'FROM logs | EVAL t = @timestamp | KEEP t',
-        ['t'],
-        ['@timestamp']
-      )
+      getTimeColumnProblems('FROM logs | EVAL t = @timestamp | KEEP t', ['t'], ['@timestamp'])
     ).toEqual([{ type: 'renamedTimeColumn', expression: 't', severity: 'error' }]);
     expect(
-      getRenamedTimeColumnProblems(
+      getTimeColumnProblems(
         'FROM logs | STATS c = COUNT(*) BY t = BUCKET(other_date, 1 hour)',
         ['t'],
         ['@timestamp']
@@ -179,7 +175,19 @@ describe('getRenamedTimeColumnProblems', () => {
     ).toEqual([renamed('t = BUCKET(other_date, 1 hour)')]);
   });
 
-  it('returns no problems when no date column is renamed', () => {
-    expect(getRenamedTimeColumnProblems('FROM logs', [], ['@timestamp'])).toEqual([]);
+  it('suggests a time grouping when the query returns no date column', () => {
+    const query = 'FROM kibana_sample_data_logs | STATS doc_count = COUNT(*) BY agent.keyword';
+    expect(getTimeColumnProblems(query, [], ['timestamp', '@timestamp'])).toEqual([
+      {
+        type: 'noTimeColumn',
+        expression: '',
+        example: '@timestamp = BUCKET(@timestamp, 1 hour)',
+        severity: 'error',
+      },
+    ]);
+    expect(getTimeColumnProblems(query, [], ['utc_time'])[0].example).toBe(
+      'utc_time = BUCKET(utc_time, 1 hour)'
+    );
+    expect(getTimeColumnProblems(query, [], [])[0].example).toBeUndefined();
   });
 });
