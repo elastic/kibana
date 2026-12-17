@@ -220,9 +220,10 @@ export const AutomationDetailFlyout = ({
   const [isNameInvalid, setIsNameInvalid] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<string>();
-  const isActionsAvailable = canManage && !isEditing;
+  const [hasTouchedActions, setHasTouchedActions] = useState(false);
+  const isActionsAvailable = canManage && !isEditing && hasTouchedActions;
   const activity = useAutomationRunActivity(automation, { enabled: isActionsAvailable });
-  const quotas = useInvestigationQuotas({ enabled: isActionsAvailable });
+  const quotas = useInvestigationQuotas({ enabled: isActionsAvailable, poll: isActionsAvailable });
   const originalValues = useMemo(() => toAutomationFormValues(automation), [automation]);
   const [values, setValues] = useState<AutomationFormValues>(originalValues);
   const updateAutomation = useUpdateAutomation();
@@ -509,6 +510,10 @@ export const AutomationDetailFlyout = ({
               padding: 0 ${isEditing ? euiTheme.size.base : euiTheme.size.s};
               min-height: ${euiTheme.size.xxxl};
               border-bottom: ${euiTheme.border.thin};
+              position: sticky;
+              top: 0;
+              z-index: 2;
+              background: ${euiTheme.colors.backgroundBasePlain};
             `}
           >
             {isRunsTab && selectedRun ? (
@@ -583,7 +588,14 @@ export const AutomationDetailFlyout = ({
           ) : (
             <>
               {!isEditing && (
-                <>
+                <div
+                  css={css`
+                    position: sticky;
+                    top: ${euiTheme.size.xxxl};
+                    z-index: 1;
+                    background: ${euiTheme.colors.backgroundBasePlain};
+                  `}
+                >
                   <header css={headerCss}>
                     <EuiTitle size="s">
                       <h2 id={titleId}>{automation.name}</h2>
@@ -707,7 +719,7 @@ export const AutomationDetailFlyout = ({
                       ))}
                     </EuiTabs>
                   </div>
-                </>
+                </div>
               )}
               <>
                 <div css={bodyCss}>
@@ -882,6 +894,8 @@ export const AutomationDetailFlyout = ({
                 <FlyoutTemplate.Footer.PrimaryActionMenu
                   label={labels.actions}
                   data-test-subj="automationActionsButton"
+                  onFocus={() => setHasTouchedActions(true)}
+                  onPointerDown={() => setHasTouchedActions(true)}
                   {...getEbtProps({
                     action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION_ACTIONS_MENU,
                     element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
