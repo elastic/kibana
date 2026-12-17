@@ -13,12 +13,15 @@ import {
 } from '@kbn/content-list-common';
 import { spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import {
-  LENS_BASIC_DATA_VIEW,
-  LENS_BASIC_KIBANA_ARCHIVE,
-  LENS_BASIC_TIME_RANGE,
-  LENS_BASIC_TITLE,
-} from '../constants';
+
+const LENS_BASIC_KIBANA_ARCHIVE =
+  'x-pack/platform/test/functional/fixtures/kbn_archives/lens/lens_basic.json';
+const LENS_BASIC_DATA_VIEW = 'logstash-*';
+const LENS_BASIC_TITLE = 'Artistpreviouslyknownaslens';
+const LENS_BASIC_TIME_RANGE = {
+  from: 'Sep 22, 2015 @ 00:00:00.000',
+  to: 'Sep 23, 2015 @ 00:00:00.000',
+};
 
 spaceTest.describe('Visualizations tab navigation', { tag: tags.stateful.classic }, () => {
   spaceTest.beforeAll(async ({ scoutSpace }) => {

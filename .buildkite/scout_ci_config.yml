@@ -131,6 +131,7 @@ plugins:
     - vegaSandboxExample
     - vis_types/timeseries
     - vis_types/vega
+    - visualization_listing
     - visualizations
     - watcher
     - workflowsExtensionsExample

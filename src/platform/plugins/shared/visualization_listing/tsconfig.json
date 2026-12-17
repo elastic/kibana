@@ -3,7 +3,7 @@
   "compilerOptions": {
     "outDir": "target/types"
   },
-  "include": ["public/**/*"],
+  "include": ["public/**/*", "test/scout/**/*"],
   "kbn_references": [
     "@kbn/core",
     "@kbn/content-list",
@@ -12,6 +12,7 @@
     "@kbn/content-list-provider-client",
     "@kbn/i18n",
     "@kbn/test-jest-helpers",
+    "@kbn/scout",
     "@kbn/visualizations-plugin",
     "@kbn/saved-objects-tagging-oss-plugin",
     "@kbn/dashboard-plugin",

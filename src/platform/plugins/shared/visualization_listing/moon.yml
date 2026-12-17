@@ -24,6 +24,7 @@ dependsOn:
   - '@kbn/content-list-provider-client'
   - '@kbn/i18n'
   - '@kbn/test-jest-helpers'
+  - '@kbn/scout'
   - '@kbn/visualizations-plugin'
   - '@kbn/saved-objects-tagging-oss-plugin'
   - '@kbn/dashboard-plugin'
@@ -36,8 +37,10 @@ tags:
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - public/**/*
+    - test/scout/**/*
     - '!target/**/*'
 tasks: {}

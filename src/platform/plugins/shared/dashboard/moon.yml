@@ -141,7 +141,6 @@ dependsOn:
   - '@kbn/content-list-page'
   - '@kbn/shared-ux-error-boundary'
   - '@kbn/content-list'
-  - '@kbn/content-list-common'
   - '@kbn/content-list-provider-client'
   - '@kbn/kibana-utils-common'
   - '@kbn/kibana-utils-browser'
