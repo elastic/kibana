@@ -45,8 +45,12 @@ describe('parseRruleString', () => {
       });
     });
 
-    it('reads the timezone from a TZID part in the RRULE line with no DTSTART', () => {
-      expect(parseRruleString('RRULE:FREQ=DAILY;BYHOUR=9;TZID=Europe/Rome')).toEqual({
+    it.each([
+      ['at the end', 'RRULE:FREQ=DAILY;BYHOUR=9;TZID=Europe/Rome'],
+      ['at the start', 'RRULE:TZID=Europe/Rome;FREQ=DAILY;BYHOUR=9'],
+      ['without the RRULE: prefix', 'FREQ=DAILY;BYHOUR=9;TZID=Europe/Rome'],
+    ])('reads the timezone from a TZID part in the RRULE line %s with no DTSTART', (_, value) => {
+      expect(parseRruleString(value)).toEqual({
         rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'Europe/Rome', byhour: [9] },
       });
     });
@@ -128,7 +132,11 @@ describe('parseRruleString', () => {
         'DTSTART;TZID=Mars/Olympus:20261117T090000\nRRULE:FREQ=DAILY',
         'Invalid time zone specified',
       ],
-      ['an invalid TZID part', 'RRULE:FREQ=DAILY;TZID=Mars/Olympus', 'dtstart must be'],
+      [
+        'an invalid TZID part',
+        'RRULE:FREQ=DAILY;TZID=Mars/Olympus',
+        'Invalid TZID "Mars/Olympus"',
+      ],
     ])('rejects %s', (_, value, expectedError) => {
       const { rrule, error } = parseRruleString(value);
       expect(rrule).toBeUndefined();

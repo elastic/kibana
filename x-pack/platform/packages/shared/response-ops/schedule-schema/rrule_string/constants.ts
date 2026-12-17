@@ -11,7 +11,7 @@ import type { TemporalZonedDateTimeInput } from 'rrule-temporal';
 export const RRULE_STRING_MAX_LENGTH = 1024;
 
 export const RRULE_STRING_DESCRIPTION =
-  'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`, or with a `TZID` part in the `RRULE` line when there is no `DTSTART`. Without a timezone, the rule runs in UTC.';
+  'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.';
 
 export const RRULE_STRING_UTC_TZID = 'UTC';
 
