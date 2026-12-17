@@ -108,7 +108,7 @@ const fullyMigratedReportMappings = () => ({
           },
         },
         artifacts: {},
-        technologies: {},
+        technologies: { properties: { demoted_from: {} } },
         vulnerability: {},
         iocs: {
           properties: {
@@ -332,6 +332,32 @@ describe('index_templates — migrations', () => {
       const { patchedPaths } = await runMigrations({ reportMappings: mappings });
 
       expect(patchedPaths.some((p) => p.startsWith('extracted.technologies'))).toBe(true);
+    });
+
+    it('adds demoted_from to an index that has extracted.technologies without it', async () => {
+      const mappings = fullyMigratedReportMappings();
+      const technologies = (
+        mappings.properties.extracted.properties as Record<
+          string,
+          { properties: Record<string, unknown> }
+        >
+      ).technologies;
+      delete technologies.properties.demoted_from;
+
+      const { patchedPaths } = await runMigrations({ reportMappings: mappings });
+
+      expect(patchedPaths).toEqual(['extracted.technologies.demoted_from']);
+    });
+
+    it('patches an index that lacks extracted.technologies once, with demoted_from inside it', async () => {
+      const mappings = fullyMigratedReportMappings();
+      delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
+
+      const { patchedPaths } = await runMigrations({ reportMappings: mappings });
+
+      expect(patchedPaths.filter((p) => p === 'extracted.technologies.demoted_from')).toHaveLength(
+        1
+      );
     });
 
     it('declares extracted.technologies nested in the migration fragment', async () => {

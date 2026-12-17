@@ -1723,6 +1723,7 @@ const REQUIRED_REPORT_FIELDS: readonly RequiredMapping[] = [
   { path: 'content.published_at' },
   { path: 'extracted.artifacts' },
   { path: 'extracted.technologies' },
+  { path: 'extracted.technologies.demoted_from' },
   { path: 'extracted.core.model_id' },
   { path: 'extracted.core.context_mode' },
   { path: 'extracted.core.context_coverage' },
@@ -1813,7 +1814,11 @@ const getMappedField = (
  * Report mappings added after the template first shipped. The definition is read from
  * `threatReportsTemplate`, so a migrated index cannot differ from a new one.
  */
-const ADDITIVE_REPORT_MAPPINGS = ['extracted.technologies'] as const;
+const ADDITIVE_REPORT_MAPPINGS = [
+  'extracted.technologies',
+  // A leaf added after the parent, for an index created before it existed.
+  'extracted.technologies.demoted_from',
+] as const;
 
 const nestUnderPath = (
   path: string,
@@ -1842,9 +1847,13 @@ const migrateAdditiveReportMappings = async (
       const { [indexName]: indexMappings } = await esClient.indices.getMapping({
         index: indexName,
       });
+      const patched: string[] = [];
       for (const path of ADDITIVE_REPORT_MAPPINGS) {
         const definition = getMappedField(templateMappings, path);
+        // A path under one just patched is already there: the parent's definition included it.
+        if (patched.some((done) => path.startsWith(`${done}.`))) continue;
         if (definition && !getMappedField(indexMappings?.mappings, path)) {
+          patched.push(path);
           await esClient.indices.putMapping({
             index: indexName,
             properties: nestUnderPath(path, definition),
