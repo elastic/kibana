@@ -13,7 +13,12 @@ import type { ESQLMessage, SupportedDataType } from '../../..';
 import { UnmappedFieldsStrategy, type ESQLColumnData } from '../../../registry/types';
 import { getExpressionType } from '../expressions';
 import { getMessageFromId } from '../errors';
-import { getMapEntryByStringKeyFromAst, parseMapParams } from '../maps';
+import {
+  getMapEntryByStringKeyFromAst,
+  parseMapParams,
+  toParsedMapParams,
+  type MapParamDefinition,
+} from '../maps';
 
 // the setting 'approximation' uses 'map_param' as a type,
 // whereas the expression type in the AST is 'function_named_parameters'.
@@ -50,18 +55,26 @@ const findValueOutsideAllowedSet = (
 
 export function validateMap(
   mapValue: ESQLSingleAstItem,
-  mapDefinition: string
+  mapDefinition: string | readonly MapParamDefinition[],
+  options: {
+    /** Match parameter names case-insensitively. The definition must use lowercase names. */
+    caseInsensitiveNames?: boolean;
+  } = {}
 ): ESQLMessage | null {
   const expressionType = getExpressionType(mapValue);
   const valueType = TypeMap[expressionType] || expressionType;
 
-  if (valueType === 'map_param' && isMap(mapValue) && mapDefinition) {
-    const mapParamsDefinition = parseMapParams(mapDefinition);
+  if (valueType === 'map_param' && isMap(mapValue) && mapDefinition.length > 0) {
+    const mapParamsDefinition =
+      typeof mapDefinition === 'string'
+        ? parseMapParams(mapDefinition)
+        : toParsedMapParams(mapDefinition);
     const mapParamsEntries = mapValue.entries;
 
     for (const param of mapParamsEntries) {
       const paramKey = 'valueUnquoted' in param.key ? param.key.valueUnquoted : param.key.text;
-      if (!mapParamsDefinition[paramKey]) {
+      const definitionKey = options.caseInsensitiveNames ? paramKey.toLowerCase() : paramKey;
+      if (!mapParamsDefinition[definitionKey]) {
         return getMessageFromId({
           messageId: 'unknownMapParameterName',
           values: { paramName: paramKey },
@@ -70,7 +83,7 @@ export function validateMap(
       }
 
       const paramValueType = getExpressionType(param.value);
-      const { type, rawType, values } = mapParamsDefinition[paramKey];
+      const { type, rawType, values } = mapParamsDefinition[definitionKey];
       if (param.incomplete === false && !(rawType === paramValueType)) {
         return getMessageFromId({
           messageId: 'invalidMapParameterValueType',

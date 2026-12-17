@@ -11,6 +11,7 @@ import type {
   AlertCounts,
   AlertCountsError,
   AttributeValuesResponse,
+  DetailsResponse,
   GetTypesResponse,
   InventoryRow,
   InventoryType,
@@ -24,6 +25,7 @@ import type {
   UnavailableColumn,
   UnsupportedMetric,
 } from '../../common';
+import { InventoryRequestError } from '../inventory/errors/inventory_request_error';
 import { InventoryTypeDefinitionError } from '../inventory/errors/inventory_type_definition_error';
 import { InventoryTypeNotFoundError } from '../inventory/errors/inventory_type_not_found_error';
 import {
@@ -32,6 +34,7 @@ import {
   executeEsql,
   fillColumns,
   interpretPlanResult,
+  mergeMetricSeries,
   mergeRows,
   orderRows,
   planRowLimit,
@@ -43,25 +46,76 @@ import {
 import type { EsqlQueryResult, EsqlStats, PlanResult, ProbeResult } from '../inventory/executor';
 import {
   buildColumns,
+  DETAILS_ROW_LIMIT,
   ENTITY_ID_COLUMN,
+  generateDetailsQueries,
   generateListQueries,
   getDynamicBlock,
+  hasComputableMetrics,
   planSources,
   resolveIdentityPlan,
 } from '../inventory/generator';
 import type { GeneratedQuery, IdentityPlan, OutputColumn, QueryPlan } from '../inventory/generator';
 import { listSkippedMetricsOnPlan } from '../inventory/generator/metrics/utils';
 import type { ListAttributeValuesRequest, ListRequest } from '../inventory/types';
-import { alertCountLimitReason, partialAlertCountsReason } from '../inventory/reasons';
+import type { DetailsRequest } from '../inventory/types';
+import {
+  alertCountLimitReason,
+  partialAlertCountsReason,
+  ruleLimitReason,
+} from '../inventory/reasons';
 import {
   ALERT_COUNT_COLUMN,
   IN_MAINTENANCE_COUNT_COLUMN,
+  buildAlertingV2AlertCountQuery,
   buildClassicAlertCountQuery,
   CLASSIC_ALERT_INDICES,
   MAX_ALERT_COUNT_ROWS,
+  MAX_V2_ALERT_COUNT_ROWS,
+  MAX_V2_RULE_IDS,
+  selectRulesForIdentity,
+  V2_ALERT_COUNT_COLUMN,
+  V2_ALERT_INDEX,
+  V2_ALERT_LOOKBACK_MS,
 } from '../inventory/alerts';
+import type { V2AlertRule } from '../inventory/alerts';
+import { AlertCountSourceError } from './alert_count_source_error';
 import { listAttributeValues } from './list_attribute_values';
 import { toTypeColumns } from './type_columns';
+
+/** One alert system whose active alerts are counted per entity. */
+interface AlertCountSource {
+  indexPattern: string;
+  countColumn: string;
+  maxRows: number;
+  /**
+   * Returns null when there is nothing to count. Throws `InventoryDefinitionError` when the identity
+   * cannot be read from this system's alerts.
+   */
+  buildQuery: () => Promise<GeneratedQuery | null>;
+}
+
+/** The alerting v2 alert rules of the request's space, as far as one lookup returned them. */
+export interface AlertingV2RulesPage {
+  rules: V2AlertRule[];
+  /** How many alert rules exist; more than `rules.length` when the lookup was cut short. */
+  total: number;
+}
+
+/** Looks up the alerting v2 alert rules of the request's space, as the requesting user. */
+export type ListAlertingV2Rules = () => Promise<AlertingV2RulesPage>;
+
+/** The HTTP status of a Boom error, which keeps it in `output.statusCode`; null for any other error. */
+const boomStatus = (error: unknown): number | null =>
+  typeof error === 'object' &&
+  error !== null &&
+  'output' in error &&
+  typeof error.output === 'object' &&
+  error.output !== null &&
+  'statusCode' in error.output &&
+  typeof error.output.statusCode === 'number'
+    ? error.output.statusCode
+    : null;
 
 /** Everything the list queries are generated from. */
 interface ListPlan {
@@ -75,6 +129,28 @@ interface ListPlan {
   /** Wall time of the concurrent probes, in fractional milliseconds. */
   probesMs: number;
 }
+
+/** One details query and the plan it was generated from. */
+interface PlannedDetailsQuery {
+  plan: QueryPlan;
+  query: GeneratedQuery;
+}
+
+/** Everything the details queries are generated from. */
+interface DetailsPlan {
+  /** The probe of each distinct source pattern, in source order. */
+  probes: Map<string, ProbeResult>;
+  /** Every plan of a source whose probe did not fail, in plan order. */
+  probedPlans: QueryPlan[];
+  /** The queries to run, in plan order: one per probed plan with a computable metric. */
+  plannedQueries: PlannedDetailsQuery[];
+  columns: OutputColumn[];
+  /** Wall time of the concurrent probes, in fractional milliseconds. */
+  probesMs: number;
+}
+
+/** How many time buckets each details query asks `TBUCKET` for across the window. */
+const DETAILS_BUCKET_COUNT = 100;
 
 type ExecutionStats = Omit<QueryExecutionStats, 'isPartial'>;
 
@@ -166,6 +242,43 @@ const toResponseColumns = (columns: OutputColumn[]): InventoryTypeColumn[] =>
 const unsupportedMetricsForPlans = (plans: QueryPlan[]): UnsupportedMetric[] =>
   plans.flatMap((plan) => listSkippedMetricsOnPlan(plan));
 
+/** Throws `InventoryRequestError` when the entities cannot be turned into a details query. */
+const assertDetailsEntities = (
+  type: string,
+  identity: IdentityPlan,
+  entities: DetailsRequest['entities']
+): void => {
+  const { groupingFields, compositions, rawIdentityColumns } = identity;
+  if (entities.length === 0) {
+    throw new InventoryRequestError(
+      `At least one entity is required to get the details of type "${type}"`
+    );
+  }
+  if (rawIdentityColumns.size > 0) {
+    throw new InventoryRequestError(
+      `Details are not available for type "${type}": its identity is the computed entity.id, so a list row carries no raw identity value`
+    );
+  }
+  const identityFields = new Set(groupingFields);
+  entities.forEach((entity, position) => {
+    const unknownField = Object.keys(entity).find((field) => !identityFields.has(field));
+    if (unknownField !== undefined) {
+      throw new InventoryRequestError(
+        `"${unknownField}" is not an identity field of type "${type}"`
+      );
+    }
+    // An entity missing a field of every composition contradicts the presence filter and matches nothing.
+    const fillsComposition = compositions.some((fields) =>
+      fields.every((field) => Object.hasOwn(entity, field) && entity[field] !== null)
+    );
+    if (!fillsComposition) {
+      throw new InventoryRequestError(
+        `The entity at position ${position} does not have a non-null value for every field of any identity of type "${type}"`
+      );
+    }
+  });
+};
+
 // Keeps the entries of `byEntityId` whose entity id is the `entity.id` of one of the returned rows.
 const restrictToRows = <T>(
   byEntityId: Record<string, T>,
@@ -185,7 +298,9 @@ export class InventoryService {
     private readonly definitionsClient: Pick<EntityDefinitionsClient, 'get' | 'list'>,
     private readonly esClient: ElasticsearchClient,
     private readonly logger: Logger,
-    private readonly spaceId: string
+    private readonly spaceId: string,
+    /** Absent when alerting v2 is not available; the response then has no `alertCountsV2`. */
+    private readonly listAlertingV2Rules?: ListAlertingV2Rules
   ) {}
 
   /**
@@ -243,9 +358,33 @@ export class InventoryService {
 
     // Settled, not raced: one failing source must not hide the rows of the others. The alert count
     // query runs beside the list queries, and its failure is reported in `alertCounts.errors`.
-    const [outcomes, alerts] = await Promise.all([
+    const { listAlertingV2Rules } = this;
+    const [outcomes, alerts, alertsV2] = await Promise.all([
       Promise.allSettled(queries.map((query) => executeEsql(this.esClient, query, { signal }))),
-      includeAlertCounts ? this.countClassicAlerts(definition, signal) : undefined,
+      includeAlertCounts
+        ? this.countAlerts(
+            definition,
+            {
+              indexPattern: CLASSIC_ALERT_INDICES,
+              countColumn: ALERT_COUNT_COLUMN,
+              maxRows: MAX_ALERT_COUNT_ROWS,
+              buildQuery: async () => buildClassicAlertCountQuery(definition, this.spaceId),
+            },
+            signal
+          )
+        : undefined,
+      includeAlertCounts && listAlertingV2Rules
+        ? this.countAlerts(
+            definition,
+            {
+              indexPattern: V2_ALERT_INDEX,
+              countColumn: V2_ALERT_COUNT_COLUMN,
+              maxRows: MAX_V2_ALERT_COUNT_ROWS,
+              buildQuery: () => this.buildAlertingV2Query(definition, listAlertingV2Rules),
+            },
+            signal
+          )
+        : undefined,
     ]);
     const queriedAtMs = performance.now();
 
@@ -310,28 +449,149 @@ export class InventoryService {
             },
           }
         : {}),
+      ...(alertsV2
+        ? {
+            alertCountsV2: {
+              ...alertsV2,
+              byEntityId: restrictToRows(alertsV2.byEntityId, rows),
+              inMaintenanceByEntityId: restrictToRows(alertsV2.inMaintenanceByEntityId, rows),
+            },
+          }
+        : {}),
+    };
+  };
+
+  /** Returns the metric series of the requested entities, merged across the type's sources. */
+  details = async ({
+    type,
+    window,
+    entities,
+    signal,
+  }: DetailsRequest): Promise<DetailsResponse> => {
+    const startedAtMs = performance.now();
+    const definition = await this.getDynamicDefinition(type);
+    const definedAtMs = performance.now();
+    const { probes, probedPlans, plannedQueries, columns, probesMs } = await this.planDetails(
+      definition,
+      window,
+      entities,
+      signal
+    );
+    const plannedAtMs = performance.now();
+
+    const outcomes = await Promise.allSettled(
+      plannedQueries.map(({ query }) => executeEsql(this.esClient, query, { signal }))
+    );
+    const queriedAtMs = performance.now();
+
+    const results = outcomes.flatMap((outcome, position): PlanResult[] => {
+      if (outcome.status === 'rejected') {
+        return [];
+      }
+      const { columns: resultColumns, rows } = outcome.value;
+      return [{ plan: plannedQueries[position].plan, columns: resultColumns, rows }];
+    });
+    const { timeseries } = mergeMetricSeries(results, columns);
+    const truncated = outcomes.some(
+      (outcome) =>
+        outcome.status === 'fulfilled' && outcome.value.stats.rowCount >= DETAILS_ROW_LIMIT
+    );
+    const processedAtMs = performance.now();
+
+    return {
+      timeseries,
+      truncated,
+      queries: outcomes.map((outcome, position) => {
+        const { plan, query } = plannedQueries[position];
+        const error: SourceError | null =
+          outcome.status === 'rejected'
+            ? { kind: 'failed', ...toErrorDetail(outcome.reason) }
+            : null;
+        return toQueryDiagnostic(plan, query, outcome, error);
+      }),
+      probes: [...probes].map(([indexPattern, probe]) => toProbeDiagnostic(indexPattern, probe)),
+      timings: {
+        definitionMs: definedAtMs - startedAtMs,
+        planningMs: plannedAtMs - definedAtMs,
+        probesMs,
+        queriesMs: queriedAtMs - plannedAtMs,
+        processingMs: processedAtMs - queriedAtMs,
+        totalMs: processedAtMs - startedAtMs,
+      },
+      unsupportedMetrics: unsupportedMetricsForPlans(probedPlans),
     };
   };
 
   /**
-   * Counts the active classic alerts of every entity of the definition's type with one query. A
-   * definition whose identity cannot be read from an alert, or a query that fails, is reported in
-   * `errors` and leaves the counts empty; nothing here fails the request.
+   * Builds the v2 count query over the alerts of the rules that exist now and group by an identity
+   * field. Returns null when there is no such rule. A rule lookup that fails, or a space with more
+   * rules than the query can be given, is thrown as an `AlertCountSourceError`, because a partial
+   * list would undercount without saying so.
+   */
+  private buildAlertingV2Query = async (
+    definition: RegisteredEntityDefinition,
+    listRules: ListAlertingV2Rules
+  ): Promise<GeneratedQuery | null> => {
+    let page: AlertingV2RulesPage;
+    try {
+      page = await listRules();
+    } catch (error) {
+      const detail = toErrorDetail(error);
+      throw new AlertCountSourceError('failed', {
+        ...detail,
+        status: detail.status ?? boomStatus(error),
+      });
+    }
+    if (page.total > MAX_V2_RULE_IDS) {
+      throw new AlertCountSourceError('limitReached', {
+        status: null,
+        reason: ruleLimitReason(page.total, MAX_V2_RULE_IDS),
+      });
+    }
+    const rules = selectRulesForIdentity(definition, page.rules);
+    if (rules.length === 0) {
+      return null;
+    }
+    return buildAlertingV2AlertCountQuery(definition, {
+      spaceId: this.spaceId,
+      from: new Date(Date.now() - V2_ALERT_LOOKBACK_MS),
+      rules,
+    });
+  };
+
+  /**
+   * Counts the active alerts of one alert system for every entity of the definition's type with
+   * one query. A definition whose identity cannot be read from an alert, or a query that fails, is
+   * reported in `errors` and leaves the counts empty; nothing here fails the request.
    *
    * `byEntityId` counts every active alert, including the ones in a maintenance window, as the
    * other Kibana alert counts do. `inMaintenanceByEntityId` counts the part of those alerts that is
    * in a maintenance window. It is a subset of `byEntityId`, not a second bucket, so the two must
    * not be added: the active alerts outside a window are
-   * `byEntityId[id] - (inMaintenanceByEntityId[id] ?? 0)`.
+   * `byEntityId[id] - (inMaintenanceByEntityId[id] ?? 0)`. Only the classic query reports the
+   * alerts in a maintenance window; the map of the v2 alerts stays empty.
    */
-  private countClassicAlerts = async (
+  private countAlerts = async (
     definition: RegisteredEntityDefinition,
+    { indexPattern, countColumn, maxRows, buildQuery }: AlertCountSource,
     signal: AbortSignal | undefined
   ): Promise<AlertCounts> => {
-    let query: GeneratedQuery;
+    let query: GeneratedQuery | null;
     try {
-      query = buildClassicAlertCountQuery(definition, this.spaceId);
+      query = await buildQuery();
     } catch (error) {
+      if (error instanceof AlertCountSourceError) {
+        // Expected for a user without access to the rules, so not logged above debug.
+        this.logger.debug(
+          `Entity inventory could not count the alerts of ${indexPattern}: ${error.message}`
+        );
+        return {
+          byEntityId: {},
+          inMaintenanceByEntityId: {},
+          query: null,
+          errors: [{ indexPattern, kind: error.kind, ...error.detail }],
+        };
+      }
       if (error.name !== 'InventoryDefinitionError') {
         this.logger.error(
           `Entity inventory could not build the alert count query: ${error.message}`
@@ -343,7 +603,7 @@ export class InventoryService {
         query: null,
         errors: [
           {
-            indexPattern: CLASSIC_ALERT_INDICES,
+            indexPattern,
             kind: 'unusable',
             status: null,
             reason: error.message,
@@ -352,15 +612,19 @@ export class InventoryService {
       };
     }
 
+    if (!query) {
+      return { byEntityId: {}, inMaintenanceByEntityId: {}, query: null, errors: [] };
+    }
+
     const [outcome] = await Promise.allSettled([executeEsql(this.esClient, query, { signal })]);
-    const queryPlan = { indexPattern: CLASSIC_ALERT_INDICES, engine: 'FROM' } as const;
+    const queryPlan = { indexPattern, engine: 'FROM' } as const;
     if (outcome.status === 'rejected') {
       const detail = toErrorDetail(outcome.reason);
       return {
         byEntityId: {},
         inMaintenanceByEntityId: {},
         query: toQueryDiagnostic(queryPlan, query, outcome, { kind: 'failed', ...detail }),
-        errors: [{ indexPattern: CLASSIC_ALERT_INDICES, kind: 'failed', ...detail }],
+        errors: [{ indexPattern, kind: 'failed', ...detail }],
       };
     }
 
@@ -369,25 +633,25 @@ export class InventoryService {
     const errors: AlertCountsError[] = [];
     if (isPartial) {
       errors.push({
-        indexPattern: CLASSIC_ALERT_INDICES,
+        indexPattern,
         kind: 'partial',
         status: null,
         reason: partialAlertCountsReason(),
       });
     }
-    if (rows.length >= MAX_ALERT_COUNT_ROWS) {
+    if (rows.length >= maxRows) {
       errors.push({
-        indexPattern: CLASSIC_ALERT_INDICES,
+        indexPattern,
         kind: 'limitReached',
         status: null,
-        reason: alertCountLimitReason(MAX_ALERT_COUNT_ROWS),
+        reason: alertCountLimitReason(maxRows),
       });
     }
     const byEntityId: Record<string, number> = {};
     const inMaintenanceByEntityId: Record<string, number> = {};
     for (const row of rows) {
       const entityId = row[ENTITY_ID_COLUMN];
-      const count = row[ALERT_COUNT_COLUMN];
+      const count = row[countColumn];
       if (typeof entityId !== 'string' || typeof count !== 'number') {
         continue;
       }
@@ -395,6 +659,8 @@ export class InventoryService {
       // maintenance window. It is part of `count`, never added to it, and an entity with none is
       // left out of the second map.
       byEntityId[entityId] = count;
+      // Only the classic query reports the alerts in a maintenance window; the v2 rows have no such
+      // column, so its map stays empty.
       const inMaintenance = row[IN_MAINTENANCE_COUNT_COLUMN];
       if (typeof inMaintenance === 'number' && inMaintenance > 0) {
         inMaintenanceByEntityId[entityId] = inMaintenance;
@@ -515,6 +781,66 @@ export class InventoryService {
     }
   };
 
+  /** Returns the probes, the plans of every source whose probe did not fail and their details queries. */
+  private planDetails = async (
+    definition: RegisteredEntityDefinition,
+    window: DetailsRequest['window'],
+    entities: DetailsRequest['entities'],
+    signal: AbortSignal | undefined
+  ): Promise<DetailsPlan> => {
+    try {
+      const { sources } = getDynamicBlock(definition);
+      const identity = resolveIdentityPlan(definition);
+      assertDetailsEntities(definition.type, identity, entities);
+
+      const probesStartedAtMs = performance.now();
+      const probes = await probeSources(
+        this.esClient,
+        sources.map(({ indexPattern }) => indexPattern),
+        { signal }
+      );
+      const probesMs = performance.now() - probesStartedAtMs;
+      const failedPatterns = new Set(
+        [...probes].flatMap(([indexPattern, { failed }]) => (failed ? [indexPattern] : []))
+      );
+
+      const allPlans = planSources(
+        definition,
+        sources.map(({ indexPattern }) => {
+          const probe = probes.get(indexPattern);
+          return { hasTimeSeries: probe !== undefined && !probe.failed && probe.hasTimeSeries };
+        })
+      );
+      const columns = buildColumns(definition, allPlans, identity);
+      const computablePlans = allPlans.filter(hasComputableMetrics);
+      // Every plan passed has a computable metric, so `computableQueries[position]` is `computablePlans[position]`'s query.
+      const computableQueries = generateDetailsQueries(
+        definition,
+        computablePlans,
+        window,
+        entities,
+        DETAILS_BUCKET_COUNT
+      );
+      const plannedQueries = computablePlans.flatMap((plan, position) =>
+        failedPatterns.has(plan.indexPattern) ? [] : [{ plan, query: computableQueries[position] }]
+      );
+      return {
+        probes,
+        probedPlans: allPlans.filter(({ indexPattern }) => !failedPatterns.has(indexPattern)),
+        plannedQueries,
+        columns,
+        probesMs,
+      };
+    } catch (error) {
+      if (error.name !== 'InventoryDefinitionError') {
+        throw error;
+      }
+      const definitionError = new InventoryTypeDefinitionError(definition.type, error.message);
+      this.logger.error(definitionError.message);
+      throw definitionError;
+    }
+  };
+
   private buildType = (definition: RegisteredEntityDefinition): InventoryType => {
     const { type, name, description } = definition;
     const {
@@ -522,6 +848,7 @@ export class InventoryService {
       displayLabels,
       suggestedFilters = [],
       defaultColumns,
+      category,
     } = getDynamicBlock(definition);
     const identityPlan = resolveIdentityPlan(definition);
     const columns = buildColumns(
@@ -543,6 +870,7 @@ export class InventoryService {
       sources: sources.map(({ indexPattern, filter }) => ({ indexPattern, filter })),
       // Returned as declared, so the app sees a type without metadata and applies its fallbacks.
       defaultColumns,
+      category,
     };
   };
 }

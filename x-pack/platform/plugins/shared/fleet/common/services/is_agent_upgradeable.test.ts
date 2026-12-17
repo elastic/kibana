@@ -11,6 +11,7 @@ import {
   getRecentUpgradeInfoForAgent,
   isAgentUpgradeable,
   isAgentUpgrading,
+  isAgentUpgradeBlockingRollback,
   getNotUpgradeableMessage,
   isAgentUpgradeAvailable,
   isAgentUpgradeableToVersion,
@@ -533,6 +534,36 @@ describe('isAgentUpgrading', () => {
         })
       )
     ).toBe(true);
+  });
+});
+
+describe('isAgentUpgradeBlockingRollback', () => {
+  it.each<[AgentUpgradeStateType, boolean]>([
+    ['UPG_REQUESTED', true],
+    ['UPG_DOWNLOADING', true],
+    ['UPG_RESTARTING', true],
+    ['UPG_WATCHING', false],
+    ['UPG_FAILED', false],
+    ['UPG_ROLLBACK', false],
+  ])('returns %s => %s', (state, expected) => {
+    expect(
+      isAgentUpgradeBlockingRollback(
+        getAgent({
+          version: '8.0.0',
+          upgradeDetails: { target_version: '8.0.0', action_id: 'XXX', state },
+        })
+      )
+    ).toBe(expected);
+  });
+
+  it('returns true if the agent is upgrading but has no upgrade details', () => {
+    expect(isAgentUpgradeBlockingRollback(getAgent({ version: '7.9.0', upgrading: true }))).toBe(
+      true
+    );
+  });
+
+  it('returns false if the agent is not upgrading', () => {
+    expect(isAgentUpgradeBlockingRollback(getAgent({ version: '7.9.0' }))).toBeFalsy();
   });
 });
 

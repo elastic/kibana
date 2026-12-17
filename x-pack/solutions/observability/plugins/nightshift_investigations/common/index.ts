@@ -206,6 +206,12 @@ export {
   type PutSandboxAllowlistResponse,
 } from './sandbox_allowlist';
 export {
+  SANDBOX_SESSION_FINISH_API_PATH,
+  MAX_SANDBOX_FINISH_REASON_LENGTH,
+  type FinishSandboxSessionRequest,
+  type FinishSandboxSessionResponse,
+} from './sandbox_session';
+export {
   CUSTOM_CONTEXT_API_PATH,
   MAX_CUSTOM_CONTEXT_SNIPPET_LENGTH,
   MAX_CUSTOM_CONTEXT_SNIPPETS,
@@ -227,6 +233,7 @@ export {
   MAX_ONBOARDING_SUGGESTION_TITLE_LENGTH,
   MAX_ONBOARDING_SUGGESTION_PROMPT_LENGTH,
   MAX_ONBOARDING_SUGGESTION_RATIONALE_LENGTH,
+  type OnboardingProgressStep,
   type OnboardingSuggestion,
   type OnboardingSuggestionSource,
   type OnboardingSuggestionsStatus,

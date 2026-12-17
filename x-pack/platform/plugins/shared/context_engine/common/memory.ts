@@ -11,13 +11,8 @@ import { isDreamingOn } from './dreaming';
 export const MEMORY_KI_TYPES = ['memory.session', 'memory.session_fact'] as const;
 
 /**
- * Whether an AI index takes memories while the global memory setting is on: when it is not managed
- * and its dreaming is turned on.
+ * Whether an AI index takes memories while the global memory setting is on: when its dreaming is
+ * turned on, managed or not.
  */
-export const takesMemories = ({
-  managed,
-  dreaming,
-}: {
-  managed: boolean;
-  dreaming?: AiIndexDreamingConfig;
-}): boolean => !managed && isDreamingOn(dreaming);
+export const takesMemories = ({ dreaming }: { dreaming?: AiIndexDreamingConfig }): boolean =>
+  isDreamingOn(dreaming);

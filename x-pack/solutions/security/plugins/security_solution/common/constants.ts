@@ -119,7 +119,6 @@ export const ATTACKS_PATH = '/attacks' as const;
 export const ALERT_DETECTIONS = '/alert_detections' as const;
 
 export const ALERT_DETAILS_REDIRECT_PATH = `${ALERTS_PATH}/redirect` as const;
-export const ATTACK_DETAILS_REDIRECT_PATH = `${ATTACKS_PATH}/redirect` as const;
 export const ALERT_SUMMARY_PATH = `/alert_summary` as const;
 export const RULES_PATH = '/rules' as const;
 export const RULES_LANDING_PATH = `${RULES_PATH}/landing` as const;
@@ -153,9 +152,15 @@ export const CUSTOM_YARA_SIGNATURES_PATH = `${MANAGEMENT_PATH}/custom_yara_signa
 export const RESPONSE_ACTIONS_HISTORY_PATH = `${MANAGEMENT_PATH}/response_actions_history` as const;
 export const SCRIPT_LIBRARY_PATH = `${MANAGEMENT_PATH}/script_library` as const;
 export const ENTITY_ANALYTICS_PATH = '/entity_analytics' as const;
-/** @deprecated Bookmark-only; redirects to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}. */
+/**
+ * Redirects to {@link ENTITY_ANALYTICS_OVERVIEW_PATH} when the new navigation flag is on,
+ * otherwise to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}.
+ */
 export const ENTITY_ANALYTICS_LANDING_PATH = '/entity_analytics_landing' as const;
-/** @deprecated Bookmark-only; redirects to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}. */
+/**
+ * The Overview page when the new navigation flag is on, otherwise it only redirects
+ * old bookmarks to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}.
+ */
 export const ENTITY_ANALYTICS_OVERVIEW_PATH = '/entity_analytics_overview' as const;
 export const ENTITY_ANALYTICS_MANAGEMENT_PATH = `/entity_analytics_management` as const;
 export const ENTITY_ANALYTICS_ASSET_CRITICALITY_PATH =
@@ -164,9 +169,17 @@ export const ENTITY_ANALYTICS_ENTITY_STORE_MANAGEMENT_PATH =
   `/entity_analytics_entity_store` as const;
 export const ENTITY_ANALYTICS_PRIVILEGED_USER_MONITORING_PATH =
   '/entity_analytics_privileged_user_monitoring' as const;
+/**
+ * Deprecated when the new navigation flag is on: it then redirects to
+ * {@link ENTITY_ANALYTICS_ALL_ENTITIES_PATH}.
+ */
 export const ENTITY_ANALYTICS_HOME_PAGE_PATH = '/entity_analytics_home_page' as const;
+export const ENTITY_ANALYTICS_ALL_ENTITIES_PATH = '/entity_analytics_all_entities' as const;
 export const USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG =
   'securitySolution.useNewEntityAnalyticsPage' as const;
+/** Turns Entity analytics into a navigation group (Overview, All entities). */
+export const ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG =
+  'securitySolution.entityAnalyticsNewNavigation' as const;
 export const APP_ALERTS_PATH = `${APP_PATH}${ALERTS_PATH}` as const;
 export const APP_CASES_PATH = `${APP_PATH}${CASES_PATH}` as const;
 export const APP_ENDPOINTS_PATH = `${APP_PATH}${ENDPOINTS_PATH}` as const;
@@ -280,6 +293,10 @@ export const INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION =
 /** This hidden Kibana Advanced Setting stores gap reason types to exclude from gap monitoring and auto-fill */
 export const EXCLUDED_GAP_REASONS_KEY = 'securitySolution:excludedGapReasons' as const;
 
+/** This hidden Kibana Advanced Setting stores the latest default field formats version seeded on the Security default data view */
+export const DEFAULT_FIELD_FORMATS_VERSION_KEY =
+  'securitySolution:defaultFieldFormatsVersion' as const;
+
 /** The default value for the included data stream namespaces setting (empty = no filter) */
 export const DATA_STREAM_NAMESPACES_DEFAULT_SETTING: string[] = [];
 
@@ -294,6 +311,9 @@ export const ENABLE_CLOUD_CONNECTOR_SETTING = 'securitySolution:enableCloudConne
 
 export const DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING =
   'securitySolution:defendConfigurationTroubleshootingUniversalSkill' as const;
+
+export const DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING =
+  'securitySolution:defendPolicyManagementUniversalSkill' as const;
 
 /** This Kibana Advanced Setting allows users to enable/disable the rule changes history feature */
 export const ENABLE_RULE_CHANGES_HISTORY_SETTING =
@@ -325,6 +345,8 @@ export const DETECTION_ENGINE_INDEX_URL = `${DETECTION_ENGINE_URL}/index` as con
 export const DETECTION_ENGINE_RULES_URL = `${DETECTION_ENGINE_URL}/rules` as const;
 export const DETECTION_ENGINE_RULES_URL_FIND = `${DETECTION_ENGINE_RULES_URL}/_find` as const;
 export const DETECTION_ENGINE_TAGS_URL = `${DETECTION_ENGINE_URL}/tags` as const;
+export const DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL =
+  `${DETECTION_ENGINE_URL}/gap_auto_fill_scheduler` as const;
 export const DETECTION_ENGINE_RULES_BULK_ACTION =
   `${DETECTION_ENGINE_RULES_URL}/_bulk_action` as const;
 export const DETECTION_ENGINE_RULES_PREVIEW = `${DETECTION_ENGINE_RULES_URL}/preview` as const;

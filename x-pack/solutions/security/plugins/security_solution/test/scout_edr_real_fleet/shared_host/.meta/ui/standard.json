@@ -1,11 +1,11 @@
 {
-  "sha1": "ec4519251b8dee82c330964b8e32e1418b891dae",
+  "sha1": "38c9b7078715b3e919079de5dbf6aa9cc2d79eeb",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "401bd03a358628e-0db1cd0c1cebc8f",
+      "id": "a7c6c5b3aa35dc2-0db1cd0c1cebc8f",
       "title": "Automated response actions shows isolate, kill-process, and failed suspend-process on the alert flyout",
       "expectedStatus": "passed",
       "tags": [
@@ -16,6 +16,34 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/tests/automated_response_actions.spec.ts",
         "line": 38,
         "column": 9
+      }
+    },
+    {
+      "id": "e787ab6bc9f85f5-c99eb3e33ef63ae",
+      "title": "Endpoint list policy a policy saved from the endpoint list is applied by the host and shown on its row",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/tests/endpoint_list_policy.spec.ts",
+        "line": 28,
+        "column": 48
+      }
+    },
+    {
+      "id": "f86ff71a8e97e5d-ca8f060b61b7bad",
+      "title": "Endpoint list agent policy reassignment an endpoint reassigned to another agent policy from the endpoint list applies it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/tests/endpoint_list_reassign_agent_policy.spec.ts",
+        "line": 55,
+        "column": 13
       }
     }
   ]

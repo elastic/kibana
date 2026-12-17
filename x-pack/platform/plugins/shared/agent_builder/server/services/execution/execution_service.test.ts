@@ -9,6 +9,7 @@ import { lastValueFrom, of, Subject, throwError, toArray } from 'rxjs';
 import { loggerMock } from '@kbn/logging-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
 import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
 import {
   InferenceConnectorType,
@@ -16,7 +17,7 @@ import {
   type InferenceConnector,
 } from '@kbn/inference-common';
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
-import type { ChatEvent } from '@kbn/agent-builder-common';
+import type { ChatEvent, ConverseInput } from '@kbn/agent-builder-common';
 import {
   AgentBuilderErrorCode,
   AgentExecutionMode,
@@ -186,6 +187,7 @@ describe('AgentExecutionService', () => {
     logger,
     elasticsearch,
     security: {} as any,
+    userProfile: userProfileServiceMock.createStart(),
     taskManager,
     inference,
     conversationService: conversationService as any,
@@ -346,6 +348,7 @@ describe('AgentExecutionService', () => {
                 : undefined,
           },
         } as any,
+        userProfile: userProfileServiceMock.createStart(),
         taskManager,
         securityPlugin,
         inference,
@@ -1062,6 +1065,51 @@ describe('AgentExecutionService', () => {
       // Reported on the result whether or not the event was emitted, so a caller that never
       // reads the stream still learns the conversation.
       expect(conversationId).toBe(existing.id);
+    });
+  });
+
+  describe('executeAgent without input', () => {
+    const execute = (nextInput: ConverseInput) =>
+      service.executeAgent({
+        mode: AgentExecutionMode.conversation,
+        request: httpServerMock.createKibanaRequest(),
+        params: { agentId: 'agent-1', nextInput },
+        useTaskManager: false,
+      });
+
+    beforeEach(() => {
+      mockHandleAgentExecution.mockResolvedValue(of());
+      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+    });
+
+    it.each<[string, ConverseInput]>([
+      ['an empty message', { message: '' }],
+      ['a whitespace-only message', { message: '   ' }],
+      ['no message, attachment or prompt response', {}],
+      ['only empty collections', { message: '', attachments: [], prompts: {} }],
+    ])('refuses %s as a bad request, before anything is written', async (_, nextInput) => {
+      const error = await execute(nextInput).catch((e) => e);
+
+      expect(isBadRequestError(error)).toBe(true);
+      expect(error.message).toBe(
+        'No input was provided: a message, attachments or prompt responses are required'
+      );
+      expect(attachmentsService.validateAttachmentInputs).not.toHaveBeenCalled();
+      expect(conversationClient.create).not.toHaveBeenCalled();
+      expect(conversationClient.appendEvents).not.toHaveBeenCalled();
+      expect(mockExecutionClient.create).not.toHaveBeenCalled();
+    });
+
+    it('accepts attachments without a message', async () => {
+      await execute({ message: '', attachments: [{ type: 'some_type', data: { foo: 'bar' } }] });
+
+      expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts prompt responses without a message', async () => {
+      await execute({ prompts: { 'prompt-1': { allow: true } } });
+
+      expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1847,6 +1895,64 @@ describe('AgentExecutionService', () => {
       await executeSubAgent();
 
       expect(conversationService.getScopedClientAsUser).not.toHaveBeenCalled();
+    });
+
+    it("stamps the parent's root execution as its own root", async () => {
+      mockExecutionClient.peek.mockResolvedValueOnce({
+        status: ExecutionStatus.running,
+        eventCount: 0,
+        rootExecutionId: 'root-1',
+      });
+
+      await executeSubAgent();
+
+      expect(mockExecutionClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({ parentExecutionId: 'parent-1', rootExecutionId: 'root-1' })
+      );
+    });
+
+    it('stamps its own id as the root when it has no parent', async () => {
+      await service.executeAgent({
+        mode: AgentExecutionMode.standalone,
+        request: httpServerMock.createKibanaRequest(),
+        executionId: 'exec-1',
+        params: { agentId: 'agent-1', nextInput: { message: 'hi' } },
+        useTaskManager: true,
+      });
+
+      expect(mockExecutionClient.peek).not.toHaveBeenCalled();
+      expect(mockExecutionClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({ executionId: 'exec-1', rootExecutionId: 'exec-1' })
+      );
+    });
+
+    it('stamps the root of the sub-agent execution a wake run reports', async () => {
+      mockExecutionClient.peek.mockResolvedValueOnce({
+        status: ExecutionStatus.completed,
+        eventCount: 0,
+        rootExecutionId: 'root-1',
+      });
+      conversationClient.exists.mockResolvedValue(true);
+      conversationClient.get.mockResolvedValue(
+        createEmptyConversation({ id: 'conv-1', agent_id: 'agent-1' })
+      );
+
+      await service.executeAgent({
+        mode: AgentExecutionMode.conversation,
+        request: httpServerMock.createKibanaRequest(),
+        executionId: 'wake-1',
+        params: {
+          conversationId: 'conv-1',
+          nextInput: { message: 'finished' },
+          reportsBackgroundExecution: 'child-1',
+        },
+        useTaskManager: true,
+      });
+
+      expect(mockExecutionClient.peek).toHaveBeenCalledWith('child-1');
+      expect(mockExecutionClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({ executionId: 'wake-1', rootExecutionId: 'root-1' })
+      );
     });
 
     it('a wake run acts as the owner of the sub-agent execution it reports', async () => {

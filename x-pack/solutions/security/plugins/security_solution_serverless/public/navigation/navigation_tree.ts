@@ -18,7 +18,8 @@ import { createManagementFooterItemsTree } from './management_footer_items';
 export const createNavigationTree = async (
   services: Services,
   chatExperience: AIChatExperience = AIChatExperience.Classic,
-  alertZeroEnabled: boolean = false
+  alertZeroEnabled: boolean = false,
+  isEntityAnalyticsNewNavigationEnabled: boolean = false
 ): Promise<NavigationTreeDefinition> => {
   const showAgentBuilder = chatExperience === AIChatExperience.Agent;
   const agentBuilderLink = {
@@ -43,10 +44,6 @@ export const createNavigationTree = async (
             ...defaultNavigationTree.alertZeroSecondary(),
           ]
         : []),
-      {
-        link: 'inbox' as AppDeepLinkId,
-        icon: 'mail',
-      },
       {
         link: 'discover',
         icon: 'productDiscover',
@@ -74,7 +71,7 @@ export const createNavigationTree = async (
         link: securityLink(SecurityPageName.cloudSecurityPostureFindings),
       },
       defaultNavigationTree.cases(),
-      defaultNavigationTree.entityAnalytics(),
+      defaultNavigationTree.entityAnalytics(isEntityAnalyticsNewNavigationEnabled),
       defaultNavigationTree.explore(),
       defaultNavigationTree.investigations(),
       {

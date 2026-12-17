@@ -11,6 +11,7 @@ import moment from 'moment';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { Filter } from '@kbn/es-query';
 import type { DataView } from '@kbn/data-views-plugin/public';
+import type { Toast } from '@kbn/core/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { StatefulSearchBarProps } from '@kbn/unified-search-plugin/public';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
@@ -18,7 +19,11 @@ import type { EntityInventoryEntityCategory } from '../../../types';
 import { ENTITY_INVENTORY_APP_NAME, ENTITY_INVENTORY_MAX_TIME_RANGE_DAYS } from '../../constants';
 import { createPublicConfigMock, MockEntityInventoryProvider } from '../../../mocks';
 import { QUICK_RANGES } from './quick_ranges';
-import { MAX_TIME_RANGE_HINT, SEARCH_BAR_PLACEHOLDERS } from '../../translations';
+import {
+  MAX_TIME_RANGE_HINT,
+  SEARCH_BAR_PLACEHOLDERS,
+  TIME_RANGE_NOT_ALLOWED_TOAST_TITLE,
+} from '../../translations';
 import { EntityInventorySearchBar } from './search_bar';
 
 const mockDataView = jest.fn((): DataView | undefined => undefined);
@@ -69,8 +74,16 @@ const renderSearchBar = (
 
   return {
     changeCategory: (category: EntityInventoryEntityCategory) => rerender(searchBar(category)),
+    toasts: services.notifications.toasts,
   };
 };
+
+const changeRange = (from: string, to = 'now') =>
+  act(() => {
+    lastSearchBarProps().onQueryChange?.({ dateRange: { from, to } });
+  });
+
+const LIMIT_TOAST = { title: TIME_RANGE_NOT_ALLOWED_TOAST_TITLE };
 
 describe('EntityInventorySearchBar', () => {
   beforeEach(() => {
@@ -212,5 +225,80 @@ describe('EntityInventorySearchBar', () => {
     });
 
     expect(lastSearchBarProps().filters).toEqual(filters);
+  });
+
+  describe('the toast for a range over the limit', () => {
+    it('shows the toast of the submission as soon as the picker goes over the limit, before any submission', () => {
+      const { toasts } = renderSearchBar();
+
+      changeRange('now-5d');
+
+      expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(toasts.addWarning).toHaveBeenCalledWith(LIMIT_TOAST);
+    });
+
+    it('shows no toast while the range is within the limit', () => {
+      const { toasts } = renderSearchBar();
+
+      changeRange('now-2h');
+
+      expect(toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it('shows no toast when the time range limit is disabled', () => {
+      const { toasts } = renderSearchBar('all', { timeRangeLimitDisabled: true });
+
+      changeRange('now-5d');
+
+      expect(toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it('does not show it again while the query is edited with the same range in the picker', () => {
+      const { toasts } = renderSearchBar();
+
+      changeRange('now-5d');
+      changeRange('now-5d');
+
+      expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes the toast when a range within the limit is submitted, as a quick range is', () => {
+      const { toasts } = renderSearchBar();
+      const toast = { id: 'limit' } as Toast;
+      toasts.addWarning.mockReturnValueOnce(toast);
+      changeRange('now-5d');
+
+      act(() => {
+        lastSearchBarProps().onQuerySubmit?.({ dateRange: { from: 'now-24h', to: 'now' } });
+      });
+
+      expect(toasts.remove).toHaveBeenCalledWith(toast);
+      expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves only the toast of the submission when an over-limit range is submitted', () => {
+      const { toasts } = renderSearchBar();
+      const toast = { id: 'limit' } as Toast;
+      toasts.addWarning.mockReturnValueOnce(toast);
+      changeRange('now-5d');
+
+      fireEvent.click(screen.getByTestId('mockSearchBarPick7d'));
+
+      expect(toasts.remove).toHaveBeenCalledTimes(1);
+      expect(toasts.remove).toHaveBeenCalledWith(toast);
+      expect(toasts.addWarning).toHaveBeenCalledTimes(2);
+      expect(toasts.addWarning).toHaveBeenLastCalledWith(LIMIT_TOAST);
+    });
+
+    it('removes the toast when the entity category changes, as the picker shows the committed range again', () => {
+      const { toasts, changeCategory } = renderSearchBar('hosts');
+      const toast = { id: 'limit' } as Toast;
+      toasts.addWarning.mockReturnValueOnce(toast);
+      changeRange('now-5d');
+
+      changeCategory('all');
+
+      expect(toasts.remove).toHaveBeenCalledWith(toast);
+    });
   });
 });

@@ -8,6 +8,8 @@
 import { withSpan } from '@kbn/apm-utils';
 import type { CoreSetup, CoreStart, Logger } from '@kbn/core/server';
 import { EntityPairDataClientBundle } from './entity_pair_data_client_bundle';
+import type { ExecutionsIoClient } from './executions_io/executions_io_data_client';
+import { ExecutionsIoEntityLifecycle } from './executions_io/executions_io_entity_lifecycle';
 import { WorkflowExecutionStorageStoppedError } from './workflow_execution_storage_stopped_error';
 import type {
   DataClient,
@@ -24,7 +26,8 @@ export interface DeferredDataClientBundleDeps {
 }
 
 export class DeferredDataClientBundle implements DataClientBundle {
-  private dataClientBundle: DataClientBundle;
+  private dataClientBundle: EntityPairDataClientBundle;
+  private readonly io: ExecutionsIoEntityLifecycle;
   private source: ExecutionStorageSource;
   private generation = 0;
   private switchChain: Promise<void> = Promise.resolve();
@@ -32,7 +35,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
   private setupPromise: Promise<void> | undefined;
   private coreStart: CoreStart | undefined;
   private stopped = false;
-  private pendingBundle: DataClientBundle | undefined;
+  private pendingBundle: EntityPairDataClientBundle | undefined;
   /** Resolves for the backend that is active. An aborted startup init does not reject it. */
   private ready: Promise<void>;
   private markReady!: () => void;
@@ -41,11 +44,17 @@ export class DeferredDataClientBundle implements DataClientBundle {
 
   constructor(private readonly deps: DeferredDataClientBundleDeps) {
     this.source = deps.source;
+    this.io = new ExecutionsIoEntityLifecycle({
+      ...deps,
+      // Reads step input and output from the configured step store. bulkCreate also
+      // upserts them here until the next serverless release.
+      stepExecutionsDataClient: () => this.createStepDataClient(),
+    });
     this.dataClientBundle = this.createDataClientBundle(deps.source);
     this.ready = this.createReady();
   }
 
-  /** Registers both backends once. Later switches only start the selected one. */
+  /** Registers both storage backends and the IO client once. Later switches only start the selected storage. */
   initSetup(coreSetup: CoreSetup): Promise<void> {
     if (!this.setupPromise) {
       const plain = new EntityPairDataClientBundle('plain_index', this.deps);
@@ -53,6 +62,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
       this.setupPromise = Promise.all([
         plain.initSetup(coreSetup),
         dataStream.initSetup(coreSetup),
+        this.io.initSetup(coreSetup),
       ]).then(() => undefined);
     }
     return this.setupPromise;
@@ -71,7 +81,9 @@ export class DeferredDataClientBundle implements DataClientBundle {
 
     const bundle = this.dataClientBundle;
     const setupPromise = this.setupPromise;
-    const run = setupPromise.then(() => bundle.initStart(coreStart));
+    const run = setupPromise.then(() =>
+      Promise.all([bundle.initStart(coreStart), this.io.initStart(coreStart)]).then(() => undefined)
+    );
     this.initialStart = run;
     void run.then(
       () => {
@@ -88,16 +100,16 @@ export class DeferredDataClientBundle implements DataClientBundle {
     return run;
   }
 
-  /** Stops the active backend and cancels a switch that is still initializing. */
+  /** Stops the active storage, a switch that is still initializing, and the IO client. */
   stop(): Promise<void> {
     this.stopped = true;
     this.failReady(new WorkflowExecutionStorageStoppedError());
     const pending = this.pendingBundle?.stop() ?? Promise.resolve();
     const current = this.dataClientBundle.stop();
-    return Promise.all([pending, current]).then(() => undefined);
+    return Promise.all([pending, current, this.io.stop()]).then(() => undefined);
   }
 
-  /** Points deferred clients at `source`, initializing that backend when setup or start has already run. */
+  /** Points deferred workflow and step clients at `source`. The IO client stays. */
   switchSource(source: ExecutionStorageSource): Promise<void> {
     return this.enqueue(() => this.applySource(source));
   }
@@ -108,6 +120,34 @@ export class DeferredDataClientBundle implements DataClientBundle {
 
   createStepDataClient(): StepExecutionsDataClient {
     return this.deferClient(() => this.dataClientBundle.createStepDataClient());
+  }
+
+  createIoDataClient(): ExecutionsIoClient {
+    if (!this.initialStart) {
+      throw new Error('initStart must be called before creating data clients');
+    }
+
+    let resolved: ExecutionsIoClient | undefined;
+    const get = (): Promise<ExecutionsIoClient> =>
+      this.ready.then(() => {
+        if (this.stopped) {
+          throw new Error('Workflow execution storage has stopped');
+        }
+        if (resolved === undefined) {
+          resolved = this.io.createClient();
+        }
+        return resolved;
+      });
+    const call = <T>(
+      method: string,
+      operation: (client: ExecutionsIoClient) => Promise<T>
+    ): Promise<T> =>
+      get().then((client) => withSpan(`ExecutionsIo.${method}`, () => operation(client)));
+
+    return {
+      getByIds: (ids, options) => call('getByIds', (client) => client.getByIds(ids, options)),
+      bulkCreate: (request) => call('bulkCreate', (client) => client.bulkCreate(request)),
+    };
   }
 
   private enqueue(task: () => Promise<void>): Promise<void> {
@@ -149,7 +189,7 @@ export class DeferredDataClientBundle implements DataClientBundle {
     await previous.stop();
   }
 
-  private createDataClientBundle(source: ExecutionStorageSource): DataClientBundle {
+  private createDataClientBundle(source: ExecutionStorageSource): EntityPairDataClientBundle {
     return new EntityPairDataClientBundle(source, this.deps);
   }
 

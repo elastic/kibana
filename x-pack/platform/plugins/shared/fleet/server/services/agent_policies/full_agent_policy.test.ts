@@ -2377,6 +2377,23 @@ describe('getFullAgentPolicy', () => {
   });
 
   describe('OTel config generation', () => {
+    it.each([
+      [{}, false],
+      [{ standalone: true }, true],
+      [{ standalone: true, kubernetes: true }, false],
+    ])(
+      'should pass standalone to generateOtelcolConfig for options %j',
+      async (options, expected) => {
+        mockAgentPolicy({});
+
+        await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy', options);
+
+        expect(mockedGenerateOtelcolConfig).toHaveBeenCalledWith(
+          expect.objectContaining({ standalone: expected })
+        );
+      }
+    );
+
     it('should call generateOtelcolConfig with packageInfoCache when enableOtelIntegrations is true', async () => {
       const packageInfo: PackageInfo = {
         name: 'otelpackage',

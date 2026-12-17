@@ -11,8 +11,7 @@ import type { DiscoverAppLocatorParams } from '@kbn/discover-plugin/common';
 import type { TimeRange } from '@kbn/es-query';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import { DETECTION_SIGNAL_SOURCE } from '../../common/constants';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../common/time';
 
 /**
  * The ES|QL commands that read the engine's signals of a space, newest first. `data` is

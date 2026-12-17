@@ -20,7 +20,10 @@ interface UseAiIndexSpendResult {
 }
 
 /** Month-to-date AI spend of an AI index and of its space. */
-export const useAiIndexSpend = (aiIndexId: string | undefined): UseAiIndexSpendResult => {
+export const useAiIndexSpend = (
+  aiIndexId: string | undefined,
+  { enabled = true }: { enabled?: boolean } = {}
+): UseAiIndexSpendResult => {
   const {
     services: { http },
   } = useKibana();
@@ -28,14 +31,14 @@ export const useAiIndexSpend = (aiIndexId: string | undefined): UseAiIndexSpendR
   const { data, isLoading, error } = useQuery<AiIndexSpendResponse, Error>({
     queryKey: contextEngineQueryKeys.spend.aiIndex(aiIndexId ?? ''),
     queryFn: ({ signal }) => getAiIndexSpend(http, { aiIndexId: aiIndexId ?? '', signal }),
-    enabled: aiIndexId !== undefined,
+    enabled: aiIndexId !== undefined && enabled,
     staleTime: SPEND_REFRESH_INTERVAL_MS,
     refetchInterval: SPEND_REFRESH_INTERVAL_MS,
   });
 
   return {
     spend: data,
-    isLoading: aiIndexId !== undefined && isLoading,
+    isLoading: aiIndexId !== undefined && enabled && isLoading,
     error: error ?? undefined,
   };
 };

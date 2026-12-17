@@ -27,7 +27,7 @@ import type {
 import {
   fetchBaselineBehavior,
   getJobConfig,
-  getSecurityMlJobIds,
+  getSecurityMlModuleJobs,
   searchEntityAnomalies,
 } from '../ml_anomaly_detection';
 
@@ -103,9 +103,9 @@ export const getEntityAnomalies = async ({
   soClient,
   mitreDataClient,
 }: GetEntityAnomaliesParams): Promise<GetEntityAnomaliesResult> => {
-  const allSecurityJobIds = await getSecurityMlJobIds({ ml, request, soClient });
+  const securityModuleJobs = await getSecurityMlModuleJobs({ ml, request, soClient });
   const allConfigs = await getJobConfig({
-    jobIds: allSecurityJobIds,
+    securityModuleJobs,
     logger,
     ml,
     request,

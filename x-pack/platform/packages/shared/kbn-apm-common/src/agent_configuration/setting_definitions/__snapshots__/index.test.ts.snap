@@ -118,6 +118,11 @@ Array [
     "validationType": "union",
   },
   Object {
+    "key": "entry_span_name_groups",
+    "type": "text",
+    "validationType": "string",
+  },
+  Object {
     "key": "exit_span_min_duration",
     "min": "0ms",
     "type": "duration",
@@ -494,6 +499,11 @@ Array [
     "key": "unnest_exceptions",
     "type": "text",
     "validationType": "string",
+  },
+  Object {
+    "key": "use_path_as_entry_span_name",
+    "type": "boolean",
+    "validationType": "union",
   },
   Object {
     "key": "use_path_as_transaction_name",

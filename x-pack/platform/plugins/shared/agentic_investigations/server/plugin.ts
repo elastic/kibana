@@ -81,7 +81,6 @@ export class AgenticInvestigationsPlugin implements Plugin<
   private assignmentsService?: AssignmentsService;
   private investigationStatusService?: InvestigationStatusService;
   private investigationsQueryService?: InvestigationsQueryService;
-  private spaces?: AgenticInvestigationsStartDependencies['spaces'];
   private resolveUser?: ResolveUser;
   private agentBuilder?: AgenticInvestigationsStartDependencies['agentBuilder'];
   private workflowsManagement?: WorkflowsServerPluginSetup['management'];
@@ -225,7 +224,6 @@ export class AgenticInvestigationsPlugin implements Plugin<
     coreStart: CoreStart,
     plugins: AgenticInvestigationsStartDependencies
   ): AgenticInvestigationsPluginStart {
-    this.spaces = plugins.spaces;
     this.agentBuilder = plugins.agentBuilder;
     this.resolveUser = createUserResolver({
       userProfile: coreStart.userProfile,
@@ -466,7 +464,7 @@ export class AgenticInvestigationsPlugin implements Plugin<
   }
 
   private getSpaceId(request: KibanaRequest): string {
-    return this.spaces?.spacesService.getSpaceId(request) ?? 'default';
+    return request.spaceId;
   }
 
   /**
