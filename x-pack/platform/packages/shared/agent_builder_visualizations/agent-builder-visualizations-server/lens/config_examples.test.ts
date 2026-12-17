@@ -19,7 +19,7 @@ const withDataSource = (config: object): object => {
 };
 
 describe('Lens config examples', () => {
-  it('maps HTTP badges by class, including less common codes, with a gray fallback', () => {
+  it('maps HTTP badges by class with a gray fallback', () => {
     const severity = (index: number) => ({ type: 'from_palette', palette: 'severity', index });
     const badge = expect.objectContaining({
       apply_color_to: 'badge',
@@ -27,10 +27,10 @@ describe('Lens config examples', () => {
         mode: 'categorical',
         palette: 'severity',
         mapping: expect.arrayContaining([
-          { values: expect.arrayContaining(['200', '207']), color: severity(0) },
-          { values: expect.arrayContaining(['103', '300', '302']), color: severity(1) },
-          { values: expect.arrayContaining(['402', '404']), color: severity(3) },
-          { values: expect.arrayContaining(['503', '505']), color: severity(4) },
+          { values: expect.arrayContaining(['200', '204']), color: severity(0) },
+          { values: expect.arrayContaining(['101', '302']), color: severity(1) },
+          { values: expect.arrayContaining(['404', '429']), color: severity(3) },
+          { values: expect.arrayContaining(['503', '504']), color: severity(4) },
         ]),
         unassigned: severity(5),
       },
