@@ -74,17 +74,15 @@ export const Timeline: React.FC<TimelineProps> = ({
           switch (item.kind) {
             case 'threadStarted':
               content = (
-                <ThreadStartedDivider
-                  event={item.event}
-                  parentMessage={
-                    conversationId && parentConversationId ? (
-                      <ThreadParentMessage
-                        parentConversationId={parentConversationId}
-                        threadId={conversationId}
-                      />
-                    ) : undefined
-                  }
-                />
+                <>
+                  {conversationId && parentConversationId && (
+                    <ThreadParentMessage
+                      parentConversationId={parentConversationId}
+                      threadId={conversationId}
+                    />
+                  )}
+                  <ThreadStartedDivider event={item.event} />
+                </>
               );
               break;
             case 'userMessage':

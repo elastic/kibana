@@ -37,11 +37,11 @@ const event: ThreadStartedEvent = {
   data: {},
 };
 
-const renderDivider = (parentMessage?: React.ReactNode) =>
+const renderDivider = () =>
   render(
     <EuiProvider>
       <IntlProvider locale="en">
-        <ThreadStartedDivider event={event} parentMessage={parentMessage} />
+        <ThreadStartedDivider event={event} />
       </IntlProvider>
     </EuiProvider>
   );
@@ -93,25 +93,19 @@ describe('ThreadStartedDivider', () => {
     jest.mocked(useThreadParent).mockReturnValue(undefined);
 
     const { unmount } = renderDivider();
-    expect(screen.getByTestId('agentBuilderThreadStart')).toHaveStyleRule('padding', '24px 0 4px');
+    expect(screen.getByTestId('agentBuilderThreadStartedDivider')).toHaveStyleRule(
+      'padding',
+      '24px 0 4px'
+    );
     unmount();
 
     jest.mocked(useConversationContext).mockReturnValue({
       isEmbeddedContext: true,
     } as ReturnType<typeof useConversationContext>);
     renderDivider();
-    expect(screen.getByTestId('agentBuilderThreadStart')).toHaveStyleRule('padding', '4px 0 4px');
-  });
-
-  it('shows the parent message above the line', () => {
-    jest.mocked(useThreadParent).mockReturnValue(undefined);
-    renderDivider(<div data-test-subj="parentMessage" />);
-
-    const parentMessage = screen.getByTestId('parentMessage');
-    const divider = screen.getByTestId('agentBuilderThreadStartedDivider');
-
-    expect(screen.getByTestId('agentBuilderThreadStart')).toContainElement(parentMessage);
-    expect(divider).not.toContainElement(parentMessage);
-    expect(parentMessage.compareDocumentPosition(divider)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByTestId('agentBuilderThreadStartedDivider')).toHaveStyleRule(
+      'padding',
+      '4px 0 4px'
+    );
   });
 });

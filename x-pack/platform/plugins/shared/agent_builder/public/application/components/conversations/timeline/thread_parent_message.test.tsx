@@ -6,15 +6,21 @@
  */
 
 import React from 'react';
+import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
 import type { Conversation, ConversationEvent } from '@kbn/agent-builder-common';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
+import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useThreadParentConversation } from '../../../hooks/threads/use_thread';
 import { createExecutionStartedEvent } from './items/execution_started.factory';
 import { createExecutionTerminatedEvent } from './items/execution_terminated_event.factory';
 import { createThreadCreatedEvent } from './items/thread_created_event.factory';
 import { createUserMessageEvent } from './items/user_message_event.factory';
 import { ThreadParentMessage } from './thread_parent_message';
+
+jest.mock('../../../context/conversation/conversation_context', () => ({
+  useConversationContext: jest.fn(),
+}));
 
 jest.mock('../../../hooks/threads/use_thread', () => ({
   useThreadParentConversation: jest.fn(),
@@ -82,12 +88,24 @@ const setParent = (result: { data?: Conversation; isInitialLoading?: boolean }) 
     ...result,
   } as ReturnType<typeof useThreadParentConversation>);
 
+const setEmbedded = (isEmbeddedContext: boolean) =>
+  jest.mocked(useConversationContext).mockReturnValue({
+    isEmbeddedContext,
+  } as ReturnType<typeof useConversationContext>);
+
 const renderMessage = (threadId = 'thread-1') =>
-  render(<ThreadParentMessage parentConversationId="parent-1" threadId={threadId} />);
+  render(
+    <EuiProvider>
+      <ThreadParentMessage parentConversationId="parent-1" threadId={threadId} />
+    </EuiProvider>
+  );
+
+const renderedMessage = () => screen.queryByTestId('agentBuilderThreadParentMessage');
 
 describe('ThreadParentMessage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    setEmbedded(false);
   });
 
   it('reads the parent it is given', () => {
@@ -102,7 +120,19 @@ describe('ThreadParentMessage', () => {
     renderMessage();
 
     expect(screen.getByTestId('agentBuilderThreadParentMessageLoading')).toBeInTheDocument();
-    expect(screen.queryByTestId('agentBuilderThreadParentMessage')).not.toBeInTheDocument();
+    expect(renderedMessage()).not.toBeInTheDocument();
+  });
+
+  it('keeps the same space before the line below in the page and in the sidebar', () => {
+    setParent({ data: parent });
+
+    const { unmount } = renderMessage();
+    expect(renderedMessage()).toHaveStyleRule('padding-block', '24px 0');
+    unmount();
+
+    setEmbedded(true);
+    renderMessage();
+    expect(renderedMessage()).toHaveStyleRule('padding-block', '4px calc(24px - 4px)');
   });
 
   it('renders the response the thread was started at, read-only, with the parent attachments', () => {
@@ -126,9 +156,9 @@ describe('ThreadParentMessage', () => {
     ['the parent does not record the thread', parent, 'unknown-thread'],
   ])('renders nothing when %s', (_label, data, threadId) => {
     setParent({ data });
-    const { container } = renderMessage(threadId);
+    renderMessage(threadId);
 
-    expect(container).toBeEmptyDOMElement();
+    expect(renderedMessage()).not.toBeInTheDocument();
   });
 
   it('renders nothing when the thread was started at a turn without a response', () => {
@@ -159,8 +189,8 @@ describe('ThreadParentMessage', () => {
         ],
       },
     });
-    const { container } = renderMessage();
+    renderMessage();
 
-    expect(container).toBeEmptyDOMElement();
+    expect(renderedMessage()).not.toBeInTheDocument();
   });
 });

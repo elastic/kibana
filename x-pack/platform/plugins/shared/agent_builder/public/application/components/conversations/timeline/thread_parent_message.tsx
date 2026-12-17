@@ -6,8 +6,10 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiSkeletonText } from '@elastic/eui';
+import { EuiSkeletonText, type UseEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
+import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useThreadParentConversation } from '../../../hooks/threads/use_thread';
 import { ChatMessageText } from './response/chat_message_text';
 import { resolveParentReference } from './parent_reference';
@@ -21,11 +23,24 @@ const ariaLabel = i18n.translate('xpack.agentBuilder.timeline.threadParentMessag
   defaultMessage: 'Message this thread was started from',
 });
 
+/** Top of the thread, with the same space before the line below in the page and in the sidebar. */
+const containerStyles =
+  (isEmbeddedContext: boolean) =>
+  ({ euiTheme }: UseEuiTheme) =>
+    css`
+      padding-block: ${
+        isEmbeddedContext
+          ? `${euiTheme.size.xs} calc(${euiTheme.size.l} - ${euiTheme.size.xs})`
+          : `${euiTheme.size.l} 0`
+      };
+    `;
+
 /** The parent's response a thread was started at, read-only. */
 export const ThreadParentMessage: React.FC<ThreadParentMessageProps> = ({
   parentConversationId,
   threadId,
 }) => {
+  const { isEmbeddedContext } = useConversationContext();
   const { data: parent, isInitialLoading } = useThreadParentConversation(parentConversationId);
   const parentEvents = parent?.events;
 
@@ -35,7 +50,14 @@ export const ThreadParentMessage: React.FC<ThreadParentMessageProps> = ({
   );
 
   if (isInitialLoading) {
-    return <EuiSkeletonText lines={3} data-test-subj="agentBuilderThreadParentMessageLoading" />;
+    return (
+      <div
+        css={containerStyles(isEmbeddedContext)}
+        data-test-subj="agentBuilderThreadParentMessageLoading"
+      >
+        <EuiSkeletonText lines={3} />
+      </div>
+    );
   }
 
   const message = reference?.turn.response?.message;
@@ -47,7 +69,12 @@ export const ThreadParentMessage: React.FC<ThreadParentMessageProps> = ({
   const { turn, previousSteps } = reference;
 
   return (
-    <div role="group" aria-label={ariaLabel} data-test-subj="agentBuilderThreadParentMessage">
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      css={containerStyles(isEmbeddedContext)}
+      data-test-subj="agentBuilderThreadParentMessage"
+    >
       <ChatMessageText
         content={message}
         steps={turn.steps}

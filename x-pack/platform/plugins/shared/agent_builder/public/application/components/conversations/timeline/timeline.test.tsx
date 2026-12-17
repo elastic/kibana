@@ -20,9 +20,7 @@ import { Timeline } from './timeline';
 
 jest.mock('./items/user_message_event', () => ({ UserMessageEvent: () => null }));
 jest.mock('./thread_started_divider', () => ({
-  ThreadStartedDivider: ({ parentMessage }: { parentMessage?: React.ReactNode }) => (
-    <div data-test-subj="threadStartedDivider">{parentMessage}</div>
-  ),
+  ThreadStartedDivider: () => <div data-test-subj="threadStartedDivider" />,
 }));
 jest.mock('./thread_parent_message', () => ({
   ThreadParentMessage: ({
@@ -204,7 +202,7 @@ describe('Timeline', () => {
       expect(screen.getAllByRole('separator')).toHaveLength(1);
     });
 
-    it('shows the parent message with the marker when the conversation has a parent', () => {
+    it('shows the parent message above the marker when the conversation has a parent', () => {
       render(
         <Timeline
           items={[threadStarted]}
@@ -215,7 +213,7 @@ describe('Timeline', () => {
 
       const parentMessage = screen.getByTestId('threadParentMessage');
 
-      expect(screen.getByTestId('threadStartedDivider')).toContainElement(parentMessage);
+      expect(parentMessage.nextElementSibling).toBe(screen.getByTestId('threadStartedDivider'));
       expect(parentMessage).toHaveAttribute('data-parent-id', 'parent-1');
       expect(parentMessage).toHaveAttribute('data-thread-id', 'thread-1');
     });
