@@ -226,7 +226,7 @@ async function setupToolkit({
 }
 
 async function renderComponent(
-  props: TestWrapperProps,
+  props: DiscoverSidebarResponsiveProps,
   appStateParams: {
     query?: Query | AggregateQuery;
     hideSidebar?: boolean;
@@ -243,19 +243,21 @@ async function renderComponent(
       : []
   );
   mockedServices.data.dataViews.get = jest.fn().mockImplementation(async (id) => {
-    return [props.selectedDataView].find((d) => d!.id === id);
+    return [props.selectedDataView].find((d) => d?.id === id);
   });
   mockedServices.data.query.getState = jest
     .fn()
     .mockImplementation(() => toolkit.getCurrentTab().appState);
 
   // Set the current data view in runtime state
-  toolkit.internalState.dispatch(
-    internalStateActions.setDataView({
-      tabId: toolkit.getCurrentTab().id,
-      dataView: props.selectedDataView,
-    })
-  );
+  if (props.selectedDataView) {
+    toolkit.internalState.dispatch(
+      internalStateActions.setDataView({
+        tabId: toolkit.getCurrentTab().id,
+        dataView: props.selectedDataView,
+      })
+    );
+  }
 
   const user = userEvent.setup({
     pointerEventsCheck: PointerEventsCheckLevel.Never,
@@ -561,6 +563,7 @@ describe('discover responsive sidebar', function () {
       ...props,
       columns: ['extension', 'bytes'],
       onAddFilter: undefined,
+      selectedDataView: undefined,
       documents$: new BehaviorSubject({
         fetchStatus: FetchStatus.COMPLETE,
         result: getDataTableRecords(stubLogstashDataView),

@@ -22,6 +22,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import useObservable from 'react-use/lib/useObservable';
 import type { IndexPatternFieldEditorStart } from '@kbn/data-view-field-editor-plugin/public';
+import type { DataView } from '@kbn/data-views-plugin/public';
 import {
   EuiBadge,
   EuiButton,
@@ -159,7 +160,7 @@ export type UnifiedFieldListSidebarContainerProps = Omit<
    * Callback to execute after editing/deleting a runtime field
    */
   onFieldEdited?: (options: {
-    editedDataView: UnifiedFieldListSidebarContainerProps['dataView'];
+    editedDataView: DataView;
     removedFieldName?: string;
     editedFieldName?: string;
   }) => Promise<void>;
@@ -399,7 +400,7 @@ const UnifiedFieldListSidebarContainer = forwardRef<
     streamNames,
   ]);
 
-  if (!dataView) {
+  if (!dataView && searchMode !== 'text-based') {
     return null;
   }
 
