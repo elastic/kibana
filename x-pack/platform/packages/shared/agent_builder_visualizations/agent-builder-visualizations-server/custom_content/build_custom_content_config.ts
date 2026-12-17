@@ -61,8 +61,8 @@ interface BuildCustomContentConfigResult {
 
 /**
  * Builds the query and the template of a custom content panel, for a new panel or an edit. The
- * dashboard tool, `create_visualization` and `custom_content_update_panel` all build panels here, as
- * the Lens and Vega panels are built by their own builders.
+ * dashboard tool and `create_visualization` both build panels here, as the Lens and Vega panels are
+ * built by their own builders.
  *
  * The model supplies intent, never markup: the template is written by the server from `nlQuery`,
  * with the real columns of the query, and is only written again when there is a prompt or the query

@@ -57,18 +57,12 @@ import {
   skip,
   switchMap,
 } from 'rxjs';
-import {
-  isExecutionTerminalEvent,
-  isToolCallEvent,
-  isToolUiEvent,
-  type ToolUiEvent,
-} from '@kbn/agent-builder-common';
+import { isExecutionTerminalEvent, isToolCallEvent } from '@kbn/agent-builder-common';
 import type { BrowserChatEvent } from '@kbn/agent-builder-browser';
 import type { PublishesDiscoverParams } from '@kbn/discover-utils';
 import {
   CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
-  CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID,
   toEsqlQueryState,
   type CustomContentState,
 } from '@kbn/custom-content-common';
@@ -85,14 +79,7 @@ import { css } from '@emotion/react';
 import { compact, uniqBy } from 'lodash';
 import { runInteraction } from './run_interaction';
 import { getServices } from './services';
-import { readContextQueries } from '../common/panel_context_queries';
 import { getTelemetry } from './telemetry';
-import {
-  CUSTOM_CONTENT_UPDATED_UI_EVENT,
-  type CustomContentUpdatedUiEventData,
-} from '../common/ui_events';
-import type { CustomContentFetchContext } from './utils/chat_integration';
-import { registerPanelPreviewHandler } from './utils/panel_preview_registry';
 import type { CustomContentEmbeddableState } from '../server';
 
 /** The range a panel shows: the dashboard's time slice when one is set, as the other panels do. */
@@ -134,7 +121,6 @@ const resolveEsqlSources = async (
 const isToolCallForPanel = (event: BrowserChatEvent, panelId: string): boolean => {
   if (!isToolCallEvent(event)) return false;
   const { tool_id: toolId, params } = event.data;
-  if (toolId === CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID) return params.embeddable_id === panelId;
   if (toolId !== CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID || !Array.isArray(params.panels))
     return false;
   return params.panels.some(
@@ -158,11 +144,6 @@ const getAddToChatContext = (
   draft,
   trigger: { id: ADD_TO_CHAT_ACTION_ID },
 });
-
-const isCustomContentUpdatedUiEvent = (
-  event: BrowserChatEvent
-): event is ToolUiEvent<typeof CUSTOM_CONTENT_UPDATED_UI_EVENT, CustomContentUpdatedUiEventData> =>
-  isToolUiEvent(event, CUSTOM_CONTENT_UPDATED_UI_EVENT);
 
 const panelMeasureCss = css({
   display: 'flex',
@@ -193,14 +174,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       search,
       getNow: () => nowProvider.get(),
     };
-    const currentFetchContext = (): CustomContentFetchContext => ({
-      timeRange: effectiveTimeRange$.getValue(),
-      esqlVariables: esqlVariables$.getValue(),
-      filters: filters$.getValue(),
-      query: query$.getValue(),
-      isApproximate: isApproximate$.getValue(),
-      projectRouting: projectRouting$.getValue(),
-    });
     const titleManager = initializeTitleManager(initialState);
     const timeRangeManager = initializeTimeRangeManager(initialState);
     let isRetained = false;
@@ -262,15 +235,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       template: template$.getValue(),
     });
 
-    const applyAttachmentData = (
-      data: Parameters<typeof readContextQueries>[0] & {
-        panel_template: string;
-      }
-    ) => {
-      template$.next(data.panel_template);
-      setEsqlQueries(readContextQueries(data));
-    };
-
     const stateApi = initializeStateApi<CustomContentEmbeddableState>({
       uuid,
       parentApi,
@@ -314,11 +278,15 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       getDiscoverParams: async () => {
         const [esql, ...otherQueries] = esqlQueries$.getValue();
         if (!esql || otherQueries.length) return;
-        const { filters, query, timeRange, isApproximate } = currentFetchContext();
         return {
-          ...(await getEsqlDiscoverParams({ esql, query, filters, parentApi })),
-          timeRange,
-          esqlApproximation: Boolean(isApproximate),
+          ...(await getEsqlDiscoverParams({
+            esql,
+            query: query$.getValue(),
+            filters: filters$.getValue(),
+            parentApi,
+          })),
+          timeRange: effectiveTimeRange$.getValue(),
+          esqlApproximation: isApproximate$.getValue(),
         };
       },
       // A static panel makes no request, so it offers no Inspect entry.
@@ -542,8 +510,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           };
         }, []);
 
-        useEffect(() => registerPanelPreviewHandler(uuid, applyAttachmentData), []);
-
         useEffect(() => {
           if (!agentBuilder) return;
 
@@ -570,25 +536,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
                 return;
               }
 
-              if (isToolCallForPanel(event, uuid)) {
-                isGenerating$.next(true);
-                return;
-              }
-
-              if (!isCustomContentUpdatedUiEvent(event)) return;
-
-              const {
-                data: { data },
-              } = event.data;
-              if (data.embeddable_id !== uuid) return;
-
-              applyAttachmentData(data);
-              if (isGenerating$.getValue()) isGenerating$.next(false);
-              getTelemetry().trackAgentUpdateApplied({
-                hasEsqlQuery: Boolean(data.esql_query),
-                esqlQueryCount: esqlQueries$.getValue().length,
-                templateSizeBytes: data.panel_template.length,
-              });
+              if (isToolCallForPanel(event, uuid)) isGenerating$.next(true);
             });
 
           return () => sub.unsubscribe();

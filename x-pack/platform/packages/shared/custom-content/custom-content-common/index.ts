@@ -17,14 +17,12 @@ export {
   CUSTOM_CONTENT_DEFAULT_HEIGHT,
   CUSTOM_CONTENT_MIN_HEIGHT,
   CUSTOM_CONTENT_MAX_HEIGHT,
-  CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID,
   CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
   CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
 } from './constants';
 
 export {
   customContentStateSchema,
-  customContentPanelUpdateSchema,
   customContentDataQueriesSchema,
   REMOVE_ALL_QUERIES_DESCRIPTION,
   rejectRemovedQueryFields,

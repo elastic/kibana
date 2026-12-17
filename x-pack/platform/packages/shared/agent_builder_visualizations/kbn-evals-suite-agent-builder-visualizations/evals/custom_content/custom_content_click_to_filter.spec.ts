@@ -24,7 +24,7 @@ evaluate.describe(
           dataset: {
             name: 'agent builder visualizations: custom content click to filter',
             description:
-              'Custom panels over kibana_sample_data_logs whose hosts filter the dashboard on click, asked for in a new panel, as a follow-up in the same chat, through "Refine with chat" on an existing panel (one with a plain grouping column, one with an aliased one), and on a dashboard, plus a panel that was not asked for it. Scored from the stored panel rendered with its data: a filter button on a column the query groups by as it is, with values from the rows, buttons that show the value, and no click action where none was asked for.',
+              'Custom panels over kibana_sample_data_logs whose hosts filter the dashboard on click, asked for in a new panel, as a follow-up in the same chat, and on a dashboard, plus a panel that was not asked for it. Scored from the stored panel rendered with its data: a filter button on a column the query groups by as it is, with values from the rows, buttons that show the value, and no click action where none was asked for.',
             examples: CUSTOM_CONTENT_CLICK_TO_FILTER_EXAMPLES,
           },
         });

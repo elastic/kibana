@@ -7,11 +7,7 @@
 
 import type { Conversation } from '@kbn/agent-builder-common';
 import { getLatestVersion } from '@kbn/agent-builder-common/attachments';
-import {
-  CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
-  CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
-  CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID,
-} from '@kbn/custom-content-common';
+import { CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID } from '@kbn/custom-content-common';
 import { DASHBOARD_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common';
 import { VISUALIZATION_ATTACHMENT_TYPE } from '@kbn/agent-builder-visualizations-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
@@ -52,10 +48,9 @@ export interface CustomContentTaskOutput {
   /** The panel as it stood after the first turn; only for an example with a follow-up. */
   baseline?: StoredPanelSnapshot;
   /**
-   * Where the agent stored the panel: a standalone visualization, a dashboard, the panel context
-   * that "Refine with chat" attached, or nowhere.
+   * Where the agent stored the panel: a standalone visualization, a dashboard, or nowhere.
    */
-  storedIn: 'visualization' | 'dashboard' | 'panel_context' | 'none';
+  storedIn: 'visualization' | 'dashboard' | 'none';
   /** Tool ids the agent called, in order, for diagnosing a run that produced no panel. */
   toolIds: string[];
   /** Tool ids of the follow-up turn alone; undefined for a single-turn example. */
@@ -167,51 +162,6 @@ export const getLastWrittenDashboardId = (
 ): string | undefined =>
   getLastAttachmentIdOf(steps, (toolId) => toolId === CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID);
 
-/** Id of the panel context the agent updated last with `custom_content_update_panel`. */
-export const getLastUpdatedPanelContextId = (
-  steps: Array<Record<string, unknown>> | undefined
-): string | undefined =>
-  getLastAttachmentIdOf(steps, (toolId) => toolId.includes(CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID));
-
-/**
- * The panel as the latest version of a panel context holds it: the update tool writes the new
- * template and queries back into the attachment it was given.
- */
-export const readStoredCustomContentFromPanelContext = (
-  conversation: Conversation,
-  attachmentId: string
-): { after?: StoredCustomContent; versionCount: number } => {
-  const attachment = conversation.attachments?.find(
-    ({ id, type }) => id === attachmentId && type === CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE
-  );
-  if (!attachment) {
-    return { versionCount: 0 };
-  }
-  const data = getLatestVersion(attachment)?.data;
-  const versionCount = attachment.versions.length;
-  if (!isRecord(data)) {
-    return { versionCount };
-  }
-  const after: StoredCustomContent = {};
-  // The main query is `esql_query` and the others `additional_esql_queries`, as the plugin
-  // stores them.
-  const esqls =
-    typeof data.esql_query === 'string'
-      ? toQueries([
-          data.esql_query,
-          ...(Array.isArray(data.additional_esql_queries) ? data.additional_esql_queries : []),
-        ])
-      : [];
-  if (esqls.length > 0) {
-    [after.esql] = esqls;
-    after.esqls = esqls;
-  }
-  if (typeof data.panel_template === 'string') {
-    after.template = data.panel_template;
-  }
-  return { after, versionCount };
-};
-
 interface DashboardPanel {
   id?: string;
   type?: string;
@@ -296,8 +246,7 @@ export const getOtherRenderers = (steps: Array<Record<string, unknown>> | undefi
 /** Why a run has no custom content panel, naming what the agent did instead. */
 /**
  * Finds the panel the agent stored last in the steps of a conversation and reads it: a standalone
- * visualization, the dashboard written by `generate_dashboard`, or the panel context updated by
- * `custom_content_update_panel` ("Refine with chat"), whichever tool stored one last.
+ * visualization or the dashboard written by `generate_dashboard`, whichever tool stored one last.
  */
 export const findStoredPanel = (
   steps: Array<Record<string, unknown>> | undefined,
@@ -326,19 +275,6 @@ export const findStoredPanel = (
         content: after,
         versionCount,
         storedIn: 'dashboard',
-      };
-    }
-    const panelContextId = getLastUpdatedPanelContextId([step]);
-    if (panelContextId) {
-      const { after, versionCount } = readStoredCustomContentFromPanelContext(
-        conversation,
-        panelContextId
-      );
-      return {
-        attachmentId: panelContextId,
-        content: after,
-        versionCount,
-        storedIn: 'panel_context',
       };
     }
   }
@@ -394,14 +330,6 @@ export const getCustomContentToolArgs = (
             )} removeAllQueries=${flag(target.removeAllQueries)} query=${excerpt(params.query)}`,
           ]
         : [];
-    }
-
-    if (toolId.includes(CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID)) {
-      return [
-        `${toolId}: dataQueries=${count(params.dataQueries)} removeAllQueries=${flag(
-          params.removeAllQueries
-        )} prompt=${excerpt(params.prompt)}`,
-      ];
     }
 
     return [];

@@ -13,11 +13,10 @@ import { RequestAdapter, apiHasInspectorAdapters } from '@kbn/inspector-plugin/p
 import { render, screen, act, waitFor } from '@testing-library/react';
 import { EsqlSource } from '@kbn/data-source';
 import type { FilterableSource } from '@kbn/data-source';
-import { ChatEventType, TimelineEventType } from '@kbn/agent-builder-common';
+import { TimelineEventType } from '@kbn/agent-builder-common';
 import { customContentEmbeddableFactory } from './custom_content_embeddable';
 import type { CustomContentApi } from './custom_content_embeddable';
 import type { CustomContentEmbeddableState } from '../server';
-import { CUSTOM_CONTENT_UPDATED_UI_EVENT } from '../common/ui_events';
 import { apiIsPresentationContainer } from '@kbn/presentation-publishing';
 import type { openLazyFlyout } from '@kbn/presentation-util';
 import type { EditCustomContentFlyoutProps } from './components/edit_custom_content_flyout';
@@ -130,7 +129,6 @@ const mockTelemetry = {
   trackPanelSaved: jest.fn(),
   trackEditCancelled: jest.fn(),
   trackGenerateWithChatClicked: jest.fn(),
-  trackAgentUpdateApplied: jest.fn(),
 };
 
 jest.mock('./telemetry', () => ({ getTelemetry: () => mockTelemetry }));
@@ -1231,33 +1229,19 @@ describe('customContentEmbeddableFactory', () => {
   });
 
   describe('agent event subscription', () => {
-    const buildUpdateEvent = (
-      embeddableId: string,
-      panelTemplate: string,
-      customEvent: string = CUSTOM_CONTENT_UPDATED_UI_EVENT,
-      queries: { esql_query?: string; additional_esql_queries?: string[] } = {}
-    ) => ({
-      type: ChatEventType.toolUi,
-      data: {
-        tool_id: 'custom_content_update_panel',
-        tool_call_id: 'tool-call-1',
-        custom_event: customEvent,
-        data: {
-          attachmentId: 'att-1',
-          data: { panel_template: panelTemplate, embeddable_id: embeddableId, ...queries },
-        },
-      },
-    });
-
     // `useBatchedPublishingSubjects` flushes on the next macrotask
     const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-    const buildToolCallEvent = (toolId: string, params: Record<string, unknown>) => ({
+    const buildDashboardToolCallEvent = (panelIds: string[]) => ({
       type: 'tool_call',
-      data: { tool_call_id: 'tool-call-2', tool_id: toolId, params },
+      data: {
+        tool_call_id: 'tool-call-2',
+        tool_id: 'platform.dashboard.generate_dashboard',
+        params: { panels: panelIds.map((id) => ({ id })) },
+      },
     });
 
-    const renderGeneratingPanel = async (isNewConversation = false) => {
+    const renderPanelWithChat = async (isNewConversation = false) => {
       const chatEvents$ = new Subject<unknown>();
       const activeConversation$ = new BehaviorSubject<{ id?: string }>({
         id: isNewConversation ? undefined : 'conv-1',
@@ -1273,7 +1257,6 @@ describe('customContentEmbeddableFactory', () => {
           events.forEach((event) => chatEvents$.next(event));
           await flush();
         });
-      await emit(buildToolCallEvent('custom_content_update_panel', { embeddable_id: 'test-uuid' }));
       return { embeddable, emit, activeConversation$, getChatEvents$ };
     };
 
@@ -1283,123 +1266,32 @@ describe('customContentEmbeddableFactory', () => {
         String(isGenerating)
       );
 
-    it('applies only its own update and then clears the generating state', async () => {
-      const { embeddable, emit } = await renderGeneratingPanel();
+    it('shows the generating state when the dashboard tool targets this panel', async () => {
+      const { emit } = await renderPanelWithChat();
 
-      await emit(
-        buildUpdateEvent('other-uuid', '<p>not mine</p>'),
-        buildUpdateEvent('test-uuid', '<p>other event</p>', 'workflow:yaml_changed')
-      );
-      expect(embeddable.api.serializeState().template).toBe('<div>static html</div>');
-      expectGenerating(true);
-
-      await emit(buildUpdateEvent('test-uuid', '<p>mine</p>'));
-      expect(embeddable.api.serializeState().template).toBe('<p>mine</p>');
-      expect(mockTelemetry.trackAgentUpdateApplied).toHaveBeenCalledTimes(1);
-      expect(mockTelemetry.trackAgentUpdateApplied).toHaveBeenCalledWith({
-        hasEsqlQuery: false,
-        esqlQueryCount: 0,
-        templateSizeBytes: '<p>mine</p>'.length,
-      });
-      expectGenerating(false);
-    });
-
-    it('applies the queries of an update, including the additional ones', async () => {
-      const { embeddable, emit } = await renderGeneratingPanel();
-
-      await emit(
-        buildUpdateEvent('test-uuid', '<p>mine</p>', CUSTOM_CONTENT_UPDATED_UI_EVENT, {
-          esql_query: 'FROM a',
-          additional_esql_queries: ['FROM b'],
-        })
-      );
-
-      expect(embeddable.api.serializeState().esql_query).toEqual(['FROM a', 'FROM b']);
-      expect(mockTelemetry.trackAgentUpdateApplied).toHaveBeenCalledWith({
-        hasEsqlQuery: true,
-        esqlQueryCount: 2,
-        templateSizeBytes: '<p>mine</p>'.length,
-      });
-    });
-
-    it('ignores additional queries that come without a main query, and does not keep them for later', async () => {
-      const { embeddable, emit } = await renderGeneratingPanel();
-
-      await emit(
-        buildUpdateEvent('test-uuid', '<p>static</p>', CUSTOM_CONTENT_UPDATED_UI_EVENT, {
-          additional_esql_queries: ['FROM b'],
-        })
-      );
-      expect(embeddable.api.serializeState().esql_query).toBeUndefined();
-
-      // A query added later in the editor must not bring the ignored ones back.
-      await act(async () => embeddable.api.onEdit());
-      await renderFlyoutContent();
-      await act(async () => capturedFlyoutProps!.onSave(['FROM a'], '<div>dynamic</div>'));
-
-      expect(embeddable.api.serializeState().esql_query).toEqual(['FROM a']);
-    });
-
-    it('clears the additional queries when the update carries none', async () => {
-      const { embeddable, emit } = await renderGeneratingPanel();
-      act(() => {
-        embeddable.api.applySerializedState({ ...baseState, esql_query: ['FROM a', 'FROM b'] });
-      });
-
-      await emit(
-        buildUpdateEvent('test-uuid', '<p>mine</p>', CUSTOM_CONTENT_UPDATED_UI_EVENT, {
-          esql_query: 'FROM a',
-        })
-      );
-
-      expect(embeddable.api.serializeState().esql_query).toEqual(['FROM a']);
-    });
-
-    it.each([
-      ['the update tool', 'custom_content_update_panel', { embeddable_id: 'test-uuid' }],
-      [
-        'the dashboard tool',
-        'platform.dashboard.generate_dashboard',
-        { panels: [{ id: 'other-uuid' }, { id: 'test-uuid' }] },
-      ],
-    ])('shows the generating state when %s targets this panel', async (_, toolId, params) => {
-      const { emit } = await renderGeneratingPanel();
-      await emit({ type: TimelineEventType.executionTerminated, execution_id: 'e1', data: {} });
-      expectGenerating(false);
-
-      await emit(buildToolCallEvent(toolId, params));
+      await emit(buildDashboardToolCallEvent(['other-uuid', 'test-uuid']));
 
       expectGenerating(true);
     });
 
-    it.each([
-      ['the update tool', 'custom_content_update_panel', { embeddable_id: 'other-uuid' }],
-      [
-        'the dashboard tool',
-        'platform.dashboard.generate_dashboard',
-        { panels: [{ id: 'other-uuid' }] },
-      ],
-    ])('ignores %s calls that target another panel', async (_, toolId, params) => {
-      const { emit } = await renderGeneratingPanel();
-      await emit({ type: TimelineEventType.executionTerminated, execution_id: 'e1', data: {} });
+    it('ignores dashboard tool calls that target another panel', async () => {
+      const { emit } = await renderPanelWithChat();
 
-      await emit(buildToolCallEvent(toolId, params));
+      await emit(buildDashboardToolCallEvent(['other-uuid']));
 
       expectGenerating(false);
     });
 
-    it('applies the update from the first run of a new conversation', async () => {
-      const { embeddable, emit, activeConversation$, getChatEvents$ } =
-        await renderGeneratingPanel(true);
+    it('follows the first run of a new conversation', async () => {
+      const { emit, activeConversation$, getChatEvents$ } = await renderPanelWithChat(true);
       expect(getChatEvents$).not.toHaveBeenCalled();
 
       // The chat creates the conversation before sending, so its id is published before the run streams
       await act(async () => activeConversation$.next({ id: 'new-conv' }));
-      await emit(buildUpdateEvent('test-uuid', '<p>first run</p>'));
+      await emit(buildDashboardToolCallEvent(['test-uuid']));
 
       expect(getChatEvents$).toHaveBeenCalledWith('new-conv');
-      expect(embeddable.api.serializeState().template).toBe('<p>first run</p>');
-      expectGenerating(false);
+      expectGenerating(true);
     });
 
     it.each([
@@ -1407,7 +1299,8 @@ describe('customContentEmbeddableFactory', () => {
       TimelineEventType.executionFailed,
       TimelineEventType.executionAborted,
     ])('clears the generating state on %s', async (type) => {
-      const { embeddable, emit } = await renderGeneratingPanel();
+      const { embeddable, emit } = await renderPanelWithChat();
+      await emit(buildDashboardToolCallEvent(['test-uuid']));
 
       await emit({ type, execution_id: 'exec-1', data: {} });
 

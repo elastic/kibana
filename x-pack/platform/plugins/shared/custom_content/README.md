@@ -10,7 +10,7 @@ A `custom_content` panel stores two pieces of state (both optional) alongside th
 
 | Field | Type | Purpose |
 |-------|------|---------|
-| `esql_query` | `string[] \| undefined` | Optional ES\|QL queries whose results are injected into the template at render time. The first is the panel's main query (`rows`); up to ten are allowed (`CUSTOM_CONTENT_MAX_ESQL_QUERIES`) and the rest are read by position as `queries[n]`. The whole list is passed around as one array; only the chat attachment keeps the first query in its own field (`esql_query`, with the rest in `additional_esql_queries`), converted by `readContextQueries` / `toContextQueries`. The edit flyout and the agent tools can both add, change and (for the flyout, from the end) remove queries |
+| `esql_query` | `string[] \| undefined` | Optional ES\|QL queries whose results are injected into the template at render time. The first is the panel's main query (`rows`); up to ten are allowed (`CUSTOM_CONTENT_MAX_ESQL_QUERIES`) and the rest are read by position as `queries[n]`. The whole list is passed around as one array; only the chat attachment keeps the first query in its own field (`esql_query`, with the rest in `additional_esql_queries`), read by `readContextQueries`. The edit flyout and the agent tools can both add, change and (for the flyout, from the end) remove queries |
 | `template` | `string \| undefined` | LiquidJS HTML template — the actual rendered content |
 
 Panels are saved as part of the dashboard's serialized state (standard embeddable contract, `server/embeddable/schemas.ts`). No separate saved object is created. Both `template` and `esql_query` participate in unsaved-change detection (`esql_query` compares with `deepEquality`, since a fresh array would otherwise look changed on every serialize).
@@ -21,7 +21,7 @@ The template is the source of truth for what renders. It is either generated ser
 
 | Package | Contents |
 |---------|----------|
-| `@kbn/custom-content-common` | Constants (embeddable type, size limits, CSP meta), the zod state schema, the chat tool's update schema (`customContentPanelUpdateSchema`), `stripMarkdownFences` |
+| `@kbn/custom-content-common` | Constants (embeddable type, size limits, CSP meta), the zod state schema, the data queries schema (`customContentDataQueriesSchema`), `stripMarkdownFences` |
 | `@kbn/custom-content-server` | `createCustomContentTemplateResolver` (the LLM template generator) and `sanitizeCellValue` |
 
 Both packages are separate from `agent_builder_dashboards` because this plugin and the dashboard generation tool consume the same code.
@@ -143,39 +143,11 @@ A blank query that has filled queries after it is not allowed to stay: the templ
 
 When `agentBuilder` is available (optional plugin dependency), the panel participates in two ways.
 
-### 1. Refine an existing panel via chat
+### 1. Add a panel to chat
 
-"Refine with chat" attaches the current template, query, panel title, and panel id as a `platform.custom_content.panel_context` attachment and opens the chat sidebar. The `embeddable_id` field identifies which panel on the dashboard owns the attachment.
+The panel has no chat flow of its own: "Refine with chat", on an empty panel or in the edit flyout, runs the dashboard's "Add to chat" action (`agent_builder_dashboards`). It adds the dashboard and a copy of the panel to the chat; the agent edits the panel with the dashboard generation tool, which also updates the copy. From the flyout, the copy holds the unsaved draft, which an edit then starts from.
 
-The conversation is the ordinary dashboard chat — panels are not given their own chat session. Isolation comes from the attachment rather than the conversation: each panel gets a stable attachment id (`platform.custom_content.panel_context-<embeddableId>`, see `utils/chat_integration.ts`) so re-pushing a panel's context replaces its previous snapshot instead of accumulating duplicates, and every consumer keys off `embeddable_id`. A single round can therefore carry the dashboard attachment plus one attachment per custom content panel, and each panel picks out its own.
-
-The attachment type is registered server-side in `server/attachment_types/custom_content_context.ts` and client-side in `public/attachment_types/custom_content_context.ts`.
-
-A server-side builtin tool, `custom_content_update_panel` (`server/tools/update_custom_content_tool.ts`), accepts `embeddable_id` plus `prompt`, `dataQueries` and/or `removeAllQueries` — never a `template`. It resolves a new template via the shared resolver, merges the result into that panel's attachment, and updates it with `actor: agent`. The embeddable subscribes to `RoundCompleteEvent` and scans every agent-authored create/update ref in the round for a `platform.custom_content.panel_context` attachment whose `embeddable_id` matches its own uuid, then applies that template and query. It scans all refs rather than only the first, because a round routinely touches the dashboard attachment and other panels' attachments too.
-
-`removeAllQueries: true` removes every query. A `dataQueries` entry with a `description` (which needs a `prompt`) regenerates the query at its position on the server from the description, seeded with the stored query so the parts the request does not change are kept; without it, an edit keeps the stored queries, so a style-only edit never pays for query generation or schema sampling. An entry with `esql` replaces the query at its position as it is.
-
-#### Targeting the right panel
-
-`embeddable_id` is **required**. One conversation can hold a context attachment per panel, so without an explicit target the tool would act on whichever panel was attached first — refining a second panel would silently edit the first. The id is surfaced to the agent in each attachment's text representation (`Custom content panel (embeddable_id: …)`, see `formatPanelContext`) and echoed in `getAgentDescription()`.
-
-This is why the tool's schema, `customContentPanelUpdateSchema` (`@kbn/custom-content-common`), carries `embeddable_id` alongside `prompt`, `dataQueries` and `removeAllQueries`, with an "at least one of them" rule, a rule that a data query with a `description` needs a `prompt`, and a rule that `removeAllQueries` cannot be combined with `dataQueries`. The dashboard generation tool does not need an identifier in its input: it targets panels by their id in `panels`.
-
-#### Panels that are not attached
-
-Only panels the user explicitly sent to chat via "Refine with chat" have a context attachment. Asking a fresh conversation to update some other custom content panel therefore misses, even though the panel is visible on the dashboard.
-
-That is recoverable rather than fatal: the dashboard attachment is added automatically for a new conversation (`dashboard_app_integration.ts`), and `generate_dashboard` edits a panel listed by id in `panels` with `type: "custom_content"` content, needing no context attachment at all. Both the tool description and the not-found error therefore name `platform.dashboard.generate_dashboard` as the route to take, alongside the ids that *are* attached. Without that the agent dead-ends and invents its own remediation — in practice, asking the user to click the panel, which attaches nothing.
-
-Two consequences worth knowing. The fallback applies the change through `api.setState(...)`, a whole-dashboard state replace, rather than the targeted `template$`/`esqlQuery$` update the attachment route uses. And the tool id is inlined as a string constant rather than imported from `@kbn/agent-builder-dashboards-common`, to avoid a plugin dependency for prompt copy — it needs keeping in sync with `dashboardTools.generateDashboard`.
-
-#### Preview and version history
-
-The tool returns `attachment_id` and `version`, and both the tool description and the attachment's `getAgentDescription()` instruct the agent to emit `<render_attachment id="…" version="…" />` in its answer. That tag is what renders the attachment card for the round; the panel update itself is applied independently via `RoundCompleteEvent`, so a round without the tag still updates the panel, it just doesn't offer a card to preview from.
-
-The card carries a single **Preview** action (`public/attachment_types/custom_content_context.ts`), which applies that card's version to the live panel — the same in-place state swap the dashboard attachment performs, not a separate preview container. The definition deliberately provides neither `renderInlineContent` nor `renderCanvasContent`, since either would make agent builder open its canvas flyout instead.
-
-Because each round's card is pinned to the version that round produced, clicking Preview on an earlier round steps the panel back to that template, and clicking a later one steps it forward. The button reaches the panel through a small `embeddableId → handler` registry (`utils/panel_preview_registry.ts`) that mounted panels register into; when the panel is not mounted the action warns instead of failing silently. The handler is lazy-loaded so the registry and its copy stay out of the plugin's page-load bundle.
+Conversations from before this flow can still hold a `platform.custom_content.panel_context` attachment. It is registered read-only (`server/attachment_types/custom_content_context.ts`, `public/attachment_types/custom_content_context.tsx`) so those conversations still render.
 
 ### 2. Agent-driven dashboard creation and editing
 
@@ -183,28 +155,28 @@ The dashboard generation tool in `agent_builder_dashboards` treats custom conten
 
 A static panel has no query: a new panel must say which kind it is (there is no default). `removeAllQueries: true` is static, so a banner never gets a stray `ROW` query, and omitting both is a validation error, so a panel that should show data can't silently be generated with no data and invented numbers. With `dataQueries` the server generates a query for each entry from its `description` (and `index`). On an edit, omitting `dataQueries` keeps the current queries, an entry with a `description` regenerates the query at its position from the stored one, `{}` keeps it, and `removeAllQueries: true` removes every query. The visualization tool (`create_visualization` with `target.type: "custom_content"`) uses the same vocabulary.
 
-An edit targets a panel by its id in `panels`, so this path can reach any custom content panel on the dashboard whether or not it has a chat attachment. That makes it the fallback described above.
+An edit targets a panel by its id in `panels`, so this path can reach any custom content panel on the dashboard whether or not it has a chat attachment.
 
 ### Panels with several queries
 
 A panel can have up to ten queries. The template reads the first as `rows` and the n-th as `queries[n].rows`, and the agent and the flyout can both create and change them:
 
-- The agent describes the queries in `dataQueries`, by position, in the dashboard generation tool, `custom_content_update_panel` and `create_visualization`. An entry with a `description` generates the query at that position (on an edit, from the stored one, so the parts the request does not change survive), one with `esql` replaces it as it is, `{}` keeps it, and an entry past the stored queries adds one. Queries the request does not name are kept, and `removeAllQueries: true` removes every query. A single query is just one entry.
-- The context attachment carries the queries as `esql_query` (the first) and `additional_esql_queries`, and its text lists each one with the name the template reads it by (`queries[1]`, …). The chat card renders them, and an applied update, including `Preview` on an earlier version, puts them back on the panel.
-- The tools pass the panel's queries to `buildCustomContentConfig` in `existing`, so an edit that does not name a query keeps it. "Refine with chat" from the flyout sends the queries of the draft, so an agent update starts from what the user is editing.
+- The agent describes the queries in `dataQueries`, by position, in the dashboard generation tool and `create_visualization`. An entry with a `description` generates the query at that position (on an edit, from the stored one, so the parts the request does not change survive), one with `esql` replaces it as it is, `{}` keeps it, and an entry past the stored queries adds one. Queries the request does not name are kept, and `removeAllQueries: true` removes every query. A single query is just one entry.
+- The read-only context attachment carries the queries as `esql_query` (the first) and `additional_esql_queries`, and its text lists each one with the name the template reads it by (`queries[1]`, …).
+- The tools pass the panel's queries to `buildCustomContentConfig` in `existing`, so an edit that does not name a query keeps it. "Refine with chat" from the flyout adds the queries of the draft to the panel copy, so an agent update starts from what the user is editing.
 - The template resolver is told about every query. For each query after the first it gives the model the text and the name the template reads it by. A query of any position that is new or changing is also run, all at once, so the model sees its columns; one that is not changing is not run, because the template that already reads it describes it. That holds for the first query and the others alike, so a change to `queries[2]` is sampled even when the first query is untouched. A restyle runs nothing and still keeps the `queries[n]` references. When the panel has several queries the system prompt also explains the `queries[n]` naming and how to use each query (`MULTI_QUERY_DATA_MODEL_GUIDANCE` in the resolver). Panels with one query get the same prompt as before.
 - The query generator is told separately when a panel has several queries: its instructions (`CUSTOM_CONTENT_MULTI_QUERY_INSTRUCTIONS` in `custom_content_esql.ts`) say that each query feeds one part of the template, that headline numbers come back as one row, and that columns are named in `snake_case`.
 - Sampling errors name the query that failed when the panel has several (`Query 2 (queries[1]): …`), and the request fails instead of writing a template for data it could not read.
 
-### One builder for the three flows
+### One builder for the two flows
 
-The dashboard generation tool, `custom_content_update_panel` and `create_visualization` all build a custom content panel with `buildCustomContentConfig` (`@kbn/agent-builder-visualizations-server`), next to `buildLensConfig` and `buildVegaConfig`. All three take the same input, `dataQueries` or `removeAllQueries`, and pass it on as it is; none of them decides anything about the query or the template itself.
+The dashboard generation tool and `create_visualization` both build a custom content panel with `buildCustomContentConfig` (`@kbn/agent-builder-visualizations-server`), next to `buildLensConfig` and `buildVegaConfig`. Both take the same input, `dataQueries` or `removeAllQueries`, and pass it on as it is; none of them decides anything about the query or the template itself.
 
 The builder is told what to do with the queries in one way: `dataQueries`, by position (a `description` generates or regenerates the query there, `esql` replaces it, `{}` keeps it, a position past the stored queries adds one, and queries not listed are kept), or `removeAllQueries` to make the panel static. Without either, an edit keeps the stored queries, so a style-only edit never pays for generation. Generation uses the custom content instructions (one row per item shown, `LIMIT 100` unless the user names a number, funnel steps in the order listed, `FORK` for steps with their own filter) and gets the stored query at that position, so edits modify it instead of starting over. When the panel ends up with several queries the generator is also told that each one feeds one part of the template. The builder throws, with the reason, when no query is produced. A new panel with no data must therefore be declared static (`removeAllQueries: true`) rather than sent through generation.
 
 Then it writes the template with the template resolver, but only when there is something to write: a new panel, a prompt, or a query that changed. An edit with no prompt that keeps the query keeps its template and makes no model call. An edit that only replaces or removes the query writes the template again, with an empty prompt, so it reads the columns the new query returns.
 
-Each tool validates its own input at its edge, in its own parameter names (the dashboard tool's plan-time rules, `create_visualization`'s checks, the update schema's refines); the builder does not repeat that.
+Each tool validates its own input at its edge, in its own parameter names (the dashboard tool's plan-time rules, `create_visualization`'s checks); the builder does not repeat that.
 
 ### The shared template resolver
 
@@ -215,7 +187,7 @@ Each tool validates its own input at its edge, in its own parameter names (the d
 
 It takes all the panel's queries as one list (`esqlQueries`: the first is `rows`, the others `queries[1]`, `queries[2]`, ...) and which of them are new or changing (`changedQueries`, one flag per position; only those are run to sample their columns). A panel with no queries gets the static prompt.
 
-When a query is changing it samples 3 rows (`appendLimitToQuery`) to give the LLM the real schema and representative values. A query that refers to a dashboard control (`?name`) is generated and sampled with that control's value, since an unbound parameter is an error: `custom_content_update_panel` uses the values the panel was sent with, and the dashboard generation tool reads them from the dashboard's saved ES|QL controls, pinned or in the grid (a control in a section applies only to panels in that section). Like the live control, a control with static values passes numeric-looking options as numbers, and one whose values come from a query casts them by the column type its query returns (found once, only when a query being generated or sampled uses that control's variable, by running the control's query with `LIMIT 0` over the dashboard's time range; guessed from the value, like the live control does, if that fails). `create_visualization` has no control values to pass. When only the prompt changes, it skips sampling and asks the LLM to refine the existing template in place, preserving layout and colors. Output is stripped of markdown fences and validated before it is returned.
+When a query is changing it samples 3 rows (`appendLimitToQuery`) to give the LLM the real schema and representative values. A query that refers to a dashboard control (`?name`) is generated and sampled with that control's value, since an unbound parameter is an error: the dashboard generation tool reads them from the dashboard's saved ES|QL controls, pinned or in the grid (a control in a section applies only to panels in that section). Like the live control, a control with static values passes numeric-looking options as numbers, and one whose values come from a query casts them by the column type its query returns (found once, only when a query being generated or sampled uses that control's variable, by running the control's query with `LIMIT 0` over the dashboard's time range; guessed from the value, like the live control does, if that fails). `create_visualization` has no control values to pass. When only the prompt changes, it skips sampling and asks the LLM to refine the existing template in place, preserving layout and colors. Output is stripped of markdown fences and validated before it is returned.
 
 **A sampling failure fails the resolve.** The sample is the only source of real column names, so a template generated after it fails references invented columns whatever the cause — and persisting that yields a panel that breaks at render with no explanation. Failing instead gives the caller something it can act on. The error message distinguishes the cause so the agent does not act on the wrong one:
 
@@ -227,7 +199,7 @@ When a query is changing it samples 3 rows (`appendLimitToQuery`) to give the LL
 
 A valid query that matches no rows is **not** a failure — Elasticsearch returns the real columns with empty values, and the template is generated with a "no rows available for the current time range" note.
 
-Callers already surface this: the dashboard generation tool records a failure and skips the panel (on an edit, the existing panel is left untouched), and `custom_content_update_panel` returns an error result. The dashboard skill instructs the agent to explain each `data.failures` entry to the user.
+Callers already surface this: the dashboard generation tool records a failure and skips the panel (on an edit, the existing panel is left untouched). The dashboard skill instructs the agent to explain each `data.failures` entry to the user.
 
 ## Security
 
