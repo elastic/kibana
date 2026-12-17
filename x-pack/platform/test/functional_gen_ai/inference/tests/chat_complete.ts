@@ -36,8 +36,23 @@ const readStreamEvents = async (response: SuperTest.Test) => {
   return events;
 };
 
+// A prompt that a model cannot answer in a few tokens, so a cap is what ends the response.
+const LONG_ANSWER_MESSAGES = [
+  {
+    role: 'user',
+    content: 'Write a detailed essay of at least 500 words about the history of the Roman Empire.',
+  },
+];
+const OUTPUT_TOKEN_CAP = 32;
+
 export const chatCompleteSuite = (
-  { id: connectorId, actionTypeId: connectorType }: AvailableConnectorWithId,
+  {
+    id: connectorId,
+    actionTypeId: connectorType,
+    name: connectorName,
+    config: connectorConfig,
+    secrets: connectorSecrets,
+  }: AvailableConnectorWithId,
   providerContext: FtrProviderContext
 ) => {
   const { getService } = providerContext;
@@ -308,6 +323,81 @@ export const chatCompleteSuite = (
           },
         ]);
       });
+    });
+
+    describe('output token limit', () => {
+      const chatComplete = async (id: string, body: Record<string, unknown> = {}) => {
+        const response = await supertest
+          .post(`/internal/inference/chat_complete`)
+          .set('kbn-xsrf', 'kibana')
+          .send({ connectorId: id, messages: LONG_ANSWER_MESSAGES, ...body })
+          .expect(200);
+        return response.body as { tokens?: { completion: number } };
+      };
+
+      it('stops generating at the maxTokens sent by the caller', async () => {
+        const { tokens } = await chatComplete(connectorId, { maxTokens: OUTPUT_TOKEN_CAP });
+
+        expect(tokens?.completion).to.be.greaterThan(0);
+        expect(tokens!.completion).to.be.lessThan(OUTPUT_TOKEN_CAP + 1);
+      });
+
+      // `maxTokens` in the connector config is only supported by the External Inference connector
+      if (connectorType === '.inference') {
+        describe('with maxTokens set on the connector', () => {
+          let cappedConnectorId: string;
+
+          before(async () => {
+            // A user-created External Inference connector. Creating it also creates its own ES
+            // inference endpoint, so it needs an `inferenceId` of its own.
+            const { body } = await supertest
+              .post('/api/actions/connector')
+              .set('kbn-xsrf', 'kibana')
+              .send({
+                name: `${connectorName} (max output tokens ${OUTPUT_TOKEN_CAP})`,
+                connector_type_id: connectorType,
+                config: {
+                  ...connectorConfig,
+                  inferenceId: `${connectorConfig.inferenceId}-max-tokens-${Date.now()}`,
+                  maxTokens: OUTPUT_TOKEN_CAP,
+                },
+                secrets: connectorSecrets,
+              })
+              .expect(200);
+            cappedConnectorId = body.id;
+          });
+
+          after(async () => {
+            // Deleting the connector also deletes the inference endpoint it created
+            if (cappedConnectorId) {
+              await supertest
+                .delete(`/api/actions/connector/${cappedConnectorId}`)
+                .set('kbn-xsrf', 'kibana')
+                .expect(204);
+            }
+          });
+
+          it('answers at length without the cap, so the cap is what stops it', async () => {
+            const { tokens } = await chatComplete(connectorId, { maxTokens: 256 });
+
+            expect(tokens!.completion).to.be.greaterThan(OUTPUT_TOKEN_CAP);
+          });
+
+          it('limits the output when the caller sends no maxTokens', async () => {
+            const { tokens } = await chatComplete(cappedConnectorId);
+
+            expect(tokens?.completion).to.be.greaterThan(0);
+            expect(tokens!.completion).to.be.lessThan(OUTPUT_TOKEN_CAP + 1);
+          });
+
+          it('lowers a larger maxTokens sent by the caller to the connector value', async () => {
+            const { tokens } = await chatComplete(cappedConnectorId, { maxTokens: 256 });
+
+            expect(tokens?.completion).to.be.greaterThan(0);
+            expect(tokens!.completion).to.be.lessThan(OUTPUT_TOKEN_CAP + 1);
+          });
+        });
+      }
     });
   });
 };
