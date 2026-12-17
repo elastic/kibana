@@ -320,8 +320,6 @@ overrides:
   vega-util: 2.1.0
   vscode-languageserver-types: 3.17.5
 
-pnpmfileChecksum: sha256-JL9Z/8IecLxwanP1rhrhbsvFTvupuyak+iLixXT5Rmk=
-
 importers:
 
   .:
@@ -4283,6 +4281,9 @@ importers:
       '@kbn/workflows-extensions-example':
         specifier: workspace:*
         version: link:examples/workflows_extensions_example
+      '@kbn/workflows-forms-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/workflows_forms
       '@kbn/workflows-inbound-hub-test-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/test_plugins/workflows_inbound_hub/plugins/inbound_hub_connector
@@ -4292,9 +4293,6 @@ importers:
       '@kbn/workflows-management-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/workflows_management
-      '@kbn/workflows-forms-plugin':
-        specifier: workspace:*
-        version: link:x-pack/platform/plugins/shared/workflows_forms
       '@kbn/workflows-topics':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-workflows-topics
@@ -5056,13 +5054,13 @@ importers:
         version: 2.6.5
       redux-devtools-extension:
         specifier: 2.13.8
-        version: 2.13.8
+        version: 2.13.8(redux@5.0.1)
       redux-saga:
         specifier: 1.3.0
         version: 1.3.0
       redux-thunk-v2:
         specifier: npm:redux-thunk@2.4.2
-        version: redux-thunk@2.4.2
+        version: redux-thunk@2.4.2(redux@5.0.1)
       redux-toolkit-v1:
         specifier: npm:@reduxjs/toolkit@1.9.7
         version: '@reduxjs/toolkit@1.9.7(react-redux@9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1))(react@18.2.0)'
@@ -5305,11 +5303,11 @@ importers:
         specifier: 7.29.8
         version: 7.29.8
       '@cypress/grep':
-        specifier: 5.1.0
-        version: 5.1.0(@babel/core@7.29.7(supports-color@10.2.2))(cypress@15.21.2)(supports-color@10.2.2)
+        specifier: 7.0.0
+        version: 7.0.0(@babel/core@7.29.7(supports-color@10.2.2))(cypress@16.5.0)(supports-color@10.2.2)
       '@cypress/webpack-preprocessor':
-        specifier: 6.0.2
-        version: 6.0.2(@babel/core@7.29.7(supports-color@10.2.2))(@babel/preset-env@7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(babel-loader@9.2.1(@babel/core@7.29.7(supports-color@10.2.2))(webpack@5.96.1))(supports-color@10.2.2)(webpack@5.96.1)
+        specifier: 8.0.0
+        version: 8.0.0(@babel/core@7.29.7(supports-color@10.2.2))(@babel/preset-env@7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(babel-loader@9.2.1(@babel/core@7.29.7(supports-color@10.2.2))(webpack@5.96.1))(supports-color@10.2.2)(webpack@5.96.1)
       '@elastic/eslint-plugin-eui':
         specifier: 4.1.0
         version: 4.1.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
@@ -6715,29 +6713,29 @@ importers:
         specifier: 3.0.7
         version: 3.0.7
       cypress:
-        specifier: 15.21.2
-        version: 15.21.2
+        specifier: 16.5.0
+        version: 16.5.0
       cypress-axe:
         specifier: 1.7.0
-        version: 1.7.0(axe-core@4.14.0)(cypress@15.21.2)
+        version: 1.7.0(axe-core@4.14.0)(cypress@16.5.0)
       cypress-data-session:
-        specifier: 2.8.7
-        version: 2.8.7(supports-color@10.2.2)
+        specifier: 3.1.0
+        version: 3.1.0(supports-color@10.2.2)
       cypress-file-upload:
         specifier: 5.0.8
-        version: 5.0.8(cypress@15.21.2)
+        version: 5.0.8(cypress@16.5.0)
       cypress-multi-reporters:
-        specifier: 2.0.5
-        version: 2.0.5(mocha@12.0.3)(supports-color@10.2.2)
+        specifier: 2.1.0
+        version: 2.1.0(mocha@12.0.3)(supports-color@10.2.2)
       cypress-network-idle:
-        specifier: 1.15.0
-        version: 1.15.0
+        specifier: 2.0.1
+        version: 2.0.1
       cypress-real-events:
-        specifier: 1.15.0
-        version: 1.15.0(cypress@15.21.2)
+        specifier: 1.15.1
+        version: 1.15.1(cypress@16.5.0)
       cypress-recurse:
-        specifier: 1.37.1
-        version: 1.37.1
+        specifier: 1.37.2
+        version: 1.37.2
       dependency-cruiser:
         specifier: 17.0.1
         version: 17.0.1
@@ -6760,8 +6758,8 @@ importers:
         specifier: 1.6.0
         version: 1.6.0
       eslint-plugin-cypress:
-        specifier: 3.6.0
-        version: 3.6.0(eslint@8.57.0(supports-color@10.2.2))
+        specifier: 7.2.0
+        version: 7.2.0(@typescript-eslint/parser@8.73.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@8.57.0(supports-color@10.2.2))
       eslint-plugin-depend:
         specifier: 0.12.0
         version: 0.12.0
@@ -6802,8 +6800,8 @@ importers:
         specifier: 10.1.0
         version: 10.1.0(node-fetch@2.7.0)(supports-color@10.2.2)
       find-cypress-specs:
-        specifier: 1.54.12
-        version: 1.54.12(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
+        specifier: 1.54.14
+        version: 1.54.14(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       form-data:
         specifier: 4.0.6
         version: 4.0.6
@@ -9804,9 +9802,9 @@ importers:
 
   x-pack/platform/plugins/shared/workflows_extensions: {}
 
-  x-pack/platform/plugins/shared/workflows_management: {}
-
   x-pack/platform/plugins/shared/workflows_forms: {}
+
+  x-pack/platform/plugins/shared/workflows_management: {}
 
   x-pack/platform/test: {}
 
@@ -11302,22 +11300,22 @@ packages:
     resolution: {integrity: sha512-qI0XnZxcj/FmASB8XXWqG49bSIzu0I/02deAjhnTni9IZ7KMRVlh8EFLE+mmJlMA169lET6rTCFhEsZSjOwlhA==}
     engines: {node: '>=22'}
 
-  '@cypress/grep@5.1.0':
-    resolution: {integrity: sha512-n/8m5g2AuZf4thHhuo+rp7Fgkfm06k0uM9NlP0GrfWE5vaIJJ+8U10SOtjVj9bapjYI7l9RZiT87XSBU3wBFOA==}
+  '@cypress/grep@7.0.0':
+    resolution: {integrity: sha512-pk1EJaIzt8xQZYA47xvwA2mA+ajGd73mDSIdYeAxYRuyifLVZGhTf1FpuTktjPYGarkdLjWKzDSijGfJnn6lEA==}
     peerDependencies:
-      cypress: '>=10'
+      cypress: '>=15.10.0'
 
   '@cypress/request@4.0.1':
     resolution: {integrity: sha512-y20e+e6dFYkOUUJLVUZTsJRuTiXZaUQ32WD+R/ux/HBybbTx4ge7cNINcua0pU8+SNkKuRbOF12mBmzuzM8n5w==}
     engines: {node: '>= 14.17.0'}
 
-  '@cypress/webpack-preprocessor@6.0.2':
-    resolution: {integrity: sha512-0+1+4iy4W9PE6R5ywBNKAZoFp8Sf//w3UJ+CKTqkcAjA29b+dtsD0iFT70DsYE0BMqUM1PO7HXFGbXllQ+bRAA==}
+  '@cypress/webpack-preprocessor@8.0.0':
+    resolution: {integrity: sha512-wbKJPC+UsPGrzFgM7M4g2EKDdGDSwZGYVfeJzZaeH77B0hRQYb/fjXmHX508nCYAlUny8527FAZd9Zx3W3aNiw==}
     peerDependencies:
       '@babel/core': 7.29.7
-      '@babel/preset-env': ^7.0.0
-      babel-loader: ^8.3 || ^9
-      webpack: ^4 || ^5
+      '@babel/preset-env': ^7.26.0
+      babel-loader: ^9 || ^10
+      webpack: ^5
 
   '@cypress/xvfb@1.2.4':
     resolution: {integrity: sha512-skbBzPggOVYCbnGgV+0dmBdW/s77ZkAOXIC1knS8NagwDjBrNC1LuXtQJeiN6l+m7lzmHtaoUw/ctJKdqkG57Q==}
@@ -17482,8 +17480,8 @@ packages:
       axe-core: ^3 || ^4
       cypress: ^10 || ^11 || ^12 || ^13 || ^14 || ^15
 
-  cypress-data-session@2.8.7:
-    resolution: {integrity: sha512-LpQDjl6aOymjlAgAtxKinK1XY6RopmDcPZ3tvxqQzodvJdKfgEaiXgk4JQFfpOcDpnnT64F0dbGTahnZgV4opQ==}
+  cypress-data-session@3.1.0:
+    resolution: {integrity: sha512-Ky700io19U3K6sYEoTCaFlxiAI9UIUd/dHj1CjXmMvw3938Mpi2PgmVJoxBgemnOs2M+mfQGyDA2bnQTDajgvA==}
 
   cypress-file-upload@5.0.8:
     resolution: {integrity: sha512-+8VzNabRk3zG6x8f8BWArF/xA/W0VK4IZNx3MV0jFWrJS/qKn8eHfa5nU73P9fOQAgwHFJx7zjg4lwOnljMO8g==}
@@ -17491,29 +17489,29 @@ packages:
     peerDependencies:
       cypress: '>3.0.0'
 
-  cypress-multi-reporters@2.0.5:
-    resolution: {integrity: sha512-5ReXlNE7C/9/rpDI3z0tAJbPXsTHK7P3ogvUtBntQlmctRQ+sSMts7dIQY5MTb0XfBSge3CuwvNvaoqtw90KSQ==}
+  cypress-multi-reporters@2.1.0:
+    resolution: {integrity: sha512-QCxLVZPkIRjAykSY8EfWWlVhLVeGh0iAsZpXJhsHbP7mmHN6GGVUPUEhZfLy3FO5kd5bGhmjGsW/YY9h3qADbw==}
     engines: {node: '>=6.0.0'}
     peerDependencies:
       mocha: '>=3.1.2'
 
-  cypress-network-idle@1.15.0:
-    resolution: {integrity: sha512-8zU16zhc7S3nMl1NTEEcNsZYlJy/ZzP2zPTTrngGxyXH32Ipake/xfHLZsgrzeWCieiS2AVhQsakhWqFzO3hpw==}
+  cypress-network-idle@2.0.1:
+    resolution: {integrity: sha512-dw7QtnQKOOsFnWSGWvJ9D2TxcLHovW467JYLgOC8K913uUbAmY+sveoGz7EPqumvRDfWWZEKv+F8o+rxtLCQRQ==}
 
-  cypress-plugin-config@1.2.1:
-    resolution: {integrity: sha512-z+bQ7oyfDKun51HiCVNBOR+g38/nYRJ7zVdCZT2/9UozzE8P4iA1zF/yc85ePZLy5NOj/0atutoUPBBR5SqjSQ==}
+  cypress-plugin-config@2.0.0:
+    resolution: {integrity: sha512-C6xSF7xUon/zXEyqIi02zlUDwqaZeZoctJvSCaB9V1uQSOTF8gKWMZSgz19RrcYJmoJ/5h1eFnhLnL4wO9TYPA==}
 
-  cypress-real-events@1.15.0:
-    resolution: {integrity: sha512-in98xxTnnM9Z7lZBvvVozm99PBT2eEOjXRG5LKWyYvQnj9mGWXMiPNpfw7e7WiraBFh7XlXIxnE9Cu5o+52kQQ==}
+  cypress-real-events@1.15.1:
+    resolution: {integrity: sha512-BiTyqYcNHiIFWfSLRn3H+TgTvpnTGOKfl4Brz51yeSGKMxBbD60wtRQw31nII00yQ67Xg3C18mU8lqUxDN3OUA==}
     peerDependencies:
-      cypress: ^4.x || ^5.x || ^6.x || ^7.x || ^8.x || ^9.x || ^10.x || ^11.x || ^12.x || ^13.x || ^14.x || ^15.x
+      cypress: ^4.x || ^5.x || ^6.x || ^7.x || ^8.x || ^9.x || ^10.x || ^11.x || ^12.x || ^13.x || ^14.x || ^15.x || ^16.x
 
-  cypress-recurse@1.37.1:
-    resolution: {integrity: sha512-Uk+gw1ignYH2DbfOhb23+59rtQrgbivXpF4pQDgxhPUbBQ0ZU2VQl4OJlUrQdzBfeXP7UiK+km1pSRsFciYl0w==}
+  cypress-recurse@1.37.2:
+    resolution: {integrity: sha512-HZ5vvrPTQD7SRuQyeLhoO0aCyuPz+xT9cB10WHx+AVM/ns3uRFIblamt1JR57uyWX4VaDYlPBXpyygkziujjjA==}
 
-  cypress@15.21.2:
-    resolution: {integrity: sha512-LcO9+YBGT0zlLd9+mD6/O30S1GcvJqBFTOCQ+uTd3nwFi+fTvogSskE3W/BWgDd/iHFkJzuIun5fcDl1aVLKRQ==}
-    engines: {node: ^20.1.0 || ^22.0.0 || >=24.0.0}
+  cypress@16.5.0:
+    resolution: {integrity: sha512-Xteueb/7sei1XpovPoCgvCV1l8gcPFYeAjcjKLCVUttwniyI+5fsGgUGF3APyN5lmZ8WMcGue8mWVI5PuTYOAg==}
+    engines: {node: ^22.0.0 || ^24.0.0 || >=26.0.0}
     hasBin: true
 
   d3-array@1.2.4:
@@ -18353,10 +18351,14 @@ packages:
     resolution: {integrity: sha512-gZptoV+SFHOHO57/5lmPvizMvSXrjFatP9qlVQf3meL/WHo9TxSoERygrMlESl19CPh95U86asTxohT8OprwDw==}
     engines: {node: '>=0.10.0'}
 
-  eslint-plugin-cypress@3.6.0:
-    resolution: {integrity: sha512-7IAMcBbTVu5LpWeZRn5a9mQ30y4hKp3AfTz+6nSD/x/7YyLMoBI6X7XjDLYI6zFvuy4Q4QVGl563AGEXGW/aSA==}
+  eslint-plugin-cypress@7.2.0:
+    resolution: {integrity: sha512-R3PMPaQyVvscLo9ZgDNl4S2FSdqroBv3kagMZK/iS7uoji0hzku6TpUmhGL3POSU/Phn+gbMA6Dk2agvTBY+lA==}
     peerDependencies:
-      eslint: '>=7'
+      '@typescript-eslint/parser': '>=8'
+      eslint: '>=10'
+    peerDependenciesMeta:
+      '@typescript-eslint/parser':
+        optional: true
 
   eslint-plugin-depend@0.12.0:
     resolution: {integrity: sha512-bS5ESnC3eXDJPNv0RKkzRbLO45hRRLR/dleAUdbysXChWz1bAxa4MRh14EtDREn7fZieueqz4L7TfQQbzvdYHA==}
@@ -18754,8 +18756,8 @@ packages:
     resolution: {integrity: sha512-9ZonPT4ZAK4a+1pUPVPZJapbi7O5qbbJPdYw/NOQWZZbVLdDTYM3A4R9z/DpAM08IDaFGsvPgiGZ82WEwUDWjg==}
     engines: {node: '>=14.16'}
 
-  find-cypress-specs@1.54.12:
-    resolution: {integrity: sha512-eTJi4qctSClNV5ZNveCq07D2cKdyreRXO6fPBx2zfknV+03WzJmxoOruNK7Ok41FvJNzf33wQyVygbO0XCvasQ==}
+  find-cypress-specs@1.54.14:
+    resolution: {integrity: sha512-cNZNdG2l66qIUWVwVyvyk110haYCrcqoyKXojcZEi8o1fjgo5S2aM2pKQH6gX/psA9Wy5iniSY0Uuu8d7Qa1Lw==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -19095,6 +19097,10 @@ packages:
     resolution: {integrity: sha512-RwMTC61u7hrG3ZJMkZQOK4JLJrKS8QtoTii63EmWvFXHqycY9FObBJQCbsLxSO8kjKhWE5kV1GC+Vb1g3RI0Zg==}
     engines: {node: '>=18'}
 
+  globals@17.15.0:
+    resolution: {integrity: sha512-OyBOdPnzu9B2lFpums9/4wcyNHx4haAxY2X5PgO9LqCvXJgKYMMr/1y4TU7om/vTy4eYqRsVes1ZTJEJYKap8Q==}
+    engines: {node: '>=18'}
+
   globalthis@1.0.4:
     resolution: {integrity: sha512-DpLKbNU4WylpxJykQujfCcwYWiV/Jhm50Goo0wrVILAv5jOr9d+H+UR3PhSCD2rCCEIg0uc+G+muBTwD54JhDQ==}
     engines: {node: '>= 0.4'}
@@ -19217,10 +19223,6 @@ packages:
 
   hash.js@1.1.7:
     resolution: {integrity: sha512-taOaskGt4z4SOANNseOviYDvjEJinIkRgmp7LbKP2YTTmVxWBl87s/uzK9r+44BclBSp2X7K1hqeNfz9JbBeXA==}
-
-  hasha@5.2.2:
-    resolution: {integrity: sha512-Hrp5vIK/xr5SkeN2onO32H0MgNZ0f17HRNH39WfL0SYUNOTZ5Lz1TJ8Pajo/87dYGEFlLMm7mIc/k/s6Bvz9HQ==}
-    engines: {node: '>=8'}
 
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
@@ -22914,12 +22916,16 @@ packages:
   redux-devtools-extension@2.13.8:
     resolution: {integrity: sha512-8qlpooP2QqPtZHQZRhx3x3OP5skEV1py/zUdMY28WNAocbafxdG2tRD1MWE7sp8obGMNYuLWanhhQ7EQvT1FBg==}
     deprecated: Package moved to @redux-devtools/extension.
+    peerDependencies:
+      redux: ^3.1.0 || ^4.0.0
 
   redux-saga@1.3.0:
     resolution: {integrity: sha512-J9RvCeAZXSTAibFY0kGw6Iy4EdyDNW7k6Q+liwX+bsck7QVsU78zz8vpBRweEfANxnnlG/xGGeOvf6r8UXzNJQ==}
 
   redux-thunk@2.4.2:
     resolution: {integrity: sha512-+P3TjtnP0k/FEjcBL5FZpoovtvrTNT/UXd4/sluaSyrURlSlhLSzEdfsTBW7WsKB6yPvgd7q/iZPICFjW4o57Q==}
+    peerDependencies:
+      redux: ^4
 
   redux-thunk@3.1.0:
     resolution: {integrity: sha512-NW2r5T6ksUKXCabzhL9z+h206HQw/NJkcLm1GPImRQ8IzfXwRGqjVhKJGauHirT0DAuyy6hjdnMZaRoAcy0Klw==}
@@ -27023,9 +27029,9 @@ snapshots:
 
   '@cto.af/wtf8@1.0.0': {}
 
-  '@cypress/grep@5.1.0(@babel/core@7.29.7(supports-color@10.2.2))(cypress@15.21.2)(supports-color@10.2.2)':
+  '@cypress/grep@7.0.0(@babel/core@7.29.7(supports-color@10.2.2))(cypress@16.5.0)(supports-color@10.2.2)':
     dependencies:
-      cypress: 15.21.2
+      cypress: 16.5.0
       debug: 4.4.3(supports-color@10.2.2)
       find-test-names: 1.29.19(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       globby: 11.1.0
@@ -27053,7 +27059,7 @@ snapshots:
       tough-cookie: 5.1.2
       tunnel-agent: 0.6.0
 
-  '@cypress/webpack-preprocessor@6.0.2(@babel/core@7.29.7(supports-color@10.2.2))(@babel/preset-env@7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(babel-loader@9.2.1(@babel/core@7.29.7(supports-color@10.2.2))(webpack@5.96.1))(supports-color@10.2.2)(webpack@5.96.1)':
+  '@cypress/webpack-preprocessor@8.0.0(@babel/core@7.29.7(supports-color@10.2.2))(@babel/preset-env@7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(babel-loader@9.2.1(@babel/core@7.29.7(supports-color@10.2.2))(webpack@5.96.1))(supports-color@10.2.2)(webpack@5.96.1)':
     dependencies:
       '@babel/core': 7.29.7(supports-color@10.2.2)
       '@babel/preset-env': 7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
@@ -27061,6 +27067,7 @@ snapshots:
       bluebird: 3.7.1
       debug: 4.4.3(supports-color@10.2.2)
       lodash: 4.18.1
+      semver: 7.8.6
       webpack: 5.96.1(@swc/core@1.16.22(@swc/helpers@0.5.19))(esbuild@0.28.1)(uglify-js@3.19.3)(webpack-cli@5.1.4)
     transitivePeerDependencies:
       - supports-color
@@ -30028,7 +30035,7 @@ snapshots:
     dependencies:
       immer: 9.0.21
       redux: 4.2.1
-      redux-thunk: 2.4.2
+      redux-thunk: 2.4.2(redux@4.2.1)
       reselect: 4.1.8
     optionalDependencies:
       react: 18.2.0
@@ -33737,24 +33744,24 @@ snapshots:
 
   csstype@3.2.3: {}
 
-  cypress-axe@1.7.0(axe-core@4.14.0)(cypress@15.21.2):
+  cypress-axe@1.7.0(axe-core@4.14.0)(cypress@16.5.0):
     dependencies:
       axe-core: 4.14.0
-      cypress: 15.21.2
+      cypress: 16.5.0
 
-  cypress-data-session@2.8.7(supports-color@10.2.2):
+  cypress-data-session@3.1.0(supports-color@10.2.2):
     dependencies:
-      cypress-plugin-config: 1.2.1
+      cypress-plugin-config: 2.0.0
       debug: 4.4.3(supports-color@10.2.2)
       simple-sha256: 1.1.0
     transitivePeerDependencies:
       - supports-color
 
-  cypress-file-upload@5.0.8(cypress@15.21.2):
+  cypress-file-upload@5.0.8(cypress@16.5.0):
     dependencies:
-      cypress: 15.21.2
+      cypress: 16.5.0
 
-  cypress-multi-reporters@2.0.5(mocha@12.0.3)(supports-color@10.2.2):
+  cypress-multi-reporters@2.1.0(mocha@12.0.3)(supports-color@10.2.2):
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
       lodash: 4.18.1
@@ -33763,19 +33770,19 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  cypress-network-idle@1.15.0: {}
+  cypress-network-idle@2.0.1: {}
 
-  cypress-plugin-config@1.2.1: {}
+  cypress-plugin-config@2.0.0: {}
 
-  cypress-real-events@1.15.0(cypress@15.21.2):
+  cypress-real-events@1.15.1(cypress@16.5.0):
     dependencies:
-      cypress: 15.21.2
+      cypress: 16.5.0
 
-  cypress-recurse@1.37.1:
+  cypress-recurse@1.37.2:
     dependencies:
       humanize-duration: 3.35.0
 
-  cypress@15.21.2:
+  cypress@16.5.0:
     dependencies:
       '@cypress/request': 4.0.1
       '@cypress/xvfb': 1.2.4(supports-color@8.1.1)
@@ -33799,7 +33806,6 @@ snapshots:
       execa: 4.1.0
       executable: 4.1.1
       fs-extra: 9.1.0
-      hasha: 5.2.2
       is-installed-globally: 0.4.0
       listr2: 9.0.5
       lodash: 4.18.1
@@ -34853,10 +34859,12 @@ snapshots:
     dependencies:
       requireindex: 1.2.0
 
-  eslint-plugin-cypress@3.6.0(eslint@8.57.0(supports-color@10.2.2)):
+  eslint-plugin-cypress@7.2.0(@typescript-eslint/parser@8.73.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3))(eslint@8.57.0(supports-color@10.2.2)):
     dependencies:
       eslint: 8.57.0(supports-color@10.2.2)
-      globals: 13.24.0
+      globals: 17.15.0
+    optionalDependencies:
+      '@typescript-eslint/parser': 8.73.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
 
   eslint-plugin-depend@0.12.0:
     dependencies:
@@ -35382,14 +35390,14 @@ snapshots:
       common-path-prefix: 3.0.0
       pkg-dir: 7.0.0
 
-  find-cypress-specs@1.54.12(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2):
+  find-cypress-specs@1.54.14(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       '@actions/core': 2.0.3
       arg: 5.0.2
       console.table: 0.10.0
       debug: 4.4.3(supports-color@10.2.2)
       find-test-names: 1.29.19(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
-      minimatch: 10.2.6
+      minimatch: 11.0.8
       pluralize: 8.0.0
       require-and-forget: 1.1.0(supports-color@10.2.2)
       shelljs: 0.10.0
@@ -35813,6 +35821,8 @@ snapshots:
 
   globals@17.13.0: {}
 
+  globals@17.15.0: {}
+
   globalthis@1.0.4:
     dependencies:
       define-properties: 1.2.1
@@ -35943,11 +35953,6 @@ snapshots:
     dependencies:
       inherits: 2.0.4
       minimalistic-assert: 1.0.1
-
-  hasha@5.2.2:
-    dependencies:
-      is-stream: 2.0.1
-      type-fest: 0.8.1
 
   hasown@2.0.4:
     dependencies:
@@ -40538,17 +40543,21 @@ snapshots:
       reduce-reducers: 0.4.3
       to-camel-case: 1.0.0
 
-  redux-devtools-extension@2.13.8:
+  redux-devtools-extension@2.13.8(redux@5.0.1):
     dependencies:
-      redux: 4.2.1
+      redux: 5.0.1
 
   redux-saga@1.3.0:
     dependencies:
       '@redux-saga/core': 1.3.0
 
-  redux-thunk@2.4.2:
+  redux-thunk@2.4.2(redux@4.2.1):
     dependencies:
       redux: 4.2.1
+
+  redux-thunk@2.4.2(redux@5.0.1):
+    dependencies:
+      redux: 5.0.1
 
   redux-thunk@3.1.0(redux@5.0.1):
     dependencies:
