@@ -22,18 +22,18 @@ const normalizeTechnologyKind = (value: string): TechnologyKind => {
   return TECHNOLOGY_KINDS.find((known) => known === kind) ?? 'host_software';
 };
 
+const trimmedText = (maxLength: number) =>
+  z
+    .string()
+    .nullish()
+    .transform((value) => (value ?? '').trim().slice(0, maxLength));
+
 export const technologySchema = lazySchema(() =>
   z.object({
     // Every field is tolerant: the prompt tells the model not to infer a vendor, so a null or
     // missing value must not fail the whole core call.
-    vendor: z
-      .string()
-      .nullish()
-      .transform((value) => (value ?? '').trim().slice(0, 2_048)),
-    product: z
-      .string()
-      .nullish()
-      .transform((value) => (value ?? '').trim().slice(0, 2_048)),
+    vendor: trimmedText(2_048),
+    product: trimmedText(2_048),
     kind: z
       .string()
       .nullish()
@@ -63,40 +63,13 @@ const wordsOf = (value: string): string =>
   (value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
 
 // A product made only of these words names no product, so it cannot back a skip.
-const GENERIC_DEVICE_WORDS = new Set([
-  'plc',
-  'rtu',
-  'hmi',
-  'scada',
-  'ics',
-  'ot',
-  'iot',
-  'router',
-  'firewall',
-  'switch',
-  'gateway',
-  'vpn',
-  'appliance',
-  'controller',
-  'device',
-  'server',
-  'sensor',
-  'camera',
-  'modem',
-  'access',
-  'point',
-  'wireless',
-  'industrial',
-  'network',
-  'remote',
-  'terminal',
-  'unit',
-  'edge',
-  'smart',
-  'programmable',
-  'logic',
-  'security',
-]);
+const GENERIC_DEVICE_WORDS = new Set(
+  (
+    'plc rtu hmi scada ics ot iot router firewall switch gateway vpn appliance controller device ' +
+    'server sensor camera modem access point wireless industrial network remote terminal unit ' +
+    'edge smart programmable logic security'
+  ).split(' ')
+);
 
 const isGenericDeviceName = (productWords: string): boolean =>
   productWords.split(' ').every((word) => GENERIC_DEVICE_WORDS.has(word));
@@ -116,8 +89,8 @@ export type StoredTechnologies = StoredTechnology[];
  * vendor name or category words. A device entry that fails is demoted to `host_software`, not
  * removed: it stays in the list as something that can only block a skip, so a wrong label can
  * never leave a list of devices behind. The model's own label is kept as `demoted_from`, so a
- * reader can tell why a device-sounding entry did not count. Repeated vendor and product pairs are kept once,
- * preferring a non-device label. A non-device entry the model leaves out is not caught here:
+ * reader can tell why a device-sounding entry did not count. Repeated vendor and product pairs
+ * are kept once, preferring a non-device label. A non-device entry the model leaves out is not caught here:
  * a reader that skips on "devices only" has to cover that itself.
  */
 const checkTechnologies = (

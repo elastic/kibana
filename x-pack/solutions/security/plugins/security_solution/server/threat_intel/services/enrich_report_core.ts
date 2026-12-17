@@ -508,9 +508,7 @@ export const enrichReportCore = async (
   });
   const { text: _text, ...contextMetadata } = coreCall.context;
   const parsed = coreCall.result.parsed;
-  // `null` means not assessed, and it is written explicitly because the workflow persists with a
-  // merge-patch: an absent key would leave an older list on the document. The model read only
-  // part of the article when the context is degraded, so it cannot say "none named".
+  // Null (not assessed) is written explicitly: the workflow persists with a merge-patch.
   const technologies = extractTechnologies(
     parsed.technologies,
     params,

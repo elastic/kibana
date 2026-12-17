@@ -31,6 +31,8 @@ const run = (
   ),
 });
 
+const kindsOf = (result: ReturnType<typeof run>) => result.technologies?.map(({ kind }) => kind);
+
 describe('extractTechnologies', () => {
   it('keeps a device whose quote and product appear in the text, ignoring case and spacing', () => {
     const result = run([entry('Gizmo PLC', 'the  GIZMO plc', 'ot_ics_device')]);
@@ -47,35 +49,56 @@ describe('extractTechnologies', () => {
     expect(result.technologies).toHaveLength(1);
   });
 
-  it('demotes a device whose quote is not in the title or text to host_software', () => {
-    const result = run([entry('Gizmo PLC', 'a product the report never names', 'ot_ics_device')]);
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
-  });
-
-  it('demotes a device whose product is not in the report even when the quote is to host_software', () => {
-    const result = run([
+  type DemotionCase = [string, ReportTechnologies[number], { text?: string }];
+  const demotionCases: DemotionCase[] = [
+    [
+      'its quote is not in the title or text',
+      entry('Gizmo PLC', 'a product the report never names', 'ot_ics_device'),
+      {},
+    ],
+    [
+      'its product is not in the report even when the quote is',
       entry('Fortinet FortiGate', 'Widget Server admin console', 'network_appliance'),
-    ]);
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
-  });
-
-  it('demotes a device with a quote too short to be evidence to host_software', () => {
-    const result = run([entry('Gizmo PLC', 'PLC', 'ot_ics_device')]);
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
-  });
-
-  it('demotes a device whose quote is real but does not name the product to host_software', () => {
-    const result = run([
+      {},
+    ],
+    ['its quote is too short to be evidence', entry('Gizmo PLC', 'PLC', 'ot_ics_device'), {}],
+    [
+      'its quote is real but does not name the product',
       entry('Gizmo PLC', 'Attackers exploited the Widget Server admin console', 'ot_ics_device'),
-    ]);
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
-  });
+      {},
+    ],
+    [
+      'its product is too short to be evidence',
+      entry('PL', 'the PL controller attacks', 'ot_ics_device'),
+      { text: 'The attackers abused the PL controller attacks in the plant.' },
+    ],
+    ['its product is blank', entry('  ', 'the Gizmo PLC', 'ot_ics_device'), {}],
+    ['its product is a bare category word', entry('PLC', 'the Gizmo PLC', 'ot_ics_device'), {}],
+    [
+      'its product only matches inside another word of the quote',
+      entry('ASA', 'the casa gateway login', 'network_appliance'),
+      { text: 'Operators reached the casa gateway login page.' },
+    ],
+    ...['VPN gateway', 'firewall appliance', 'wireless router', 'industrial controller'].map(
+      (product): DemotionCase => [
+        `its product is only category words: ${product}`,
+        entry(product, `the ${product}`, 'network_appliance'),
+        { text: `Attackers abused the ${product} in this campaign.` },
+      ]
+    ),
+    ...[
+      { vendor: 'Cisco', product: 'Cisco' },
+      { vendor: 'Fortinet', product: 'Fortinet firewall' },
+      { vendor: 'Siemens', product: 'Siemens PLC' },
+    ].map(({ vendor, product }): DemotionCase => [
+      `its product is only the vendor plus a category word: ${product}`,
+      { ...entry(product, `the ${product}`, 'network_appliance'), vendor },
+      { text: `Attackers abused the ${product} in this campaign.` },
+    ]),
+  ];
 
-  it('demotes a device whose product is too short to be evidence to host_software', () => {
-    const result = run([entry('PL', 'the PL controller attacks', 'ot_ics_device')], {
-      text: 'The attackers abused the PL controller attacks in the plant.',
-    });
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
+  it.each(demotionCases)('demotes a device when %s', (_reason, device, options) => {
+    expect(kindsOf(run([device], options))).toEqual(['host_software']);
   });
 
   it('dedupes on vendor and product', () => {
@@ -91,15 +114,7 @@ describe('extractTechnologies', () => {
       entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device'),
       { ...entry('  ', '', 'host_software'), vendor: 'Microsoft' },
     ]);
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual([
-      'ot_ics_device',
-      'host_software',
-    ]);
-  });
-
-  it('demotes a device with a blank product to host_software', () => {
-    const result = run([entry('  ', 'the Gizmo PLC', 'ot_ics_device')]);
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
+    expect(kindsOf(result)).toEqual(['ot_ics_device', 'host_software']);
   });
 
   it('keeps a software entry when an unsupported device entry names the same product first', () => {
@@ -121,28 +136,6 @@ describe('extractTechnologies', () => {
     expect(softwareFirst.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
   });
 
-  it('demotes a device whose product is a bare category word to host_software', () => {
-    const result = run([entry('PLC', 'the Gizmo PLC', 'ot_ics_device')]);
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
-  });
-
-  it.each(['VPN gateway', 'firewall appliance', 'wireless router', 'industrial controller'])(
-    'demotes a device whose product is only category words: %s',
-    (product) => {
-      const result = run([entry(product, `the ${product}`, 'network_appliance')], {
-        text: `Attackers abused the ${product} in this campaign.`,
-      });
-      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
-    }
-  );
-
-  it('demotes a device whose product only matches inside another word of the quote to host_software', () => {
-    const result = run([entry('ASA', 'the casa gateway login', 'network_appliance')], {
-      text: 'Operators reached the casa gateway login page.',
-    });
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
-  });
-
   it('never leaves a devices-only list when a mislabeled host product fails the check', () => {
     const result = run(
       [
@@ -151,25 +144,8 @@ describe('extractTechnologies', () => {
       ],
       { text: 'Attackers exploited the FortiGate firewall and FortiClient EMS.' }
     );
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual([
-      'network_appliance',
-      'host_software',
-    ]);
+    expect(kindsOf(result)).toEqual(['network_appliance', 'host_software']);
   });
-
-  it.each([
-    { vendor: 'Cisco', product: 'Cisco' },
-    { vendor: 'Fortinet', product: 'Fortinet firewall' },
-    { vendor: 'Siemens', product: 'Siemens PLC' },
-  ])(
-    'demotes a device whose product is only the vendor plus a category word: $product',
-    ({ vendor, product }) => {
-      const result = run([{ ...entry(product, `the ${product}`, 'network_appliance'), vendor }], {
-        text: `Attackers abused the ${product} in this campaign.`,
-      });
-      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
-    }
-  );
 
   it('keeps a device whose product has a model name after the vendor and a category word', () => {
     const result = run(
@@ -181,7 +157,7 @@ describe('extractTechnologies', () => {
       ],
       { text: 'Attackers abused the Cisco ASA firewall.' }
     );
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['network_appliance']);
+    expect(kindsOf(result)).toEqual(['network_appliance']);
   });
 
   it('keeps a device whose vendor is blank and whose product names a model', () => {
@@ -189,7 +165,7 @@ describe('extractTechnologies', () => {
       [{ ...entry('Cisco router', 'the Cisco router', 'network_appliance'), vendor: '' }],
       { text: 'Attackers abused the Cisco router.' }
     );
-    expect(result.technologies?.map(({ kind }) => kind)).toEqual(['network_appliance']);
+    expect(kindsOf(result)).toEqual(['network_appliance']);
   });
 
   it('keeps the first twenty after filtering, never keeping a device ahead of a non-device', () => {
