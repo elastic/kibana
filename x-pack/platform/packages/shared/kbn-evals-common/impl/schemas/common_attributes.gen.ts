@@ -17,7 +17,8 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 import {
-  MultiTurnId,
+  TurnId,
+  ConversationId,
   EvaluatorScopeConfig,
   Transcript,
 } from './multi_turn/multi_turn_attributes.gen';
@@ -325,8 +326,8 @@ export type SingleTurnEvaluationSubject = z.infer<typeof SingleTurnEvaluationSub
 
 export const MultiTurnEvaluationSubjectTurn = lazySchema(() =>
   z.object({
-    turn_id: MultiTurnId,
-    conversation_id: MultiTurnId,
+    turn_id: TurnId,
+    conversation_id: ConversationId,
     /**
      * The traces Kibana reads for this turn. They decide what is graded; the optional `transcript` only adds turn statuses and context.
      */

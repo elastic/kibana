@@ -17,14 +17,20 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 /**
- * Stable identifier of a conversation or turn within an example. Turn ids must be unique across every conversation of the example, because scores, expected answers and seeding data are keyed by them.
+ * Stable identifier of a conversation within an example.
  */
-export const MultiTurnId = lazySchema(() => z.string().min(1).max(256));
-export type MultiTurnId = z.infer<typeof MultiTurnId>;
+export const ConversationId = lazySchema(() => z.string().min(1).max(256));
+export type ConversationId = z.infer<typeof ConversationId>;
 
-export const MultiTurnDatasetTurn = lazySchema(() =>
+/**
+ * Stable identifier of a turn within an example. Turn ids must be unique across every conversation of the example, because scores, expected answers and seeding data are keyed by them.
+ */
+export const TurnId = lazySchema(() => z.string().min(1).max(256));
+export type TurnId = z.infer<typeof TurnId>;
+
+export const DatasetTurn = lazySchema(() =>
   z.object({
-    id: MultiTurnId,
+    id: TurnId,
     /**
      * The user message sent for this turn.
      */
@@ -41,38 +47,38 @@ export const MultiTurnDatasetTurn = lazySchema(() =>
       ),
   })
 );
-export type MultiTurnDatasetTurn = z.infer<typeof MultiTurnDatasetTurn>;
+export type DatasetTurn = z.infer<typeof DatasetTurn>;
 
-export const MultiTurnDatasetConversation = lazySchema(() =>
+export const DatasetConversation = lazySchema(() =>
   z.object({
-    id: MultiTurnId,
-    turns: z.array(MultiTurnDatasetTurn).min(1).max(200),
+    id: ConversationId,
+    turns: z.array(DatasetTurn).min(1).max(200),
   })
 );
-export type MultiTurnDatasetConversation = z.infer<typeof MultiTurnDatasetConversation>;
+export type DatasetConversation = z.infer<typeof DatasetConversation>;
 
-export const MultiTurnSeedingTurn = lazySchema(() =>
+export const SeedingTurn = lazySchema(() =>
   z
     .object({
-      id: MultiTurnId,
+      id: TurnId,
       history_ref: z.string().max(2048).optional(),
     })
     .catchall(z.unknown())
 );
-export type MultiTurnSeedingTurn = z.infer<typeof MultiTurnSeedingTurn>;
+export type SeedingTurn = z.infer<typeof SeedingTurn>;
 
 /**
  * State to load before the example runs (`history_ref`) and before individual turns (`turns`). The suite's hooks interpret the references.
  */
-export const MultiTurnSeedingData = lazySchema(() =>
+export const SeedingData = lazySchema(() =>
   z
     .object({
       history_ref: z.string().max(2048).optional(),
-      turns: z.array(MultiTurnSeedingTurn).max(200).optional(),
+      turns: z.array(SeedingTurn).max(200).optional(),
     })
     .catchall(z.unknown())
 );
-export type MultiTurnSeedingData = z.infer<typeof MultiTurnSeedingData>;
+export type SeedingData = z.infer<typeof SeedingData>;
 
 /**
  * Input of a multi-turn example. Set either `turns` (one conversation) or `conversations` (several, such as earlier sessions followed by a final question), not both. Every conversation has at least one turn, and an example has at most 200 turns in total.
@@ -80,9 +86,9 @@ export type MultiTurnSeedingData = z.infer<typeof MultiTurnSeedingData>;
 export const MultiTurnExampleInput = lazySchema(() =>
   z
     .object({
-      turns: z.array(MultiTurnDatasetTurn).min(1).max(200).optional(),
-      conversations: z.array(MultiTurnDatasetConversation).min(1).max(50).optional(),
-      seeding_data: MultiTurnSeedingData.optional(),
+      turns: z.array(DatasetTurn).min(1).max(200).optional(),
+      conversations: z.array(DatasetConversation).min(1).max(50).optional(),
+      seeding_data: SeedingData.optional(),
     })
     .catchall(z.unknown())
 );
@@ -104,13 +110,13 @@ export const ExpectedAnswerInternal = lazySchema(() =>
 export type ExpectedAnswer = z.infer<typeof ExpectedAnswerInternal>;
 export const ExpectedAnswer = ExpectedAnswerInternal as z.ZodType<ExpectedAnswer>;
 
-export const MultiTurnExpectedTurn = lazySchema(() =>
+export const ExpectedTurn = lazySchema(() =>
   z.object({
-    id: MultiTurnId,
+    id: TurnId,
     expected: ExpectedAnswer,
   })
 );
-export type MultiTurnExpectedTurn = z.infer<typeof MultiTurnExpectedTurn>;
+export type ExpectedTurn = z.infer<typeof ExpectedTurn>;
 
 /**
  * Expected results of a multi-turn example. Final-turn evaluators read the final turn's entry in `turns` and fall back to `expected`; conversation evaluators read `expected`; per-turn evaluators read each turn's entry.
@@ -127,7 +133,7 @@ export const MultiTurnExampleOutput = lazySchema(() =>
         .max(50)
         .optional()
         .describe('Per-example criteria, read by the criteria judge when it is given none.'),
-      turns: z.array(MultiTurnExpectedTurn).max(200).optional(),
+      turns: z.array(ExpectedTurn).max(200).optional(),
     })
     .catchall(z.unknown())
 );
@@ -143,7 +149,7 @@ export const TranscriptTurnStatusEnum = TranscriptTurnStatus.enum;
 
 export const TranscriptTurn = lazySchema(() =>
   z.object({
-    id: MultiTurnId,
+    id: TurnId,
     /**
      * Position of the turn across every conversation of the example, starting at 0.
      */
@@ -152,7 +158,7 @@ export const TranscriptTurn = lazySchema(() =>
       .int()
       .min(0)
       .describe('Position of the turn across every conversation of the example, starting at 0.'),
-    conversation_id: MultiTurnId,
+    conversation_id: ConversationId,
     message: z.string().max(65536),
     reply: z.string().max(262144).optional(),
     /**
@@ -189,7 +195,7 @@ export type TranscriptTurn = z.infer<typeof TranscriptTurn>;
 
 export const TranscriptConversation = lazySchema(() =>
   z.object({
-    id: MultiTurnId,
+    id: ConversationId,
     /**
      * The id the target assigned to the conversation, such as an Agent Builder conversation id.
      */
@@ -219,8 +225,8 @@ export const TranscriptFailure = lazySchema(() =>
   z.object({
     phase: TranscriptFailurePhase,
     message: z.string().max(4096),
-    conversation_id: MultiTurnId.optional(),
-    turn_id: MultiTurnId.optional(),
+    conversation_id: ConversationId.optional(),
+    turn_id: TurnId.optional(),
   })
 );
 export type TranscriptFailure = z.infer<typeof TranscriptFailure>;
@@ -276,7 +282,7 @@ export const EvaluatorScopeConfig = lazySchema(() =>
      * Grade only these turns. Applies to the `turn` scope.
      */
     turn_ids: z
-      .array(MultiTurnId)
+      .array(TurnId)
       .min(1)
       .max(200)
       .optional()

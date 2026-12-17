@@ -420,9 +420,9 @@ components:
         - trace_ids
       properties:
         turn_id:
-          $ref: './multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/MultiTurnId'
+          $ref: './multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/TurnId'
         conversation_id:
-          $ref: './multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/MultiTurnId'
+          $ref: './multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/ConversationId'
         trace_ids:
           type: array
           minItems: 1
