@@ -77,15 +77,18 @@ describe('decideJoin', () => {
     });
   });
 
-  it('asks the judge about a ki_edge candidate, which is not accepted by default', () => {
-    const candidates = [candidateOf('a', 'ki_edge')];
-    expect(decideJoin({ candidates })).toEqual({
-      decision: 'ask',
-      rule: 'uncertain',
-      candidates,
-      omitted: 0,
-    });
-  });
+  it.each(['ki_edge', 'source_wide_event'] as const)(
+    'asks the judge about a %s candidate, which is not accepted by default',
+    (relation) => {
+      const candidates = [candidateOf('a', relation)];
+      expect(decideJoin({ candidates })).toEqual({
+        decision: 'ask',
+        rule: 'uncertain',
+        candidates,
+        omitted: 0,
+      });
+    }
+  );
 
   it('passes at most 3 candidates, best first, and counts the ones left out', () => {
     const candidates = [
