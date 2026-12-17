@@ -58,6 +58,14 @@ const SUMMARIES = [
   { ...NO_SIGNALS, load_time: loadTime(1000) },
 ];
 
+/** The list's query from 10 minutes before the sessions to now, for one rating or all. */
+const listQuery = (sessionsStartMs: number, experience: string | undefined): URLSearchParams =>
+  new URLSearchParams({
+    start: new Date(sessionsStartMs - 10 * MINUTE_MS).toISOString(),
+    end: new Date().toISOString(),
+    ...(experience ? { experience } : {}),
+  });
+
 apiTest.describe(
   'Digital Experience sessions API by experience rating',
   { tag: DIGITAL_EXPERIENCE_TAGS },
@@ -82,17 +90,11 @@ apiTest.describe(
     });
 
     apiTest('rates the sessions and lists them by rating', async ({ apiClient }) => {
-      const list = async (experience?: string) => {
-        const query = new URLSearchParams({
-          start: new Date(sessionsStartMs - 10 * MINUTE_MS).toISOString(),
-          end: new Date().toISOString(),
-          ...(experience ? { experience } : {}),
-        });
-        return apiClient.get(`${SESSIONS_PATH}?${query}`, {
+      const list = (experience?: string) =>
+        apiClient.get(`${SESSIONS_PATH}?${listQuery(sessionsStartMs, experience)}`, {
           headers: adminHeaders,
           responseType: 'json',
         });
-      };
 
       const unfiltered = await list();
       expect(unfiltered).toHaveStatusCode(200);
