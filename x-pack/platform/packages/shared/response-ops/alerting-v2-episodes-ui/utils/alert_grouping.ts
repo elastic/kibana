@@ -145,6 +145,11 @@ const CLASSIC_MAPPED_FIELD_READERS: ReadonlyMap<string, (alert: AlertEpisode) =>
   [ALERT_MAINTENANCE_WINDOW_IDS, (alert) => alert.maintenance_window_ids],
 ]);
 
+const isClassicFieldAlreadyAvailable = (baseName: string): boolean =>
+  baseName === ALERT_GROUPING ||
+  baseName.startsWith(CLASSIC_GROUPING_FIELD_PREFIX) ||
+  CLASSIC_MAPPED_FIELD_READERS.has(baseName);
+
 export const getExtraClassicSourceFields = (groupBy?: readonly string[]): string[] => {
   const effective = normalizeGroupByFields(groupBy);
   if (effective.length === 0) {
@@ -156,28 +161,13 @@ export const getExtraClassicSourceFields = (groupBy?: readonly string[]): string
     if (isAlertGroupByPreset(field)) {
       continue;
     }
-    if (field.startsWith(DATA_FIELD_PREFIX)) {
-      const subPath = field.slice(DATA_FIELD_PREFIX.length).trim();
-      const baseName = stripKeywordSuffix(subPath);
-      if (
-        subPath &&
-        baseName !== ALERT_GROUPING &&
-        !baseName.startsWith(CLASSIC_GROUPING_FIELD_PREFIX) &&
-        !CLASSIC_MAPPED_FIELD_READERS.has(baseName)
-      ) {
-        extraFields.add(subPath);
-      }
+    const sourceField = field.startsWith(DATA_FIELD_PREFIX)
+      ? field.slice(DATA_FIELD_PREFIX.length).trim()
+      : field;
+    if (!sourceField || isClassicFieldAlreadyAvailable(stripKeywordSuffix(sourceField))) {
       continue;
     }
-    const baseName = stripKeywordSuffix(field);
-    if (
-      baseName === ALERT_GROUPING ||
-      baseName.startsWith(CLASSIC_GROUPING_FIELD_PREFIX) ||
-      CLASSIC_MAPPED_FIELD_READERS.has(baseName)
-    ) {
-      continue;
-    }
-    extraFields.add(field);
+    extraFields.add(sourceField);
   }
 
   return Array.from(extraFields).sort();
