@@ -115,6 +115,8 @@ export const config: PluginConfigDescriptor<MapsXPackConfig> = {
   schema: configSchema,
 };
 
+export type { MapsServerSetup } from './types';
+
 export const plugin = async (initializerContext: PluginInitializerContext) => {
   const { MapsPlugin } = await import('./plugin');
   return new MapsPlugin(initializerContext);

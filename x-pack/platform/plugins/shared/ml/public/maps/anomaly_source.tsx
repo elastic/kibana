@@ -32,32 +32,27 @@ import {
   AnomalySourceTooltipProperty,
   ANOMALY_SOURCE_FIELDS,
 } from './anomaly_source_field';
-import type { MlAnomalyLayersType } from './util';
-import { getResultsForJobId, ML_ANOMALY_LAYERS } from './util';
+import type { AnomalySourceDescriptor } from '../../server';
+import { ML_ANOMALY_LAYERS } from '../../common/maps/anomaly_source_constants';
+import { getResultsForJobId } from './util';
 import { UpdateAnomalySourceEditor } from './update_anomaly_source_editor';
 import type { MlApi } from '../application/services/ml_api_service';
 
 const RESULT_LIMIT = 1000;
-
-export type AnomalySourceDescriptor = SerializableRecord & {
-  jobId: string;
-  typicalActual: MlAnomalyLayersType;
-  type: SOURCE_TYPES.ES_ML_ANOMALIES;
-};
 
 export class AnomalySource implements IVectorSource<AnomalySourceDescriptor> {
   static mlResultsService: MlApi['results'];
   static mlLocator?: LocatorPublic<SerializableRecord>;
 
   static createDescriptor(descriptor: Partial<AnomalySourceDescriptor>): AnomalySourceDescriptor {
-    if (typeof descriptor.jobId !== 'string') {
+    if (typeof descriptor.job_id !== 'string') {
       throw new Error('Job id is required for anomaly layer creation');
     }
 
     return {
       type: SOURCE_TYPES.ES_ML_ANOMALIES,
-      jobId: descriptor.jobId,
-      typicalActual: descriptor.typicalActual || ML_ANOMALY_LAYERS.ACTUAL,
+      job_id: descriptor.job_id,
+      typical_actual: descriptor.typical_actual || ML_ANOMALY_LAYERS.ACTUAL,
     };
   }
 
@@ -75,8 +70,8 @@ export class AnomalySource implements IVectorSource<AnomalySourceDescriptor> {
   ): Promise<GeoJsonWithMeta> {
     const results = await getResultsForJobId(
       AnomalySource.mlResultsService,
-      this._descriptor.jobId,
-      this._descriptor.typicalActual,
+      this._descriptor.job_id,
+      this._descriptor.typical_actual,
       searchFilters
     );
 
@@ -96,8 +91,8 @@ export class AnomalySource implements IVectorSource<AnomalySourceDescriptor> {
   cloneDescriptor(): AnomalySourceDescriptor {
     return {
       type: this._descriptor.type,
-      jobId: this._descriptor.jobId,
-      typicalActual: this._descriptor.typicalActual,
+      job_id: this._descriptor.job_id,
+      typical_actual: this._descriptor.typical_actual,
     };
   }
 
@@ -141,8 +136,8 @@ export class AnomalySource implements IVectorSource<AnomalySourceDescriptor> {
     return i18n.translate('xpack.ml.maps.anomalySource.displayLabel', {
       defaultMessage: '{typicalActual} for {jobId}',
       values: {
-        typicalActual: this._descriptor.typicalActual,
-        jobId: this._descriptor.jobId,
+        typicalActual: this._descriptor.typical_actual,
+        jobId: this._descriptor.job_id,
       },
     });
   }
@@ -206,7 +201,7 @@ export class AnomalySource implements IVectorSource<AnomalySourceDescriptor> {
       explorerLink = await AnomalySource.mlLocator?.getUrl({
         page: ML_PAGES.ANOMALY_EXPLORER,
         pageState: {
-          jobIds: [this._descriptor.jobId],
+          jobIds: [this._descriptor.job_id],
           timeRange: dataFilters.timeFilters,
         },
       });
@@ -219,7 +214,7 @@ export class AnomalySource implements IVectorSource<AnomalySourceDescriptor> {
         label: i18n.translate('xpack.ml.maps.anomalySourcePropLabel', {
           defaultMessage: 'Job Id',
         }),
-        value: this._descriptor.jobId,
+        value: this._descriptor.job_id,
         ...(explorerLink ? { link: explorerLink } : {}),
       },
     ];
@@ -235,7 +230,7 @@ export class AnomalySource implements IVectorSource<AnomalySourceDescriptor> {
     return (
       <UpdateAnomalySourceEditor
         onChange={onChange}
-        typicalActual={this._descriptor.typicalActual}
+        typicalActual={this._descriptor.typical_actual}
       />
     );
   }
@@ -269,15 +264,15 @@ export class AnomalySource implements IVectorSource<AnomalySourceDescriptor> {
   }
 
   async getSupportedShapeTypes(): Promise<VECTOR_SHAPE_TYPE[]> {
-    return this._descriptor.typicalActual === ML_ANOMALY_LAYERS.TYPICAL_TO_ACTUAL
+    return this._descriptor.typical_actual === ML_ANOMALY_LAYERS.TYPICAL_TO_ACTUAL
       ? [VECTOR_SHAPE_TYPE.LINE]
       : [VECTOR_SHAPE_TYPE.POINT];
   }
 
   getSyncMeta(): object | null {
     return {
-      jobId: this._descriptor.jobId,
-      typicalActual: this._descriptor.typicalActual,
+      job_id: this._descriptor.job_id,
+      typical_actual: this._descriptor.typical_actual,
     };
   }
 

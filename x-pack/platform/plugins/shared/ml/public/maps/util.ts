@@ -25,18 +25,14 @@ import { formatHumanReadableDateTimeSeconds } from '@kbn/ml-date-utils';
 import { SEARCH_QUERY_LANGUAGE } from '@kbn/ml-query-utils';
 import type { MlApi } from '../application/services/ml_api_service';
 import { tabColor } from '../../common/util/group_color_utils';
+import type { MlAnomalyLayersType } from '../../common/maps/anomaly_source_constants';
+import { ML_ANOMALY_LAYERS } from '../../common/maps/anomaly_source_constants';
 import { AnomalySource } from './anomaly_source';
 import type { ExplorerJob } from '../application/explorer/explorer_utils';
 import {
   getAnomalyResultsIndexPattern,
   type SourceIndexGeoFields,
 } from '../application/explorer/explorer_utils';
-
-export const ML_ANOMALY_LAYERS = {
-  TYPICAL: 'typical',
-  ACTUAL: 'actual',
-  TYPICAL_TO_ACTUAL: 'typical to actual',
-} as const;
 
 export const getCustomColorRampStyleProperty = (euiTheme: EuiThemeComputed) => ({
   type: STYLE_TYPE.DYNAMIC,
@@ -89,8 +85,6 @@ export const TYPICAL_STYLE = {
   },
 };
 
-export type MlAnomalyLayersType = (typeof ML_ANOMALY_LAYERS)[keyof typeof ML_ANOMALY_LAYERS];
-
 // Must reverse coordinates here. Map expects [lon, lat] - anomalies are stored as [lat, lon] for lat_lon jobs
 function getCoordinates(latLonString: string): number[] {
   return latLonString
@@ -107,8 +101,8 @@ export function getInitialAnomaliesLayers(jobId: string, euiTheme: EuiThemeCompu
         id: htmlIdGenerator()(),
         type: LAYER_TYPE.GEOJSON_VECTOR,
         sourceDescriptor: AnomalySource.createDescriptor({
-          jobId,
-          typicalActual: ML_ANOMALY_LAYERS[layer as keyof typeof ML_ANOMALY_LAYERS],
+          job_id: jobId,
+          typical_actual: ML_ANOMALY_LAYERS[layer as keyof typeof ML_ANOMALY_LAYERS],
         }),
         style:
           ML_ANOMALY_LAYERS[layer as keyof typeof ML_ANOMALY_LAYERS] === ML_ANOMALY_LAYERS.TYPICAL

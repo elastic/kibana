@@ -9,6 +9,7 @@ import type { PluginConfigDescriptor, PluginInitializerContext } from '@kbn/core
 import { type ConfigSchema } from '../common/constants/app';
 import { configSchema } from './config_schema';
 export type { MlPluginSetup, MlPluginStart } from './plugin';
+export type { AnomalySourceDescriptor } from './maps/anomaly_source_schema';
 export type { DatafeedStats as MlDatafeedStats } from '@kbn/ml-common-types/anomaly_detection_jobs/datafeed_stats';
 export type { Job as MlJob } from '@kbn/ml-common-types/anomaly_detection_jobs/job';
 export type {

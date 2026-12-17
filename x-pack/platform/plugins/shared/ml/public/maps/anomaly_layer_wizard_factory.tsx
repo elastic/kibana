@@ -17,7 +17,7 @@ import { ML_APP_LOCATOR } from '@kbn/ml-common-types/locator_app_locator';
 import { ML_PAGES } from '@kbn/ml-common-types/locator_ml_pages';
 import { getActualStyle } from './util';
 import { CreateAnomalySourceEditor } from './create_anomaly_source_editor';
-import type { AnomalySourceDescriptor } from './anomaly_source';
+import type { AnomalySourceDescriptor } from '../../server';
 import { AnomalySource } from './anomaly_source';
 
 import { HttpService } from '../application/services/http_service';
@@ -43,10 +43,7 @@ const AnomalySourceEditorWithTheme: React.FC<{
     const anomalyLayerDescriptor: VectorLayerDescriptor = {
       id: htmlIdGenerator()(),
       type: LAYER_TYPE.GEOJSON_VECTOR,
-      sourceDescriptor: AnomalySource.createDescriptor({
-        jobId: sourceConfig.jobId,
-        typicalActual: sourceConfig.typicalActual,
-      }),
+      sourceDescriptor: AnomalySource.createDescriptor(sourceConfig),
       style: getActualStyle(euiTheme) as VectorLayerDescriptor['style'],
     };
 
