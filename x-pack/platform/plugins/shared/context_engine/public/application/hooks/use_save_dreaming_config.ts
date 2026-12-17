@@ -37,6 +37,10 @@ export const useSaveDreamingConfig = () => {
     onSuccess: (data, { aiIndexId }) => {
       queryClient.setQueryData(contextEngineQueryKeys.aiIndex.dreaming(aiIndexId), data);
       queryClient.invalidateQueries({ queryKey: contextEngineQueryKeys.aiIndex.detail(aiIndexId) });
+      // Saving the config installs or removes workflows, which the run settings report.
+      queryClient.invalidateQueries({
+        queryKey: contextEngineQueryKeys.aiIndex.runSettings(aiIndexId),
+      });
       queryClient.invalidateQueries({ queryKey: contextEngineQueryKeys.aiIndex.list() });
     },
     onError: (error) => {

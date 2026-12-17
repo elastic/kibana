@@ -83,6 +83,7 @@ const FILTER_OPTIONS: MobileFilterOptions = {
   device: [{ key: 'Pixel 8', count: 3 }],
   network: [{ key: 'cell', count: 2 }],
   country: [{ key: 'ES', count: 1 }],
+  screen: [],
 };
 const NO_FILTER_OPTIONS: MobileFilterOptions = {
   release: [],
@@ -91,6 +92,7 @@ const NO_FILTER_OPTIONS: MobileFilterOptions = {
   device: [],
   network: [],
   country: [],
+  screen: [],
 };
 const ENVIRONMENTS = ['production'];
 

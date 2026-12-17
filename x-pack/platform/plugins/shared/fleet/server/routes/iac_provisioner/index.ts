@@ -220,6 +220,7 @@ export const registerPublicRoutes = (router: FleetRouter) => {
   router.versioned
     .post({
       path: IAC_PROVISIONER_API_ROUTES.CALLBACK_RECEIVE_PATTERN,
+      spaceIsolated: false,
       summary: 'Receive a provisioning callback',
       operationId: 'receive-provisioning-callback',
       description:

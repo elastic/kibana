@@ -41,7 +41,8 @@ jobs:
               && [ "$(wc -l <<< "$files")" -lt 3000 ] && ! grep -q '^oas_docs/output/' <<< "$files"; then
               exit 0
             fi
-            printf 'links<<EOF\napi/kibana\napi/kibana-serverless\nEOF\n' >> "$GITHUB_OUTPUT"
+            # The PR's spec replaces only the main version, which the versioned stack API serves under next/.
+            printf 'links<<EOF\napi/kibana/next\napi/kibana-serverless\nEOF\n' >> "$GITHUB_OUTPUT"
           else
             echo "::warning::The build did not upload api-preview-specs. Deploying the docs without the API Explorer preview."
           fi
