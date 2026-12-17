@@ -41,8 +41,6 @@ export const casesQueriesKeys = {
   similarCases: (id: string, params: unknown) =>
     [...casesQueriesKeys.caseView(), id, 'similar', params] as const,
   caseView: () => [...casesQueriesKeys.all, 'case'] as const,
-  savedObjectInAppUrls: (soType: string, idsKey: string) =>
-    [...casesQueriesKeys.caseView(), 'saved-object-in-app-url', soType, idsKey] as const,
   case: (id: string) => [...casesQueriesKeys.caseView(), id] as const,
   caseFiles: (id: string, params: unknown) =>
     [...casesQueriesKeys.case(id), 'files', params] as const,
@@ -79,6 +77,9 @@ export const casesQueriesKeys = {
     [...casesQueriesKeys.alerts, 'features', alertIds] as const,
   configuration: (params: unknown) => [...casesQueriesKeys.all, 'configuration', params] as const,
   workflowTagAggs: () => [...casesQueriesKeys.all, 'workflow-tag-aggs'] as const,
+  savedObjectInAppUrlsAll: () => [...casesQueriesKeys.all, 'saved-object-in-app-url'] as const,
+  savedObjectInAppUrls: (soType: string, idsKey: string) =>
+    [...casesQueriesKeys.savedObjectInAppUrlsAll(), soType, idsKey] as const,
 };
 
 export const casesMutationsKeys = {

@@ -6,10 +6,9 @@
  */
 
 import { act, waitFor, renderHook } from '@testing-library/react';
-import { useQueryClient } from '@kbn/react-query';
 import { TestProviders } from '../../../../common/mock';
 import { useKibana } from '../../../../common/lib/kibana';
-import { casesQueriesKeys } from '../../../../containers/constants';
+import { useRefreshCaseViewPage } from '../../../case_view/use_on_refresh_case_view_page';
 import { useSavedObjectInAppUrl, useSavedObjectInAppUrls } from './use_saved_object_in_app_url';
 
 jest.mock('../../../../common/lib/kibana');
@@ -103,19 +102,19 @@ describe('useSavedObjectInAppUrls', () => {
     const { result } = renderHook(
       () => ({
         urls: useSavedObjectInAppUrls('dashboard', ['a']),
-        queryClient: useQueryClient(),
+        refreshCaseViewPage: useRefreshCaseViewPage(),
       }),
       { wrapper: TestProviders }
     );
     await waitFor(() => expect(result.current.urls).toEqual({ a: '/base/app/dashboards#/a' }));
 
-    await act(() => result.current.queryClient.invalidateQueries(casesQueriesKeys.caseView()));
+    act(() => result.current.refreshCaseViewPage());
 
     await waitFor(() => expect(result.current.urls).toEqual({ a: undefined }));
     expect(post).toHaveBeenCalledTimes(2);
   });
 
-  it('swallows fetch errors and leaves the map empty', async () => {
+  it('leaves the map empty when the first fetch fails', async () => {
     const post = jest.fn().mockRejectedValue(new Error('nope'));
     useKibanaMock.mockReturnValue(buildHttp(post));
 
@@ -124,6 +123,30 @@ describe('useSavedObjectInAppUrls', () => {
     });
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(result.current).toEqual({});
+  });
+
+  it('keeps the last resolved URLs when a refetch fails', async () => {
+    const post = jest
+      .fn()
+      .mockResolvedValueOnce([
+        { id: 'a', type: 'dashboard', meta: { inAppUrl: { path: '/app/dashboards#/a' } } },
+      ])
+      .mockRejectedValueOnce(new Error('nope'));
+    useKibanaMock.mockReturnValue(buildHttp(post));
+
+    const { result } = renderHook(
+      () => ({
+        urls: useSavedObjectInAppUrls('dashboard', ['a']),
+        refreshCaseViewPage: useRefreshCaseViewPage(),
+      }),
+      { wrapper: TestProviders }
+    );
+    await waitFor(() => expect(result.current.urls).toEqual({ a: '/base/app/dashboards#/a' }));
+
+    act(() => result.current.refreshCaseViewPage());
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(result.current.urls).toEqual({ a: '/base/app/dashboards#/a' });
   });
 });
 

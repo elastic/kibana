@@ -7,7 +7,6 @@
 
 import React, { useCallback, useMemo } from 'react';
 import deepEqual from 'fast-deep-equal';
-import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   attachmentDataToDashboardState,
   type DashboardAttachmentData as DashboardAttachmentApiData,
@@ -19,10 +18,9 @@ import type {
   DashboardConfig,
 } from '../../../../common/types/domain/attachment/dashboard/v2';
 import type { UnifiedReferenceAttachmentViewProps } from '../../../client/attachment_framework/types';
-import { useApplicationCapabilities, useKibana } from '../../../common/lib/kibana';
-import * as i18n from './translations';
+import { useKibana } from '../../../common/lib/kibana';
 
-type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
+export type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
   DashboardAttachmentMetadata,
   string,
   DashboardAttachmentData
@@ -72,9 +70,6 @@ const DashboardEmbedAttachmentImpl: React.FC<DashboardViewProps> = ({ attachment
       query: { timefilter },
     },
   } = useKibana().services;
-  const {
-    dashboard: { read: canReadDashboards },
-  } = useApplicationCapabilities();
   const initialInput = useMemo(() => {
     if (!data) {
       return { viewMode: 'view' as const };
@@ -97,16 +92,6 @@ const DashboardEmbedAttachmentImpl: React.FC<DashboardViewProps> = ({ attachment
 
   if (!data) {
     return null;
-  }
-  if (!canReadDashboards) {
-    return (
-      <KbnWarningCallout
-        announceOnMount={false}
-        size="s"
-        title={i18n.NO_DASHBOARD_PRIVILEGES}
-        data-test-subj="cases-dashboard-embed-no-privileges"
-      />
-    );
   }
   return (
     <DashboardRenderer

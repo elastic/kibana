@@ -29,9 +29,9 @@ type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
   DashboardAttachmentData
 >;
 
-const DashboardEmbedAttachmentLazy = React.lazy(async () => {
-  const { DashboardEmbedAttachment } = await import('./dashboard_embed_attachment');
-  return { default: DashboardEmbedAttachment };
+const DashboardChildrenLazy = React.lazy(async () => {
+  const { DashboardChildren } = await import('./dashboard_children');
+  return { default: DashboardChildren };
 });
 
 const DashboardAttachmentsTab = createSavedObjectAttachmentsTab({
@@ -53,7 +53,7 @@ const getDashboardCreationActivity = ({ attachmentId, metadata, data }: Dashboar
   return {
     event,
     hideDefaultActions: false,
-    ...(data ? { children: DashboardEmbedAttachmentLazy } : {}),
+    ...(data ? { children: DashboardChildrenLazy } : {}),
   };
 };
 
