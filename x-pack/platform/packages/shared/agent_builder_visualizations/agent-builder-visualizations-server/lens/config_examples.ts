@@ -5,10 +5,10 @@
  * 2.0.
  */
 
+import { STATUS_CODES } from 'http';
 import type { z } from '@kbn/zod';
 import { SupportedChartType } from '@kbn/agent-builder-common/tools/tool_result';
-import { KbnPalette } from '@kbn/palettes';
-import { getPalettes } from '@kbn/palettes';
+import { getPalettes, KbnPalette } from '@kbn/palettes';
 import type { ChartTypeRegistry } from './chart_type_registry';
 
 type ConfigInput<T extends SupportedChartType> = z.input<ChartTypeRegistry[T]['schema']>;
@@ -39,6 +39,9 @@ const listLegend = { position: 'bottom', layout: { type: 'list' }, visibility: '
 const [lowErrorRateColor, mediumErrorRateColor, highErrorRateColor] = statusColors(3);
 
 const [firstGaugeColor, secondGaugeColor, thirdGaugeColor, fourthGaugeColor] = statusColors(4);
+
+const httpStatusCodes = Object.keys(STATUS_CODES);
+const codesInClass = (prefix: string) => httpStatusCodes.filter((code) => code.startsWith(prefix));
 
 const severityColor = (index: number) =>
   ({ type: 'from_palette', palette: KbnPalette.Severity, index }) as const;
@@ -342,7 +345,7 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
     },
     {
       label:
-        'Rows grouped by HTTP response code next to a plain count: a badge on the codes colored by what each code means, any other value gray',
+        'Rows grouped by HTTP response code next to a plain count: badge the codes by HTTP class. Include additional codes from the request or query in their class; leave unknown values gray.',
       config: {
         type: 'data_table',
         title: '<Measure> by <code>',
@@ -354,29 +357,10 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
               mode: 'categorical',
               palette: KbnPalette.Severity,
               mapping: [
-                { values: ['200', '201', '202', '204', '206'], color: severityColor(0) },
-                {
-                  values: ['100', '101', '301', '302', '303', '304', '307', '308'],
-                  color: severityColor(1),
-                },
-                {
-                  values: [
-                    '400',
-                    '401',
-                    '403',
-                    '404',
-                    '405',
-                    '408',
-                    '409',
-                    '410',
-                    '413',
-                    '415',
-                    '422',
-                    '429',
-                  ],
-                  color: severityColor(3),
-                },
-                { values: ['500', '501', '502', '503', '504'], color: severityColor(4) },
+                { values: codesInClass('2'), color: severityColor(0) },
+                { values: [...codesInClass('1'), ...codesInClass('3')], color: severityColor(1) },
+                { values: codesInClass('4'), color: severityColor(3) },
+                { values: codesInClass('5'), color: severityColor(4) },
               ],
               unassigned: severityColor(5),
             },
