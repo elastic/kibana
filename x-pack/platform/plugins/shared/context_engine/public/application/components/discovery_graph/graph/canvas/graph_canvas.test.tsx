@@ -210,7 +210,13 @@ describe('DiscoveryGraphCanvas', () => {
     expect(screen.getByTestId('contextDiscoveryGraphGoUp')).toBeDisabled();
   });
 
-  it('calls onFocusChange with undefined when Reset view is clicked', async () => {
+  it('renders the graph legend on the canvas', () => {
+    renderCanvas();
+
+    expect(screen.getByTestId('contextDiscoveryGraphLegend')).toBeInTheDocument();
+  });
+
+  it('calls onFocusChange with undefined when Reset zoom is clicked', async () => {
     const user = userEvent.setup();
     const onFocusChange = jest.fn();
     renderCanvas({ onFocusChange });

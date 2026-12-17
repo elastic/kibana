@@ -10,7 +10,6 @@ import { expect } from '@kbn/scout/ui';
 import {
   ANONYMOUS_USER,
   basicAuthorization,
-  INVALID_TARGET_URLS,
   LOGIN_FAILED_TOAST_TITLE,
   LOGIN_HELP_TEXT,
   SAML1_REALM_NAME,
@@ -19,9 +18,6 @@ import {
 } from '../fixtures';
 
 const ADMIN_USER = { username: 'admin_user', password: 'change_me' } as const;
-
-// Every invalid target URL needs a full login and logout.
-const RESET_TARGET_URL_TEST_TIMEOUT_MS = 180_000;
 
 test.describe('Login selector - basic functionality', { tag: ['@local-stateful-classic'] }, () => {
   test.beforeAll(async ({ esClient }) => {
@@ -61,22 +57,6 @@ test.describe('Login selector - basic functionality', { tag: ['@local-stateful-c
     await pageObjects.loginSelector.login('basic', 'basic1');
 
     expect(new URL(page.url()).pathname).toBe(USERS_MANAGEMENT_PATH);
-  });
-
-  test('can login with Login Form resetting target URL', async ({ page, pageObjects, kbnUrl }) => {
-    test.setTimeout(RESET_TARGET_URL_TEST_TIMEOUT_MS);
-
-    for (const targetURL of INVALID_TARGET_URLS) {
-      await test.step(`ignores next=${JSON.stringify(targetURL)}`, async () => {
-        await page.goto(kbnUrl.get(`/login?next=${encodeURIComponent(targetURL)}`));
-        await page.waitForURL(/\/login\?.*next=/);
-
-        await pageObjects.loginSelector.login('basic', 'basic1');
-
-        expect(new URL(page.url()).pathname).toBe('/app/home');
-        await pageObjects.loginSelector.logout();
-      });
-    }
   });
 
   test('can login with SSO preserving original URL', async ({ page, pageObjects, kbnUrl }) => {

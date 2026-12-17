@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KibanaUrl, ScoutPage, ScoutTestFixtures, ScoutWorkerFixtures } from '@kbn/scout';
+import type { ScoutTestFixtures, ScoutWorkerFixtures } from '@kbn/scout';
 import { test as baseTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
@@ -22,9 +22,6 @@ export interface UrlCaptureSuiteOptions {
 /** A login goes through the mock identity provider, so it can take longer than one assertion. */
 const LOGIN_TIMEOUT_MS = 20_000;
 
-/** The FTR allowed 120 s for these logins. Scout counts the hooks in the test timeout too. */
-const INVALID_TARGET_URLS_TEST_TIMEOUT_MS = 180_000;
-
 /**
  * The transport in the suite title. The `*_url_capture_http` Playwright configs set this variable before
  * the specs load. Scout builds test IDs from the file path and the title, so the two runs need
@@ -39,23 +36,6 @@ const test = baseTest.extend<
 >({
   authenticationAppUnauthorized: authenticationAppUnauthorizedFixture,
 });
-
-const logOut = async (page: ScoutPage, kbnUrl: KibanaUrl): Promise<void> => {
-  await page.goto(kbnUrl.get('/logout'));
-  await page.waitForURL(/\/security\/logged_out/);
-};
-
-const assertInvalidTargetIsReset = async (
-  page: ScoutPage,
-  kbnUrl: KibanaUrl,
-  targetURL: string
-): Promise<void> => {
-  await page.goto(
-    kbnUrl.get(`/internal/security/capture-url?next=${encodeURIComponent(targetURL)}`)
-  );
-  await expect(page.testSubj.locator('userMenuButton')).toBeVisible({ timeout: LOGIN_TIMEOUT_MS });
-  await expect(page).toHaveURL((url) => url.pathname === '/app/home');
-};
 
 /**
  * Defines the URL capture cases for the interactive provider of the current server config set. Each
@@ -81,7 +61,8 @@ export const runUrlCaptureSuite = ({ providerTitle, realmName }: UrlCaptureSuite
       });
 
       test.afterEach(async ({ page, kbnUrl }) => {
-        await logOut(page, kbnUrl);
+        await page.goto(kbnUrl.get('/logout'));
+        await page.waitForURL(/\/security\/logged_out/);
       });
 
       test.afterAll(async ({ esClient }) => {
@@ -124,23 +105,17 @@ export const runUrlCaptureSuite = ({ providerTitle, realmName }: UrlCaptureSuite
         );
       });
 
-      test('resets invalid target URL', async ({ page, kbnUrl }) => {
-        test.setTimeout(INVALID_TARGET_URLS_TEST_TIMEOUT_MS);
-
-        // Each later case logs out the session of the one before it. `afterEach` logs out the last.
-        const [firstTargetURL, ...otherTargetURLs] = INVALID_TARGET_URLS;
-
-        await test.step(`next=${JSON.stringify(firstTargetURL)}`, async () => {
-          await assertInvalidTargetIsReset(page, kbnUrl, firstTargetURL);
-        });
-
-        for (const targetURL of otherTargetURLs) {
-          await test.step(`next=${JSON.stringify(targetURL)}`, async () => {
-            await logOut(page, kbnUrl);
-            await assertInvalidTargetIsReset(page, kbnUrl, targetURL);
+      for (const targetURL of INVALID_TARGET_URLS) {
+        test(`resets invalid target URL ${JSON.stringify(targetURL)}`, async ({ page, kbnUrl }) => {
+          await page.goto(
+            kbnUrl.get(`/internal/security/capture-url?next=${encodeURIComponent(targetURL)}`)
+          );
+          await expect(page.testSubj.locator('userMenuButton')).toBeVisible({
+            timeout: LOGIN_TIMEOUT_MS,
           });
-        }
-      });
+          await expect(page).toHaveURL((url) => url.pathname === '/app/home');
+        });
+      }
     }
   );
 };
