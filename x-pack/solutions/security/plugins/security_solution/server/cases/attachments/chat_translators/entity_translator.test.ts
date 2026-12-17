@@ -157,6 +157,37 @@ describe('createEntityChatTranslator', () => {
     );
   });
 
+  it('resolves legacy hosts whose host.name is multi-valued by either name', async () => {
+    const search = jest.fn().mockResolvedValue({
+      hits: {
+        hits: [
+          {
+            _source: {
+              entity: { id: 'host:new-name', type: 'host' },
+              host: { name: ['old-name', 'new-name'] },
+            },
+          },
+        ],
+      },
+    });
+    const translator = createEntityChatTranslator({ entityAttachmentsEnabled: true });
+    const result = await translator.translate(
+      [
+        {
+          id: 'att-host',
+          type: SecurityAgentBuilderAttachments.entity,
+          data: { identifierType: 'host', identifier: 'old-name' },
+        },
+      ],
+      makeCtx(search)
+    );
+
+    expect(result.skipped).toEqual([]);
+    expect(result.attachments).toEqual([
+      expect.objectContaining({ attachmentId: 'host:new-name' }),
+    ]);
+  });
+
   it('resolves missing entityStoreIds in batches of 50 and skips entities with oversized ids', async () => {
     const search = jest.fn().mockImplementation(async ({ query }) => ({
       hits: {

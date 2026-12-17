@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { chunk } from 'lodash';
+import { castArray, chunk } from 'lodash';
 import { SECURITY_ENTITY_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
 import type {
   ChatAttachmentItem,
@@ -192,9 +192,10 @@ const resolveMissingEntityStoreIds = async (
 
       const response = await ctx.esClient.search<{
         entity?: { id?: string; type?: string };
-        host?: { name?: string };
-        user?: { name?: string };
-        service?: { name?: string };
+        // Identity fields can be multi-valued (e.g. a renamed host keeps its old names).
+        host?: { name?: string | string[] };
+        user?: { name?: string | string[] };
+        service?: { name?: string | string[] };
       }>({
         // Latest-entities alias of the current space only: `.entities.*` also matches other
         // spaces and history indices, and the current user's ES client does not enforce Spaces.
@@ -224,8 +225,10 @@ const resolveMissingEntityStoreIds = async (
               : entityType === 'service'
                 ? source?.service?.name
                 : source?.entity?.id;
-        if (validId && entityType && identity) {
-          resolvedMap.set(entityLookupKey(entityType, identity), validId);
+        if (validId && entityType) {
+          for (const name of castArray(identity ?? [])) {
+            resolvedMap.set(entityLookupKey(entityType, name), validId);
+          }
         }
       }
     } catch (error) {
