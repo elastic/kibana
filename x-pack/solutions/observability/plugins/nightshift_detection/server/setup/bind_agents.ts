@@ -12,8 +12,10 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { registerDetectionTriagerAgentType } from '../agents/detection_triager';
 import { CaseRunRegistry } from '../agents/detection_triager/case_run_registry';
 import { installDetectionTriagerAgent } from '../agents/detection_triager/install_detection_triager_agent';
+import { AvailabilityService } from '../lib/availability/availability_service';
 import { createReadDependenciesTool } from '../tools/read_dependencies/tool';
 import { createReadEvidenceTool } from '../tools/read_evidence/tool';
+import { createToolAvailability } from '../tools/tool_availability';
 
 /**
  * The triager agent. The plugin only loads when `xpack.nightshiftDetection.enabled` is true (the
@@ -24,12 +26,17 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
   bind(CaseRunRegistry).toSelf().inSingletonScope();
 
   bind(OnSetup).toResolvedValue(
-    (agentBuilder, registry) => () => {
+    (agentBuilder, registry, logger) => (container) => {
+      // The service needs start contracts, so it resolves when the first check runs.
+      const availability = createToolAvailability({
+        getAvailability: () => container.get(AvailabilityService),
+        logger,
+      });
       registerDetectionTriagerAgentType(agentBuilder);
-      agentBuilder.tools.register(createReadEvidenceTool({ registry }));
-      agentBuilder.tools.register(createReadDependenciesTool({ registry }));
+      agentBuilder.tools.register(createReadEvidenceTool({ registry, availability }));
+      agentBuilder.tools.register(createReadDependenciesTool({ registry, availability }));
     },
-    [PluginSetup<AgentBuilderPluginSetup>('agentBuilder'), CaseRunRegistry]
+    [PluginSetup<AgentBuilderPluginSetup>('agentBuilder'), CaseRunRegistry, Logger]
   );
 
   // `OnStart` is not awaited: a failed install is logged and the next start retries it.

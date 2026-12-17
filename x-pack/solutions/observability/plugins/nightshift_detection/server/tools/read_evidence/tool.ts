@@ -8,7 +8,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
-import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
+import type { BuiltinToolDefinition, ToolAvailabilityConfig } from '@kbn/agent-builder-server';
 import { TRIAGER_ANSWER_LIMITS } from '../../../common/detection_triager_answer';
 import type { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
 import type { EvidenceRow } from '../../lib/judge_case/evidence_types';
@@ -39,10 +39,13 @@ const toResult = (data: ReadEvidenceToolResult) => ({
 
 export const createReadEvidenceTool = ({
   registry,
+  availability,
 }: {
   registry: CaseRunRegistry;
+  availability?: ToolAvailabilityConfig;
 }): BuiltinToolDefinition<typeof readEvidenceInputSchema> => ({
   id: READ_EVIDENCE_TOOL_ID,
+  availability,
   type: ToolType.builtin,
   description: `Read the rows of one evidence item of the case, by its id (E1, E2, ...).
 

@@ -20,6 +20,8 @@ import {
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
 } from '../../common/constants';
 import { CaseRunRegistry } from '../agents/detection_triager/case_run_registry';
+import { READ_DEPENDENCIES_TOOL_ID } from '../tools/read_dependencies/tool';
+import { READ_EVIDENCE_TOOL_ID } from '../tools/read_evidence/tool';
 import { module } from '..';
 import { AvailabilityService } from '../lib/availability/availability_service';
 import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
@@ -184,12 +186,40 @@ describe('module', () => {
       expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID })
     );
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledTimes(2);
+    // Both tools are listed only where detection can run, checked per space.
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: READ_EVIDENCE_TOOL_ID,
+        availability: expect.objectContaining({ cacheMode: 'space' }),
+      })
+    );
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: READ_DEPENDENCIES_TOOL_ID,
+        availability: expect.objectContaining({ cacheMode: 'space' }),
+      })
+    );
     expect(agentBuilderStart.agents.ensure).toHaveBeenCalledWith(
       expect.objectContaining({
         spaceId: 'default',
         agent: expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID }),
       })
     );
+  });
+
+  it('gates the triager tools on the engine requirements, resolved from the module container', async () => {
+    const { container, agentBuilderSetup } = createContainer();
+    container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
+    const getUnavailableReason = jest
+      .spyOn(container.get(AvailabilityService), 'getUnavailableReason')
+      .mockResolvedValue('license');
+    const [{ availability }] = agentBuilderSetup.tools.register.mock.calls[0];
+
+    expect(await availability?.handler({ spaceId: 'default' } as never)).toEqual({
+      status: 'unavailable',
+      reason: expect.stringContaining('license'),
+    });
+    expect(getUnavailableReason).toHaveBeenCalledTimes(1);
   });
 
   it('resolves the dependency map in a forked scope, over the cache the module shares', async () => {

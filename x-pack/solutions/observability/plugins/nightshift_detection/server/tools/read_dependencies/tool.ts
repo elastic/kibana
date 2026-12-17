@@ -8,7 +8,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
-import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
+import type { BuiltinToolDefinition, ToolAvailabilityConfig } from '@kbn/agent-builder-server';
 import type {
   DependencyCoverage,
   DependencyDirection,
@@ -62,10 +62,13 @@ const NOT_READ: ReadDependenciesToolResult = {
 
 export const createReadDependenciesTool = ({
   registry,
+  availability,
 }: {
   registry: CaseRunRegistry;
+  availability?: ToolAvailabilityConfig;
 }): BuiltinToolDefinition<typeof readDependenciesInputSchema> => ({
   id: READ_DEPENDENCIES_TOOL_ID,
+  availability,
   type: ToolType.builtin,
   description: `Look up a service or feature name in the dependency map of the signal's source.
 
