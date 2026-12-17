@@ -179,6 +179,9 @@ export interface SecondaryApplicationStart {
   isOpen(): boolean;
   isOpen$: Observable<boolean>;
   promote(): Promise<void>;
+  canDock(): boolean;
+  canDock$: Observable<boolean>;
+  dock(options?: { open?: boolean }): Promise<void>;
 }
 
 /**

@@ -472,6 +472,8 @@ export class AgentBuilderPlugin implements Plugin<
         if (core.application.secondary) {
           if (core.application.secondary.isOpen()) {
             core.application.secondary.close();
+          } else if (core.application.secondary.canDock()) {
+            void core.application.secondary.dock({ open: false });
           } else {
             openSidebarInternal(options);
           }

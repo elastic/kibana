@@ -135,7 +135,7 @@ describe('AgentBuilderNavControl', () => {
     expect(completeOpenChat).toHaveBeenCalledTimes(1);
   });
 
-  it('disables the button and ignores the shortcut when already in the Agent Builder app', () => {
+  it('marks the button active and toggles when already in the Agent Builder app', () => {
     const toggleChat = jest.fn();
     const openChat$ = new BehaviorSubject(AIChatExperience.Classic);
     const currentAppId$ = new BehaviorSubject<string | undefined>(AGENTBUILDER_APP_ID);
@@ -163,10 +163,10 @@ describe('AgentBuilderNavControl', () => {
           getChromeStyle: () => 'project',
           getChromeStyle$: () => new BehaviorSubject('project'),
           sideNav: {
-            getWidth: () => 100,
-            getWidth$: () => new BehaviorSubject(100),
-            getIsCollapsed: () => false,
-            getIsCollapsed$: () => new BehaviorSubject(false),
+            getWidth: () => 48,
+            getWidth$: () => new BehaviorSubject(48),
+            getIsCollapsed: () => true,
+            getIsCollapsed$: () => new BehaviorSubject(true),
           },
         },
       },
@@ -178,10 +178,10 @@ describe('AgentBuilderNavControl', () => {
       </IntlProvider>
     );
 
-    const button = screen.getByRole('button', { name: 'Agent' });
-    expect(button).toBeDisabled();
+    const button = screen.getByRole('button', { name: 'Hide Agent Builder' });
+    expect(button).toBeEnabled();
 
-    fireEvent.keyDown(window, { key: ';', code: 'Semicolon', ctrlKey: true, metaKey: true });
-    expect(toggleChat).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(toggleChat).toHaveBeenCalledTimes(1);
   });
 });

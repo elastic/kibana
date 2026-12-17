@@ -98,7 +98,7 @@ export function AgentBuilderNavControl() {
   const { isProjectChrome, isRailCollapsed } = useSideNavRailState(chrome);
   const [tooltipVisible, setTooltipVisible] = useState(true);
   const sidebarApp = chrome.sidebar.getApp('agentBuilder');
-  const isDisabled = Boolean(application?.secondary && isInAgentBuilderApp);
+  const isAgentOpen = isSidebarOpen || Boolean(application?.secondary && isInAgentBuilderApp);
 
   useEffect(() => {
     const isOpen$ = application?.secondary ? application.secondary.isOpen$ : sidebarApp.isOpen$();
@@ -128,13 +128,10 @@ export function AgentBuilderNavControl() {
   }, [application]);
 
   const handleClick = useCallback(() => {
-    if (isDisabled) {
-      return;
-    }
     tooltipRef.current?.hideToolTip();
     setTooltipVisible(false);
     agentBuilder.toggleChat();
-  }, [agentBuilder, isDisabled]);
+  }, [agentBuilder]);
 
   useEffect(() => {
     if (!hasShowPrivilege) {
@@ -171,11 +168,9 @@ export function AgentBuilderNavControl() {
     return null;
   }
 
-  const variant = isSidebarOpen ? 'accent' : 'base';
-  const railActionLabel = isSidebarOpen ? hideButtonLabel : buttonLabel;
-  const railTooltipContent = isDisabled ? (
-    alreadyOpenLabel
-  ) : (
+  const variant = isAgentOpen ? 'accent' : 'base';
+  const railActionLabel = isAgentOpen ? hideButtonLabel : buttonLabel;
+  const railTooltipContent = (
     <span>
       {railActionLabel} <span style={{ opacity: 0.7 }}>{shortcutKey}</span>
     </span>
@@ -190,10 +185,9 @@ export function AgentBuilderNavControl() {
         size="s"
         iconType="productAgent"
         css={getRailButtonStyles(theme, false)}
-        isDisabled={isDisabled}
         onClick={handleClick}
-        aria-label={isDisabled ? alreadyOpenLabel : railActionLabel}
-        aria-pressed={isSidebarOpen}
+        aria-label={railActionLabel}
+        aria-pressed={isAgentOpen}
         data-test-subj="AgentBuilderNavControlButtonIcon"
         onMouseLeave={() => setTooltipVisible(true)}
         onBlur={() => setTooltipVisible(true)}
@@ -205,9 +199,8 @@ export function AgentBuilderNavControl() {
         size="s"
         iconType="productAgent"
         css={getRailButtonStyles(theme, true)}
-        isDisabled={isDisabled}
         onClick={handleClick}
-        aria-pressed={isSidebarOpen}
+        aria-pressed={isAgentOpen}
         data-test-subj="AgentBuilderNavControlButton"
         onMouseLeave={() => setTooltipVisible(true)}
         onBlur={() => setTooltipVisible(true)}
@@ -238,14 +231,13 @@ export function AgentBuilderNavControl() {
     </div>
   );
 
-  const showTooltip = !isSidebarOpen && tooltipVisible;
+  const showTooltip = !isAgentOpen && tooltipVisible;
   const textButton = (
     <AiButton
       buttonRef={buttonRef}
       variant={variant}
       size="s"
       iconType="productAgent"
-      isDisabled={isDisabled}
       onClick={handleClick}
       data-test-subj="AgentBuilderNavControlButton"
       onMouseLeave={() => setTooltipVisible(true)}
@@ -261,9 +253,8 @@ export function AgentBuilderNavControl() {
       variant={variant}
       size="s"
       iconType="productAgent"
-      isDisabled={isDisabled}
       onClick={handleClick}
-      aria-label={isDisabled ? alreadyOpenLabel : buttonLabel}
+      aria-label={buttonLabel}
       data-test-subj="AgentBuilderNavControlButtonIcon"
       onMouseLeave={() => setTooltipVisible(true)}
       onBlur={() => setTooltipVisible(true)}
@@ -309,13 +300,6 @@ const hideButtonLabel = i18n.translate(
   'xpack.agentBuilder.navControl.hideTheAgentBuilderSidebarLabel',
   {
     defaultMessage: 'Hide Agent Builder',
-  }
-);
-
-const alreadyOpenLabel = i18n.translate(
-  'xpack.agentBuilder.navControl.agentBuilderAlreadyOpenLabel',
-  {
-    defaultMessage: 'Agent Builder is already open',
   }
 );
 

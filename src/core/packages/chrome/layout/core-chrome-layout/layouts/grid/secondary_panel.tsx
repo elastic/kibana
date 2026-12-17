@@ -51,7 +51,7 @@ const SECONDARY_DEFAULT_WIDTH = 480;
 const SECONDARY_MIN_WIDTH = 340;
 const SECONDARY_MAX_SAVED_WIDTH = 1200;
 const PRIMARY_MIN_WIDTH = 360;
-const SECONDARY_TOOLBAR_HEIGHT = 36;
+export const SECONDARY_TOOLBAR_HEIGHT = 36;
 const SECONDARY_WIDTH_STORAGE_KEY = 'twoPanel:poc:secondaryWidth';
 
 const readSavedSecondaryWidth = (): number => {
@@ -109,6 +109,7 @@ const secondaryPanelToolbarStyles = (euiTheme: EuiThemeComputed) => css`
   height: ${SECONDARY_TOOLBAR_HEIGHT}px;
   box-sizing: border-box;
   padding: 0 ${euiTheme.size.xs};
+  background-color: ${euiTheme.colors.backgroundBasePlain};
   border-bottom: ${euiTheme.border.thin};
   flex-shrink: 0;
 `;
@@ -213,6 +214,7 @@ export function useSecondaryPanel(
   sidebarWidth: number
 ) {
   const [isOpen, setIsOpen] = useState(() => secondary?.isOpen() ?? false);
+  const [canDock, setCanDock] = useState(() => secondary?.canDock() ?? false);
   const [preferredWidth, setPreferredWidth] = useState(readSavedSecondaryWidth);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [isResizing, setIsResizing] = useState(false);
@@ -221,8 +223,12 @@ export function useSecondaryPanel(
     if (!secondary) {
       return;
     }
-    const sub = secondary.isOpen$.subscribe(setIsOpen);
-    return () => sub.unsubscribe();
+    const openSub = secondary.isOpen$.subscribe(setIsOpen);
+    const dockSub = secondary.canDock$.subscribe(setCanDock);
+    return () => {
+      openSub.unsubscribe();
+      dockSub.unsubscribe();
+    };
   }, [secondary]);
 
   useEffect(() => {
@@ -268,8 +274,130 @@ export function useSecondaryPanel(
     [width, navigationWidth, sidebarWidth]
   );
 
-  return { isOpen, width, isResizing, onResizeStart };
+  return { isOpen, canDock, width, isResizing, onResizeStart };
 }
+
+export type SecondaryViewMode = 'sideBySide' | 'full';
+
+interface SecondaryPanelToolbarProps {
+  viewMode: SecondaryViewMode;
+  onSelectViewMode: (mode: SecondaryViewMode) => void;
+  onClose: () => void;
+}
+
+export const SecondaryPanelToolbar = ({
+  viewMode,
+  onSelectViewMode,
+  onClose,
+}: SecondaryPanelToolbarProps) => {
+  const { euiTheme } = useEuiTheme();
+  const [isViewModeOpen, setIsViewModeOpen] = useState(false);
+  const viewModeTitleId = useGeneratedHtmlId({ prefix: 'twoPanelViewModeTitle' });
+  const isFullView = viewMode === 'full';
+
+  const selectViewMode = useCallback(
+    (nextMode: SecondaryViewMode) => {
+      setIsViewModeOpen(false);
+      if (nextMode !== viewMode) {
+        onSelectViewMode(nextMode);
+      }
+    },
+    [onSelectViewMode, viewMode]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = IS_MAC ? event.metaKey : event.ctrlKey;
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'j') {
+        event.preventDefault();
+        selectViewMode(isFullView ? 'sideBySide' : 'full');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullView, selectViewMode]);
+
+  const viewModeButton = (
+    <EuiToolTip content="View mode" disableScreenReaderOutput>
+      <button
+        type="button"
+        css={viewModeTriggerStyles(euiTheme, isViewModeOpen)}
+        aria-label="View mode"
+        aria-expanded={isViewModeOpen}
+        aria-haspopup="menu"
+        onClick={() => setIsViewModeOpen((open) => !open)}
+        data-test-subj="twoPanelViewModeButton"
+      >
+        <ViewModeIcon mode={viewMode} />
+        <EuiIcon type="chevronSingleDown" size="s" aria-hidden={true} />
+      </button>
+    </EuiToolTip>
+  );
+
+  return (
+    /* Temporary POC-only bar; ownership of view-mode/close controls (AB vs AppHeader) is open. */
+    <div css={secondaryPanelToolbarStyles(euiTheme)}>
+      <EuiPopover
+        button={viewModeButton}
+        isOpen={isViewModeOpen}
+        closePopover={() => setIsViewModeOpen(false)}
+        anchorPosition="downRight"
+        panelPaddingSize="s"
+        hasArrow={false}
+        aria-labelledby={viewModeTitleId}
+      >
+        <div css={viewModePopoverBodyStyles} role="menu" aria-labelledby={viewModeTitleId}>
+          <div id={viewModeTitleId} css={viewModeHeadingStyles(euiTheme)}>
+            View mode
+          </div>
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={!isFullView}
+            css={viewModeOptionStyles(euiTheme, !isFullView)}
+            onClick={() => selectViewMode('sideBySide')}
+            data-test-subj="twoPanelSideBySideOption"
+          >
+            <span css={viewModeOptionLabelStyles(euiTheme)}>
+              <ViewModeIcon mode="sideBySide" />
+              Side by side
+            </span>
+            {!isFullView && <EuiIcon type="check" size="s" aria-hidden={true} />}
+          </button>
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={isFullView}
+            css={viewModeOptionStyles(euiTheme, isFullView)}
+            onClick={() => selectViewMode('full')}
+            data-test-subj="twoPanelPromoteButton"
+          >
+            <span css={viewModeOptionLabelStyles(euiTheme)}>
+              <ViewModeIcon mode="full" />
+              Full view
+            </span>
+            {isFullView && <EuiIcon type="check" size="s" aria-hidden={true} />}
+          </button>
+          <EuiHorizontalRule margin="xs" />
+          <div css={viewModeFooterStyles(euiTheme)}>
+            <span>Toggle view mode</span>
+            <span>{VIEW_MODE_SHORTCUT}</span>
+          </div>
+        </div>
+      </EuiPopover>
+      <EuiToolTip content="Close" disableScreenReaderOutput>
+        <EuiButtonIcon
+          size="s"
+          color="text"
+          iconType="cross"
+          aria-label="Close"
+          onClick={onClose}
+          data-test-subj="twoPanelCloseButton"
+        />
+      </EuiToolTip>
+    </div>
+  );
+};
 
 interface SecondaryPanelProps {
   secondary: SecondaryApplicationStart;
@@ -288,42 +416,6 @@ export const SecondaryPanel = ({
 }: SecondaryPanelProps) => {
   const theme = useEuiTheme();
   const { euiTheme } = theme;
-  const [isViewModeOpen, setIsViewModeOpen] = useState(false);
-  const viewModeTitleId = useGeneratedHtmlId({ prefix: 'twoPanelViewModeTitle' });
-
-  const handleFullView = useCallback(() => {
-    setIsViewModeOpen(false);
-    void secondary.promote();
-  }, [secondary]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const mod = IS_MAC ? event.metaKey : event.ctrlKey;
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'j') {
-        event.preventDefault();
-        handleFullView();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleFullView]);
-
-  const viewModeButton = (
-    <EuiToolTip content="View mode" disableScreenReaderOutput>
-      <button
-        type="button"
-        css={viewModeTriggerStyles(euiTheme, isViewModeOpen)}
-        aria-label="View mode"
-        aria-expanded={isViewModeOpen}
-        aria-haspopup="menu"
-        onClick={() => setIsViewModeOpen((open) => !open)}
-        data-test-subj="twoPanelViewModeButton"
-      >
-        <ViewModeIcon mode="sideBySide" />
-        <EuiIcon type="chevronSingleDown" size="s" aria-hidden={true} />
-      </button>
-    </EuiToolTip>
-  );
 
   return (
     <>
@@ -336,66 +428,15 @@ export const SecondaryPanel = ({
         data-test-subj="twoPanelResizeHandle"
       />
       <div css={secondaryPanelBodyStyles} data-test-subj="twoPanelSecondarySlot">
-        {/* Temporary POC-only bar; ownership of view-mode/close controls (AB vs AppHeader) is open. */}
-        <div css={secondaryPanelToolbarStyles(euiTheme)}>
-          <EuiPopover
-            button={viewModeButton}
-            isOpen={isViewModeOpen}
-            closePopover={() => setIsViewModeOpen(false)}
-            anchorPosition="downRight"
-            panelPaddingSize="s"
-            hasArrow={false}
-            aria-labelledby={viewModeTitleId}
-          >
-            <div css={viewModePopoverBodyStyles} role="menu" aria-labelledby={viewModeTitleId}>
-              <div id={viewModeTitleId} css={viewModeHeadingStyles(euiTheme)}>
-                View mode
-              </div>
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={true}
-                css={viewModeOptionStyles(euiTheme, true)}
-                onClick={() => setIsViewModeOpen(false)}
-                data-test-subj="twoPanelSideBySideOption"
-              >
-                <span css={viewModeOptionLabelStyles(euiTheme)}>
-                  <ViewModeIcon mode="sideBySide" />
-                  Side by side
-                </span>
-                <EuiIcon type="check" size="s" aria-hidden={true} />
-              </button>
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={false}
-                css={viewModeOptionStyles(euiTheme, false)}
-                onClick={handleFullView}
-                data-test-subj="twoPanelPromoteButton"
-              >
-                <span css={viewModeOptionLabelStyles(euiTheme)}>
-                  <ViewModeIcon mode="full" />
-                  Full view
-                </span>
-              </button>
-              <EuiHorizontalRule margin="xs" />
-              <div css={viewModeFooterStyles(euiTheme)}>
-                <span>Toggle view mode</span>
-                <span>{VIEW_MODE_SHORTCUT}</span>
-              </div>
-            </div>
-          </EuiPopover>
-          <EuiToolTip content="Close secondary panel" disableScreenReaderOutput>
-            <EuiButtonIcon
-              size="s"
-              color="text"
-              iconType="cross"
-              aria-label="Close secondary panel"
-              onClick={() => secondary.close()}
-              data-test-subj="twoPanelCloseButton"
-            />
-          </EuiToolTip>
-        </div>
+        <SecondaryPanelToolbar
+          viewMode="sideBySide"
+          onSelectViewMode={(mode) => {
+            if (mode === 'full') {
+              void secondary.promote();
+            }
+          }}
+          onClose={() => secondary.close()}
+        />
         <div css={secondaryPanelContentStyles(theme)}>{children}</div>
       </div>
     </>

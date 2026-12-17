@@ -1455,9 +1455,29 @@ describe('two-panel secondary app (POC)', () => {
     // 5. Left nav Agents link (/app/agent_builder<defaultPath>) promotes ARC to full width
     await restored.started.navigateToApp('agent_builder', { path: '/agents' });
     expect(restored.started.secondary!.isOpen()).toBe(false);
+    expect(restored.started.secondary!.canDock()).toBe(true);
     expect(restored.started.history.location.pathname).toBe(
       '/app/agent_builder/agents/a1/conversations/c1'
     );
+
+    // 5b. dock() returns primary to the last non-secondary app and re-opens ARC at the same route
+    secondaryMount.mockClear();
+    await restored.started.secondary!.dock();
+    expect(restored.started.history.location.pathname).toBe('/app/discover');
+    expect(restored.started.secondary!.canDock()).toBe(false);
+    expect(restored.started.secondary!.isOpen()).toBe(true);
+    await Promise.resolve();
+    expect(secondaryMount.mock.calls[0][0].history.location.pathname).toBe(
+      '/agents/a1/conversations/c1'
+    );
+
+    // 5c. promote() then dock({ open: false }) returns primary and keeps secondary closed
+    await restored.started.secondary!.promote();
+    expect(restored.started.secondary!.canDock()).toBe(true);
+    await restored.started.secondary!.dock({ open: false });
+    expect(restored.started.history.location.pathname).toBe('/app/discover');
+    expect(restored.started.secondary!.canDock()).toBe(false);
+    expect(restored.started.secondary!.isOpen()).toBe(false);
 
     // 6. Navigating primary away from ARC and docking ARC in secondary works via navigateToUrl + open
     secondaryMount.mockClear();

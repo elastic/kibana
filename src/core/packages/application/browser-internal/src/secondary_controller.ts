@@ -20,11 +20,17 @@ import type { SecondarySession } from './ui';
 import { appendAppPath } from './utils';
 
 const TWO_PANEL_SESSION_KEY = 'twoPanel:poc:secondary';
+const TWO_PANEL_LAST_PRIMARY_KEY = 'twoPanel:poc:lastPrimary';
 
 interface SavedSecondaryState {
   appId: string;
   path: string;
   isOpen: boolean;
+}
+
+interface SavedPrimaryLocation {
+  appId: string;
+  path: string;
 }
 
 const readSavedSecondary = (storageKey: string): SavedSecondaryState | null => {
@@ -41,6 +47,22 @@ const readSavedSecondary = (storageKey: string): SavedSecondaryState | null => {
 
 const writeSavedSecondary = (storageKey: string, state: SavedSecondaryState) => {
   window.sessionStorage.setItem(storageKey, JSON.stringify(state));
+};
+
+const readSavedPrimary = (storageKey: string): SavedPrimaryLocation | null => {
+  const raw = window.sessionStorage.getItem(storageKey);
+  if (!raw) {
+    return null;
+  }
+  const parsed = JSON.parse(raw) as Partial<SavedPrimaryLocation>;
+  if (!parsed.appId || parsed.path === undefined) {
+    return null;
+  }
+  return { appId: parsed.appId, path: parsed.path };
+};
+
+const writeSavedPrimary = (storageKey: string, location: SavedPrimaryLocation) => {
+  window.sessionStorage.setItem(storageKey, JSON.stringify(location));
 };
 
 const findAppIdForPathname = (pathname: string, apps: Map<string, App<any>>) =>
@@ -82,6 +104,53 @@ export function createSecondaryController({
 }: SecondaryControllerDeps): SecondaryController {
   const session$ = new BehaviorSubject<SecondarySession | null>(null);
   const storageKey = `${TWO_PANEL_SESSION_KEY}:${basePath.get()}`;
+  const lastPrimaryStorageKey = `${TWO_PANEL_LAST_PRIMARY_KEY}:${basePath.get()}`;
+
+  const getDockableAppId = (location?: Location<unknown>): string | null => {
+    if (!location) {
+      return null;
+    }
+    const appId = findAppIdForPathname(location.pathname, availableApps);
+    if (!appId) {
+      return null;
+    }
+    return availableApps.get(appId)?.secondary?.mount ? appId : null;
+  };
+
+  const recordPrimaryLocation = (location?: Location<unknown>) => {
+    if (!location) {
+      return;
+    }
+    const appId = findAppIdForPathname(location.pathname, availableApps);
+    const app = appId ? availableApps.get(appId) : undefined;
+    if (!appId || !app || app.secondary?.mount) {
+      return;
+    }
+    const appRoute = app.appRoute || `/app/${app.id}`;
+    writeSavedPrimary(lastPrimaryStorageKey, {
+      appId,
+      path: getRelativeAppPath(location, appRoute),
+    });
+  };
+
+  const resolveReturnTarget = (): { appId: string; path?: string } | null => {
+    const savedPrimary = readSavedPrimary(lastPrimaryStorageKey);
+    if (savedPrimary) {
+      const savedApp = availableApps.get(savedPrimary.appId);
+      if (savedApp && !savedApp.secondary?.mount) {
+        return savedPrimary;
+      }
+    }
+    const fallbackAppId =
+      ['home', 'discover'].find((id) => {
+        const app = availableApps.get(id);
+        return Boolean(app && !app.secondary?.mount);
+      }) ?? [...availableApps.values()].find((app) => !app.secondary?.mount)?.id;
+    return fallbackAppId ? { appId: fallbackAppId } : null;
+  };
+
+  const dockableAppId$ = new BehaviorSubject<string | null>(getDockableAppId(history?.location));
+  recordPrimaryLocation(history?.location);
 
   const close = () => {
     const active = session$.value;
@@ -109,6 +178,32 @@ export function createSecondaryController({
     const route = getRelativeAppPath(active.memoryHistory.location, active.appRoute);
     close();
     await navigateToApp(active.appId, { path: route });
+  };
+
+  const dock = async ({ open: shouldOpen = true }: { open?: boolean } = {}) => {
+    const appId = dockableAppId$.value;
+    const app = appId ? availableApps.get(appId) : undefined;
+    if (!appId || !app?.secondary?.mount || !history) {
+      return;
+    }
+
+    const appRoute = app.appRoute || `/app/${app.id}`;
+    const route = getRelativeAppPath(history.location, appRoute);
+    const target = resolveReturnTarget();
+    if (!target) {
+      return;
+    }
+
+    await navigateToApp(target.appId, { path: target.path });
+    if (dockableAppId$.value === appId) {
+      return;
+    }
+
+    if (shouldOpen) {
+      open(appId, { path: route });
+    } else {
+      writeSavedSecondary(storageKey, { appId, path: route, isOpen: false });
+    }
   };
 
   const open = (appId: string, options?: { path?: string }) => {
@@ -202,6 +297,8 @@ export function createSecondaryController({
   const unlistenRootHistory =
     typeof history?.listen === 'function'
       ? history.listen((location) => {
+          dockableAppId$.next(getDockableAppId(location));
+          recordPrimaryLocation(location);
           const active = session$.value;
           if (active && findAppIdForPathname(location.pathname, availableApps) === active.appId) {
             close();
@@ -229,6 +326,13 @@ export function createSecondaryController({
         takeUntil(stop$)
       ),
       promote,
+      canDock: () => dockableAppId$.value !== null,
+      canDock$: dockableAppId$.pipe(
+        map((appId) => appId !== null),
+        distinctUntilChanged(),
+        takeUntil(stop$)
+      ),
+      dock,
     },
     session$,
     tryRouteAppNavigation,
@@ -236,6 +340,7 @@ export function createSecondaryController({
       unlistenRootHistory?.();
       session$.value?.unlisten();
       session$.complete();
+      dockableAppId$.complete();
     },
   };
 }
