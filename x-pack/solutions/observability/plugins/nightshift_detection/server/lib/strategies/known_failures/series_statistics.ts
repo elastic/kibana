@@ -21,8 +21,9 @@ export type SeriesMeasurement = Omit<KnownFailureMeasurement, 'rule_id'>;
  * earlier levels. The window ends at the series' newest stored minute.
  *
  * The newest minutes start at the previous tick's window, at least `newest_minutes`, so a minute is
- * judged whether its rule run stored it before or after the previous tick read the series; a minute
- * judged twice is reported once. A minute no document counted is left out of every level instead of
+ * judged whether its rule run stored it before or after the previous tick read the series, plus the
+ * minutes a breach looks back on to be confirmed, so it is confirmed by one the previous tick judged
+ * alone. A minute judged twice is reported once. A minute no document counted is left out of every level instead of
  * read as zero: zero would be a dip, then a step.
  *
  * Returns `undefined` when the hour before the newest minutes holds no count to measure a normal
@@ -43,6 +44,7 @@ export function measureStoredSeries({
     recent_minutes: recentMinutes,
     earlier_minutes: earlierMinutes,
     rule_every_minutes: everyMinutes,
+    confirmation: { within_minutes: confirmationMinutes },
   } = KNOWN_FAILURES_SETTINGS;
   const minutes = [...stored.counts]
     .map(([minute, count]) => ({ minute, count }))
@@ -50,10 +52,12 @@ export function measureStoredSeries({
   const end = minutes[minutes.length - 1].minute + MINUTE_MS;
   const windowStart = end - windowMinutes * MINUTE_MS;
   // From the previous tick's window: that tick may have read the series before its rule run stored
-  // the newest minutes, and this one after. At most an hour of newest minutes, so a tick that catches
-  // up still has its baseline in the window.
+  // the newest minutes, and this one after. A breach there may only be confirmed by one here, so the
+  // minutes a breach looks back on come too. At most an hour of newest minutes, so a tick that
+  // catches up still has its baseline in the window.
   const newestStart = Math.max(
-    Math.min(end - newestMinutes * MINUTE_MS, windowFrom - everyMinutes * MINUTE_MS),
+    Math.min(end - newestMinutes * MINUTE_MS, windowFrom - everyMinutes * MINUTE_MS) -
+      (confirmationMinutes - 1) * MINUTE_MS,
     end - baselineMinutes * MINUTE_MS
   );
   const countsIn = ({ from, to = end }: { from: number; to?: number }) =>

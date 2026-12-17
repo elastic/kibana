@@ -132,7 +132,7 @@ describe('stored Known failures series', () => {
       'default'
     );
     const rows = await reader.queryRuleEvents({
-      sources: [RULE_RUN_SOURCE],
+      writers: [{ source: RULE_RUN_SOURCE, ruleIds: ['rule-1'] }],
       writtenFrom: START,
       commands: compileStoredSeriesCommands({ start: START, end: END }),
     });
@@ -167,8 +167,11 @@ describe('stored Known failures series', () => {
       recent_minutes: recent,
       earlier_minutes: earlier,
       baseline: { mad_k: madK, min_delta: minDelta, trim_factor: trimFactor },
+      confirmation: { within_minutes: confirmation },
     } = KNOWN_FAILURES_SETTINGS;
-    const newestStart = Math.min(END - newest * MINUTE_MS, WINDOW_FROM - every * MINUTE_MS);
+    const newestStart =
+      Math.min(END - newest * MINUTE_MS, WINDOW_FROM - every * MINUTE_MS) -
+      (confirmation - 1) * MINUTE_MS;
     const inBaseline = `minute >= ${newestStart - baselineMinutes * MINUTE_MS} AND minute < ${newestStart}`;
     const { columns, values } = await esClient.esql.query({
       query: [

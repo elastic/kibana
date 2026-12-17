@@ -46,7 +46,8 @@ export const KNOWN_FAILURES_SETTINGS = {
   counted_minutes: 6,
   /**
    * Fewest newest minutes a tick judges, ending at the series' newest stored minute. A tick also
-   * judges from the previous tick's window, whichever starts first.
+   * judges from the previous tick's window, whichever starts first, and the minutes before it that a
+   * breach looks back on to be confirmed.
    */
   newest_minutes: 7,
   /** Minutes before the newest ones that give the knowledge indicator's normal level. */
