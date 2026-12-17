@@ -128,6 +128,8 @@ const reportTechnologySchema = schema.object({
   vendor: schema.string({ maxLength: MAX_URL_LENGTH }),
   product: schema.string({ maxLength: MAX_URL_LENGTH }),
   kind: oneOfLiterals(TECHNOLOGY_KINDS),
+  // The model's own label, set only when the evidence check rewrote `kind` to host_software.
+  demoted_from: schema.maybe(oneOfLiterals(TECHNOLOGY_KINDS)),
   platforms: schema.arrayOf(schema.string({ maxLength: 64 }), { maxSize: 10 }),
   evidence_quote: schema.string({ maxLength: 1_000 }),
 });

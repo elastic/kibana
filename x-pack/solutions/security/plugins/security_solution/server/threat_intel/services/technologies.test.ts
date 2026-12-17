@@ -235,6 +235,11 @@ describe('extractTechnologies', () => {
     ]);
   });
 
+  it('sets no demoted_from on an entry the check did not change', () => {
+    const result = run([entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device')]).technologies;
+    expect(result?.[0]).not.toHaveProperty('demoted_from');
+  });
+
   it('keeps the rest of a demoted entry and logs how many it demoted', () => {
     const warnLogger = loggingSystemMock.createLogger();
     const device = {
@@ -242,7 +247,7 @@ describe('extractTechnologies', () => {
       platforms: ['windows'],
     };
     const result = extractTechnologies([device], { text: TEXT }, 'full', warnLogger);
-    expect(result).toEqual([{ ...device, kind: 'host_software' }]);
+    expect(result).toEqual([{ ...device, kind: 'host_software', demoted_from: 'ot_ics_device' }]);
     expect(warnLogger.warn).toHaveBeenCalledWith(
       'enrich_report_core demoted 1 device technologies the report does not support to host_software'
     );

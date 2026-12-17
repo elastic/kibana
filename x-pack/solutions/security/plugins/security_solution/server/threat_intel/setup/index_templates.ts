@@ -193,6 +193,7 @@ const threatReportsTemplate = {
                 vendor: { type: 'keyword' as const, ignore_above: FEED_TEXT_IGNORE_ABOVE },
                 product: { type: 'keyword' as const, ignore_above: FEED_TEXT_IGNORE_ABOVE },
                 kind: { type: 'keyword' as const },
+                demoted_from: { type: 'keyword' as const },
                 platforms: { type: 'keyword' as const },
                 evidence_quote: { type: 'text' as const, index: false },
               },

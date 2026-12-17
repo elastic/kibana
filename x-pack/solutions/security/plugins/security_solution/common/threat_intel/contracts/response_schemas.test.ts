@@ -218,6 +218,18 @@ describe('threat intel response schemas', () => {
       evidence_quote: 'Graphics Designer of SIMATIC WinCC before V8.2',
     };
 
+    it('accepts the model label kept as demoted_from, and rejects an unknown one', () => {
+      const demoted = { ...technology, demoted_from: 'ot_ics_device' };
+      const payload = { ...enrichReportCorePayload, technologies: [demoted] };
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([demoted]);
+      expect(() =>
+        enrichReportCoreResponseSchema.validate({
+          ...payload,
+          technologies: [{ ...demoted, demoted_from: 'firmware' }],
+        })
+      ).toThrow();
+    });
+
     it('accepts null, which means not assessed', () => {
       const payload = { ...enrichReportCorePayload, technologies: null };
       expect(enrichReportCoreResponseSchema.validate(payload).technologies).toBeNull();

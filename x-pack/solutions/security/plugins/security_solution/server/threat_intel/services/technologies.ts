@@ -106,12 +106,17 @@ const isDeviceKind = (kind: TechnologyKind): boolean =>
 
 export type ReportTechnologies = Array<z.infer<typeof technologySchema>>;
 
+/** A stored entry. `demoted_from` is the model's own label, kept when the check rewrote `kind`. */
+export type StoredTechnology = ReportTechnologies[number] & { demoted_from?: TechnologyKind };
+export type StoredTechnologies = StoredTechnology[];
+
 /**
  * Only a device entry can make Hunt skip a report, so a device entry must be backed by the report:
  * the quote appears in it and names the product as whole words, and the product is more than a
  * vendor name or category words. A device entry that fails is demoted to `host_software`, not
  * removed: it stays in the list as something that can only block a skip, so a wrong label can
- * never leave a list of devices behind. Repeated vendor and product pairs are kept once,
+ * never leave a list of devices behind. The model's own label is kept as `demoted_from`, so a
+ * reader can tell why a device-sounding entry did not count. Repeated vendor and product pairs are kept once,
  * preferring a non-device label. A non-device entry the model leaves out is not caught here:
  * a reader that skips on "devices only" has to cover that itself.
  */
@@ -119,7 +124,7 @@ const checkTechnologies = (
   technologies: ReportTechnologies,
   { title, text }: { title?: string; text: string },
   logger: Logger
-): ReportTechnologies => {
+): StoredTechnologies => {
   const source = comparableText(`${title ?? ''} ${text}`);
   const isSupportedDevice = ({
     vendor,
@@ -141,12 +146,12 @@ const checkTechnologies = (
     );
   };
   let demoted = 0;
-  const checked = technologies.map((technology) => {
+  const checked = technologies.map((technology): StoredTechnology => {
     if (!isDeviceKind(technology.kind) || isSupportedDevice(technology)) {
       return technology;
     }
     demoted += 1;
-    return { ...technology, kind: 'host_software' as const };
+    return { ...technology, kind: 'host_software', demoted_from: technology.kind };
   });
   if (demoted > 0) {
     logger.warn(
@@ -155,7 +160,7 @@ const checkTechnologies = (
   }
   // When entries for the same pair disagree the non-device one wins, because that is the label
   // that can never lead to a skip.
-  const byPair = new Map<string, ReportTechnologies[number]>();
+  const byPair = new Map<string, StoredTechnology>();
   for (const technology of checked) {
     const pair = `${wordsOf(technology.vendor)}|${wordsOf(technology.product)}`;
     const existing = byPair.get(pair);
@@ -166,8 +171,11 @@ const checkTechnologies = (
   return [...byPair.values()];
 };
 
-/** Over the cap, non-device entries go first: dropping a device is always the safe direction. */
-const nonDevicesFirst = (technologies: ReportTechnologies): ReportTechnologies =>
+/**
+ * Only when the list is over the cap, non-device entries go first, so the cut drops devices:
+ * dropping a device is always the safe direction. A list within the cap keeps the model's order.
+ */
+const nonDevicesBeforeCap = (technologies: StoredTechnologies): StoredTechnologies =>
   technologies.length <= ENRICH_REPORT_CORE_MAX_TECHNOLOGIES
     ? technologies
     : [
@@ -175,7 +183,7 @@ const nonDevicesFirst = (technologies: ReportTechnologies): ReportTechnologies =
         ...technologies.filter(({ kind }) => isDeviceKind(kind)),
       ];
 
-const capTechnologies = (technologies: ReportTechnologies, logger: Logger): ReportTechnologies => {
+const capTechnologies = (technologies: StoredTechnologies, logger: Logger): StoredTechnologies => {
   if (technologies.length <= ENRICH_REPORT_CORE_MAX_TECHNOLOGIES) {
     return technologies;
   }
@@ -196,9 +204,9 @@ export const extractTechnologies = (
   source: { title?: string; text: string },
   mode: ArticleContext['mode'],
   logger: Logger
-): ReportTechnologies | null => {
+): StoredTechnologies | null => {
   if (!raw || mode !== 'full') {
     return null;
   }
-  return capTechnologies(nonDevicesFirst(checkTechnologies(raw, source, logger)), logger);
+  return capTechnologies(nonDevicesBeforeCap(checkTechnologies(raw, source, logger)), logger);
 };

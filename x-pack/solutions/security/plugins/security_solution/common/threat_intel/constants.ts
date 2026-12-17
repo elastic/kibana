@@ -167,7 +167,8 @@ export type TechnologyKind = (typeof TECHNOLOGY_KINDS)[number];
  * The kinds that can lead to skipping a hunt: a device with no endpoint agent. Every other kind may
  * sit on a monitored host. A reader may skip only on a non-empty list where every entry is one of
  * these: an empty list means assessed and none named, and `[].every(...)` is true. The kind is the
- * model's judgment, so treat it as a strong hint, not a fact.
+ * model's judgment, so treat it as a strong hint, not a fact. An entry with `demoted_from` was a
+ * device label the report did not support, and enrich already rewrote its `kind`.
  *
  * Known limit: one correct `host_software` entry makes "every entry is a device" false, so a
  * report that names a device plus the software that programs it does not skip. That keeps a

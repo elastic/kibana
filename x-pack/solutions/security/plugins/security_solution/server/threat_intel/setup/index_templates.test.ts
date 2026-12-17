@@ -318,6 +318,7 @@ describe('index_templates — migrations', () => {
           vendor: { type: 'keyword', ignore_above: 2048 },
           product: { type: 'keyword', ignore_above: 2048 },
           kind: { type: 'keyword' },
+          demoted_from: { type: 'keyword' },
           platforms: { type: 'keyword' },
           evidence_quote: { type: 'text', index: false },
         },

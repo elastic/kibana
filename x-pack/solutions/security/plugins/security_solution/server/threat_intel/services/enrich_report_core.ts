@@ -39,7 +39,7 @@ import {
   type ArticleContext,
 } from './article_context';
 import { requireParsedStructuredOutput } from './structured_output';
-import { extractTechnologies, technologySchema, type ReportTechnologies } from './technologies';
+import { extractTechnologies, technologySchema, type StoredTechnologies } from './technologies';
 
 const closedSet = <T extends string>(allowed: readonly T[], max: number) =>
   z
@@ -171,7 +171,7 @@ export interface EnrichReportCoreResult
     rationale?: string;
   };
   behaviors: ReportBehavior[];
-  technologies: ReportTechnologies | null;
+  technologies: StoredTechnologies | null;
   context: Omit<ArticleContext, 'text'>;
   model_id: string;
 }
