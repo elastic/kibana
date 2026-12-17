@@ -30,7 +30,7 @@ import { formatExecutionTriggerLabel } from './format_execution_table_values';
 import { formatDuration } from '../../shared/lib/format_duration';
 import { FormattedRelativeEnhanced } from '../../shared/ui/formatted_relative_enhanced/formatted_relative_enhanced';
 import { ManagedWorkflowBadge } from '../../shared/ui/managed_workflow_badge';
-import { getExecutionStatusIcon } from '../../shared/ui/status_badge';
+import { ExecutionSkipReason, getExecutionStatusIcon } from '../../shared/ui/status_badge';
 import { useGetFormattedDateTime } from '../../shared/ui/use_formatted_date';
 
 const MAX_VISIBLE_TAGS = 2;
@@ -157,6 +157,7 @@ export const WorkflowExecutionWorkflowCell = ({
           </EuiTextTruncate>
         </EuiLink>
       </EuiFlexItem>
+      <ExecutionSkipReason execution={execution} />
       {execution.status === ExecutionStatus.WAITING_FOR_INPUT ? (
         <EuiFlexItem grow={false}>
           <EuiBadge color="warning" data-test-subj="workflowExecutionActionRequiredBadge">

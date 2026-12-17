@@ -228,7 +228,7 @@ const ruleParityCases: RuleParityCase[] = [
     getServerRuleIds: () => getServerRuleIds(KIBANA_FETCHER_YAML),
   },
   {
-    name: 'deprecated settings.timezone',
+    name: 'settings.timezone without trigger quotas',
     expectedRuleId: 'ignoredTimezoneSetting',
     getClientRuleIds: () => {
       const lineCounter = new LineCounter();
@@ -240,6 +240,17 @@ const ruleParityCases: RuleParityCase[] = [
 ];
 
 describe('workflow validation rule parity', () => {
+  it('does not warn about settings.timezone when any trigger has a quota', async () => {
+    const yaml = SETTINGS_TIMEZONE_YAML.replace(
+      'steps:',
+      '  - type: alert\n    quota: { max: 20, window: 1d }\nsteps:'
+    );
+    const lineCounter = new LineCounter();
+    const yamlDocument = parseDocument(yaml, { lineCounter });
+    expect(validateIgnoredTimezoneSetting(yamlDocument, lineCounter)).toEqual([]);
+    expect(await getServerRuleIds(yaml)).toEqual([]);
+  });
+
   it.each(ruleParityCases)(
     'uses $expectedRuleId for $name in both client and server validation',
     async ({ expectedRuleId, getClientRuleIds: getClientIds, getServerRuleIds: getServerIds }) => {

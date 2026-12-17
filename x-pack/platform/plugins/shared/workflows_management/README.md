@@ -211,6 +211,7 @@ Public HTTP APIs live under `/api/workflows` (space-aware in docs as `/s/{space_
 | POST | `/api/workflows` | Bulk create workflows. |
 | DELETE | `/api/workflows` | Bulk delete workflows. |
 | POST | `/api/workflows/mget` | Get multiple workflows by ID. |
+| POST | `/api/workflows/quotas` | Get current [trigger quota usage](../workflows_extensions/dev_docs/TRIGGERS.md#trigger-quotas) for up to 100 workflows. |
 | POST | `/api/workflows/export` | Export workflows. |
 | GET | `/api/workflows/stats` | Workflow statistics. |
 | GET | `/api/workflows/aggs` | Workflow aggregations. |

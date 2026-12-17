@@ -10,10 +10,6 @@ import { KIBANA_WORKFLOW_INPUT_DEFINITION_REF_PREFIX } from '@kbn/workflows';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import { buildAutocompleteContext } from './context/build_autocomplete_context';
 import { getAllYamlProviders } from './intercept_monaco_yaml_provider';
-import {
-  isCursorDirectlyUnderSettings,
-  markDeprecatedSettingsKey,
-} from './mark_deprecated_settings_key';
 import { getSuggestions, isInsideLoopBody } from './suggestions/get_suggestions';
 import type { GetStepPropertyHandler } from './suggestions/step_property/get_step_property_suggestions';
 import { isInWorkflowOutputWithBlock } from './suggestions/workflow/get_workflow_outputs_suggestions';
@@ -273,7 +269,6 @@ export function getCompletionItemProvider(
 
       if (!shouldUseExclusiveSuggestions && !isInTemplateExpression) {
         const allYamlProviders = getAllYamlProviders();
-        const isUnderSettings = isCursorDirectlyUnderSettings(model, position);
 
         for (const yamlProvider of allYamlProviders) {
           if (yamlProvider.provideCompletionItems) {
@@ -288,11 +283,7 @@ export function getCompletionItemProvider(
                 // Deduplicate across YAML providers only (snippet beats plain)
                 mapSuggestions(
                   deduplicatedMap,
-                  (result.suggestions || [])
-                    .map(quoteKibanaBuiltinRefSuggestion)
-                    .map((suggestion) =>
-                      isUnderSettings ? markDeprecatedSettingsKey(suggestion) : suggestion
-                    )
+                  (result.suggestions || []).map(quoteKibanaBuiltinRefSuggestion)
                 );
                 if (result.incomplete) {
                   isIncomplete = true;

@@ -112,6 +112,20 @@ describe('WorkflowExecutionWorkflowCell', () => {
     expect(screen.queryByText('Deploy staging')).not.toBeInTheDocument();
   });
 
+  it('shows why a workflow execution was skipped', async () => {
+    const cancellationReason = 'Skipped: trigger quota reached (max 5 per 1d, key "manual")';
+    const execution = createExecution({
+      workflowName: 'Deploy',
+      status: ExecutionStatus.SKIPPED,
+      cancellationReason,
+    });
+    render(<WorkflowExecutionWorkflowCell execution={execution} onOpen={onOpen} />, {
+      wrapper: getTestProvider({}),
+    });
+    fireEvent.mouseOver(screen.getByText('Reason for skipped execution'));
+    expect(await screen.findByText(cancellationReason)).toBeInTheDocument();
+  });
+
   it('renders action required badge when status is WAITING_FOR_INPUT', () => {
     render(
       <WorkflowExecutionWorkflowCell

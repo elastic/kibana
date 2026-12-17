@@ -6,7 +6,7 @@
  */
 
 import { EuiThemeProvider } from '@elastic/eui';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflows';
@@ -131,6 +131,22 @@ describe('execution history columns', () => {
     expect(screen.getByText('Failed')).toBeInTheDocument();
     expect(screen.queryByText('Completed')).not.toBeInTheDocument();
     expect(screen.queryByText('Error')).not.toBeInTheDocument();
+  });
+
+  it('shows the quota skip reason beside the status', async () => {
+    const cancellationReason = 'Skipped: trigger quota reached (max 20 per 1d, key "alerts")';
+    renderColumns({ ...baseExecution, status: ExecutionStatus.SKIPPED, cancellationReason });
+    fireEvent.mouseOver(screen.getByText('Reason for skipped execution'));
+    expect(await screen.findByText(cancellationReason)).toBeInTheDocument();
+  });
+
+  it('does not show cancellation messages as skip reasons', () => {
+    renderColumns({
+      ...baseExecution,
+      status: ExecutionStatus.CANCELLED,
+      cancellationReason: 'Cancelled by user',
+    });
+    expect(screen.queryByText('Reason for skipped execution')).not.toBeInTheDocument();
   });
 
   it('shows the execution name', () => {

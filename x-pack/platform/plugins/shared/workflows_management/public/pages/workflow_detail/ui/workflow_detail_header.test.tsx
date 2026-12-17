@@ -240,6 +240,91 @@ describe('WorkflowDetailHeader', () => {
     unmount();
   });
 
+  describe('Trigger quotas', () => {
+    const quota = { key: 'manual', max: 5, window: '1d' };
+    const usage = { ...quota, used: 3, resetsAt: '2026-12-18T00:00:00.000Z' };
+    const savedWorkflow = {
+      ...mockWorkflow,
+      definition: {
+        version: '1' as const,
+        name: mockWorkflow.name,
+        enabled: true,
+        triggers: [{ type: 'manual' as const, quota }],
+        steps: [],
+      },
+    };
+    const post = jest.fn();
+
+    beforeEach(() => {
+      post.mockReset();
+      const { services } = mockUseKibana();
+      mockUseKibana.mockReturnValue({ services: { ...services, http: { post } } });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('loads and refreshes usage only for the saved trigger quotas', async () => {
+      jest.useFakeTimers();
+      post
+        .mockResolvedValueOnce({ 'test-123': [usage] })
+        .mockResolvedValueOnce({ 'test-123': [{ ...usage, used: 5 }] });
+      const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+      act(() => {
+        store.dispatch(
+          setYamlString(
+            mockWorkflow.yaml.replace(
+              'type: manual',
+              'type: manual\n    quota: {max: 5, window: 1d}'
+            )
+          )
+        );
+      });
+      expect(post).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('workflowTriggerQuotaUsage')).not.toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setWorkflow(savedWorkflow));
+      });
+      expect(await screen.findByText('Quota: 3 / 5 (manual)')).toBeInTheDocument();
+      expect(post).toHaveBeenCalledWith(
+        '/api/workflows/quotas',
+        expect.objectContaining({
+          body: JSON.stringify({ ids: ['test-123'] }),
+          version: '2023-10-31',
+        })
+      );
+      fireEvent.mouseOver(screen.getByTestId('workflowTriggerQuotaUsage'));
+      expect(
+        await screen.findByText(/manual: 3 \/ 5 runs per 1d\. Resets at .*UTC/)
+      ).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(30_000);
+      });
+      expect(await screen.findByText('Quota: 5 / 5 (manual)')).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setWorkflow(mockWorkflow));
+      });
+      expect(screen.queryByTestId('workflowTriggerQuotaUsage')).not.toBeInTheDocument();
+      act(() => {
+        jest.advanceTimersByTime(30_000);
+      });
+      expect(post).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows when usage is unavailable instead of reporting zero', async () => {
+      post.mockRejectedValueOnce(new Error('Usage request failed'));
+      const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+      act(() => {
+        store.dispatch(setWorkflow(savedWorkflow));
+      });
+      expect(await screen.findByText('Quota usage unavailable')).toBeInTheDocument();
+    });
+  });
+
   describe('Share form', () => {
     const renderWithForm = (permissions: { execute: boolean }, withHistory = false) => {
       jest.spyOn(triggerSchemas, 'getTriggerSchemaOptions').mockReturnValue({

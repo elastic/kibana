@@ -9,6 +9,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 
+import { TriggerQuotaSchema } from './trigger_quota_schema';
 import { JsonModelSchema } from '../common/json_model_schema';
 
 const FORM_TRIGGER_TYPE = 'form';
@@ -109,6 +110,7 @@ export const MULTIPLE_FORM_TRIGGERS_ERROR = 'A workflow can define at most one f
 export const FormTriggerSchema = lazySchema(() =>
   z.object({
     type: z.literal(FORM_TRIGGER_TYPE),
+    quota: TriggerQuotaSchema.optional(),
     /** Stable form id. Room for several forms per workflow later. Parsing sets `default` when omitted. */
     id: z
       .string()

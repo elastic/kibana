@@ -15,7 +15,12 @@ import type {
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import type { UsageApiSetup } from '@kbn/usage-api-plugin/server';
-import type { BulkScheduleWorkflowResult, WorkflowExecutionEngineModel } from '@kbn/workflows';
+import type {
+  BulkScheduleWorkflowResult,
+  TriggerQuotaUsage,
+  WorkflowDetailDto,
+  WorkflowExecutionEngineModel,
+} from '@kbn/workflows';
 import type {
   WorkflowsExtensionsServerPluginSetup,
   WorkflowsExtensionsServerPluginStart,
@@ -69,6 +74,10 @@ export interface TriggerEventsContract {
 }
 
 export interface WorkflowsExecutionEnginePluginStart {
+  getTriggerQuotaUsage: (
+    workflows: ReadonlyArray<Pick<WorkflowDetailDto, 'id' | 'workflowUid' | 'definition'>>,
+    spaceId: string
+  ) => Promise<Record<string, TriggerQuotaUsage[]>>;
   serviceAccountBindings: Pick<
     CoreStart['security']['serviceAccounts'],
     | 'isEnabled'

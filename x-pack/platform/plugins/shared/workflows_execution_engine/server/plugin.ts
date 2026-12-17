@@ -39,11 +39,7 @@ import type {
 } from '@kbn/workflows';
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
 import { computeDefinitionBinding } from '@kbn/workflows/server';
-import {
-  getConcurrencyGroupLock,
-  setConcurrencyGroupLock,
-  withConcurrencyGroupLock,
-} from './concurrency/concurrency_group_lock';
+import { setConcurrencyGroupLock } from './concurrency/concurrency_group_lock';
 import { ConcurrencyManager } from './concurrency/concurrency_manager';
 import { maybeDrainConcurrencyQueueBeforeEnqueue } from './concurrency/concurrency_queue_drainer';
 import { handleConcurrencyBlockedExecution } from './concurrency/maybe_schedule_dormant_queued_run';
@@ -84,6 +80,11 @@ import {
   resolveInterruptedWorkflowRunTask,
 } from './lib/task_recovery';
 import { WorkflowExecutionTelemetryClient } from './lib/telemetry/workflow_execution_telemetry_client';
+import {
+  applyTriggerQuotas,
+  getTriggerQuotaUsage,
+  withExecutionAdmission,
+} from './lib/trigger_quotas';
 import { validateWorkflowInputs } from './lib/validate_workflow_inputs';
 import { isWorkflowIdentityTaskError } from './lib/workflow_identity_task_error';
 import {
@@ -1303,17 +1304,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   };
                 }
 
-                const canProceed = await withConcurrencyGroupLock(
-                  getConcurrencyGroupLock(),
-                  workflowExecution.spaceId ?? spaceId,
-                  workflowExecution.concurrencyGroupKey,
+                const canProceed = await withExecutionAdmission(
+                  workflowExecutionRepository,
+                  workflowExecution,
                   async () => {
-                    if (
-                      workflowExecution.concurrencyGroupKey &&
-                      workflowExecution.status !== ExecutionStatus.FAILED
-                    ) {
-                      workflowExecution.createdAt = new Date().toISOString();
-                    }
                     await maybeDrainConcurrencyQueueBeforeEnqueue({
                       workflowExecution,
                       workflowExecutionRepository,
@@ -1333,7 +1327,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       workflowExecutionRepository
                     );
                     await publishFinishedWorkflowExecution(workflowExecution);
-                    if (workflowExecution.status === ExecutionStatus.FAILED) {
+                    if (workflowExecution.status !== ExecutionStatus.PENDING) {
                       return false;
                     }
                     return this.checkConcurrencyIfNeeded(workflowExecution);
@@ -1504,7 +1498,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     return {};
   }
 
-  public start(coreStart: CoreStart, plugins: WorkflowsExecutionEnginePluginStartDeps) {
+  public start(
+    coreStart: CoreStart,
+    plugins: WorkflowsExecutionEnginePluginStartDeps
+  ): WorkflowsExecutionEnginePluginStart {
     this.logger.debug('workflows-execution-engine: Start');
 
     if (!this.setupDependencies) {
@@ -1711,18 +1708,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       });
       ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
 
-      const followUp = await withConcurrencyGroupLock(
-        getConcurrencyGroupLock(),
-        workflowExecution.spaceId ?? spaceId,
-        workflowExecution.concurrencyGroupKey,
+      const followUp = await withExecutionAdmission(
+        workflowExecutionRepository,
+        workflowExecution,
         async () => {
-          // Stamp inside the lock so cancel-in-progress order matches admission order.
-          if (
-            workflowExecution.concurrencyGroupKey &&
-            workflowExecution.status !== ExecutionStatus.FAILED
-          ) {
-            workflowExecution.createdAt = new Date().toISOString();
-          }
           await maybeDrainConcurrencyQueueBeforeEnqueue({
             workflowExecution,
             workflowExecutionRepository,
@@ -1732,11 +1721,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           });
 
           // Bound executions must be searchable before the final admission check so
-          // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
+          // force deletion cannot miss an admitted run.
           await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
             refresh: workflowExecution.effectiveIdentity
               ? options.refresh || 'wait_for'
-              : workflowExecution.concurrencyGroupKey
+              : workflowExecution.concurrencyGroupKey || workflowExecution.quotaKey
                 ? options.refresh
                 : false,
           });
@@ -1746,6 +1735,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             workflowExecutionRepository
           );
           await publishFinishedWorkflowExecution(workflowExecution);
+          if (workflowExecution.status === ExecutionStatus.SKIPPED) {
+            return 'blocked' as const;
+          }
           if (!afterPersist) {
             return 'proceed' as const;
           }
@@ -2049,7 +2041,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       interface PreparedItem {
         idx: number;
-        workflowExecution: Partial<EsWorkflowExecution>;
+        workflowExecution: WorkflowExecutionForInputRendering;
       }
       const prepared: PreparedItem[] = [];
 
@@ -2109,7 +2101,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       for (const item of prepared) {
         if (
           item.workflowExecution.concurrencyGroupKey &&
-          item.workflowExecution.status !== ExecutionStatus.FAILED
+          item.workflowExecution.status === ExecutionStatus.PENDING
         ) {
           keyedItems.push(item);
         } else {
@@ -2119,8 +2111,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       const succeeded: PreparedItem[] = [];
       if (bulkItems.length > 0) {
+        const executions = bulkItems.map(({ workflowExecution }) => workflowExecution);
+        await applyTriggerQuotas(workflowExecutionRepository, executions);
         const bulkWriteResults = await workflowExecutionRepository.bulkCreateWorkflowExecutions(
-          bulkItems.map((p) => p.workflowExecution),
+          executions,
           { refresh: 'wait_for' }
         );
         for (let i = 0; i < bulkItems.length; i++) {
@@ -2192,12 +2186,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             let persisted = false;
             let decided = false;
             try {
-              const canProceed = await withConcurrencyGroupLock(
-                getConcurrencyGroupLock(),
-                item.workflowExecution.spaceId ?? 'default',
-                item.workflowExecution.concurrencyGroupKey,
+              const canProceed = await withExecutionAdmission(
+                workflowExecutionRepository,
+                item.workflowExecution,
                 async () => {
-                  item.workflowExecution.createdAt = new Date().toISOString();
                   await maybeDrainConcurrencyQueueBeforeEnqueue({
                     workflowExecution: item.workflowExecution,
                     workflowExecutionRepository,
@@ -2217,7 +2209,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   );
                   await publishFinishedWorkflowExecution(item.workflowExecution);
                   checkedIdx.add(item.idx);
-                  const proceed = await this.checkConcurrencyIfNeeded(item.workflowExecution);
+                  const proceed =
+                    item.workflowExecution.status === ExecutionStatus.PENDING &&
+                    (await this.checkConcurrencyIfNeeded(item.workflowExecution));
                   if (proceed) {
                     passingIdx.add(item.idx);
                   }
@@ -2283,7 +2277,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       }
 
       const keylessRunnable = succeeded.filter(
-        (p) => p.workflowExecution.status !== ExecutionStatus.FAILED && !checkedIdx.has(p.idx)
+        (p) => p.workflowExecution.status === ExecutionStatus.PENDING && !checkedIdx.has(p.idx)
       );
       await Promise.all(keylessRunnable.map(runCheck));
 
@@ -2543,6 +2537,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
     return {
       workflowEventLoggerService,
+      getTriggerQuotaUsage: (workflows, spaceId) =>
+        getTriggerQuotaUsage(workflowExecutionRepository, workflows, spaceId),
       executeWorkflow,
       executeWorkflowAsServiceAccount,
       executeWorkflowStep,

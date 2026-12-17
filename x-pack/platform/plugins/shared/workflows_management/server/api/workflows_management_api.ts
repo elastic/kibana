@@ -21,6 +21,7 @@ import { i18n } from '@kbn/i18n';
 import {
   ExecutionStatus,
   getWorkflowJsonSchema,
+  isTerminalStatus,
   requiresDelegatedIdentity,
   toWorkflowExecutionEngineModel,
   transformWorkflowYamlJsontoEsWorkflow,
@@ -303,12 +304,6 @@ export interface RunWorkflowWithAlertPreprocessingResult {
 const DEFAULT_EXECUTE_WORKFLOW_COMPLETION_TIMEOUT_SEC = 120;
 const INITIAL_EXECUTE_WORKFLOW_WAIT_MS = 1_000;
 const EXECUTE_WORKFLOW_CHECK_INTERVAL_MS = 2_500;
-
-const executeWorkflowFinalStatuses = [
-  ExecutionStatus.COMPLETED,
-  ExecutionStatus.FAILED,
-  ExecutionStatus.WAITING_FOR_INPUT,
-];
 
 export interface ExecuteWorkflowBaseParams {
   request: KibanaRequest;
@@ -1161,11 +1156,12 @@ export class WorkflowsManagementApi {
           includeOutput: true,
         });
 
-        const shouldReturn = waitForCompletion
-          ? execution && executeWorkflowFinalStatuses.includes(execution.status)
-          : execution;
-
-        if (shouldReturn && execution) {
+        if (
+          execution &&
+          (!waitForCompletion ||
+            isTerminalStatus(execution.status) ||
+            execution.status === ExecutionStatus.WAITING_FOR_INPUT)
+        ) {
           return { execution };
         }
       } catch (e) {

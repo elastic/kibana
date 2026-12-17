@@ -5,9 +5,14 @@
  * 2.0.
  */
 
-import type { ReqOptions } from '@kbn/kbn-client';
+import type { KbnClientResponse, ReqOptions } from '@kbn/kbn-client';
 import { type KbnClient } from '@kbn/scout';
-import type { ExecutionStatus, WorkflowAggsDto, WorkflowExecutionDto } from '@kbn/workflows';
+import type {
+  ExecutionStatus,
+  TriggerQuotaUsage,
+  WorkflowAggsDto,
+  WorkflowExecutionDto,
+} from '@kbn/workflows';
 import { isTerminalStatus } from '@kbn/workflows';
 import { waitForConditionOrThrow } from '../utils/wait_for_condition';
 
@@ -186,6 +191,18 @@ export class WorkflowsApiService {
       retries: 0,
     });
     return response.data;
+  }
+
+  /** POST /api/workflows/quotas — get usage for the requested workflows. */
+  async rawGetQuotas(
+    ids: string[]
+  ): Promise<KbnClientResponse<Record<string, TriggerQuotaUsage[]>>> {
+    return this.kbnClient.request({
+      method: 'POST',
+      path: `/s/${this.spaceId}/api/workflows/quotas`,
+      body: { ids },
+      ignoreErrors: [400],
+    });
   }
 
   async getExecution(

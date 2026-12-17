@@ -40,6 +40,18 @@ const defaultProps = {
 };
 
 describe('WorkflowExecutionListItem', () => {
+  it('shows the quota skip reason for a skipped execution', () => {
+    const cancellationReason = 'Skipped: trigger quota reached (max 5 per 1d, key "manual")';
+    render(
+      <WorkflowExecutionListItem
+        {...defaultProps}
+        status={ExecutionStatus.SKIPPED}
+        cancellationReason={cancellationReason}
+      />
+    );
+    expect(screen.getByText(cancellationReason)).toBeInTheDocument();
+  });
+
   describe('showExecutor feature flag', () => {
     it('should not render executor when showExecutor is false (default)', () => {
       render(<WorkflowExecutionListItem {...defaultProps} />);

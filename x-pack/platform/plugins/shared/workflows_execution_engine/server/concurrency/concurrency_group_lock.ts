@@ -55,13 +55,15 @@ export const withConcurrencyGroupLock = async <T>(
   lock: ConcurrencyGroupLock | undefined,
   spaceId: string,
   concurrencyGroupKey: string | null | undefined,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
+  scope: 'concurrency' | 'quota' = 'concurrency'
 ): Promise<T> => {
   if (!lock || !concurrencyGroupKey) {
     return fn();
   }
 
-  const lockId = concurrencyGroupLockId(spaceId, concurrencyGroupKey);
+  const groupId = concurrencyGroupLockId(spaceId, concurrencyGroupKey);
+  const lockId = scope === 'quota' ? `quota:${groupId}` : groupId;
   const held = heldGroupLocks.getStore();
   if (held?.has(lockId)) {
     return fn();
@@ -78,7 +80,7 @@ export const withConcurrencyGroupLock = async <T>(
           next.add(lockId);
           return heldGroupLocks.run(next, fn);
         },
-        { metadata: { purpose: 'workflow-concurrency-admission', spaceId } }
+        { metadata: { purpose: `workflow-${scope}-admission`, spaceId } }
       );
     } catch (error) {
       if (!isLockAcquisitionError(error) || Date.now() >= deadline) {

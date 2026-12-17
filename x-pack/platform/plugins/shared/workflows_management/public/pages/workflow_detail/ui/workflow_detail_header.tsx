@@ -24,6 +24,7 @@ import {
   WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
 } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
+import { useTriggerQuotaBadges } from './use_trigger_quota_badges';
 import { WorkflowAccessControlModal } from './workflow_access_control_modal';
 import { WorkflowSettingsFlyout } from './workflow_settings_flyout';
 import { PLUGIN_ID, WORKFLOWS_DOCUMENTATION_URL } from '../../../../common';
@@ -153,6 +154,7 @@ export const WorkflowDetailHeader = React.memo(
 
     const workflow = useSelector(selectWorkflow);
     const editorDefinition = useSelector(selectEditorWorkflowDefinition);
+    const quotaBadges = useTriggerQuotaBadges(workflowId, workflow);
     const canUpdateWorkflow = hasUpdatePrivilege && workflow?.permissions?.edit !== false;
     const canManageAccess = hasUpdatePrivilege && workflow?.permissions?.manage === true;
     // The form API checks this workflow's ACL, like Run and Test do.
@@ -438,6 +440,7 @@ export const WorkflowDetailHeader = React.memo(
         ),
       });
 
+      result.push(...quotaBadges);
       if (formShareStatus) {
         result.push({
           label: formShareStatus.label,
@@ -509,6 +512,7 @@ export const WorkflowDetailHeader = React.memo(
 
       return result;
     }, [
+      quotaBadges,
       formShareStatus,
       settingsAriaLabel,
       openSettings,

@@ -7,12 +7,9 @@
 
 import moment from 'moment-timezone';
 import { monaco } from '@kbn/monaco';
+import { timezoneNames } from '@kbn/workflows';
 
-const TIMEZONE_NAMES_SORTED = moment.tz.names().sort();
-
-/**
- * Get timezone suggestions for tzid field
- */
+/** Suggest time zones supported by both trigger quotas and schedules. */
 export function getTimezoneSuggestions(
   range: monaco.IRange,
   prefix: string = ''
@@ -20,8 +17,8 @@ export function getTimezoneSuggestions(
   const suggestions: monaco.languages.CompletionItem[] = [];
 
   const filteredTimezones = prefix
-    ? TIMEZONE_NAMES_SORTED.filter((tz) => tz.toLowerCase().includes(prefix.toLowerCase()))
-    : TIMEZONE_NAMES_SORTED;
+    ? timezoneNames.filter((tz) => tz.toLowerCase().includes(prefix.toLowerCase()))
+    : timezoneNames;
 
   // Limit to 25 suggestions for performance
   const limitedTimezones = filteredTimezones.slice(0, 25);
@@ -36,7 +33,7 @@ export function getTimezoneSuggestions(
       insertText: timezone,
       range,
       documentation: {
-        value: `**${timezone}**\n\nOffset: ${offset} (${offsetText})\n\nTimezone identifier for RRule scheduling.`,
+        value: `**${timezone}**\n\nOffset: ${offset} (${offsetText})\n\nUse \`settings.timezone\` for quota resets and \`rrule.tzid\` for schedules.`,
       },
       filterText: timezone,
       sortText: timezone.startsWith('UTC') ? `!${timezone}` : timezone, // Prioritize UTC timezones

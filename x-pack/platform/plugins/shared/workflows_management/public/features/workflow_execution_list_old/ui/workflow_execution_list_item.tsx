@@ -42,6 +42,7 @@ export const getExecutionTitleColor = (
 
 interface WorkflowExecutionListItemProps {
   status: ExecutionStatus;
+  cancellationReason?: string;
   isTestRun: boolean;
   startedAt: Date | null;
   duration: number | null;
@@ -55,6 +56,7 @@ interface WorkflowExecutionListItemProps {
 export const WorkflowExecutionListItem = React.memo<WorkflowExecutionListItemProps>(
   ({
     status,
+    cancellationReason,
     isTestRun,
     startedAt,
     duration,
@@ -202,6 +204,11 @@ export const WorkflowExecutionListItem = React.memo<WorkflowExecutionListItemPro
             </EuiFlexGroup>
           </EuiFlexItem>
         </EuiFlexGroup>
+        {status === ExecutionStatus.SKIPPED && cancellationReason && (
+          <EuiText size="xs" color="subdued">
+            {cancellationReason}
+          </EuiText>
+        )}
       </EuiPanel>
     );
   }

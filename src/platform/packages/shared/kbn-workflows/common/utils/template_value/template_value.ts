@@ -83,7 +83,7 @@ const getValueAtPath = (
  * value is expected, so it can't be judged before the template renders. The issue path is relative
  * to `root`, the parsed value it points into.
  *
- * Returns true for an issue on a template value, whatever its code. That covers a discriminated
+ * Returns true for an issue on a runtime template, whatever its code. That covers a discriminated
  * union that cannot pick a branch: zod reports `invalid_union` on the discriminator with no branch
  * errors.
  *
@@ -97,6 +97,14 @@ const getValueAtPath = (
  * A branch's `.refine()` does not run when a template fails first either.
  */
 export function isIssueOnTemplateValue(issue: ValidationIssue, root: unknown): boolean {
+  // Admission checks quotas before the workflow renders templates.
+  const [section, field, property] = issue.path ?? [];
+  if (
+    (section === 'triggers' && property === 'quota') ||
+    (section === 'settings' && field === 'timezone')
+  ) {
+    return false;
+  }
   // An empty path is the value itself, for example a union nested in a union branch.
   const { found, value } = getValueAtPath(root, issue.path ?? []);
   if (!found) {

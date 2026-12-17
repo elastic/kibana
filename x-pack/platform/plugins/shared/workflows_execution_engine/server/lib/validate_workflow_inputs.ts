@@ -101,10 +101,11 @@ export const validateWorkflowInputs = async (
     const update = {
       id: workflowExecution.id,
       status: ExecutionStatus.FAILED,
+      ...(workflowExecution.quotaKey && { quotaKey: null }),
       error,
       finishedAt,
     };
-    if (workflowExecution.concurrencyGroupKey) {
+    if (workflowExecution.concurrencyGroupKey || workflowExecution.quotaKey) {
       await workflowExecutionRepository.updateWorkflowExecution(update, { refresh: true });
     } else {
       await workflowExecutionRepository.updateWorkflowExecution(update);

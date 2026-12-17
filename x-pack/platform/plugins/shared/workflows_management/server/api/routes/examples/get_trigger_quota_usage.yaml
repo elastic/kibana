@@ -1,0 +1,65 @@
+requestBody:
+  content:
+    application/json:
+      examples:
+        triggerQuotaUsageRequest:
+          description: 'Get current usage for two saved workflows.'
+          value:
+            ids: [workflow-a, workflow-b]
+responses:
+  200:
+    description: 'Usage for each quota in the current window, grouped by workflow ID.'
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: object
+              required: [key, max, window, used, resetsAt]
+              properties:
+                key:
+                  type: string
+                  description: 'The shared quota key or the trigger type if no key is set.'
+                max:
+                  type: integer
+                  description: 'Maximum number of runs per window.'
+                window:
+                  type: string
+                  description: 'Window aligned to the workflow time zone (UTC by default).'
+                used:
+                  type: integer
+                  description: 'Number of runs that counted toward this quota in the current window.'
+                resetsAt:
+                  type: string
+                  format: date-time
+                  description: 'Time of the next reset.'
+        examples:
+          triggerQuotaUsageResponse:
+            description: 'The first workflow has one quota. The second has none.'
+            value:
+              workflow-a:
+                - key: alerts
+                  max: 20
+                  window: 1d
+                  used: 12
+                  resetsAt: '2026-12-18T00:00:00.000Z'
+              workflow-b: []
+  403:
+    description: 'Workflow read access is required. Managed workflows also require managed workflow read access.'
+x-codeSamples:
+  - lang: curl
+    source: |
+      curl \
+        -X POST "${KIBANA_URL}/api/workflows/quotas" \
+        -H "Authorization: ApiKey ${API_KEY}" \
+        -H "kbn-xsrf: true" \
+        -H "Content-Type: application/json" \
+        -d '{"ids": ["workflow-a", "workflow-b"]}'
+  - lang: Console
+    source: |
+      POST kbn://api/workflows/quotas
+      {
+        "ids": ["workflow-a", "workflow-b"]
+      }

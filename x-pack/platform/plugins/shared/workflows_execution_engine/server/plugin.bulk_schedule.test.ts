@@ -10,7 +10,11 @@ import { coreMock, securityServiceMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { TaskPriority } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import type { WorkflowExecutionEngineModel } from '@kbn/workflows';
+import type {
+  EsWorkflowExecution,
+  WorkflowExecutionEngineModel,
+  WorkflowSettings,
+} from '@kbn/workflows';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -31,12 +35,14 @@ jest.mock('./lib/get_user', () => ({
 }));
 
 const mockBulkCreateWorkflowExecutions = jest.fn();
+const mockCountQuotaUsage = jest.fn();
 const mockCreateWorkflowExecution = jest.fn().mockResolvedValue(undefined);
 const mockDiscardUnstartedExecution = jest.fn().mockResolvedValue(undefined);
 const mockGetWorkflowExecutionById = jest.fn().mockResolvedValue(null);
 jest.mock('./repositories/workflow_execution_repository', () => ({
   WorkflowExecutionRepository: jest.fn().mockImplementation(() => ({
     bulkCreateWorkflowExecutions: mockBulkCreateWorkflowExecutions,
+    countQuotaUsage: mockCountQuotaUsage,
     createWorkflowExecution: mockCreateWorkflowExecution,
     getWorkflowExecutionById: mockGetWorkflowExecutionById,
     discardUnstartedExecution: mockDiscardUnstartedExecution,
@@ -394,6 +400,134 @@ describe('bulkScheduleWorkflow', () => {
     expect(result[1]).toEqual({
       status: 'scheduled',
       workflowExecutionId: expect.any(String),
+    });
+  });
+
+  describe('trigger quotas', () => {
+    const quota = { max: 2, window: '1d', key: 'daily' };
+    const quotaWorkflow = (id: string, settings?: WorkflowSettings) => {
+      const workflow = createWorkflow(id);
+      if (!workflow.definition) throw new Error('Missing definition');
+      workflow.definition.triggers = [
+        { type: 'alert', quota },
+        { type: 'manual', quota },
+      ];
+      workflow.definition.settings = settings;
+      return workflow;
+    };
+    const keyless = quotaWorkflow('keyless');
+    const keyed = quotaWorkflow('keyed', {
+      concurrency: { key: 'group', max: 1, strategy: 'cancel-in-progress' },
+    });
+    const context = { spaceId: 'default' };
+    const pair = [
+      { workflow: keyless, context },
+      { workflow: keyed, context },
+    ];
+
+    beforeEach(() => {
+      mockEvaluateConcurrencyKey.mockReturnValue('group');
+      mockGetWorkflowExecutionStates.mockResolvedValue(
+        new Map([
+          ['default:keyless', { enabled: true }],
+          ['default:keyed', { enabled: true }],
+        ])
+      );
+    });
+
+    it('counts a batch of 100 once and schedules only the two remaining runs', async () => {
+      mockCountQuotaUsage.mockResolvedValueOnce([0]);
+      mockBulkCreateWorkflowExecutions.mockImplementationOnce(async (runs: EsWorkflowExecution[]) =>
+        runs.map(({ id }) => ({ id }))
+      );
+      const items = Array.from({ length: 100 }, () => ({ workflow: keyless, context }));
+
+      const results = await pluginStart.bulkScheduleWorkflow(items, request);
+
+      expect(mockCountQuotaUsage).toHaveBeenCalledTimes(1);
+      expect(mockCountQuotaUsage).toHaveBeenCalledWith([
+        expect.objectContaining({ workflowId: 'keyless', key: 'daily' }),
+      ]);
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockBulkCreateWorkflowExecutions).toHaveBeenCalledTimes(1);
+      const [first, second, ...skipped]: EsWorkflowExecution[] =
+        mockBulkCreateWorkflowExecutions.mock.calls[0][0];
+      expect(first.quotaKey).toBe('daily');
+      expect(second.quotaKey).toBe('daily');
+      expect(skipped).toHaveLength(items.length - 2);
+      for (const run of skipped) {
+        expect(run.status).toBe('skipped');
+        expect(run.quotaKey).toBeUndefined();
+      }
+      expect(results).toEqual(
+        [first, second, ...skipped].map(({ id }) => ({
+          status: 'scheduled',
+          workflowExecutionId: id,
+        }))
+      );
+      expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+      expect(taskManager.bulkSchedule).toHaveBeenCalledTimes(1);
+      expect(taskManager.bulkSchedule.mock.calls[0][0]).toMatchObject([
+        { params: { workflowRunId: first.id } },
+        { params: { workflowRunId: second.id } },
+      ]);
+    });
+
+    it('does not spend the last slot on a concurrency drop in another group', async () => {
+      const workflow = quotaWorkflow('keyed', {
+        concurrency: { key: 'group', max: 1, strategy: 'drop' },
+      });
+      mockEvaluateConcurrencyKey.mockReturnValueOnce('busy').mockReturnValueOnce('free');
+      mockCountQuotaUsage.mockResolvedValueOnce([1]).mockResolvedValueOnce([1]);
+      mockConcurrencyCheckConcurrency.mockResolvedValueOnce(false);
+      await pluginStart.bulkScheduleWorkflow(
+        [
+          { workflow, context },
+          { workflow, context },
+        ],
+        request
+      );
+      const [first, second] = mockCreateWorkflowExecution.mock.calls;
+      expect(first[0].concurrencyGroupKey).toBe('busy');
+      expect(second[0].concurrencyGroupKey).toBe('free');
+      expect(taskManager.bulkSchedule.mock.calls[0][0]).toEqual([
+        expect.objectContaining({
+          params: expect.objectContaining({ workflowRunId: second[0].id }),
+        }),
+      ]);
+    });
+
+    it.each(['executeWorkflow', 'scheduleWorkflow'] as const)(
+      '%s skips the run at quota before cancel-in-progress can cancel another run',
+      async (method) => {
+        mockCountQuotaUsage.mockResolvedValueOnce([quota.max]);
+
+        const { workflowExecutionId } = await pluginStart[method](keyed, context, request);
+
+        expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: workflowExecutionId,
+            status: 'skipped',
+            concurrencyGroupKey: 'group',
+            cancellationReason: expect.stringContaining('Trigger quota reached'),
+          }),
+          expect.anything()
+        );
+        expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
+        expect(taskManager.schedule).not.toHaveBeenCalled();
+      }
+    );
+
+    it('does not persist or schedule the batch if the quota lookup fails', async () => {
+      mockCountQuotaUsage.mockRejectedValueOnce(new Error('Quota lookup failed'));
+      await expect(pluginStart.bulkScheduleWorkflow(pair, request)).rejects.toThrow(
+        'Quota lookup failed'
+      );
+      expect(mockBulkCreateWorkflowExecutions).not.toHaveBeenCalled();
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
+      expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
     });
   });
 

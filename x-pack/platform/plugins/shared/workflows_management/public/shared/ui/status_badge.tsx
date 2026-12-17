@@ -10,6 +10,7 @@ import {
   type EuiFlexGroupProps,
   EuiFlexItem,
   EuiIcon,
+  EuiIconTip,
   EuiLoadingSpinner,
   EuiText,
   type EuiTextProps,
@@ -22,7 +23,8 @@ import type { EuiIconType } from '@elastic/eui/src/components/icon/icon';
 import type { TokenColor } from '@elastic/eui/src/components/token/token_types';
 import { css } from '@emotion/react';
 import React from 'react';
-import { ExecutionStatus } from '@kbn/workflows';
+import { i18n } from '@kbn/i18n';
+import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflows';
 import { FormattedRelativeEnhanced } from './formatted_relative_enhanced/formatted_relative_enhanced';
 import { getStatusLabel } from '../translations';
 
@@ -146,6 +148,24 @@ export const getExecutionStatusIcon = (euiTheme: EuiThemeComputed, status: Execu
       color={getExecutionStatusColors(euiTheme, status).color}
       aria-hidden={true}
     />
+  );
+};
+
+export const ExecutionSkipReason = ({ execution }: { execution: WorkflowExecutionListItemDto }) => {
+  if (execution.status !== ExecutionStatus.SKIPPED || !execution.cancellationReason) {
+    return null;
+  }
+
+  return (
+    <EuiFlexItem grow={false}>
+      <EuiIconTip
+        type="info"
+        aria-label={i18n.translate('workflows.executionListItem.skipReason', {
+          defaultMessage: 'Reason for skipped execution',
+        })}
+        content={execution.cancellationReason}
+      />
+    </EuiFlexItem>
   );
 };
 

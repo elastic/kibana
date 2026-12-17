@@ -25,6 +25,7 @@ import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflo
 import { executedByFallbackLabel } from '../../../entities/user_profiles';
 import { formatDuration } from '../../../shared/lib/format_duration';
 import { getStatusLabel } from '../../../shared/translations';
+import { ExecutionSkipReason } from '../../../shared/ui/status_badge';
 import {
   formatExecutionTimestamp,
   resolveKibanaTimeZone,
@@ -228,6 +229,7 @@ export const getExecutionHistoryColumns = (
               <StatusPill status={execution.status} />
             )}
           </EuiFlexItem>
+          <ExecutionSkipReason execution={execution} />
           <EuiFlexItem grow={false}>
             <RunModeFlask isTestRun={execution.isTestRun} stepId={execution.stepId} />
           </EuiFlexItem>

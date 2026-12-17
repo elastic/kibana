@@ -337,6 +337,7 @@ const ROUTE_REQUEST_FIXTURES: Record<string, { params?: any; body?: any; query?:
   'GET:/api/workflows/schema': { query: { loose: false } },
   'POST:/api/workflows/export': { body: { ids: ['test-workflow-id'] } },
   'POST:/api/workflows/mget': { body: { ids: ['test-workflow-id'] } },
+  'POST:/api/workflows/quotas': { body: { ids: ['test-workflow-id'] } },
   'POST:/api/workflows/validate': { body: { yaml: 'name: Test\nenabled: true' } },
   'POST:/api/workflows/workflow/{id}/run': {
     params: { id: 'test-workflow-id' },

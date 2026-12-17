@@ -20,6 +20,7 @@ import {
   isManualTrigger,
   LegacyWorkflowInputSchema,
 } from './schema/triggers/manual_trigger_schema';
+import { validateTriggerQuotas } from './schema/triggers/trigger_quota_schema';
 import {
   CONNECTOR_ID_MAX_LENGTH,
   IF_CONDITION_MAX_LENGTH,
@@ -215,13 +216,7 @@ export const LiquidSettingsSchema = z.object({
 export type LiquidSettings = z.infer<typeof LiquidSettingsSchema>;
 
 export const DEPRECATED_SETTINGS_TIMEZONE_MESSAGE =
-  'The "settings.timezone" setting is deprecated and has no effect. Please remove this setting. To schedule in a timezone, set `tzid` on the scheduled trigger\'s `rrule` (for example `tzid: Europe/Rome`). To format a date in a timezone, pass it to the `date` filter: `{{ "now" | date: "%Y-%m-%d %H:%M", "Europe/Rome" }}`.';
-
-/** Keys of the workflow `settings` that still validate but have no effect. */
-export const DEPRECATED_WORKFLOW_SETTINGS_KEYS: ReadonlySet<string> = new Set(['timezone']);
-
-const SETTINGS_TIMEZONE_SCHEMA_DESCRIPTION =
-  'Deprecated and has no effect. Set `tzid` on the scheduled trigger `rrule`, or pass a timezone to the Liquid `date` filter (`{{ "now" | date: "%H:%M", "Europe/Rome" }}`).';
+  'The "settings.timezone" setting only affects trigger quotas. To schedule in a timezone, set `tzid` on the scheduled trigger\'s `rrule` (for example `tzid: Europe/Rome`). To format a date in a timezone, pass it to the `date` filter: `{{ "now" | date: "%Y-%m-%d %H:%M", "Europe/Rome" }}`.';
 
 export const WorkflowSettingsSchema = lazySchema(() =>
   z.object({
@@ -229,7 +224,9 @@ export const WorkflowSettingsSchema = lazySchema(() =>
     'on-failure': WorkflowOnFailureSchema.optional(),
     timezone: z
       .string()
-      .meta({ deprecated: true, description: SETTINGS_TIMEZONE_SCHEMA_DESCRIPTION })
+      .describe(
+        'IANA time zone for trigger quota windows. Defaults to UTC. Does not affect schedules.'
+      )
       .optional(),
     timeout: DurationSchema.optional(), // e.g., '5s', '1m', '2h'
     concurrency: ConcurrencySettingsSchema.optional(),
@@ -1637,29 +1634,31 @@ function normalizeFieldsToJsonSchema(value: unknown): z.infer<typeof JsonModelSc
 }
 
 export const WorkflowSchema = lazySchema(() =>
-  WorkflowSchemaBase.extend({
-    triggers: z.array(TriggerSchema).min(1).superRefine(validateFormTriggers),
-  }).transform((data) => {
-    const normalizedOutputs = normalizeFieldsToJsonSchema(data.outputs);
+  WorkflowSchemaBase.check(validateTriggerQuotas)
+    .safeExtend({
+      triggers: z.array(TriggerSchema).min(1).superRefine(validateFormTriggers),
+    })
+    .transform((data) => {
+      const normalizedOutputs = normalizeFieldsToJsonSchema(data.outputs);
 
-    const mappedTriggers = (data.triggers ?? []).map((trigger) => {
-      if (!isManualTrigger(trigger) || !trigger.inputs) {
-        return trigger;
-      }
+      const mappedTriggers = (data.triggers ?? []).map((trigger) => {
+        if (!isManualTrigger(trigger) || !trigger.inputs) {
+          return trigger;
+        }
 
+        return {
+          ...trigger,
+          inputs: normalizeFieldsToJsonSchema(trigger.inputs),
+        };
+      });
+
+      const { outputs: __, ...rest } = data;
       return {
-        ...trigger,
-        inputs: normalizeFieldsToJsonSchema(trigger.inputs),
+        ...rest,
+        ...(normalizedOutputs !== undefined && { outputs: normalizedOutputs }),
+        triggers: mappedTriggers,
       };
-    });
-
-    const { outputs: __, ...rest } = data;
-    return {
-      ...rest,
-      ...(normalizedOutputs !== undefined && { outputs: normalizedOutputs }),
-      triggers: mappedTriggers,
-    };
-  })
+    })
 );
 
 // Export base schema for extension (used in generate_yaml_schema_from_connectors.ts)

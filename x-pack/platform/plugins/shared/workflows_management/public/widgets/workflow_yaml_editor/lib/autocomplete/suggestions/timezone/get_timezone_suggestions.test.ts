@@ -151,7 +151,8 @@ describe('getTimezoneSuggestions', () => {
       const doc = londonSuggestion?.documentation as { value: string };
       expect(doc.value).toContain('**Europe/London**');
       expect(doc.value).toContain('Offset:');
-      expect(doc.value).toContain('Timezone identifier for RRule scheduling');
+      expect(doc.value).toContain('`settings.timezone` for quota resets');
+      expect(doc.value).toContain('`rrule.tzid` for schedules');
     });
 
     it('should set insertText equal to label', () => {
