@@ -1324,7 +1324,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('says why in the summary', () => {
         expect(renderIncomplete('summary_markdown', 'false_positive', true)).toBe(
-          'Some endpoint events from other clusters could not be read, so this cannot be cleared as a false positive.'
+          'Some endpoint events could not be read, so this cannot be cleared as a false positive.'
         );
       });
 
