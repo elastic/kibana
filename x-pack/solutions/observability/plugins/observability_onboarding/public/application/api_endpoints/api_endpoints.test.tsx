@@ -61,11 +61,11 @@ const mockUseApiEndpoints = useApiEndpoints as jest.MockedFunction<typeof useApi
 const mockUseApiKeys = useApiKeys as jest.MockedFunction<typeof useApiKeys>;
 const mockUseKibana = useKibana as jest.MockedFunction<typeof useKibana>;
 
-const renderApiEndpoints = (initialEntry = '/') =>
+const renderApiEndpoints = (initialEntry = '/', stacked = false) =>
   render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <I18nProvider>
-        <ApiEndpoints />
+        <ApiEndpoints stacked={stacked} />
       </I18nProvider>
     </MemoryRouter>
   );
@@ -318,6 +318,17 @@ describe('ApiEndpoints', () => {
 
     beforeEach(() => {
       mockUseApiEndpoints.mockReturnValue(availableEndpoints);
+    });
+
+    it('shows all available protocols as sections on the Endpoints page', () => {
+      renderApiEndpoints('/endpoints', true);
+
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+      for (const name of ['Prometheus', 'OpenTelemetry', 'Elasticsearch', 'Vercel', 'Supabase']) {
+        expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+      }
+      expect(screen.getByText('https://es.example.com')).toBeInTheDocument();
+      expect(screen.getByText('https://otlp.example.com:443/_es')).toBeInTheDocument();
     });
 
     it('selects the first tab when the link names no endpoint', () => {

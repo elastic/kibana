@@ -58,10 +58,7 @@ test.describe('Onboarding UI Validation', () => {
       const endpointUrl = new URL(page.url());
       endpointUrl.searchParams.set('endpoint', 'elasticsearch');
       await page.goto(endpointUrl.toString());
-      await expect(page.getByRole('tab', { name: 'Elasticsearch', exact: true })).toHaveAttribute(
-        'aria-selected',
-        'true'
-      );
+      await expect(page.getByRole('heading', { name: 'Elasticsearch', exact: true })).toBeFocused();
       await expect(page.getByLabel('Elasticsearch endpoint', { exact: true })).toBeVisible();
     }
   );

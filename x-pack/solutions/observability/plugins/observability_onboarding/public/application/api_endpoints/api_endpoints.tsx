@@ -22,6 +22,7 @@ import {
   useEuiTheme,
   useIsWithinBreakpoints,
 } from '@elastic/eui';
+import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -32,7 +33,7 @@ import { ApiEndpointId } from '../../../common/api_endpoints';
 import { LogoIcon } from '../shared/logo_icon';
 import { ApiKeyField } from './api_key_field';
 import { EndpointField } from './endpoint_field';
-import { useApiEndpoints } from './use_api_endpoints';
+import { useApiEndpoints, type ResolvedApiEndpoint } from './use_api_endpoints';
 import { useApiKeys } from './use_api_keys';
 import { useIngestReceiptToast } from './use_ingest_receipt_toast';
 import { SecurityCallout } from './security_callout';
@@ -60,18 +61,20 @@ export interface ApiEndpointsProps {
   titleTag?: 'h2' | 'h3';
   /** Rule above the section, separating it from content above. Defaults to `true`. */
   showTopRule?: boolean;
+  stacked?: boolean;
 }
 
 export const ApiEndpoints = ({
   titleTag: TitleTag = 'h3',
   showTopRule = true,
+  stacked = false,
 }: ApiEndpointsProps) => {
   const {
     services: { share, application },
   } = useKibana<ObservabilityOnboardingAppServices>();
   const isMobile = useIsWithinBreakpoints(['xs', 's', 'm']);
 
-  const { colorMode } = useEuiTheme();
+  const { colorMode, euiTheme } = useEuiTheme();
   const { endpoints, managedBulkUrl, isLoading, isError, isForbidden } = useApiEndpoints();
   const {
     encodedApiKeys,
@@ -92,75 +95,146 @@ export const ApiEndpoints = ({
     locator?.getUrl({ sectionId: 'security', appId: 'api_keys' }).then(setApiKeysManagementUrl);
   }, [share.url.locators]);
 
-  if (endpoints.length === 0) {
+  const visibleEndpoints =
+    stacked && !isLoading
+      ? endpoints.filter(
+          ({ id, url }) => url || (id === ApiEndpointId.Elasticsearch && managedBulkUrl)
+        )
+      : endpoints;
+  const linkedEndpoint = visibleEndpoints.find(({ id }) => id === requestedEndpointId);
+  const linkedEndpointId = linkedEndpoint?.id;
+  useEffect(() => {
+    if (stacked && !isLoading && linkedEndpointId) {
+      const heading = document.getElementById(`endpoint-${linkedEndpointId}`);
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: 'start' });
+    }
+  }, [stacked, isLoading, linkedEndpointId]);
+
+  const selectedEndpoint =
+    endpoints.find((endpoint) => endpoint.id === selectedEndpointId) ??
+    linkedEndpoint ??
+    endpoints[0];
+
+  if (!selectedEndpoint) {
     return null;
   }
 
-  const deepLinkedTab = endpoints.find((endpoint) => endpoint.id === requestedEndpointId);
   const showDeepLinkUnavailable =
     Boolean(requestedEndpointId) &&
     !isLoading &&
-    !deepLinkedTab &&
+    !linkedEndpoint &&
     selectedEndpointId === undefined;
-  const selectedEndpoint =
-    endpoints.find((endpoint) => endpoint.id === selectedEndpointId) ??
-    deepLinkedTab ??
-    endpoints[0];
 
-  const isElasticsearch = selectedEndpoint.id === ApiEndpointId.Elasticsearch;
-  const managedBulkLabel = i18n.translate(
-    'xpack.observability_onboarding.apiEndpoints.managedBulkEndpointLabel',
-    { defaultMessage: 'Managed bulk endpoint' }
-  );
-  const rows = [
-    {
-      id: isElasticsearch ? ApiEndpointId.ElasticsearchApi : selectedEndpoint.id,
-      url: selectedEndpoint.url,
-      label: isElasticsearch
-        ? i18n.translate('xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointLabel', {
-            defaultMessage: 'Elasticsearch endpoint',
-          })
-        : selectedEndpoint.fieldLabel,
-      description: isElasticsearch && (
-        <FormattedMessage
-          id="xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointDescription"
-          defaultMessage="Connect an Elasticsearch client for search, management, and indexing. Use this endpoint when your client needs the full set of Elasticsearch APIs available to your project."
+  const renderRows = (endpoint: ResolvedApiEndpoint) => {
+    const isElasticsearch = endpoint.id === ApiEndpointId.Elasticsearch;
+    const managedBulkLabel = i18n.translate(
+      'xpack.observability_onboarding.apiEndpoints.managedBulkEndpointLabel',
+      { defaultMessage: 'Managed bulk endpoint' }
+    );
+    const rows = [
+      {
+        id: isElasticsearch ? ApiEndpointId.ElasticsearchApi : endpoint.id,
+        url: endpoint.url,
+        label: isElasticsearch
+          ? i18n.translate(
+              'xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointLabel',
+              {
+                defaultMessage: 'Elasticsearch endpoint',
+              }
+            )
+          : endpoint.fieldLabel,
+        description: isElasticsearch && (
+          <FormattedMessage
+            id="xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointDescription"
+            defaultMessage="Connect an Elasticsearch client for search, management, and indexing. Use this endpoint when your client needs the full set of Elasticsearch APIs available to your project."
+          />
+        ),
+        dataTestSubjSuffix:
+          (stacked && !isElasticsearch) || endpoint.fieldLabel ? `-${endpoint.id}` : '',
+      },
+    ];
+    if (isElasticsearch && managedBulkUrl) {
+      rows.push({
+        id: ApiEndpointId.Elasticsearch,
+        url: managedBulkUrl,
+        label: managedBulkLabel,
+        description: (
+          <FormattedMessage
+            id="xpack.observability_onboarding.apiEndpoints.managedBulkEndpointDescription"
+            defaultMessage="Send logs from a compatible shipper using {bulk} {create} actions. Elastic buffers accepted writes and indexes them asynchronously. {docs}"
+            values={{
+              bulk: <EuiCode>{'_bulk'}</EuiCode>,
+              create: <EuiCode>{'create'}</EuiCode>,
+              docs: (
+                <EuiLink
+                  href={MANAGED_BULK_DOCS_LINK}
+                  target="_blank"
+                  external
+                  data-test-subj="observabilityOnboardingManagedBulkDocs"
+                >
+                  <FormattedMessage
+                    id="xpack.observability_onboarding.apiEndpoints.managedBulkDocsLinkText"
+                    defaultMessage="Managed bulk docs"
+                  />
+                </EuiLink>
+              ),
+            }}
+          />
+        ),
+        dataTestSubjSuffix: '-managedBulk',
+      });
+    }
+    return rows.map(({ id, url, label, description, dataTestSubjSuffix }, index) => (
+      <React.Fragment key={id}>
+        {index > 0 && <EuiHorizontalRule margin="m" />}
+        <SecurityCallout
+          wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
+          hasApiKey={Boolean(encodedApiKeys[id])}
+          isDismissed={Boolean(dismissedByEndpointId[id])}
+          onDismiss={() => dismissCallout(id)}
         />
-      ),
-      dataTestSubjSuffix: selectedEndpoint.fieldLabel ? `-${selectedEndpoint.id}` : '',
-    },
-  ];
-  if (isElasticsearch && managedBulkUrl) {
-    rows.push({
-      id: ApiEndpointId.Elasticsearch,
-      url: managedBulkUrl,
-      label: managedBulkLabel,
-      description: (
-        <FormattedMessage
-          id="xpack.observability_onboarding.apiEndpoints.managedBulkEndpointDescription"
-          defaultMessage="Send logs from a compatible shipper using {bulk} {create} actions. Elastic buffers accepted writes and indexes them asynchronously. {docs}"
-          values={{
-            bulk: <EuiCode>{'_bulk'}</EuiCode>,
-            create: <EuiCode>{'create'}</EuiCode>,
-            docs: (
-              <EuiLink
-                href={MANAGED_BULK_DOCS_LINK}
-                target="_blank"
-                external
-                data-test-subj="observabilityOnboardingManagedBulkDocs"
-              >
-                <FormattedMessage
-                  id="xpack.observability_onboarding.apiEndpoints.managedBulkDocsLinkText"
-                  defaultMessage="Managed bulk docs"
-                />
-              </EuiLink>
-            ),
-          }}
-        />
-      ),
-      dataTestSubjSuffix: '-managedBulk',
-    });
-  }
+        <EuiSpacer size="m" />
+        <EuiFlexGroup direction={isMobile ? 'column' : 'row'} gutterSize="s" responsive={false}>
+          <EuiFlexItem>
+            <EndpointField
+              url={url}
+              isLoading={isLoading}
+              label={label}
+              dataTestSubjSuffix={dataTestSubjSuffix}
+            />
+          </EuiFlexItem>
+          <EuiFlexItem>
+            <ApiKeyField
+              encodedApiKey={encodedApiKeys[id]}
+              isCreating={creatingEndpointId === id}
+              canCreate={canCreateApiKey}
+              wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
+              onCreate={() => createApiKey(id)}
+              dataTestSubjSuffix={dataTestSubjSuffix}
+              ariaLabel={
+                label
+                  ? i18n.translate(
+                      'xpack.observability_onboarding.apiEndpoints.endpointApiKeyAriaLabel',
+                      { defaultMessage: 'API key for {label}', values: { label } }
+                    )
+                  : undefined
+              }
+              isDisabled={creatingEndpointId !== undefined && creatingEndpointId !== id}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        {description && (
+          <>
+            <EuiSpacer size="s" />
+            <EuiText size="s" color="subdued">
+              <p>{description}</p>
+            </EuiText>
+          </>
+        )}
+      </React.Fragment>
+    ));
+  };
 
   const selectedEndpointUsesManagedInput = selectedEndpoint.usesManagedInput;
   const openInApiKeysLabel = i18n.translate(
@@ -181,6 +255,111 @@ export const ApiEndpoints = ({
       })}
     </EuiLink>
   );
+
+  const alerts = (
+    <>
+      {(isError || isForbidden) && (
+        <>
+          <EuiSpacer size="m" />
+          <EuiCallOut
+            announceOnMount
+            color="warning"
+            iconType="warning"
+            size="s"
+            title={
+              isForbidden
+                ? i18n.translate(
+                    'xpack.observability_onboarding.apiEndpoints.noViewPermissionTitle',
+                    {
+                      defaultMessage:
+                        "You don't have permission to view endpoint details. Contact your administrator.",
+                    }
+                  )
+                : i18n.translate('xpack.observability_onboarding.apiEndpoints.fetchErrorTitle', {
+                    defaultMessage:
+                      'Could not load endpoint details. Refresh the page to try again.',
+                  })
+            }
+            data-test-subj={
+              isForbidden
+                ? 'observabilityOnboardingApiEndpointsNoViewPermission'
+                : 'observabilityOnboardingApiEndpointsFetchError'
+            }
+          />
+        </>
+      )}
+      {showDeepLinkUnavailable && (
+        <>
+          <EuiSpacer size="m" />
+          <EuiCallOut
+            announceOnMount
+            color="primary"
+            iconType="info"
+            size="s"
+            title={i18n.translate(
+              'xpack.observability_onboarding.apiEndpoints.deepLinkUnavailableTitle',
+              {
+                defaultMessage: "The endpoint in your link isn't available for this project.",
+              }
+            )}
+            data-test-subj="observabilityOnboardingApiEndpointsDeepLinkUnavailable"
+          />
+        </>
+      )}
+    </>
+  );
+
+  if (stacked) {
+    return (
+      <section id={API_ENDPOINTS_SECTION_ID} aria-labelledby={TITLE_ID}>
+        <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="s">
+          <EuiTitle size="s">
+            <TitleTag id={TITLE_ID}>
+              <FormattedMessage
+                id="xpack.observability_onboarding.apiEndpoints.title"
+                defaultMessage="Connect to an endpoint"
+              />
+            </TitleTag>
+          </EuiTitle>
+          {canCreateApiKey && (
+            <EuiLink
+              href={apiKeysManagementUrl}
+              data-test-subj="observabilityOnboardingApiEndpointsOpenInApiKeys"
+            >
+              {openInApiKeysLabel}
+            </EuiLink>
+          )}
+        </EuiFlexGroup>
+        {alerts}
+        <EuiSpacer size="m" />
+        <EuiFlexGroup direction="column" gutterSize="m">
+          {visibleEndpoints.map((endpoint) => (
+            <EuiPanel key={endpoint.id} hasShadow={false} hasBorder paddingSize="l">
+              <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                <LogoIcon
+                  logo={colorMode === 'DARK' ? (endpoint.darkLogo ?? endpoint.logo) : endpoint.logo}
+                  euiIconType={endpoint.euiIconType}
+                  size="m"
+                />
+                <EuiTitle size="xs">
+                  <h3
+                    id={`endpoint-${endpoint.id}`}
+                    tabIndex={-1}
+                    css={css`
+                      scroll-margin-block-start: ${euiTheme.size.xxl};
+                    `}
+                  >
+                    {endpoint.label}
+                  </h3>
+                </EuiTitle>
+              </EuiFlexGroup>
+              {renderRows(endpoint)}
+            </EuiPanel>
+          ))}
+        </EuiFlexGroup>
+      </section>
+    );
+  }
 
   return (
     <>
@@ -253,111 +432,8 @@ export const ApiEndpoints = ({
               </EuiLink>
             )}
           </EuiFlexGroup>
-          {(isError || isForbidden) && (
-            <>
-              <EuiSpacer size="m" />
-              <EuiCallOut
-                announceOnMount
-                color="warning"
-                iconType="warning"
-                size="s"
-                title={
-                  isForbidden
-                    ? i18n.translate(
-                        'xpack.observability_onboarding.apiEndpoints.noViewPermissionTitle',
-                        {
-                          defaultMessage:
-                            "You don't have permission to view endpoint details. Contact your administrator.",
-                        }
-                      )
-                    : i18n.translate(
-                        'xpack.observability_onboarding.apiEndpoints.fetchErrorTitle',
-                        {
-                          defaultMessage:
-                            'Could not load endpoint details. Refresh the page to try again.',
-                        }
-                      )
-                }
-                data-test-subj={
-                  isForbidden
-                    ? 'observabilityOnboardingApiEndpointsNoViewPermission'
-                    : 'observabilityOnboardingApiEndpointsFetchError'
-                }
-              />
-            </>
-          )}
-          {showDeepLinkUnavailable && (
-            <>
-              <EuiSpacer size="m" />
-              <EuiCallOut
-                announceOnMount
-                color="primary"
-                iconType="info"
-                size="s"
-                title={i18n.translate(
-                  'xpack.observability_onboarding.apiEndpoints.deepLinkUnavailableTitle',
-                  {
-                    defaultMessage:
-                      "The endpoint in your link isn't available for this project. Choose one of the endpoints above.",
-                  }
-                )}
-                data-test-subj="observabilityOnboardingApiEndpointsDeepLinkUnavailable"
-              />
-            </>
-          )}
-          {rows.map(({ id, url, label, description, dataTestSubjSuffix }, index) => (
-            <React.Fragment key={id}>
-              {index > 0 && <EuiHorizontalRule margin="m" />}
-              <SecurityCallout
-                wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
-                hasApiKey={Boolean(encodedApiKeys[id])}
-                isDismissed={Boolean(dismissedByEndpointId[id])}
-                onDismiss={() => dismissCallout(id)}
-              />
-              <EuiSpacer size="m" />
-              <EuiFlexGroup
-                direction={isMobile ? 'column' : 'row'}
-                gutterSize="s"
-                responsive={false}
-              >
-                <EuiFlexItem>
-                  <EndpointField
-                    url={url}
-                    isLoading={isLoading}
-                    label={label}
-                    dataTestSubjSuffix={dataTestSubjSuffix}
-                  />
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <ApiKeyField
-                    encodedApiKey={encodedApiKeys[id]}
-                    isCreating={creatingEndpointId === id}
-                    canCreate={canCreateApiKey}
-                    wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
-                    onCreate={() => createApiKey(id)}
-                    dataTestSubjSuffix={dataTestSubjSuffix}
-                    ariaLabel={
-                      label
-                        ? i18n.translate(
-                            'xpack.observability_onboarding.apiEndpoints.endpointApiKeyAriaLabel',
-                            { defaultMessage: 'API key for {label}', values: { label } }
-                          )
-                        : undefined
-                    }
-                    isDisabled={creatingEndpointId !== undefined && creatingEndpointId !== id}
-                  />
-                </EuiFlexItem>
-              </EuiFlexGroup>
-              {description && (
-                <>
-                  <EuiSpacer size="s" />
-                  <EuiText size="s" color="subdued">
-                    <p>{description}</p>
-                  </EuiText>
-                </>
-              )}
-            </React.Fragment>
-          ))}
+          {alerts}
+          {renderRows(selectedEndpoint)}
           {isMobile && canCreateApiKey && (
             <>
               <EuiSpacer size="m" />

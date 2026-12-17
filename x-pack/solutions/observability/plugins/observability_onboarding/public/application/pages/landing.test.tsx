@@ -370,9 +370,6 @@ describe('LandingPage', () => {
     const view = renderFlowAtPath(true, '/endpoints');
     expect(view.getByRole('tab', { name: 'Endpoints' })).toHaveAttribute('aria-selected', 'true');
     expect(
-      view.queryByTestId('observabilityOnboardingApiEndpointTab-elasticsearch')
-    ).toBeInTheDocument();
-    expect(
       view.getByRole('heading', { level: 2, name: 'Connect to an endpoint' })
     ).toBeInTheDocument();
     expect(view.queryByTestId('addDataDocsLinks')).not.toBeInTheDocument();

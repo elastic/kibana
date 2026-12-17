@@ -59,7 +59,7 @@ const useAddDataTabs = ({ selectedTab }: { selectedTab: AddDataTab }): LandingHe
 
 const EndpointsTabContent = () => (
   <EuiPageTemplate.Section paddingSize="xl" restrictWidth>
-    <ApiEndpoints titleTag="h2" showTopRule={false} />
+    <ApiEndpoints titleTag="h2" showTopRule={false} stacked />
   </EuiPageTemplate.Section>
 );
 
