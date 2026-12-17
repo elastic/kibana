@@ -35,6 +35,7 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/std'
   - '@kbn/core-spaces-common'
+  - '@kbn/liquid-engine'
 tags:
   - shared-browser
   - package

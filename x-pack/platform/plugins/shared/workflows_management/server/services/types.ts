@@ -28,7 +28,7 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import type { IWorkflowChangeHistoryService } from './workflow_change_history_types';
 import type { WorkflowExecutionQueryService } from './workflow_execution_query_service';
 import type { WorkflowValidationService } from './workflow_validation_service';
-import type { WorkflowPagesSystemClient } from '../pages/workflow_pages_system_client';
+import type { WorkflowFormsSystemClient } from '../forms/workflow_forms_system_client';
 import type { WorkflowStorage } from '../storage/workflow_storage';
 import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 
@@ -52,14 +52,15 @@ export interface WorkflowCrudDeps extends WorkflowStorageDeps {
   changeHistoryService: IWorkflowChangeHistoryService;
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
   stepExecutionsDataClient: StepExecutionsDataClient;
-  /** Keeps the `workflow-page` saved objects in step with the page triggers. */
-  pagesSystemClient?: WorkflowPagesSystemClient;
+  /** Keeps the `workflow-form` saved objects in step with the form triggers. */
+  formsSystemClient?: WorkflowFormsSystemClient;
 }
 
 /** Deps for WorkflowSearchService. */
 export interface WorkflowSearchDeps extends WorkflowStorageDeps {
   esClient: ElasticsearchClient;
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
+  userProfile: Pick<CoreStart['userProfile'], 'bulkGet' | 'suggest'>;
 }
 
 /** Deps for WorkflowExecutionQueryService. */
@@ -87,6 +88,6 @@ export interface WorkflowValidationDeps {
     spaceId: string,
     request: KibanaRequest
   ) => Promise<Array<{ id: string; name?: string; definition?: unknown }>>;
-  /** `workflowsManagement.pages.enabled`. Without it, `type: page` fails like an unknown trigger. */
-  pagesEnabled: boolean;
+  /** `workflowsManagement.forms.enabled`. Without it, `type: form` fails like an unknown trigger. */
+  formsEnabled: boolean;
 }

@@ -346,6 +346,7 @@ export interface WorkflowExecutionDto {
   originManagedWorkflowId?: string | null;
   managedVersion?: number | null;
   status: ExecutionStatus;
+  cancellationReason?: string;
   isTestRun: boolean;
   startedAt: string;
   error: SerializedError | null;
@@ -425,6 +426,8 @@ export const EsWorkflowSchema = lazySchema(() =>
     billable: z.boolean().nullable().optional(),
     originManagedWorkflowId: z.string().nullable().optional(),
     managedVersion: z.number().nullable().optional(),
+    /** The user-supplied values a managed workflow's yaml was rendered from. */
+    managedTemplateValues: z.record(z.string(), z.unknown()).nullable().optional(),
     /** Workflow Template library slug, or `custom` for a template outside the catalog. */
     templateSlug: z.string().nullable().optional(),
     templateVersion: z.string().nullable().optional(),

@@ -7,133 +7,97 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DiscoverSessionApiEmbeddableOverrides } from '@kbn/as-code-discover-schema';
-import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
-import { DataGridDensity, DiscoverTabType } from '@kbn/discover-session-constants';
-import { FilterStateStore, type Filter, type Query } from '@kbn/es-query';
-import type { DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
+import type {
+  DiscoverSessionApiEmbeddableOverrides,
+  DiscoverSessionApiEmbeddableTab,
+  DiscoverSessionApiEsqlTab,
+} from '@kbn/as-code-discover-schema';
 import {
-  fromDiscoverSessionTab,
+  AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+  AS_CODE_DATA_VIEW_SPEC_TYPE,
+  AS_CODE_ESQL_DATA_SOURCE_TYPE,
+} from '@kbn/as-code-data-views-schema';
+import { DataGridDensity, DiscoverTabType } from '@kbn/discover-session-constants';
+import { buildDataViewMock } from '@kbn/discover-utils/src/__mocks__';
+import { VIEW_MODE } from '@kbn/saved-search-plugin/common';
+import type { DiscoverSessionInternalData } from '../../../server/api/internal_schema';
+import {
+  fromSessionApiTab,
   getTableSettingsOverrides,
-  toSessionTabAttributes,
+  toTabInitState,
+  withDataView,
+  withFilters,
+  withQuery,
+  withTableSettings,
 } from './panel_tab';
 
 const INLINE_DATA_VIEW_ID = 'inline-data-view';
 
-const pinnedHostFilter: Filter = {
-  meta: {
-    index: INLINE_DATA_VIEW_ID,
-    type: 'phrase',
-    key: 'host.name',
-    params: { query: 'web-1' },
-    negate: false,
-    disabled: false,
-  },
-  query: { match_phrase: { 'host.name': 'web-1' } },
-  $state: { store: FilterStateStore.GLOBAL_STATE },
+const classicTab: DiscoverSessionApiEmbeddableTab = {
+  type: DiscoverTabType.Default,
+  data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'data-view' },
+  query: { language: 'kql', expression: '*' },
+  filters: [],
+  sort: [{ name: '@timestamp', direction: 'desc' }],
+  column_order: ['message'],
+  rows_per_page: 25,
+  view_mode: VIEW_MODE.DOCUMENT_LEVEL,
 };
 
-const createSessionTab = (overrides: Partial<DiscoverSessionTab> = {}): DiscoverSessionTab => ({
-  id: 'tab-1',
-  label: 'Tab 1',
-  sort: [['@timestamp', 'desc']],
-  columns: ['host.name', 'message'],
-  grid: {},
-  hideChart: false,
-  hideTable: false,
-  isTextBasedQuery: false,
-  serializedSearchSource: {
-    index: { id: INLINE_DATA_VIEW_ID, title: 'logs-*', timeFieldName: '@timestamp' },
-    query: { query: 'message: error', language: 'kuery' },
-    filter: [pinnedHostFilter],
-  },
-  ...overrides,
-});
+const esqlTab: DiscoverSessionApiEmbeddableTab = {
+  type: DiscoverTabType.Default,
+  data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'FROM logs-*' },
+  sort: [],
+};
 
-describe('fromDiscoverSessionTab', () => {
-  // Old sessions can mark a Classic query as text based, so the query decides the tab type
-  it.each([false, true])(
-    'keeps the inline Data View ID and pinned filter conditions of a Classic tab (isTextBasedQuery: %s)',
-    (isTextBasedQuery) => {
-      const { id, label, tab, inlineDataViewId } = fromDiscoverSessionTab(
-        createSessionTab({ isTextBasedQuery })
-      );
+describe('fromSessionApiTab', () => {
+  it('keeps the inline Data View ID apart and leaves out session-only settings', () => {
+    const sessionTab: DiscoverSessionInternalData['tabs'][number] = {
+      id: 'tab-1',
+      label: 'Tab 1',
+      type: DiscoverTabType.Default,
+      data_source: {
+        type: AS_CODE_DATA_VIEW_SPEC_TYPE,
+        id: INLINE_DATA_VIEW_ID,
+        index_pattern: 'logs-*',
+      },
+      filters: [],
+      sort: [],
+      view_mode: VIEW_MODE.DOCUMENT_LEVEL,
+      hide_chart: false,
+      hide_table: false,
+    };
 
-      expect({ id, label, inlineDataViewId }).toEqual({
-        id: 'tab-1',
-        label: 'Tab 1',
-        inlineDataViewId: INLINE_DATA_VIEW_ID,
-      });
-      expect(tab).toMatchObject({
+    expect(fromSessionApiTab(sessionTab)).toEqual({
+      id: 'tab-1',
+      label: 'Tab 1',
+      inlineDataViewId: INLINE_DATA_VIEW_ID,
+      tab: {
         type: DiscoverTabType.Default,
-        data_source: {
-          type: AS_CODE_DATA_VIEW_SPEC_TYPE,
-          index_pattern: 'logs-*',
-          time_field: '@timestamp',
-        },
-        column_order: ['host.name', 'message'],
-        filters: [expect.objectContaining({ data_view_id: INLINE_DATA_VIEW_ID })],
-      });
-    }
-  );
-
-  it.each([
-    ['an Elasticsearch DSL query', { query_string: { query: 'status:500' } }],
-    ['a Lucene string', 'status:500'],
-  ])('reads %s saved without a language as Lucene', (_, legacyQuery) => {
-    const { tab } = fromDiscoverSessionTab(
-      createSessionTab({
-        // Queries saved before query languages existed have no language
-        serializedSearchSource: { index: 'data-view-id', query: legacyQuery as unknown as Query },
-      })
-    );
-
-    expect(tab).toMatchObject({
-      query: {
-        language: 'lucene',
-        expression: typeof legacyQuery === 'string' ? legacyQuery : JSON.stringify(legacyQuery),
+        data_source: { type: AS_CODE_DATA_VIEW_SPEC_TYPE, index_pattern: 'logs-*' },
+        filters: [],
+        sort: [],
+        view_mode: VIEW_MODE.DOCUMENT_LEVEL,
       },
     });
   });
 
-  it('leaves out the sample size of an ES|QL tab, as the session API does', () => {
-    const { tab } = fromDiscoverSessionTab(
-      createSessionTab({
-        isTextBasedQuery: true,
-        sampleSize: 100,
-        serializedSearchSource: { query: { esql: 'FROM logs' } },
-      })
-    );
-
-    expect(tab).not.toHaveProperty('sample_size');
-  });
-
-  it('leaves out the tab of a Classic tab saved without a Data View', () => {
-    expect(fromDiscoverSessionTab(createSessionTab({ serializedSearchSource: {} }))).toEqual({
-      id: 'tab-1',
-      label: 'Tab 1',
-    });
-  });
-
-  it('does not read the session controls, so controls that cannot be parsed do not fail the panel', () => {
-    expect(() =>
-      fromDiscoverSessionTab(createSessionTab({ controlGroupJson: '{not valid JSON' }))
-    ).not.toThrow();
-  });
-});
-
-describe('toSessionTabAttributes', () => {
-  it('searches with the stored filters, which the public format cannot always represent', () => {
-    const rangeFilter: Filter = {
-      meta: { type: 'range', key: '@timestamp', params: {} },
-      query: { range: { '@timestamp': { gte: '2026-11-01', time_zone: 'Europe/Rome' } } },
+  it('leaves out session-only settings of an ES|QL tab', () => {
+    const esqlSessionTab: DiscoverSessionApiEsqlTab = {
+      id: 'esql-tab',
+      label: 'ES|QL tab',
+      type: DiscoverTabType.Default,
+      data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'FROM logs-*' },
+      sort: [],
+      hide_chart: false,
+      hide_table: false,
+      esql_approximation: true,
     };
-    const sessionTab = fromDiscoverSessionTab(
-      createSessionTab({ serializedSearchSource: { index: 'data-view-id', filter: [rangeFilter] } })
-    );
 
-    expect(toSessionTabAttributes(sessionTab)).toMatchObject({
-      serializedSearchSource: { filter: [rangeFilter] },
+    expect(fromSessionApiTab(esqlSessionTab).tab).toEqual({
+      type: DiscoverTabType.Default,
+      data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'FROM logs-*' },
+      sort: [],
     });
   });
 });
@@ -157,5 +121,146 @@ describe('getTableSettingsOverrides', () => {
     };
 
     expect(getTableSettingsOverrides({}, tableSettings)).toEqual(tableSettings);
+  });
+});
+
+describe('withTableSettings', () => {
+  it('applies the changed settings', () => {
+    expect(withTableSettings(classicTab, { columns: ['host.name'] })).toEqual({
+      ...classicTab,
+      column_order: ['host.name'],
+    });
+  });
+
+  it('clears a setting changed to undefined', () => {
+    const { rows_per_page: rowsPerPage, ...tabWithoutRowsPerPage } = classicTab;
+
+    expect(withTableSettings(classicTab, { rowsPerPage: undefined })).toEqual(
+      tabWithoutRowsPerPage
+    );
+  });
+});
+
+describe('toTabInitState', () => {
+  it('builds the search and table state of the tab, with its inline Data View ID', () => {
+    const inlineTab: DiscoverSessionApiEmbeddableTab = {
+      ...classicTab,
+      data_source: { type: AS_CODE_DATA_VIEW_SPEC_TYPE, index_pattern: 'logs-*' },
+    };
+
+    const state = toTabInitState({ tab: inlineTab, inlineDataViewId: INLINE_DATA_VIEW_ID });
+    expect(state).toMatchObject({
+      columns: ['message'],
+      rowsPerPage: 25,
+      viewMode: VIEW_MODE.DOCUMENT_LEVEL,
+      serializedSearchSource: { index: { id: INLINE_DATA_VIEW_ID, title: 'logs-*' } },
+    });
+  });
+
+  it('has no search state for a panel without a tab', () => {
+    expect(toTabInitState({})).toEqual({ serializedSearchSource: {} });
+  });
+});
+
+describe('withQuery', () => {
+  it('replaces the query of a Classic tab', () => {
+    const panelTab = { tab: classicTab, inlineDataViewId: INLINE_DATA_VIEW_ID };
+    const nextPanelTab = withQuery(panelTab, { language: 'kuery', query: 'status:500' });
+    expect(nextPanelTab).toEqual({
+      tab: { ...classicTab, query: { language: 'kql', expression: 'status:500' } },
+      inlineDataViewId: INLINE_DATA_VIEW_ID,
+    });
+  });
+
+  it('removes the query of a Classic tab when the panel has none', () => {
+    const { query, ...tabWithoutQuery } = classicTab;
+
+    expect(withQuery({ tab: classicTab }, undefined)).toEqual({ tab: tabWithoutQuery });
+  });
+
+  it('leaves an ES|QL tab and a panel without a tab unchanged', () => {
+    const esqlPanelTab = { tab: esqlTab };
+    const panelTab = {};
+
+    expect(withQuery(esqlPanelTab, { language: 'kuery', query: '' })).toBe(esqlPanelTab);
+    expect(withQuery(panelTab, { language: 'kuery', query: '' })).toBe(panelTab);
+  });
+});
+
+describe('withFilters', () => {
+  it('replaces the filters of a Classic tab', () => {
+    const filter = { meta: { index: 'data-view' }, query: { match_phrase: { status: 500 } } };
+
+    expect(withFilters({ tab: classicTab }, [filter])).toEqual({
+      tab: {
+        ...classicTab,
+        filters: [
+          {
+            type: 'dsl',
+            data_view_id: 'data-view',
+            dsl: { query: { match_phrase: { status: 500 } } },
+          },
+        ],
+      },
+    });
+  });
+
+  it('clears the filters of a Classic tab when the panel has none', () => {
+    const filteredTab: DiscoverSessionApiEmbeddableTab = {
+      ...classicTab,
+      filters: [{ type: 'dsl', dsl: { query: { match_phrase: { status: 500 } } } }],
+    };
+
+    expect(withFilters({ tab: filteredTab }, undefined)).toEqual({ tab: classicTab });
+  });
+
+  it('leaves an ES|QL tab and a panel without a tab unchanged', () => {
+    const esqlPanelTab = { tab: esqlTab };
+    const panelTab = {};
+
+    expect(withFilters(esqlPanelTab, [])).toBe(esqlPanelTab);
+    expect(withFilters(panelTab, [])).toBe(panelTab);
+  });
+});
+
+describe('withDataView', () => {
+  it('references a persisted Data View', () => {
+    const panelTab = { tab: classicTab, inlineDataViewId: INLINE_DATA_VIEW_ID };
+    const dataView = buildDataViewMock({ id: 'other-data-view' });
+    const nextPanelTab = withDataView(panelTab, dataView);
+    expect(nextPanelTab).toEqual({
+      tab: {
+        ...classicTab,
+        data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'other-data-view' },
+      },
+    });
+  });
+
+  it('keeps an ad hoc Data View inline, with its ID apart', () => {
+    const dataView = buildDataViewMock({
+      id: INLINE_DATA_VIEW_ID,
+      title: 'logs-*',
+      isPersisted: false,
+    });
+    const nextPanelTab = withDataView({ tab: classicTab }, dataView);
+    expect(nextPanelTab).toEqual({
+      tab: {
+        ...classicTab,
+        data_source: expect.objectContaining({
+          type: AS_CODE_DATA_VIEW_SPEC_TYPE,
+          index_pattern: 'logs-*',
+        }),
+      },
+      inlineDataViewId: INLINE_DATA_VIEW_ID,
+    });
+  });
+
+  it('leaves an ES|QL tab and a panel without a Data View unchanged', () => {
+    const esqlPanelTab = { tab: esqlTab };
+    const classicPanelTab = { tab: classicTab };
+
+    const dataView = buildDataViewMock({});
+    expect(withDataView(esqlPanelTab, dataView)).toBe(esqlPanelTab);
+    expect(withDataView(classicPanelTab, undefined)).toBe(classicPanelTab);
   });
 });

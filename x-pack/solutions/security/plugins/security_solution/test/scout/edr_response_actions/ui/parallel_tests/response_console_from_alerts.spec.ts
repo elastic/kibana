@@ -44,7 +44,7 @@ spaceTest.describe(
     spaceTest.beforeEach(async ({ browserAuth }) => {
       // `siemV5.all` does not include response-action sub-features, so platform_engineer
       // never renders Respond. Same default role as the Cypress suite.
-      await browserAuth.loginAsSecurityRole('endpoint_operations_analyst');
+      await browserAuth.loginAsEndpointOperationsAnalyst();
     });
 
     spaceTest.afterAll(async () => {

@@ -21,6 +21,7 @@ import { useBoolean, useDebounceFn } from '@kbn/react-hooks';
 import { useCanvasEvents } from '../state_management';
 import { usePendingConnectionContext } from '../canvas_connection_highlight';
 import { getFlowDimStyles, useFlowHighlightState } from '../canvas_flow_highlight';
+import { UNSAVED_EDGE_DASH, useIsUnsaved } from '../canvas_unsaved_marks';
 import { useCanvasReadOnly } from '../canvas_read_only_context';
 import type { ClassicCanvasEdge } from '../types';
 
@@ -89,6 +90,7 @@ export function AnimatedEdge({
   const [showMenu, menu] = useBoolean();
   const flowHighlightState = useFlowHighlightState(id, 'edge');
   const isConnecting = usePendingConnectionContext() !== null;
+  const unsaved = useIsUnsaved(id, 'edge');
   const canUnhook = Boolean(data?.editable) && !readOnly;
   const processingTarget = data?.processingTarget;
   const routingLine = data?.routingLine;
@@ -222,8 +224,9 @@ export function AnimatedEdge({
       ...style,
       stroke: strokeColor,
       strokeWidth: 1,
+      ...(unsaved ? { strokeDasharray: UNSAVED_EDGE_DASH } : {}),
     }),
-    [style, strokeColor]
+    [style, strokeColor, unsaved]
   );
 
   const MenuButton = (
@@ -254,6 +257,7 @@ export function AnimatedEdge({
       onMouseLeave={close}
       data-test-subj={`streamsCanvasEdge-${id}`}
       data-flow-highlight={flowHighlightState}
+      data-unsaved={unsaved || undefined}
       css={getFlowDimStyles(flowHighlightState)}
     >
       <BaseEdge

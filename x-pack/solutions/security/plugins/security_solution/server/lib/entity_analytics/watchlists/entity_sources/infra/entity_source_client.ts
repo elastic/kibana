@@ -170,11 +170,13 @@ export class WatchlistEntitySourceClient {
       entitySource.indexPattern !== undefined &&
       entitySource.indexPattern !== currentSource.indexPattern;
 
+    // The old API key is replaced when the index pattern changed or the type changed from index to
+    // non-index. It is invalidated only after the saved object is updated (see step 5), so a
+    // rejected update never leaves the source pointing at a dead key.
+    const shouldInvalidateOldKey =
+      (indexPatternChanged || (wasIndex && !isNowIndex)) && Boolean(currentSource.apiKeyId);
+
     let apiKey = {};
-    // Invalidates old API key: index pattern changed or type changed from index to non-index
-    if ((indexPatternChanged || (wasIndex && !isNowIndex)) && currentSource.apiKeyId) {
-      await invalidateEntitySourceApiKey(coreStart.security, currentSource.apiKeyId, logger);
-    }
     // Needs new API key: index pattern changed, type changed from non-index to index, or API key is missing (re-auth)
     if (isNowIndex && (indexPatternChanged || !wasIndex || !currentSource.apiKeyId)) {
       if (!this.dependencies.hasEncryptionKey) {
@@ -201,6 +203,11 @@ export class WatchlistEntitySourceClient {
         newEntitySource,
         { refresh: 'wait_for' }
       );
+
+    // Step 5: Invalidate the replaced API key now that the update is saved
+    if (shouldInvalidateOldKey && currentSource.apiKeyId) {
+      await invalidateEntitySourceApiKey(coreStart.security, currentSource.apiKeyId, logger);
+    }
 
     return { ...attributes, id: entitySource.id };
   }

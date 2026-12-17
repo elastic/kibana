@@ -56,6 +56,99 @@ const distinctCapped = (values: string[]): string[] =>
 const toFrustrationPages = (urls: string[]): string[] =>
   distinctCapped(urls.flatMap((url) => toPagePath(url) ?? []));
 
+// A navigation without a URL still ends the preceding visit. Keep its empty placeholder.
+const urlsOf = (value: EsqlRow[string]): string[] =>
+  (Array.isArray(value) ? value : [value]).filter((url): url is string => typeof url === 'string');
+
+interface VisitStarts {
+  urls: string[];
+  starts: string[];
+}
+
+/**
+ * EDOT logs full-page navigations at DOMContentLoaded, after the page may have thrown errors, so
+ * the visit a page load opens starts at its `documentLoad` span, as in the session timeline: each
+ * span goes to the nearest navigation after it, when that one is a page load of the same page. An
+ * in-app navigation a router makes before DOMContentLoaded stays a visit of its own, after it.
+ */
+const visitStartsOf = (row: EsqlRow, visitUrls: string[]): VisitStarts => {
+  const starts = stringsOf(row.visit_starts);
+  const unchanged = { urls: visitUrls, starts };
+  if (!row.load_navigations || !row.document_starts) return unchanged;
+
+  const loads = new Set(stringsOf(row.load_navigations));
+  const documentStarts = stringsOf(row.document_starts);
+  const documentUrls = urlsOf(row.document_urls);
+  if (documentStarts.length !== documentUrls.length) return unchanged;
+
+  // Without a preceding navigation the span could belong to a truncated visit.
+  const lastIndex = starts.length - 1;
+  const navigations = starts.flatMap((start, index) =>
+    loads.has(start) && index < lastIndex
+      ? [{ at: Date.parse(start), page: toPagePath(visitUrls[index]), index }]
+      : []
+  );
+  const spans = documentStarts.map((start, index) => ({
+    at: Date.parse(start),
+    page: toPagePath(documentUrls[index]),
+    index,
+  }));
+  // Newest first, a navigation before the span of the same time
+  const timeline = [
+    ...navigations.map((entry) => ({ ...entry, isSpan: false })),
+    ...spans.map((entry) => ({ ...entry, isSpan: true })),
+  ].sort((a, b) => b.at - a.at || Number(a.isSpan) - Number(b.isSpan));
+
+  const spanOfVisit = new Map<number, number>();
+  let pending: (typeof navigations)[number] | undefined;
+  for (const entry of timeline) {
+    if (!entry.isSpan) {
+      pending = entry;
+    } else if (pending && pending.page === entry.page) {
+      spanOfVisit.set(pending.index, entry.index);
+      pending = undefined;
+    }
+  }
+  if (spanOfVisit.size === 0) return unchanged;
+
+  const visits = starts.map((start, index) => ({
+    url: visitUrls[index],
+    start: documentStarts[spanOfVisit.get(index) ?? -1] ?? start,
+  }));
+  if (visits.some(({ start }) => Number.isNaN(Date.parse(start)))) return unchanged;
+  // A visit moved to its span's time goes after the in-app navigations in between.
+  visits.sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+  return { urls: visits.map(({ url }) => url), starts: visits.map(({ start }) => start) };
+};
+
+/** Match each issue to the latest visit at or before it, with visits ordered newest first. */
+export const toIssuePages = (
+  issueTimes: unknown,
+  visitUrls: string[],
+  visitStarts: unknown,
+  visitCount = visitUrls.length
+): string[] => {
+  const starts = (Array.isArray(visitStarts) ? visitStarts : [visitStarts]).map((start) =>
+    typeof start === 'string' ? Date.parse(start) : NaN
+  );
+  if (visitUrls.length === 0 || starts.length !== visitUrls.length || starts.some(Number.isNaN)) {
+    return [];
+  }
+  const times = (Array.isArray(issueTimes) ? issueTimes : [issueTimes]).flatMap((time) =>
+    typeof time === 'string' && !Number.isNaN(Date.parse(time)) ? [Date.parse(time)] : []
+  );
+  return distinctCapped(
+    times.flatMap((time) => {
+      const index = starts.findIndex((start) => start <= time);
+      // An issue before navigation belongs to the first page, unless that visit was truncated.
+      if (index < 0 && visitCount > starts.length) {
+        return [];
+      }
+      return toPagePath(visitUrls[index < 0 ? starts.length - 1 : index]) ?? [];
+    })
+  );
+};
+
 const byVital = <T>(valueOf: (vital: CoreWebVital) => T): Record<CoreWebVital, T> => ({
   lcp: valueOf(CORE_WEB_VITAL.lcp),
   inp: valueOf(CORE_WEB_VITAL.inp),
@@ -147,6 +240,9 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
       return [];
     }
     const journey = toJourney(stringsOf(row.pages));
+    const rowVisitUrls = urlsOf(row.visit_urls);
+    const { urls: visitUrls, starts: visitStarts } = visitStartsOf(row, rowVisitUrls);
+    const visitCount = numberOr(row.visit_count, rowVisitUrls.length);
     const [lastUrl] = stringsOf(row.exit);
     const lastPage = lastUrl ? toPagePath(lastUrl) : null;
     const pageViewCount = numberOr(row.page_view_count, 0);
@@ -183,6 +279,13 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
         frustration_count: numberOr(row.frustration_count, 0),
         frustration_targets: distinctCapped(stringsOf(row.frustration_targets)),
         frustration_pages: toFrustrationPages(stringsOf(row.frustration_urls)),
+        js_error_pages: toIssuePages(row.js_error_times, visitUrls, visitStarts, visitCount),
+        failed_request_pages: toIssuePages(
+          row.failed_request_times,
+          visitUrls,
+          visitStarts,
+          visitCount
+        ),
         http_request_count: numberOr(row.http_request_count, 0),
         http_failed_request_count: numberOr(row.http_failed_request_count, 0),
         http_request_duration: {

@@ -64,7 +64,7 @@ triggers:
           description: Hunt child's result status, one of `success`, `partial`, `retired_incomplete` or `failed`. `partial` and `failed` leave the report eligible for a later sweep; `retired_incomplete` means the report is retired after a gap no rerun can close, so the absence of a hit is settled but not a clean verdict.
         hasConfirmedHit:
           type: boolean
-          description: Whether the hunt cleared the confirmed-hit bar.
+          description: Whether the hunt cleared the confirmed-hit bar. For a hunt that did not finish, whether the report keeps a confirmed hit an earlier run recorded.
         # Number of SSE attachments the hunt child prepared (hunt.yaml's `sse_count` output).
         # `attach_sse`'s foreach swallows a per-item attach failure with `continue`, so without
         # this count, packaging has no way to tell a partial attach (some items landed, some
@@ -355,14 +355,20 @@ steps:
         {% assign convergedCount = packaged.converged | size -%}
         {% assign alreadyOpen = packaged.alreadyOpenCount | default: 0 -%}
         {% assign coveredCount = convergedCount | plus: alreadyOpen -%}
+        {% assign unfinished = inputs.coverageGaps | where: 'reason', 'hunt_unfinished' | size -%}
+        {% if unfinished > 0 %}{% assign no_hit_lead = 'The hunt did not finish, so it is unknown whether the environment has a hit.' %}{% else %}{% assign no_hit_lead = 'No confirmed hits this run.' %}{% endif -%}
         {% if variables.package_status != 'success' and packaged.status != 'packaged' -%}
         Packaging did not complete: {{ variables.package_reason }}. No proposals were created and the Investigation stays open{% if inputs.huntStatus == 'partial' and inputs.hasConfirmedHit != true %}; a later sweep hunts this report again{% else %} for a retry{% endif %}.
+        {% elsif inputs.hasConfirmedHit == true and unfinished > 0 -%}
+        The hunt did not finish, but the report keeps the confirmed hit an earlier run recorded, so packaging left this Investigation, its Proposals and its coverage knowledge as that run left them.
         {% elsif packaged.dismiss == true and variables.dismiss_close_failed == true -%}
-        No confirmed hits, but packaging could not close this Investigation{% if inputs.huntStatus != 'retired_incomplete' %} as benign{% endif %} ({{ steps.dismiss_investigation_if_clean.error.message }}), so it is still open. A manual run targeting this reportId retries the close.
+        {{ no_hit_lead }} Packaging could not close this Investigation{% if inputs.huntStatus != 'retired_incomplete' %} as benign{% endif %} ({{ steps.dismiss_investigation_if_clean.error.message }}), so it is still open. A manual run targeting this reportId retries the close.
         {% elsif packaged.dismissHold == 'open_proposal' -%}
-        No confirmed hits this run, but the Investigation still has a Proposal from an earlier run that is pending or executing, so packaging left it open rather than closing it. Decide the existing Proposal first{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
+        {{ no_hit_lead }} The Investigation still has a Proposal from an earlier run that is pending or executing, so packaging left it open rather than closing it. Decide the existing Proposal first{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% elsif packaged.dismissHold == 'check_failed' -%}
-        No confirmed hits this run, but packaging could not verify whether the Investigation has an open Proposal, so it left the Investigation open rather than risk closing it over one{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
+        {{ no_hit_lead }} Packaging could not verify whether the Investigation has an open Proposal, so it left the Investigation open rather than risk closing it over one{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
+        {% elsif packaged.dismiss == true and inputs.huntStatus == 'retired_incomplete' and unfinished > 0 -%}
+        {{ no_hit_lead }} Packaging closed this Investigation as other rather than benign, because the report is retired without a finished hunt{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% elsif packaged.dismiss == true -%}
         {% assign nothing_searched = inputs.coverageGaps | where: 'reason', 'nothing_searched' | size -%}
         No confirmed hits, so packaging closed this Investigation as {% if inputs.huntStatus == 'retired_incomplete' and nothing_searched > 0 %}other rather than benign, because no search ran and the report is retired without one{% elsif inputs.huntStatus == 'retired_incomplete' %}other rather than benign, because part of the report could not be searched and the report is retired without a full search{% else %}benign{% endif %}{% if inputs.huntStatus == 'retired_incomplete' and nothing_searched == 0 %}{% if inputs.coverageGaps != nil and inputs.coverageGaps != empty %}; the Investigation summary names what was not searched{% endif %}{% endif %}{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}{% if inputs.huntStatus == 'retired_incomplete' %}; recorded{% else %} and recorded{% endif %} {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.

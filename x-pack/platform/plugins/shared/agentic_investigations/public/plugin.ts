@@ -27,6 +27,7 @@ import type {
   AgenticInvestigationsPublicSetupDependencies,
   AgenticInvestigationsPublicStartDependencies,
   ImpactEntityOpener,
+  InvestigationOverviewCallout,
   AlertFlyoutRegistration,
 } from './types';
 
@@ -61,6 +62,7 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
   private readonly groupedAttachments = createFlyoutGroupedAttachmentsRegistry();
   private impactEntityOpener: ImpactEntityOpener | undefined;
   private readonly alertFlyouts = new Map<string, AlertFlyoutRegistration>();
+  private readonly overviewCallouts = new Map<string, InvestigationOverviewCallout>();
 
   constructor(context: PluginInitializerContext<AgenticInvestigationsPublicConfig>) {
     this.escalationsEnabled = context.config.get().escalations.enabled;
@@ -124,6 +126,7 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
         escalationsEnabled: this.escalationsEnabled,
         groupedAttachments: this.groupedAttachments,
         getImpactEntityOpener: () => this.impactEntityOpener,
+        getOverviewCallout: (agentId) => this.overviewCallouts.get(agentId),
         templates: this.escalationsEnabled
           ? [investigationTemplate, escalationTemplate]
           : [investigationTemplate],
@@ -133,6 +136,14 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
       registerImpactEntityOpener: (opener) => {
         this.impactEntityOpener = opener;
       },
+      registerInvestigationOverviewCallout: (agentId, callout) => {
+        this.overviewCallouts.set(agentId, callout);
+        return () => {
+          if (this.overviewCallouts.get(agentId) === callout) {
+            this.overviewCallouts.delete(agentId);
+          }
+        };
+      },
       InvestigationCard: LazyInvestigationCard,
     };
   }
@@ -140,5 +151,6 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
   stop() {
     this.impactEntityOpener = undefined;
     this.alertFlyouts.clear();
+    this.overviewCallouts.clear();
   }
 }
