@@ -41,7 +41,7 @@ describe('dateHistogramToESQL TBUCKET', () => {
   it('uses TBUCKET with the target bucket count for auto interval on @timestamp', () => {
     expect(
       convert({ sourceField: '@timestamp', timeFieldName: '@timestamp', interval: 'auto' })
-    ).toBe('TBUCKET(75)');
+    ).toBe('TBUCKET(100)');
   });
 
   it('uses TBUCKET with a fixed interval on @timestamp', () => {
@@ -53,7 +53,7 @@ describe('dateHistogramToESQL TBUCKET', () => {
   it('keeps BUCKET for other time fields', () => {
     expect(
       convert({ sourceField: 'order_date', timeFieldName: 'order_date', interval: 'auto' })
-    ).toBe('BUCKET(order_date, 75, ?_tstart, ?_tend)');
+    ).toBe('BUCKET(order_date, 100, ?_tstart, ?_tend)');
   });
 
   it('keeps BUCKET when the histogram field is not the data view time field', () => {

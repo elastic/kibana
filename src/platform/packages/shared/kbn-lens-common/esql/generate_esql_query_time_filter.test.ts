@@ -74,7 +74,7 @@ describe('generateEsqlQuery time range WHERE clause', () => {
 
     expect(result).toMatchObject({ success: true });
     expect(result.success && result.esql).toBe(
-      'FROM myIndexPattern | STATS COUNT(___records___) BY TBUCKET(75)'
+      'FROM myIndexPattern | STATS COUNT(___records___) BY TBUCKET(100)'
     );
   });
 });

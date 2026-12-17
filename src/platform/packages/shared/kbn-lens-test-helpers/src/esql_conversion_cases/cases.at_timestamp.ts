@@ -43,9 +43,9 @@ export const buildAtTimestampCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${logsAtTimestampFrom} | STATS COUNT(*) BY TBUCKET(75)`,
-        columnNames: ['COUNT(*)', 'TBUCKET(75)'],
-        expectedSourceIds: { 'COUNT(*)': ['col2'], 'TBUCKET(75)': ['col1'] },
+        esql: `${logsAtTimestampFrom} | STATS COUNT(*) BY TBUCKET(100)`,
+        columnNames: ['COUNT(*)', 'TBUCKET(100)'],
+        expectedSourceIds: { 'COUNT(*)': ['col2'], 'TBUCKET(100)': ['col1'] },
       },
     },
     {
