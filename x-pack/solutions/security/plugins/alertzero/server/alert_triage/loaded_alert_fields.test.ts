@@ -6,7 +6,6 @@
  */
 
 import { ALERT_ANALYSIS_FIELDS } from '@kbn/workflows/managed';
-import { entityIdsOf } from '../step_types/alert_triage/group_proposals_step';
 import { REPLAY_PARITY_SCENARIOS } from './grouping_replay_parity_fixture';
 import { LOADED_ALERT_FIELDS } from './loaded_alert_fields';
 import { buildPatternKeys, getDetection, getField } from './pattern_key';
@@ -66,11 +65,6 @@ describe('LOADED_ALERT_FIELDS', () => {
       buildProposalText({ alerts, ruleName: 'R', confidenceFloor: 0.8, kind: 'keyed' });
     expect(text(trimmed)).toEqual(text(docs));
     expect(buildEntitySummary(trimmed)).toEqual(buildEntitySummary(docs));
-  });
-
-  it('gives the same entity ids as the full alerts', () => {
-    expect(trimmed.map(entityIdsOf)).toEqual(docs.map(entityIdsOf));
-    expect(entityIdsOf(trimmed[0])).toEqual(['host:h-1', 'user:u-1']);
   });
 
   it('keeps every field Alert Analysis reads, with the same values', () => {

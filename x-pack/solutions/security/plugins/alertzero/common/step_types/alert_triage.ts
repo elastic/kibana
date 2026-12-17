@@ -23,21 +23,6 @@ export const TRIAGE_REVOKE_FP_DECISION_STEP_ID = 'alertzero.triage.revokeFpDecis
 
 const idSchema = z.string().trim().min(1).max(256);
 
-const impactedEntityOutputSchema = () =>
-  z.object({
-    id: z.string(),
-    name: z.string(),
-    type: z.enum(['host', 'user']),
-  });
-
-// Bounded on input only: an output is built from alert fields, and a long one must not fail the step.
-const impactedEntityInputSchema = () =>
-  z.object({
-    id: z.string().max(512),
-    name: z.string().max(512),
-    type: z.enum(['host', 'user']),
-  });
-
 /** The longest sweep interval the Worker settings accept: `WorkerScheduleInterval` is at most five digits and a unit, so `99999d`. */
 const MAX_INTERVAL_MINUTES = 99_999 * 24 * 60;
 
@@ -231,18 +216,6 @@ const groupFpCandidatesInputSchema = lazySchema(() =>
       ),
     autonomy: z.enum(['manual', 'supervised']),
     space_id: idSchema.describe('Space of the alerts. It is part of every key hash.'),
-    impacted_entities: z
-      .array(impactedEntityInputSchema())
-      .max(100)
-      .optional()
-      .describe('Entities the analysis found. Each new proposal keeps those its alerts name.'),
-    other_alert_ids: z
-      .array(idSchema)
-      .max(1000)
-      .optional()
-      .describe(
-        'Alerts of the batch that are in no proposal, for the entities of their Investigation.'
-      ),
     inconclusive_alert_ids: z
       .array(idSchema)
       .max(1000)
@@ -269,7 +242,6 @@ const groupFpCandidatesOutputSchema = lazySchema(() =>
             ),
           title: z.string(),
           comment: z.string(),
-          impacted_entities: z.array(impactedEntityOutputSchema()),
         })
       )
       .describe('New proposals, one review each.'),
@@ -285,9 +257,6 @@ const groupFpCandidatesOutputSchema = lazySchema(() =>
           alerts_page_query: z
             .string()
             .describe('Query string of the Alerts page link that shows just the added alerts.'),
-          impacted_entities: z
-            .array(impactedEntityOutputSchema())
-            .describe('Entities the added alerts name, for the owner Investigation.'),
         })
       )
       .describe('Alerts added to an open proposal.'),
@@ -299,9 +268,6 @@ const groupFpCandidatesOutputSchema = lazySchema(() =>
     alerts_pooled: z.number(),
     proposals_created: z.number(),
     missing_alert_ids: z.array(z.string()).describe('Ids that no longer match an alert.'),
-    other_impacted_entities: z
-      .array(impactedEntityOutputSchema())
-      .describe('Entities that the alerts in `other_alert_ids` name. Empty if none could be read.'),
     inconclusive_alerts_page_query: z
       .string()
       .describe(
