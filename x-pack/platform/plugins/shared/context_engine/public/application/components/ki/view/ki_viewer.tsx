@@ -23,6 +23,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useState } from 'react';
+import { isDreamedKiType } from '../../../../../common/dreaming';
 import {
   readKiDocumentLifecycleStatus,
   resolveKiStatus,
@@ -36,7 +37,8 @@ import { getKiDisplayTitle } from '../list/list_ki_helpers';
 import { KiFormattedDate } from '../shared/ki_formatted_date';
 import { KiStatusBadge } from '../shared/ki_status_badge';
 import { KiTypeDisplay } from '../shared/ki_type_display';
-import { getKiTypePath } from '../shared/ki_type_groups';
+import { getKiTreeType, getKiTypePath } from '../shared/ki_type_groups';
+import { KiConnectionsSection } from './connections/ki_connections_section';
 import { KiContentPanel } from './content/ki_content_panel';
 import { ViewKiRawJsonPanel } from './content/view_ki_raw_json_panel';
 import { ViewKiMetadataPanel } from './metadata/view_ki_metadata_panel';
@@ -222,6 +224,10 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
   const canEdit = canWrite && !isDeleted;
   const showActions = canWrite && document !== undefined && !isEditing;
   const shownMode: KiViewerMode = isEditing ? 'content' : mode;
+  const showConnections =
+    shownMode === 'content' &&
+    document !== undefined &&
+    isDreamedKiType(getKiTreeType(document.type));
 
   return (
     <EuiPanel hasBorder paddingSize="l" css={styles.panel} data-test-subj="contextKiViewer">
@@ -278,6 +284,14 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
           onSave={saveContent}
         />
       )}
+
+      {showConnections ? (
+        <KiConnectionsSection
+          aiIndexId={aiIndexId}
+          kiId={ki?.id ?? kiId}
+          kiTitle={getKiDisplayTitle(document?.title)}
+        />
+      ) : null}
 
       <EuiAccordion
         id={detailsId}
