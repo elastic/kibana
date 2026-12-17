@@ -78,7 +78,7 @@ export const ColorSwatch = ({
       isOpen={colorPickerVisible}
       repositionOnScroll={true}
       closePopover={() => dispatch(hideColorPickerVisibility())}
-      anchorPosition="upLeft"
+      anchorPosition="downLeft"
       css={css`
         display: flex;
         justify-content: center;
