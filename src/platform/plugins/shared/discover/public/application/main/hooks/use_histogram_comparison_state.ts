@@ -13,7 +13,6 @@ import { useProfileAccessor } from '../../../context_awareness';
 import type {
   HistogramComparisonContext,
   HistogramComparisonController,
-  HistogramComparisonSelection,
 } from '../../../context_awareness/types';
 
 export const useHistogramComparisonController = ({
@@ -43,15 +42,9 @@ export const useOptionalObservable = <T>(observable: Observable<T> | undefined):
   return value;
 };
 
-export const useHistogramComparisonState = (
+export const useHistogramComparisonKey = (
   context: HistogramComparisonContext
-): {
-  controller: HistogramComparisonController | undefined;
-  selection: HistogramComparisonSelection | undefined;
-  /** True when a profile can compare the current query, whether or not a pattern is selected. */
-  isQuerySupported: boolean;
-} => {
+): string | undefined => {
   const controller = useHistogramComparisonController(context);
-  const selection = useOptionalObservable(controller?.selection$);
-  return { controller, selection, isQuerySupported: controller !== undefined };
+  return useOptionalObservable(controller?.key$);
 };

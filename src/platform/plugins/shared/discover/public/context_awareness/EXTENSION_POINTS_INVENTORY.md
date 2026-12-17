@@ -100,9 +100,9 @@ columns: [
 
 **Use when:** A row should be compared with the histogram total. Profiles that replace the chart do not implement this.
 
-**Returns:** A controller for the profile that owns the current query. `selection$` is the current selection. `select` stores a row, and `clear` removes it. Both only change that profile's state.
+**Returns:** A controller for the profile that owns the current query. `key$` exposes only the active comparison key for row headers. `getComparison$` takes Discover's scoped ES|QL executor and emits a chart comparison or `undefined` when there is no applicable selection. The profile keeps its row selection and toggle logic private.
 
-**Table-to-main-view pattern:** The owning profile writes registered `Ui` state through the controller, and the table and chart subscribe to the same `selection$`. The state is observable, scoped to one tab, and never persisted to the URL or saved session. Query or variable changes invalidate a selection. Time and filter changes keep the selection, and the histogram recounts it with the request that produced the loaded chart. Discover owns requests, cancellation, and Inspector integration; Unified Histogram applies render-only attributes and shows a dismissible badge that clears the selection. New effects should add a specifically named controller rather than a generic event bus.
+**Table-to-main-view pattern:** The profile stores the selection in registered per-tab `Ui` state, never in the URL or saved session. Query or variable changes invalidate the selection. The profile supplies the labels, count loader, and Inspector metadata and cleanup. Keep the comparison object stable while the selection is unchanged. Discover forwards it to Unified Histogram and calls `removeRequests` when the comparison changes or unmounts. Unified Histogram supplies the loaded chart's buckets, fetch parameters, and cancellation signal, so a refresh or a time or filter change recounts the same selection.
 
 ---
 
@@ -173,6 +173,18 @@ columns: [
 **Implementation examples:**
 
 - [Logs data source profile](profile_providers/observability/logs_data_source_profile/accessors/get_row_additional_leading_controls.ts)
+
+---
+
+### Cascade row headers — `getCascadeRowHeaderConfiguration`
+
+**Changes:** Adds actions before the existing group row menu and optionally emphasizes the row's sparkline.
+
+**Use when:** A profile needs a group action in the cascade. Resolve the query, variables, data view and histogram availability once per cascade. Call `prev(params)` and preserve earlier profiles' actions.
+
+**Returns:** A function of the row ID, column, value, viewport mode and active comparison key, or `undefined`. Both the actions and sparkline use this function. On mobile, only the built-in menu is shown, but the profile can still highlight a selected sparkline.
+
+**Implementation example:** [Patterns data source profile](profile_providers/common/patterns_data_source_profile/histogram_comparison.tsx)
 
 ---
 

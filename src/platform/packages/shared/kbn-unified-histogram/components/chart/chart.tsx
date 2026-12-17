@@ -677,6 +677,8 @@ export function UnifiedHistogramChart({
     );
   }
 
+  const showComparison = chartVisible && isHistogramComparisonAvailable && !!comparison;
+
   return (
     <>
       <ChartSectionTemplate
@@ -687,6 +689,7 @@ export function UnifiedHistogramChart({
           leftSide: toolbarSelectors,
           rightSide: chartVisible ? actions : [],
           additionalControls: {
+            shrinkPrependRight: showComparison,
             prependRight: (
               <EuiFlexGroup
                 alignItems="center"
@@ -700,8 +703,8 @@ export function UnifiedHistogramChart({
                     data-test-subj="unifiedHistogramApproximationApplied"
                   />
                 </EuiFlexItem>
-                {chartVisible && isHistogramComparisonAvailable && comparison ? (
-                  <EuiFlexItem grow={false}>
+                {showComparison ? (
+                  <EuiFlexItem grow={false} css={css({ minWidth: 0 })}>
                     <HistogramComparisonBadge
                       description={comparison.description}
                       explanation={comparison.approximateReason}

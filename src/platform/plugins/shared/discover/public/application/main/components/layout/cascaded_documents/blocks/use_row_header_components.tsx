@@ -48,16 +48,10 @@ import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldTerminals } from '@kbn/esql-utils/src/utils/esql_fields_utils';
 import { SparklineRenderer } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer';
-import type { SparklineComparison } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_chart';
+import type { CascadeRowHeaderConfiguration } from '../../../../../../context_awareness/types';
 import { type UpdateESQLQueryFn } from '../../../../../../context_awareness';
 import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
 import { getPatternCellRenderer } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/pattern_cell_renderer';
-import {
-  compareWithTotalLabel,
-  compareWithTotalTooltip,
-  stopComparingWithTotalLabel,
-  stopComparingWithTotalTooltip,
-} from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/histogram_comparison_strings';
 import type { ESQLDataGroupNode } from './types';
 import type { internalStateActions } from '../../../../state_management/redux';
 import { useDiscoverServices } from '../../../../../../hooks/use_discover_services';
@@ -406,43 +400,22 @@ const NO_VALUE_PLACEHOLDER = i18n.translate('discover.dataCascade.row.action.noV
 const getArrayBadgeDisplayValue = (value: string | number) =>
   typeof value === 'number' ? value : value || NO_VALUE_PLACEHOLDER;
 
-/** Lets a group row toggle its comparison with the main histogram. */
-export interface GroupHistogramComparison {
-  isSelected: (rowData: ESQLDataGroupNode) => boolean;
-  toggle: (rowData: ESQLDataGroupNode) => void;
-}
-
-const isComparableGroup = (rowData: ESQLDataGroupNode) =>
-  Boolean(rowData.groupValue) && rowData.groupValue !== GROUP_NOT_SET_VALUE;
-
-const canCompareGroup = (
-  histogramComparison: GroupHistogramComparison | undefined,
-  rowData: ESQLDataGroupNode,
-  isMobile: boolean
-): histogramComparison is GroupHistogramComparison =>
-  Boolean(histogramComparison) && !isMobile && isComparableGroup(rowData);
-
-const getSparklineComparison = (
-  histogramComparison: GroupHistogramComparison | undefined,
-  rowData: ESQLDataGroupNode,
-  isMobile: boolean
-): SparklineComparison | undefined => {
-  if (histogramComparison?.isSelected(rowData)) {
-    return 'selected';
-  }
-  return canCompareGroup(histogramComparison, rowData, isMobile) ? 'unselected' : undefined;
-};
-
 export function useEsqlDataCascadeRowHeaderComponents(
   editorQueryMeta: ESQLStatsQueryMeta,
   selectedColumns: string[],
   togglePopover: ReturnType<typeof useEsqlDataCascadeRowActionHelpers>['togglePopover'],
   columnTypes: Map<string, 'number' | 'array'>,
-  histogramComparison?: GroupHistogramComparison
+  configureRow?: CascadeRowHeaderConfiguration,
+  comparisonKey?: string
 ) {
   const { euiTheme } = useEuiTheme();
   const isMobile = useIsWithinMaxBreakpoint('m');
   const services = useDiscoverServices();
+  const getRowConfiguration = useCallback(
+    ({ id, groupColumn, groupValue }: ESQLDataGroupNode) =>
+      configureRow?.({ id, column: groupColumn, value: groupValue, isMobile, comparisonKey }),
+    [comparisonKey, configureRow, isMobile]
+  );
   const aggregateColumnIdentifiers = useMemo(() => {
     return new Set(editorQueryMeta.appliedFunctions.map(({ identifier }) => identifier));
   }, [editorQueryMeta.appliedFunctions]);
@@ -511,7 +484,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
                 <EuiFlexItem grow={false} css={{ width: '100px', minHeight: euiTheme.size.l }}>
                   <SparklineRenderer
                     charts={services.charts}
-                    comparison={getSparklineComparison(histogramComparison, rowData, isMobile)}
+                    comparison={getRowConfiguration(rowData)?.sparklineComparison}
                     values={aggregatedValue}
                   />
                 </EuiFlexItem>
@@ -564,8 +537,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
       columnTypes,
       editorQueryMeta,
       euiTheme.size.l,
-      histogramComparison,
-      isMobile,
+      getRowConfiguration,
       selectedColumns,
       services.charts,
     ]
@@ -589,24 +561,10 @@ export function useEsqlDataCascadeRowHeaderComponents(
       };
 
       // The cascade moves every action into an overflow menu on mobile, where the unlabeled row menu can't open.
-      if (!canCompareGroup(histogramComparison, rowData, isMobile)) {
-        return [contextAction];
-      }
-
-      const selected = histogramComparison.isSelected(rowData);
-
-      return [
-        {
-          iconType: selected ? 'eyeSlash' : 'eye',
-          'aria-label': selected ? stopComparingWithTotalLabel : compareWithTotalLabel,
-          tooltipContent: selected ? stopComparingWithTotalTooltip : compareWithTotalTooltip,
-          'data-test-subj': `${rowData.id}-dscCascadeRowCompareWithTotalButton`,
-          onClick: () => histogramComparison.toggle(rowData),
-        },
-        contextAction,
-      ];
+      const actions = isMobile ? undefined : getRowConfiguration(rowData)?.additionalActions;
+      return actions?.length ? [...actions, contextAction] : [contextAction];
     },
-    [histogramComparison, isMobile, togglePopover]
+    [getRowConfiguration, isMobile, togglePopover]
   );
 
   return useMemo(

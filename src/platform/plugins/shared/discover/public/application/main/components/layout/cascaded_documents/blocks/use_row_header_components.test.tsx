@@ -18,11 +18,18 @@ import type { ESQLStatsQueryMeta } from '@kbn/esql-utils';
 import { ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
 import { DiscoverTestProvider } from '../../../../../../__mocks__/test_provider';
 import { createDiscoverServicesMock } from '../../../../../../__mocks__/services';
+import { createProfileStateRegistry } from '../../../../../../../common/context_awareness';
+import {
+  createInMemoryContextAwarenessToolkit,
+  DataSourceCategory,
+} from '../../../../../../context_awareness';
+import { createProfileProviderSharedServicesMock } from '../../../../../../context_awareness/__mocks__';
+import { createPatternsDataSourceProfileProvider } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/profile';
+import { useOptionalObservable } from '../../../../hooks/use_histogram_comparison_state';
 import type { ESQLDataGroupNode } from './types';
 import {
   useEsqlDataCascadeRowHeaderComponents,
   useEsqlDataCascadeRowActionHelpers,
-  type GroupHistogramComparison,
 } from './use_row_header_components';
 import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
 
@@ -263,19 +270,55 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
       },
     };
 
+    const selectedColumns = ['Count', 'Sparkline'];
+    const togglePopover = jest.fn();
+    const columnTypes = new Map<string, 'number' | 'array'>([['Sparkline', 'array']]);
+
+    const createComparison = () => {
+      const toolkit = createInMemoryContextAwarenessToolkit({
+        profileStateRegistry: createProfileStateRegistry(),
+      });
+      const { profile } = createPatternsDataSourceProfileProvider(
+        createProfileProviderSharedServicesMock()
+      );
+      const profileContext = {
+        context: {
+          category: DataSourceCategory.Default,
+          patternColumns: ['Pattern'],
+          sparklineColumns: ['Sparkline'],
+        },
+        toolkit,
+      };
+      const params = {
+        dataView: createStubDataView({ spec: {} }),
+        query: {
+          esql: 'FROM logs | STATS Count = COUNT(*), Sparkline = SPARKLINE(COUNT(*), @timestamp, 40, ?_tstart, ?_tend) BY Pattern = CATEGORIZE(message)',
+        },
+        isHistogramComparisonAvailable: true,
+      };
+      const configureRow = profile.getCascadeRowHeaderConfiguration?.(
+        () => undefined,
+        profileContext
+      )(params);
+      const controller = profile.getHistogramComparison?.(() => undefined, profileContext)(params);
+      return { configureRow, key$: controller?.key$ };
+    };
+
     const ComparisonTestComponent = ({
-      histogramComparison,
+      comparison,
       testRowData = patternRowData,
     }: {
-      histogramComparison?: GroupHistogramComparison;
+      comparison?: ReturnType<typeof createComparison>;
       testRowData?: ESQLDataGroupNode;
     }) => {
+      const comparisonKey = useOptionalObservable(comparison?.key$);
       const { rowActions, rowHeaderMeta, rowHeaderTitle } = useEsqlDataCascadeRowHeaderComponents(
         categorizeQueryMeta,
-        ['Count', 'Sparkline'],
-        function () {},
-        new Map(),
-        histogramComparison
+        selectedColumns,
+        togglePopover,
+        columnTypes,
+        comparison?.configureRow,
+        comparisonKey
       );
       const actions = rowActions({ rowData: testRowData, nodePath: ['Pattern'] });
 
@@ -321,11 +364,9 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
     });
 
     it('renders an eye action before the row menu and toggles the row', async () => {
-      const toggle = jest.fn();
-      render(
-        <ComparisonTestComponent histogramComparison={{ isSelected: () => false, toggle }} />,
-        { wrapper: TestProvider }
-      );
+      render(<ComparisonTestComponent comparison={createComparison()} />, {
+        wrapper: TestProvider,
+      });
 
       const actions = screen.getByTestId('row-actions');
       const compareButton = screen.getByTestId('row-pattern-dscCascadeRowCompareWithTotalButton');
@@ -352,16 +393,15 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
 
       await userEvent.click(compareButton);
 
-      expect(toggle).toHaveBeenCalledWith(patternRowData);
+      expect(compareButton).toHaveAccessibleName('Stop comparing with total');
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'selected');
     });
 
-    it('offers to stop comparing on the selected row', () => {
-      render(
-        <ComparisonTestComponent
-          histogramComparison={{ isSelected: () => true, toggle: jest.fn() }}
-        />,
-        { wrapper: TestProvider }
-      );
+    it('offers to stop comparing on the selected row', async () => {
+      render(<ComparisonTestComponent comparison={createComparison()} />, {
+        wrapper: TestProvider,
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Compare with total' }));
 
       expect(
         screen.queryByTestId('row-pattern-dscCascadeRowComparingBadge')
@@ -373,39 +413,74 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
       expect(stopButton).toHaveAttribute('data-icon-type', 'eyeSlash');
       expect(stopButton).not.toHaveTextContent('Stop comparing');
       expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'selected');
+      await userEvent.click(stopButton);
+      expect(stopButton).toHaveAttribute('data-icon-type', 'eye');
+      expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute(
+        'data-comparison',
+        'unselected'
+      );
+    });
+
+    it('switches the eye icon and sparkline together between rows', async () => {
+      const comparison = createComparison();
+      render(
+        <>
+          <ComparisonTestComponent comparison={comparison} />
+          <ComparisonTestComponent
+            comparison={comparison}
+            testRowData={{ ...patternRowData, id: 'other', groupValue: 'failed .* login' }}
+          />
+        </>,
+        { wrapper: TestProvider }
+      );
+      const [first, second] = screen.getAllByRole('button', { name: 'Compare with total' });
+      const [firstSparkline, secondSparkline] = screen.getAllByTestId('cascadeSparkline');
+      await userEvent.click(first);
+      expect(first).toHaveAttribute('data-icon-type', 'eyeSlash');
+      expect(firstSparkline).toHaveAttribute('data-comparison', 'selected');
+      await userEvent.click(second);
+      expect(first).toHaveAttribute('data-icon-type', 'eye');
+      expect(firstSparkline).toHaveAttribute('data-comparison', 'unselected');
+      expect(second).toHaveAttribute('data-icon-type', 'eyeSlash');
+      expect(secondSparkline).toHaveAttribute('data-comparison', 'selected');
     });
 
     it('does not offer a comparison on mobile, where the cascade hides actions in a menu', () => {
       mockUseIsWithinMaxBreakpoint.mockReturnValueOnce(true);
-      render(
-        <ComparisonTestComponent
-          histogramComparison={{ isSelected: () => false, toggle: jest.fn() }}
-        />,
-        { wrapper: TestProvider }
-      );
+      render(<ComparisonTestComponent comparison={createComparison()} />, {
+        wrapper: TestProvider,
+      });
 
       expect(
         screen.queryByTestId('row-pattern-dscCascadeRowCompareWithTotalButton')
       ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId('row-pattern-dscCascadeRowContextActionButton')
+      ).toBeInTheDocument();
       expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'none');
     });
 
-    it('keeps the selected sparkline highlighted on mobile', () => {
+    it('keeps the selected sparkline highlighted on mobile', async () => {
+      const comparison = createComparison();
+      const view = render(<ComparisonTestComponent comparison={comparison} />, {
+        wrapper: TestProvider,
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Compare with total' }));
       mockUseIsWithinMaxBreakpoint.mockReturnValueOnce(true);
-      render(
-        <ComparisonTestComponent
-          histogramComparison={{ isSelected: () => true, toggle: jest.fn() }}
-        />,
-        { wrapper: TestProvider }
-      );
-
+      view.rerender(<ComparisonTestComponent comparison={comparison} />);
+      expect(
+        screen.queryByTestId('row-pattern-dscCascadeRowCompareWithTotalButton')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId('row-pattern-dscCascadeRowContextActionButton')
+      ).toBeInTheDocument();
       expect(screen.getByTestId('cascadeSparkline')).toHaveAttribute('data-comparison', 'selected');
     });
 
     it('does not offer a comparison for a row without a pattern', () => {
       render(
         <ComparisonTestComponent
-          histogramComparison={{ isSelected: () => false, toggle: jest.fn() }}
+          comparison={createComparison()}
           testRowData={{ ...patternRowData, groupValue: '' }}
         />,
         { wrapper: TestProvider }

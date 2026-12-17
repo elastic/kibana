@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { renderHook } from '@testing-library/react';
-import { of } from 'rxjs';
-import { useHistogramComparisonState } from './use_histogram_comparison_state';
+import { act, renderHook } from '@testing-library/react';
+import { BehaviorSubject } from 'rxjs';
+import { useHistogramComparisonKey } from './use_histogram_comparison_state';
 
 const mockGetHistogramComparison = jest.fn();
 
@@ -22,26 +22,31 @@ const context = {
   isHistogramComparisonAvailable: true,
 };
 
-describe('useHistogramComparisonState', () => {
+describe('useHistogramComparisonKey', () => {
   beforeEach(() => {
     mockGetHistogramComparison.mockReset();
   });
 
-  it('reports query support from the controller even when nothing is selected', () => {
-    mockGetHistogramComparison.mockReturnValue(() => ({ selection$: of(undefined) }));
-
-    const { result } = renderHook(() => useHistogramComparisonState(context));
-
-    expect(result.current.isQuerySupported).toBe(true);
-    expect(result.current.selection).toBeUndefined();
+  it('tracks only the key and releases the previous subscription when the query changes', () => {
+    const key$ = new BehaviorSubject<string | undefined>(undefined);
+    mockGetHistogramComparison.mockReturnValue(() => ({ key$ }));
+    const { result, rerender } = renderHook(useHistogramComparisonKey, { initialProps: context });
+    expect(result.current).toBeUndefined();
+    act(() => key$.next('first'));
+    expect(result.current).toBe('first');
+    act(() => key$.next('second'));
+    expect(result.current).toBe('second');
+    act(() => key$.next(undefined));
+    expect(result.current).toBeUndefined();
+    mockGetHistogramComparison.mockReturnValue(() => undefined);
+    rerender({ ...context, query: { esql: 'FROM logs' } });
+    expect(key$.observed).toBe(false);
   });
 
-  it('reports the query as unsupported when no profile returns a controller', () => {
+  it('returns no key when no profile returns a controller', () => {
     mockGetHistogramComparison.mockReturnValue(() => undefined);
 
-    const { result } = renderHook(() => useHistogramComparisonState(context));
-
-    expect(result.current.isQuerySupported).toBe(false);
-    expect(result.current.selection).toBeUndefined();
+    const { result } = renderHook(() => useHistogramComparisonKey(context));
+    expect(result.current).toBeUndefined();
   });
 });

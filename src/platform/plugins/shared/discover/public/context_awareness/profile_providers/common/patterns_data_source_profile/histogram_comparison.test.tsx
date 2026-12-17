@@ -16,12 +16,15 @@ import {
   PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS,
   type PatternsHistogramComparisonState,
 } from '../../../../../common/context_awareness';
+import { createProfileProviderSharedServicesMock } from '../../../__mocks__';
+import { DataSourceCategory } from '../../../profiles';
 import type { ContextAwarenessToolkit } from '../../../toolkit';
 import {
   createPatternsHistogramComparison,
   getComparableCategorizeColumn,
   getPatternsRowAdditionalLeadingControls,
 } from './histogram_comparison';
+import { createPatternsDataSourceProfileProvider } from './profile';
 
 const dataView = createStubDataView({ spec: {} });
 const query = {
@@ -86,6 +89,106 @@ describe('patterns histogram comparison', () => {
     });
     expect(await firstValueFrom(stale.selection$)).toBeUndefined();
     expect(state$.getValue().value).toBe('.*?other pattern.*?');
+  });
+
+  it('shares a stable chart comparison until the selected row changes or clears', async () => {
+    const { toolkit, state$ } = createToolkit();
+    const { profile } = createPatternsDataSourceProfileProvider(
+      createProfileProviderSharedServicesMock()
+    );
+    const params = { query, isHistogramComparisonAvailable: true };
+    const controller = createPatternsHistogramComparison(toolkit, params);
+    const chart = profile.getHistogramComparison?.(() => undefined, {
+      context: {
+        category: DataSourceCategory.Default,
+        patternColumns: ['CATEGORIZE(message)'],
+        sparklineColumns: [],
+      },
+      toolkit,
+    })(params);
+    if (!chart) {
+      throw new Error('Expected a comparison controller');
+    }
+
+    const comparison$ = chart.getComparison$(jest.fn());
+    const onChange = jest.fn();
+    const subscription = comparison$.subscribe(onChange);
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    const row = { column: 'CATEGORIZE(message)', value: '.*?Failed login.*?', dataView };
+    controller.select(row);
+    const comparison = await firstValueFrom(comparison$);
+    expect(comparison?.description).toBe('Failed login');
+    expect(await firstValueFrom(chart.key$)).toBe(comparison?.key);
+    state$.next({ ...state$.getValue() });
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(await firstValueFrom(comparison$)).toBe(comparison);
+
+    controller.select({ ...row, value: '.*?other pattern.*?' });
+    const next = await firstValueFrom(comparison$);
+    expect(next?.description).toBe('other pattern');
+    next?.onClear();
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    expect(await firstValueFrom(chart.key$)).toBeUndefined();
+    subscription.unsubscribe();
+  });
+
+  describe('cascade row headers', () => {
+    const row = {
+      id: 'row',
+      column: 'CATEGORIZE(message)',
+      value: '.*?Failed login.*?',
+      isMobile: false,
+    };
+    const params = { dataView, query, isHistogramComparisonAvailable: true };
+    const previousAction = { iconType: 'plus', 'aria-label': 'Earlier action', onClick: jest.fn() };
+    const previous = () => ({ additionalActions: [previousAction] });
+    const setup = () => {
+      const { toolkit, state$ } = createToolkit();
+      const { profile } = createPatternsDataSourceProfileProvider(
+        createProfileProviderSharedServicesMock()
+      );
+      const accessor = profile.getCascadeRowHeaderConfiguration?.(() => previous, {
+        context: {
+          category: DataSourceCategory.Default,
+          patternColumns: [row.column],
+          sparklineColumns: [],
+        },
+        toolkit,
+      });
+      if (!accessor) {
+        throw new Error('Expected a cascade header accessor');
+      }
+      return { accessor, state$, controller: createPatternsHistogramComparison(toolkit, params) };
+    };
+
+    it('preserves earlier actions and selects and clears a pattern without a sparkline column', async () => {
+      const { accessor, controller, state$ } = setup();
+      const configure = accessor(params);
+      const header = configure?.(row);
+      expect(header?.additionalActions?.[0]).toBe(previousAction);
+      expect(header?.sparklineComparison).toBe('unselected');
+      const action = header?.additionalActions?.[1];
+      const view = render(<button onClick={action?.onClick}>Compare</button>);
+      fireEvent.click(screen.getByRole('button'));
+      expect(state$.getValue().value).toBe(row.value);
+      const selection = await firstValueFrom(controller.selection$);
+      const selected = configure?.({ ...row, comparisonKey: selection?.key });
+      expect(selected?.sparklineComparison).toBe('selected');
+      expect(selected?.additionalActions?.[1].iconType).toBe('eyeSlash');
+      view.rerender(<button onClick={selected?.additionalActions?.[1].onClick}>Clear</button>);
+      fireEvent.click(screen.getByRole('button'));
+      expect(state$.getValue()).toEqual(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
+    });
+
+    it('keeps earlier configuration for unavailable histograms, unsupported queries and invalid rows', () => {
+      const { accessor } = setup();
+      expect(accessor({ ...params, isHistogramComparisonAvailable: false })).toBe(previous);
+      expect(accessor({ ...params, query: { esql: `${query.esql}, host` } })).toBe(previous);
+      const configure = accessor(params);
+      expect(configure?.({ ...row, column: 'host' })).toEqual(previous());
+      expect(configure?.({ ...row, value: '' })).toEqual(previous());
+      expect(configure?.({ ...row, value: esqlUtils.GROUP_NOT_SET_VALUE })).toEqual(previous());
+    });
   });
 
   it('clears this profile when the document query cannot be built', () => {

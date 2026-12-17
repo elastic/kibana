@@ -8,7 +8,14 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiIconTip, EuiText } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIconTip,
+  EuiLoadingSpinner,
+  EuiText,
+} from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 
@@ -42,7 +49,8 @@ const statusNotes: Partial<Record<HistogramComparisonStatus, string>> = {
 };
 
 const badgeItemCss = css({
-  minWidth: 0,
+  // Leave room for the clear button when the description is truncated.
+  minWidth: '6ch',
   maxWidth: '48ch',
 });
 
@@ -61,7 +69,7 @@ export const HistogramComparisonBadge = ({
       responsive={false}
       data-test-subj="unifiedHistogramComparison"
     >
-      <EuiFlexItem grow={false} css={badgeItemCss}>
+      <EuiFlexItem css={badgeItemCss}>
         <EuiBadge
           color="hollow"
           iconType="cross"
@@ -73,6 +81,16 @@ export const HistogramComparisonBadge = ({
           {description}
         </EuiBadge>
       </EuiFlexItem>
+      {status === 'loading' && (
+        <EuiFlexItem grow={false}>
+          <EuiLoadingSpinner
+            size="s"
+            aria-label={i18n.translate('unifiedHistogram.comparison.loadingAriaLabel', {
+              defaultMessage: 'Loading comparison',
+            })}
+          />
+        </EuiFlexItem>
+      )}
       {note && (
         <EuiFlexItem grow={false}>
           <EuiText size="xs" color="subdued" data-test-subj="unifiedHistogramComparisonNote">

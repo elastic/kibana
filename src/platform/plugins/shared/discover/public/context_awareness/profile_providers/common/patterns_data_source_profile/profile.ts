@@ -20,15 +20,18 @@ import type {
   DataGridCellValueElementProps,
 } from '@kbn/unified-data-table';
 import { createElement } from 'react';
+import { map, shareReplay } from 'rxjs';
 import { DataSourceType, isDataSourceType } from '../../../../../common/data_sources';
 import type { DataSourceProfileProvider } from '../../../profiles';
 import { DataSourceCategory } from '../../../profiles';
 import {
   createPatternsHistogramComparison,
   getComparableCategorizeColumn,
+  getPatternsCascadeRowHeaderConfiguration,
   getPatternsRowAdditionalLeadingControls,
   PatternComparisonSparkline,
 } from './histogram_comparison';
+import { createPatternChartComparison } from './pattern_chart_comparison';
 import { getPatternCellRenderer } from './pattern_cell_renderer';
 import type { ProfileProviderServices } from '../../profile_provider_services';
 import { SparklineCellRenderer } from '../sparkline_data_source_profile/sparkline_cell_renderer';
@@ -190,6 +193,7 @@ export const createPatternsDataSourceProfileProvider = (
         ];
       },
     getRowAdditionalLeadingControls: getPatternsRowAdditionalLeadingControls,
+    getCascadeRowHeaderConfiguration: getPatternsCascadeRowHeaderConfiguration,
     getHistogramComparison:
       (prev, { toolkit }) =>
       (params) => {
@@ -198,7 +202,19 @@ export const createPatternsDataSourceProfileProvider = (
           return prev(params);
         }
 
-        return createPatternsHistogramComparison(toolkit, params);
+        const controller = createPatternsHistogramComparison(toolkit, params);
+        return {
+          key$: controller.selection$.pipe(map((selection) => selection?.key)),
+          getComparison$: (execute) =>
+            controller.selection$.pipe(
+              map((selection) =>
+                selection
+                  ? createPatternChartComparison(selection, execute, controller.clear)
+                  : undefined
+              ),
+              shareReplay({ bufferSize: 1, refCount: true })
+            ),
+        };
       },
   },
   resolve: (params) => {

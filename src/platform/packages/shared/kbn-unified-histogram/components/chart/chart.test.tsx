@@ -616,11 +616,14 @@ describe('Chart', () => {
     ) => {
       const badge = screen.queryByTestId('unifiedHistogramComparisonBadge');
       const note = screen.queryByTestId('unifiedHistogramComparisonNote');
+      const spinner = screen.queryByRole('progressbar', { name: 'Loading comparison' });
       if (status === 'loading') {
         expect(badge).toBeInTheDocument();
+        expect(spinner).toBeVisible();
         expect(note).not.toBeInTheDocument();
         return;
       }
+      expect(spinner).not.toBeInTheDocument();
       if (status === 'unavailable') {
         expect(note).toHaveTextContent('Comparison is unavailable.');
         return;
@@ -847,6 +850,7 @@ describe('Chart', () => {
         renderChart({ comparison });
 
         expect(comparison.loadCounts).toHaveBeenCalledTimes(1);
+        expectComparisonStatus('loading');
         expect(lastLensProps().attributes).toBe(histogramAttributes);
       });
 
@@ -898,14 +902,14 @@ describe('Chart', () => {
       });
     });
 
-    it('shows the selection in a toolbar badge before the chart actions, without a loading indicator', async () => {
+    it('shows the selection and loading indicator before the chart actions', async () => {
       await mountHistogramComparison(createComparison());
 
       const badge = screen.getByTestId('unifiedHistogramComparisonBadge');
       expect(badge).toHaveTextContent('Failed login');
       expect(badge.closest('[data-toolbar-section="right"]')).toBeTruthy();
       expect(badge.closest('[data-toolbar-section="left"]')).toBeNull();
-      expect(screen.queryByTestId('unifiedHistogramComparisonNote')).not.toBeInTheDocument();
+      expectComparisonStatus('loading');
       const saveButton = screen.getByTestId('unifiedHistogramSaveVisualization');
       expect(badge.compareDocumentPosition(editButton())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(badge.compareDocumentPosition(saveButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -940,10 +944,13 @@ describe('Chart', () => {
       expectComparisonStatus('unavailable');
     });
 
-    it('clears the comparison from the badge', async () => {
-      const comparison = createComparison();
+    it('keeps the full description and clear action for a long comparison', async () => {
+      const comparison = { ...createComparison(), description: 'Failed login '.repeat(10).trim() };
       await mountHistogramComparison(comparison);
 
+      expect(screen.getByTestId('unifiedHistogramComparisonBadge')).toHaveTextContent(
+        comparison.description
+      );
       await userEvent.click(screen.getByRole('button', { name: 'Clear comparison' }));
 
       expect(comparison.onClear).toHaveBeenCalledTimes(1);
