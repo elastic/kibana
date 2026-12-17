@@ -166,7 +166,6 @@ import {
   CATEGORY_TAB_STORAGE_KEY,
   GROUP_BY_BY_SCOPE_STORAGE_KEY,
   TAG_FILTERS_STORAGE_KEY,
-  VIEW_MODE_BY_SCOPE_STORAGE_KEY,
   DEFAULT_TABLE_PAGE_SIZE,
   inventoryPreferenceScopeKey,
   writeInventoryFiltersBlob,
@@ -249,9 +248,7 @@ const parseTimeRange = (value: unknown): { from: string; to: string } | undefine
     : undefined;
 };
 
-const parseK8sFilters = (
-  value: unknown
-): SavedViewState['k8sFilters'] | undefined => {
+const parseK8sFilters = (value: unknown): SavedViewState['k8sFilters'] | undefined => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const source = value as Record<string, unknown>;
   const pick = (key: string): string | undefined =>
@@ -274,8 +271,8 @@ export const parseSavedViewState = (value: unknown): SavedViewState | undefined 
     rawCategory === null || rawCategory === undefined
       ? null
       : typeof rawCategory === 'string' && isKnownCategoryId(rawCategory)
-      ? rawCategory
-      : null;
+        ? rawCategory
+        : null;
   return {
     category,
     // Cloud sub-scope only makes sense under the Cloud category; ignore stray
@@ -340,6 +337,25 @@ const readViews = (): SavedView[] => {
   } catch {
     return [];
   }
+};
+
+/**
+ * View mode of the saved view in the current URL, when that view belongs to
+ * `scope`. Does not read or write the section's own list/hex preference.
+ */
+export const readActiveSavedViewMode = (scope: string): ViewMode | undefined => {
+  if (typeof window === 'undefined') return undefined;
+  const id = new URLSearchParams(window.location.search).get('loadView');
+  if (!id) return undefined;
+  const view = readViews().find((candidate) => candidate.id === id);
+  if (!view) return undefined;
+  const viewScope = inventoryPreferenceScopeKey(
+    view.state.category,
+    view.state.cloudProvider,
+    view.state.cloudService
+  );
+  if (viewScope !== scope) return undefined;
+  return view.state.viewMode;
 };
 
 const writeViews = (views: readonly SavedView[]): void => {
@@ -564,7 +580,7 @@ export const useSavedViews = (): UseSavedViewsResult => {
               state: {
                 ...view.state,
                 storeTime,
-                timeRange: storeTime ? timeRange ?? view.state.timeRange : undefined,
+                timeRange: storeTime ? (timeRange ?? view.state.timeRange) : undefined,
               },
             }
           : view
@@ -786,9 +802,9 @@ export const areStatesEqual = (a: SavedViewState, b: SavedViewState): boolean =>
  * Write a view's `state` to every localStorage slot the entities page
  * reads on mount:
  *
- *   - The category tab / tag filters / view-mode persistence keys
- *     used by `useCategoryTab` / `useEntitiesTagFilters` /
- *     `useEntitiesViewMode`.
+ *   - The category tab / tag filters used by `useCategoryTab` /
+ *     `useEntitiesTagFilters`. List / hex stays on the section: a saved
+ *     view shows its own mode without replacing the page's preference.
  *   - The pending-search slot (transient — `search` isn't persisted).
  *   - The current-view id (drives the "loaded view" label and the
  *     "Modified" indicator).
@@ -810,7 +826,6 @@ export const applyViewToStorage = (view: SavedView): void => {
       view.state.cloudProvider,
       view.state.cloudService
     );
-    writeScopedPreference(VIEW_MODE_BY_SCOPE_STORAGE_KEY, preferenceScope, view.state.viewMode);
     writeScopedPreference(GROUP_BY_BY_SCOPE_STORAGE_KEY, preferenceScope, [
       ...(view.state.groupBy && view.state.groupBy.length > 0
         ? view.state.groupBy

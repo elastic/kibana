@@ -188,6 +188,7 @@ import { OldExperiencePage, consumeTourFlag } from './transition_modal';
 import { SecurityGroupingView } from './security_grouping_view';
 import {
   defaultGroupByForScope,
+  PREVIOUS_DEFAULT_GROUP_BY,
   getGroupByFields,
   isCategoryTypeGroupBy,
   resolveGroupByFields,
@@ -247,6 +248,7 @@ import { StreamsElasticOnAlertsTab } from './streams_elastic_on_alerts_tab';
 import {
   CATEGORY_TAB_STORAGE_KEY,
   GROUP_BY_BY_SCOPE_STORAGE_KEY,
+  GROUP_BY_CATEGORY_TYPE_DEFAULT_MIGRATION_KEY,
   LIST_DENSITY_STORAGE_KEY,
   PAGE_SIZE_CHANGE_EVENT,
   VIEW_MODE_BY_SCOPE_STORAGE_KEY,
@@ -268,6 +270,7 @@ import {
 import {
   applyViewToStorage,
   areStatesEqual,
+  readActiveSavedViewMode,
   consumePendingSearch,
   hasAppliedDefaultThisSession,
   markDefaultAppliedThisSession,
@@ -337,17 +340,45 @@ const writeStoredViewMode = (scope: string, mode: ViewMode): void => {
 };
 
 /**
+ * Mode to show for a page that was opened on a saved view or a shared URL.
+ * Falls through to the section preference when neither is present.
+ */
+const readViewModeForScope = (scope: string, fallback: ViewMode): ViewMode => {
+  if (typeof window !== 'undefined') {
+    const shared = readInventorySharePayloadFromSearch(window.location.search);
+    if (shared) {
+      const sharedScope = inventoryPreferenceScopeKey(
+        shared.category,
+        shared.cloudProvider,
+        shared.cloudService
+      );
+      if (sharedScope === scope) return shared.viewMode;
+    }
+    const savedMode = readActiveSavedViewMode(scope);
+    if (savedMode) return savedMode;
+  }
+  return readStoredViewMode(scope, fallback);
+};
+
+/**
  * List / hex for this inventory page only. Kubernetes can stay on the hex
- * map while Hosts stays on the list.
+ * map while Hosts stays on the list. Writes are skipped unless
+ * `persistRef` is set, so applying a saved view does not replace the
+ * section's own choice.
  */
 const useEntitiesViewMode = (
   scopeKey: string,
-  fallback: ViewMode
+  fallback: ViewMode,
+  persistRef: React.MutableRefObject<boolean>
 ): [ViewMode, (next: ViewMode) => void] => {
-  const read = useCallback((scope: string) => readStoredViewMode(scope, fallback), [fallback]);
-  const write = useCallback((scope: string, mode: ViewMode) => {
-    writeStoredViewMode(scope, mode);
-  }, []);
+  const read = useCallback((scope: string) => readViewModeForScope(scope, fallback), [fallback]);
+  const write = useCallback(
+    (scope: string, mode: ViewMode) => {
+      if (!persistRef.current) return;
+      writeStoredViewMode(scope, mode);
+    },
+    [persistRef]
+  );
   return useScopedStoredState(scopeKey, read, write);
 };
 
@@ -622,7 +653,8 @@ const useInventoryPageFilters = (scopeKey: string) => {
 // Stored per inventory page, same scope as the list / hex choice.
 // `applyViewToStorage` writes the destination page's slot before a
 // route change. A page that has never been customised falls back to
-// Category, except Kubernetes, which falls back to Category then Entity type.
+// Category, then Entity type. A stored Category-only choice from the
+// previous default is rewritten once to that pair.
 
 const MAX_STORED_GROUPINGS = 3;
 
@@ -635,8 +667,45 @@ const parseStoredGroupByValue = (raw: unknown, scope: string): GroupByFieldId[] 
   return [...defaultGroupByForScope(scope)];
 };
 
-const readStoredGroupBy = (scope: string): GroupByFieldId[] =>
-  parseStoredGroupByValue(readScopedPreference(GROUP_BY_BY_SCOPE_STORAGE_KEY, scope), scope);
+const isPreviousCategoryOnlyDefault = (raw: unknown): boolean =>
+  Array.isArray(raw) &&
+  raw.length === PREVIOUS_DEFAULT_GROUP_BY.length &&
+  raw.every((id, index) => id === PREVIOUS_DEFAULT_GROUP_BY[index]);
+
+/** Rewrite a stored Category-only default to Category → Type, once. */
+const migrateCategoryOnlyGroupByDefault = (): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (window.localStorage.getItem(GROUP_BY_CATEGORY_TYPE_DEFAULT_MIGRATION_KEY) === 'done') {
+      return;
+    }
+    const raw = window.localStorage.getItem(GROUP_BY_BY_SCOPE_STORAGE_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const map = parsed as Record<string, unknown>;
+        let changed = false;
+        for (const [scope, value] of Object.entries(map)) {
+          if (isPreviousCategoryOnlyDefault(value)) {
+            map[scope] = [...defaultGroupByForScope(scope)];
+            changed = true;
+          }
+        }
+        if (changed) {
+          window.localStorage.setItem(GROUP_BY_BY_SCOPE_STORAGE_KEY, JSON.stringify(map));
+        }
+      }
+    }
+    window.localStorage.setItem(GROUP_BY_CATEGORY_TYPE_DEFAULT_MIGRATION_KEY, 'done');
+  } catch {
+    // Storage blocked or the blob is not JSON.
+  }
+};
+
+const readStoredGroupBy = (scope: string): GroupByFieldId[] => {
+  migrateCategoryOnlyGroupByDefault();
+  return parseStoredGroupByValue(readScopedPreference(GROUP_BY_BY_SCOPE_STORAGE_KEY, scope), scope);
+};
 
 const writeStoredGroupBy = (scope: string, next: GroupByFieldId[]): void => {
   writeScopedPreference(GROUP_BY_BY_SCOPE_STORAGE_KEY, scope, next);
@@ -1516,7 +1585,14 @@ const AllEntitiesViewInner = ({
   // List / hex and group-by are stored for this page only. A category that
   // has no stored choice lands on the Phase 1 defaults (list, Category).
   const defaultViewMode: ViewMode = isElasticOn && isPhase1 ? 'list' : 'grid';
-  const [viewMode, setViewMode] = useEntitiesViewMode(preferenceScopeKey, defaultViewMode);
+  // True only for the list/hex toggle. Saved views and shared URLs update
+  // the mode on screen without rewriting this section's stored choice.
+  const persistViewModeRef = useRef(false);
+  const [viewMode, setViewMode] = useEntitiesViewMode(
+    preferenceScopeKey,
+    defaultViewMode,
+    persistViewModeRef
+  );
   const [listDensity, setListDensity] = useListDensity();
   const effectiveListDensity = showDensityPicker ? listDensity : DEFAULT_LIST_DENSITY;
   const [pageSizes, setPageSizes] = usePageSizes();
@@ -1952,6 +2028,7 @@ const AllEntitiesViewInner = ({
     (state: SavedViewState) => {
       setCategoryTab(state.tab);
       setActiveTagFilters(state.filters);
+      persistViewModeRef.current = false;
       setViewMode(state.viewMode);
       setSearch(state.search);
       setActiveExtraFilters(state.extraFilters ?? EMPTY_EXTRA_FILTERS);
@@ -2005,8 +2082,25 @@ const AllEntitiesViewInner = ({
     skipInventoryUrlSyncRef.current = false;
   }, [isLatest, location.search, applyViewStateSnapshot, preferenceScopeKey]);
 
+  // The section's list/hex choice survives a saved view. While the view is
+  // open the page shows that view's mode; leaving it (Kubernetes in the nav)
+  // puts the stored choice back, in this render so the URL sync does not
+  // write the saved view's mode onto the section.
+  const hadLoadedViewRef = useRef(false);
+  if (loadViewId) {
+    hadLoadedViewRef.current = true;
+  } else if (hadLoadedViewRef.current) {
+    hadLoadedViewRef.current = false;
+    const storedMode = readStoredViewMode(preferenceScopeKey, defaultViewMode);
+    if (storedMode !== viewMode) {
+      persistViewModeRef.current = false;
+      setViewMode(storedMode);
+    }
+  }
+
   // Apply each `loadView` id exactly once. The setters below (category tab / tag
-  // filters / view mode) already persist to localStorage, so we deliberately do
+  // filters) already persist to localStorage. View mode does not: it stays the
+  // section's own choice. We deliberately do
   // NOT call back into the saved-views store here: doing so re-fired this effect
   // via the store subscription and caused an infinite update loop. The ref guard
   // also prevents re-aplying — and clobbering the user's in-progress edits —
@@ -3988,7 +4082,10 @@ const AllEntitiesViewInner = ({
                               )}
                               options={viewModeOptions}
                               idSelected={effectiveViewMode}
-                              onChange={(id) => setViewMode(id as ViewMode)}
+                              onChange={(id) => {
+                                persistViewModeRef.current = !loadViewId;
+                                setViewMode(id as ViewMode);
+                              }}
                               isIconOnly
                               buttonSize="compressed"
                               color="text"
@@ -4215,7 +4312,10 @@ const AllEntitiesViewInner = ({
                         )}
                         options={viewModeOptions}
                         idSelected={effectiveViewMode}
-                        onChange={(id) => setViewMode(id as ViewMode)}
+                        onChange={(id) => {
+                          persistViewModeRef.current = !loadViewId;
+                          setViewMode(id as ViewMode);
+                        }}
                         isIconOnly
                         data-test-subj="entityCentricLabEntitiesViewModeToggle"
                       />

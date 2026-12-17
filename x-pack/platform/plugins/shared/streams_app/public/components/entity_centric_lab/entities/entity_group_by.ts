@@ -8,10 +8,9 @@
 /**
  * Generic "Group by" support for the ElasticOn Inventory (list + hex grid).
  *
- * By default the views group entities by Category. Category → Type remains
- * the rich built-in layout when the user adds Type. This module lets the user
- * pick up to three arbitrary fields to group by instead (Infra "Select up to
- * three groupings" style). It's intentionally
+ * By default the views group entities by Category, then Type. This module lets
+ * the user pick up to three arbitrary fields to group by instead (Infra
+ * "Select up to three groupings" style). It's intentionally
  * React-free — just the field catalog + a grouping helper — so both views and
  * the saved-views module can share it without pulling in UI.
  */
@@ -52,28 +51,25 @@ export interface GroupByFieldDef {
 }
 
 /**
- * Default grouping — Category only. Category → Type is still the rich layout
+ * Default grouping — Category, then Type. That pair is the rich layout
  * ({@link isCategoryTypeGroupBy}); any other selection uses the generic path.
  */
-export const DEFAULT_GROUP_BY: readonly GroupByFieldId[] = ['category'];
+export const DEFAULT_GROUP_BY: readonly GroupByFieldId[] = ['category', 'type'];
 
 /**
- * Kubernetes opens on Category, then Entity type. Other inventory pages stay
- * on Category only until the user picks something else.
+ * Previous default. A stored selection that is still exactly this is migrated
+ * once to {@link DEFAULT_GROUP_BY}.
  */
-export const KUBERNETES_DEFAULT_GROUP_BY: readonly GroupByFieldId[] = ['category', 'type'];
+export const PREVIOUS_DEFAULT_GROUP_BY: readonly GroupByFieldId[] = ['category'];
 
 /** Default grouping for one inventory page. `scope` is the page key (`kubernetes`, `hosts`, `all`). */
-export const defaultGroupByForScope = (scope?: string | null): readonly GroupByFieldId[] =>
-  scope === 'kubernetes' ? KUBERNETES_DEFAULT_GROUP_BY : DEFAULT_GROUP_BY;
-
-/** Previous default. Stored selections that still match this are migrated. */
-const LEGACY_DEFAULT_GROUP_BY: readonly GroupByFieldId[] = ['category', 'type'];
+export const defaultGroupByForScope = (_scope?: string | null): readonly GroupByFieldId[] =>
+  DEFAULT_GROUP_BY;
 
 /** Rich per-type layout: Category, then Type. */
 export const isCategoryTypeGroupBy = (groupBy: readonly GroupByFieldId[]): boolean =>
-  groupBy.length === LEGACY_DEFAULT_GROUP_BY.length &&
-  groupBy.every((id, index) => id === LEGACY_DEFAULT_GROUP_BY[index]);
+  groupBy.length === DEFAULT_GROUP_BY.length &&
+  groupBy.every((id, index) => id === DEFAULT_GROUP_BY[index]);
 
 const UNKNOWN = i18n.translate('xpack.streams.entityCentricLab.entities.groupBy.unknown', {
   defaultMessage: 'Unknown',

@@ -26,11 +26,16 @@ export const VIEW_MODE_BY_SCOPE_STORAGE_KEY = 'entityCentricLab.entitiesViewMode
 /** Group-by field ids, keyed by {@link inventoryPreferenceScopeKey}. */
 export const GROUP_BY_BY_SCOPE_STORAGE_KEY = 'entityCentricLab.entitiesGroupByByScope.v1';
 /**
+ * Set once the stored Category-only default has been rewritten to
+ * Category → Type. Later explicit Category-only choices stay as the user left them.
+ */
+export const GROUP_BY_CATEGORY_TYPE_DEFAULT_MIGRATION_KEY =
+  'entityCentricLab.groupByCategoryTypeDefault.v1';
+/**
  * Search query, tag filters, extra facets, query-bar chips, category chip,
  * alerts filter, and the Kubernetes / type filters for one inventory page.
  */
-export const INVENTORY_FILTERS_BY_SCOPE_STORAGE_KEY =
-  'entityCentricLab.entitiesFiltersByScope.v1';
+export const INVENTORY_FILTERS_BY_SCOPE_STORAGE_KEY = 'entityCentricLab.entitiesFiltersByScope.v1';
 
 /**
  * Storage scope for inventory preferences that should not follow the user
@@ -103,8 +108,7 @@ export const DEFAULT_TABLE_PAGE_SIZE = VALID_PAGE_SIZES[0];
 
 const DEFAULT_PAGE_SIZE = DEFAULT_TABLE_PAGE_SIZE;
 
-const isValidPageSize = (n: number): boolean =>
-  (VALID_PAGE_SIZES as readonly number[]).includes(n);
+const isValidPageSize = (n: number): boolean => (VALID_PAGE_SIZES as readonly number[]).includes(n);
 
 // ---------------------------------------------------------------------------
 // Legacy single-value helpers (kept for backward compat with older saved views

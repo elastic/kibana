@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.43';
+export const PROTOTYPE_VERSION = '1.44';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,13 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-17',
+    summary:
+      'Inventory groups by category then type, and a saved view leaves the section view mode alone.',
+    details:
+      'Group by starts as Entity category, then Entity type. A stored category-only choice from the previous default is updated once. Opening a saved view still shows its list or hex, and returning to the section from the left nav restores the mode set there. Bump to v1.44.',
+  },
   {
     date: '2026-12-17',
     summary: 'The sorted table column shows an arrow next to its name.',
