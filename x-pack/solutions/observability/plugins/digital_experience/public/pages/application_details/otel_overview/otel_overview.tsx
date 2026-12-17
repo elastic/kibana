@@ -39,8 +39,13 @@ import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useFilterFlyout } from '../../../hooks/use_filter_flyout';
 import { useFormatters } from '../../../hooks/use_formatters';
+import type { OverviewAlertContext } from '../../alerts/create_alert_context';
 import { useOverviewFilters } from '../../../hooks/use_overview_filters';
-import { useOverviewPercentile, useOverviewSearchParams } from '../../../hooks/use_overview_search';
+import {
+  useOverviewKuery,
+  useOverviewPercentile,
+  useOverviewSearchParams,
+} from '../../../hooks/use_overview_search';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import type { TimeRangeSelect } from '../../../utils/brush_time_range';
@@ -197,7 +202,7 @@ function OverviewPanels({
   onTimeRangeSelect: TimeRangeSelect;
   /** A row under the trends, with a query of its own. */
   sessionsTrend: ReactNode;
-  alertContext: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  alertContext: OverviewAlertContext;
 }) {
   return (
     <>
@@ -250,7 +255,7 @@ function UsageAndErrorsPanels({
   topErrors: ApplicationErrors;
   /** The Overview's filters, to show which rows are selected. */
   filters: OverviewFilters;
-  alertContext: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  alertContext: OverviewAlertContext;
   /** The SLOs of the application, whose pages' status the top pages show. */
   slos: readonly DigitalExperienceSlo[];
   /** Whether a filter or query is set that the entry pages, from the session summaries, can't use. */
@@ -358,6 +363,7 @@ function UsageAndErrorsPanels({
               serviceName={serviceName}
               environment={alertContext.environment}
               filters={alertContext.filters}
+              kuery={alertContext.kuery}
             />
           )}
         </EuiFlexItem>
@@ -402,9 +408,10 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const { setTimeRange } = useTimeRange();
   const { environment } = useEnvironment();
   const { filters, setFilter, setFilters, clearFilters, hasActiveFilters } = useOverviewFilters();
-  const alertContext = useMemo(
-    () => ({ serviceName, environment, filters }),
-    [serviceName, environment, filters]
+  const { kuery } = useOverviewKuery();
+  const alertContext = useMemo<OverviewAlertContext>(
+    () => ({ serviceName, environment, filters, kuery }),
+    [serviceName, environment, filters, kuery]
   );
   const { slos, refresh: refreshSlos } = useApplicationSlos(serviceName);
   const { percentile, percentileParam, setPercentile } = useOverviewPercentile();
