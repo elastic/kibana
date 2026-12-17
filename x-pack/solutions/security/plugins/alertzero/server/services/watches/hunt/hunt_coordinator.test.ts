@@ -2060,7 +2060,11 @@ describe('huntCoordinator', () => {
         hit_count: 100 - i,
         ...over,
       }));
-    interface Asset { name: string; hit_count: number; indicator_hit_count?: number }
+    interface Asset {
+      name: string;
+      hit_count: number;
+      indicator_hit_count?: number;
+    }
     const articleContextFor = async (affectedAssets: Record<string, Asset[]>) => {
       mockT2.mockClear();
       mockT1.mockResolvedValueOnce({
