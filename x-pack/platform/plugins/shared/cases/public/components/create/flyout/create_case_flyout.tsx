@@ -34,7 +34,7 @@ export interface CreateCaseFlyoutProps {
    */
   getAttachments?: (owner: string) => CaseAttachmentsWithoutOwner;
   headerContent?: React.ReactNode;
-  initialValue?: Partial<Pick<CasePostRequest, 'title' | 'description' | 'assignees' | 'severity'>>;
+  initialValue?: Pick<CasePostRequest, 'title' | 'description'>;
 }
 
 export const CreateCaseFlyout = React.memo<CreateCaseFlyoutProps>(

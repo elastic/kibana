@@ -5,15 +5,17 @@
  * 2.0.
  */
 
+import { chunk } from 'lodash';
 import { isNonLocalIndexName } from '@kbn/es-query';
-import { SECURITY_EVENT_ATTACHMENT_TYPE } from '../../../common/constants';
+import { SECURITY_EVENT_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
 import type {
   ChatAlertCandidate,
   ChatAttachmentTranslationContext,
   ChatAttachmentTranslator,
-} from '../chat_attachment_translator_registry';
+} from '@kbn/cases-plugin/server';
+import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 
-const SIGNIFICANT_SECURITY_EVENT_AB_TYPE = 'security.significant_security_event';
+const EVENT_VERIFICATION_BATCH_SIZE = 200;
 
 interface SseAlertRef {
   alert_id?: unknown;
@@ -84,27 +86,29 @@ const verifyLocalEventCandidates = async (
   const verifiedIndices: string[] = [];
 
   for (const [index, ids] of eventsByIndex.entries()) {
-    try {
-      const response = await ctx.esClient.search({
-        index,
-        ignore_unavailable: true,
-        allow_no_indices: true,
-        size: ids.length,
-        _source: false,
-        query: { ids: { values: ids } },
-      });
-      for (const hit of response.hits.hits) {
-        if (hit._id && hit._index && !isNonLocalIndexName(hit._index)) {
-          verifiedIds.push(hit._id);
-          verifiedIndices.push(hit._index);
+    for (const batch of chunk(ids, EVENT_VERIFICATION_BATCH_SIZE)) {
+      try {
+        const response = await ctx.esClient.search({
+          index,
+          ignore_unavailable: true,
+          allow_no_indices: true,
+          size: batch.length,
+          _source: false,
+          query: { ids: { values: batch } },
+        });
+        for (const hit of response.hits.hits) {
+          if (hit._id && hit._index && !isNonLocalIndexName(hit._index)) {
+            verifiedIds.push(hit._id);
+            verifiedIndices.push(hit._index);
+          }
         }
+      } catch (error) {
+        ctx.logger.warn(
+          `Failed to verify SSE events in ${index} for conversation ${ctx.conversationId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
       }
-    } catch (error) {
-      ctx.logger.warn(
-        `Failed to verify SSE events in ${index} for conversation ${ctx.conversationId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
     }
   }
 
@@ -116,8 +120,8 @@ const verifyLocalEventCandidates = async (
  * (`security.alert`) and verified local event attachments (`security.event`).
  */
 export const significantSecurityEventChatTranslator: ChatAttachmentTranslator = {
-  id: 'cases.significant_security_event',
-  supportedTypes: [SIGNIFICANT_SECURITY_EVENT_AB_TYPE],
+  id: 'security_solution.significant_security_event',
+  supportedTypes: [SecurityAgentBuilderAttachments.significantSecurityEvent],
   translate: async (attachments, ctx) => {
     const eventCandidates = new Map<string, EventCandidate>();
 

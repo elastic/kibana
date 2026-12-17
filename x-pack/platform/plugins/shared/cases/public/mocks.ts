@@ -10,12 +10,10 @@ import type { CasesPublicStart } from './types';
 
 const apiMock: jest.Mocked<CasesPublicStart['api']> = {
   getRelatedCases: jest.fn(),
-  translateChatAttachments: jest.fn(),
   cases: {
     find: jest.fn(),
     getCasesMetrics: jest.fn(),
     bulkGet: jest.fn(),
-    getByAttachmentIds: jest.fn(),
   },
 };
 

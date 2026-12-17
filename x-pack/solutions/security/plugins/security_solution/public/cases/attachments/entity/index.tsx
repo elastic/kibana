@@ -16,6 +16,7 @@ import React, { Suspense, type ComponentType } from 'react';
 import { EuiLoadingSpinner } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
+import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import type { EntityType } from '../../../../common/entity_analytics/types';
 import { EntityIconByType } from '../../../entity_analytics/components/entity_store/entity_icon_by_type';
 import type { EntityAttachmentMetadata } from '../../../../common/cases/attachments/entity';
@@ -50,6 +51,12 @@ const DISPLAY_NAME = i18n.translate('xpack.securitySolution.entityAnalytics.case
   defaultMessage: 'Entities',
 });
 
+const ENTITIES_COUNT = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.cases.entitiesCount', {
+    defaultMessage: '{count, plural, one {# entity} other {# entities}}',
+    values: { count },
+  });
+
 export const getEntityAttachment = () =>
   defineAttachment({
     id: SECURITY_ENTITY_ATTACHMENT_TYPE,
@@ -58,6 +65,12 @@ export const getEntityAttachment = () =>
       return entityType ? (EntityIconByType[entityType as EntityType] ?? 'globe') : 'globe';
     },
     getLabel: () => DISPLAY_NAME,
+    getCountLabel: ({ count }) => ENTITIES_COUNT(count),
+    chatAttachmentPreview: {
+      agentBuilderTypes: [SecurityAgentBuilderAttachments.entity],
+      iconType: 'globe',
+      order: 30,
+    },
     schema: EntityAttachmentPayloadSchema,
     getCreationActivity: () => ({
       eventColor: 'subdued' as const,

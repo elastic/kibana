@@ -69,3 +69,7 @@ export type {
   ChatAttachmentTranslator,
   ChatTranslatorResult,
 } from './attachment_framework/chat_attachment_translator_registry';
+export type {
+  SkippedChatAttachment,
+  TranslatedCaseAttachment,
+} from '../common/types/api/chat_translation';

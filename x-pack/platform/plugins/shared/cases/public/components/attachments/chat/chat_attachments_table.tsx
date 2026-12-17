@@ -7,7 +7,6 @@
 
 import React, { useCallback, useMemo } from 'react';
 import {
-  EuiBadge,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
@@ -24,7 +23,8 @@ import { useCasesContext } from '../../cases_context/use_cases_context';
 import { RemoveSelectedAttachments } from '../common/remove_selected_attachments';
 import { useAttachmentSelection } from '../common/use_attachment_selection';
 import { SavedObjectDeleteButton } from '../common/saved_object/saved_object_delete_button';
-import { extractChatRow, getChatHref, isInvestigationChat, type ExtractedChatRow } from './helpers';
+import { ChatTypeBadge } from './chat_type_badge';
+import { extractChatRow, getChatHref, type ExtractedChatRow } from './helpers';
 import * as i18n from './translations';
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
@@ -110,14 +110,9 @@ export const ChatAttachmentsTable: React.FC<CommonAttachmentListViewProps> = ({
         field: 'templateId',
         width: '200px',
         'data-test-subj': 'cases-chat-attachments-table-type',
-        render: (_templateId: string | undefined, row: ExtractedChatRow) => {
-          const isInvestigation = isInvestigationChat({ templateId: row.templateId });
-          return (
-            <EuiBadge color={isInvestigation ? 'primary' : 'hollow'}>
-              {isInvestigation ? i18n.TYPE_BADGE_INVESTIGATION : i18n.TYPE_BADGE_CHAT}
-            </EuiBadge>
-          );
-        },
+        render: (_templateId: string | undefined, row: ExtractedChatRow) => (
+          <ChatTypeBadge templateId={row.templateId} />
+        ),
       },
       {
         name: i18n.DATE_ADDED_COLUMN,

@@ -22,6 +22,7 @@ import {
   toStringArray,
 } from '@kbn/cases-plugin/common';
 import { isNonLocalIndexName } from '@kbn/es-query';
+import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import { SecurityAlertAttachmentPayloadSchema } from '../../../../common/cases/attachments/alert';
 import * as i18n from './translations';
 
@@ -114,6 +115,16 @@ export const getSecurityAlertType = () =>
     id: SECURITY_ALERT_ATTACHMENT_TYPE,
     getLabel: () => i18n.ALERT_DISPLAY_NAME,
     getCountLabel: ({ count }) => i18n.ALERTS_COUNT(count),
+    chatAttachmentPreview: {
+      agentBuilderTypes: [
+        SecurityAgentBuilderAttachments.alert,
+        SecurityAgentBuilderAttachments.alerts,
+        'investigation_subject',
+      ],
+      iconType: 'warning',
+      isDanger: true,
+      order: 10,
+    },
     getIcon: () => 'bell',
     getCreationActivity,
     getRemovalActivity,

@@ -68,4 +68,9 @@ export const getDiscoverSessionAttachmentType = () =>
     }),
     getAttachmentList: () => ({ children: DiscoverSessionAttachmentsTab }),
     getCountLabel: ({ count }) => i18n.DISCOVER_SESSIONS_COUNT(count),
+    chatAttachmentPreview: {
+      agentBuilderTypes: ['discover.session'],
+      iconType: 'discoverApp',
+      order: 60,
+    },
   });

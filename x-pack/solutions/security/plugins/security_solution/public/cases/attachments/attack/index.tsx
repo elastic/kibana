@@ -30,6 +30,7 @@ import {
   replaceAnonymizedValuesWithOriginalValues,
   type Replacements,
 } from '@kbn/elastic-assistant-common';
+import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import type {
   AttackAttachmentMetadata,
   AttackAttachmentPayload,
@@ -129,6 +130,11 @@ export const getAttackAttachment = () =>
     getIcon: () => 'securitySignalDetected',
     getLabel: () => DISPLAY_NAME,
     getCountLabel: ({ count }) => getAttackCountLabel(count),
+    chatAttachmentPreview: {
+      agentBuilderTypes: [SecurityAgentBuilderAttachments.attackDiscovery],
+      iconType: 'bolt',
+      order: 20,
+    },
     getRelatedRemoval: ({ count }) => getAttackRelatedRemoval(count),
     schema: AttackAttachmentPayloadSchema,
     getCreationActivity: () => ({

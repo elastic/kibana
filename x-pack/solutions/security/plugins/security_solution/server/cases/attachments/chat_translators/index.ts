@@ -10,6 +10,7 @@ import type { ExperimentalFeatures } from '../../../../common/experimental_featu
 import { finalizeSecurityAlertCandidates, securityAlertsChatTranslator } from './alerts_translator';
 import { createAttackDiscoveryChatTranslator } from './attack_discovery_translator';
 import { createEntityChatTranslator } from './entity_translator';
+import { significantSecurityEventChatTranslator } from './significant_security_event_translator';
 
 export const registerSecurityChatAttachmentTranslators = (
   attachmentFramework: CasesServerSetup['attachmentFramework'],
@@ -27,4 +28,5 @@ export const registerSecurityChatAttachmentTranslators = (
       entityAttachmentsEnabled: experimentalFeatures.entityAttachmentsEnabled,
     })
   );
+  attachmentFramework.registerChatAttachmentTranslator(significantSecurityEventChatTranslator);
 };

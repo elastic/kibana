@@ -46,7 +46,7 @@ export interface CreateCaseFormProps extends Pick<Partial<CreateCaseFormFieldsPr
   timelineIntegration?: CasesTimelineIntegration;
   attachments?: CaseAttachmentsWithoutOwner;
   getAttachments?: (owner: string) => CaseAttachmentsWithoutOwner;
-  initialValue?: Partial<Pick<CasePostRequest, 'title' | 'description' | 'assignees' | 'severity'>>;
+  initialValue?: Pick<CasePostRequest, 'title' | 'description'>;
 }
 
 type FormFieldsWithFormContextProps = Pick<

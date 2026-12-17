@@ -5,13 +5,33 @@
  * 2.0.
  */
 
-import { CHAT_ATTACHMENT_TYPE, MAX_BULK_CREATE_ATTACHMENTS } from '../../../common/constants';
+import {
+  CHAT_ATTACHMENT_TYPE,
+  MAX_BULK_CREATE_ATTACHMENTS,
+  MAX_TITLE_LENGTH,
+} from '../../../common/constants';
 import type { TranslatedCaseAttachment } from '../../../common/types/api/chat_translation';
-import type { ChatAttachmentMetadata } from '../../../common/types/domain/attachment/chat/v2';
+import {
+  MAX_CHAT_AGENT_ID_LENGTH,
+  MAX_CHAT_TEMPLATE_ID_LENGTH,
+  type ChatAttachmentMetadata,
+} from '../../../common/types/domain/attachment/chat/v2';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
+import { isTypeAllowedForOwner } from '../../../common/utils/attachments';
 import type { ChatExpansionMode } from '../../attachment_framework/chat_attachment_translator_registry';
 import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
 import type { CasesClientArgs } from '../types';
+
+const truncateOptionalString = (value: unknown, maxLength: number): string | undefined => {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  return trimmed.length <= maxLength ? trimmed : trimmed.slice(0, maxLength);
+};
 
 const getSingleAttachmentKey = (attachment: UnifiedAttachmentPayload): string | null => {
   if ('attachmentId' in attachment && typeof attachment.attachmentId === 'string') {
@@ -55,13 +75,29 @@ const mergePrimaryChatMetadata = (
     'metadata' in attachment && attachment.metadata && typeof attachment.metadata === 'object'
       ? (attachment.metadata as ChatAttachmentMetadata)
       : undefined;
+
+  const title =
+    truncateOptionalString(existingMeta?.title, MAX_TITLE_LENGTH) ??
+    truncateOptionalString(translatedMeta?.title, MAX_TITLE_LENGTH);
+  const agentId =
+    truncateOptionalString(existingMeta?.agentId, MAX_CHAT_AGENT_ID_LENGTH) ??
+    truncateOptionalString(translatedMeta?.agentId, MAX_CHAT_AGENT_ID_LENGTH);
+  const templateId =
+    truncateOptionalString(existingMeta?.templateId, MAX_CHAT_TEMPLATE_ID_LENGTH) ??
+    truncateOptionalString(translatedMeta?.templateId, MAX_CHAT_TEMPLATE_ID_LENGTH);
+
   const mergedMeta: ChatAttachmentMetadata = {
-    ...(translatedMeta ?? {}),
-    ...(existingMeta ?? {}),
+    ...(title ? { title } : {}),
+    ...(agentId ? { agentId } : {}),
+    ...(templateId ? { templateId } : {}),
+  };
+
+  const { metadata: _ignoredMeta, ...restAttachment } = attachment as UnifiedAttachmentPayload & {
+    metadata?: unknown;
   };
 
   return {
-    ...attachment,
+    ...restAttachment,
     ...(Object.keys(mergedMeta).length > 0 ? { metadata: mergedMeta } : {}),
   } as UnifiedAttachmentPayload;
 };
@@ -80,7 +116,11 @@ const collectExpandedChildren = ({
   const children: UnifiedAttachmentPayload[] = [];
 
   for (const item of translatedAttachments) {
-    if (item.type !== CHAT_ATTACHMENT_TYPE && unifiedAttachmentTypeRegistry.has(item.type)) {
+    if (
+      item.type !== CHAT_ATTACHMENT_TYPE &&
+      unifiedAttachmentTypeRegistry.has(item.type) &&
+      isTypeAllowedForOwner(item.type, owner)
+    ) {
       const withOwner = {
         ...item,
         owner,
@@ -138,7 +178,17 @@ export const expandChatAttachmentsOnWrite = async ({
   }
 
   const seenSingleKeys = collectInitialSingleKeys(attachments);
-  const conversationsClient = await agentBuilderStart.conversations.getScopedClient({ request });
+  let conversationsClient;
+  try {
+    conversationsClient = await agentBuilderStart.conversations.getScopedClient({ request });
+  } catch (error) {
+    logger.warn(
+      `Failed to create Agent Builder conversations client on write: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return attachments;
+  }
   const enrichedPrimary: UnifiedAttachmentPayload[] = [];
   const expandedChildren: UnifiedAttachmentPayload[] = [];
 

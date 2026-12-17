@@ -28,11 +28,20 @@ describe('Entity attachment', () => {
 
     expect(entityType.getIcon({} as Props)).toBe('globe');
     expect(entityType.getLabel()).toBe('Entities');
+    expect(entityType.getCountLabel?.({ count: 1 })).toBe('1 entity');
+    expect(entityType.getCountLabel?.({ count: 2 })).toBe('2 entities');
+    expect(entityType.schema).toBe(EntityAttachmentPayloadSchema);
     expect(entityType).toStrictEqual({
       id: SECURITY_ENTITY_ATTACHMENT_TYPE,
       getIcon: expect.any(Function),
       getLabel: expect.any(Function),
-      schema: EntityAttachmentPayloadSchema,
+      getCountLabel: expect.any(Function),
+      chatAttachmentPreview: {
+        agentBuilderTypes: ['security.entity'],
+        iconType: 'globe',
+        order: 30,
+      },
+      schema: expect.anything(),
       getCreationActivity: expect.any(Function),
       getAttachmentList: expect.any(Function),
     });

@@ -112,7 +112,10 @@ export const extractConversationMetadata = (
       : [];
   const assignees = [
     ...new Set(
-      rawAssignees.filter((uid): uid is string => typeof uid === 'string' && uid.trim().length > 0)
+      rawAssignees
+        .filter((uid): uid is string => typeof uid === 'string')
+        .map((uid) => uid.trim())
+        .filter((uid) => uid.length > 0)
     ),
   ];
 
@@ -157,13 +160,26 @@ export const formatConversationCaseDescription = ({
 const stripSourceAttachmentIds = (
   attachment: TranslatedCaseAttachment
 ): TranslatedCaseAttachment => {
-  if (!('sourceAttachmentIds' in attachment) || attachment.sourceAttachmentIds === undefined) {
+  if (
+    !('metadata' in attachment) ||
+    !attachment.metadata ||
+    typeof attachment.metadata !== 'object'
+  ) {
     return attachment;
   }
-  const { sourceAttachmentIds: _removed, ...rest } = attachment as TranslatedCaseAttachment & {
-    sourceAttachmentIds?: unknown;
-  };
-  return rest as TranslatedCaseAttachment;
+  const metadata = attachment.metadata as Record<string, unknown>;
+  if (!('sourceAttachmentIds' in metadata) || metadata.sourceAttachmentIds === undefined) {
+    return attachment;
+  }
+  const { sourceAttachmentIds: _removed, ...restMetadata } = metadata;
+  if (Object.keys(restMetadata).length === 0) {
+    const { metadata: _removedMeta, ...restAttachment } = attachment;
+    return restAttachment as TranslatedCaseAttachment;
+  }
+  return {
+    ...attachment,
+    metadata: restMetadata,
+  } as TranslatedCaseAttachment;
 };
 
 export class ChatAttachmentTranslatorRegistry {

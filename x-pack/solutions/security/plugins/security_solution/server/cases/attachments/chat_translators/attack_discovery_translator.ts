@@ -7,6 +7,8 @@
 
 import { isNonLocalIndexName } from '@kbn/es-query';
 import {
+  ATTACK_DISCOVERY_ADHOC_ALERTS_COMMON_INDEX_PREFIX,
+  ATTACK_DISCOVERY_ALERTS_COMMON_INDEX_PREFIX,
   getOriginalAlertIds,
   replaceAnonymizedValuesWithOriginalValues,
   type Replacements,
@@ -17,9 +19,12 @@ import type {
   ChatAttachmentTranslationContext,
   ChatAttachmentTranslator,
 } from '@kbn/cases-plugin/server';
+import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import {
+  MAX_ATTACK_ATTACHMENT_ID_LENGTH,
   MAX_ATTACK_DETAILS_MARKDOWN_LENGTH,
   MAX_ATTACK_ENTITY_SUMMARY_MARKDOWN_LENGTH,
+  MAX_ATTACK_INDEX_LENGTH,
   MAX_ATTACK_MITRE_ATTACK_TACTICS,
   MAX_ATTACK_MITRE_ATTACK_TACTIC_LENGTH,
   MAX_ATTACK_SUMMARY_MARKDOWN_LENGTH,
@@ -27,8 +32,6 @@ import {
   MAX_ATTACK_TITLE_LENGTH,
   type AttackAttachmentMetadata,
 } from '../../../../common/cases/attachments/attack';
-
-const ATTACK_DISCOVERY_AB_TYPE = 'security.attack_discovery';
 
 interface AttackDiscoveryAttachmentData {
   id: string;
@@ -55,6 +58,13 @@ interface ResolvedAttackIndex {
 const truncate = (value: string, maxLength: number): string =>
   value.length <= maxLength ? value : value.slice(0, maxLength);
 
+const sanitizeAttackRiskScore = (value: unknown): number | undefined => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return undefined;
+  }
+  return Math.round(value);
+};
+
 const snapshotText = (
   value: string | undefined,
   replacements: Replacements | undefined,
@@ -68,8 +78,8 @@ const snapshotText = (
     : undefined;
 
 const getAttackIndices = (spaceId: string): string[] => [
-  `.alerts-security.attack.discovery.alerts-${spaceId}`,
-  `.adhoc.alerts-security.attack.discovery.alerts-${spaceId}`,
+  `${ATTACK_DISCOVERY_ALERTS_COMMON_INDEX_PREFIX}-${spaceId}`,
+  `${ATTACK_DISCOVERY_ADHOC_ALERTS_COMMON_INDEX_PREFIX}-${spaceId}`,
 ];
 
 const parseAttackAttachments = (attachments: readonly ChatAttachmentItem[]) => {
@@ -78,7 +88,13 @@ const parseAttackAttachments = (attachments: readonly ChatAttachmentItem[]) => {
 
   for (const attachment of attachments) {
     const data = attachment.data as Partial<AttackDiscoveryAttachmentData> | undefined;
-    if (!data || typeof data.id !== 'string' || typeof data.title !== 'string') {
+    const trimmedId = typeof data?.id === 'string' ? data.id.trim() : '';
+    if (
+      !data ||
+      !trimmedId ||
+      trimmedId.length > MAX_ATTACK_ATTACHMENT_ID_LENGTH ||
+      typeof data.title !== 'string'
+    ) {
       skipped.push({
         id: attachment.id,
         type: attachment.type,
@@ -87,7 +103,10 @@ const parseAttackAttachments = (attachments: readonly ChatAttachmentItem[]) => {
     } else {
       parsedAttacks.push({
         attachmentId: attachment.id,
-        data: data as AttackDiscoveryAttachmentData,
+        data: {
+          ...(data as AttackDiscoveryAttachmentData),
+          id: trimmedId,
+        },
       });
     }
   }
@@ -113,10 +132,15 @@ const resolveAttackIndices = async (
     });
 
     for (const hit of response.hits.hits) {
-      if (hit._id && hit._index && !isNonLocalIndexName(hit._index)) {
+      if (
+        hit._id &&
+        hit._index &&
+        hit._index.length <= MAX_ATTACK_INDEX_LENGTH &&
+        !isNonLocalIndexName(hit._index)
+      ) {
         const kibana = (hit._source?.kibana as { alert?: { risk_score?: unknown } } | undefined)
           ?.alert;
-        const riskScore = typeof kibana?.risk_score === 'number' ? kibana.risk_score : undefined;
+        const riskScore = sanitizeAttackRiskScore(kibana?.risk_score);
         indexByAttackId.set(hit._id, { index: hit._index, riskScore });
       }
     }
@@ -185,7 +209,7 @@ export const createAttackDiscoveryChatTranslator = ({
   attackAttachmentsEnabled: boolean;
 }): ChatAttachmentTranslator => ({
   id: 'security_solution.attack_discovery',
-  supportedTypes: [ATTACK_DISCOVERY_AB_TYPE],
+  supportedTypes: [SecurityAgentBuilderAttachments.attackDiscovery],
   translate: async (attachments, ctx) => {
     const { parsedAttacks, skipped } = parseAttackAttachments(attachments);
     if (parsedAttacks.length === 0) {
@@ -222,13 +246,13 @@ export const createAttackDiscoveryChatTranslator = ({
       } else if (!attackAttachmentsEnabled) {
         skipped.push({
           id: attachmentId,
-          type: ATTACK_DISCOVERY_AB_TYPE,
+          type: SecurityAgentBuilderAttachments.attackDiscovery,
           reason: 'attack_attachments_disabled_alerts_extrapolated',
         });
       } else if (!resolved) {
         skipped.push({
           id: attachmentId,
-          type: ATTACK_DISCOVERY_AB_TYPE,
+          type: SecurityAgentBuilderAttachments.attackDiscovery,
           reason: 'attack_index_not_found_alerts_extrapolated',
         });
       }

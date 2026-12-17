@@ -10,6 +10,8 @@ import type { ApplicationStart } from '@kbn/core/public';
 import { CHAT_ATTACHMENT_TYPE } from '../../../../common/constants/attachments';
 import type { ChatAttachmentMetadata } from '../../../../common/types/domain/attachment/chat/v2';
 import type { AttachmentUIV2 } from '../../../../common/ui/types';
+import { isTypeAllowedForOwner } from '../../../../common/utils/attachments';
+import type { RegisteredUnifiedAttachmentType } from '../../../client/attachment_framework/types';
 import type { FoundChatAttachmentSummary } from './use_find_chats';
 
 const AGENT_BUILDER_APP_ID = 'agent_builder';
@@ -101,64 +103,62 @@ export const extractChatAssigneeUids = (metadata?: Record<string, unknown>): str
   ];
 };
 
-export type SupportedChatAttachmentCategory =
-  | 'alerts'
-  | 'attacks'
-  | 'entities'
-  | 'events'
-  | 'dashboards'
-  | 'discoverSessions';
-
 export interface ChatAttachmentCountBadge {
-  category: SupportedChatAttachmentCategory;
+  attachmentTypeId: string;
   count: number;
+  label: string;
   iconType: IconType;
   isDanger?: boolean;
 }
 
-const AB_TYPE_TO_CATEGORY: Readonly<Record<string, SupportedChatAttachmentCategory>> = {
-  'security.alert': 'alerts',
-  'security.alerts': 'alerts',
-  investigation_subject: 'alerts',
-  'security.attack_discovery': 'attacks',
-  'security.entity': 'entities',
-  'security.significant_security_event': 'events',
-  'platform.dashboard.dashboard_state': 'dashboards',
-  'discover.session': 'discoverSessions',
-};
-
-const SUPPORTED_ATTACHMENT_CATEGORIES: ReadonlyArray<{
-  category: SupportedChatAttachmentCategory;
-  iconType: IconType;
-  isDanger?: boolean;
-}> = [
-  { category: 'alerts', iconType: 'warning', isDanger: true },
-  { category: 'attacks', iconType: 'bolt' },
-  { category: 'entities', iconType: 'globe' },
-  { category: 'events', iconType: 'bell' },
-  { category: 'dashboards', iconType: 'dashboardApp' },
-  { category: 'discoverSessions', iconType: 'discoverApp' },
-];
-
-export const getSupportedChatAttachmentCounts = (
-  attachments?: readonly FoundChatAttachmentSummary[]
-): ChatAttachmentCountBadge[] => {
+export const getSupportedChatAttachmentCounts = ({
+  attachments,
+  registeredTypes,
+  owner,
+}: {
+  attachments?: readonly FoundChatAttachmentSummary[];
+  registeredTypes: readonly RegisteredUnifiedAttachmentType[];
+  owner: string;
+}): ChatAttachmentCountBadge[] => {
   if (!attachments || attachments.length === 0) {
     return [];
   }
 
-  const counts = new Map<SupportedChatAttachmentCategory, number>();
-  for (const attachment of attachments) {
-    const category = AB_TYPE_TO_CATEGORY[attachment.type];
-    if (category) {
-      counts.set(category, (counts.get(category) ?? 0) + 1);
+  const eligibleTypes = registeredTypes
+    .filter((type) => type.chatAttachmentPreview && isTypeAllowedForOwner(type.id, owner))
+    .map((type, index) => ({ type, index }))
+    .sort(
+      (a, b) =>
+        (a.type.chatAttachmentPreview?.order ?? Number.MAX_SAFE_INTEGER) -
+          (b.type.chatAttachmentPreview?.order ?? Number.MAX_SAFE_INTEGER) || a.index - b.index
+    );
+
+  const abTypeToAttachmentId = new Map<string, string>();
+  for (const { type } of eligibleTypes) {
+    for (const abType of type.chatAttachmentPreview?.agentBuilderTypes ?? []) {
+      abTypeToAttachmentId.set(abType, type.id);
     }
   }
 
-  return SUPPORTED_ATTACHMENT_CATEGORIES.reduce<ChatAttachmentCountBadge[]>((badges, config) => {
-    const count = counts.get(config.category) ?? 0;
-    if (count > 0) {
-      badges.push({ ...config, count });
+  const counts = new Map<string, number>();
+  for (const attachment of attachments) {
+    const attachmentTypeId = abTypeToAttachmentId.get(attachment.type);
+    if (attachmentTypeId) {
+      counts.set(attachmentTypeId, (counts.get(attachmentTypeId) ?? 0) + 1);
+    }
+  }
+
+  return eligibleTypes.reduce<ChatAttachmentCountBadge[]>((badges, { type }) => {
+    const count = counts.get(type.id) ?? 0;
+    const preview = type.chatAttachmentPreview;
+    if (count > 0 && preview) {
+      badges.push({
+        attachmentTypeId: type.id,
+        count,
+        label: type.getCountLabel?.({ count }) ?? `${count} ${type.getLabel()}`,
+        iconType: preview.iconType,
+        isDanger: preview.isDanger,
+      });
     }
     return badges;
   }, []);

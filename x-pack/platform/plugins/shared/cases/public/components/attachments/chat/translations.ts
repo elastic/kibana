@@ -133,39 +133,3 @@ export const ATTACH_SUCCESS_TITLE = (chatTitle: string) =>
     defaultMessage: 'Attached chat "{chatTitle}" to case',
     values: { chatTitle },
   });
-
-export const ATTACHMENT_COUNT_ALERTS = (count: number) =>
-  i18n.translate('xpack.cases.attachChatModal.attachmentCount.alerts', {
-    defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
-    values: { count },
-  });
-
-export const ATTACHMENT_COUNT_ATTACKS = (count: number) =>
-  i18n.translate('xpack.cases.attachChatModal.attachmentCount.attacks', {
-    defaultMessage: '{count, plural, one {# attack} other {# attacks}}',
-    values: { count },
-  });
-
-export const ATTACHMENT_COUNT_ENTITIES = (count: number) =>
-  i18n.translate('xpack.cases.attachChatModal.attachmentCount.entities', {
-    defaultMessage: '{count, plural, one {# entity} other {# entities}}',
-    values: { count },
-  });
-
-export const ATTACHMENT_COUNT_EVENTS = (count: number) =>
-  i18n.translate('xpack.cases.attachChatModal.attachmentCount.events', {
-    defaultMessage: '{count, plural, one {# event} other {# events}}',
-    values: { count },
-  });
-
-export const ATTACHMENT_COUNT_DASHBOARDS = (count: number) =>
-  i18n.translate('xpack.cases.attachChatModal.attachmentCount.dashboards', {
-    defaultMessage: '{count, plural, one {# dashboard} other {# dashboards}}',
-    values: { count },
-  });
-
-export const ATTACHMENT_COUNT_DISCOVER_SESSIONS = (count: number) =>
-  i18n.translate('xpack.cases.attachChatModal.attachmentCount.discoverSessions', {
-    defaultMessage: '{count, plural, one {# Discover session} other {# Discover sessions}}',
-    values: { count },
-  });

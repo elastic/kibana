@@ -356,6 +356,79 @@ describe('ChatAttachmentTranslatorRegistry', () => {
     ]);
   });
 
+  it('strips metadata.sourceAttachmentIds on directly emitted alert attachments under alerts_only mode', async () => {
+    const registry = new ChatAttachmentTranslatorRegistry();
+    registry.registerTranslator({
+      id: 'direct-alert-emitter',
+      supportedTypes: ['custom.direct_alerts'],
+      translate: async () => ({
+        attachments: [
+          {
+            type: SECURITY_ALERT_ATTACHMENT_TYPE,
+            attachmentId: ['alert-1'],
+            metadata: {
+              index: ['.alerts-security.alerts-default'],
+              sourceAttachmentIds: ['attack-1'],
+            },
+          },
+          {
+            type: SECURITY_ALERT_ATTACHMENT_TYPE,
+            attachmentId: ['alert-2'],
+            metadata: {
+              sourceAttachmentIds: ['attack-2'],
+            },
+          },
+        ],
+      }),
+    });
+
+    const result = await registry.translateConversation({
+      ...makeTranslateArgs(
+        makeConversation({
+          attachments: [
+            {
+              id: 'da-1',
+              type: 'custom.direct_alerts',
+              active: true,
+              versions: [{ version: 1, data: {} }],
+            },
+          ] as never,
+        })
+      ),
+      expansionMode: 'alerts_only',
+    });
+
+    expect(result.attachments).toEqual([
+      expect.objectContaining({ type: CHAT_ATTACHMENT_TYPE }),
+      {
+        type: SECURITY_ALERT_ATTACHMENT_TYPE,
+        attachmentId: ['alert-1'],
+        metadata: { index: ['.alerts-security.alerts-default'] },
+      },
+      {
+        type: SECURITY_ALERT_ATTACHMENT_TYPE,
+        attachmentId: ['alert-2'],
+      },
+    ]);
+  });
+
+  it('trims and deduplicates conversation assignee UIDs', async () => {
+    const registry = new ChatAttachmentTranslatorRegistry();
+
+    const result = await registry.translateConversation({
+      ...makeTranslateArgs(
+        makeConversation({
+          metadata: {
+            assignees: [' user-1 ', 'user-1', '  ', 'user-2'],
+          },
+        })
+      ),
+      expansionMode: 'none',
+    });
+
+    expect(result.conversation.assignees).toEqual(['user-1', 'user-2']);
+  });
+
   it('emits only the chat attachment when expansionMode is none', async () => {
     const registry = new ChatAttachmentTranslatorRegistry();
     registerPlatformChatAttachmentTranslators(registry);

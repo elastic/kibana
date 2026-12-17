@@ -74,6 +74,11 @@ export const getDashboardAttachmentType = () =>
     }),
     getAttachmentList: () => ({ children: DashboardAttachmentsTab }),
     getCountLabel: ({ count }) => i18n.DASHBOARDS_COUNT(count),
+    chatAttachmentPreview: {
+      agentBuilderTypes: ['platform.dashboard.dashboard_state'],
+      iconType: 'dashboardApp',
+      order: 50,
+    },
     schema: DashboardAttachmentPayloadSchema,
     // Exclude pesistable data from the workflow schema
     workflowSchema: DashboardAttachmentPayloadSchema.omit({ data: true }),

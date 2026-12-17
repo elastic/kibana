@@ -22,11 +22,17 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
+import { MAX_TITLE_LENGTH } from '../../../../common/constants';
 import { CHAT_ATTACHMENT_TYPE } from '../../../../common/constants/attachments';
+import {
+  MAX_CHAT_AGENT_ID_LENGTH,
+  MAX_CHAT_TEMPLATE_ID_LENGTH,
+} from '../../../../common/types/domain/attachment/chat/v2';
 import type { CaseUI } from '../../../../common/ui/types';
 import { useKibana, useToasts } from '../../../common/lib/kibana';
 import { useCreateAttachments } from '../../../containers/use_create_attachments';
 import { useBulkGetUserProfiles } from '../../../containers/user_profiles/use_bulk_get_user_profiles';
+import { useCasesContext } from '../../cases_context/use_cases_context';
 import { useRefreshCaseViewPage } from '../../case_view/use_on_refresh_case_view_page';
 import { ChatRow } from './chat_row';
 import { extractChatAssigneeUids, getAttachedChatIds, getChatHref } from './helpers';
@@ -49,6 +55,14 @@ const RESULTS_REGION_CSS = {
 const RESULTS_SPINNER_CSS = { blockSize: '100%' } as const;
 const EMPTY_PROMPT_CSS = { margin: 'auto' } as const;
 
+const truncateOptional = (value: string | undefined, maxLength: number): string | undefined => {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  return trimmed.length <= maxLength ? trimmed : trimmed.slice(0, maxLength);
+};
+
 export interface AttachChatModalProps {
   caseData: CaseUI;
   onClose: () => void;
@@ -58,6 +72,11 @@ export const AttachChatModal: React.FC<AttachChatModalProps> = ({ caseData, onCl
   const {
     services: { application },
   } = useKibana();
+  const { unifiedAttachmentTypeRegistry } = useCasesContext();
+  const registeredAttachmentTypes = useMemo(
+    () => unifiedAttachmentTypeRegistry.list(),
+    [unifiedAttachmentTypeRegistry]
+  );
   const toasts = useToasts();
   const refreshCaseViewPage = useRefreshCaseViewPage();
   const { mutateAsync: createAttachments, isLoading: isAttaching } = useCreateAttachments();
@@ -108,7 +127,10 @@ export const AttachChatModal: React.FC<AttachChatModalProps> = ({ caseData, onCl
 
   const handleAttach = useCallback(
     async (chat: FoundChatConversation) => {
-      const title = chat.title?.trim() || i18n.UNTITLED_CHAT;
+      const trimmedTitle = truncateOptional(chat.title, MAX_TITLE_LENGTH);
+      const agentId = truncateOptional(chat.agent_id, MAX_CHAT_AGENT_ID_LENGTH);
+      const templateId = truncateOptional(chat.template_id, MAX_CHAT_TEMPLATE_ID_LENGTH);
+      const title = trimmedTitle ?? i18n.UNTITLED_CHAT;
       setAttachingChatId(chat.id);
       try {
         await createAttachments({
@@ -119,9 +141,9 @@ export const AttachChatModal: React.FC<AttachChatModalProps> = ({ caseData, onCl
               type: CHAT_ATTACHMENT_TYPE,
               attachmentId: chat.id,
               metadata: {
-                ...(chat.title?.trim() ? { title: chat.title.trim() } : {}),
-                ...(chat.agent_id ? { agentId: chat.agent_id } : {}),
-                ...(chat.template_id ? { templateId: chat.template_id } : {}),
+                ...(trimmedTitle ? { title: trimmedTitle } : {}),
+                ...(agentId ? { agentId } : {}),
+                ...(templateId ? { templateId } : {}),
               },
             },
           ],
@@ -208,6 +230,8 @@ export const AttachChatModal: React.FC<AttachChatModalProps> = ({ caseData, onCl
                       chat={chat}
                       title={title}
                       href={href}
+                      caseOwner={caseData.owner}
+                      registeredAttachmentTypes={registeredAttachmentTypes}
                       userProfiles={userProfiles}
                       isAttached={attachedChatIds.has(chat.id)}
                       isAttachInFlight={attachingChatId === chat.id}

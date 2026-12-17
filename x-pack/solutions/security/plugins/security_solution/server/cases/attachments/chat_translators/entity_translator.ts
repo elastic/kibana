@@ -5,17 +5,26 @@
  * 2.0.
  */
 
+import { chunk } from 'lodash';
 import { SECURITY_ENTITY_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
 import type {
   ChatAttachmentItem,
   ChatAttachmentTranslationContext,
   ChatAttachmentTranslator,
 } from '@kbn/cases-plugin/server';
+import { EntityType } from '@kbn/entity-store/common';
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
-import type { EntityAttachmentMetadata } from '../../../../common/cases/attachments/entity';
+import {
+  MAX_ENTITY_ATTACHMENT_ID_LENGTH,
+  MAX_ENTITY_NAME_LENGTH,
+  MAX_ENTITY_RISK_LEVEL_LENGTH,
+  MAX_ENTITY_RISK_SCORE,
+  MIN_ENTITY_RISK_SCORE,
+  type EntityAttachmentMetadata,
+} from '../../../../common/cases/attachments/entity';
 import { ENTITY_STORE_INDEX_PATTERN } from '../../../../common/entity_analytics/entity_store/constants';
 
-type EntityType = EntityAttachmentMetadata['entityType'];
+const ENTITY_RESOLUTION_BATCH_SIZE = 50;
 
 interface RawEntityItem {
   identifierType?: unknown;
@@ -29,17 +38,44 @@ interface RawEntityItem {
 
 interface EntityCandidate {
   attachmentId: string;
-  entityType: EntityType;
+  entityType: EntityAttachmentMetadata['entityType'];
   entityName: string;
   entityStoreId?: string;
   riskScore?: number;
   riskLevel?: string;
 }
 
-const VALID_ENTITY_TYPES = new Set<string>(['user', 'host', 'service', 'generic']);
+const isValidEntityType = (value: unknown): value is EntityAttachmentMetadata['entityType'] =>
+  EntityType.safeParse(value).success;
 
-const isValidEntityType = (value: unknown): value is EntityType =>
-  typeof value === 'string' && VALID_ENTITY_TYPES.has(value);
+const truncateString = (value: string, maxLength: number): string =>
+  value.length <= maxLength ? value : value.slice(0, maxLength);
+
+const sanitizeEntityStoreId = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_ENTITY_ATTACHMENT_ID_LENGTH) {
+    return undefined;
+  }
+  return trimmed;
+};
+
+const sanitizeRiskScore = (value: unknown): number | undefined => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return undefined;
+  }
+  return Math.min(MAX_ENTITY_RISK_SCORE, Math.max(MIN_ENTITY_RISK_SCORE, value));
+};
+
+const sanitizeRiskLevel = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed ? truncateString(trimmed, MAX_ENTITY_RISK_LEVEL_LENGTH) : undefined;
+};
 
 const extractRawEntities = (data: unknown): RawEntityItem[] => {
   if (!data || typeof data !== 'object') {
@@ -61,30 +97,17 @@ const toEntityCandidate = (attachmentId: string, item: RawEntityItem): EntityCan
   if (!isValidEntityType(item.identifierType) || typeof item.identifier !== 'string') {
     return null;
   }
-  const entityName = item.identifier.trim();
-  if (!entityName) {
+  const rawName = item.identifier.trim();
+  if (!rawName) {
     return null;
   }
-  const entityStoreId =
-    typeof item.entityStoreId === 'string' && item.entityStoreId.trim().length > 0
-      ? item.entityStoreId.trim()
-      : undefined;
-  const riskScore =
-    typeof item.riskStats?.calculated_score_norm === 'number'
-      ? item.riskStats.calculated_score_norm
-      : undefined;
-  const riskLevel =
-    typeof item.riskStats?.calculated_level === 'string'
-      ? item.riskStats.calculated_level
-      : undefined;
-
   return {
     attachmentId,
     entityType: item.identifierType,
-    entityName,
-    entityStoreId,
-    riskScore,
-    riskLevel,
+    entityName: rawName,
+    entityStoreId: sanitizeEntityStoreId(item.entityStoreId),
+    riskScore: sanitizeRiskScore(item.riskStats?.calculated_score_norm),
+    riskLevel: sanitizeRiskLevel(item.riskStats?.calculated_level),
   };
 };
 
@@ -113,78 +136,98 @@ const collectEntityCandidates = (attachments: readonly ChatAttachmentItem[]) => 
   return { candidates, skipped };
 };
 
+const entityLookupKey = (entityType: string, entityName: string): string =>
+  `${entityType}::${entityName}`;
+
 const resolveMissingEntityStoreIds = async (
   candidates: readonly EntityCandidate[],
   ctx: ChatAttachmentTranslationContext
-): Promise<void> => {
-  const unresolved = candidates.filter((candidate) => !candidate.entityStoreId);
-  if (unresolved.length === 0) {
-    return;
+): Promise<Map<string, string>> => {
+  const resolvedMap = new Map<string, string>();
+  const unresolvedByKey = new Map<string, EntityCandidate>();
+
+  for (const candidate of candidates) {
+    if (!candidate.entityStoreId) {
+      unresolvedByKey.set(entityLookupKey(candidate.entityType, candidate.entityName), candidate);
+    }
   }
 
-  try {
-    const shouldClauses = unresolved.map((candidate) => ({
-      bool: {
-        filter: [
-          { term: { 'entity.type': candidate.entityType } },
-          { term: { 'entity.name': candidate.entityName } },
-        ],
-      },
-    }));
+  if (unresolvedByKey.size === 0) {
+    return resolvedMap;
+  }
 
-    const response = await ctx.esClient.search<{
-      entity?: { id?: string; type?: string; name?: string };
-    }>({
-      index: ENTITY_STORE_INDEX_PATTERN,
-      ignore_unavailable: true,
-      allow_no_indices: true,
-      size: unresolved.length,
-      _source: ['entity.id', 'entity.type', 'entity.name'],
-      query: {
+  const batches = chunk([...unresolvedByKey.values()], ENTITY_RESOLUTION_BATCH_SIZE);
+
+  for (const batch of batches) {
+    try {
+      const shouldClauses = batch.map((candidate) => ({
         bool: {
-          should: shouldClauses,
-          minimum_should_match: 1,
+          filter: [
+            { term: { 'entity.type': candidate.entityType } },
+            { term: { 'entity.name': candidate.entityName } },
+          ],
         },
-      },
-    });
+      }));
 
-    const resolvedMap = new Map<string, string>();
-    for (const hit of response.hits.hits) {
-      const entity = hit._source?.entity;
-      if (entity?.id && entity.type && entity.name) {
-        resolvedMap.set(`${entity.type}::${entity.name}`, entity.id);
+      const response = await ctx.esClient.search<{
+        entity?: { id?: string; type?: string; name?: string };
+      }>({
+        index: ENTITY_STORE_INDEX_PATTERN,
+        ignore_unavailable: true,
+        allow_no_indices: true,
+        size: batch.length,
+        _source: ['entity.id', 'entity.type', 'entity.name'],
+        query: {
+          bool: {
+            should: shouldClauses,
+            minimum_should_match: 1,
+          },
+        },
+      });
+
+      for (const hit of response.hits.hits) {
+        const entity = hit._source?.entity;
+        const validId = sanitizeEntityStoreId(entity?.id);
+        if (validId && entity?.type && entity.name) {
+          resolvedMap.set(entityLookupKey(entity.type, entity.name), validId);
+        }
       }
+    } catch (error) {
+      ctx.logger.warn(
+        `Failed to resolve missing entityStoreIds for conversation ${ctx.conversationId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
     }
-
-    for (const candidate of unresolved) {
-      candidate.entityStoreId = resolvedMap.get(`${candidate.entityType}::${candidate.entityName}`);
-    }
-  } catch (error) {
-    ctx.logger.warn(
-      `Failed to resolve missing entityStoreIds for conversation ${ctx.conversationId}: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
   }
+
+  return resolvedMap;
 };
 
-const buildEntityAttachments = (candidates: readonly EntityCandidate[]) => {
+const buildEntityAttachments = (
+  candidates: readonly EntityCandidate[],
+  resolvedIds: ReadonlyMap<string, string>
+) => {
   const attachments = [];
   const skipped: Array<{ id: string; type: string; reason: string }> = [];
   const seenEntityStoreIds = new Set<string>();
 
   for (const candidate of candidates) {
-    if (!candidate.entityStoreId) {
+    const entityStoreId =
+      candidate.entityStoreId ??
+      resolvedIds.get(entityLookupKey(candidate.entityType, candidate.entityName));
+
+    if (!entityStoreId) {
       skipped.push({
         id: candidate.attachmentId,
         type: SecurityAgentBuilderAttachments.entity,
         reason: 'missing_entity_store_id',
       });
-    } else if (!seenEntityStoreIds.has(candidate.entityStoreId)) {
-      seenEntityStoreIds.add(candidate.entityStoreId);
+    } else if (!seenEntityStoreIds.has(entityStoreId)) {
+      seenEntityStoreIds.add(entityStoreId);
 
       const metadata: EntityAttachmentMetadata = {
-        entityName: candidate.entityName,
+        entityName: truncateString(candidate.entityName, MAX_ENTITY_NAME_LENGTH),
         entityType: candidate.entityType,
         index: ENTITY_STORE_INDEX_PATTERN,
         ...(candidate.riskScore != null ? { riskScore: candidate.riskScore } : {}),
@@ -193,7 +236,7 @@ const buildEntityAttachments = (candidates: readonly EntityCandidate[]) => {
 
       attachments.push({
         type: SECURITY_ENTITY_ATTACHMENT_TYPE,
-        attachmentId: candidate.entityStoreId,
+        attachmentId: entityStoreId,
         metadata,
       });
     }
@@ -222,8 +265,8 @@ export const createEntityChatTranslator = ({
     }
 
     const { candidates, skipped } = collectEntityCandidates(attachments);
-    await resolveMissingEntityStoreIds(candidates, ctx);
-    const built = buildEntityAttachments(candidates);
+    const resolvedIds = await resolveMissingEntityStoreIds(candidates, ctx);
+    const built = buildEntityAttachments(candidates, resolvedIds);
 
     return {
       attachments: built.attachments,

@@ -12,8 +12,13 @@ import type { ConversationWithPermissions } from '@kbn/agent-builder-common';
 import {
   CHAT_ATTACHMENT_TYPE,
   DASHBOARD_ATTACHMENT_TYPE,
+  MAX_TITLE_LENGTH,
   SECURITY_ALERT_ATTACHMENT_TYPE,
 } from '../../../common/constants';
+import {
+  MAX_CHAT_AGENT_ID_LENGTH,
+  MAX_CHAT_TEMPLATE_ID_LENGTH,
+} from '../../../common/types/domain/attachment/chat/v2';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import { ChatAttachmentTranslatorRegistry } from '../../attachment_framework/chat_attachment_translator_registry';
 import { registerPlatformChatAttachmentTranslators } from '../../attachment_framework/chat_translators/platform_translators';
@@ -58,10 +63,12 @@ const makeClientArgs = ({
     SECURITY_ALERT_ATTACHMENT_TYPE,
   ],
   getError,
+  getScopedClientError,
 }: {
   conversation?: ConversationWithPermissions;
   registeredTypes?: string[];
   getError?: Error;
+  getScopedClientError?: Error;
 } = {}): CasesClientArgs => {
   const translatorRegistry = new ChatAttachmentTranslatorRegistry();
   registerPlatformChatAttachmentTranslators(translatorRegistry);
@@ -82,7 +89,9 @@ const makeClientArgs = ({
 
   const agentBuilderStart = {
     conversations: {
-      getScopedClient: jest.fn().mockResolvedValue({ get: getConversation }),
+      getScopedClient: getScopedClientError
+        ? jest.fn().mockRejectedValue(getScopedClientError)
+        : jest.fn().mockResolvedValue({ get: getConversation }),
     },
   } as unknown as AgentBuilderPluginStart;
 
@@ -186,6 +195,81 @@ describe('expandChatAttachmentsOnWrite', () => {
       CHAT_ATTACHMENT_TYPE,
       DASHBOARD_ATTACHMENT_TYPE,
     ]);
+  });
+
+  it('filters out expanded attachments not allowed for the case owner even when registered', async () => {
+    const input: UnifiedAttachmentPayload[] = [
+      { type: CHAT_ATTACHMENT_TYPE, owner: 'cases', attachmentId: 'conv-1' },
+    ];
+
+    const result = await expandChatAttachmentsOnWrite({
+      attachments: input,
+      clientArgs: makeClientArgs({
+        registeredTypes: [
+          CHAT_ATTACHMENT_TYPE,
+          DASHBOARD_ATTACHMENT_TYPE,
+          SECURITY_ALERT_ATTACHMENT_TYPE,
+        ],
+      }),
+    });
+
+    expect(result.map((item) => item.type)).toEqual([
+      CHAT_ATTACHMENT_TYPE,
+      DASHBOARD_ATTACHMENT_TYPE,
+    ]);
+  });
+
+  it('truncates oversized client chat metadata and preserves server metadata when client fields are undefined or blank', async () => {
+    const oversizedTitle = 'x'.repeat(MAX_TITLE_LENGTH + 50);
+    const oversizedAgentId = 'a'.repeat(MAX_CHAT_AGENT_ID_LENGTH + 20);
+    const input: UnifiedAttachmentPayload[] = [
+      {
+        type: CHAT_ATTACHMENT_TYPE,
+        owner: 'securitySolution',
+        attachmentId: 'conv-1',
+        metadata: {
+          title: oversizedTitle,
+          agentId: oversizedAgentId,
+          templateId: '   ',
+        },
+      },
+    ];
+
+    const result = await expandChatAttachmentsOnWrite({
+      attachments: input,
+      clientArgs: makeClientArgs(),
+    });
+
+    expect(result[0]).toEqual({
+      type: CHAT_ATTACHMENT_TYPE,
+      owner: 'securitySolution',
+      attachmentId: 'conv-1',
+      metadata: {
+        title: 'x'.repeat(MAX_TITLE_LENGTH),
+        agentId: 'a'.repeat(MAX_CHAT_AGENT_ID_LENGTH),
+        templateId: 'investigation',
+      },
+    });
+    expect(
+      (result[0] as { metadata?: { templateId?: string } }).metadata?.templateId?.length
+    ).toBeLessThanOrEqual(MAX_CHAT_TEMPLATE_ID_LENGTH);
+  });
+
+  it('gracefully keeps the original chat attachment if creating the scoped client fails', async () => {
+    const input: UnifiedAttachmentPayload[] = [
+      {
+        type: CHAT_ATTACHMENT_TYPE,
+        owner: 'securitySolution',
+        attachmentId: 'conv-1',
+      },
+    ];
+
+    const result = await expandChatAttachmentsOnWrite({
+      attachments: input,
+      clientArgs: makeClientArgs({ getScopedClientError: new Error('Agent Builder unavailable') }),
+    });
+
+    expect(result).toEqual(input);
   });
 
   it('gracefully keeps the original chat attachment if fetching the conversation fails', async () => {

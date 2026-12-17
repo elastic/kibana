@@ -21,10 +21,28 @@ import type {
   TranslatedCaseAttachment,
 } from '../../../common/types/api/chat_translation';
 import { investigationSubjectChatTranslator } from './investigation_subject_translator';
-import { significantSecurityEventChatTranslator } from './significant_security_event_translator';
 
 const DISCOVER_SESSION_AB_TYPE = 'discover.session';
 const DASHBOARD_STATE_AB_TYPE = 'platform.dashboard.dashboard_state';
+
+interface SavedObjectTranslatorRule {
+  caseAttachmentType: typeof DISCOVER_SESSION_ATTACHMENT_TYPE | typeof DASHBOARD_ATTACHMENT_TYPE;
+  soType: typeof DISCOVER_SESSION_SO_TYPE | typeof DASHBOARD_SO_TYPE;
+  candidateIdKeys: readonly string[];
+}
+
+const SAVED_OBJECT_RULES: Readonly<Record<string, SavedObjectTranslatorRule>> = {
+  [DISCOVER_SESSION_AB_TYPE]: {
+    caseAttachmentType: DISCOVER_SESSION_ATTACHMENT_TYPE,
+    soType: DISCOVER_SESSION_SO_TYPE,
+    candidateIdKeys: ['savedSearchId', 'searchId', 'id'],
+  },
+  [DASHBOARD_STATE_AB_TYPE]: {
+    caseAttachmentType: DASHBOARD_ATTACHMENT_TYPE,
+    soType: DASHBOARD_SO_TYPE,
+    candidateIdKeys: ['dashboardId', 'id'],
+  },
+};
 
 const extractSavedObjectRef = (
   data: unknown,
@@ -52,15 +70,16 @@ const extractSavedObjectRef = (
 
 export const platformChatAttachmentsTranslator: ChatAttachmentTranslator = {
   id: 'cases.platform',
-  supportedTypes: [DISCOVER_SESSION_AB_TYPE, DASHBOARD_STATE_AB_TYPE],
+  supportedTypes: Object.keys(SAVED_OBJECT_RULES),
   translate: async (attachments) => {
     const translated: TranslatedCaseAttachment[] = [];
     const skipped: SkippedChatAttachment[] = [];
     const seenKeys = new Set<string>();
 
     for (const attachment of attachments) {
-      if (attachment.type === DISCOVER_SESSION_AB_TYPE) {
-        const ref = extractSavedObjectRef(attachment.data, ['savedSearchId', 'searchId', 'id']);
+      const rule = SAVED_OBJECT_RULES[attachment.type];
+      if (rule) {
+        const ref = extractSavedObjectRef(attachment.data, rule.candidateIdKeys);
         if (!ref) {
           skipped.push({
             id: attachment.id,
@@ -68,32 +87,13 @@ export const platformChatAttachmentsTranslator: ChatAttachmentTranslator = {
             reason: 'missing_saved_object_id',
           });
         } else {
-          const key = `${DISCOVER_SESSION_ATTACHMENT_TYPE}:${ref.id}`;
+          const key = `${rule.caseAttachmentType}:${ref.id}`;
           if (!seenKeys.has(key)) {
             seenKeys.add(key);
             translated.push({
-              type: DISCOVER_SESSION_ATTACHMENT_TYPE,
+              type: rule.caseAttachmentType,
               attachmentId: ref.id,
-              metadata: { title: ref.title, soType: DISCOVER_SESSION_SO_TYPE },
-            });
-          }
-        }
-      } else if (attachment.type === DASHBOARD_STATE_AB_TYPE) {
-        const ref = extractSavedObjectRef(attachment.data, ['dashboardId', 'id']);
-        if (!ref) {
-          skipped.push({
-            id: attachment.id,
-            type: attachment.type,
-            reason: 'missing_saved_object_id',
-          });
-        } else {
-          const key = `${DASHBOARD_ATTACHMENT_TYPE}:${ref.id}`;
-          if (!seenKeys.has(key)) {
-            seenKeys.add(key);
-            translated.push({
-              type: DASHBOARD_ATTACHMENT_TYPE,
-              attachmentId: ref.id,
-              metadata: { title: ref.title, soType: DASHBOARD_SO_TYPE },
+              metadata: { title: ref.title, soType: rule.soType },
             });
           }
         }
@@ -109,5 +109,4 @@ export const registerPlatformChatAttachmentTranslators = (
 ): void => {
   registry.registerTranslator(platformChatAttachmentsTranslator);
   registry.registerTranslator(investigationSubjectChatTranslator);
-  registry.registerTranslator(significantSecurityEventChatTranslator);
 };

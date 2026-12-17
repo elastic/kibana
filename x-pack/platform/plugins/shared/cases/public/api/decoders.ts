@@ -11,7 +11,6 @@ import type {
   CasesBulkGetResponse,
   CasesMetricsResponse,
   CasesSimilarResponse,
-  GetCaseIDsByAttachmentIDsResponse,
   FindObservablesResponse,
 } from '../../common/types/api';
 import {
@@ -20,7 +19,6 @@ import {
   CasesBulkGetResponseSchema,
   CasesMetricsResponseSchema,
   CasesSimilarResponseSchema,
-  GetCaseIDsByAttachmentIDsResponseSchema,
   FindObservablesResponseSchema,
 } from '../../common/types/api';
 import { decodeWithToasterError } from '../containers/utils';
@@ -46,11 +44,6 @@ export const decodeCasesBulkGetResponse = (res: CasesBulkGetResponse) => {
 
 export const decodeCasesSimilarResponse = (respCases?: CasesSimilarResponse) =>
   decodeWithToasterError(CasesSimilarResponseSchema, respCases);
-
-export const decodeGetCaseIDsByAttachmentIDsResponse = (
-  res: GetCaseIDsByAttachmentIDsResponse
-): GetCaseIDsByAttachmentIDsResponse =>
-  decodeWithToasterError(GetCaseIDsByAttachmentIDsResponseSchema, res);
 
 export const decodeFindObservablesResponse = (response?: FindObservablesResponse) =>
   decodeWithToasterError(FindObservablesResponseSchema, response);

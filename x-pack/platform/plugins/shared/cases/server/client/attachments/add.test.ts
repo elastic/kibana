@@ -8,6 +8,9 @@
 import Boom from '@hapi/boom';
 import { SavedObjectsUtils } from '@kbn/core/server';
 import {
+  CHAT_ATTACHMENT_TYPE,
+  DASHBOARD_ATTACHMENT_TYPE,
+  DASHBOARD_SO_TYPE,
   GENERAL_CASES_OWNER,
   MAX_USER_ACTIONS_PER_CASE,
   OBSERVABLE_TYPE_IPV4,
@@ -22,16 +25,25 @@ import {
 } from '../../services/mocks';
 import { createCasesClientMockArgs } from '../mocks';
 import {
+  chatAttachmentType,
   commentAttachmentType,
+  dashboardAttachmentType,
   stackAlertAttachmentType,
 } from '../../attachment_framework/attachments';
 import { addComment, addCommentAndGetCase } from './add';
 import { extractAndAddObservables } from './extract_observables';
+import { expandChatAttachmentsOnWrite } from './expand_chat_attachments';
 
 jest.mock('./extract_observables');
+jest.mock('./expand_chat_attachments', () => ({
+  expandChatAttachmentsOnWrite: jest.fn(({ attachments }) => Promise.resolve(attachments)),
+}));
 
 const extractAndAddObservablesMock = extractAndAddObservables as jest.MockedFunction<
   typeof extractAndAddObservables
+>;
+const expandChatAttachmentsOnWriteMock = expandChatAttachmentsOnWrite as jest.MockedFunction<
+  typeof expandChatAttachmentsOnWrite
 >;
 
 describe('addComment', () => {
@@ -52,6 +64,8 @@ describe('addComment', () => {
   clientArgs.services.attachmentService = attachmentService;
   clientArgs.unifiedAttachmentTypeRegistry.register(commentAttachmentType);
   clientArgs.unifiedAttachmentTypeRegistry.register(stackAlertAttachmentType);
+  clientArgs.unifiedAttachmentTypeRegistry.register(chatAttachmentType);
+  clientArgs.unifiedAttachmentTypeRegistry.register(dashboardAttachmentType);
 
   let generateIdSpy: jest.SpyInstance;
 
@@ -299,6 +313,122 @@ describe('addComment', () => {
 
       expect(res.id).toBe(caseId);
       expect(attachmentService.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('chat attachment expansion', () => {
+    const theCase = {
+      ...mockCases[0],
+      id: caseId,
+      attributes: { ...mockCases[0].attributes, owner: SECURITY_SOLUTION_OWNER },
+    };
+    const emptyCommentsPage = { saved_objects: [], total: 0, per_page: 0, page: 1 };
+    const chatRequest = {
+      type: CHAT_ATTACHMENT_TYPE,
+      attachmentId: 'conv-1',
+      owner: SECURITY_SOLUTION_OWNER,
+    } as const;
+    const expandedDashboard = {
+      type: DASHBOARD_ATTACHMENT_TYPE,
+      attachmentId: 'dash-1',
+      metadata: { title: 'Auth Dashboard', soType: DASHBOARD_SO_TYPE },
+      owner: SECURITY_SOLUTION_OWNER,
+    } as const;
+
+    beforeEach(() => {
+      userActionService.getMultipleCasesUserActionsTotal.mockResolvedValue({ [caseId]: 0 });
+      caseService.getCase.mockResolvedValue(theCase);
+      caseService.patchCase.mockResolvedValue(theCase);
+      caseService.getAllCaseComments.mockResolvedValue(emptyCommentsPage);
+      attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(
+        new Map([[caseId, { alerts: 0, userComments: 0, events: 0 }]])
+      );
+      attachmentService.getter.getAllAlertIds.mockResolvedValue(new Set());
+      attachmentService.getter.getAllEventIds.mockResolvedValue(new Set());
+      attachmentService.getter.getAttachedChatIds.mockResolvedValue(new Set());
+    });
+
+    it('returns the primary chat attachment when chat expansion creates multiple attachments', async () => {
+      generateIdSpy.mockReturnValueOnce('chat-so-id').mockReturnValueOnce('dash-so-id');
+      expandChatAttachmentsOnWriteMock.mockResolvedValueOnce([chatRequest, expandedDashboard]);
+
+      const createdChat = {
+        ...mockCaseUnifiedAttachments[0],
+        id: 'chat-so-id',
+        score: 0,
+        attributes: {
+          ...mockCaseUnifiedAttachments[0].attributes,
+          type: CHAT_ATTACHMENT_TYPE,
+          attachmentId: 'conv-1',
+        },
+      };
+      const createdDash = {
+        ...mockCaseUnifiedAttachments[0],
+        id: 'dash-so-id',
+        score: 0,
+        attributes: {
+          ...mockCaseUnifiedAttachments[0].attributes,
+          type: DASHBOARD_ATTACHMENT_TYPE,
+          attachmentId: 'dash-1',
+        },
+      };
+      attachmentService.bulkCreate.mockResolvedValueOnce({
+        saved_objects: [createdChat, createdDash],
+      });
+
+      const res = await addComment({ comment: chatRequest, caseId }, clientArgs);
+
+      expect(res.id).toBe('chat-so-id');
+      expect(res.type).toBe(CHAT_ATTACHMENT_TYPE);
+    });
+
+    it('throws 409 Conflict from addComment (instead of returning a child attachment) when primary chat is already attached', async () => {
+      generateIdSpy.mockReturnValueOnce('chat-so-id').mockReturnValueOnce('dash-so-id');
+      expandChatAttachmentsOnWriteMock.mockResolvedValueOnce([chatRequest, expandedDashboard]);
+      attachmentService.getter.getAttachedChatIds.mockResolvedValueOnce(new Set(['conv-1']));
+
+      const createdDash = {
+        ...mockCaseUnifiedAttachments[0],
+        id: 'dash-so-id',
+        score: 0,
+        attributes: {
+          ...mockCaseUnifiedAttachments[0].attributes,
+          type: DASHBOARD_ATTACHMENT_TYPE,
+          attachmentId: 'dash-1',
+        },
+      };
+      attachmentService.bulkCreate.mockResolvedValueOnce({
+        saved_objects: [createdDash],
+      });
+
+      await expect(addComment({ comment: chatRequest, caseId }, clientArgs)).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+    });
+
+    it('returns the updated case from addCommentAndGetCase when primary chat is already attached and a child is added', async () => {
+      generateIdSpy.mockReturnValueOnce('chat-so-id').mockReturnValueOnce('dash-so-id');
+      expandChatAttachmentsOnWriteMock.mockResolvedValueOnce([chatRequest, expandedDashboard]);
+      attachmentService.getter.getAttachedChatIds.mockResolvedValueOnce(new Set(['conv-1']));
+
+      const createdDash = {
+        ...mockCaseUnifiedAttachments[0],
+        id: 'dash-so-id',
+        score: 0,
+        attributes: {
+          ...mockCaseUnifiedAttachments[0].attributes,
+          type: DASHBOARD_ATTACHMENT_TYPE,
+          attachmentId: 'dash-1',
+        },
+      };
+      attachmentService.bulkCreate.mockResolvedValueOnce({
+        saved_objects: [createdDash],
+      });
+
+      const res = await addCommentAndGetCase({ comment: chatRequest, caseId }, clientArgs);
+
+      expect(res.id).toBe(caseId);
+      expect(attachmentService.bulkCreate).toHaveBeenCalledTimes(1);
     });
   });
 });

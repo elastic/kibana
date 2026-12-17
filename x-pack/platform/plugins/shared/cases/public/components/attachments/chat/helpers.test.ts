@@ -6,7 +6,14 @@
  */
 
 import { coreMock } from '@kbn/core/public/mocks';
-import { getChatHref } from './helpers';
+import {
+  DASHBOARD_ATTACHMENT_TYPE,
+  GENERAL_CASES_OWNER,
+  SECURITY_ALERT_ATTACHMENT_TYPE,
+  SECURITY_SOLUTION_OWNER,
+} from '../../../../common/constants';
+import type { RegisteredUnifiedAttachmentType } from '../../../client/attachment_framework/types';
+import { getChatHref, getSupportedChatAttachmentCounts } from './helpers';
 
 describe('getChatHref', () => {
   it('returns undefined when conversationId is missing', () => {
@@ -74,5 +81,84 @@ describe('getChatHref', () => {
     });
 
     expect(getChatHref({ application, conversationId: 'conv-1' })).toBeUndefined();
+  });
+});
+
+describe('getSupportedChatAttachmentCounts', () => {
+  const registeredTypes: RegisteredUnifiedAttachmentType[] = [
+    {
+      id: DASHBOARD_ATTACHMENT_TYPE,
+      getLabel: () => 'Dashboards',
+      getCountLabel: ({ count }: { count: number }) =>
+        `${count} ${count === 1 ? 'dashboard' : 'dashboards'}`,
+      chatAttachmentPreview: {
+        agentBuilderTypes: ['platform.dashboard.dashboard_state'],
+        iconType: 'dashboardApp',
+        order: 50,
+      },
+    } as unknown as RegisteredUnifiedAttachmentType,
+    {
+      id: SECURITY_ALERT_ATTACHMENT_TYPE,
+      getLabel: () => 'Alerts',
+      getCountLabel: ({ count }: { count: number }) =>
+        `${count} ${count === 1 ? 'alert' : 'alerts'}`,
+      chatAttachmentPreview: {
+        agentBuilderTypes: ['security.alert', 'investigation_subject'],
+        iconType: 'warning',
+        isDanger: true,
+        order: 10,
+      },
+    } as unknown as RegisteredUnifiedAttachmentType,
+  ];
+
+  it('counts registered attachments allowed for the case owner in preview order', () => {
+    const badges = getSupportedChatAttachmentCounts({
+      attachments: [
+        { id: '1', type: 'platform.dashboard.dashboard_state' },
+        { id: '2', type: 'security.alert' },
+        { id: '3', type: 'investigation_subject' },
+        { id: '4', type: 'screen_context' },
+      ],
+      registeredTypes,
+      owner: SECURITY_SOLUTION_OWNER,
+    });
+
+    expect(badges).toEqual([
+      {
+        attachmentTypeId: SECURITY_ALERT_ATTACHMENT_TYPE,
+        count: 2,
+        label: '2 alerts',
+        iconType: 'warning',
+        isDanger: true,
+      },
+      {
+        attachmentTypeId: DASHBOARD_ATTACHMENT_TYPE,
+        count: 1,
+        label: '1 dashboard',
+        iconType: 'dashboardApp',
+        isDanger: undefined,
+      },
+    ]);
+  });
+
+  it('omits attachment types disallowed for the case owner', () => {
+    const badges = getSupportedChatAttachmentCounts({
+      attachments: [
+        { id: '1', type: 'platform.dashboard.dashboard_state' },
+        { id: '2', type: 'security.alert' },
+      ],
+      registeredTypes,
+      owner: GENERAL_CASES_OWNER,
+    });
+
+    expect(badges).toEqual([
+      {
+        attachmentTypeId: DASHBOARD_ATTACHMENT_TYPE,
+        count: 1,
+        label: '1 dashboard',
+        iconType: 'dashboardApp',
+        isDanger: undefined,
+      },
+    ]);
   });
 });

@@ -28,6 +28,103 @@ import { emitAttachmentsAddedEvent } from './trigger_utils';
 import { extractAndAddObservables } from './extract_observables';
 import { expandChatAttachmentsOnWrite } from './expand_chat_attachments';
 
+/** Persists validated attachments via `CaseCommentModel.bulkCreate`, emits triggers, and extracts observables. */
+export const persistBulkAttachments = async ({
+  caseId,
+  attachments,
+  operation,
+  getTriggerAttachmentType = (type) => type,
+  clientArgs,
+}: {
+  caseId: string;
+  attachments: UnifiedAttachmentPayload[];
+  operation: typeof Operations.createComment | typeof Operations.bulkCreateAttachments;
+  getTriggerAttachmentType?: (type: string) => string;
+  clientArgs: CasesClientArgs;
+}): Promise<{
+  model: CaseCommentModel;
+  attachmentsWithIds: Array<{ id: string } & UnifiedAttachmentPayload>;
+  createdAttachments: AttachmentSavedObjectTransformedV2[];
+}> => {
+  const {
+    authorization,
+    unifiedAttachmentTypeRegistry,
+    services: { userActionService },
+  } = clientArgs;
+
+  await validateMaxUserActions({
+    caseId,
+    userActionService,
+    userActionsToAdd: attachments.length,
+  });
+
+  attachments.forEach((attachment) => {
+    validateUnifiedAttachments({
+      query: attachment,
+      unifiedAttachmentTypeRegistry,
+    });
+  });
+
+  const attachmentsWithIds: Array<{ id: string } & UnifiedAttachmentPayload> = attachments.map(
+    (attachment) => ({
+      id: SavedObjectsUtils.generateId(),
+      ...attachment,
+    })
+  );
+  const entities: OwnerEntity[] = attachmentsWithIds.map(({ id, owner }) => ({ owner, id }));
+
+  if (entities.length > 0) {
+    await authorization.ensureAuthorized({
+      operation,
+      entities,
+    });
+  }
+
+  const model = await CaseCommentModel.create(caseId, clientArgs);
+
+  // An empty request has no attachment owners, so check the case owner instead.
+  if (entities.length === 0) {
+    await authorization.ensureAuthorized({
+      operation,
+      entities: [{ owner: model.savedObject.attributes.owner, id: caseId }],
+    });
+  }
+
+  const { model: updatedModel, attachments: createdAttachments } = await model.bulkCreate({
+    attachments: attachmentsWithIds,
+  });
+
+  const {
+    attributes: { owner, settings },
+  } = model.savedObject;
+  const caseInfo = { id: caseId, owner };
+
+  const createdIds = new Set(createdAttachments.map(({ id }) => id));
+  const idsByType = new Map<string, string[]>();
+  for (const attachment of attachmentsWithIds.filter(({ id }) => createdIds.has(id))) {
+    const ids = idsByType.get(attachment.type) ?? [];
+    ids.push(attachment.id);
+    idsByType.set(attachment.type, ids);
+  }
+  for (const [type, ids] of idsByType) {
+    emitAttachmentsAddedEvent(clientArgs, caseInfo, ids, getTriggerAttachmentType(type));
+  }
+
+  // This call never throws — failures are logged and do not abort the attachment creation.
+  const caseWithObservables = await extractAndAddObservables(
+    caseId,
+    attachments,
+    { settings, owner },
+    clientArgs
+  );
+
+  return {
+    model: caseWithObservables ? updatedModel.newObjectWithInfo(caseWithObservables) : updatedModel,
+    attachmentsWithIds,
+    createdAttachments,
+  };
+};
+
 const createAttachments = async (
   args: BulkCreateArgs,
   clientArgs: CasesClientArgs
@@ -36,13 +133,7 @@ const createAttachments = async (
   createdAttachments: AttachmentSavedObjectTransformedV2[];
 }> => {
   const { attachments, caseId, chatExpansionMode } = args;
-
-  const {
-    logger,
-    authorization,
-    unifiedAttachmentTypeRegistry,
-    services: { userActionService },
-  } = clientArgs;
+  const { logger } = clientArgs;
 
   try {
     const rawDecodedAttachments = decodeWithExcessOrThrowZod(
@@ -54,75 +145,15 @@ const createAttachments = async (
       expansionMode: chatExpansionMode,
     });
 
-    await validateMaxUserActions({
+    const { model, createdAttachments } = await persistBulkAttachments({
       caseId,
-      userActionService,
-      userActionsToAdd: decodedAttachments.length,
+      attachments: decodedAttachments,
+      operation: Operations.bulkCreateAttachments,
+      clientArgs,
     });
-
-    decodedAttachments.forEach((attachment) => {
-      validateUnifiedAttachments({
-        query: attachment,
-        unifiedAttachmentTypeRegistry,
-      });
-    });
-
-    const attachmentsWithIds: Array<{ id: string } & UnifiedAttachmentPayload> =
-      decodedAttachments.map((attachment) => ({
-        id: SavedObjectsUtils.generateId(),
-        ...attachment,
-      }));
-    const entities: OwnerEntity[] = attachmentsWithIds.map(({ id, owner }) => ({ owner, id }));
-
-    if (entities.length > 0) {
-      await authorization.ensureAuthorized({
-        operation: Operations.bulkCreateAttachments,
-        entities,
-      });
-    }
-
-    const model = await CaseCommentModel.create(caseId, clientArgs);
-
-    // An empty request has no attachment owners, so check the case owner instead.
-    if (entities.length === 0) {
-      await authorization.ensureAuthorized({
-        operation: Operations.bulkCreateAttachments,
-        entities: [{ owner: model.savedObject.attributes.owner, id: caseId }],
-      });
-    }
-
-    const { model: updatedModel, attachments: createdAttachments } = await model.bulkCreate({
-      attachments: attachmentsWithIds,
-    });
-
-    const {
-      attributes: { owner, settings },
-    } = model.savedObject;
-    const caseInfo = { id: caseId, owner };
-
-    const createdIds = new Set(createdAttachments.map(({ id }) => id));
-    const idsByType = new Map<string, string[]>();
-    for (const attachment of attachmentsWithIds.filter(({ id }) => createdIds.has(id))) {
-      const ids = idsByType.get(attachment.type) ?? [];
-      ids.push(attachment.id);
-      idsByType.set(attachment.type, ids);
-    }
-    for (const [type, ids] of idsByType) {
-      emitAttachmentsAddedEvent(clientArgs, caseInfo, ids, type);
-    }
-
-    // This call never throws — failures are logged and do not abort the attachment creation.
-    const caseWithObservables = await extractAndAddObservables(
-      caseId,
-      decodedAttachments,
-      { settings, owner },
-      clientArgs
-    );
 
     return {
-      model: caseWithObservables
-        ? updatedModel.newObjectWithInfo(caseWithObservables)
-        : updatedModel,
+      model,
       createdAttachments,
     };
   } catch (error) {

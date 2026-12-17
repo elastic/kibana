@@ -239,20 +239,7 @@ export class CasePlugin implements Plugin<
           this.caseConfig,
           workflowRunService && getWorkflowRunContext
             ? { service: workflowRunService, getSpaceId, getWorkflowRunContext }
-            : undefined,
-          {
-            translatorRegistry: this.chatAttachmentTranslatorRegistry,
-            getSpaceId,
-            getAgentBuilderStart: async () => {
-              const [, pluginsStart] = await core.getStartServices();
-              return pluginsStart.agentBuilder;
-            },
-            getScopedEsClient: async (request) => {
-              const [coreStart] = await core.getStartServices();
-              return coreStart.elasticsearch.client.asScoped(request).asCurrentUser;
-            },
-            logger: this.logger,
-          }
+            : undefined
         ),
       ],
       logger: this.logger,
