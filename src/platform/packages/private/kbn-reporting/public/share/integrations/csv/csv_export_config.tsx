@@ -82,6 +82,13 @@ export const getCsvReportParams: ReportParamsGetter<
   return {
     reportType: CSV_JOB_TYPE,
     columns: sharingData.columns,
+    // Kept so Reporting can show the query and link back to the source app; CSV v1 itself
+    // still runs from `searchSource`. Omitted when empty so it never looks like a usable locator.
+    locatorParams: sharingData.locatorParams?.length
+      ? useAbsoluteTime
+        ? toAbsoluteTimeRange(sharingData.locatorParams, sharingData.absoluteTimeRange)
+        : sharingData.locatorParams
+      : undefined,
     searchSource: sharingData.getSearchSource({
       addGlobalTimeFilter: true,
       // Use absolute time only for immediate exports (useAbsoluteTime=true).
