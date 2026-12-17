@@ -5,20 +5,20 @@
  * 2.0.
  */
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import type {
   MobileSessionListResponse,
   MobileSessionsHistogramResponse,
 } from '../../../../../common/mobile/sessions';
 import { useApiClient } from '../../../../hooks/use_api_client';
-import { useMobileFiltersQuery } from '../../mobile_overview/use_mobile_filters_query';
+import {
+  useMobileFiltersQuery,
+  type MobileFiltersQuery,
+} from '../../mobile_overview/use_mobile_filters_query';
 import type { MobileSessionsListState } from './use_mobile_sessions_query';
 
-const toListApiQuery = (
-  baseQuery: ReturnType<ReturnType<typeof useMobileFiltersQuery>['toQuery']>,
-  state: MobileSessionsListState
-) => ({
+const toListApiQuery = (baseQuery: MobileFiltersQuery, state: MobileSessionsListState) => ({
   ...baseQuery,
   ...(state.search ? { search: state.search } : {}),
   ...(state.withCrashes ? { withCrashes: 'true' } : {}),
@@ -30,23 +30,18 @@ const toListApiQuery = (
   ...(state.maxDurationMs !== undefined ? { maxDurationMs: state.maxDurationMs } : {}),
 });
 
-export interface MobileSessionsDataState {
-  data: MobileSessionListResponse | undefined;
-  isLoading: boolean;
-  error: Error | undefined;
-  updatedAt: number | undefined;
-  refresh: () => void;
-}
-
-export const useMobileSessions = (
+/**
+ * Resolves one absolute time window shared by both the sessions list and histogram. Paging and
+ * sorting reuse this window so offsets don't drift and table/chart periods stay aligned; changing
+ * scope filters or explicitly refreshing re-resolves relative ranges like `now-15m`.
+ */
+export const useResolvedMobileSessionsScope = (
   serviceName: string,
-  state: MobileSessionsListState
-): MobileSessionsDataState => {
-  const apiClient = useApiClient();
+  state: MobileSessionsListState,
+  refreshId: number
+): { resolvedQuery: MobileFiltersQuery; scopeKey: string; filtersKey: string } => {
   const { toQuery, key: filtersKey } = useMobileFiltersQuery({ tab: 'sessions' });
-  const updatedAtRef = useRef<number | undefined>(undefined);
-
-  const listKey = JSON.stringify([
+  const scopeKey = JSON.stringify([
     serviceName,
     filtersKey,
     state.search,
@@ -57,6 +52,33 @@ export const useMobileSessions = (
     state.includeBackground,
     state.minDurationMs,
     state.maxDurationMs,
+    refreshId,
+  ]);
+  // Re-resolve relative timestamps only when the scope or explicit refresh counter changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const resolvedQuery = useMemo(() => toQuery(), [scopeKey]);
+  return { resolvedQuery, scopeKey, filtersKey };
+};
+
+export interface MobileSessionsDataState {
+  data: MobileSessionListResponse | undefined;
+  isLoading: boolean;
+  error: Error | undefined;
+  updatedAt: number | undefined;
+  refresh: () => void;
+}
+
+export const useMobileSessions = (
+  serviceName: string,
+  state: MobileSessionsListState,
+  resolvedQuery: MobileFiltersQuery,
+  scopeKey: string
+): MobileSessionsDataState => {
+  const apiClient = useApiClient();
+  const updatedAtRef = useRef<number | undefined>(undefined);
+
+  const listKey = JSON.stringify([
+    scopeKey,
     state.sortField,
     state.sortDirection,
     state.page,
@@ -72,7 +94,7 @@ export const useMobileSessions = (
           params: {
             path: { serviceName },
             query: {
-              ...toListApiQuery(toQuery(), state),
+              ...toListApiQuery(resolvedQuery, state),
               sortField: state.sortField,
               sortDirection: state.sortDirection,
               page: state.page,
@@ -109,24 +131,13 @@ export interface MobileSessionsHistogramState {
 export const useMobileSessionsHistogram = (
   serviceName: string,
   state: MobileSessionsListState,
+  resolvedQuery: MobileFiltersQuery,
+  scopeKey: string,
   enabled: boolean
 ): MobileSessionsHistogramState => {
   const apiClient = useApiClient();
-  const { toQuery, key: filtersKey } = useMobileFiltersQuery({ tab: 'sessions' });
 
-  const histogramKey = JSON.stringify([
-    serviceName,
-    enabled,
-    filtersKey,
-    state.search,
-    state.withCrashes,
-    state.withFreezes,
-    state.withErrors,
-    state.withFailedRequests,
-    state.includeBackground,
-    state.minDurationMs,
-    state.maxDurationMs,
-  ]);
+  const histogramKey = JSON.stringify([scopeKey, enabled]);
 
   const { value, loading, error, refresh } = useAbortableAsync(
     async ({ signal }) => {
@@ -139,7 +150,7 @@ export const useMobileSessionsHistogram = (
           signal,
           params: {
             path: { serviceName },
-            query: toListApiQuery(toQuery(), state),
+            query: toListApiQuery(resolvedQuery, state),
           },
         }
       );

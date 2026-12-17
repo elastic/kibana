@@ -25,6 +25,7 @@ import {
 import { runEsql } from '../../../lib/esql';
 import { numberOr, stringOrNull } from '../../../lib/helpers/values';
 import { getBackendTracesOfRequests } from '../../../lib/otel/backend_spans';
+import { onCluster } from '../../network/otel/with_backend_spans';
 import { SESSION_BACKEND_TRACES_MAX } from '../../sessions/with_backend_spans';
 import { toMobileSessionSummary, type StoredMobileSessionDocument } from './list_mobile_sessions';
 
@@ -166,15 +167,20 @@ export const getMobileSession = async ({
       : []
   );
 
+  const sessionCluster = session.cluster ?? undefined;
   const backendTraces =
     tracedRequests.length > 0
       ? await getBackendTracesOfRequests({
           esClient,
-          getBackendIndices,
+          getBackendIndices: sessionCluster
+            ? async () => onCluster(await getBackendIndices(), sessionCluster)
+            : getBackendIndices,
           logger,
           requests: tracedRequests,
           maxTraces: SESSION_BACKEND_TRACES_MAX,
           description: "the mobile session's traces",
+          excludeServiceName: serviceName,
+          cluster: sessionCluster,
         })
       : undefined;
 

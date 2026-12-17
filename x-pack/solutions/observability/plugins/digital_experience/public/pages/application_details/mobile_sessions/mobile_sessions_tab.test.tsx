@@ -6,8 +6,10 @@
  */
 
 import React from 'react';
+import { createMemoryHistory } from 'history';
 import { MemoryRouter } from 'react-router-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { Router } from '@kbn/shared-ux-router';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { MobileSessionListResponse } from '../../../../common/mobile/sessions';
@@ -17,7 +19,11 @@ import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { MobileSessionsTab } from './mobile_sessions_tab';
-import { useMobileSessions, useMobileSessionsHistogram } from './hooks/use_mobile_sessions';
+import {
+  useMobileSessions,
+  useMobileSessionsHistogram,
+  useResolvedMobileSessionsScope,
+} from './hooks/use_mobile_sessions';
 import {
   useMobileSessionsQuery,
   type MobileSessionsListState,
@@ -140,11 +146,14 @@ describe('MobileSessionsTab', () => {
   const toggleIssue = jest.fn();
   const setIncludeBackground = jest.fn();
   const clearListFilters = jest.fn();
+  const resetPage = jest.fn();
+  const navigateToUrl = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(useKibanaServices).mockReturnValue({
       uiSettings: createUiSettingsMock(),
+      application: { navigateToUrl },
     } as unknown as ReturnType<typeof useKibanaServices>);
     jest.mocked(useTimeRange).mockReturnValue({
       timeRange: { rangeFrom: '2026-11-10T09:00:00.000Z', rangeTo: '2026-11-10T11:00:00.000Z' },
@@ -154,7 +163,7 @@ describe('MobileSessionsTab', () => {
       status: undefined,
     } as unknown as ReturnType<typeof useSessionsStatus>);
     jest.mocked(useApplicationLinks).mockReturnValue({
-      sessionHref: (sessionId: string) => `/app/digital_experience#/shop-ios/sessions/${sessionId}`,
+      sessionHref: (sessionId: string) => `/app/digital_experience/shop-ios/sessions/${sessionId}`,
     } as unknown as ReturnType<typeof useApplicationLinks>);
     jest.mocked(useMobileSessionsQuery).mockReturnValue({
       state: BASE_STATE,
@@ -165,8 +174,17 @@ describe('MobileSessionsTab', () => {
       setIncludeBackground,
       setSort: jest.fn(),
       setPage: jest.fn(),
+      resetPage,
       setPerPage: jest.fn(),
       clearListFilters,
+    });
+    jest.mocked(useResolvedMobileSessionsScope).mockReturnValue({
+      resolvedQuery: {
+        start: '2026-11-10T09:00:00.000Z',
+        end: '2026-11-10T11:00:00.000Z',
+      },
+      scopeKey: 'scope-1',
+      filtersKey: 'filters-1',
     });
     jest.mocked(useMobileSessions).mockReturnValue({
       data: SAMPLE_RESPONSE,
@@ -228,6 +246,7 @@ describe('MobileSessionsTab', () => {
       setIncludeBackground,
       setSort: jest.fn(),
       setPage: jest.fn(),
+      resetPage,
       setPerPage: jest.fn(),
       clearListFilters,
     });
@@ -243,5 +262,61 @@ describe('MobileSessionsTab', () => {
 
     fireEvent.click(screen.getByTestId('digitalExperienceMobileSessionsResetFilters'));
     expect(clearListFilters).toHaveBeenCalled();
+  });
+
+  it('navigates in-app via application.navigateToUrl on row click and resets page on scope change', () => {
+    jest.mocked(useMobileSessionsQuery).mockReturnValue({
+      state: { ...BASE_STATE, page: 2 },
+      setSearch: jest.fn(),
+      setDuration: jest.fn(),
+      toggleIssue,
+      clearIssues: jest.fn(),
+      setIncludeBackground,
+      setSort: jest.fn(),
+      setPage: jest.fn(),
+      resetPage,
+      setPerPage: jest.fn(),
+      clearListFilters,
+    });
+
+    const history = createMemoryHistory({ initialEntries: ['/shop-ios/sessions?page=2'] });
+    const { rerender } = render(
+      <Router history={history}>
+        <I18nProvider>
+          <EuiProvider>
+            <MobileSessionsTab serviceName="shop-ios" />
+          </EuiProvider>
+        </I18nProvider>
+      </Router>
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileSessionRow-sess-crash-1234'));
+    expect(navigateToUrl).toHaveBeenCalledWith(
+      '/app/digital_experience/shop-ios/sessions/sess-crash-1234'
+    );
+
+    act(() => {
+      history.push('/shop-ios/sessions?page=2&environment=staging');
+    });
+    jest.mocked(useResolvedMobileSessionsScope).mockReturnValue({
+      resolvedQuery: {
+        start: '2026-11-10T10:00:00.000Z',
+        end: '2026-11-10T11:00:00.000Z',
+      },
+      scopeKey: 'scope-2',
+      filtersKey: 'filters-2',
+    });
+
+    rerender(
+      <Router history={history}>
+        <I18nProvider>
+          <EuiProvider>
+            <MobileSessionsTab serviceName="shop-ios" />
+          </EuiProvider>
+        </I18nProvider>
+      </Router>
+    );
+
+    expect(resetPage).toHaveBeenCalledTimes(1);
   });
 });

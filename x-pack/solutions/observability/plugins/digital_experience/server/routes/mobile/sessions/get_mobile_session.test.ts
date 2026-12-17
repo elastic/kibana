@@ -102,7 +102,7 @@ describe('getMobileSession', () => {
       },
     ]);
 
-    jest
+    const backendSpy = jest
       .spyOn(backendSpansLib, 'getBackendTracesOfRequests')
       .mockResolvedValue(
         new Map([
@@ -121,6 +121,12 @@ describe('getMobileSession', () => {
       isPartial: false,
     });
 
+    expect(backendSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        excludeServiceName: 'shop-ios',
+        cluster: undefined,
+      })
+    );
     expect(result).not.toBeNull();
     expect(result?.eventsTruncated).toBe(false);
     expect(result?.delayedCrashCount).toBe(1);
@@ -152,5 +158,67 @@ describe('getMobileSession', () => {
         stacktrace: 'frame 0\nframe 1',
       })
     );
+  });
+
+  it('scopes backend trace lookup to the originating remote cluster when present', async () => {
+    const client = {
+      search: jest.fn().mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _index: 'eu-west:digital-experience-sessions-mobile-1-2026.11.09',
+              _source: {
+                session: { id: 'sess-remote' },
+                service: { name: 'shop-ios' },
+                start_time: '2026-11-10T10:00:00.000Z',
+                end_time: '2026-11-10T10:01:00.000Z',
+                duration_ms: 60_000,
+              },
+            },
+          ],
+        },
+      }),
+    } as unknown as ElasticsearchClient;
+    const esClient = {} as unknown as TracedElasticsearchClient;
+
+    jest.spyOn(esqlLib, 'runEsql').mockResolvedValue([
+      {
+        event_time: '2026-11-10T10:00:10.000Z',
+        [RESULT_COLUMNS.reportedAt]: null,
+        [RESULT_COLUMNS.eventKind]: 'request',
+        [RESULT_COLUMNS.name]: 'GET',
+        [RESULT_COLUMNS.page]: 'Home',
+        [RESULT_COLUMNS.detail]: 'https://api.example.com/items',
+        [MOBILE_FIELDS.traceId]: 'trace-remote',
+        [MOBILE_FIELDS.spanId]: 'span-remote',
+        [RESULT_COLUMNS.statusCode]: 200,
+        [RESULT_COLUMNS.durationMs]: 120,
+        failed: false,
+      },
+    ]);
+
+    const backendSpy = jest
+      .spyOn(backendSpansLib, 'getBackendTracesOfRequests')
+      .mockResolvedValue(new Map());
+
+    await getMobileSession({
+      client,
+      esClient,
+      serviceName: 'shop-ios',
+      sessionId: 'sess-remote',
+      indices: LOCAL_INDICES,
+      getBackendIndices: async () => 'traces-apm*,traces-*.otel-*',
+      logger,
+      isPartial: false,
+    });
+
+    expect(backendSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        excludeServiceName: 'shop-ios',
+        cluster: 'eu-west',
+      })
+    );
+    const scopedGetIndices = backendSpy.mock.calls[0][0].getBackendIndices;
+    await expect(scopedGetIndices()).resolves.toBe('eu-west:traces-apm*,eu-west:traces-*.otel-*');
   });
 });
