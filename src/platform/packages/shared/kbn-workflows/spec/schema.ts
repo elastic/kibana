@@ -15,11 +15,11 @@ import { JsonModelSchema } from './schema/common/json_model_schema';
 import { isSchemaValuedAdditionalProperties } from './schema/common/json_model_shape_schema';
 import { TriggerSchema } from './schema/triggers';
 import { AlertEventSchema } from './schema/triggers/alert_trigger_schema';
+import { FormUiSchema, validateFormTriggers } from './schema/triggers/form_trigger_schema';
 import {
   isManualTrigger,
   LegacyWorkflowInputSchema,
 } from './schema/triggers/manual_trigger_schema';
-import { PageUiSchema, validatePageTriggers } from './schema/triggers/page_trigger_schema';
 import {
   CONNECTOR_ID_MAX_LENGTH,
   IF_CONDITION_MAX_LENGTH,
@@ -647,7 +647,7 @@ export const WaitForInputStepInputSchema = lazySchema(() =>
         'JSON Schema describing the expected input payload. Used for validation, autocomplete, and default values in the resume UI'
       ),
       ui: z
-        .lazy(() => PageUiSchema.optional())
+        .lazy(() => FormUiSchema.optional())
         .describe(
           'Layout hints for the form drawn from `schema`: field order, widgets, placeholders, help text and the submit text'
         ),
@@ -1645,7 +1645,7 @@ function normalizeFieldsToJsonSchema(value: unknown): z.infer<typeof JsonModelSc
 
 export const WorkflowSchema = lazySchema(() =>
   WorkflowSchemaBase.extend({
-    triggers: z.array(TriggerSchema).min(1).superRefine(validatePageTriggers),
+    triggers: z.array(TriggerSchema).min(1).superRefine(validateFormTriggers),
   }).transform((data) => {
     const normalizedOutputs = normalizeFieldsToJsonSchema(data.outputs);
 
@@ -1855,8 +1855,8 @@ export const WorkflowContextSchema = lazySchema(() =>
      * event.input values at execution time.
      */
     inputs: z.record(z.string(), z.unknown()).optional(),
-    /** A page run's submitted values (`triggers[type=page].inputs`). Untrusted, so apart from `inputs`. */
-    page: z.object({ inputs: z.record(z.string(), z.unknown()).optional() }).optional(),
+    /** A form run's submitted values (`triggers[type=form].inputs`). Untrusted, so apart from `inputs`. */
+    form: z.object({ inputs: z.record(z.string(), z.unknown()).optional() }).optional(),
     event: AlertEventSchema.optional(),
     execution: WorkflowExecutionContextSchema,
     workflow: WorkflowDataContextSchema,
@@ -1886,9 +1886,9 @@ export const WorkflowContextSchema = lazySchema(() =>
 );
 export type WorkflowContext = z.infer<typeof WorkflowContextSchema>;
 
-// `page` exists only for a workflow with a page trigger, so the dynamic schema adds it back then.
+// `form` exists only for a workflow with a form trigger, so the dynamic schema adds it back then.
 export const DynamicWorkflowContextSchema = lazySchema(() =>
-  WorkflowContextSchema.omit({ page: true }).extend({
+  WorkflowContextSchema.omit({ form: true }).extend({
     // overriding record with object to avoid type mismatch when
     // extending with actual inputs, outputs and consts of different types
     inputs: z.object({}),

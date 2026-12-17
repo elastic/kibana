@@ -281,6 +281,26 @@ describe('attachStepFragmentYamlSupport', () => {
       handle.dispose();
     });
 
+    it('lets monaco know the markers of the fragment changed, which is what draws them', async () => {
+      // Monaco draws a squiggle when it is told a model's markers changed, and drops that notice when
+      // the markers are set while it is delivering another one: the marker is stored but never drawn.
+      const { handle, fragmentModel, target } = attach();
+      handle.revalidate();
+      await jest.advanceTimersByTimeAsync(300);
+      const changed: string[] = [];
+      const subscription = monaco.editor.onDidChangeMarkers((uris) =>
+        uris.forEach((uri) => changed.push(uri.toString()))
+      );
+
+      monaco.editor.setModelMarkers(target.model, 'yaml', [schemaMarkerAt(target)]);
+      await jest.advanceTimersByTimeAsync(300);
+
+      expect(changed).toContain(fragmentModel.uri.toString());
+
+      subscription.dispose();
+      handle.dispose();
+    });
+
     it('keeps the custom results beside them', async () => {
       const { handle, fragmentModel, target } = attach();
       mockCollectFullWorkflowYamlValidationResults.mockResolvedValue([
@@ -302,6 +322,34 @@ describe('attachStepFragmentYamlSupport', () => {
         .map((marker) => marker.startLineNumber)
         .sort();
       expect(lines).toEqual([1, 2]);
+
+      handle.dispose();
+    });
+
+    it('drops a marker whose line changed since it was published, and keeps the others', async () => {
+      // monaco-yaml validates a while after the last edit, so until it catches up its markers
+      // describe older text.
+      const { handle, fragmentModel, target } = attach();
+      fragmentModel.setValue('name: first\nty pe: console\n');
+      await jest.advanceTimersByTimeAsync(300);
+      const onLine = (line: number): monaco.editor.IMarkerData => ({
+        ...schemaMarkerAt(target),
+        startLineNumber: target.virtual.startLineNumber + line - 1,
+        endLineNumber: target.virtual.startLineNumber + line - 1,
+      });
+      monaco.editor.setModelMarkers(target.model, 'yaml', [onLine(1), onLine(2)]);
+      await jest.advanceTimersByTimeAsync(300);
+      const markerLines = () =>
+        monaco.editor
+          .getModelMarkers({ resource: fragmentModel.uri, owner: BATCHED_CUSTOM_MARKER_OWNER })
+          .map((marker) => marker.startLineNumber)
+          .sort();
+      expect(markerLines()).toEqual([1, 2]);
+
+      fragmentModel.setValue('name: first\ntype: console\n');
+      await jest.advanceTimersByTimeAsync(300);
+
+      expect(markerLines()).toEqual([1]);
 
       handle.dispose();
     });

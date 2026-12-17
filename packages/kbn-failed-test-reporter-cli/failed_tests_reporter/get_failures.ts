@@ -10,10 +10,10 @@
 import stripAnsi from 'strip-ansi';
 import { getCodeOwnersEntries, getOwningTeamsForPath } from '@kbn/code-owners';
 import type { CodeOwnersEntry } from '@kbn/code-owners';
+import type { InfraFailureReason } from '@kbn/scout-reporting';
+import { getInfraReason } from '@kbn/scout-reporting';
 
 import { toRepoRelativePaths } from './failure_text';
-import type { InfraFailureReason } from './infra_failure_rules';
-import { getInfraReason } from './infra_failure_rules';
 import type { FailedTestCase, TestReport } from './test_report';
 import { makeFailedTestCaseWithSuiteIter } from './test_report';
 

@@ -1,6 +1,11 @@
 {
   "operations": {
-    "_test": [],
+    "_test": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
     "acknowledgeIncident": [
       {
         "method": "put",
@@ -15,18 +20,78 @@
         "source": "v2"
       }
     ],
-    "browseActivity": [],
-    "browseAlertGrouping": [],
-    "browseChangeEvents": [],
-    "browseEscalationPolicies": [],
-    "browseEventOrchestrations": [],
-    "browseIncidents": [],
-    "browseSchedules": [],
-    "browseServices": [],
-    "browseStatusPages": [],
-    "browseTeams": [],
-    "browseUsers": [],
-    "callTool": [],
+    "browseActivity": [
+      {
+        "name": "tools/call browse_activity",
+        "source": "mcp"
+      }
+    ],
+    "browseAlertGrouping": [
+      {
+        "name": "tools/call browse_alert_grouping",
+        "source": "mcp"
+      }
+    ],
+    "browseChangeEvents": [
+      {
+        "name": "tools/call browse_change_events",
+        "source": "mcp"
+      }
+    ],
+    "browseEscalationPolicies": [
+      {
+        "name": "tools/call browse_escalation_policies",
+        "source": "mcp"
+      }
+    ],
+    "browseEventOrchestrations": [
+      {
+        "name": "tools/call browse_event_orchestrations",
+        "source": "mcp"
+      }
+    ],
+    "browseIncidents": [
+      {
+        "name": "tools/call browse_incidents",
+        "source": "mcp"
+      }
+    ],
+    "browseSchedules": [
+      {
+        "name": "tools/call browse_schedules",
+        "source": "mcp"
+      }
+    ],
+    "browseServices": [
+      {
+        "name": "tools/call browse_services",
+        "source": "mcp"
+      }
+    ],
+    "browseStatusPages": [
+      {
+        "name": "tools/call browse_status_pages",
+        "source": "mcp"
+      }
+    ],
+    "browseTeams": [
+      {
+        "name": "tools/call browse_teams",
+        "source": "mcp"
+      }
+    ],
+    "browseUsers": [
+      {
+        "name": "tools/call browse_users",
+        "source": "mcp"
+      }
+    ],
+    "callTool": [
+      {
+        "name": "tools/call browse_users",
+        "source": "mcp"
+      }
+    ],
     "listServices": [
       {
         "method": "get",
@@ -45,14 +110,54 @@
         "source": "v2"
       }
     ],
-    "listTools": [],
-    "manageAlertGrouping": [],
-    "manageEventOrchestrations": [],
-    "manageIncidents": [],
-    "manageSchedules": [],
-    "manageServices": [],
-    "manageStatusPages": [],
-    "manageTeams": [],
+    "listTools": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
+    "manageAlertGrouping": [
+      {
+        "name": "tools/call manage_alert_grouping",
+        "source": "mcp"
+      }
+    ],
+    "manageEventOrchestrations": [
+      {
+        "name": "tools/call manage_event_orchestrations",
+        "source": "mcp"
+      }
+    ],
+    "manageIncidents": [
+      {
+        "name": "tools/call manage_incidents",
+        "source": "mcp"
+      }
+    ],
+    "manageSchedules": [
+      {
+        "name": "tools/call manage_schedules",
+        "source": "mcp"
+      }
+    ],
+    "manageServices": [
+      {
+        "name": "tools/call manage_services",
+        "source": "mcp"
+      }
+    ],
+    "manageStatusPages": [
+      {
+        "name": "tools/call manage_status_pages",
+        "source": "mcp"
+      }
+    ],
+    "manageTeams": [
+      {
+        "name": "tools/call manage_teams",
+        "source": "mcp"
+      }
+    ],
     "resolveIncident": [
       {
         "method": "put",
@@ -60,7 +165,6 @@
         "source": "v2"
       }
     ],
-    "runResponsePlay": [],
     "triggerIncident": [
       {
         "method": "post",
@@ -77,167 +181,21 @@
     ]
   },
   "sources": {
+    "mcp": {
+      "captured": true,
+      "endpoints": [
+        "https://mcp.pagerduty.com/mcp"
+      ],
+      "fetchedAt": "2026-12-14T10:16:10.629Z",
+      "format": "mcp",
+      "note": "PagerDuty's remote MCP server answers initialize with 401, so its tools/list can't be fetched, and PagerDuty's docs publish no machine-readable tool definitions. Captured once on 2026-12-14 with a trial account's API key (Authorization: Token token=...), and committed as the snapshot. Refreshing it means capturing it again with credentials.",
+      "url": "https://mcp.pagerduty.com/mcp"
+    },
     "v2": {
       "apiVersion": "2.0.0",
       "fetchedAt": "2026-12-07T11:16:08.223Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/PagerDuty/api-schema/main/reference/REST/openapiv3.json"
     }
-  },
-  "unmatched": {
-    "_test": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseActivity": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseAlertGrouping": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseChangeEvents": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseEscalationPolicies": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseEventOrchestrations": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseIncidents": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseSchedules": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseServices": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseStatusPages": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseTeams": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "browseUsers": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "callTool": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "listTools": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "manageAlertGrouping": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "manageEventOrchestrations": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "manageIncidents": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "manageSchedules": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "manageServices": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "manageStatusPages": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "manageTeams": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
-      }
-    ],
-    "runResponsePlay": [
-      {
-        "method": "post",
-        "path": "/response_plays/{id}/run",
-        "reason": "Response Plays were deprecated in favour of Incident Workflows with end-of-life in late 2023 and are no longer in PagerDuty's REST spec; see the 2023-02-22 and 2025-09-09 entries in https://github.com/PagerDuty/api-schema/blob/main/docs/CHANGELOG.md"
-      }
-    ]
   }
 }

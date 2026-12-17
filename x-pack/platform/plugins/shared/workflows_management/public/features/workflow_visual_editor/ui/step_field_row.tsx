@@ -24,7 +24,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { stringify as stringifyYaml } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import { MAP_DIRECTIVE } from '@kbn/workflows-extensions/common';
-import { isRecord, isReferenceValue } from '@kbn/workflows-yaml';
+import { isRecord } from '@kbn/workflows-yaml';
 import { CodeField } from './code_field';
 import { ConnectorIdField } from './connector_id_field';
 import { KeyValueField } from './key_value_field';
@@ -43,6 +43,7 @@ import { containsMapDirective } from '../lib/contains_map_directive';
 import { asJsonField, fromTags, isTagValue, toTags } from '../lib/list_value';
 import type { ReferenceForm } from '../lib/reference_value';
 import {
+  containsReference,
   isContainerReference,
   isSingleValueReference,
   lookupReferenceTypeLabel,
@@ -146,7 +147,9 @@ export function StepFieldRow({
   const [forcedData, setForcedData] = useState(
     field.preferData === true && isEmptyFieldValue(value)
   );
-  const valueIsReference = isReferenceValue(value);
+  // Text with a reference in it is Data too: the Data box is what edits it, and the Fixed controls
+  // would show it as a plain value.
+  const valueIsReference = containsReference(value);
   const source: ValueSource = !fixedOnly && (valueIsReference || forcedData) ? 'data' : 'fixed';
 
   useEffect(() => {
@@ -336,6 +339,10 @@ export function StepFieldRow({
   const referenceForm: ReferenceForm =
     field.kind === 'select' || field.kind === 'connector-id' ? 'text' : 'value';
 
+  // What is not text (a number, a yes/no, a list) takes a whole reference on Data, or nothing: text
+  // typed there stays a draft, as in the expanded editor, so the field never holds it.
+  const dataTakesReferenceOnly =
+    field.kind === 'number' || field.kind === 'boolean' || field.kind === 'list';
   const renderDataBox = (
     overrides: Partial<React.ComponentProps<typeof ReferenceValueBox>> = {}
   ) => (
@@ -347,6 +354,8 @@ export function StepFieldRow({
       isInvalid={isInvalid}
       onBlur={accuseIfInvalid}
       ariaLabel={field.label}
+      referenceOnly={dataTakesReferenceOnly}
+      onDraftErrorChange={dataTakesReferenceOnly ? setDraftError : undefined}
       data-test-subj={testSubj}
       {...overrides}
     />
@@ -703,7 +712,7 @@ export function StepFieldRow({
       return wrapRow(
         <StepValidatedFormRow {...rowProps}>
           {codeTakesData && source === 'data' ? (
-            renderDataBox()
+            renderDataBox({ onExpand: expandFromData })
           ) : (
             <CodeField
               field={codeField}

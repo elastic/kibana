@@ -24,24 +24,21 @@ const LATE_CRASH =
   'NOT COALESCE(event_name IN ("app.crash", "crash") AND TO_DATETIME(observed_timestamp) + 24 hours < @timestamp\n  AND TO_DATETIME(observed_timestamp) + 30 days >= @timestamp, false)';
 
 describe('mobileSessionEvents', () => {
-  it('reads the EDOT Android and EDOT iOS events by SDK name, as Android’s language is java', () => {
+  it('reads the EDOT Android and EDOT iOS events by the Elastic distro on a mobile OS', () => {
     const events = mobileSessionEvents('changed_from', 'changed_to');
 
-    expect(events).toContain('(resource.attributes.telemetry.sdk.name IN ("android", "iOS")');
+    expect(events).toContain(
+      '`resource.attributes.telemetry.distro.name` == "elastic" AND (`resource.attributes.os.name` IN ("Android", "iOS", "iPadOS"))'
+    );
+    expect(events).not.toContain('telemetry.sdk.name');
     expect(events).not.toContain('telemetry.sdk.language == "java"');
     expect(events).toContain('@timestamp >= ?changed_from AND @timestamp < ?changed_to');
     expect(events).toContain('attributes.session.id IS NOT NULL');
   });
 
-  it('also reads them by the Elastic distro and a mobile OS, once the SDKs report upstream names', () => {
-    expect(mobileSessionEvents('changed_from', 'changed_to')).toContain(
-      'OR (resource.attributes.telemetry.distro.name == "elastic"\n      AND resource.attributes.os.name IN ("Android", "iOS", "iPadOS")'
-    );
-  });
-
   it('leaves EDOT Browser out of the distro and OS match, as it is the Elastic distro too', () => {
     expect(mobileSessionEvents('changed_from', 'changed_to')).toContain(
-      'AND (resource.attributes.telemetry.sdk.language IS NULL OR resource.attributes.telemetry.sdk.language != "webjs"))'
+      'AND COALESCE(`resource.attributes.telemetry.sdk.language`, "") != "webjs"'
     );
   });
 
@@ -52,7 +49,7 @@ describe('mobileSessionEvents', () => {
   it('finds the changed sessions with the same filter', () => {
     const { query } = changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, mobileSessionEvents);
 
-    expect(query).toContain('resource.attributes.telemetry.sdk.name IN ("android", "iOS")');
+    expect(query).toContain('`resource.attributes.telemetry.distro.name` == "elastic"');
     expect(query).toContain(LATE_CRASH);
   });
 });
@@ -96,6 +93,7 @@ describe('mobileSessionSummaryQuery', () => {
     expect(query).toContain('is_screen_view = COALESCE(scope.name == "UIViewController", false)');
     expect(query).toContain('crash_count = COUNT(*) WHERE is_crash');
     expect(query).toContain('screen_view_count = COUNT(*) WHERE is_screen_view');
+    expect(query).toContain('screen_names = VALUES(attributes.app.screen.name)');
     expect(query).toContain('tap_count = COUNT(*) WHERE event == "app.widget.click"');
     expect(query).toContain('http_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request');
     expect(query).toContain(
@@ -202,12 +200,15 @@ describe('mobileSessionSummaryQuery', () => {
     );
     expect(query).toContain('resource.attributes.device.model.identifier');
     expect(query).not.toContain('device.model.name');
-    expect(query).toContain('| DROP raw_*');
+    expect(query).toContain(
+      'c_raw_resource_attributes_app_build_id = CASE(TRIM(TO_STRING(raw_resource_attributes_app_build_id))'
+    );
+    expect(query).toContain('| DROP raw_*, c_raw_*');
   });
 
   it('reads the build id from service.build when EDOT iOS uses its legacy names', () => {
     expect(query).toMatch(
-      /attribute_app_build_id = COALESCE\([^\n]*raw_resource_attributes_app_build_id[^\n]*raw_resource_attributes_service_build/
+      /attribute_app_build_id = COALESCE\(c_raw_resource_attributes_app_build_id, c_raw_resource_attributes_service_build\)/
     );
   });
 
@@ -220,8 +221,9 @@ describe('mobileSessionSummaryQuery', () => {
     );
   });
 
-  it('reads the SDK name, which tells the platform of an older EDOT Android without an OS', () => {
-    expect(query).toContain('sdk_name = LAST(resource.attributes.telemetry.sdk.name, @timestamp)');
+  it('does not read the SDK name, which is the upstream one', () => {
+    expect(query).not.toContain('sdk_name');
+    expect(query).not.toContain('telemetry.sdk.name');
   });
 
   it('caps the rows at a lower cluster limit', () => {

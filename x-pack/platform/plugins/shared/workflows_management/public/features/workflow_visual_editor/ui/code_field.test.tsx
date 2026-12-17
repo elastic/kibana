@@ -417,5 +417,10 @@ describe('CodeField', () => {
       setup({ language: 'esql', value: 'FROM logs' });
       expect(mockCodeEditorState.mountedOptions.at(-1)?.dropIntoEditor).toEqual({ enabled: false });
     });
+
+    it('set their text in the 14px of the other controls of the form', () => {
+      setup({ language: 'esql', value: 'FROM logs' });
+      expect(mockCodeEditorState.mountedOptions.at(-1)?.fontSize).toBe(14);
+    });
   });
 });
