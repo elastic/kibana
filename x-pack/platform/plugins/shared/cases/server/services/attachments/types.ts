@@ -124,15 +124,16 @@ export interface AlertIdsAggsResult {
 }
 
 /**
- * Unified types whose attachments reference 1 id with no index, so they are looked up by id alone.
+ * Unified-only types (stored only in cases-attachments) that are looked up by id alone.
+ * Not the full unified-only set; add a type when a caller needs it.
  */
-export type IdReferenceAttachmentType =
+export type UnifiedOnlyAttachmentType =
   | typeof SECURITY_ATTACK_ATTACHMENT_TYPE
   | typeof SECURITY_TIMELINE_ATTACHMENT_TYPE;
 
-export interface GetAttachedIdsOfTypeArgs {
+export interface GetAttachedUnifiedOnlyIdsArgs {
   caseId: string;
-  type: IdReferenceAttachmentType;
+  type: UnifiedOnlyAttachmentType;
   attachmentIds: string[];
   filter?: KueryNode;
 }

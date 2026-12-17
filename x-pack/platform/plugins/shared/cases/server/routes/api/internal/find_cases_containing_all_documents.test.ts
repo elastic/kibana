@@ -20,7 +20,7 @@ describe('findCasesContainingAllDocuments', () => {
       return {
         attachments: {
           getAllDocumentsAttachedToCase: jest.fn().mockResolvedValue(overrides.documents ?? []),
-          getAttachedIdsOfType: jest
+          getAttachedUnifiedOnlyIds: jest
             .fn()
             .mockImplementation(async ({ attachmentIds }: { attachmentIds: string[] }) =>
               attachmentIds.filter((id) => timelineIds.has(id))
@@ -102,7 +102,7 @@ describe('findCasesContainingAllDocuments', () => {
       const casesClient = buildCasesClient({ documents: [{ id: 'alert-id' }] });
 
       await processCase(casesClient, 'case-id', new Set(['alert-id']));
-      expect(casesClient.attachments.getAttachedIdsOfType).not.toHaveBeenCalled();
+      expect(casesClient.attachments.getAttachedUnifiedOnlyIds).not.toHaveBeenCalled();
     });
 
     it('looks up only the missing ids as timelines', async () => {
@@ -117,7 +117,7 @@ describe('findCasesContainingAllDocuments', () => {
         new Set(['alert-id', 'timeline-id'])
       );
       expect(result).toBe('case-id');
-      expect(casesClient.attachments.getAttachedIdsOfType).toHaveBeenCalledWith({
+      expect(casesClient.attachments.getAttachedUnifiedOnlyIds).toHaveBeenCalledWith({
         caseId: 'case-id',
         type: 'security.timeline',
         attachmentIds: ['timeline-id'],

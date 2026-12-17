@@ -11,7 +11,7 @@ import type { ReplaySubject } from 'rxjs';
 import type { AttachmentType } from '../../../common';
 import type { UnifiedAttachmentsFindQueryParams } from '../../../common/types/api';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
-import type { IdReferenceAttachmentType } from '../../services/attachments/types';
+import type { UnifiedOnlyAttachmentType } from '../../services/attachments/types';
 
 /**
  * The arguments needed for creating a new attachment to a case.
@@ -155,9 +155,9 @@ export interface BulkGetArgs {
   savedObjectIds: string[];
 }
 
-export interface GetAttachedIdsOfTypeArgs {
+export interface GetAttachedUnifiedOnlyIdsArgs {
   caseId: string;
-  type: IdReferenceAttachmentType;
+  type: UnifiedOnlyAttachmentType;
   /**
    * The ids to look for; the result holds the ones already attached to the case.
    */

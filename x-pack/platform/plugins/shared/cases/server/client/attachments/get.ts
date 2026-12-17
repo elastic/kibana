@@ -31,7 +31,7 @@ import type {
   GetAllDocumentsAttachedToCase,
   GetAllArgs,
   GetArgs,
-  GetAttachedIdsOfTypeArgs,
+  GetAttachedUnifiedOnlyIdsArgs,
 } from './types';
 
 import { CASE_ATTACHMENT_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../common/constants';
@@ -71,10 +71,10 @@ const normalizeDocumentResponse = (
   }, []);
 
 /**
- * Returns the subset of `attachmentIds` already attached to a case as attachments of `type`.
+ * Returns the subset of `attachmentIds` already attached to a case as unified-only attachments of `type`.
  */
-export const getAttachedIdsOfType = async (
-  { caseId, type, attachmentIds }: GetAttachedIdsOfTypeArgs,
+export const getAttachedUnifiedOnlyIds = async (
+  { caseId, type, attachmentIds }: GetAttachedUnifiedOnlyIdsArgs,
   clientArgs: CasesClientArgs,
   casesClient: CasesClient
 ): Promise<string[]> => {
@@ -98,7 +98,7 @@ export const getAttachedIdsOfType = async (
         ? getOwnersFilter(CASE_ATTACHMENT_SAVED_OBJECT, authorizedOwners)
         : undefined;
 
-    const attachedIds = await attachmentService.getter.getAttachedIdsOfType({
+    const attachedIds = await attachmentService.getter.getAttachedUnifiedOnlyIds({
       caseId: theCase.id,
       type,
       attachmentIds,

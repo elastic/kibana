@@ -1063,7 +1063,7 @@ describe('AttachmentService getter', () => {
     });
   });
 
-  describe('getAttachedIdsOfType', () => {
+  describe('getAttachedUnifiedOnlyIds', () => {
     const caseId = 'test-case';
 
     it('only asks for the requested attack ids and sizes the aggregation to them', async () => {
@@ -1075,7 +1075,7 @@ describe('AttachmentService getter', () => {
         total: 0,
       });
 
-      const res = await attachmentGetter.getAttachedIdsOfType({
+      const res = await attachmentGetter.getAttachedUnifiedOnlyIds({
         caseId,
         type: SECURITY_ATTACK_ATTACHMENT_TYPE,
         attachmentIds: ['attack-id-1', 'attack-id-2', 'attack-id-1'],
@@ -1105,7 +1105,7 @@ describe('AttachmentService getter', () => {
     });
 
     it('returns an empty set without querying when no ids are requested', async () => {
-      const res = await attachmentGetter.getAttachedIdsOfType({
+      const res = await attachmentGetter.getAttachedUnifiedOnlyIds({
         caseId,
         type: SECURITY_ATTACK_ATTACHMENT_TYPE,
         attachmentIds: [],
@@ -1124,7 +1124,7 @@ describe('AttachmentService getter', () => {
         total: 0,
       });
 
-      await attachmentGetter.getAttachedIdsOfType({
+      await attachmentGetter.getAttachedUnifiedOnlyIds({
         caseId,
         type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
         attachmentIds: ['timeline-id-1'],
@@ -1149,7 +1149,7 @@ describe('AttachmentService getter', () => {
         total: 0,
       });
 
-      const res = await attachmentGetter.getAttachedIdsOfType({
+      const res = await attachmentGetter.getAttachedUnifiedOnlyIds({
         caseId,
         type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
         attachmentIds: ['timeline-id-1'],

@@ -138,7 +138,7 @@ export const processCase = async (
 
   // Timelines have no index, so the id/index pairing above drops them; match them by id instead.
   const attachedTimelineIds = new Set(
-    await casesClient.attachments.getAttachedIdsOfType({
+    await casesClient.attachments.getAttachedUnifiedOnlyIds({
       caseId,
       type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
       attachmentIds: missingIds,

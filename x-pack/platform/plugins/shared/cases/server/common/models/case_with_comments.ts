@@ -456,14 +456,14 @@ export class CaseCommentModel {
           })
         : new Set<string>(),
       requestedAttackIds.length > 0
-        ? getter.getAttachedIdsOfType({
+        ? getter.getAttachedUnifiedOnlyIds({
             caseId: this.caseInfo.id,
             type: SECURITY_ATTACK_ATTACHMENT_TYPE,
             attachmentIds: requestedAttackIds,
           })
         : new Set<string>(),
       requestedTimelineIds.length > 0
-        ? getter.getAttachedIdsOfType({
+        ? getter.getAttachedUnifiedOnlyIds({
             caseId: this.caseInfo.id,
             type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
             attachmentIds: requestedTimelineIds,

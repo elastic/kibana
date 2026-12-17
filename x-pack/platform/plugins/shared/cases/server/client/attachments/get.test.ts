@@ -9,8 +9,8 @@ import { omit } from 'lodash';
 import { mockCaseUnifiedAttachments } from '../../mocks';
 import { SECURITY_TIMELINE_ATTACHMENT_TYPE } from '../../../common';
 import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
-import { find, get, getAttachedIdsOfType } from './get';
-import type { GetAttachedIdsOfTypeArgs } from './types';
+import { find, get, getAttachedUnifiedOnlyIds } from './get';
+import type { GetAttachedUnifiedOnlyIdsArgs } from './types';
 
 const toLegacyShaped = (so: (typeof mockCaseUnifiedAttachments)[number], id = so.id) => {
   return {
@@ -162,10 +162,10 @@ describe('get', () => {
     });
   });
 
-  describe('getAttachedIdsOfType', () => {
+  describe('getAttachedUnifiedOnlyIds', () => {
     const clientArgs = createCasesClientMockArgs();
     const casesClient = createCasesClientMock();
-    const args: GetAttachedIdsOfTypeArgs = {
+    const args: GetAttachedUnifiedOnlyIdsArgs = {
       caseId: 'case-id',
       type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
       attachmentIds: ['timeline-1', 'timeline-2'],
@@ -174,13 +174,13 @@ describe('get', () => {
     beforeEach(() => {
       jest.clearAllMocks();
       casesClient.cases.get.mockResolvedValue({ id: 'case-id' } as never);
-      clientArgs.services.attachmentService.getter.getAttachedIdsOfType.mockResolvedValue(
+      clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mockResolvedValue(
         new Set(['timeline-1'])
       );
     });
 
     it('checks access to the case and returns the attached ids', async () => {
-      const res = await getAttachedIdsOfType(args, clientArgs, casesClient);
+      const res = await getAttachedUnifiedOnlyIds(args, clientArgs, casesClient);
 
       expect(casesClient.cases.get).toHaveBeenCalledWith({ id: 'case-id', includeComments: false });
       expect(res).toEqual(['timeline-1']);
@@ -193,10 +193,10 @@ describe('get', () => {
         authorizedOwners: ['securitySolution'],
       });
 
-      await getAttachedIdsOfType(args, clientArgs, casesClient);
+      await getAttachedUnifiedOnlyIds(args, clientArgs, casesClient);
 
       const [[{ filter }]] =
-        clientArgs.services.attachmentService.getter.getAttachedIdsOfType.mock.calls;
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mock.calls;
       expect(JSON.stringify(filter)).toContain('cases-attachments.attributes.owner');
       expect(JSON.stringify(filter)).not.toContain('cases-comments');
     });
@@ -204,11 +204,11 @@ describe('get', () => {
     it('throws when the user cannot access the case', async () => {
       casesClient.cases.get.mockRejectedValue(new Error('Unauthorized'));
 
-      await expect(getAttachedIdsOfType(args, clientArgs, casesClient)).rejects.toThrow(
+      await expect(getAttachedUnifiedOnlyIds(args, clientArgs, casesClient)).rejects.toThrow(
         'Failed to get attached security.timeline ids for case id: case-id'
       );
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
       ).not.toHaveBeenCalled();
     });
   });

@@ -147,7 +147,7 @@ const createAttachmentsSubClientMock = (): AttachmentsSubClientMock => {
     update: jest.fn(),
     updateAndGetCase: jest.fn(),
     getAllDocumentsAttachedToCase: jest.fn(),
-    getAttachedIdsOfType: jest.fn(),
+    getAttachedUnifiedOnlyIds: jest.fn(),
   });
 };
 

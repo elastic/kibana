@@ -59,7 +59,7 @@ import type {
   EventIdsAggsResult,
   GetAllAlertsAttachToCaseArgs as GetAllDocumentsAttachedToCaseArgs,
   CasesWithOwnerOfAttachment,
-  GetAttachedIdsOfTypeArgs,
+  GetAttachedUnifiedOnlyIdsArgs,
   GetAttachmentArgs,
   GetCaseIdsByAttachmentIdsAggs,
   GetCaseIdsByAttachmentIdsArgs,
@@ -822,13 +822,14 @@ export class AttachmentGetter {
 
   /**
    * Returns the subset of `attachmentIds` already attached to a case as unified attachments of `type`.
+   * Types in legacy (alert, event etc.) should query both cases-comments and cases-attachments.
    */
-  public async getAttachedIdsOfType({
+  public async getAttachedUnifiedOnlyIds({
     caseId,
     type,
     attachmentIds,
     filter,
-  }: GetAttachedIdsOfTypeArgs): Promise<Set<string>> {
+  }: GetAttachedUnifiedOnlyIdsArgs): Promise<Set<string>> {
     const requestedIds = [...new Set(attachmentIds)];
     if (requestedIds.length === 0) {
       return new Set();

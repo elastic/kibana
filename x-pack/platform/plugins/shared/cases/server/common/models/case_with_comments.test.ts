@@ -432,7 +432,7 @@ describe('CaseCommentModel', () => {
 
       expect(getter.getAllAlertIds).not.toHaveBeenCalled();
       expect(getter.getAllEventIds).not.toHaveBeenCalled();
-      expect(getter.getAttachedIdsOfType).not.toHaveBeenCalled();
+      expect(getter.getAttachedUnifiedOnlyIds).not.toHaveBeenCalled();
     });
 
     it('looks up only the id types the request carries', async () => {
@@ -442,7 +442,7 @@ describe('CaseCommentModel', () => {
 
       expect(getter.getAllAlertIds).toHaveBeenCalledTimes(1);
       expect(getter.getAllEventIds).not.toHaveBeenCalled();
-      expect(getter.getAttachedIdsOfType).not.toHaveBeenCalled();
+      expect(getter.getAttachedUnifiedOnlyIds).not.toHaveBeenCalled();
     });
 
     it('runs the alert and event lookups in parallel', async () => {
@@ -1521,7 +1521,7 @@ describe('CaseCommentModel', () => {
 
   describe('attack deduplication', () => {
     it('drops an attack that is already attached to the case', async () => {
-      clientArgs.services.attachmentService.getter.getAttachedIdsOfType.mockResolvedValueOnce(
+      clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mockResolvedValueOnce(
         new Set(['attack-id-1'])
       );
 
@@ -1535,7 +1535,7 @@ describe('CaseCommentModel', () => {
     });
 
     it('drops an attack that is already attached to the case on createComment', async () => {
-      clientArgs.services.attachmentService.getter.getAttachedIdsOfType.mockResolvedValueOnce(
+      clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mockResolvedValueOnce(
         new Set(['attack-id-1'])
       );
 
@@ -1610,10 +1610,10 @@ describe('CaseCommentModel', () => {
       });
 
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
       ).toHaveBeenCalledTimes(1);
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
       ).toHaveBeenCalledWith({
         caseId: theCase.id,
         type: SECURITY_ATTACK_ATTACHMENT_TYPE,
@@ -1627,14 +1627,14 @@ describe('CaseCommentModel', () => {
       });
 
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
       ).not.toHaveBeenCalled();
     });
   });
 
   describe('timeline deduplication', () => {
     it('drops a timeline that is already attached to the case', async () => {
-      clientArgs.services.attachmentService.getter.getAttachedIdsOfType.mockResolvedValueOnce(
+      clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mockResolvedValueOnce(
         new Set(['timeline-id-1'])
       );
 
@@ -1645,7 +1645,7 @@ describe('CaseCommentModel', () => {
       expect(clientArgs.services.attachmentService.bulkCreate).not.toHaveBeenCalled();
       expect(attachments).toEqual([]);
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
       ).toHaveBeenCalledWith({
         caseId: theCase.id,
         type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
@@ -1687,7 +1687,7 @@ describe('CaseCommentModel', () => {
       });
 
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
       ).not.toHaveBeenCalled();
     });
   });
