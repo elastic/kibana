@@ -15,6 +15,8 @@ const visibility: NotificationVisibility = {
   spaceId: 'default',
   profileUid: 'u_caller',
   includeSystem: false,
+  deniedTypes: [],
+  grantedTypes: [],
 };
 
 const doc = (id: string, ts: string, overrides: Record<string, unknown> = {}) => ({
@@ -128,7 +130,7 @@ describe('NotificationQueryService', () => {
   it('matches nothing when the caller has no profile and no system access', async () => {
     const { service, search } = setup();
 
-    await service.query({}, { spaceId: 'default', includeSystem: false });
+    await service.query({}, { spaceId: 'default', includeSystem: false, deniedTypes: [], grantedTypes: [] });
 
     const [request] = search.mock.calls[0];
     const filters = request?.query?.bool?.filter;

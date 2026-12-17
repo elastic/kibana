@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { Privilege, PrivilegeSet } from '@kbn/core-http-server';
+
 /** EUI icon type shown beside the namespace in the Notification Center. */
 export const NOTIFICATION_NAMESPACE_ICONS = [
   'machineLearningApp',
@@ -45,6 +47,14 @@ export interface NotificationTypeDefinition extends NotificationDisplayMetadata 
   feature_flag?: string;
   /** Notification nature; defaults to `state` when omitted. */
   kind?: NotificationKind;
+  /**
+   * API privilege (or `PrivilegeSet`) a user needs to see this type, such as the one an adopter
+   * registered with `ApiPrivileges.manage('...')` in its Kibana feature. This is a literal that
+   * must match a registered feature API privilege (checked at start). Same shape and semantics as
+   * route `requiredPrivileges`: `anyRequired` / `allRequired`, nested `anyOf` / `allOf`. Omit to
+   * show the type to everyone with Notification Center access.
+   */
+  visible_with_privilege?: Privilege | PrivilegeSet;
 }
 
 /**

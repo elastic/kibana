@@ -11,46 +11,55 @@ import { expect } from '@kbn/scout/api';
 import { apiTest } from '../fixtures';
 import {
   clearNotifications,
+  clearNotificationsByIdPrefix,
   createHelpers,
   makeDoc,
   seedNotifications,
   type NotificationDoc,
 } from '../fixtures/helpers';
 
-// Suite-private namespace so assertions only see the docs seeded here.
+// Suite-private namespace for the space and profile cases, so assertions only see docs seeded here.
 const NAMESPACE = 'nc_api_visibility_test';
+// The model lifecycle type lives in the real `inference` namespace, which other suites share, so
+// those docs are told apart by this id prefix instead.
+const MODEL_PREFIX = 'vis-';
+const SPACE_ID = 'nc-visibility-space';
 
-const notificationCenterRole = (privilege: 'read' | 'all'): KibanaRole => ({
+// One custom role per worker (the SAML username is derived from it), so this single user covers
+// both the space and the privilege cases:
+// - Notification Center All in the test space only: an admin of that space.
+// - Notification Center Read plus inference manage everywhere else.
+const SPACE_USER_ROLE: KibanaRole = {
   elasticsearch: { cluster: [], indices: [] },
-  kibana: [{ base: [], feature: { notificationCenter: [privilege] }, spaces: ['*'] }],
-});
-
-// Two distinct Read users, so a doc addressed to one must stay hidden from the other.
-const READ_ROLE_A = notificationCenterRole('read');
-const READ_ROLE_B: KibanaRole = {
-  ...notificationCenterRole('read'),
-  elasticsearch: { cluster: [], indices: [{ names: ['nc-visibility-b-*'], privileges: ['read'] }] },
+  kibana: [
+    { base: [], feature: { notificationCenter: ['all'] }, spaces: [SPACE_ID] },
+    {
+      base: [],
+      feature: { notificationCenter: ['read'], searchInferenceEndpoints: ['all'] },
+      spaces: ['*'],
+    },
+  ],
 };
-const ALL_ROLE = notificationCenterRole('all');
 
 const ids = (body: { items: Array<{ notification_id: string }> }) =>
   body.items.map((item) => item.notification_id).sort();
 
 apiTest.describe(
-  'Notification Center - visibility by user and privilege',
+  'Notification Center - visibility by space, user and privilege',
   { tag: [...tags.stateful.classic] },
   () => {
-    let readAHeader: Record<string, string>;
-    let readBHeader: Record<string, string>;
-    let allHeader: Record<string, string>;
+    // `viewer`: Read, no inference manage. `editor`/`admin`: Notification Center All.
+    let viewerHeader: Record<string, string>;
+    let spaceUserHeader: Record<string, string>;
+    let editorHeader: Record<string, string>;
     let adminHeader: Record<string, string>;
-    const readA = createHelpers(() => readAHeader);
-    const readB = createHelpers(() => readBHeader);
-    const all = createHelpers(() => allHeader);
+    const viewer = createHelpers(() => viewerHeader);
+    const spaceUser = createHelpers(() => spaceUserHeader);
+    const editor = createHelpers(() => editorHeader);
     const admin = createHelpers(() => adminHeader);
 
     const profileUidOf = async (
-      apiClient: Parameters<typeof readA.getNotifications>[0],
+      apiClient: Parameters<typeof viewer.getNotifications>[0],
       headers: Record<string, string>
     ) => {
       const response = await apiClient.get('internal/security/me', {
@@ -63,81 +72,143 @@ apiTest.describe(
       return uid as string;
     };
 
-    apiTest.beforeAll(async ({ samlAuth, apiClient, systemEsClient }) => {
-      ({ cookieHeader: readAHeader } = await samlAuth.asInteractiveUser(READ_ROLE_A));
-      ({ cookieHeader: readBHeader } = await samlAuth.asInteractiveUser(READ_ROLE_B));
-      ({ cookieHeader: allHeader } = await samlAuth.asInteractiveUser(ALL_ROLE));
+    apiTest.beforeAll(async ({ samlAuth, apiClient, kbnClient, systemEsClient }) => {
+      await kbnClient.spaces
+        .create({ id: SPACE_ID, name: SPACE_ID, disabledFeatures: [] })
+        .catch(async () => {
+          await kbnClient.spaces.delete(SPACE_ID);
+          await kbnClient.spaces.create({ id: SPACE_ID, name: SPACE_ID, disabledFeatures: [] });
+        });
+
+      ({ cookieHeader: viewerHeader } = await samlAuth.asInteractiveUser('viewer'));
+      ({ cookieHeader: spaceUserHeader } = await samlAuth.asInteractiveUser(SPACE_USER_ROLE));
+      ({ cookieHeader: editorHeader } = await samlAuth.asInteractiveUser('editor'));
       ({ cookieHeader: adminHeader } = await samlAuth.asInteractiveUser('admin'));
 
-      const [uidA, uidB, uidAll] = await Promise.all([
-        profileUidOf(apiClient, readAHeader),
-        profileUidOf(apiClient, readBHeader),
-        profileUidOf(apiClient, allHeader),
+      const [uidViewer, uidSpaceUser] = await Promise.all([
+        profileUidOf(apiClient, viewerHeader),
+        profileUidOf(apiClient, spaceUserHeader),
       ]);
-      expect(new Set([uidA, uidB, uidAll]).size).toBe(3);
+      expect(uidViewer).not.toBe(uidSpaceUser);
 
       const doc = (id: string, overrides: Partial<NotificationDoc> = {}) =>
         makeDoc(id, { namespace: NAMESPACE, ...overrides });
+      const modelDoc = (id: string, overrides: Partial<NotificationDoc> = {}) =>
+        makeDoc(`${MODEL_PREFIX}${id}`, { namespace: 'inference', type: 'modelStatus', ...overrides });
 
       await seedNotifications(systemEsClient, [
-        doc('for-a', { profile_uid: [uidA] }),
-        doc('for-b', { profile_uid: [uidB] }),
-        doc('for-a-and-b', { profile_uid: [uidA, uidB] }),
-        doc('for-all-user', { profile_uid: [uidAll] }),
-        // Names no user: only the All privilege and superusers may see it.
-        doc('system'),
-        // Addressed to A, but scoped to a space the callers are not in.
-        doc('for-a-other-space', { profile_uid: [uidA], space_ids: ['some-other-space'] }),
-        // Addressed to a profile that none of these callers own.
+        // 3. Addressed to specific profiles, in every space.
+        doc('for-viewer', { profile_uid: [uidViewer] }),
+        doc('for-space-user', { profile_uid: [uidSpaceUser] }),
+        doc('for-both', { profile_uid: [uidViewer, uidSpaceUser] }),
         doc('for-someone-else', { profile_uid: ['u_someone_else_0000'] }),
+        // 1. Registered in one space, no user: a system notification of that space.
+        doc('space-system', { space_ids: [SPACE_ID] }),
+        // 2. Registered in one space and to specific users.
+        doc('space-users', { space_ids: [SPACE_ID], profile_uid: [uidViewer, uidSpaceUser] }),
+        doc('space-other-user', { space_ids: [SPACE_ID], profile_uid: ['u_someone_else_0000'] }),
+        // 4. Model lifecycle change: a system notification of a gated type, then one addressed to
+        // the viewer, who lacks the inference privilege and so must not get it either.
+        modelDoc('model-status'),
+        modelDoc('model-status-for-viewer', { profile_uid: [uidViewer] }),
       ]);
     });
 
-    apiTest.afterAll(async ({ systemEsClient }) => {
+    apiTest.afterAll(async ({ kbnClient, systemEsClient }) => {
       await clearNotifications(systemEsClient, NAMESPACE);
+      await clearNotificationsByIdPrefix(systemEsClient, MODEL_PREFIX);
+      await kbnClient.spaces.delete(SPACE_ID).catch(() => {});
     });
 
     const list = async (
-      helpers: typeof readA,
-      apiClient: Parameters<typeof readA.getNotifications>[0]
+      helpers: typeof viewer,
+      apiClient: Parameters<typeof viewer.getNotifications>[0],
+      spaceId?: string
     ) => {
-      const response = await helpers.getNotifications(apiClient, { namespace: NAMESPACE });
+      const response = await helpers.getNotifications(
+        apiClient,
+        { namespace: NAMESPACE },
+        spaceId
+      );
       expect(response).toHaveStatusCode(200);
       return ids(response.body);
     };
 
-    apiTest('a read user only sees notifications addressed to them', async ({ apiClient }) => {
-      expect(await list(readA, apiClient)).toStrictEqual(['for-a', 'for-a-and-b']);
-      expect(await list(readB, apiClient)).toStrictEqual(['for-a-and-b', 'for-b']);
-    });
-
-    apiTest('a read user does not see system notifications', async ({ apiClient }) => {
-      expect(await list(readA, apiClient)).not.toContain('system');
-      expect(await list(readB, apiClient)).not.toContain('system');
-    });
+    const listModelStatus = async (
+      helpers: typeof viewer,
+      apiClient: Parameters<typeof viewer.getNotifications>[0]
+    ) => {
+      const response = await helpers.getNotifications(apiClient, {
+        namespace: 'inference',
+        type: 'modelStatus',
+      });
+      expect(response).toHaveStatusCode(200);
+      return ids(response.body).filter((id) => id.startsWith(MODEL_PREFIX));
+    };
 
     apiTest(
-      'the all privilege adds system notifications but not other users’ notifications',
+      '1. a notification registered in one space is read only by an admin of that space',
       async ({ apiClient }) => {
-        expect(await list(all, apiClient)).toStrictEqual(['for-all-user', 'system']);
+        // Admins of the space: the space-scoped All user, and the superuser and editor.
+        for (const helpers of [spaceUser, admin, editor]) {
+          expect(await list(helpers, apiClient, SPACE_ID)).toContain('space-system');
+        }
+        // A read user in the space does not get it: it names no user and they lack All.
+        expect(await list(viewer, apiClient, SPACE_ID)).not.toContain('space-system');
+        // Nobody sees it from another space, not even an admin.
+        for (const helpers of [spaceUser, viewer, admin, editor]) {
+          expect(await list(helpers, apiClient)).not.toContain('space-system');
+        }
       }
     );
 
     apiTest(
-      'a superuser sees system notifications and only those addressed to them',
+      '2. a notification registered in one space and to specific users reaches only those users in that space',
       async ({ apiClient }) => {
-        const result = await list(admin, apiClient);
-        expect(result).toContain('system');
-        expect(result).not.toContain('for-a');
-        expect(result).not.toContain('for-b');
-        expect(result).not.toContain('for-someone-else');
+        // Addressed users, in the space.
+        expect(await list(viewer, apiClient, SPACE_ID)).toContain('space-users');
+        expect(await list(spaceUser, apiClient, SPACE_ID)).toContain('space-users');
+        // Same users, other space: out of scope.
+        expect(await list(viewer, apiClient)).not.toContain('space-users');
+        expect(await list(spaceUser, apiClient)).not.toContain('space-users');
+        // In the space but not addressed: admins do not get it either, it is not a system doc.
+        for (const helpers of [admin, editor]) {
+          expect(await list(helpers, apiClient, SPACE_ID)).not.toContain('space-users');
+        }
+        // Addressed to someone else.
+        for (const helpers of [viewer, spaceUser, admin]) {
+          expect(await list(helpers, apiClient, SPACE_ID)).not.toContain('space-other-user');
+        }
       }
     );
 
-    apiTest('excludes notifications scoped to a different space', async ({ apiClient }) => {
-      for (const helpers of [readA, readB, all, admin]) {
-        expect(await list(helpers, apiClient)).not.toContain('for-a-other-space');
+    apiTest(
+      '3. a notification addressed to specific profile_uids is read only by those users',
+      async ({ apiClient }) => {
+        expect(await list(viewer, apiClient)).toStrictEqual(['for-both', 'for-viewer']);
+        expect(await list(spaceUser, apiClient)).toStrictEqual(['for-both', 'for-space-user']);
+        for (const helpers of [admin, editor]) {
+          const result = await list(helpers, apiClient);
+          expect(result).not.toContain('for-viewer');
+          expect(result).not.toContain('for-space-user');
+          expect(result).not.toContain('for-both');
+        }
+        for (const helpers of [viewer, spaceUser, admin, editor]) {
+          expect(await list(helpers, apiClient)).not.toContain('for-someone-else');
+        }
       }
-    });
+    );
+
+    apiTest(
+      '4. a model lifecycle notification is read only by admins and users who manage inference',
+      async ({ apiClient }) => {
+        // Superuser, and a Read user whose role holds the inference manage privilege.
+        expect(await listModelStatus(admin, apiClient)).toStrictEqual(['vis-model-status']);
+        expect(await listModelStatus(spaceUser, apiClient)).toStrictEqual(['vis-model-status']);
+        // A Read user without the privilege sees none, including the one addressed to them: the
+        // gate holds back the whole type.
+        expect(await listModelStatus(viewer, apiClient)).toStrictEqual([]);
+      }
+    );
   }
 );

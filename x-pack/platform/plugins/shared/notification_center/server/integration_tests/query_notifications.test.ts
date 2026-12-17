@@ -21,6 +21,8 @@ import type { NotificationVisibility } from '../lib/visibility';
 const visibility: NotificationVisibility = {
   spaceId: 'default',
   includeSystem: true,
+  deniedTypes: [],
+  grantedTypes: [],
 };
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();

@@ -6,11 +6,13 @@
  */
 
 import type { ContainerModuleLoadOptions } from 'inversify';
-import { OnSetup, PluginSetup } from '@kbn/core-di';
+import { Logger, OnSetup, OnStart, PluginSetup, PluginStart } from '@kbn/core-di';
+import type { Logger as ILogger } from '@kbn/core/server';
 import { CoreSetup, CoreStart, Request } from '@kbn/core-di-server';
-import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
+import type { FeaturesPluginSetup, FeaturesPluginStart } from '@kbn/features-plugin/server';
+import { NOTIFICATION_REGISTRY } from '../../common/notification_registry';
 import { NotificationCleanupService } from '../cleanup_task/cleanup_expired_notifications';
-import { registerFeatures } from '../features';
+import { registerFeatures, findUnregisteredRegistryPrivileges } from '../features';
 import { NotificationQueryService } from '../lib/query_notifications';
 import { NotificationSubmitService } from '../lib/submit';
 import { UnreadStatusService } from '../lib/query_unread_status';
@@ -51,6 +53,26 @@ export const bindServices = ({ bind }: ContainerModuleLoadOptions): void => {
     .toResolvedValue(
       (features: FeaturesPluginSetup) => () => registerFeatures(features),
       [PluginSetup<FeaturesPluginSetup>('features')]
+    )
+    .inSingletonScope();
+
+  // Registry types gate on literal API privilege names. A name no feature registers denies that
+  // type to every user, so say so loudly. It only logs: a feature can be legitimately absent in a
+  // deployment, and a missing feature must not take Kibana down.
+  bind(OnStart)
+    .toResolvedValue(
+      (features: FeaturesPluginStart, logger: ILogger) => () => {
+        const missing = findUnregisteredRegistryPrivileges(
+          NOTIFICATION_REGISTRY,
+          features.getKibanaFeatures()
+        );
+        if (missing.length > 0) {
+          logger.error(
+            `Notification registry gates on API privileges no feature registers, so those types are hidden from everyone: ${missing.join(', ')}`
+          );
+        }
+      },
+      [PluginStart<FeaturesPluginStart>('features'), Logger]
     )
     .inSingletonScope();
 };

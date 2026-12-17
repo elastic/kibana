@@ -228,8 +228,22 @@ receives notifications whose `space_ids` contains their current space or `*`.
 
 `profile_uid` is the list of profile ids a notification is addressed to. Read privilege
 matches the caller against any element. All privilege also includes documents with no
-`profile_uid` (system notifications). The server annotates per-user read state; it does not
-filter or order by it.
+`profile_uid` (system notifications). The server annotates per-user read state; it does not filter or order by it.
+
+### Gating a type by privilege
+
+A registry type can declare `visible_with_privilege`, either one API privilege or a core
+`PrivilegeSet` (`anyRequired` / `allRequired`, with nested `anyOf` / `allOf`), the same shape as a
+route's `requiredPrivileges`. Use the API privilege your feature already registers, for example the
+one behind `ApiPrivileges.manage('...')`. The registry holds the literal string, and start fails if
+no registered feature declares it.
+
+- The list and unread routes report every privilege the registry gates on through
+  `extendedPrivileges`, so one check per request answers for all types.
+- Types the caller does not satisfy are excluded in the query itself, before collapse and before the
+  result cap, in both the list and the unread count. An unknown privilege name fails closed.
+- A type with no declaration is visible to everyone with Notification Center access.
+- Policy lives in the registry, not on documents, so changing it needs a deploy but no reindex.
 
 An older high-severity notification can now fall outside the cap; server-side pagination and/or a higher cap will address this.
 

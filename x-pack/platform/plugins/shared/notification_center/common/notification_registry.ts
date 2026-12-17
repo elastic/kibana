@@ -37,6 +37,9 @@ export const NOTIFICATION_REGISTRY = {
         ),
         feature_flag: 'notificationCenter.types.inference.modelStatus',
         kind: 'state',
+        // Model lifecycle changes are for admins who manage inference endpoints. This is the
+        // API privilege behind `ApiPrivileges.manage('searchInferenceEndpoints')`.
+        visible_with_privilege: 'manage_searchInferenceEndpoints',
       },
     },
   },

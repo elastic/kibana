@@ -70,6 +70,16 @@ export const clearNotifications = async (esClient: Client, namespace: string) =>
   });
 };
 
+/** Remove seeded docs by `notification_id` prefix, for suites sharing a registry namespace. */
+export const clearNotificationsByIdPrefix = async (esClient: Client, prefix: string) => {
+  await esClient.deleteByQuery({
+    index: NOTIFICATION_DATA_STREAM_NAME,
+    refresh: true,
+    query: { prefix: { notification_id: prefix } },
+    conflicts: 'proceed',
+  });
+};
+
 export type QueryParams = Record<string, string | string[]>;
 
 /** apiClient takes no query option, so encode params into the path (arrays become repeated keys). */
@@ -85,18 +95,21 @@ const withQuery = (path: string, params?: QueryParams): string => {
   return query ? `${path}?${query}` : path;
 };
 
+/** Call a route as if from a Kibana space, through the `/s/<space>` prefix. */
+const inSpace = (path: string, spaceId?: string) => (spaceId ? `s/${spaceId}/${path}` : path);
+
 export const createHelpers = (authHeaderGetter: () => Record<string, string>) => {
   const headers = () => ({ ...INTERNAL_HEADERS, ...authHeaderGetter() });
 
   return {
-    getNotifications: (apiClient: ApiClientFixture, params?: QueryParams) =>
-      apiClient.get(withQuery(GET_NOTIFICATIONS_PATH, params), {
+    getNotifications: (apiClient: ApiClientFixture, params?: QueryParams, spaceId?: string) =>
+      apiClient.get(inSpace(withQuery(GET_NOTIFICATIONS_PATH, params), spaceId), {
         headers: headers(),
         responseType: 'json',
       }),
 
-    getUnreadStatus: (apiClient: ApiClientFixture) =>
-      apiClient.get(GET_UNREAD_STATUS_PATH, {
+    getUnreadStatus: (apiClient: ApiClientFixture, spaceId?: string) =>
+      apiClient.get(inSpace(GET_UNREAD_STATUS_PATH, spaceId), {
         headers: headers(),
         responseType: 'json',
       }),

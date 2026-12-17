@@ -15,6 +15,8 @@ const visibility: NotificationVisibility = {
   spaceId: 'default',
   profileUid: 'u_caller',
   includeSystem: true,
+  deniedTypes: [],
+  grantedTypes: [],
 };
 
 const setup = (documents: Array<{ notification_id: string; '@timestamp': string }>) => {

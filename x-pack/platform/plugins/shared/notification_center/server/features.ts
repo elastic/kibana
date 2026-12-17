@@ -8,8 +8,11 @@
 import { i18n } from '@kbn/i18n';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
+import type { KibanaFeature } from '@kbn/features-plugin/common';
 import { apiPrivileges } from './api_privileges';
 import { NOTIFICATION_CENTER_FEATURE_ID, uiPrivileges } from '../common/features';
+import type { NotificationNamespaceDefinition } from '../common/notification_registry_types';
+import { findUnregisteredPrivileges } from './lib/type_privileges';
 
 /**
  * Register the feature so it can be disabled per space and granted as Read or All.
@@ -44,4 +47,27 @@ export const registerFeatures = (features: FeaturesPluginSetup) => {
       },
     },
   });
+};
+
+/**
+ * Reports registry types that gate on an API privilege no registered feature declares,
+ * counting top-level and sub-feature privileges. The registry holds literals, not imports, so
+ * this is what ties them to the adopter's own feature registration.
+ */
+export const findUnregisteredRegistryPrivileges = (
+  registry: Readonly<Record<string, NotificationNamespaceDefinition>>,
+  features: readonly KibanaFeature[]
+) => {
+  const registered = new Set<string>(
+    features.flatMap((feature) => [
+      ...(feature.privileges?.all.api ?? []),
+      ...(feature.privileges?.read.api ?? []),
+      ...feature.subFeatures.flatMap((subFeature) =>
+        subFeature.privilegeGroups.flatMap((group) =>
+          group.privileges.flatMap((privilege) => privilege.api ?? [])
+        )
+      ),
+    ])
+  );
+  return findUnregisteredPrivileges(registry, registered);
 };
