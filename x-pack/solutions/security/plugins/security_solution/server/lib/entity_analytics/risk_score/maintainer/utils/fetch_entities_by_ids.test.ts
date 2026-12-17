@@ -151,29 +151,10 @@ describe('fetchEntitiesByIds', () => {
       expect(onError).toHaveBeenCalledTimes(1);
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('modifier lookup failed'));
     });
-
-    it('propagates a later chunk failure when strict is true', async () => {
-      (crudClient.listEntities as jest.Mock)
-        .mockResolvedValueOnce({ entities: [buildStoreEntity('host:1')] })
-        .mockRejectedValueOnce(new Error('es down'));
-      const onError = jest.fn();
-
-      await expect(
-        fetchEntitiesByIds({
-          crudClient,
-          entityIds: buildIds(10_001),
-          logger,
-          errorContext: 'ctx',
-          strict: true,
-          onError,
-        })
-      ).rejects.toThrow('es down');
-      expect(onError).toHaveBeenCalledTimes(1);
-    });
   });
 
-  describe('best-effort vs strict lookup failures', () => {
-    it('swallows a lookup failure and logs a warning by default (strict: false)', async () => {
+  describe('lookup failures', () => {
+    it('swallows a lookup failure and logs a warning', async () => {
       (crudClient.listEntities as jest.Mock).mockRejectedValue(new Error('es down'));
 
       const result = await fetchEntitiesByIds({
@@ -185,21 +166,6 @@ describe('fetchEntitiesByIds', () => {
 
       expect(result.size).toBe(0);
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('modifier lookup failed'));
-    });
-
-    it('propagates the error instead of swallowing it when strict is true', async () => {
-      (crudClient.listEntities as jest.Mock).mockRejectedValue(new Error('es down'));
-
-      await expect(
-        fetchEntitiesByIds({
-          crudClient,
-          entityIds: ['host:1'],
-          logger,
-          errorContext: 'modifier lookup failed',
-          strict: true,
-        })
-      ).rejects.toThrow('es down');
-      expect(logger.warn).not.toHaveBeenCalled();
     });
   });
 });

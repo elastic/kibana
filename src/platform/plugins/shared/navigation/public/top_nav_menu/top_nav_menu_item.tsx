@@ -22,7 +22,7 @@ import {
   EuiButtonIcon,
   useEuiTheme,
 } from '@elastic/eui';
-import { getRouterLinkProps } from '@kbn/router-utils';
+import { getLinkClickProps } from '@kbn/shared-ux-utility';
 import type { TopNavMenuData } from './top_nav_menu_data';
 
 /**
@@ -86,7 +86,7 @@ export function TopNavMenuItem(props: TopNavMenuItemProps) {
   }
 
   const routerLinkProps = props.href
-    ? getRouterLinkProps({ href: props.href, onClick: handleClick })
+    ? getLinkClickProps({ href: props.href, onClick: handleClick })
     : { onClick: handleClick };
 
   const commonButtonProps: Partial<EuiButtonProps> & { id?: string } = {

@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/data-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/spaces-plugin'
   - '@kbn/saved-objects-tagging-oss-plugin'
   - '@kbn/i18n'
@@ -47,6 +46,8 @@ dependsOn:
   - '@kbn/esql-language'
   - '@kbn/core-test-helpers-model-versions'
   - '@kbn/core-http-browser-mocks'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

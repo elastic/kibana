@@ -146,6 +146,8 @@ export interface BulkCreateMcpToolsRequest {
   tags?: string[];
   /** Skip tools that already exist (default: true) */
   skip_existing?: boolean;
+  /** Send the user, agent, and conversation of each call to the MCP server in `_meta` */
+  include_metadata?: boolean;
 }
 
 interface BulkCreateMcpToolResultBase {
@@ -203,6 +205,8 @@ export interface ConnectorItem {
   oauthStatus?: OAuthStatus;
   /** Sub-actions derived from the connector spec (isTool: true actions) */
   subActions: ConnectorSubAction[];
+  /** Whether chat agents can call this connector: MCP, or a type with a connector spec. */
+  chatCallable: boolean;
 }
 
 export const OAUTH_STATUS = {

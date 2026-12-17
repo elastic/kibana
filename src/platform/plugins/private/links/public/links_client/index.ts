@@ -9,7 +9,7 @@
 
 import type { DeleteResult } from '@kbn/content-management-plugin/common';
 import { buildPath } from '@kbn/core-http-browser';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import type { VisualizationClient } from '@kbn/visualizations-plugin/public';
 
 import { transformIn, transformOut } from '../../common/api/transforms';

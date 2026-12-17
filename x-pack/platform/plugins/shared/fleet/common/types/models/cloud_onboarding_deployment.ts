@@ -9,7 +9,7 @@ import type { CloudProvider } from './cloud_connector';
 
 export type { CloudProvider };
 
-/** ECF template family, matching `EcfTemplateFamily` in the ingest_hub plugin. */
+/** ECF template family, matching `EcfTemplateFamily` in `public/ingest_hub`. */
 export type CloudOnboardingEcfFamily = 'unified' | 'otel' | 'crowdstrike';
 
 /** One deployed ECF CloudFormation stack, stored as part of the cloud onboarding deployment. */

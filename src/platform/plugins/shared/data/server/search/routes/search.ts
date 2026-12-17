@@ -10,7 +10,7 @@
 import { first } from 'rxjs';
 import { addSpanLabels } from '@kbn/apm-utils';
 import { schema } from '@kbn/config-schema';
-import { reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { reportServerError } from '@kbn/kibana-utils-server';
 import type { IncomingMessage } from 'http';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { Logger } from '@kbn/logging';
@@ -59,7 +59,12 @@ export function registerSearchRoute(
                 returnIntermediateResults: schema.maybe(schema.boolean()),
                 stream: schema.maybe(schema.boolean()),
                 requestHash: schema.maybe(schema.string()),
-                projectRouting: schema.maybe(schema.string()),
+                projectRouting: schema.maybe(
+                  schema.boundedString.warn({
+                    maxLength: 10_000,
+                    label: 'data.search.projectRouting',
+                  })
+                ),
                 approximation: schema.maybe(schema.boolean()),
                 pollLength: schema.maybe(
                   schema.duration({

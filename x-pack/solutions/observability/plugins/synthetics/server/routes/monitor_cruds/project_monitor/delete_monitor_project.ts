@@ -11,13 +11,12 @@ import {
   MAX_MONITOR_BATCH_SIZE,
   routeId,
 } from '../../zod_query';
-import { syntheticsMonitorAttributes } from '../../../../common/types/saved_objects';
 import { DeleteMonitorAPI } from '../services/delete_monitor_api';
 import type { SyntheticsRestApiRouteFactory } from '../../types';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../../common/runtime_types';
 import { ConfigKey } from '../../../../common/runtime_types';
 import { SYNTHETICS_API_URLS } from '../../../../common/constants';
-import { getSavedObjectKqlFilter } from '../../common';
+import { getProjectIdKqlFilter, getSavedObjectKqlFilter } from '../../common';
 import { validateSpaceId } from '../services/validate_space_id';
 
 export const deleteSyntheticsMonitorProjectRoute: SyntheticsRestApiRouteFactory = () => ({
@@ -43,12 +42,19 @@ export const deleteSyntheticsMonitorProjectRoute: SyntheticsRestApiRouteFactory 
 
     await validateSpaceId(routeContext);
 
-    const deleteFilter = `${syntheticsMonitorAttributes}.${
-      ConfigKey.PROJECT_ID
-    }: "${decodedProjectName}" AND ${getSavedObjectKqlFilter({
-      field: 'journey_id',
-      values: monitorsToDelete.map((id: string) => `${id}`),
-    })}`;
+    if (monitorsToDelete.length === 0) {
+      return {
+        deleted_monitors: [],
+      };
+    }
+
+    const deleteFilter = `${getProjectIdKqlFilter(decodedProjectName)} AND ${getSavedObjectKqlFilter(
+      {
+        field: ConfigKey.JOURNEY_ID,
+        values: monitorsToDelete.map((id: string) => `${id}`),
+        treatAllAsWildcard: false,
+      }
+    )}`;
 
     const { saved_objects: monitors } =
       await monitorConfigRepository.find<EncryptedSyntheticsMonitorAttributes>({

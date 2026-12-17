@@ -76,7 +76,7 @@ const referencedConfigPanelContentSchema = lazySchema(() =>
         message: `config must be at most ${MAX_REFERENCED_CONFIG_LENGTH} characters when serialized`,
       })
       .describe(
-        "Panel config, whose shape depends on `type`: read the type's config reference before writing it. On an existing panel, fully replaces its config."
+        "Panel config, whose shape depends on `type`: read the type's config reference before writing it. On an existing panel, replaces its config."
       ),
   })
 );

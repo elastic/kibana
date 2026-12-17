@@ -1,5 +1,5 @@
 {
-  "sha1": "b2fa9596e558e41f4e0895abef7b45b63bf168c6",
+  "sha1": "f3d722d753390d6f6f862c2a610b22e04922cb2a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -133,6 +133,22 @@
       }
     },
     {
+      "id": "8c0602b839595d2-28c31b7651765b2",
+      "title": "POST /internal/nightshift/detection/_judge_case_replay answers with a cases array on a space without signals",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/judge_case_replay.spec.ts",
+        "line": 26,
+        "column": 7
+      }
+    },
+    {
       "id": "0d71ea9d8ce7c23-44db3bd16ada2c7",
       "title": "POST /internal/nightshift/detection/_reconcile the space setup installs and turns on the reconcile workflow",
       "expectedStatus": "passed",
@@ -178,6 +194,70 @@
         "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/reconcile.spec.ts",
         "line": 107,
         "column": 65
+      }
+    },
+    {
+      "id": "4a7c97b5dcea5ab-eb1da84eb0a40b4",
+      "title": "GET /internal/nightshift/detection/strategies without Nightshift read refuses a user without Nightshift read",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/strategies_access.spec.ts",
+        "line": 25,
+        "column": 15
+      }
+    },
+    {
+      "id": "d280f2f77173b6b-b0e2cb0eab961bd",
+      "title": "GET /internal/nightshift/detection/strategies in a space without the detection account lists the strategies without rules",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/strategies_unbound_space.spec.ts",
+        "line": 28,
+        "column": 7
+      }
+    },
+    {
+      "id": "aad52444a42da32-2d6751b08142dfe",
+      "title": "GET /internal/nightshift/detection/strategies a Nightshift reader lists each strategy with the rules the detection account reads",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/strategies.spec.ts",
+        "line": 95,
+        "column": 13
+      }
+    },
+    {
+      "id": "0fd0f3f4ab6873f-30a66df09e703e0",
+      "title": "POST /internal/nightshift/detection/_tick in a space without the detection account is refused and leaves a refused run summary",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/tick_refused.spec.ts",
+        "line": 31,
+        "column": 8
       }
     },
     {

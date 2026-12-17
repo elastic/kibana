@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isTopologyServiceSubtype } from '@kbn/significant-events-schema';
 import type { Feature, QueryLink, StreamQuery } from '@kbn/significant-events-schema';
 import type { DetectionSignalReading } from '../types';
 
@@ -31,7 +32,7 @@ export function resolveEntity({
       sourceId === knowledgeIndicator.source_id &&
       linked.has(id) &&
       type === 'entity' &&
-      subtype === 'service' &&
+      isTopologyServiceSubtype(subtype) &&
       !id.startsWith(AGGREGATE_SERVICES_ID_PREFIX)
   );
 

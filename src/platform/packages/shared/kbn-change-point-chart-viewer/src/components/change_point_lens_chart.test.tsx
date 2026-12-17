@@ -138,6 +138,24 @@ describe('ChangePointLensChart', () => {
     expect(screen.getByTestId('changePointLensChart-0')).toBeInTheDocument();
   });
 
+  it('hides the ES|QL notification action from Discover chart menus', () => {
+    let disabledActions: string[] | undefined;
+    const EmbeddableSpy = ({ disabledActions: actions }: { disabledActions?: string[] }) => {
+      disabledActions = actions;
+      return <div data-test-subj="lensEmbeddable" />;
+    };
+    useChangePointLensProps.mockReturnValue({ lensProps: stubLensProps, buildError: undefined });
+
+    render(
+      <ChangePointLensChart
+        {...baseProps}
+        services={{ lens: { EmbeddableComponent: EmbeddableSpy } } as never}
+      />
+    );
+
+    expect(disabledActions).toContain('ACTION_ESQL_NOTIFICATION');
+  });
+
   it('produces a single area series layer (no annotation layer) when card has no annotations', () => {
     const capturedLayers: unknown[] = [];
     useChangePointLensProps.mockImplementation(({ chartLayers }: { chartLayers: unknown[] }) => {

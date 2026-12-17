@@ -6,7 +6,7 @@
  */
 
 import type { Middleware } from '@reduxjs/toolkit';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { LensState, LensStoreDeps } from '@kbn/lens-common';
 import { loadInitial as loadInitialAction } from '..';
 import { loadInitial } from './load_initial';

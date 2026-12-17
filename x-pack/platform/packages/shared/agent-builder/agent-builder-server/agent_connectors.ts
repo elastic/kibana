@@ -5,13 +5,24 @@
  * 2.0.
  */
 
-import { getConnectorSpec, isSelectedActionEnabled, isToolAction } from '@kbn/connector-specs';
+import { isSelectedActionEnabled } from '@kbn/connector-specs';
 import type { SelectedActions } from '@kbn/connector-specs';
+import type {
+  ConnectorSpecProvider,
+  ConnectorSpecSummaryProvider,
+} from './connector_spec_provider';
 import { formatSchemaForLlm } from './tools';
 
 /** Minimal actions-client interface needed by the connector helpers below. */
 interface MinimalActionsClient {
-  getAll(): Promise<Array<{ id: string; name: string; actionTypeId: string }>>;
+  getAll(): Promise<
+    Array<{
+      id: string;
+      name: string;
+      actionTypeId: string;
+      isOutboundActionsEnabled?: boolean;
+    }>
+  >;
   get(opts: { id: string }): Promise<{
     id: string;
     name: string;
@@ -54,27 +65,26 @@ export const resolveAllowedConnectorIds = (
 /**
  * Returns connectors that have a ConnectorSpec and, when allowedIds is provided,
  * are within that set. Pass undefined to allow all connectors; pass [] to block all.
+ * Connectors with outbound actions turned off are not listed, because an agent cannot use them.
  */
 export const listAgentConnectors = async (
   actionsClient: MinimalActionsClient,
-  { allowedIds }: { allowedIds?: string[] }
+  {
+    allowedIds,
+    specProvider,
+  }: { allowedIds?: string[]; specProvider: ConnectorSpecSummaryProvider }
 ): Promise<ConnectorSummary[]> => {
   const allConnectors = await actionsClient.getAll();
   const allowedSet = allowedIds !== undefined ? new Set(allowedIds) : null;
 
-  return allConnectors
-    .filter(
-      (c) => !!getConnectorSpec(c.actionTypeId) && (allowedSet === null || allowedSet.has(c.id))
-    )
-    .map((c) => {
-      const spec = getConnectorSpec(c.actionTypeId)!;
-      return {
-        id: c.id,
-        name: c.name,
-        type: c.actionTypeId,
-        description: spec.metadata.description ?? c.name,
-      };
-    });
+  return allConnectors.flatMap((c) => {
+    const spec = specProvider.getSpec(c.actionTypeId);
+    return spec &&
+      (allowedSet === null || allowedSet.has(c.id)) &&
+      c.isOutboundActionsEnabled !== false
+      ? [{ id: c.id, name: c.name, type: c.actionTypeId, description: spec.description ?? c.name }]
+      : [];
+  });
 };
 
 /**
@@ -85,29 +95,29 @@ export const listAgentConnectors = async (
 export const getAgentConnectorDetail = async (
   actionsClient: MinimalActionsClient,
   connectorId: string,
-  { allowedIds }: { allowedIds?: string[] } = {}
+  { allowedIds, specProvider }: { allowedIds?: string[]; specProvider: ConnectorSpecProvider }
 ): Promise<ConnectorDetail | null> => {
   if (allowedIds !== undefined && !allowedIds.includes(connectorId)) return null;
 
   const connector = await actionsClient.get({ id: connectorId });
-  const spec = getConnectorSpec(connector.actionTypeId);
+  const spec = await specProvider.getSpecDetail(connector.actionTypeId);
   if (!spec) return null;
 
   const selectedActions = connector.config?.selectedActions as SelectedActions;
 
-  const subActions: ConnectorSubActionDetail[] = Object.entries(spec.actions)
-    .filter(([name]) => isToolAction(spec, name) && isSelectedActionEnabled(name, selectedActions))
-    .map(([name, action]) => ({
+  const subActions: ConnectorSubActionDetail[] = spec.actions
+    .filter(({ name, isTool }) => isTool && isSelectedActionEnabled(name, selectedActions))
+    .map(({ name, description, inputSchema }) => ({
       name,
-      description: action.description ?? name,
-      params: action.input ? formatSchemaForLlm(action.input) : 'No parameters',
+      description: description ?? name,
+      params: formatSchemaForLlm(inputSchema),
     }));
 
   return {
     id: connector.id,
     name: connector.name,
     type: connector.actionTypeId,
-    description: spec.metadata.description ?? connector.name,
+    description: spec.description ?? connector.name,
     subActions,
   };
 };

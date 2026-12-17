@@ -10,16 +10,18 @@ import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { registerSessionMemoryRoutes } from './session_memory';
 import {
-  AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
-  MAX_AI_INDEX_ID_LENGTH,
   MAX_KI_CONTENT_LENGTH,
-  MAX_MEMORY_AI_INDEX_IDS,
   MAX_MEMORY_ID_LENGTH,
-  MAX_MEMORY_USER_ID_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTES,
   MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH,
   MAX_SESSION_MEMORY_FORGET_IDS,
+} from '@kbn/context-engine-common';
+import {
+  AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
+  MAX_AI_INDEX_ID_LENGTH,
+  MAX_MEMORY_AI_INDEX_IDS,
+  MAX_MEMORY_USER_ID_LENGTH,
   SESSION_MEMORY_FORGET_PATH,
   SESSION_MEMORY_REMEMBER_PATH,
 } from '../../common/constants';
@@ -206,6 +208,14 @@ describe('session memory routes', () => {
       expect(response.accepted).toHaveBeenCalledWith({ body: { id: 'm1' } });
     });
 
+    it('passes when the memory happened to the client', async () => {
+      await callRoute({ ...body, occurred_at: '2023-01-08T10:00:00+01:00' });
+
+      expect(client.remember).toHaveBeenCalledWith(
+        expect.objectContaining({ occurredAt: '2023-01-08T10:00:00+01:00' })
+      );
+    });
+
     it('returns 404 when the memory to revise does not exist', async () => {
       client.remember.mockRejectedValueOnce(new SessionMemoryNotFoundError('missing-id'));
 
@@ -236,6 +246,12 @@ describe('session memory routes', () => {
 
       it('accepts a valid body', () => {
         expect(() => validateBody(body)).not.toThrow();
+      });
+
+      it('accepts an occurred_at date with an offset', () => {
+        expect(() =>
+          validateBody({ ...body, occurred_at: '2023-01-08T10:00:00+01:00' })
+        ).not.toThrow();
       });
 
       it('accepts the largest number of attributes', () => {
@@ -276,6 +292,13 @@ describe('session memory routes', () => {
           { ...body, attributes: { incident: tooLong(MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH) } },
         ],
         ['a missing session_id', { content: 'c' }],
+        ['an occurred_at that is not a date', { ...body, occurred_at: 'yesterday' }],
+        ['an empty occurred_at', { ...body, occurred_at: '' }],
+        [
+          'an occurred_at beyond the year 9999',
+          { ...body, occurred_at: '+275760-09-13T00:00:00Z' },
+        ],
+        ['an occurred_at over the limit', { ...body, occurred_at: tooLong(65) }],
       ])('rejects %s', (_name, invalid) => {
         expect(() => validateBody(invalid)).toThrow();
       });

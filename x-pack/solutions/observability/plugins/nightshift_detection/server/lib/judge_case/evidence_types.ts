@@ -42,17 +42,22 @@ export type EvidenceCell = string | number | boolean | null;
  */
 export type EvidenceRow = Record<string, EvidenceCell>;
 
-/** The query returned rows. */
+/**
+ * The query returned rows. The reader holds the first {@link EVIDENCE_MAX_ROWS} of them, for the
+ * judge's tool; the judge's case lists them without their values.
+ */
 export interface FoundEvidence {
   result: 'found';
   /** At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned. */
   rows: EvidenceRow[];
+  /** The rows the query returned, at most {@link EVIDENCE_MAX_ROWS} + 1. */
+  rows_read: number;
   /**
-   * The query had more rows than `rows` holds. It is asked for one row more than is kept, so this
-   * says only that there were more, not how many: the counts are on the signal.
+   * The query returned more rows than `rows` holds. It is asked for one row more, so this says only
+   * that there were more, not how many.
    */
   rows_truncated: boolean;
-  /** A cell was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
+  /** A cell of `rows` was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
   cells_truncated: boolean;
 }
 

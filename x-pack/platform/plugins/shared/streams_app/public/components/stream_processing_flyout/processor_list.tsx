@@ -180,7 +180,11 @@ export function ProcessorList({
                   <ProcessorCard
                     step={step}
                     displayName={displayName}
-                    diagnostics={diagnostics.filter(({ stepIndex }) => stepIndex === index)}
+                    diagnostics={
+                      step.status === 'saved'
+                        ? diagnostics.filter(({ processorId }) => step.processor.id === processorId)
+                        : []
+                    }
                     editable={editable && !isEditing}
                     hasEditableDefinition={definition !== undefined}
                     isFirst={index === 0}

@@ -12,6 +12,7 @@ import {
   EuiIconTip,
   EuiLink,
   EuiProgress,
+  EuiTextColor,
   useEuiTheme,
 } from '@elastic/eui';
 import type { DataRetention } from '../../../common/types';
@@ -65,7 +66,7 @@ export const RetentionValue = ({ retention }: { retention?: DataRetention }) => 
         <EuiIconTip type="infinity" content={KEEP_INDEFINITELY} aria-label={KEEP_INDEFINITELY} />
       );
     default:
-      return null;
+      return <>—</>;
   }
 };
 
@@ -92,6 +93,8 @@ export const StorageSize = ({ bytes, largestBytes, showsBar, isOutranked }: Stor
         />
       </EuiFlexItem>
     </EuiFlexGroup>
+  ) : bytes === undefined && isOutranked ? (
+    <EuiTextColor color={euiTheme.colors.textDisabled}>{formatStorageSize(bytes)}</EuiTextColor>
   ) : (
     <>{formatStorageSize(bytes)}</>
   );
