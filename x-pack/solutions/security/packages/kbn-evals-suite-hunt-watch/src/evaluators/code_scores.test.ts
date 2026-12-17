@@ -543,6 +543,27 @@ describe('code scores', () => {
     ).toBe(0);
   });
 
+  it.each([
+    ['a Behavior Hunt hit was expected and only IOC Hunt confirmed', ['tier1'], 0],
+    ['a Behavior Hunt hit was expected and both tiers confirmed', ['tier1', 'tier2'], 1],
+    ['a Behavior Hunt hit was expected and only Behavior Hunt confirmed', ['tier2'], 1],
+  ] as const)('scores the confirming tiers when %s', (_name, hitSources, score) => {
+    expect(
+      scoreHitConsistency(
+        buildExpected({ hasConfirmedHit: true, hitSources: ['tier2'] }),
+        buildArtifacts({
+          hunt: { hit: true },
+          sseEvents: [
+            {
+              severity: 'high',
+              hunt_result: { ...CONFIRMED_HUNT_RESULT, hit_sources: [...hitSources] },
+            },
+          ],
+        })
+      ).score
+    ).toBe(score);
+  });
+
   it('scores 1 for no confirmed hit when the only finding needs review', () => {
     expect(
       scoreHitConsistency(

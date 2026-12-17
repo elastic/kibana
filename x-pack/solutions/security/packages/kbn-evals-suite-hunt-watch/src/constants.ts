@@ -157,6 +157,12 @@ export const HUNT_REPORT_IDS = {
   actioned: buildHistoricReportId('aws-iam-assume-role', 1),
   /** Golden `clean`: password-spray advisory disjoint from seeded telemetry. */
   clean: buildHistoricReportId('aws-iam-clean', 1),
+  /**
+   * Golden `linkedMatch`: the base aws-iam report, whose IOCs are live in telemetry. IOC Hunt
+   * matches the hosts and users its Behavior Hunt AssumeRole query returns, so that match is tied
+   * to the report and Tier 2 confirms the hit beside Tier 1.
+   */
+  linkedMatch: buildHistoricReportId('aws-iam', 2),
   /** Hard clean repeat: a second clean report on a different id. */
   cleanRepeat: buildHistoricReportId('aws-iam-clean', 2),
   /** Hard `difficult hit`: IOC-only narrative with no technique ids for Tier 2. */

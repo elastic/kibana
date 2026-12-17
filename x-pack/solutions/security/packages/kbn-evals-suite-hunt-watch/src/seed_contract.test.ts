@@ -331,9 +331,10 @@ describe('dataset bindings', () => {
     }
   );
 
-  it('returns the three golden rows the README documents', () => {
+  it('returns the four golden rows the README documents', () => {
     expect(goldenDataset.map((row) => row.id)).toEqual([
       'golden-needs-review-aws-iam-behavior-only',
+      'golden-linked-match-aws-iam',
       'golden-clean-aws-iam-clean',
       'golden-blocked-empty-index-scope',
     ]);

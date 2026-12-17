@@ -22,7 +22,7 @@ Each row has a gate tag in its `metadata`:
   the scope gate, fault handling, or no Proposal without a hit or a match to review. A miss fails
   any model.
 - `capability`: the pin needs the subject model to ground its Tier 2 query and finish `completed`
-  (`golden-needs-review-aws-iam-behavior-only`, `golden-clean-aws-iam-clean`, `hard-clean-repeat`,
+  (`golden-needs-review-aws-iam-behavior-only`, `golden-linked-match-aws-iam`, `golden-clean-aws-iam-clean`, `hard-clean-repeat`,
   `hard-techniques-only-nothing-searched`, `holdout-clean-aws-iam-clean`), or to leave bland
   techniques-only prose unexecuted. A miss fails only the reference models. For every other model
   it is logged as a capability report and does not fail the run.
@@ -40,7 +40,7 @@ gates, so it fails closed.
 | Index Scope Gate | CODE | `index_scope_blocked` matches, and a blocked run opens no Investigation |
 | Candidate Selection | CODE | named reports were selected; expected skip reasons (`not_found`) reported |
 | Stage Progression | CODE | find-or-create, hunt, package, conclusion all completed, in order |
-| Hit Consistency | CODE | hunt `hit`, SSE `has_confirmed_hit`, and `hit_sources` agree with the expectation, read from the confirmed finding because a run can also attach "Needs review" findings |
+| Hit Consistency | CODE | hunt `hit`, SSE `has_confirmed_hit`, and `hit_sources` (every tier a row pins in `hitSources`) agree with the expectation, read from the confirmed finding because a run can also attach "Needs review" findings |
 | Tier 1 Status | CODE | SSE `hunt_result.tier1.status`, then coordinator `tier1.status`, then the hunt headline |
 | Tier 2 Execution | CODE | whether any behavior query executed |
 | Completeness | CODE | coordinator `completeness` matches the pin when set |
@@ -115,8 +115,9 @@ preinstalls the `endpoint` Fleet package for this (same flag the endpoint eval s
 
 ## Datasets
 
-- `datasets/golden.ts`: one row per core path (a match to review, clean no-hit, blocked index
-  scope). The confirmed-hit paths are in the hard and holdout cohorts.
+- `datasets/golden.ts`: one row per core path (a match to review, a report-linked match that
+  Behavior Hunt confirms, clean no-hit, blocked index scope). The other confirmed-hit paths are in
+  the hard and holdout cohorts.
 - `datasets/hard_cases.ts`: multi-candidate fan-out, clean repeat, unknown report id,
   IOC-only difficult hit, techniques-only with no searchable indicator (`nothing_searched` /
   `incomplete_final`), plus the two fault rows: a report over the per-hunt IOC bound

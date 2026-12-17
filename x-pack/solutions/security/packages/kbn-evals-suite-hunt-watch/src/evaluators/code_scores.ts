@@ -263,6 +263,14 @@ export const scoreHitConsistency = (expected: HuntExpected, artifacts: HuntArtif
       if (confirmed?.hit_sources.length === 0) {
         return fail('confirmed hit carries no hit_sources');
       }
+      const unconfirmedTiers = (report.hitSources ?? []).filter(
+        (tier) => !confirmed?.hit_sources.includes(tier)
+      );
+      if (unconfirmedTiers.length > 0) {
+        return fail(
+          `hit_sources [${(confirmed?.hit_sources ?? []).join(', ')}] lack ${unconfirmedTiers.join(', ')}`
+        );
+      }
       return pass(`hit=${actual.hunt.hit}`);
     },
     'no hunted reports'

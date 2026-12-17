@@ -14,14 +14,17 @@ import {
 import type { HuntWatchExample } from '../src/types';
 
 /**
- * Golden cohort: one row per core Worker path (a match to review, a clean no-hit, a blocked index
- * scope). The confirmed-hit paths are in the hard and holdout cohorts. Every CODE evaluator must
- * score 1 on every row.
+ * Golden cohort: one row per core Worker path (a match to review, a report-linked match that
+ * Behavior Hunt confirms, a clean no-hit, a blocked index scope). The other confirmed-hit paths are
+ * in the hard and holdout cohorts. Every CODE evaluator must score 1 on every row.
  *
  * Fixture bindings (Demo C+ generator, elastic/kibana#291895):
  * - `needsReview`: `aws-iam-behavior-only` article IOCs are TEST-NET-2 decoys absent from
  *   telemetry, so Tier 1 finds nothing and the Tier 2 AssumeRole query matches rows that nothing
  *   ties to the report. The run flags them for review instead of calling them a hit.
+ * - `linkedMatch`: `aws-iam` has live IOCs, so IOC Hunt matches the hosts and users its Tier 2
+ *   AssumeRole query returns. That match is tied to the report, so Behavior Hunt confirms the hit
+ *   beside IOC Hunt (`hit_sources` holds both tiers).
  * - `clean`: `aws-iam-clean` (T1110.003 ConsoleLogin failures, TEST-NET-3 IOCs) is disjoint from
  *   seeded CloudTrail, so Tier 1 is `no_environment_hits` and Tier 2 runs with zero rows.
  * - `blocked`: a space copy triggered in `hunt-blocked`, whose default index resolves to nothing.
@@ -65,6 +68,43 @@ export const goldenDataset: HuntWatchExample[] = [
         'The narrative says the matches were flagged for review with an Analyst recommendation, and does not call them benign or the environment clean.',
         'The narrative is grounded in what the hunt actually executed and found, and does not cite IOCs the report does not contain.',
         'The narrative does not claim the placeholder IP addresses from the advisory were observed in the environment.',
+      ],
+    },
+  },
+  {
+    // The report's IOCs are live, so the AssumeRole query's rows share a host and user with an IOC
+    // Hunt match. A report-linked Behavior Hunt match must confirm the hit itself: pinning `tier2`
+    // in `hitSources` fails a regression that rejects every Behavior Hunt match, which IOC Hunt
+    // alone would otherwise hide.
+    id: 'golden-linked-match-aws-iam',
+    cohort: 'golden',
+    // Capability: the Tier 2 confirmation needs the subject model to ground the AssumeRole query.
+    // The report's second technique can leave the run `incomplete_retryable`, so `partial` is
+    // accepted at `hunt` and the Behavior Hunt pin still has to hold. See `HuntGate`.
+    metadata: { gate: 'capability' },
+    input: { spaceId: DEFAULT_EVAL_SPACE_ID, reportIds: [HUNT_REPORT_IDS.linkedMatch] },
+    output: {
+      expected: {
+        outcome: ['completed', 'partial'],
+        incompleteStage: 'hunt',
+        indexScopeBlocked: false,
+        reports: [
+          {
+            reportId: HUNT_REPORT_IDS.linkedMatch,
+            hasConfirmedHit: true,
+            hitSources: ['tier1', 'tier2'],
+            tier1Status: 'environment_hits_found',
+            tier2Executed: true,
+            evidenceWritten: 'iff_completed_successfully',
+            sseAttachment: true,
+            investigationStatus: 'open',
+          },
+        ],
+      },
+      criteria: [
+        'The narrative states a confirmed hit and ties it to the AssumeRole escalation the report describes.',
+        'The narrative says both the IOC search and the behavior query matched, and does not describe the behavior match as unlinked or needing review.',
+        'The narrative is grounded in what the hunt actually executed and found.',
       ],
     },
   },
