@@ -6,6 +6,7 @@
  */
 
 export { calculateSchedule } from './calculate_schedule';
+export { calculateRruleSchedule } from './calculate_rrule_schedule';
 export { createBackfillError } from './create_backfill_error';
 export { getBackfillActions } from './get_backfill_actions';
 export { getBackfillRuleError } from './get_backfill_rule_error';
