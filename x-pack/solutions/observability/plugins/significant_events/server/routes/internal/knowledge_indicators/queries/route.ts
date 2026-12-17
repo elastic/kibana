@@ -98,7 +98,6 @@ const requestParamsSchema = baseRequestParamsSchema.extend({
   searchMode: searchModeSchema,
 });
 
-/** Promotes unbacked queries to rule-backed; queries that are not filter-only are skipped. */
 const promoteUnbackedQueriesRoute = createServerRoute({
   endpoint: 'POST /internal/streams/queries/_promote',
   options: {

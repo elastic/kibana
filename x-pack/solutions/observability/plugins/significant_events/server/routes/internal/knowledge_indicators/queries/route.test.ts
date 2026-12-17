@@ -595,6 +595,29 @@ describe('persistQueriesRoute', () => {
       'ES|QL query must only select documents'
     );
   });
+
+  it('reports the syntax error of a query that does not parse', async () => {
+    const handlerParams = {
+      params: {
+        path: { sourceId: 'logs.test' },
+        body: { queries: [{ esql: { query: 'FROM logs.test | WHERE message == "x' } }] },
+      },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        sourcesClient: {
+          get: jest.fn().mockResolvedValue({
+            source: { id: 'logs.test', view_name: 'logs.test', enabled: true },
+          }),
+        },
+        licensing: {},
+        getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
+      }),
+      server: makeServer(),
+      maintenanceService: makeMaintenanceService(),
+    } as unknown as Parameters<typeof persistRoute.handler>[0];
+
+    await expect(persistRoute.handler(handlerParams)).rejects.toThrow('Invalid ES|QL query');
+  });
 });
 
 describe('generateQueriesRoute', () => {

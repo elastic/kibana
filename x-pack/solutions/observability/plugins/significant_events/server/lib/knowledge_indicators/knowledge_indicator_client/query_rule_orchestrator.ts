@@ -121,7 +121,6 @@ export class QueryRuleOrchestrator {
           rule_id: current.rule_id,
         });
       } else if (!ruleBacked) {
-        // Was rule-backed but is no longer filter-only. Keep the KI stored; uninstall the rule.
         demotedIneligible.push(current);
         allNext.push({ query, rule_backed: false, rule_id: current.rule_id });
       } else if (!hasSameEsql(current.query.esql.query, query.esql.query)) {

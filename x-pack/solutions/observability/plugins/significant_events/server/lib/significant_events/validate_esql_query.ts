@@ -17,12 +17,14 @@ export class EsqlQueryValidationError extends StatusError {
   }
 }
 
+const NOT_FILTER_ONLY_ERROR =
+  'ES|QL query must only select documents: FROM <source> | WHERE <condition>';
+
 /** Requires a query that only selects documents: `FROM` plus one or more `WHERE`. */
 export function assertFilterOnlyQueryOrThrow(esqlQuery: string): void {
+  parseOrThrow(esqlQuery);
   if (!isFilterOnlyQuery(esqlQuery)) {
-    throw new EsqlQueryValidationError(
-      'ES|QL query must only select documents: FROM <source> | WHERE <condition>'
-    );
+    throw new EsqlQueryValidationError(NOT_FILTER_ONLY_ERROR);
   }
 }
 
@@ -34,14 +36,23 @@ export function validateEsqlQueryForSourceOrThrow({
   esqlQuery: string;
   viewName: string;
 }): void {
-  const sourcesPattern = readFromSources(esqlQuery);
+  const fromCmd = Walker.match(parseOrThrow(esqlQuery), { type: 'command', name: 'from' });
+  if (!fromCmd) {
+    throw new EsqlQueryValidationError('ES|QL query must contain a FROM clause');
+  }
+
+  const sourcesPattern = Walker.matchAll(fromCmd, { type: 'source', sourceType: 'index' })
+    .map((node) => node.name)
+    .join(', ');
   if (sourcesPattern !== viewName) {
     throw new EsqlQueryValidationError(`ES|QL query must use FROM ${viewName}`);
   }
-  assertFilterOnlyQueryOrThrow(esqlQuery);
+  if (!isFilterOnlyQuery(esqlQuery)) {
+    throw new EsqlQueryValidationError(NOT_FILTER_ONLY_ERROR);
+  }
 }
 
-function readFromSources(esqlQuery: string): string {
+function parseOrThrow(esqlQuery: string): ESQLAstQueryExpression {
   let root: ESQLAstQueryExpression;
   let parseErrors: ReturnType<typeof Parser.parse>['errors'];
 
@@ -58,12 +69,5 @@ function readFromSources(esqlQuery: string): string {
     );
   }
 
-  const fromCmd = Walker.match(root, { type: 'command', name: 'from' });
-  if (!fromCmd) {
-    throw new EsqlQueryValidationError('ES|QL query must contain a FROM clause');
-  }
-
-  return Walker.matchAll(fromCmd, { type: 'source', sourceType: 'index' })
-    .map((node) => node.name)
-    .join(', ');
+  return root;
 }

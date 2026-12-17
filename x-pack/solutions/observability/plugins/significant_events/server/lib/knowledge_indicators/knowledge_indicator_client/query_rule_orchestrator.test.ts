@@ -605,10 +605,8 @@ describe('QueryRuleOrchestrator', () => {
         return writer;
       };
 
-      it.each([
-        ['durable', withEsql('FROM logs-* | STATS c = COUNT(*)', { expires_at: undefined })],
-        ['unparseable', withEsql('FROM logs-* | WHERE message == "x')],
-      ])('tombstones an unbacked %s one', async (_name, link) => {
+      it('tombstones an unbacked durable one', async () => {
+        const link = withEsql('FROM logs-* | STATS c = COUNT(*)', { expires_at: undefined });
         expect((await reconcile(link)).bulk).toHaveBeenCalledWith(SOURCE, [
           { delete: { type: 'query', id: 'q-1' } },
         ]);
