@@ -43,6 +43,7 @@ export const ObservableValueField = memo(({ typeKey, typeLabel }: ObservableValu
 
   return (
     <UseField
+      key={typeKey}
       path="value"
       component={TextField}
       componentProps={{ euiFieldProps }}
