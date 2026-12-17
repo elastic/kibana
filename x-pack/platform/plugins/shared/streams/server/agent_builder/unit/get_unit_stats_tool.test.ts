@@ -229,6 +229,37 @@ describe('get unit stats tool', () => {
     );
   });
 
+  it('does not read a failure store of this cluster for a destination that writes to another', async () => {
+    const { run, unitStatsClient, searchAsUser } = setup();
+    const [cashLogs, audit] = statsUnit.destinations;
+    mockGetUnit.mockResolvedValue({
+      unit: { ...statsUnit, destinations: [{ ...cashLogs, type: 'remote_elasticsearch' }, audit] },
+      ui_metadata: {},
+    });
+    unitStatsClient.getStats.mockResolvedValue(
+      healthyStats({ destinations: { 'es-cash': destinationStats({ failed: 0.5 }) } })
+    );
+    unitStatsClient.getDestinationFailureCauses.mockResolvedValue({
+      'es-cash': [
+        {
+          collection: 'logs-cash.otel-default',
+          reason: null,
+          status_code: null,
+          outcome: 'failure_store',
+          kept_in_failure_store: true,
+          rate: { value: 0.5, unit: '{item}', time_unit: 's' },
+        },
+      ],
+    });
+
+    const { data } = await run();
+
+    expect(searchAsUser).not.toHaveBeenCalled();
+    expect((data.findings as Array<{ message: string }>)[0].message).toContain(
+      'and why was not read'
+    );
+  });
+
   it('answers without the causes of the failures when they cannot be read', async () => {
     const { run, unitStatsClient, searchAsUser } = setup();
     unitStatsClient.getStats.mockResolvedValue(

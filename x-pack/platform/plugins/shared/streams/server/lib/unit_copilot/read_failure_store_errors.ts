@@ -16,6 +16,14 @@ export interface FailureStoreError {
   example?: string;
 }
 
+/**
+ * Whether a destination writes to this cluster, so that the failure store of a data stream it
+ * names is the one read here. Another type writes elsewhere, where a data stream of the same name
+ * is another one.
+ */
+export const writesToThisCluster = ({ type }: { type: string }): boolean =>
+  type === 'elasticsearch';
+
 interface ErrorsAggregations {
   types: {
     buckets: Array<{

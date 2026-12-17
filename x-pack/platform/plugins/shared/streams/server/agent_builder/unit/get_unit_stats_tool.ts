@@ -16,7 +16,10 @@ import type { StreamsUnit } from '@kbn/streams-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import dedent from 'dedent';
 import { STREAMS_DEFAULT_UNIT_ID } from '../../../common/constants';
-import { readFailureStoreErrors } from '../../lib/unit_copilot/read_failure_store_errors';
+import {
+  readFailureStoreErrors,
+  writesToThisCluster,
+} from '../../lib/unit_copilot/read_failure_store_errors';
 import { NO_DATA, summarizeUnitStats } from '../../lib/unit_copilot/summarize_unit_stats';
 import {
   STREAMS_DESIGN_UNIT_TOOL_ID as DESIGN_UNIT,
@@ -203,8 +206,10 @@ export const createGetUnitStatsTool = (
           }),
       ]);
 
-      const failureStores = Object.values(failureCauses ?? {})
-        .flat()
+      // Only a destination that writes to this cluster names failure stores that can be read here.
+      const failureStores = unit.destinations
+        .filter(writesToThisCluster)
+        .flatMap(({ id }) => failureCauses?.[id] ?? [])
         .filter(({ kept_in_failure_store: kept }) => kept)
         .sort((left, right) => (right.rate.value ?? 0) - (left.rate.value ?? 0))
         .flatMap(({ collection }) => (collection === null ? [] : [collection]));

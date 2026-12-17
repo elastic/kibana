@@ -300,6 +300,35 @@ describe('summarizeUnitStats', () => {
       ]);
     });
 
+    it('does not give a remote destination the errors of a failure store of this cluster', () => {
+      const [cashLogs, audit] = statsUnit.destinations;
+      const { findings, destinations } = summarizeUnitStats({
+        unit: {
+          ...statsUnit,
+          destinations: [{ ...cashLogs, type: 'remote_elasticsearch' }, audit],
+        },
+        stats: healthyStats({ destinations: { 'es-cash': destinationStats({ failed: 0.5 }) } }),
+        failureCauses: {
+          'es-cash': [
+            {
+              collection: 'logs-cash.otel-default',
+              reason: null,
+              status_code: null,
+              outcome: 'failure_store',
+              kept_in_failure_store: true,
+              rate: { value: 0.5, unit: '{item}', time_unit: 's' },
+            },
+          ],
+        },
+        failureStoreErrors: {
+          'logs-cash.otel-default': [{ type: 'document_parsing_exception', documents: 9 }],
+        },
+      });
+
+      expect(findings[0].message).toContain('kept in its failure store, and why was not read');
+      expect(destinations[0].top_failure_causes?.[0]).not.toHaveProperty('failure_store_errors');
+    });
+
     it('says a destination fails when it is not for its credentials', () => {
       const { findings } = summarizeUnitStats({
         unit: statsUnit,

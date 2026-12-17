@@ -7,6 +7,7 @@
 
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { DestinationCollection, DestinationFailureCause } from '../unit_stats/client';
+import { writesToThisCluster } from './read_failure_store_errors';
 import type { FailureStoreError } from './read_failure_store_errors';
 import { routesOf, sourceIdsOf } from './unit_wiring';
 
@@ -554,13 +555,24 @@ export const summarizeUnitStats = ({
   collections?: Record<string, DestinationCollection[]>;
   /** What the exporters reported of the failed items, by destination id. */
   failureCauses?: Record<string, DestinationFailureCause[]>;
+  /** The errors of failure stores of this cluster, by data stream. */
   failureStoreErrors?: FailureStoreErrorsByDataStream;
   liveness?: Liveness;
 }): UnitStatsSummary => {
   const { components } = stats;
+  const localDestinationIds = new Set(
+    unit.destinations.filter(writesToThisCluster).map(({ id }) => id)
+  );
   const causesOf = (id: string): FailureCauseSummary[] => {
     const result = components.destinations[id];
-    return result ? topFailureCauses(result.events, failureCauses?.[id], failureStoreErrors) : [];
+    return result
+      ? topFailureCauses(
+          result.events,
+          failureCauses?.[id],
+          // The failure stores read are of this cluster, so they say nothing of a remote one.
+          localDestinationIds.has(id) ? failureStoreErrors : undefined
+        )
+      : [];
   };
   return {
     findings: [
