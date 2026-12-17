@@ -120,7 +120,7 @@ const collectValues = (type: string, pattern: RegExp, text: string): Set<string>
   return values;
 };
 
-// e.g. `1 email read from the input or tool results, 1 ipv4-private by type`
+// e.g. `1 email read, 1 ipv4-private type`
 const summarizeNotes = (notes: Array<{ type: string; reason: string }>): string => {
   const counts = new Map<string, number>();
   for (const note of notes)

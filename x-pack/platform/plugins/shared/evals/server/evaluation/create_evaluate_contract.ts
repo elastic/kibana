@@ -102,8 +102,8 @@ export const createEvaluateContract =
     }
     const spaceId = params.spaceId ?? getSpaceId(request);
     if (params.spaceId !== undefined) {
-      // Validates here rather than at the client boundary, so an invalid id is a 400 on
-      // `_evaluate` and a clean evaluation error in workflow and evidence runs.
+      // Only in-process callers (workflow and evidence runs) pass an explicit id; validating it
+      // here turns a bad one into a clean bad-request evaluation error, not a client crash.
       try {
         asSpaceId(spaceId);
       } catch {
