@@ -394,6 +394,61 @@ describe('Options List Control Api', () => {
     });
   });
 
+  describe('invalid selections', () => {
+    let fetchSpy: jest.SpyInstance;
+
+    beforeAll(() => {
+      dataViewsService.get = jest.fn().mockImplementation(getDataView);
+    });
+
+    beforeEach(() => {
+      fetchSpy = jest.spyOn(coreServices.http, 'fetch');
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+    });
+
+    test('marks the selections that the response reports as invalid, and clears them when they become valid again', async () => {
+      fetchSpy.mockResolvedValue({
+        suggestions: [{ value: 'meow', docCount: 3 }],
+        totalCardinality: 1,
+        invalidSelections: ['bark'],
+      });
+      const reload$ = new Subject<void>();
+      const { Component } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_DSL_OPTIONS_LIST_STATE,
+          data_view_id: 'myDataViewId',
+          field_name: 'myFieldName',
+          selected_options: ['meow', 'bark'],
+        } as OptionsListDSLControlState,
+        finalizeApi,
+        uuid,
+        parentApi: { reload$ },
+      });
+      const { findByTestId, queryByTestId } = render(<Component />);
+
+      // e.g. the dashboard query now excludes bark, so only the selection of bark is invalid
+      await findByTestId(`optionsList__invalidSelectionsToken-${uuid}`);
+
+      // e.g. the dashboard query changes back, and every selection is valid again
+      fetchSpy.mockResolvedValue({
+        suggestions: [
+          { value: 'meow', docCount: 3 },
+          { value: 'bark', docCount: 3 },
+        ],
+        totalCardinality: 2,
+        invalidSelections: [],
+      });
+      reload$.next();
+      await waitFor(() =>
+        expect(queryByTestId(`optionsList__invalidSelectionsToken-${uuid}`)).not.toBeInTheDocument()
+      );
+    });
+  });
+
   describe('unsaved changes', () => {
     test('should have unsaved changes when there are changes', async () => {
       const lastSavedState = optionsListDSLControlSchema.parse({

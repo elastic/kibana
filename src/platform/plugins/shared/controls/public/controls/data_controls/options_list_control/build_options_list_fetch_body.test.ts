@@ -128,6 +128,24 @@ describe('buildDslFetchBody', () => {
       (buildOptionsListDashboardFilters as jest.Mock).mockReturnValue(dashboardFilters);
     });
 
+    it.each([true, false])('forwards ignoreValidations %s to the request', (ignoreValidations) => {
+      expect(
+        buildDslFetchBody({
+          dataSource: dataViewSource,
+          field: dataViewField,
+          fetchContext: { isReload: false } as FetchContext,
+          useGlobalFilters: true,
+          searchString: '',
+          sort: { by: '_count', direction: 'desc' },
+          searchTechnique: 'wildcard',
+          requestSize: 10,
+          runPastTimeout: false,
+          selectedOptions: ['meow'],
+          ignoreValidations,
+        })
+      ).toMatchObject({ outcome: 'fetch', body: { ignoreValidations } });
+    });
+
     it('builds the request filters from the data source, fetch context and useGlobalFilters', () => {
       const fetchContext = {
         isReload: false,
