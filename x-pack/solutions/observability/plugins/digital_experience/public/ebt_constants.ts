@@ -142,6 +142,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CREATE_SLO: 'createSlo',
   /** The user takes the SLO of a template on to the SLO plugin's editor, before creating it. */
   OPEN_SLO_EDITOR: 'openSloEditor',
+  /** The user picks a place in a journey, e.g. a page, to see the sessions that went through it. */
+  SELECT_JOURNEY_NODE: 'selectJourneyNode',
+  /** The user zooms a journey in or out, or fits all of it in view. */
+  ZOOM_JOURNEY: 'zoomJourney',
 } as const;
 
 /*
@@ -153,6 +157,11 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
+  /** A card of a journey chart. */
+  JOURNEY_NODE: 'journeyNode',
+  JOURNEY_ZOOM_IN: 'journeyZoomIn',
+  JOURNEY_ZOOM_OUT: 'journeyZoomOut',
+  JOURNEY_FIT_VIEW: 'journeyFitView',
 } as const;
 
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {
