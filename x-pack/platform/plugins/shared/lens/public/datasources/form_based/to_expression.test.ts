@@ -9,7 +9,7 @@ import { coreMock } from '@kbn/core/public/mocks';
 import { UI_SETTINGS } from '@kbn/data-plugin/common';
 import { ENABLE_ESQL } from '@kbn/esql-utils';
 import type { ExpressionAstFunction } from '@kbn/expressions-plugin/common';
-import type { FormBasedPrivateState } from '@kbn/lens-common';
+import type { FormBasedPrivateState, IndexPattern } from '@kbn/lens-common';
 import { createMockedIndexPattern } from './mocks';
 import { toExpression } from './to_expression';
 
@@ -27,12 +27,15 @@ uiSettings.get.mockImplementation((key: string) => {
 const indexPattern = createMockedIndexPattern();
 const dateRange = { fromDate: '2023-04-16T00:00:00.000Z', toDate: '2023-06-16T00:00:00.000Z' };
 
-const getDataFunction = (sampling: number): ExpressionAstFunction => {
+const getDataFunction = (
+  sampling: number,
+  layerIndexPattern: IndexPattern = indexPattern
+): ExpressionAstFunction => {
   const state: FormBasedPrivateState = {
-    currentIndexPatternId: indexPattern.id,
+    currentIndexPatternId: layerIndexPattern.id,
     layers: {
       first: {
-        indexPatternId: indexPattern.id,
+        indexPatternId: layerIndexPattern.id,
         columnOrder: ['col1'],
         columns: {
           col1: {
@@ -51,7 +54,7 @@ const getDataFunction = (sampling: number): ExpressionAstFunction => {
   const expression = toExpression(
     state,
     'first',
-    { [indexPattern.id]: indexPattern },
+    { [layerIndexPattern.id]: layerIndexPattern },
     uiSettings,
     dateRange,
     new Date(dateRange.toDate),
@@ -73,5 +76,20 @@ describe('toExpression in ES|QL mode', () => {
 
     expect(dataFunction.function).toBe('esaggs');
     expect(dataFunction.arguments.probability).toEqual([0.1]);
+  });
+
+  it('sets the data view time field on a metric-only layer for @timestamp data views', () => {
+    const atTimestampIndexPattern = { ...indexPattern, timeFieldName: '@timestamp' };
+
+    const dataFunction = getDataFunction(1, atTimestampIndexPattern);
+
+    expect(dataFunction.arguments.query).not.toContain('_tstart');
+    expect(dataFunction.arguments.timeField).toEqual(['@timestamp']);
+  });
+
+  it('keeps the explicit time range WHERE for other time fields', () => {
+    const dataFunction = getDataFunction(1);
+
+    expect(dataFunction.arguments.query[0]).toContain('_tstart');
   });
 });
