@@ -33,7 +33,7 @@ import type { ConversationInternalState } from '@kbn/agent-builder-common/chat';
 import type { ConversationStateManager, ModelProvider } from '@kbn/agent-builder-server/runner';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import { getCurrentTraceId } from '../../../../tracing';
-import type { RunAttachmentEvents } from '../run_attachment_events';
+import type { RunNoticeEvents } from '../run_notice_events';
 import type { RunStateSnapshot, RunTracker } from '../run_tracker';
 import { persistableSteps } from '../step_state';
 import type { PendingTurn } from './conversation_turn';
@@ -58,7 +58,7 @@ export const addRoundCompleteEvent = ({
   configurationOverrides,
   roundId: providedRoundId,
   getWorkspaceId,
-  runAttachmentEvents,
+  runNoticeEvents,
 }: {
   /** The turn being resumed, when this execution is a HITL resume. */
   pendingTurn: PendingTurn | undefined;
@@ -92,7 +92,7 @@ export const addRoundCompleteEvent = ({
   /** Returns the workspace_id used in this round, if any */
   getWorkspaceId?: () => string | undefined;
   /** The run's attachment events; drained for the last time here. */
-  runAttachmentEvents: RunAttachmentEvents;
+  runNoticeEvents: RunNoticeEvents;
 }): OperatorFunction<SourceEvents, SourceEvents | RoundCompleteEvent> => {
   return (events$) => {
     const shared$ = events$.pipe(shareReplay());
@@ -145,8 +145,8 @@ export const addRoundCompleteEvent = ({
             resumeExecution.follow_up_round.state = round.state;
           }
 
-          runAttachmentEvents.drainRemaining();
-          const attachmentEvents = runAttachmentEvents.list();
+          runNoticeEvents.drainRemaining();
+          const noticeEvents = runNoticeEvents.list();
 
           const workspaceId = getWorkspaceId?.();
           const event: RoundCompleteEvent = {
@@ -157,7 +157,7 @@ export const addRoundCompleteEvent = ({
               ...(resumeExecution ? { resume_execution: resumeExecution } : {}),
               conversation_state: getConversationState(),
               attachments: attachmentStateManager.getAll(),
-              ...(attachmentEvents.length > 0 ? { attachment_events: attachmentEvents } : {}),
+              ...(noticeEvents.length > 0 ? { notice_events: noticeEvents } : {}),
               ...(workspaceId ? { workspace_id: workspaceId } : {}),
             },
           };

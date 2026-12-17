@@ -12,7 +12,7 @@ import { ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID } from './floor_alert_tr
 import { ALERTZERO_FLOOR_ALERT_TRIAGE_REVIEW_WORKFLOW_ID } from './floor_alert_triage_review';
 import { ALERTZERO_FLOOR_ALERT_TRIAGE_REVOKE_DECISION_WORKFLOW_ID } from './floor_alert_triage_revoke_decision';
 
-export { ALERT_ANALYSIS_FIELDS } from './alert_analysis_caller_fields';
+export { ALERT_ANALYSIS_FIELDS, ESQL_COLUMNS_FIELD } from './alert_analysis_caller_fields';
 export {
   ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW,
   ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID,

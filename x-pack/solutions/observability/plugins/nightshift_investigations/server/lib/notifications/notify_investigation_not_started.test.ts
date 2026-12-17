@@ -18,8 +18,8 @@ import {
   getWorkflowExecutionUrl,
   notifyInvestigationNotStarted,
   type LimitNoticeReason,
-  type NotStartedNoticeTarget,
 } from './notify_investigation_not_started';
+import type { SlackNoticeTarget } from './post_slack_notice';
 
 const settingsLocator = {
   getRedirectUrl: jest.fn().mockReturnValue('/app/r?l=NIGHTSHIFT_SETTINGS_LOCATOR'),
@@ -41,7 +41,7 @@ describe('notifyInvestigationNotStarted', () => {
   const request = {} as KibanaRequest;
   const signal = new AbortController().signal;
   const logger = { warn: jest.fn() };
-  const threadTarget = (channel: string): NotStartedNoticeTarget => ({
+  const threadTarget = (channel: string): SlackNoticeTarget => ({
     connectorId: 'elastic-apps-slack',
     channel,
     threadTs: '1700000000.000100',
@@ -54,7 +54,7 @@ describe('notifyInvestigationNotStarted', () => {
     const getActions = jest.fn().mockReturnValue({
       getActionsClientWithRequestInSpace: jest.fn().mockResolvedValue({ execute }),
     });
-    const notify = (targets: NotStartedNoticeTarget[], reason: LimitNoticeReason) =>
+    const notify = (targets: SlackNoticeTarget[], reason: LimitNoticeReason) =>
       notifyInvestigationNotStarted({
         getSoClient: () => soClient,
         getActions,

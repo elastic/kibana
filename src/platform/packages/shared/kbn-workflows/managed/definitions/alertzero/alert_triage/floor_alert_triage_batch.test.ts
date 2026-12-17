@@ -166,6 +166,12 @@ describe('Alert Triage batch workflow', () => {
       );
     });
 
+    it('tells it when the batch was loaded without its ES|QL columns, so it does not read their absence as missing evidence', () => {
+      const passed = stepByName('classify_alerts').with?.inputs as Record<string, unknown>;
+      expect(passed.esqlOmitted).toBe('${{ steps.load_alerts.output.esql_omitted }}');
+      expect(manualInputs(analysis)?.properties).toHaveProperty('esqlOmitted');
+    });
+
     // The copy has no calledByWorker input and rejects undeclared ones, so the run would fail.
     it('does not send the flag the copy no longer declares', () => {
       const passed = stepByName('classify_alerts').with?.inputs as Record<string, unknown>;

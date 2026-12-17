@@ -408,6 +408,24 @@ describe('template-specific ES|QL queries', () => {
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
   });
 
+  it.each(['mobile_crash_free_sessions', 'mobile_freeze_rate'] as const)(
+    'selects the documents of %s by the Elastic distro on a mobile OS, not by the SDK name',
+    (templateId) => {
+      const { base } = buildAlertRuleData({
+        templateId,
+        serviceName: 'shop-mobile',
+        freezeKind: 'anr',
+        groupBy: ['version'],
+      }).query;
+
+      // The whole condition, so the selector stays ANDed with the service
+      expect(base).toContain(
+        '| WHERE `resource.attributes.telemetry.distro.name` == "elastic" AND (`resource.attributes.os.name` IN ("Android", "iOS", "iPadOS")) AND COALESCE(`telemetry.sdk.language`, "") != "webjs" AND service.name == "shop-mobile"'
+      );
+      expect(base).not.toContain('telemetry.sdk.name');
+    }
+  );
+
   it('scopes mobile rules and their view to the selected release', () => {
     const rule = buildAlertRuleData({
       templateId: 'mobile_crash_free_sessions',
@@ -479,6 +497,80 @@ describe('template-specific ES|QL queries', () => {
     expect(hangRule.query.base).toContain('attributes.app.screen.name');
     expect(hangRule.query.breach?.segment).toContain('samples >= 30 AND value > 0.02');
     expect(createRuleDataSchema.safeParse(hangRule).success).toBe(true);
+  });
+});
+
+describe('the view KQL query', () => {
+  const KUERY = 'user_agent.name : "Chrome" and not url.path : "C:\\temp"';
+  const KQL_LINE = `| WHERE KQL(${escapeStringValue(KUERY)})`;
+  const WEB_TEMPLATES = ALERT_TEMPLATE_IDS.filter(
+    (templateId) => !templateId.startsWith('mobile_')
+  );
+
+  const withKuery = (
+    templateId: (typeof ALERT_TEMPLATE_IDS)[number],
+    groupBy: readonly AlertGroupByField[] = []
+  ): CreateAlertRuleInput => ({ ...sampleInputFor(templateId, groupBy), kuery: KUERY }) as never;
+
+  it.each(WEB_TEMPLATES)(
+    'narrows the documents of %s right after its base conditions, as the view does',
+    (templateId) => {
+      const { query } = buildAlertRuleData(withKuery(templateId));
+      const lines = query.base.split('\n');
+      const kqlIndex = lines.indexOf(KQL_LINE);
+
+      expect(kqlIndex).toBeGreaterThan(0);
+      expect(lines.filter((line) => line.includes('KQL('))).toHaveLength(1);
+      // Only the application's conditions come before it, so the KQL reads the raw documents.
+      expect(lines.slice(0, kqlIndex).every((line) => !line.startsWith('| EVAL'))).toBe(true);
+      expect(lines[kqlIndex - 1]).toMatch(/^\| WHERE /);
+      expect(validateEsqlQuery(getBreachEsqlQuery(query))).toBeUndefined();
+    }
+  );
+
+  it.each([
+    ['traffic_drop on sessions, from logs and traces', { metric: 'sessions' as const }],
+    ['traffic_drop on page loads', { metric: 'page_loads' as const }],
+    ['traffic_drop grouped by page', { metric: 'sessions' as const, groupBy: ['page' as const] }],
+  ])('keeps a valid query for %s', (_, extra) => {
+    const { query } = buildAlertRuleData({
+      templateId: 'traffic_drop',
+      serviceName: 'otel-shop',
+      kuery: KUERY,
+      ...extra,
+    });
+
+    expect(query.base).toContain(KQL_LINE);
+    expect(validateEsqlQuery(getBreachEsqlQuery(query))).toBeUndefined();
+  });
+
+  it('leaves the query as it was for a blank KQL query', () => {
+    const input = sampleInputFor('js_error_rate');
+
+    expect(buildAlertRuleData({ ...input, kuery: '   ' } as never).query).toEqual(
+      buildAlertRuleData(input).query
+    );
+  });
+
+  it('links to the view with the KQL query, for the rule and for a firing group', () => {
+    const input = { ...sampleInputFor('error_group_spike'), kuery: KUERY } as CreateAlertRuleInput;
+    const baseViewUrl = buildAlertViewUrl(input, { spaceId: 'obs' });
+
+    expect(baseViewUrl.split('?')[0]).toBe('/s/obs/app/digital_experience/otel-shop/errors');
+    expect(Object.fromEntries(searchParamsOf(baseViewUrl))).toMatchObject({ kuery: KUERY });
+
+    const groupUrl = buildAlertGroupViewUrl({
+      serviceName: 'otel-shop',
+      templateId: 'error_group_spike',
+      baseViewUrl,
+      groupValues: { page: '/checkout' },
+      spaceId: 'obs',
+    });
+    expect(Object.fromEntries(searchParamsOf(groupUrl))).toMatchObject({ kuery: KUERY });
+  });
+
+  it('puts no KQL query in the link of a rule without one', () => {
+    expect(buildAlertViewUrl(sampleInputFor('js_error_rate'))).not.toContain('kuery');
   });
 });
 

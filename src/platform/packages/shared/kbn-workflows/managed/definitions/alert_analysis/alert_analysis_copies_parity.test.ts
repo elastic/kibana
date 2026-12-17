@@ -65,6 +65,7 @@ const ALERT_ANALYSIS_COPIES: AlertAnalysisCopy[] = [
     ],
     approvedRewritten: [
       { name: 'set_runtime_config_variables', changedFields: ['with'] },
+      { name: 'set_caller_overrides', changedFields: ['with'] },
       { name: 'require_caller_alerts_nonempty', changedFields: ['condition'] },
       { name: 'fail_empty_caller_alerts', changedFields: ['with'] },
       { name: 'fail_duplicate_caller_alert_ids', changedFields: ['with'] },

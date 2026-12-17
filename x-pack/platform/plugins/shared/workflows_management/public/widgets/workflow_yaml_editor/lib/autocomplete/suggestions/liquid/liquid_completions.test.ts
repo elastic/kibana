@@ -38,6 +38,8 @@ describe('liquid_completions', () => {
       expect(filterNames).toContain('minus');
       expect(filterNames).toContain('base64_encode');
       expect(filterNames).toContain('base64_decode');
+      expect(filterNames).toContain('jwt_sign');
+      expect(filterNames).toContain('jwt_verify');
       expect(filterNames).toContain('md5');
       expect(filterNames).toContain('sha1');
       expect(filterNames).toContain('base64url_encode');
