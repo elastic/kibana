@@ -61,6 +61,7 @@ import {
 } from './code_scores';
 import {
   assertCodeScoresPass,
+  assertValidOutputRate,
   createRunCollector,
   describeRow,
   logQualityMisses,
@@ -428,6 +429,7 @@ export const createEvaluateDataset =
     evaluators,
     executorClient,
     esClient,
+    traceEsClient,
     fetch,
     inferenceClient,
     log,
@@ -439,6 +441,8 @@ export const createEvaluateDataset =
     evaluators: DefaultEvaluators;
     executorClient: EvalsExecutorClient;
     esClient: Client;
+    /** Where the generation call spans are read; without it `ValidOutput` scores `marker_missing`. */
+    traceEsClient?: Client;
     fetch: HttpHandler;
     inferenceClient?: BoundInferenceClient;
     log: ToolingLog;
@@ -535,6 +539,7 @@ export const createEvaluateDataset =
         artifacts = await collectWorkerArtifacts({
           client,
           esClient,
+          traceEsClient,
           run,
           runTimedOutAfterMs: timedOutAfterMs,
           clientWallTimeMs: Date.now() - runStartedMs,
@@ -709,6 +714,14 @@ export const createEvaluateDataset =
     }
     try {
       assertCodeScoresPass(dataset.name, collector.codeFailures);
+    } catch (error) {
+      problems.push(error);
+    }
+    try {
+      // `evaluatorOverrides` is a test seam that replaces the whole evaluator set, ValidOutput included.
+      if (evaluatorOverrides === undefined) {
+        assertValidOutputRate(dataset.name, collector.scores, collector.callTotals, log);
+      }
     } catch (error) {
       problems.push(error);
     }

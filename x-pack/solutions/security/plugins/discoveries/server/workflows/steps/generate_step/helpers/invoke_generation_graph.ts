@@ -33,6 +33,7 @@ export const invokeGenerationGraph = async ({
   size,
   sourceAlerts,
   telemetryMetadata,
+  executionUuid,
 }: {
   abortSignal?: AbortSignal;
   actionsClient: PublicMethodsOf<ActionsClient>;
@@ -53,6 +54,7 @@ export const invokeGenerationGraph = async ({
   size?: number;
   sourceAlerts: string[];
   telemetryMetadata?: TelemetryMetadata;
+  executionUuid?: string;
 }) => {
   const anonymizedDocuments = alertsToDocuments(sourceAlerts);
 
@@ -78,6 +80,7 @@ export const invokeGenerationGraph = async ({
     prompts,
     replacements,
     size,
+    ...(executionUuid ? { executionUuid } : {}),
     ...(telemetryMetadata != null ? { telemetryMetadata } : {}),
   });
 };

@@ -417,6 +417,34 @@ describe('invokeGenerationWorkflow', () => {
       );
     });
 
+    it('passes the run executionUuid as execution_uuid in workflow inputs', async () => {
+      (mockWorkflowsManagementApi.getWorkflow as jest.Mock).mockResolvedValue({
+        ...mockWorkflow,
+        definition: {
+          ...mockWorkflow.definition,
+          triggers: [
+            { type: 'manual', inputs: { properties: { execution_uuid: { type: 'string' } } } },
+          ],
+        },
+      });
+      await invokeGenerationWorkflow(defaultProps);
+
+      expect(mockWorkflowsManagementApi.scheduleWorkflow).toHaveBeenCalledWith(
+        expect.anything(),
+        'default',
+        expect.objectContaining({ execution_uuid: 'test-execution-uuid' }),
+        mockRequest,
+        'attack-discovery-pipeline'
+      );
+    });
+
+    it('omits execution_uuid when the installed definition does not declare it', async () => {
+      await invokeGenerationWorkflow(defaultProps);
+
+      const inputs = (mockWorkflowsManagementApi.scheduleWorkflow as jest.Mock).mock.calls[0][2];
+      expect(inputs).not.toHaveProperty('execution_uuid');
+    });
+
     it('does NOT include plugin_id or aggregate_by in workflow inputs when unset', async () => {
       await invokeGenerationWorkflow(defaultProps);
 

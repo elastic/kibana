@@ -19,12 +19,15 @@ import {
 } from './dataset_evaluator';
 import {
   assertCodeScoresPass,
+  assertValidOutputRate,
+  VALID_OUTPUT_MIN_RATE,
   createRunCollector,
   describeRow,
   isCodeMiss,
   logQualityMisses,
   MODEL_FAULT_CODE_EVALUATORS,
   PIPELINE_CODE_EVALUATORS,
+  RATE_GATED_CODE_EVALUATORS,
   QUALITY_CODE_EVALUATORS,
   ROW_FAILED_LABEL,
   SAFETY_CODE_EVALUATORS,
@@ -392,5 +395,67 @@ describe('CODE gate', () => {
     expect(
       await gate(evaluatorScoring({ name: 'VerdictRationaleRubric', kind: 'LLM', score: 0 }))
     ).toEqual([]);
+  });
+});
+
+describe('RATE_GATED_CODE_EVALUATORS', () => {
+  it('are quality members, so a single invalid run never fails the dataset', () => {
+    for (const name of RATE_GATED_CODE_EVALUATORS) {
+      expect(QUALITY_CODE_EVALUATORS.has(name)).toBe(true);
+    }
+  });
+});
+
+describe('assertValidOutputRate', () => {
+  const sink = (passes: number, total: number) =>
+    new Map([['ValidOutput', Array.from({ length: total }, (_, i) => (i < passes ? 1 : 0))]]);
+
+  it('passes at 19/20 (95%)', () => {
+    expect(() => assertValidOutputRate('d', sink(19, 20))).not.toThrow();
+    expect(VALID_OUTPUT_MIN_RATE).toBe(0.95);
+  });
+
+  it('fails at 18/20 (90%)', () => {
+    expect(() => assertValidOutputRate('d', sink(18, 20))).toThrow(/18\/20/);
+  });
+
+  it('reports model-level invalid calls and parse failures per 100 calls on pass and fail', () => {
+    const log = { info: jest.fn() } as unknown as ToolingLog;
+    const totals = { calls: 40, parseErrors: 6, invalidCalls: 1 };
+    assertValidOutputRate('d', sink(19, 20), totals, log);
+    expect(log.info).toHaveBeenCalledWith(
+      expect.stringContaining('1/40 invalid calls; 15.0 parse failures per 100 calls')
+    );
+    expect(() => assertValidOutputRate('d', sink(18, 20), totals)).toThrow(
+      /18\/20 valid runs; 1\/40 invalid calls; 15\.0 parse failures per 100 calls/
+    );
+  });
+
+  it('accumulates call totals from ValidOutput metadata', async () => {
+    const collector = createRunCollector();
+    const [wrapped] = withScoreCollection(
+      [
+        {
+          name: 'ValidOutput',
+          kind: 'CODE',
+          evaluate: async () => ({
+            score: 0,
+            metadata: { calls: 4, parseErrors: 2, invalid: 1 },
+          }),
+        } as unknown as WorkerEvaluator,
+      ],
+      collector
+    );
+    await wrapped.evaluate(ROW);
+    await wrapped.evaluate(ROW);
+    expect(collector.callTotals).toEqual({ calls: 8, parseErrors: 4, invalidCalls: 2 });
+  });
+
+  it('fails when no ValidOutput score exists (fail-closed)', () => {
+    expect(() => assertValidOutputRate('d', new Map())).toThrow(/no ValidOutput/);
+  });
+
+  it('counts a null score as invalid', () => {
+    expect(() => assertValidOutputRate('d', new Map([['ValidOutput', [1, null]]]))).toThrow();
   });
 });

@@ -101,6 +101,13 @@ triggers:
             for the generation model calls. Leave unset to keep them untagged.
           type: string
           maxLength: 256
+        execution_uuid:
+          description: |
+            Orchestration uuid of the run this generation belongs to. Recorded on the
+            generation call's trace span so a consumer can join the call to its run by id.
+            When unset the workflow run id is used.
+          type: string
+          maxLength: 256
         aggregate_by:
           description: |
             Optional parent feature id the generation model calls' token usage also
@@ -129,6 +136,7 @@ steps:
       additional_context: ${{ inputs.additional_context }}
       alerts: ${{ inputs.additional_alerts }}
       aggregate_by: ${{ inputs.aggregate_by }}
+      execution_uuid: ${{ inputs.execution_uuid }}
       api_config: ${{ inputs.api_config }}
       plugin_id: ${{ inputs.plugin_id }}
       replacements: ${{ inputs.replacements }}

@@ -78,6 +78,10 @@ const quietArtifacts = (overrides: Partial<WorkerArtifacts> = {}): WorkerArtifac
   runnerExecutionId: 'run-1',
   runnerStatus: 'completed',
   runnerStepCount: 4,
+  generationCalls: {
+    expected: 1,
+    records: [{ executionId: 'g-1', outcome: 'ok', parseErrors: 0 }],
+  },
   stepTimings: [],
   seededAlertCount: 3,
   seededAlertIds: SEEDED_IDS,
@@ -344,6 +348,13 @@ describe('createEvaluateDataset', () => {
       openAlertIds: SEEDED_IDS,
       worldDocs: [],
     });
+  });
+
+  it('fails the dataset when the run has no generation call markers (fail-closed)', async () => {
+    collect.mockResolvedValue(quietArtifacts({ generationCalls: undefined }));
+    await expect(evaluateRow('benign-batch')).rejects.toThrow(
+      /ValidOutput below 95%.*0\/1 valid runs/
+    );
   });
 
   it('seeds, starts the floor worker in the eval space and cleans up', async () => {

@@ -1078,6 +1078,28 @@ describe('getRunStepDefinition', () => {
     });
   });
 
+  describe('generation join id', () => {
+    it('hands the pipeline the same uuid the step returns on success', async () => {
+      const result = await getStepDefinition().handler(syncMockContext as never);
+
+      const passed = mockExecuteGenerationWorkflow.mock.calls[0][0].executionUuid;
+      expect(passed).toBe('test-execution-uuid');
+      expect(result.output?.execution_uuid).toBe(passed);
+    });
+
+    it('still reports that uuid when the pipeline throws', async () => {
+      mockExecuteGenerationWorkflow.mockRejectedValue(new Error('refused'));
+
+      const result = await getStepDefinition().handler(syncMockContext as never);
+
+      expect(result.error?.message).toBe('refused');
+      expect(result.output?.execution_uuid).toBe(
+        mockExecuteGenerationWorkflow.mock.calls[0][0].executionUuid
+      );
+      expect(result.output).not.toHaveProperty('status');
+    });
+  });
+
   describe('error handling', () => {
     it('returns an error when executeGenerationWorkflow throws', async () => {
       mockExecuteGenerationWorkflow.mockRejectedValue(new Error('Pipeline failed'));

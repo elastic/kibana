@@ -36,6 +36,8 @@ import { STEP_USAGE_TELEMETRY_GAP } from './evaluators/code_scores';
 import type { SeededScenario } from './seed';
 import { isTerminal, stepsOf, type AttackDiscoveryWorkerClient } from './worker_client';
 import type {
+  GenerationCallRecord,
+  GenerationCalls,
   GenerationFault,
   GenerationUsage,
   ReviewAnalysisUsage,
@@ -811,9 +813,90 @@ export const wallTimeOf = (
     : {};
 };
 
+const GRAPH_SPAN_NAME = 'attack_discovery.graph';
+const EXECUTION_ID_ATTRIBUTE = 'attributes.attack_discovery.execution_uuid';
+const SPAN_READ_ATTEMPTS = 5;
+const SPAN_READ_DELAY_MS = 3000;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Reads each generation call's validity marker from its `attack_discovery.graph` span, joined by
+ * the run's orchestration uuid (the id the runner reports as `execution_uuids`), never by time
+ * window. A call whose id the runner never reported has nothing to join on, so it surfaces as a
+ * missing record against `expected`. Spans reach the trace index after the run ends, so the read
+ * is retried while records are short of `expected`.
+ */
+export const readGenerationCalls = async ({
+  traceEsClient,
+  executionIds,
+  expected,
+  log,
+  attempts = SPAN_READ_ATTEMPTS,
+}: {
+  traceEsClient?: Client;
+  executionIds: readonly string[];
+  expected?: number;
+  log: ToolingLog;
+  attempts?: number;
+}): Promise<GenerationCalls> => {
+  if (!traceEsClient) return { expected, records: [], unavailable: 'no trace client' };
+  if (executionIds.length === 0) return { expected, records: [] };
+  let records: GenerationCallRecord[] = [];
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const { hits } = await traceEsClient.search<Record<string, unknown>>({
+        index: 'traces-*',
+        size: 1000,
+        query: {
+          bool: {
+            filter: [
+              { term: { name: GRAPH_SPAN_NAME } },
+              { terms: { [EXECUTION_ID_ATTRIBUTE]: [...executionIds] } },
+            ],
+          },
+        },
+      });
+      lastError = undefined;
+      const byId = new Map<string, GenerationCallRecord>();
+      for (const hit of hits.hits) {
+        const source = hit._source ?? {};
+        const executionId = asString(readField(source, EXECUTION_ID_ATTRIBUTE));
+        if (executionId !== undefined) {
+          byId.set(executionId, {
+            executionId,
+            outcome: asString(readField(source, 'attributes.attack_discovery.outcome')),
+            parseErrors:
+              asNumber(readField(source, 'attributes.attack_discovery.errors_count')) ?? 0,
+          });
+        }
+      }
+      records = [...byId.values()];
+      if (expected === undefined || records.length >= expected) break;
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < attempts) await sleep(SPAN_READ_DELAY_MS);
+  }
+  if (lastError !== undefined) {
+    log.warning(`[ad-worker] could not read generation call markers: ${errorMessage(lastError)}`);
+    return { expected, records: [], unavailable: errorMessage(lastError) };
+  }
+  if (records.length === 0) {
+    return {
+      expected,
+      records,
+      unavailable:
+        'no spans found in traces-*; is tracing exported (TRACING_ES_URL / evals_tracing)?',
+    };
+  }
+  return { expected, records };
+};
+
 export const collectWorkerArtifacts = async ({
   client,
   esClient,
+  traceEsClient,
   run,
   runTimedOutAfterMs,
   clientWallTimeMs,
@@ -825,6 +908,7 @@ export const collectWorkerArtifacts = async ({
 }: {
   client: AttackDiscoveryWorkerClient;
   esClient: Client;
+  traceEsClient?: Client;
   run: WorkflowExecutionDto;
   runTimedOutAfterMs?: number;
   /** Time the client measured around the run; used only when the execution carries no timestamps. */
@@ -935,6 +1019,14 @@ export const collectWorkerArtifacts = async ({
   });
   const outcomes = outcomeEvents(run);
   const generationFault = await readGenerationFault({ client, run, spaceId, outcomes, log });
+  const generationCalls = await readGenerationCalls({
+    traceEsClient,
+    executionIds: generationUuidsOf(run),
+    expected: asNumber(
+      outcomes.find(({ stepId }) => stepId === REPORT_RUN_COMPLETED_STEP_ID)?.input?.batches_total
+    ),
+    log,
+  });
   log.info(
     `[ad-worker] run ${run.id}: ${insights.length} discoveries, ${
       reviews.length
@@ -943,6 +1035,7 @@ export const collectWorkerArtifacts = async ({
 
   return {
     runnerExecutionId: run.id,
+    generationCalls,
     runnerStatus: run.status,
     runnerError: run.error?.message,
     runnerStepCount: run.stepExecutions.length,

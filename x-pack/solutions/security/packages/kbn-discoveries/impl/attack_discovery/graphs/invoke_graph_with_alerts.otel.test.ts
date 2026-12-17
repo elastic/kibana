@@ -117,4 +117,112 @@ describe('invokeAttackDiscoveryGraphWithAlerts with a real tracer', () => {
     expect(root?.events.some(({ name }) => name === 'exception')).toBe(true);
     expect(exported).not.toContain(MODEL_FRAGMENT);
   });
+  describe('per-call validity marker', () => {
+    const prompts = {
+      continue: 'continue prompt',
+      default: 'default prompt',
+      detailsMarkdown: 'details markdown',
+      entitySummaryMarkdown: 'entity summary',
+      insights: 'insights prompt',
+      mitreAttackTactics: 'mitre tactics',
+      refine: 'refine prompt',
+      summaryMarkdown: 'summary markdown',
+      title: 'title prompt',
+    };
+    const graphState = (overrides: Record<string, unknown> = {}) => ({
+      anonymizedDocuments: [{ metadata: {}, pageContent: 'alert 1' }],
+      errors: [],
+      generationAttempts: 1,
+      generations: [],
+      hallucinationFailures: 0,
+      insights: [],
+      maxGenerationAttempts: 10,
+      maxHallucinationFailures: 5,
+      refinements: [],
+      replacements: {},
+      ...overrides,
+    });
+    const run = async (invoke: jest.Mock, executionUuid = 'exec-1') => {
+      (getDefaultAttackDiscoveryGraph as jest.Mock).mockReturnValue({ invoke });
+      await invokeAttackDiscoveryGraphWithAlerts({
+        actionsClient: {} as PublicMethodsOf<ActionsClient>,
+        alerts: [{ metadata: {}, pageContent: 'alert 1' }],
+        apiConfig: {
+          action_type_id: '.gen-ai',
+          connector_id: 'test-connector',
+        },
+        connectorTimeout: 60000,
+        esClient: {} as ElasticsearchClient,
+        logger,
+        prompts,
+        ...(executionUuid !== '' ? { executionUuid } : {}),
+      }).catch(() => undefined);
+      return exporter.getFinishedSpans().find(({ name }) => name === 'attack_discovery.graph');
+    };
+
+    it('marks a successful call ok with its workflow execution id', async () => {
+      const root = await run(jest.fn().mockResolvedValue(graphState()));
+
+      expect(root?.attributes['attack_discovery.execution_uuid']).toBe('exec-1');
+      expect(root?.attributes['attack_discovery.outcome']).toBe('ok');
+    });
+
+    it('keeps a call that parsed after retries ok and reports its parse failures', async () => {
+      const root = await run(
+        jest.fn().mockResolvedValue(
+          graphState({
+            errors: ['parse 1', 'parse 2'],
+            generationAttempts: 3,
+          })
+        )
+      );
+
+      expect(root?.attributes['attack_discovery.outcome']).toBe('ok');
+      expect(root?.attributes['attack_discovery.errors_count']).toBe(2);
+    });
+
+    it('marks an exhausted-attempts call parse_failed', async () => {
+      const root = await run(
+        jest.fn().mockResolvedValue(graphState({ errors: ['parse'], generationAttempts: 10 }))
+      );
+
+      expect(root?.attributes['attack_discovery.outcome']).toBe('parse_failed');
+    });
+
+    it('marks a model refusal refused', async () => {
+      const root = await run(
+        jest
+          .fn()
+          .mockRejectedValue(
+            new Error(
+              'The model (m) refused to complete the response, so generation stopped without retrying.'
+            )
+          )
+      );
+
+      expect(root?.attributes['attack_discovery.outcome']).toBe('refused');
+      expect(root?.status.code).toBe(SpanStatusCode.ERROR);
+    });
+
+    it('marks a hallucination discard discarded', async () => {
+      const root = await run(
+        jest.fn().mockResolvedValue(graphState({ hallucinationFailures: 5, errors: ['h'] }))
+      );
+
+      expect(root?.attributes['attack_discovery.outcome']).toBe('discarded');
+    });
+
+    it('marks any other thrown error error', async () => {
+      const root = await run(jest.fn().mockRejectedValue(new Error('connector down')));
+
+      expect(root?.attributes['attack_discovery.outcome']).toBe('error');
+    });
+
+    it('writes no execution id when the caller supplied none', async () => {
+      const root = await run(jest.fn().mockResolvedValue(graphState()), '');
+
+      expect(root?.attributes['attack_discovery.execution_uuid']).toBeUndefined();
+      expect(root?.attributes['attack_discovery.outcome']).toBe('ok');
+    });
+  });
 });

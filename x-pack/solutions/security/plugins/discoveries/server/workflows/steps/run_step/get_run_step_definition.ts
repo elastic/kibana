@@ -53,6 +53,8 @@ export const getRunStepDefinition = ({
   createServerStepDefinition({
     ...RunStepCommonDefinition,
     handler: async (context) => {
+      // Known once the pipeline uuid is minted, so the error path can still report which run failed.
+      let knownExecutionUuid: string | undefined;
       try {
         // The workflow engine does NOT apply the step schema's zod `.default()`
         // values to `context.input`, so defaulted fields arrive `undefined` when
@@ -82,6 +84,7 @@ export const getRunStepDefinition = ({
         } = context.input;
 
         const executionUuid = uuidv4();
+        knownExecutionUuid = executionUuid;
 
         const { coreStart, pluginsStart } = await getStartServices();
         const request = context.contextManager.getFakeRequest();
@@ -288,6 +291,8 @@ export const getRunStepDefinition = ({
         );
 
         return {
+          // The failed run's uuid lets a consumer join its (refused or errored) generation call.
+          ...(knownExecutionUuid ? { output: { execution_uuid: knownExecutionUuid } } : {}),
           error: new Error(
             error instanceof Error ? error.message : 'Attack Discovery run step failed'
           ),

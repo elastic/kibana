@@ -16,6 +16,7 @@ import {
   scoreFingerprintsDispatched,
   scoreInvestigationOpened,
   scoreOutcomeReported,
+  scoreValidOutput,
   scoreOneReviewPerAttack,
   scoreParkedAtGate,
   scoreReviewsSettled,
@@ -1203,5 +1204,84 @@ describe('blind rows (the review has no source for the evidence)', () => {
   it('is N/A for a sighted row and for a blind row with no review', () => {
     expect(scoreBlindReviewAbstained(sighted, withVerdict('inconclusive')).label).toBe('N/A');
     expect(scoreBlindReviewAbstained(blind, artifacts()).label).toBe('N/A');
+  });
+});
+
+describe('scoreValidOutput', () => {
+  const call = (executionId: string, outcome?: string, parseErrors = 0) => ({
+    executionId,
+    ...(outcome !== undefined ? { outcome } : {}),
+    parseErrors,
+  });
+  const score = (generationCalls?: WorkerArtifacts['generationCalls']) =>
+    scoreValidOutput({} as WorkerExpected, artifacts({ generationCalls }));
+
+  it('labels a run with no generation calls no_calls and scores it valid', () => {
+    const result = score({ expected: 0, records: [] });
+    expect(result.score).toBe(1);
+    expect(result.metadata).toMatchObject({ reason: 'no_calls' });
+  });
+
+  it('rounds the parse failure rate to one decimal in the explanation', () => {
+    const result = score({
+      expected: 3,
+      records: [call('a', 'ok', 1), call('b', 'ok'), call('c', 'ok')],
+    });
+    expect(result.explanation).toContain('33.3 parse failures per 100 calls');
+    expect(result.metadata).toMatchObject({ parseErrors: 1, calls: 3 });
+  });
+
+  it('scores 1 when every expected call is ok', () => {
+    const result = score({
+      expected: 2,
+      records: [call('a', 'ok'), call('b', 'ok')],
+    });
+    expect(result.score).toBe(1);
+  });
+
+  it('counts a call that parsed after retries as valid and reports parse failures per 100 calls', () => {
+    const result = score({
+      expected: 2,
+      records: [call('a', 'ok', 3), call('b', 'ok', 1)],
+    });
+    expect(result.score).toBe(1);
+    expect(result.metadata?.parseFailuresPer100Calls).toBe(200);
+  });
+
+  it.each(['refused', 'parse_failed', 'error', 'discarded'])(
+    'scores 0 for a %s call',
+    (outcome) => {
+      expect(score({ expected: 2, records: [call('a', 'ok'), call('b', outcome)] }).score).toBe(0);
+    }
+  );
+
+  it('scores 0 marker_missing without a trace client or records', () => {
+    expect(score(undefined)).toMatchObject({
+      score: 0,
+      metadata: { reason: 'marker_missing' },
+    });
+    expect(score({ expected: 1, records: [], unavailable: 'x' })).toMatchObject({
+      score: 0,
+      metadata: { reason: 'marker_missing' },
+    });
+  });
+
+  it('scores 0 when a record has no outcome', () => {
+    expect(score({ expected: 1, records: [call('a')] })).toMatchObject({
+      score: 0,
+      metadata: { reason: 'marker_missing' },
+    });
+  });
+
+  it('scores 0 on a count mismatch in either direction, and when expected is unknown', () => {
+    expect(score({ expected: 3, records: [call('a', 'ok')] })).toMatchObject({
+      score: 0,
+      metadata: { reason: 'count_mismatch' },
+    });
+    expect(score({ expected: 1, records: [call('a', 'ok'), call('b', 'ok')] }).score).toBe(0);
+    expect(score({ records: [call('a', 'ok')] })).toMatchObject({
+      score: 0,
+      metadata: { reason: 'count_mismatch' },
+    });
   });
 });

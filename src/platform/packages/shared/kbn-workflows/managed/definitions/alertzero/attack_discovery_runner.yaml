@@ -130,7 +130,7 @@ outputs:
   # The Attack Discovery generation ids, not this workflow's execution id. Each
   # keys the AD generations API and lands on that batch's persisted discoveries as
   # `kibana.alert.rule.execution.uuid`, so a run can be traced to what it produced.
-  # Plural because generation is batched: one id per delivered batch, comma
+  # Plural because generation is batched: one id per batch that returned output (delivered or failed), comma
   # separated. `type: string` for the same reason as the counts above.
   - name: execution_uuids
     type: string

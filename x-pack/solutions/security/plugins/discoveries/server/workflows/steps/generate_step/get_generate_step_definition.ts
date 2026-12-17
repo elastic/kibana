@@ -52,6 +52,7 @@ export const getGenerateStepDefinition = ({
           additional_context: additionalContext,
           aggregate_by: aggregateBy,
           api_config: apiConfig,
+          execution_uuid: orchestrationUuid,
           plugin_id: pluginId,
           replacements,
           size,
@@ -118,6 +119,9 @@ export const getGenerateStepDefinition = ({
           savedObjectsClient,
           size,
           sourceAlerts: alerts,
+          // The run's orchestration uuid when the caller passed it (the id the runner reports);
+          // the workflow run id otherwise.
+          executionUuid: orchestrationUuid || executionUuid,
           // Only a caller that named `plugin_id` tags the model calls; otherwise they stay untagged.
           // The workflow template can hand an unset input over as an empty string.
           ...(pluginId

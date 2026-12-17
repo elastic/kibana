@@ -31,7 +31,10 @@ import {
 } from './template_completion';
 import { getLlmType } from '../../lib/helpers/get_llm_type';
 import { setGraphCounterAttributes } from '../../lib/langchain/tracing/with_graph_node_span';
+import { isContentFilterError } from '../../lib/errors/is_content_filter_error';
 import { throwIfErrorCountsExceeded } from './throw_if_error_counts_exceeded';
+
+const MARKER_PREFIX = 'attack_discovery';
 
 export interface InvokeAttackDiscoveryGraphWithAlertsParams {
   abortSignal?: AbortSignal;
@@ -62,7 +65,34 @@ export interface InvokeAttackDiscoveryGraphWithAlertsParams {
    * own cost rollup set it; unset leaves the calls with the default attribution.
    */
   telemetryMetadata?: TelemetryMetadata;
+  /**
+   * Workflow execution that made this generation call. Recorded on the root span so a consumer can
+   * join the call to its run by id rather than by time window.
+   */
+  executionUuid?: string;
 }
+
+/** How one generation call ended; recorded as `attack_discovery.outcome` on the root span. */
+export type GenerationCallOutcome = 'ok' | 'parse_failed' | 'refused' | 'error' | 'discarded';
+
+const MODEL_REFUSAL_MESSAGE = /refused to complete the response/i;
+
+const outcomeOfThrown = (error: unknown): GenerationCallOutcome =>
+  error instanceof Error &&
+  (MODEL_REFUSAL_MESSAGE.test(error.message) || isContentFilterError(error.message))
+    ? 'refused'
+    : 'error';
+
+const outcomeOfCounts = ({
+  generationAttempts,
+  hallucinationFailures,
+  maxGenerationAttempts,
+  maxHallucinationFailures,
+}: AttackDiscoveryGraphState): GenerationCallOutcome => {
+  if (hallucinationFailures >= maxHallucinationFailures) return 'discarded';
+  if (generationAttempts >= maxGenerationAttempts) return 'parse_failed';
+  return 'ok';
+};
 
 export interface InvokeGraphResult {
   alertsContextCount: number;
@@ -131,6 +161,7 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
   size = 10,
   start,
   telemetryMetadata,
+  executionUuid,
 }: InvokeAttackDiscoveryGraphWithAlertsParams): Promise<InvokeGraphResult> => {
   const { action_type_id: actionTypeId, connector_id: connectorId, model } = apiConfig;
 
@@ -221,55 +252,76 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
       'attack_discovery.graph',
       { attributes: { [ElasticGenAIAttributes.InferenceSpanKind]: 'CHAIN' } },
       async (span) => {
-        const graphResult: AttackDiscoveryGraphState = await graph.invoke(
-          {
-            anonymizedDocuments: alertsForGraph,
-            ...(promptWithAdditionalContext != null ? { prompt: promptWithAdditionalContext } : {}),
-            replacements,
-          },
-          {
-            callbacks: langSmithProject
-              ? getLangSmithTracer({
-                  apiKey: langSmithApiKey,
-                  logger,
-                  projectName: langSmithProject,
-                })
-              : [],
-            runName: ATTACK_DISCOVERY_GRAPH_RUN_NAME,
-            signal: abortSignal,
-            tags: [ATTACK_DISCOVERY_TAG, llmType, model].filter(Boolean) as string[],
+        if (executionUuid) {
+          span?.setAttributes({
+            [`${MARKER_PREFIX}.execution_uuid`]: executionUuid,
+          });
+        }
+        let outcome: GenerationCallOutcome | undefined;
+        try {
+          const graphResult: AttackDiscoveryGraphState = await graph.invoke(
+            {
+              anonymizedDocuments: alertsForGraph,
+              ...(promptWithAdditionalContext != null
+                ? { prompt: promptWithAdditionalContext }
+                : {}),
+              replacements,
+            },
+            {
+              callbacks: langSmithProject
+                ? getLangSmithTracer({
+                    apiKey: langSmithApiKey,
+                    logger,
+                    projectName: langSmithProject,
+                  })
+                : [],
+              runName: ATTACK_DISCOVERY_GRAPH_RUN_NAME,
+              signal: abortSignal,
+              tags: [ATTACK_DISCOVERY_TAG, llmType, model].filter(Boolean) as string[],
+            }
+          );
+          setGraphCounterAttributes(span, graphResult);
+          outcome = outcomeOfCounts(graphResult);
+          span?.setAttributes({ [`${MARKER_PREFIX}.outcome`]: outcome });
+
+          logger.debug(
+            () => `Graph execution completed: ${graphResult.insights?.length ?? 0} discoveries`
+          );
+
+          const {
+            errors,
+            generationAttempts,
+            hallucinationFailures,
+            maxGenerationAttempts,
+            maxHallucinationFailures,
+          } = graphResult;
+
+          throwSpanSafeErrorIfCountsExceeded({
+            errors,
+            generationAttempts,
+            hallucinationFailures,
+            logger,
+            maxGenerationAttempts,
+            maxHallucinationFailures,
+          });
+
+          return {
+            alertsContextCount: graphResult.anonymizedDocuments.length,
+            discoveries: graphResult.insights,
+            generationAttempts,
+            hallucinationFailures,
+            replacements: graphResult.replacements,
+          };
+        } catch (error) {
+          // A graph or counts error that set no outcome yet is a refusal or a plain error; the
+          // outcome set after `graph.invoke` (parse_failed, discarded) is kept.
+          if (outcome === undefined) {
+            span?.setAttributes({
+              [`${MARKER_PREFIX}.outcome`]: outcomeOfThrown(error),
+            });
           }
-        );
-        setGraphCounterAttributes(span, graphResult);
-
-        logger.debug(
-          () => `Graph execution completed: ${graphResult.insights?.length ?? 0} discoveries`
-        );
-
-        const {
-          errors,
-          generationAttempts,
-          hallucinationFailures,
-          maxGenerationAttempts,
-          maxHallucinationFailures,
-        } = graphResult;
-
-        throwSpanSafeErrorIfCountsExceeded({
-          errors,
-          generationAttempts,
-          hallucinationFailures,
-          logger,
-          maxGenerationAttempts,
-          maxHallucinationFailures,
-        });
-
-        return {
-          alertsContextCount: graphResult.anonymizedDocuments.length,
-          discoveries: graphResult.insights,
-          generationAttempts,
-          hallucinationFailures,
-          replacements: graphResult.replacements,
-        };
+          throw error;
+        }
       }
     )
   );

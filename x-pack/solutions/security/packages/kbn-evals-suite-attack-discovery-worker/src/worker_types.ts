@@ -130,6 +130,26 @@ export interface ReviewArtifact {
   analysis?: ReviewAnalysisUsage;
 }
 
+/** One generation call's validity marker, read from its `attack_discovery.graph` span. */
+export interface GenerationCallRecord {
+  executionId: string;
+  /** `ok | parse_failed | refused | error | discarded`; absent on a span written before the marker. */
+  outcome?: string;
+  /** Parse errors the call retried through (the graph's `errors_count`). */
+  parseErrors: number;
+}
+
+/**
+ * Per-call validity of a run's generation calls, joined by workflow execution id (never by time
+ * window). `expected` is the runner's `batches_total`; undefined when the runner reported none.
+ */
+export interface GenerationCalls {
+  expected?: number;
+  records: GenerationCallRecord[];
+  /** Why the records could not be read (no trace client, query failed). */
+  unavailable?: string;
+}
+
 export interface WorkerOutcomeEvent {
   stepId: string;
   status: string;
@@ -211,4 +231,6 @@ export interface WorkerArtifacts {
   outcomes: WorkerOutcomeEvent[];
   /** Set when the runner reported that no batch produced an attack; see `GenerationFault`. */
   generationFault?: GenerationFault;
+  /** Absent when no trace client was available; `ValidOutput` then scores `marker_missing`. */
+  generationCalls?: GenerationCalls;
 }

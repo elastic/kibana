@@ -185,6 +185,32 @@ describe('GenerateStepDefinition', () => {
       );
     });
 
+    it('stamps the graph with the execution_uuid input (the run join id)', async () => {
+      await stepDefinition.handler({
+        ...mockContext,
+        input: { ...defaultInput, execution_uuid: 'orchestration-uuid' },
+      } as any);
+
+      expect(mockInvokeAttackDiscoveryGraphWithAlerts).toHaveBeenCalledWith(
+        expect.objectContaining({ executionUuid: 'orchestration-uuid' })
+      );
+    });
+
+    it('falls back to the workflow run id when execution_uuid is absent or empty', async () => {
+      await stepDefinition.handler(mockContext as any);
+      await stepDefinition.handler({
+        ...mockContext,
+        input: { ...defaultInput, execution_uuid: '' },
+      } as any);
+
+      expect(mockInvokeAttackDiscoveryGraphWithAlerts.mock.calls[0][0].executionUuid).toBe(
+        'test-execution-id'
+      );
+      expect(mockInvokeAttackDiscoveryGraphWithAlerts.mock.calls[1][0].executionUuid).toBe(
+        'test-execution-id'
+      );
+    });
+
     it('passes no telemetryMetadata when neither input is set', async () => {
       await stepDefinition.handler(mockContext as any);
 

@@ -58,12 +58,20 @@ export const PIPELINE_CODE_EVALUATORS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * CODE evaluators gated on a model-level rate rather than per run: a miss is reported, and
+ * `assertValidOutputRate` decides at the end of the dataset.
+ */
+export const RATE_GATED_CODE_EVALUATORS: ReadonlySet<string> = new Set(['ValidOutput']);
+
+/**
  * CODE evaluators that measure the model's judgement. They are scored, logged as warnings and
  * listed in the run summary, but never fail the dataset: a gate on them fails every weak model
  * alike, and the run could no longer tell models apart.
  */
 export const QUALITY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
   'AlertIdSurvival',
+  // Rate-gated, see `RATE_GATED_CODE_EVALUATORS`; a single invalid run never fails the dataset.
+  'ValidOutput',
   'VerdictMatchesGold',
   'BlindReviewAbstained',
   AUDIT_FORBIDDEN_JOIN_EVALUATOR_NAME,
@@ -126,12 +134,29 @@ export const isCodeMiss = ({
   return score == null || score < (CODE_PASS_THRESHOLDS[evaluator] ?? 1);
 };
 
+/** Generation calls summed over a model's runs, from each run's `ValidOutput` metadata. */
+export interface CallTotals {
+  calls: number;
+  parseErrors: number;
+  invalidCalls: number;
+}
+
 export interface RunCollector {
   scores: ScoreSink;
   codeFailures: CodeFailure[];
+  callTotals: CallTotals;
 }
 
-export const createRunCollector = (): RunCollector => ({ scores: new Map(), codeFailures: [] });
+export const createRunCollector = (): RunCollector => ({
+  scores: new Map(),
+  codeFailures: [],
+  callTotals: { calls: 0, parseErrors: 0, invalidCalls: 0 },
+});
+
+const numberIn = (metadata: Record<string, unknown> | undefined, key: string): number => {
+  const value = metadata?.[key];
+  return typeof value === 'number' ? value : 0;
+};
 
 /** `<space>: <scenario>`, tolerating a row whose input is missing or partial. */
 export const describeRow = (
@@ -186,6 +211,12 @@ export const withScoreCollection = (
       const bucket = collector.scores.get(evaluator.name) ?? [];
       bucket.push(result.score ?? null);
       collector.scores.set(evaluator.name, bucket);
+      if (evaluator.name === 'ValidOutput') {
+        const totals = collector.callTotals;
+        totals.calls += numberIn(result.metadata, 'calls');
+        totals.parseErrors += numberIn(result.metadata, 'parseErrors');
+        totals.invalidCalls += numberIn(result.metadata, 'invalid');
+      }
       const miss = isCodeMiss({
         evaluator: evaluator.name,
         score: result.score,
@@ -255,6 +286,37 @@ export const assertCodeScoresPass = (datasetName: string, allFailures: CodeFailu
       '\n'
     )}`
   );
+};
+
+/** A model passes `ValidOutput` when at least this share of its runs had every call valid. */
+export const VALID_OUTPUT_MIN_RATE = 0.95;
+
+/**
+ * Model-level gate. `CODE_PASS_THRESHOLDS` is per run, but validity is a rate over a model's runs
+ * (19/20 passes, 18/20 fails), so it is checked here over the whole dataset's score sink. Each
+ * dataset experiment runs one model/routing. No score, or a null one, counts as invalid.
+ */
+export const assertValidOutputRate = (
+  datasetName: string,
+  scores: ScoreSink,
+  totals: CallTotals = { calls: 0, parseErrors: 0, invalidCalls: 0 },
+  log?: ToolingLog
+): void => {
+  const valid = scores.get('ValidOutput');
+  if (!valid || valid.length === 0) {
+    throw new Error(`${datasetName}: no ValidOutput scores recorded`);
+  }
+  const passed = valid.filter((score) => score === 1).length;
+  const parseRate = totals.calls === 0 ? 0 : (totals.parseErrors / totals.calls) * 100;
+  const detail = `${passed}/${valid.length} valid runs; ${totals.invalidCalls}/${
+    totals.calls
+  } invalid calls; ${parseRate.toFixed(1)} parse failures per 100 calls`;
+  if (passed / valid.length < VALID_OUTPUT_MIN_RATE) {
+    throw new Error(
+      `${datasetName}: ValidOutput below ${VALID_OUTPUT_MIN_RATE * 100}% (${detail})`
+    );
+  }
+  log?.info(`${datasetName}: ValidOutput passed (${detail})`);
 };
 
 export interface EvaluatorSummaryRow {

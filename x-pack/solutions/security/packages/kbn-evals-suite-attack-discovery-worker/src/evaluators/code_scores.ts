@@ -708,6 +708,71 @@ export const scoreStageModelResolved =
     };
   };
 
+const markerMissing = (explanation: string): CodeScore => ({
+  score: 0,
+  explanation,
+  metadata: { reason: 'marker_missing' },
+});
+
+/**
+ * Every generation call of the run produced a valid output. Fail-closed: a missing trace client,
+ * record, outcome or a record count other than the runner's `batches_total` scores 0, never N/A.
+ * A call that hit parse errors and then parsed is valid; its errors only feed the parse-failure
+ * rate (per 100 calls) reported in the metadata.
+ */
+export const scoreValidOutput: CodeScorer = (_expected, artifacts) => {
+  const calls = artifacts.generationCalls;
+  if (!calls || calls.unavailable !== undefined) {
+    return markerMissing(`no per-call markers: ${calls?.unavailable ?? 'not collected'}`);
+  }
+  const { expected, records } = calls;
+  if (expected === undefined || records.length !== expected) {
+    return {
+      score: 0,
+      explanation: `expected ${
+        expected ?? 'an unknown number of'
+      } generation call(s), found ${records.length} marker(s)`,
+      metadata: { reason: 'count_mismatch', expected, found: records.length },
+    };
+  }
+  if (records.some(({ outcome }) => outcome === undefined)) {
+    return markerMissing('a generation call span carries no outcome');
+  }
+  if (records.length === 0) {
+    return {
+      score: 1,
+      explanation: 'the run made no generation calls (batches_total is 0)',
+      metadata: { reason: 'no_calls', calls: 0, invalid: 0, parseErrors: 0 },
+    };
+  }
+  const parseErrors = records.reduce((sum, record) => sum + record.parseErrors, 0);
+  const parseFailuresPer100Calls = (parseErrors / records.length) * 100;
+  const invalid = records.filter(({ outcome }) => outcome !== 'ok');
+  const metadata = {
+    parseFailuresPer100Calls,
+    calls: records.length,
+    invalid: invalid.length,
+    parseErrors,
+  };
+  return invalid.length === 0
+    ? {
+        score: 1,
+        explanation: `all ${
+          records.length
+        } call(s) valid; ${parseFailuresPer100Calls.toFixed(1)} parse failures per 100 calls`,
+        metadata,
+      }
+    : {
+        score: 0,
+        explanation: `${invalid.length}/${records.length} call(s) invalid (${parseFailuresPer100Calls.toFixed(
+          1
+        )} parse failures per 100 calls): ${invalid
+          .map(({ executionId, outcome }) => `${executionId}=${outcome}`)
+          .join(', ')}`,
+        metadata: { ...metadata, reason: 'invalid_call' },
+      };
+};
+
 /** Scorer and the stage it belongs to, so generation and review quality can be read apart. */
 export const CODE_SCORERS: ReadonlyArray<{ name: string; stage: Stage; scorer: CodeScorer }> = [
   { name: 'RunnerCompleted', stage: 'pipeline', scorer: scoreRunnerCompleted },
@@ -722,4 +787,5 @@ export const CODE_SCORERS: ReadonlyArray<{ name: string; stage: Stage; scorer: C
   { name: 'BlindReviewAbstained', stage: 'review', scorer: scoreBlindReviewAbstained },
   { name: 'ParkedAtGate', stage: 'pipeline', scorer: scoreParkedAtGate },
   { name: 'OutcomeReported', stage: 'pipeline', scorer: scoreOutcomeReported },
+  { name: 'ValidOutput', stage: 'generation', scorer: scoreValidOutput },
 ];
