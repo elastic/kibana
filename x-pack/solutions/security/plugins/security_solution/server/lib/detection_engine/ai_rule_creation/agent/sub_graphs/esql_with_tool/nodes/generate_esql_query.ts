@@ -78,17 +78,19 @@ Optimize for Elastic Security: Suggest additional filters, aggregations, or enha
         connector,
       };
 
-      // Pass target indices to generateEsql, so it skips its own search, which only finds local indices.
-      const { resources } = await indexExplorer({
+      // Pass the target to generateEsql, so it skips its own search, which only finds local indices.
+      const {
+        resources: [picked],
+      } = await indexExplorer({
         nlQuery: state.userQuery,
         indexPattern: '*,*:*',
-        limit: 3,
+        limit: 1,
         esClient,
         model: scopedModel,
         logger,
       });
 
-      if (resources.length === 0) {
+      if (!picked) {
         events?.reportProgress('No index matches the request');
         return {
           rejectionReason: {
@@ -98,7 +100,9 @@ Optimize for Elastic Security: Suggest additional filters, aggregations, or enha
         };
       }
 
-      const target = resources.map((resource) => resource.name).join(',');
+      // The same data often lives on several clusters, so search the picked name on all of them.
+      const name = picked.name.slice(picked.name.indexOf(':') + 1);
+      const target = `${name},*:${name}`;
 
       // Generate ES|QL query using agent_builder tool
       const esqlResponse = await generateEsql({

@@ -56,22 +56,21 @@ describe('generateEsqlQueryNode', () => {
     indexExplorerMock.mockResolvedValue({ resources: [resource('logs-windows-default')] });
   });
 
-  // generateEsql's own discovery searches `*`, which leaves out remote clusters, so the
-  // node discovers across local and remote clusters and hands the picks over.
-  it('discovers the target across local and remote clusters', async () => {
-    indexExplorerMock.mockResolvedValue({
-      resources: [resource('logs-windows-default'), resource('remote_lab:logs-windows-default')],
-    });
+  it.each([
+    ['a local pick', 'logs-windows-default'],
+    ['a remote pick', 'remote_lab:logs-windows-default'],
+  ])('searches %s on every cluster', async (_, picked) => {
+    indexExplorerMock.mockResolvedValue({ resources: [resource(picked)] });
     generateEsqlMock.mockResolvedValue({ query: 'FROM logs-windows-default' });
 
     const node = await createNode();
     await node(createState());
 
     expect(indexExplorerMock).toHaveBeenCalledWith(
-      expect.objectContaining({ indexPattern: '*,*:*', limit: 3 })
+      expect.objectContaining({ indexPattern: '*,*:*', limit: 1 })
     );
     expect(generateEsqlMock).toHaveBeenCalledWith(
-      expect.objectContaining({ index: 'logs-windows-default,remote_lab:logs-windows-default' })
+      expect.objectContaining({ index: 'logs-windows-default,*:logs-windows-default' })
     );
   });
 
