@@ -6,13 +6,12 @@
  */
 
 import type { VersionedAttachment } from '@kbn/agent-builder-common';
-import type { HuntCoordinatorCoreResult } from '../hunt_coordinator';
 import {
   MATCH_HOST,
-  MATCH_RUN_SHAPES,
   MATCH_TECHNIQUE_ID,
+  findingAttachments,
+  matchRunResult,
 } from '../common/match_run_shapes.fixture';
-import { buildSseData, buildUnconfirmedSseData, type SseEntry } from '../common/sse_mapper';
 import { readCurrentRunState, readUnconfirmedFindingHosts } from './read_current_run_state';
 import type { RehydrateProcessSelectors } from './rehydrate_process_selectors';
 
@@ -562,34 +561,30 @@ describe('readCurrentRunState', () => {
   });
 
   // A confidence above 1 fails the read schema, while the run and report ids still match.
-  it('skips a current-run finding that does not parse, and counts only the ones that do', async () => {
-    const state = await readCurrentRunState({
-      attachments: [
+  it.each([
+    [
+      'skips a finding and counts only the ones that parse',
+      [
         sseAttachment({ attachmentId: 'sse-1', title: 'Parsed finding' }),
         sseAttachment({ attachmentId: 'sse-2', title: 'Unparseable finding', confidence: 2 }),
       ],
-      reportId,
-      runId,
-      resolveHostEnrollment,
-      rehydrateProcessSelectors,
-    });
-
-    expect({ sseCount: state?.sseCount, titles: state?.titles }).toEqual({
-      sseCount: 1,
-      titles: ['Parsed finding'],
-    });
-  });
-
-  it('returns undefined when the only current-run finding does not parse', async () => {
+      { sseCount: 1, titles: ['Parsed finding'] },
+    ],
+    [
+      'returns undefined when the only finding does not parse',
+      [sseAttachment({ confidence: 2 })],
+      undefined,
+    ],
+  ])('%s', async (_label, attachments, expected) => {
     const state = await readCurrentRunState({
-      attachments: [sseAttachment({ confidence: 2 })],
+      attachments,
       reportId,
       runId,
       resolveHostEnrollment,
       rehydrateProcessSelectors,
     });
 
-    expect(state).toBeUndefined();
+    expect(state && { sseCount: state.sseCount, titles: state.titles }).toEqual(expected);
   });
 
   it('extracts and dedupes user.name and service.name entities across current-run SSEs', async () => {
@@ -1149,32 +1144,20 @@ describe('readCurrentRunState', () => {
     });
   });
   describe('"Needs review" findings', () => {
-    const runShape = (name: string): HuntCoordinatorCoreResult => {
-      const found = MATCH_RUN_SHAPES.find((candidate) => candidate.name === name);
-      if (!found) {
-        throw new Error(`No run shape named ${name}`);
-      }
-      return found.result;
-    };
-    const result = runShape('a confirmed technique plus a match on another');
-    const asAttachment = ({ attachment_id: id, data }: SseEntry): VersionedAttachment => ({
-      id,
-      type: 'security.significant_security_event',
-      current_version: 1,
-      versions: [{ version: 1, created_at: '2026-07-30T15:00:00.000Z', content_hash: id, data }],
-    });
-    const confirmed = buildSseData(result, reportId, { spaceId: 'default' }).map(asAttachment);
-    const unconfirmed = buildUnconfirmedSseData(result, reportId, { spaceId: 'default' }).map(
-      asAttachment
-    );
-    const read = (attachments: VersionedAttachment[], run = result.run_id) =>
+    const result = matchRunResult('a confirmed technique plus a match on another');
+    const { confirmed, unconfirmed } = findingAttachments(result, reportId);
+    const read = (attachments: VersionedAttachment[]) =>
       readCurrentRunState({
         attachments,
         reportId,
-        runId: run,
+        runId: result.run_id,
         resolveHostEnrollment,
         rehydrateProcessSelectors,
       });
+    const hostsOf = (
+      attachments: VersionedAttachment[],
+      over: Partial<Parameters<typeof readUnconfirmedFindingHosts>[0]> = {}
+    ) => readUnconfirmedFindingHosts({ attachments, reportId, runId: result.run_id, ...over });
 
     it('reads the run state from the confirmed findings alone, and counts only those', async () => {
       const withMatch = await read([...confirmed, ...unconfirmed]);
@@ -1183,33 +1166,20 @@ describe('readCurrentRunState', () => {
       expect(withMatch).toEqual(await read(confirmed));
       expect(withMatch?.sseCount).toBe(confirmed.length);
       expect(withMatch?.hosts.map(({ name }) => name)).not.toContain(MATCH_HOST);
-    });
-
-    it('reads no run state when the only current-run findings need review', async () => {
       expect(await read(unconfirmed)).toBeUndefined();
     });
 
     it('names the hosts of each current-run finding that needs review, by technique', () => {
-      expect(
-        readUnconfirmedFindingHosts({
-          attachments: [...confirmed, ...unconfirmed],
-          reportId,
-          runId: result.run_id,
-        })
-      ).toEqual({ [MATCH_TECHNIQUE_ID]: [MATCH_HOST] });
+      expect(hostsOf([...confirmed, ...unconfirmed])).toEqual({
+        [MATCH_TECHNIQUE_ID]: [MATCH_HOST],
+      });
     });
 
-    it('names none from another run or another report', () => {
-      expect(
-        readUnconfirmedFindingHosts({ attachments: unconfirmed, reportId, runId: 'run-other' })
-      ).toEqual({});
-      expect(
-        readUnconfirmedFindingHosts({
-          attachments: unconfirmed,
-          reportId: 'rpt-other',
-          runId: result.run_id,
-        })
-      ).toEqual({});
+    it.each([
+      ['run', { runId: 'run-other' }],
+      ['report', { reportId: 'rpt-other' }],
+    ])('names none from another %s', (_label, over) => {
+      expect(hostsOf(unconfirmed, over)).toEqual({});
     });
   });
 });

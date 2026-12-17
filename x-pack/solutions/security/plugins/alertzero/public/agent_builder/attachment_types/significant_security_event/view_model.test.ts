@@ -103,6 +103,20 @@ const parseOrThrow = (data: unknown): SignificantSecurityEventAttachmentData => 
   return parsed;
 };
 
+/** A confirmed finding whose Behavior Hunt behaviors include a match row. */
+const confirmedWithMatch = (over: Record<string, unknown> = {}) =>
+  parseOrThrow({
+    ...baseParsed,
+    ...over,
+    hunt_result: {
+      ...tier1OnlyHunt,
+      tier2: {
+        status: 'behaviors_proposed',
+        behaviors: [{ ...matchBehavior, confidence: 0.93 }],
+      },
+    },
+  });
+
 describe('toSseViewModel', () => {
   it('keeps stored summary, basis and detections on a new payload', () => {
     const parsed = parseOrThrow({
@@ -375,24 +389,11 @@ describe('toSseViewModel', () => {
   it('counts hosts and users from the match rows only on a finding that needs review', () => {
     const { entityLine } = toSseViewModel(parseOrThrow(needsReviewPayload));
 
-    expect(entityLine.hostCount).toBe(1);
-    expect(entityLine.userCount).toBe(1);
+    expect(entityLine).toMatchObject({ hostCount: 1, userCount: 1 });
   });
 
   it('keeps the larger IOC Hunt counts on a confirmed finding with a match row', () => {
-    const parsed = parseOrThrow({
-      ...baseParsed,
-      hunt_result: {
-        ...tier1OnlyHunt,
-        tier2: {
-          status: 'behaviors_proposed',
-          behaviors: [{ ...matchBehavior, confidence: 0.93 }],
-        },
-      },
-    });
-
-    const { entityLine } = toSseViewModel(parsed);
-    expect(entityLine.hostCount).toBe(5);
+    expect(toSseViewModel(confirmedWithMatch()).entityLine.hostCount).toBe(5);
   });
 
   it('groups events by detection, including an Other events bucket with old-payload M', () => {
@@ -475,17 +476,7 @@ describe('buildSignificantSecurityEventHeadline', () => {
   });
 
   it('keeps the basis badge on a confirmed finding with a match row', () => {
-    const parsed = parseOrThrow({
-      ...baseParsed,
-      basis: 'ioc_strong',
-      hunt_result: {
-        ...tier1OnlyHunt,
-        tier2: {
-          status: 'behaviors_proposed',
-          behaviors: [{ ...matchBehavior, confidence: 0.93 }],
-        },
-      },
-    });
+    const parsed = confirmedWithMatch({ basis: 'ioc_strong' });
 
     expect(buildSignificantSecurityEventHeadline(parsed, undefined).basisBadge).toEqual({
       label: 'Strong IOC',

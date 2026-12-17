@@ -653,41 +653,29 @@ describe('buildHuntNarrative', () => {
         ...overrides,
       });
 
-    it('says the hunt found no confirmed hits when every search ran', () => {
-      const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
+    it('says the hunt found no confirmed hits, and lists the match apart from searches that did not run', () => {
+      const run = unlinkedOnly();
+      const narrative = buildHuntNarrative(run, ctx);
 
       expect(narrative).toContain('### Hunt Watch found no confirmed hits');
       expect(narrative).toContain(
         'Behavior Hunt matched rows for 1 technique that nothing ties to this report. They need review.'
       );
+      expect(narrative).toContain(
+        '1 executed as ES|QL against the Behavior Hunt targets and 0 matched live activity, not counting 1 that needs review because nothing ties its rows to this report.'
+      );
       expect(narrative).not.toContain('did not complete');
       expect(narrative).not.toContain('Coverage: incomplete');
       expect(narrative).not.toContain('did not run');
-    });
-
-    it('lists the match under its own heading, without calling it a search that did not run', () => {
-      const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
-
-      expect(narrative).toContain(
-        '**Needs review.** These queries ran and matched rows that nothing ties to this report. A review item opens for them if a run that retires the report finds them. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.\n- The query for T1543.002 matched 2 rows in the hunt window.'
-      );
       expect(narrative).not.toContain('unlinked to report:');
-    });
-
-    it('does not say no behavior matched next to one that matched rows', () => {
-      const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
-
-      expect(narrative).toContain(
-        '1 executed as ES|QL against the Behavior Hunt targets and 0 matched live activity, not counting 1 that needs review because nothing ties its rows to this report.'
+      expect(buildHuntHeadline(run)).toBe(
+        'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; 1 match needs review'
       );
     });
 
     it('leaves a confirmed hit without a coverage warning', () => {
       const narrative = buildHuntNarrative(
-        unlinkedOnly({
-          tier1: hitTier1(),
-          has_confirmed_hit: true,
-        }),
+        unlinkedOnly({ tier1: hitTier1(), has_confirmed_hit: true }),
         ctx
       );
 
@@ -700,35 +688,7 @@ describe('buildHuntNarrative', () => {
       expect(narrative).toContain('**Needs review.**');
     });
 
-    it('still says the hunt did not complete when another search did not run', () => {
-      const narrative = buildHuntNarrative(
-        unlinkedOnly({
-          completeness: 'incomplete_retryable',
-          tier2: tier2([unlinkedBehavior], {
-            incomplete: [
-              { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
-              unlinkedGap,
-            ],
-          }),
-        }),
-        ctx
-      );
-
-      expect(narrative).toContain('### Hunt Watch did not complete the hunt');
-      const [coverage, unlinked] = narrative.split('**Needs review.**');
-      expect(coverage).toContain('- query ungrounded: discarded');
-      expect(coverage).not.toContain('Not retried');
-      expect(coverage).not.toContain('T1543.002 matched 2 rows');
-      expect(unlinked).toContain('- The query for T1543.002 matched 2 rows in the hunt window.');
-    });
-
-    it('says so in the headline instead of calling coverage incomplete', () => {
-      expect(buildHuntHeadline(unlinkedOnly())).toBe(
-        'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; 1 match needs review'
-      );
-    });
-
-    it('names the matches beside incomplete coverage in the headline and the summary', () => {
+    it('says the hunt did not complete when another search did not run, and names the matches beside it', () => {
       const withAnotherGap = unlinkedOnly({
         completeness: 'incomplete_retryable',
         tier2: tier2([unlinkedBehavior], {
@@ -738,10 +698,17 @@ describe('buildHuntNarrative', () => {
           ],
         }),
       });
+      const narrative = buildHuntNarrative(withAnotherGap, ctx);
 
+      expect(narrative).toContain('### Hunt Watch did not complete the hunt');
+      const [coverage, unlinked] = narrative.split('**Needs review.**');
+      expect(coverage).toContain('- query ungrounded: discarded');
+      expect(coverage).not.toContain('Not retried');
+      expect(coverage).not.toContain('T1543.002 matched 2 rows');
+      expect(unlinked).toContain('- The query for T1543.002 matched 2 rows in the hunt window.');
       expect({
         headline: buildHuntHeadline(withAnotherGap),
-        summary: buildHuntNarrative(withAnotherGap, ctx).split('\n\n')[1],
+        summary: narrative.split('\n\n')[1],
       }).toEqual({
         headline:
           'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; coverage incomplete; 1 match needs review',

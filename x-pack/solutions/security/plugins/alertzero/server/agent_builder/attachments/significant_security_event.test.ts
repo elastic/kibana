@@ -16,6 +16,7 @@ import {
   MATCH_EXTRACTION_CONFIDENCE,
   MATCH_RUN_SHAPES,
   MATCH_TECHNIQUE_ID,
+  matchRunResult,
 } from '../../services/watches/hunt/common/match_run_shapes.fixture';
 
 const validPayload = {
@@ -399,21 +400,21 @@ describe('createSignificantSecurityEventAttachmentType', () => {
   });
 
   describe('a run with a match', () => {
-    const findingsOf = (result: (typeof MATCH_RUN_SHAPES)[number]['result']) => [
+    const spec = { spaceId: 'default' };
+    const findings = MATCH_RUN_SHAPES.flatMap(({ name, result }) => [
       ...(result.has_confirmed_hit
-        ? buildSseData(result, 'tr-1', { spaceId: 'default' }).map(({ data }) => ({
-            kind: 'confirmed',
-            data,
-          }))
+        ? buildSseData(result, 'tr-1', spec).map(
+            ({ data }) => [`the confirmed finding of ${name}`, data] as const
+          )
         : []),
-      ...buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' }).map(({ data }) => ({
-        kind: 'needs review',
-        data,
-      })),
-    ];
-    const findings = MATCH_RUN_SHAPES.flatMap(({ name, result }) =>
-      findingsOf(result).map(({ kind, data }) => [`the ${kind} finding of ${name}`, data] as const)
-    );
+      ...buildUnconfirmedSseData(result, 'tr-1', spec).map(
+        ({ data }) => [`the needs review finding of ${name}`, data] as const
+      ),
+    ]);
+    const textOfNeedsReview = async (name: string) => {
+      const [entry] = buildUnconfirmedSseData(matchRunResult(name), 'tr-1', spec);
+      return formatToText(attachmentType, formatContext, entry.data);
+    };
     const findingsListingTheMatch = findings.filter(([, data]) =>
       data.hunt_result?.tier2?.behaviors.some(
         ({ technique_id: techniqueId }) => techniqueId === MATCH_TECHNIQUE_ID
@@ -457,9 +458,7 @@ describe('createSignificantSecurityEventAttachmentType', () => {
     });
 
     it('heads a "Needs review" finding as one, with no extraction numbers anywhere', async () => {
-      const [{ result }] = MATCH_RUN_SHAPES;
-      const [entry] = buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
-      const value = await formatToText(attachmentType, formatContext, entry.data);
+      const value = await textOfNeedsReview('matches only');
 
       expect({
         lines: value
@@ -484,11 +483,9 @@ describe('createSignificantSecurityEventAttachmentType', () => {
     });
 
     it("says IOC Hunt's figures are the whole report's and none is tied to the match", async () => {
-      const { result } =
-        MATCH_RUN_SHAPES.find(({ name }) => name.startsWith('a confirmed IOC Hunt hit')) ??
-        MATCH_RUN_SHAPES[0];
-      const [entry] = buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
-      const value = await formatToText(attachmentType, formatContext, entry.data);
+      const value = await textOfNeedsReview(
+        'a confirmed IOC Hunt hit with no technique plus a match'
+      );
 
       expect(value.split('\n').filter((line) => line.startsWith('IOC Hunt'))).toEqual([
         'IOC Hunt, for the whole report: environment_hits_found, 3 total hits (1 returned), 1 affected hosts, 0 affected users. None of them is tied to this match.',

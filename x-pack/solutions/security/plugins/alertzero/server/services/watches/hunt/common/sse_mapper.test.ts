@@ -20,6 +20,7 @@ import {
   MATCH_TECHNIQUE_ID,
   MATCH_USER,
   matchBehavior,
+  matchRunResult,
 } from './match_run_shapes.fixture';
 
 const huntResultOf = (entry: ReturnType<typeof buildSseData>[number]) => {
@@ -1760,20 +1761,26 @@ const writeIssues = (data: unknown): string[] => {
     : parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
 };
 
-const shapeNamed = (name: string) => {
-  const shape = MATCH_RUN_SHAPES.find((candidate) => candidate.name === name);
-  if (!shape) throw new Error(`no run shape named ${name}`);
-  return shape;
-};
+const unconfirmedOf = (result: HuntCoordinatorCoreResult) =>
+  buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
+const confirmedOf = (result: HuntCoordinatorCoreResult) =>
+  buildSseData(result, 'tr-1', { spaceId: 'default' });
+const withTier2Behaviors = (
+  result: HuntCoordinatorCoreResult,
+  behaviors: ReturnType<typeof matchBehavior>[]
+): HuntCoordinatorCoreResult => ({
+  ...result,
+  tier2: result.tier2 && { ...result.tier2, behaviors },
+});
+const MATCHES_ONLY = matchRunResult('matches only');
+const IOC_PLUS_MATCH = matchRunResult('a confirmed IOC Hunt hit with no technique plus a match');
 
 describe('buildUnconfirmedSseData', () => {
   it.each(MATCH_RUN_SHAPES.map((shape) => [shape.name, shape] as const))(
     'builds one entry per match the run did not corroborate, on %s',
     (_name, { result, unconfirmedTechniqueIds }) => {
-      const entries = buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
-
       expect(
-        entries.map((entry) => ({
+        unconfirmedOf(result).map((entry) => ({
           attachment_id: entry.attachment_id,
           technique: entry.data.unconfirmed_technique_id,
           issues: writeIssues(entry.data),
@@ -1794,9 +1801,7 @@ describe('buildUnconfirmedSseData', () => {
   );
 
   it('is a low finding that needs review, with no extraction numbers and only the match rows', () => {
-    const [entry] = buildUnconfirmedSseData(shapeNamed('matches only').result, 'tr-1', {
-      spaceId: 'default',
-    });
+    const [entry] = unconfirmedOf(MATCHES_ONLY);
     const { data } = entry;
     const huntResult = huntResultOf(entry);
     const [behavior] = huntResult.tier2?.behaviors ?? [];
@@ -1854,14 +1859,9 @@ describe('buildUnconfirmedSseData', () => {
       execution: matchBehavior().execution,
       unlinkedMatch: matchBehavior().unlinked_match,
     });
-  });
 
-  it('keeps the query but drops the line that carries extraction severity and risk score', () => {
-    const [entry] = buildUnconfirmedSseData(shapeNamed('matches only').result, 'tr-1', {
-      spaceId: 'default',
-    });
-    const query = huntResultOf(entry).tier2?.behaviors[0].validated_esql ?? '';
-
+    // The query still runs, but the line carrying extraction severity and risk score is gone.
+    const query = behavior?.validated_esql ?? '';
     expect({
       severityLine: query.includes('// severity:'),
       riskScore: query.includes('risk_score'),
@@ -1872,11 +1872,7 @@ describe('buildUnconfirmedSseData', () => {
   });
 
   it("copies IOC Hunt's status and counts, and none of its hits, refs, assets or indicators", () => {
-    const [entry] = buildUnconfirmedSseData(
-      shapeNamed('a confirmed IOC Hunt hit with no technique plus a match').result,
-      'tr-1',
-      { spaceId: 'default' }
-    );
+    const [entry] = unconfirmedOf(IOC_PLUS_MATCH);
 
     expect({
       tier1: huntResultOf(entry).tier1,
@@ -1896,14 +1892,8 @@ describe('buildUnconfirmedSseData', () => {
   });
 
   it('still builds the entry when the match kept no rows', () => {
-    const { result } = shapeNamed('matches only');
-    const [behavior] = result.tier2?.behaviors ?? [];
-    const { unlinked_match: _rows, ...withoutRows } = behavior;
-    const [entry] = buildUnconfirmedSseData(
-      { ...result, tier2: result.tier2 && { ...result.tier2, behaviors: [withoutRows] } },
-      'tr-1',
-      { spaceId: 'default' }
-    );
+    const [{ unlinked_match: _rows, ...withoutRows }] = MATCHES_ONLY.tier2?.behaviors ?? [];
+    const [entry] = unconfirmedOf(withTier2Behaviors(MATCHES_ONLY, [withoutRows]));
 
     expect({
       technique: entry.data.unconfirmed_technique_id,
@@ -1914,47 +1904,32 @@ describe('buildUnconfirmedSseData', () => {
   });
 
   it('holds the list to 20 entries', () => {
-    const { result } = shapeNamed('matches only');
     const behaviors = Array.from({ length: 21 }, (_, i) =>
       matchBehavior({ technique_id: `T15${String(i).padStart(2, '0')}` })
     );
-    const entries = buildUnconfirmedSseData(
-      { ...result, tier2: result.tier2 && { ...result.tier2, behaviors } },
-      'tr-1',
-      { spaceId: 'default' }
-    );
 
-    expect(entries).toHaveLength(20);
+    expect(unconfirmedOf(withTier2Behaviors(MATCHES_ONLY, behaviors))).toHaveLength(20);
   });
 });
 
 describe('buildSseData on a run with a match', () => {
-  it.each(
-    MATCH_RUN_SHAPES.filter(({ result }) => result.has_confirmed_hit).map(
-      (shape) => [shape.name, shape] as const
-    )
-  )("keeps the match's rows out of every confirmed field, on %s", (_name, { result }) => {
-    const entries = buildSseData(result, 'tr-1', { spaceId: 'default' });
-    const confirmedFields = entries.map(({ data }) => ({
-      entities: data.entities,
-      events: data.events,
-      alerts: data.alerts,
-      affectedHosts: data.hunt_result?.tier2?.behaviors.flatMap(
-        ({ affected_hosts: hosts = [], affected_users: users = [] }) => [...hosts, ...users]
-      ),
-    }));
-
-    expect(JSON.stringify(confirmedFields)).not.toContain(MATCH_HOST);
-    expect(JSON.stringify(confirmedFields)).not.toContain(MATCH_USER);
-    expect(entries.flatMap(({ data }) => writeIssues(data))).toEqual([]);
-  });
-
   it.each(MATCH_RUN_SHAPES.filter(({ result }) => result.has_confirmed_hit))(
-    "leaves the match's rows off every behavior of the confirmed finding, on $name",
+    "keeps the match's rows out of the confirmed finding, on $name",
     ({ result }) => {
-      const entries = buildSseData(result, 'tr-1', { spaceId: 'default' });
+      const entries = confirmedOf(result);
+      const confirmedFields = entries.map(({ data }) => ({
+        entities: data.entities,
+        events: data.events,
+        alerts: data.alerts,
+        affectedHosts: data.hunt_result?.tier2?.behaviors.flatMap(
+          ({ affected_hosts: hosts = [], affected_users: users = [] }) => [...hosts, ...users]
+        ),
+      }));
       const behaviors = entries.flatMap((entry) => huntResultOf(entry).tier2?.behaviors ?? []);
 
+      expect(JSON.stringify(confirmedFields)).not.toContain(MATCH_HOST);
+      expect(JSON.stringify(confirmedFields)).not.toContain(MATCH_USER);
+      expect(entries.flatMap(({ data }) => writeIssues(data))).toEqual([]);
       expect({
         count: behaviors.length > 0,
         withRows: behaviors.filter((behavior) => Object.hasOwn(behavior, 'unlinked_match')),
@@ -1968,31 +1943,22 @@ describe('buildSseData on a run with a match', () => {
   );
 
   it("still keeps the match's rows on the unconfirmed entry of the same run", () => {
-    const { result } = shapeNamed('a confirmed IOC Hunt hit with no technique plus a match');
-    const [confirmed] = buildSseData(result, 'tr-1', { spaceId: 'default' });
-    const [unconfirmed] = buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
+    const [confirmed] = confirmedOf(IOC_PLUS_MATCH);
+    const [unconfirmed] = unconfirmedOf(IOC_PLUS_MATCH);
+    const rowsOf = (entry: typeof confirmed) =>
+      huntResultOf(entry).tier2?.behaviors.map(({ unlinked_match: rows }) => rows);
 
-    expect({
-      confirmed: huntResultOf(confirmed).tier2?.behaviors.map(({ unlinked_match: rows }) => rows),
-      unconfirmed: huntResultOf(unconfirmed).tier2?.behaviors.map(
-        ({ unlinked_match: rows }) => rows
-      ),
-    }).toEqual({
+    expect({ confirmed: rowsOf(confirmed), unconfirmed: rowsOf(unconfirmed) }).toEqual({
       confirmed: [undefined],
       unconfirmed: [matchBehavior().unlinked_match],
     });
   });
 
   it('never lets an oversized unlinked_match reach a report-scoped confirmed entry', () => {
-    const { result } = shapeNamed('a confirmed IOC Hunt hit with no technique plus a match');
     const oversized = matchBehavior({
       unlinked_match: { hosts: Array.from({ length: 21 }, (_, i) => `host-${i}`) },
     });
-    const [entry] = buildSseData(
-      { ...result, tier2: result.tier2 && { ...result.tier2, behaviors: [oversized] } },
-      'tr-1',
-      { spaceId: 'default' }
-    );
+    const [entry] = confirmedOf(withTier2Behaviors(IOC_PLUS_MATCH, [oversized]));
 
     expect({
       corroborated: entry.data.corroborated_technique_id,

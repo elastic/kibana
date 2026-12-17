@@ -945,40 +945,28 @@ describe('SignificantSecurityEventInlineContent', () => {
       ).toHaveTextContent('1 behavior not run: 1 with an unrunnable query');
     });
 
-    it('says a hit count is a floor when the query returned as many rows as it may', async () => {
+    it('words a row count that reached the limit as a floor, and a match nothing ties to the report with its rows', async () => {
+      const unlinked = {
+        executed: true,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report' as const,
+      };
       await renderOpen([
         behaviorAt(1, {
           validated_esql: EXECUTABLE_ESQL,
           execution: { executed: true, row_count: 100, hit: true, row_limit_reached: true },
         }),
+        behaviorAt(2, {
+          validated_esql: EXECUTABLE_ESQL,
+          execution: { ...unlinked, row_count: 2 },
+        }),
+        behaviorAt(3, {
+          validated_esql: EXECUTABLE_ESQL,
+          execution: { ...unlinked, row_count: 100, row_limit_reached: true },
+        }),
       ]);
 
       expect(screen.getByText('Hit: at least 100 rows')).toBeInTheDocument();
-    });
-
-    it('shows a match nothing ties to the report with its rows, not as a bare reason code', async () => {
-      await renderOpen([
-        behaviorAt(1, {
-          validated_esql: EXECUTABLE_ESQL,
-          execution: {
-            executed: true,
-            row_count: 2,
-            hit: false,
-            inconclusive_reason: 'unlinked_to_report',
-          },
-        }),
-        behaviorAt(2, {
-          validated_esql: EXECUTABLE_ESQL,
-          execution: {
-            executed: true,
-            row_count: 100,
-            hit: false,
-            inconclusive_reason: 'unlinked_to_report',
-            row_limit_reached: true,
-          },
-        }),
-      ]);
-
       expect(screen.getByText('Needs review: 2 rows')).toBeInTheDocument();
       expect(screen.getByText('Needs review: at least 100 rows')).toBeInTheDocument();
       expect(screen.queryByText('Inconclusive')).not.toBeInTheDocument();
@@ -2121,7 +2109,7 @@ describe('SignificantSecurityEventInlineContent', () => {
       return row;
     };
 
-    it('labels a finding that needs review at low, with no extraction numbers', () => {
+    it('shows a finding that needs review at low, with the match rows and no extraction numbers', async () => {
       renderCard(needsReviewData());
 
       const statusRow = screen.getByTestId('alertzeroSignificantSecurityEventStatusRow');
@@ -2130,24 +2118,22 @@ describe('SignificantSecurityEventInlineContent', () => {
       ).toHaveTextContent(/^Needs review$/);
       expect(statusRow).toHaveTextContent('low · open · 30% confidence');
       expect(screen.getByTestId(SSE_ATTACHMENT_TEST_ID)).not.toHaveTextContent(/93%|critical/);
-    });
-
-    it('shows the match row as needs review, with its row count and no match percent', async () => {
-      renderCard(needsReviewData());
-
-      const row = rowFor(await openQueriesRun(1), 'T1543.002');
-      expect(within(row).getByText('Needs review: at least 100 rows')).toBeInTheDocument();
-      expect(row).not.toHaveTextContent('%');
-    });
-
-    it('says IOC Hunt figures are for the whole report when IOC Hunt matched', () => {
-      renderCard(needsReviewData());
-
       expect(
         screen.getByTestId('alertzeroSignificantSecurityEventIocHuntWholeReport')
       ).toHaveTextContent(
         'IOC Hunt matched 3 events across the whole report. None of them is tied to this match.'
       );
+      const entityLine = screen.getByTestId(SSE_ATTACHMENT_ENTITY_LINE_TEST_ID);
+      expect(entityLine).toHaveTextContent('1 host · 1 user');
+      expect(entityLine).not.toHaveTextContent(/5 hosts|4 users/);
+      expect(
+        within(screen.getByTestId('alertzeroSignificantSecurityEventEvidence')).getByText(
+          NEEDS_REVIEW_BULLET
+        )
+      ).toBeInTheDocument();
+      const row = rowFor(await openQueriesRun(1), 'T1543.002');
+      expect(within(row).getByText('Needs review: at least 100 rows')).toBeInTheDocument();
+      expect(row).not.toHaveTextContent('%');
     });
 
     it('leaves the IOC Hunt note out when IOC Hunt matched nothing', () => {
@@ -2156,24 +2142,6 @@ describe('SignificantSecurityEventInlineContent', () => {
       expect(
         screen.queryByTestId('alertzeroSignificantSecurityEventIocHuntWholeReport')
       ).not.toBeInTheDocument();
-    });
-
-    it("counts hosts and users from the match's rows, not from IOC Hunt", () => {
-      renderCard(needsReviewData());
-
-      const entityLine = screen.getByTestId(SSE_ATTACHMENT_ENTITY_LINE_TEST_ID);
-      expect(entityLine).toHaveTextContent('1 host · 1 user');
-      expect(entityLine).not.toHaveTextContent(/5 hosts|4 users/);
-    });
-
-    it('shows its one evidence bullet', () => {
-      renderCard(needsReviewData());
-
-      expect(
-        within(screen.getByTestId('alertzeroSignificantSecurityEventEvidence')).getByText(
-          NEEDS_REVIEW_BULLET
-        )
-      ).toBeInTheDocument();
     });
 
     it.each([

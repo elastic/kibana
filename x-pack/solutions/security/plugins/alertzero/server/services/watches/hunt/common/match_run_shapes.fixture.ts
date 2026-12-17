@@ -5,14 +5,16 @@
  * 2.0.
  */
 
+import type { VersionedAttachment } from '@kbn/agent-builder-common';
 import type { HuntCoordinatorCoreResult } from '../hunt_coordinator';
+import { buildSseData, buildUnconfirmedSseData, type SseEntry } from './sse_mapper';
 
 type Behavior = NonNullable<HuntCoordinatorCoreResult['tier2']>['behaviors'][number];
 type Tier1 = HuntCoordinatorCoreResult['tier1'];
 
 /** The match's technique, whose query matched rows that nothing ties to the report. */
 export const MATCH_TECHNIQUE_ID = 'T1543.002';
-export const CONFIRMED_TECHNIQUE_ID = 'T1078.004';
+const CONFIRMED_TECHNIQUE_ID = 'T1078.004';
 
 /** Extraction numbers on the match. No surface may print them for its rows. */
 export const MATCH_EXTRACTION_CONFIDENCE = 0.93;
@@ -168,8 +170,6 @@ const run = (
 export interface MatchRunShape {
   name: string;
   result: HuntCoordinatorCoreResult;
-  /** Techniques that get a confirmed finding of their own (none means one report-scoped entry). */
-  confirmedTechniqueIds: string[];
   /** Techniques that get a "Needs review" finding. */
   unconfirmedTechniqueIds: string[];
 }
@@ -179,25 +179,21 @@ export const MATCH_RUN_SHAPES: MatchRunShape[] = [
   {
     name: 'matches only',
     result: run(tier1(), [matchBehavior()]),
-    confirmedTechniqueIds: [],
     unconfirmedTechniqueIds: [MATCH_TECHNIQUE_ID],
   },
   {
     name: 'a confirmed technique plus a match on another',
     result: run(tier1(), [confirmedBehavior(), matchBehavior()]),
-    confirmedTechniqueIds: [CONFIRMED_TECHNIQUE_ID],
     unconfirmedTechniqueIds: [MATCH_TECHNIQUE_ID],
   },
   {
     name: 'a confirmed IOC Hunt hit with no technique plus a match',
     result: run(tier1Hit(), [matchBehavior()]),
-    confirmedTechniqueIds: [],
     unconfirmedTechniqueIds: [MATCH_TECHNIQUE_ID],
   },
   {
     name: 'a technique confirmed by an attributed IOC Hunt hit whose behavior has only unlinked rows',
     result: run(tier1Hit(MATCH_TECHNIQUE_ID), [matchBehavior()]),
-    confirmedTechniqueIds: [MATCH_TECHNIQUE_ID],
     unconfirmedTechniqueIds: [],
   },
 ];
@@ -215,4 +211,27 @@ export const withoutMatchRows = (result: HuntCoordinatorCoreResult): HuntCoordin
         },
       }
     : {}),
+});
+
+export const matchRunResult = (name: string): HuntCoordinatorCoreResult => {
+  const shape = MATCH_RUN_SHAPES.find((candidate) => candidate.name === name);
+  if (!shape) {
+    throw new Error(`No run shape named ${name}`);
+  }
+  return shape.result;
+};
+
+const asAttachment = ({ attachment_id: id, data }: SseEntry): VersionedAttachment => ({
+  id,
+  type: 'security.significant_security_event',
+  current_version: 1,
+  versions: [{ version: 1, created_at: '2026-07-30T15:00:00.000Z', content_hash: id, data }],
+});
+
+/** What the run attached: its confirmed findings, and a "Needs review" finding per match. */
+export const findingAttachments = (result: HuntCoordinatorCoreResult, reportId: string) => ({
+  confirmed: result.has_confirmed_hit
+    ? buildSseData(result, reportId, { spaceId: 'default' }).map(asAttachment)
+    : [],
+  unconfirmed: buildUnconfirmedSseData(result, reportId, { spaceId: 'default' }).map(asAttachment),
 });
