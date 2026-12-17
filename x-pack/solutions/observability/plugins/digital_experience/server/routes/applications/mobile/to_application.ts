@@ -42,7 +42,8 @@ export const toApplication = (
   row: MobileApplicationRow,
   latestRelease: string | null,
   previousCrashFreeSessions: number | null = null,
-  previousExperienceScore: number | null = null
+  previousExperienceScore: number | null = null,
+  scored = true
 ): MobileApplicationSummary => {
   const {
     [MOBILE_FIELDS.serviceName]: serviceName,
@@ -70,7 +71,7 @@ export const toApplication = (
       crashFreeShareOf(sessions, crashedSessions),
       previousCrashFreeSessions
     ),
-    experienceScore: toComparedValue(experienceScore(experienceCounts), previousExperienceScore),
+    experienceScore: toComparedValue(scored ? experienceScore(experienceCounts) : null, previousExperienceScore),
     experienceCounts,
     errorRate: sessions > 0 ? exceptions / sessions : null,
     lastSeen: lastSeen ?? null,

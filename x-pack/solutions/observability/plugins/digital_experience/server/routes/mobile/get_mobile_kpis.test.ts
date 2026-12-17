@@ -91,6 +91,19 @@ describe('getMobileKpis', () => {
     expect(kpis.experienceCounts).toEqual({ good: 820, tolerating: 100, frustrated: 80 });
   });
 
+  it('gives no score for a range starting before the summaries cover it', async () => {
+    const { kpis } = await kpisOf(
+      10,
+      [esqlResponse([{ docs: 10, sessions: 10, users: 5, frustrated_sessions: 1 }])],
+      { serviceName: 'shop-mobile' },
+      undefined,
+      NOW - 5 * DAY
+    );
+
+    expect(kpis.experienceScore.value).toBeNull();
+    expect(kpis.sessions.value).toBe(10);
+  });
+
   it('reads the session summaries in every query', async () => {
     const { requests } = await kpisOf(1);
 

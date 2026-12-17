@@ -26,6 +26,7 @@ import {
   mobileSessionSummaries,
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
+  rangeInSummaries,
   type MobileSummaryIndices,
 } from '../../lib/mobile/summary_queries';
 import { toEnvironments, toPlatforms } from '../../lib/mobile/rows';
@@ -152,7 +153,7 @@ export const getMobileKpis = async ({
     ),
     crashFreeUsers: toComparedValue(rowCrashFreeUsersOf(current), rowCrashFreeUsersOf(before)),
     experienceScore: toComparedValue(
-      experienceScore(experienceCounts),
+      rangeInSummaries(start, summariesFrom) ? experienceScore(experienceCounts) : null,
       experienceScore(rowExperienceCountsOf(before))
     ),
     experienceCounts,

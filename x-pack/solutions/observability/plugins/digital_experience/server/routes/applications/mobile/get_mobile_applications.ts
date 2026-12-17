@@ -17,6 +17,7 @@ import { runEsql } from '../../../lib/esql';
 import {
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
+  rangeInSummaries,
   type MobileSummaryIndices,
 } from '../../../lib/mobile/summary_queries';
 import { toEnvironments } from '../../../lib/mobile/rows';
@@ -143,6 +144,7 @@ const searchMobileApplications = async ({
     ])
   );
 
+  const scored = rangeInSummaries(start, summariesFrom);
   return {
     applications: applicationRows.map((row) => {
       const serviceName = row[MOBILE_FIELDS.serviceName];
@@ -150,7 +152,8 @@ const searchMobileApplications = async ({
         row,
         latestByApplication.get(serviceName) ?? null,
         previousCrashFreeByApplication.get(serviceName) ?? null,
-        previousExperienceByApplication.get(serviceName) ?? null
+        previousExperienceByApplication.get(serviceName) ?? null,
+        scored
       );
     }),
     environments: toEnvironments(environmentRows),
