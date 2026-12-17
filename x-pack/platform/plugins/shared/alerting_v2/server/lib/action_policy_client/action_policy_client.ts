@@ -208,7 +208,7 @@ export class ActionPolicyClient {
         attributes,
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(attributes.apiKey, false);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser);
       if (SavedObjectsErrorHelpers.isConflictError(e)) {
         const conflictId = params.options?.id ?? 'unknown';
         throw Boom.conflict(`Action policy with id "${conflictId}" already exists`, {
@@ -292,7 +292,7 @@ export class ActionPolicyClient {
         version: params.options.version,
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, false);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser);
       throw e;
     }
 
@@ -442,7 +442,7 @@ export class ActionPolicyClient {
         },
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, false);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser);
       throw e;
     }
 
@@ -732,7 +732,7 @@ export class ActionPolicyClient {
         version: existingVersion,
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, false);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser);
       throw e;
     }
 
