@@ -103,7 +103,7 @@ const attemptParallelDetection = async ({ scopedClusterClient, dates }: Detectio
   const formats = [
     ...textStructureResponses.reduce((acc, response) => {
       if (isFulfilled(response)) {
-        response.value.joda_timestamp_formats?.forEach((format) => acc.add(format));
+        response.value.java_timestamp_formats?.forEach((format) => acc.add(format));
       }
 
       return acc;
