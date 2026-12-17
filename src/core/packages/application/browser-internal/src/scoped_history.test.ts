@@ -198,22 +198,45 @@ describe('ScopedHistory', () => {
       expect(h.action).toBe('PUSH');
     });
 
-    it('throws exceptions for write operations', () => {
+    it('ignores navigation calls', () => {
       const gh = createMemoryHistory();
       gh.push('/app/wow');
-      expect(gh.length).toBe(2);
+      gh.push('/app/wow/page');
       const h = new ScopedHistory(gh, '/app/wow');
       gh.push('/app/other'); // Make it fall out of scope
 
-      expect(() => h.push('/new-page')).toThrowErrorMatchingInlineSnapshot(
-        `"ScopedHistory instance has fell out of navigation scope for basePath: /app/wow"`
-      );
-      expect(() => h.replace('/new-page')).toThrow();
-      expect(() => h.go(1)).toThrow();
-      expect(() => h.goBack()).toThrow();
-      expect(() => h.goForward()).toThrow();
-      expect(() => h.block()).toThrow();
-      expect(() => h.createHref({ pathname: '/test', search: '' })).toThrow();
+      h.push('/new-page');
+      h.replace('/new-page');
+      h.go(-1);
+      h.goBack();
+      h.goForward();
+
+      expect(gh.location.pathname).toEqual('/app/other');
+      expect(gh.length).toBe(4);
+    });
+
+    it('does not block navigation', () => {
+      const gh = createMemoryHistory();
+      gh.push('/app/wow');
+      const h = new ScopedHistory(gh, '/app/wow');
+      gh.push('/app/other'); // Make it fall out of scope
+
+      const blockHandler = jest.fn().mockReturnValue(false);
+      const unregister = h.block(blockHandler);
+      gh.push('/app/another');
+
+      expect(blockHandler).not.toHaveBeenCalled();
+      expect(gh.location.pathname).toEqual('/app/another');
+      expect(() => unregister()).not.toThrow();
+    });
+
+    it('keeps creating scoped hrefs', () => {
+      const gh = createMemoryHistory();
+      gh.push('/app/wow');
+      const h = new ScopedHistory(gh, '/app/wow');
+      gh.push('/app/other'); // Make it fall out of scope
+
+      expect(h.createHref({ pathname: '/test', search: '?a=b' })).toEqual('/app/wow/test?a=b');
     });
   });
 
@@ -469,16 +492,6 @@ describe('ScopedHistory', () => {
       gh.push('/app/other');
 
       expect(gh.location.pathname).toEqual('/app/other');
-    });
-
-    it('throws if the history is no longer active', () => {
-      initHistory();
-
-      gh.push('/app/other');
-
-      expect(() => h.block()).toThrowErrorMatchingInlineSnapshot(
-        `"ScopedHistory instance has fell out of navigation scope for basePath: /app/wow"`
-      );
     });
 
     it('unregisters the block handler when the history is no longer active', () => {

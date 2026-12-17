@@ -29,8 +29,8 @@ export class CoreScopedHistory<
   HistoryLocationState = unknown,
 > implements ScopedHistory<HistoryLocationState> {
   /**
-   * Tracks whether or not the user has left this history's scope. All methods throw errors if called after scope has
-   * been left.
+   * Tracks whether or not the user has left this history's scope. Once scope has been left, navigation methods are
+   * no-ops, `listen` and `block` return no-op callbacks, and `createHref` keeps building hrefs.
    */
   private isActive = true;
   /**
@@ -107,7 +107,9 @@ export class CoreScopedHistory<
     pathOrLocation: Path | LocationDescriptorObject<HistoryLocationState>,
     state?: HistoryLocationState
   ): void => {
-    this.verifyActive();
+    if (!this.isActive) {
+      return;
+    }
     if (typeof pathOrLocation === 'string') {
       this.parentHistory.push(this.prependBasePath(pathOrLocation), state);
     } else {
@@ -125,7 +127,9 @@ export class CoreScopedHistory<
     pathOrLocation: Path | LocationDescriptorObject<HistoryLocationState>,
     state?: HistoryLocationState
   ): void => {
-    this.verifyActive();
+    if (!this.isActive) {
+      return;
+    }
     if (typeof pathOrLocation === 'string') {
       this.parentHistory.replace(this.prependBasePath(pathOrLocation), state);
     } else {
@@ -141,7 +145,9 @@ export class CoreScopedHistory<
    *          entries available, this is a no-op.
    */
   public go = (n: number): void => {
-    this.verifyActive();
+    if (!this.isActive) {
+      return;
+    }
     if (n === 0) {
       this.parentHistory.go(n);
     } else if (n < 0) {
@@ -159,7 +165,6 @@ export class CoreScopedHistory<
    * {@link ScopedHistory.go | ScopedHistory.go(-1)}. If no more entries are available backwards, this is a no-op.
    */
   public goBack = () => {
-    this.verifyActive();
     this.go(-1);
   };
 
@@ -168,7 +173,6 @@ export class CoreScopedHistory<
    * {@link ScopedHistory.go | ScopedHistory.go(1)}. If no more entries are available forwards, this is a no-op.
    */
   public goForward = () => {
-    this.verifyActive();
     this.go(1);
   };
 
@@ -178,7 +182,9 @@ export class CoreScopedHistory<
   public block = (
     prompt?: boolean | string | TransitionPromptHook<HistoryLocationState>
   ): UnregisterCallback => {
-    this.verifyActive();
+    if (!this.isActive) {
+      return () => {};
+    }
 
     const unregisterCallback = this.parentHistory.block(prompt);
     this.blockUnregisterCallbacks.add(unregisterCallback);
@@ -219,7 +225,6 @@ export class CoreScopedHistory<
     location: LocationDescriptorObject<HistoryLocationState>,
     { prependBasePath = true }: { prependBasePath?: boolean } = {}
   ): Href => {
-    this.verifyActive();
     if (prependBasePath) {
       location = this.prependBasePath(location);
       if (location.pathname === undefined) {
@@ -271,15 +276,6 @@ export class CoreScopedHistory<
       ...location,
       pathname: location.pathname.replace(new RegExp(`^${this.basePath}`), ''),
     };
-  }
-
-  /** Called on each public method to ensure that we have not fallen out of scope yet. */
-  private verifyActive() {
-    if (!this.isActive) {
-      throw new Error(
-        `ScopedHistory instance has fell out of navigation scope for basePath: ${this.basePath}`
-      );
-    }
   }
 
   /**

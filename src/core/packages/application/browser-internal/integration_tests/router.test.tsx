@@ -171,6 +171,34 @@ describe('AppRouter', () => {
     expect(setAppActionMenu).not.toHaveBeenCalled();
   });
 
+  it('lets a late mount use its history without navigating away from the next app', async () => {
+    const { mounter, unmount } = mounters.get('app1')!;
+    let resolveMount = () => {};
+    const mountPromise = new Promise<void>((resolve) => {
+      resolveMount = resolve;
+    });
+    let href: string | undefined;
+
+    mounter.mount.mockImplementation(async ({ history }) => {
+      await mountPromise;
+      history.listen(jest.fn());
+      href = history.createHref({ pathname: '/page' });
+      history.replace('/redirected');
+      history.push('/pushed');
+      return unmount;
+    });
+
+    await navigate('/app/app1/settings');
+    await navigate('/app/app2');
+
+    resolveMount();
+    await update();
+
+    expect(href).toEqual('/app/app1/page');
+    expect(globalHistory.location.pathname).toEqual('/app/app2');
+    expect(unmount).toHaveBeenCalledTimes(1);
+  });
+
   it('does not let a late mount clear the next app loading state', async () => {
     const app1 = mounters.get('app1')!;
     const app2 = mounters.get('app2')!;
