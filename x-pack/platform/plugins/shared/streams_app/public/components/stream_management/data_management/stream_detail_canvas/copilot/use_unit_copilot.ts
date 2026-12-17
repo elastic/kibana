@@ -18,7 +18,12 @@ import { useKibana } from '../../../../../hooks/use_kibana';
 import type { Unit } from '../../../../../services/unit_repository';
 import { resolveUnitDraft } from './resolve_unit_draft';
 import type { UnitDraftIgnoreReason } from './resolve_unit_draft';
-import { buildUnitChatConfig, registerUnitAttachmentUi } from './unit_copilot_chat';
+import {
+  buildUnitAttachment,
+  buildUnitChatConfig,
+  holdsUnitAttachment,
+  registerUnitAttachmentUi,
+} from './unit_copilot_chat';
 
 export interface UseUnitCopilotParams {
   unitId: string;
@@ -42,7 +47,7 @@ const getNotStagedText = (reason: UnitDraftIgnoreReason): string | undefined => 
     case 'stale':
       return i18n.translate('xpack.streams.canvas.copilot.draftNotStagedStaleText', {
         defaultMessage:
-          'The Map changed while the draft was being made, so the draft would undo that change. Ask again.',
+          'The draft was made from a Map that differs from this one, so it would undo changes here. Ask again.',
       });
     case 'invalid':
       return i18n.translate('xpack.streams.canvas.copilot.draftNotStagedInvalidText', {
@@ -115,10 +120,11 @@ export const useUnitCopilot = ({
   }, [agentBuilder, canShowChat]);
 
   const isAvailable = Boolean(agentBuilder) && hasAccess && isReady;
-  const chatConfig = useMemo(
-    () => buildUnitChatConfig({ unitId, unit, hasUnsavedChanges, canEdit: !readOnly }),
+  const chatState = useMemo(
+    () => ({ unitId, unit, hasUnsavedChanges, canEdit: !readOnly }),
     [hasUnsavedChanges, readOnly, unit, unitId]
   );
+  const chatConfig = useMemo(() => buildUnitChatConfig(chatState), [chatState]);
 
   // The chat reads the attachment when a round starts, so it is kept at what the Map shows.
   useEffect(() => {
@@ -128,6 +134,31 @@ export const useUnitCopilot = ({
     registerUnitAttachmentUi(agentBuilder);
     agentBuilder.setChatConfig(chatConfig);
   }, [agentBuilder, chatConfig, isAvailable]);
+
+  // The chat drops what a page attached when a round ends and when the user starts, opens or
+  // deletes a conversation. The Map attaches itself again to a conversation that does not hold
+  // what it shows, or the agent would draft from the saved unit for a Map it cannot see.
+  const attachment = useMemo(() => buildUnitAttachment(chatState), [chatState]);
+  const attachmentRef = useRef(attachment);
+  useEffect(() => {
+    attachmentRef.current = attachment;
+  }, [attachment]);
+
+  useEffect(() => {
+    if (!agentBuilder || !isAvailable) {
+      return;
+    }
+    const subscription = agentBuilder.events.ui.activeConversation$.subscribe((active) => {
+      const isLoading = active?.id !== undefined && active.conversation === undefined;
+      if (!active || isLoading) {
+        return;
+      }
+      if (!holdsUnitAttachment(active.conversation, attachmentRef.current)) {
+        agentBuilder.addAttachment(attachmentRef.current);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [agentBuilder, isAvailable]);
 
   // Leaving the Map takes its unit out of the chat, or the agent would keep drafting for a Map
   // that is no longer there to receive the draft.

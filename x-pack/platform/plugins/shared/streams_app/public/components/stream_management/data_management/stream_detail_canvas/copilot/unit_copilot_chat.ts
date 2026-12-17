@@ -6,7 +6,9 @@
  */
 
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
+import { isEqual } from 'lodash';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
+import type { Conversation } from '@kbn/agent-builder-common';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { i18n } from '@kbn/i18n';
 import {
@@ -15,6 +17,7 @@ import {
   STREAMS_UNIT_ATTACHMENT_TYPE,
 } from '@kbn/streams-plugin/common';
 import type { StreamsUnitAttachmentData } from '@kbn/streams-plugin/common';
+import { streamsUnitSchema } from '@kbn/streams-schema';
 import { toPublishedUnit } from '../../../../../services/unit_connections';
 import type { Unit } from '../../../../../services/unit_repository';
 import { withoutMapPlaceholder } from './map_placeholder';
@@ -35,15 +38,52 @@ export interface UnitChatState {
 export const toChatUnit = (unit: Unit): Unit['unit'] =>
   withoutMapPlaceholder(toPublishedUnit(unit).unit);
 
+// A unit that crossed the network went through the unit schema and JSON, so units are compared
+// with the defaults the first adds and without the undefined values the second drops.
+export const toComparableUnit = (unit: Unit['unit']): Unit['unit'] => {
+  const parsed = streamsUnitSchema.safeParse(unit);
+  return JSON.parse(JSON.stringify(parsed.success ? parsed.data : unit));
+};
+
+export type UnitAttachment = AttachmentInput<
+  typeof STREAMS_UNIT_ATTACHMENT_TYPE,
+  StreamsUnitAttachmentData
+> & { id: string; data: StreamsUnitAttachmentData };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/**
+ * Whether a conversation holds the Map as `attachment` describes it. The chat drops what a page
+ * attached once a round ends or the user starts another conversation, so the Map checks this
+ * to know when to attach itself again.
+ */
+export const holdsUnitAttachment = (
+  conversation: Conversation | undefined,
+  { id, data: shown }: UnitAttachment
+): boolean => {
+  const held = conversation?.attachments?.find(
+    (attachment) => attachment.id === id && attachment.active !== false
+  );
+  const data = held?.versions.find(({ version }) => version === held.current_version)?.data;
+  if (!isRecord(data)) {
+    return false;
+  }
+  const unit = streamsUnitSchema.safeParse(data.unit);
+  return (
+    unit.success &&
+    data.has_unsaved_changes === shown.has_unsaved_changes &&
+    data.can_edit === shown.can_edit &&
+    isEqual(toComparableUnit(unit.data), toComparableUnit(shown.unit))
+  );
+};
+
 export const buildUnitAttachment = ({
   unitId,
   unit,
   hasUnsavedChanges,
   canEdit,
-}: UnitChatState): AttachmentInput<
-  typeof STREAMS_UNIT_ATTACHMENT_TYPE,
-  StreamsUnitAttachmentData
-> => ({
+}: UnitChatState): UnitAttachment => ({
   id: getStreamsUnitAttachmentId(unitId),
   type: STREAMS_UNIT_ATTACHMENT_TYPE,
   data: {

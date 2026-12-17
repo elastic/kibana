@@ -10,7 +10,7 @@ import { streamsUnitSchema } from '@kbn/streams-schema';
 import type { UnitDraftUiEventData } from '@kbn/streams-plugin/common';
 import type { Unit } from '../../../../../services/unit_repository';
 import { withMapPlaceholderOf, withoutMapPlaceholder } from './map_placeholder';
-import { toChatUnit } from './unit_copilot_chat';
+import { toChatUnit, toComparableUnit } from './unit_copilot_chat';
 
 type UnitConfiguration = Unit['unit'];
 
@@ -26,18 +26,11 @@ export type UnitDraftResolution =
   | { kind: 'stage'; unit: Unit }
   | { kind: 'ignore'; reason: UnitDraftIgnoreReason };
 
-// `based_on` went through the unit schema and JSON on its way here, so the Map's unit is compared
-// with the defaults the first adds and without the undefined values the second drops.
-const comparable = (unit: UnitConfiguration): UnitConfiguration => {
-  const parsed = streamsUnitSchema.safeParse(unit);
-  return JSON.parse(JSON.stringify(parsed.success ? parsed.data : unit));
-};
-
 // A draft is made from the unit the chat was given. A second draft of the same answer is made from
 // the first, which the Map holds as it was staged.
 const isMadeFromMap = (basedOn: UnitConfiguration, current: Unit): boolean =>
   [toChatUnit(current), withoutMapPlaceholder(current.unit)].some((shown) =>
-    isEqual(comparable(shown), comparable(basedOn))
+    isEqual(toComparableUnit(shown), toComparableUnit(basedOn))
   );
 
 /** Decides whether the Map stages a draft the agent sent as an unsaved edit, or leaves the Map alone. */

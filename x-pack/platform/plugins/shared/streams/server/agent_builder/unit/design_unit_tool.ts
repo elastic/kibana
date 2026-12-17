@@ -37,7 +37,7 @@ import {
 } from './tool_ids';
 import { getUnitClients } from './unit_access';
 import type { UnitToolDependencies } from './unit_access';
-import { findConversationUnit } from './unit_attachment_type';
+import { findDraftTarget } from './unit_attachment_type';
 import { toUnitToolError, toUnitToolFailure } from './unit_tool_utils';
 
 const MAX_INSTRUCTION_LENGTH = 4000;
@@ -74,8 +74,9 @@ const STAGED_NOTE =
   "If needs_setup is not empty, the draft leaves those components out because they need a secret: tell the user to add each one with the Map's own form, and that they can then ask you to wire it in. Do not print the YAML.";
 
 const NOT_STAGED_NOTE =
-  'The draft is valid and was NOT put anywhere: no Streams Map is connected to this conversation. Nothing was saved or deployed. ' +
-  'Show the user the summary and tell them to open the Streams Map and ask there, so the draft lands on the Map for review. Print unit_yaml only if they ask for it.';
+  'No Streams Map is attached to this conversation, so the draft was made from the saved unit and you do not know whether a Map took it. Nothing was saved or deployed. ' +
+  'The draft was sent in case the user has the Map open: it then appears there as unsaved changes, with a notice. ' +
+  'Give the user the summary, and tell them that if the draft did not appear they should open the Streams Map and ask again there. Print unit_yaml only if they ask for it.';
 
 const NOTHING_TO_DRAFT_NOTE =
   'Nothing was put on the Map, because the draft is the unit as it stands. The summary says why: the unit already does what was asked, or the request could not be drafted as asked. Tell the user which it is, in the words of the summary.';
@@ -242,13 +243,15 @@ export const createDesignUnitTool = (
   excludeFromMcp: true,
   schema: designUnitSchema,
   handler: async (
-    { instruction, unit_id: unitId = STREAMS_DEFAULT_UNIT_ID },
+    { instruction, unit_id: requestedUnitId = STREAMS_DEFAULT_UNIT_ID },
     { request, spaceId, modelProvider, events, attachments }
   ) => {
+    // The agent can name a unit no Map shows. The draft is then for the Map of the conversation.
+    const conversationUnit = findDraftTarget(attachments, requestedUnitId);
+    const unitId = conversationUnit?.data.unit_id ?? requestedUnitId;
     try {
       const clients = await getUnitClients({ ...deps, request, spaceId, privilege: 'manage' });
 
-      const conversationUnit = findConversationUnit(attachments, unitId);
       if (conversationUnit && !conversationUnit.data.can_edit) {
         return toUnitToolError({
           operation: OPERATION,
@@ -299,15 +302,17 @@ export const createDesignUnitTool = (
         };
       }
 
+      // Sent without an attachment too: an open Map that has not attached yet still takes a draft
+      // made from the unit it shows.
+      const draft: UnitDraftUiEventData = {
+        unit_id: unitId,
+        unit: design.unit,
+        based_on: currentUnit,
+        summary: design.summary,
+        needs_setup: design.needsSetup,
+      };
+      events.sendUiEvent(STREAMS_UNIT_DRAFT_UI_EVENT, draft);
       if (conversationUnit) {
-        const draft: UnitDraftUiEventData = {
-          unit_id: unitId,
-          unit: design.unit,
-          based_on: conversationUnit.data.unit,
-          summary: design.summary,
-          needs_setup: design.needsSetup,
-        };
-        events.sendUiEvent(STREAMS_UNIT_DRAFT_UI_EVENT, draft);
         // A follow-up call in the same round starts from this draft, not from the unit before it.
         await attachments.update(conversationUnit.attachmentId, {
           data: { ...conversationUnit.data, unit: design.unit, has_unsaved_changes: true },

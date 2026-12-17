@@ -57,6 +57,7 @@ const setup = ({
     getAgentBuilderAccess: jest.fn().mockResolvedValue(access),
     setChatConfig: jest.fn(),
     clearChatConfig: jest.fn(),
+    addAttachment: jest.fn(),
     removeAttachment: jest.fn(),
     openChat: jest.fn(),
     attachments: {
@@ -187,6 +188,45 @@ describe('useUnitCopilot', () => {
     act(() => activeConversation$.next({ id: 'conv-2' }));
     emit(draft, 'conv-2');
     expect(stageDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('attaches the Map again to a conversation that does not hold what it shows', async () => {
+    const { result, agentBuilder, activeConversation$ } = setup();
+    await whenAvailable(result);
+    const attachment = {
+      id: 'streams-unit-default',
+      type: 'streams.unit',
+      data: { unit_id: 'default', unit: current.unit, has_unsaved_changes: false, can_edit: true },
+    };
+    const holding = (unit: typeof current.unit) =>
+      ({
+        id: 'conv-1',
+        conversation: {
+          attachments: [
+            {
+              id: attachment.id,
+              type: attachment.type,
+              current_version: 1,
+              versions: [{ version: 1, data: { ...attachment.data, unit } }],
+            },
+          ],
+        },
+      }) as unknown as ActiveConversation;
+
+    // The conversation is still loading, so what it holds is not known yet.
+    expect(agentBuilder.addAttachment).not.toHaveBeenCalled();
+
+    act(() => activeConversation$.next(holding(current.unit)));
+    expect(agentBuilder.addAttachment).not.toHaveBeenCalled();
+
+    // The user deleted the conversation or started another, which begins without the Map.
+    act(() => activeConversation$.next({ id: undefined }));
+    expect(agentBuilder.addAttachment).toHaveBeenCalledTimes(1);
+    expect(agentBuilder.addAttachment).toHaveBeenLastCalledWith(attachment);
+
+    // The chat dropped an edit made on the Map while a round ran.
+    act(() => activeConversation$.next(holding(storedLogsUnit)));
+    expect(agentBuilder.addAttachment).toHaveBeenCalledTimes(2);
   });
 
   it('opens a new conversation with a question that is sent at once', async () => {

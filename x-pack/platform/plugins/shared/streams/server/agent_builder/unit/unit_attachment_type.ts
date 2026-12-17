@@ -44,21 +44,36 @@ export interface ConversationUnit {
   data: StreamsUnitAttachmentData;
 }
 
-/** The unit the Streams Map shared with this conversation, at its latest version. */
-export const findConversationUnit = (
-  attachments: Pick<AttachmentStateManager, 'get' | 'getActive'>,
-  unitId: string
-): ConversationUnit | undefined => {
-  for (const { id, type } of attachments.getActive()) {
+type ConversationAttachments = Pick<AttachmentStateManager, 'get' | 'getActive'>;
+
+const conversationUnitsOf = (attachments: ConversationAttachments): ConversationUnit[] =>
+  attachments.getActive().flatMap(({ id, type }) => {
     if (type !== STREAMS_UNIT_ATTACHMENT_TYPE) {
-      continue;
+      return [];
     }
     const data = parseUnitAttachmentData(attachments.get(id)?.data.data);
-    if (data?.unit_id === unitId) {
-      return { attachmentId: id, data };
-    }
-  }
-  return undefined;
+    return data ? [{ attachmentId: id, data }] : [];
+  });
+
+/** The unit the Streams Map shared with this conversation, at its latest version. */
+export const findConversationUnit = (
+  attachments: ConversationAttachments,
+  unitId: string
+): ConversationUnit | undefined =>
+  conversationUnitsOf(attachments).find(({ data }) => data.unit_id === unitId);
+
+/**
+ * The Map a draft goes to: the one of `unitId`, or the only Map of the conversation when the
+ * agent named a unit that no Map shows.
+ */
+export const findDraftTarget = (
+  attachments: ConversationAttachments,
+  unitId: string
+): ConversationUnit | undefined => {
+  const units = conversationUnitsOf(attachments);
+  return (
+    units.find(({ data }) => data.unit_id === unitId) ?? (units.length === 1 ? units[0] : undefined)
+  );
 };
 
 const describeUnit = ({

@@ -16,7 +16,11 @@ import {
   STREAMS_GET_UNIT_STATS_TOOL_ID,
   STREAMS_GET_UNIT_TOOL_ID,
 } from './tool_ids';
-import { createUnitAttachmentType, findConversationUnit } from './unit_attachment_type';
+import {
+  createUnitAttachmentType,
+  findConversationUnit,
+  findDraftTarget,
+} from './unit_attachment_type';
 
 const data: StreamsUnitAttachmentData = {
   unit_id: 'default',
@@ -94,6 +98,20 @@ describe('Streams Map attachment type', () => {
           'default'
         )
       ).toBeUndefined();
+    });
+
+    it('takes the only Map of the conversation as the target of a draft for a unit no Map shows', () => {
+      const { active, snapshot } = unitAttachment(data);
+      const other = unitAttachment({ ...data, unit_id: 'other' }, 'streams-unit-other');
+      const one = manager(active, { [snapshot.id]: snapshot });
+      const two = manager([...active, ...other.active], {
+        [snapshot.id]: snapshot,
+        [other.snapshot.id]: other.snapshot,
+      });
+
+      expect(findDraftTarget(one, 'checkout')?.data.unit_id).toBe('default');
+      expect(findDraftTarget(two, 'other')?.data.unit_id).toBe('other');
+      expect(findDraftTarget(two, 'checkout')).toBeUndefined();
     });
   });
 });

@@ -328,8 +328,22 @@ describe('design unit tool', () => {
     expect(events.sendUiEvent).not.toHaveBeenCalled();
   });
 
-  it('returns the draft as YAML when no Map is connected to the conversation', async () => {
-    const { run, events } = setup();
+  it('puts the draft on the only Map of the conversation when the agent names another unit', async () => {
+    const { run, events, attachments } = setup({ attachment: mapShows() });
+
+    const { data } = onlyResult(await run({ unit_id: 'checkout' }));
+
+    expect(data).toMatchObject({ unit_id: 'default', staged_on_map: true });
+    expect(mockGetUnitOrEmpty).toHaveBeenCalledWith('default');
+    expect(events.sendUiEvent).toHaveBeenCalledWith(
+      STREAMS_UNIT_DRAFT_UI_EVENT,
+      expect.objectContaining({ unit_id: 'default' })
+    );
+    expect(attachments.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the draft made from the saved unit when no Map is attached, and returns it as YAML', async () => {
+    const { run, events, attachments } = setup();
 
     const { data } = onlyResult(await run());
 
@@ -337,7 +351,12 @@ describe('design unit tool', () => {
     expect(YAML.parse(data.unit_yaml as string)).toMatchObject({
       destinations: [{ id: 'es-checkout' }],
     });
-    expect(events.sendUiEvent).not.toHaveBeenCalled();
+    // An open Map that has not attached yet takes the draft only while it shows the saved unit.
+    expect(events.sendUiEvent).toHaveBeenCalledWith(
+      STREAMS_UNIT_DRAFT_UI_EVENT,
+      expect.objectContaining({ unit_id: 'default', unit: draftUnit, based_on: savedUnit })
+    );
+    expect(attachments.update).not.toHaveBeenCalled();
   });
 
   it('designs nothing for a user who cannot change the Map', async () => {
