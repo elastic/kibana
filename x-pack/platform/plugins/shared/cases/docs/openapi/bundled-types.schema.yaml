@@ -4126,13 +4126,7 @@ components:
               status:
                 $ref: '#/components/schemas/case_status'
               tags:
-                description: |
-                  The words and phrases that help categorize cases. The array replaces the existing tags of the case, so include every tag that the case should keep. It can be an empty array.
-                type: array
-                maxItems: 200
-                items:
-                  type: string
-                  maxLength: 256
+                $ref: '#/components/schemas/case_tags'
               title:
                 $ref: '#/components/schemas/case_title'
               closeReason:

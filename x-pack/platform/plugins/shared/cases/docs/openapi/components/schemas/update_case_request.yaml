@@ -84,15 +84,7 @@ properties:
         status:
           $ref: 'case_status.yaml'
         tags:
-          description: >
-            The words and phrases that help categorize cases.
-            The array replaces the existing tags of the case, so include every tag that the case should keep.
-            It can be an empty array.
-          type: array
-          maxItems: 200
-          items:
-            type: string
-            maxLength: 256
+          $ref: 'case_tags.yaml'
         title:
           $ref: 'case_title.yaml'
         closeReason:
