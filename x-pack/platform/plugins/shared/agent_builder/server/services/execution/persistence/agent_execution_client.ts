@@ -30,6 +30,7 @@ type CreateExecutionParams = Pick<
   | 'executionMode'
   | 'interactivity'
   | 'parentExecutionId'
+  | 'rootExecutionId'
   | 'owner'
   | 'runAs'
 >;
@@ -46,6 +47,8 @@ export interface UpdateExecutionStatusOptions {
 export interface ExecutionPeek {
   status: ExecutionStatus;
   error?: SerializedExecutionError;
+  /** Where the abort came from; only set once an abort was requested. */
+  abortReason?: ExecutionAbortReason;
   eventCount: number;
   lastHeartbeat?: string;
   conversationId?: string;
@@ -53,6 +56,7 @@ export interface ExecutionPeek {
   spaceId?: string;
   owner?: UserIdAndName;
   runAs?: AgentExecution['runAs'];
+  rootExecutionId?: string;
 }
 
 const runAsFromEs = (
@@ -72,6 +76,7 @@ const fromEs = (source: AgentExecutionProperties): AgentExecution => {
     executionMode: source.execution_mode ?? AgentExecutionMode.conversation,
     ...(source.interactivity ? { interactivity: source.interactivity } : {}),
     ...(source.parent_execution_id ? { parentExecutionId: source.parent_execution_id } : {}),
+    rootExecutionId: source.root_execution_id ?? source.execution_id,
     spaceId: source.space_id,
     ...(source.owner ? { owner: source.owner } : {}),
     ...(source.run_as ? { runAs: runAsFromEs(source.run_as) } : {}),
@@ -173,6 +178,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
     executionMode,
     interactivity,
     parentExecutionId,
+    rootExecutionId,
     owner,
     runAs,
   }: CreateExecutionParams): Promise<AgentExecution> {
@@ -194,6 +200,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
       execution_mode: executionMode,
       ...(interactivity ? { interactivity } : {}),
       parent_execution_id: parentExecutionId,
+      root_execution_id: rootExecutionId,
       space_id: spaceId,
       ...(owner ? { owner } : {}),
       ...(runAs
@@ -292,6 +299,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
         _source_includes: [
           'status',
           'error',
+          'abort_reason',
           'event_count',
           'last_heartbeat',
           'agent_params.conversationId',
@@ -299,6 +307,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
           'space_id',
           'owner',
           'run_as',
+          'root_execution_id',
         ] as string[],
       });
       const source = response._source;
@@ -311,6 +320,7 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
         space_id: spaceId,
         owner,
         run_as: runAs,
+        root_execution_id: rootExecutionId = executionId,
       } = source;
       const conversationId =
         agentParams && 'conversationId' in agentParams ? agentParams.conversationId : undefined;
@@ -318,12 +328,14 @@ class AgentExecutionClientImpl implements AgentExecutionClient {
         status: source.status,
         eventCount: source.event_count ?? 0,
         ...(source.error ? { error: source.error } : {}),
+        ...(source.abort_reason ? { abortReason: source.abort_reason } : {}),
         ...(source.last_heartbeat ? { lastHeartbeat: source.last_heartbeat } : {}),
         ...(conversationId ? { conversationId } : {}),
         ...(agentId ? { agentId } : {}),
         ...(spaceId ? { spaceId } : {}),
         ...(owner ? { owner } : {}),
         ...(runAs ? { runAs: runAsFromEs(runAs) } : {}),
+        rootExecutionId,
       };
     } catch (err) {
       if (err?.meta?.statusCode === 404) {

@@ -11,6 +11,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
+  EuiIconTip,
   EuiPanel,
   type EuiPanelProps,
   EuiSkeletonRectangle,
@@ -26,20 +27,34 @@ import type { Severity, SeverityCounts } from '@kbn/nightshift-investigations-pl
 import { getSeverityLabel, SEVERITY_OPTIONS } from '@kbn/significant-events-schema';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { SEVERITY_TILE_ICON, SEVERITY_TILE_ICON_COLORS } from '../../../common/severity';
+import { useIsMobile } from '../../../hooks/use_is_mobile';
 
 const LOADING_COUNT_ARIA_LABEL = i18n.translate(
   'xpack.nightshift.investigations.severityTileCountLoadingAriaLabel',
   { defaultMessage: 'Loading count' }
 );
 
-/** A muted tier has no section to scroll to, so its tile reads as a figure rather than a control. */
-type SeverityTileState = 'muted' | 'interactive';
+// The tile itself is the click target, so the dot is not a tab stop of its own.
+const NEW_DOT_ICON_PROPS = { tabIndex: -1 };
+
+const getNewResultsLabel = (count: number): string =>
+  i18n.translate('xpack.nightshift.investigations.severityTileNewResults', {
+    defaultMessage:
+      '{count, plural, one {# new investigation result} other {# new investigation results}}',
+    values: { count },
+  });
+
+/**
+ * `muted` — tier never present on the unfiltered page (no fill, grey icon).
+ * `present` — tier exists unfiltered but has no scroll target right now (keep fill + colour; no hover).
+ * `interactive` — section is on screen; click scrolls to it.
+ */
+type SeverityTileState = 'muted' | 'present' | 'interactive';
 
 interface SeverityTileStateStyles {
   /** `EuiPanel`'s `color` prop when a state needs a filled panel; omit for border-only. */
   panelColor?: EuiPanelProps['color'];
   panel?: SerializedStyles;
-  count?: SerializedStyles;
 }
 
 interface SeverityIconBoxStyles {
@@ -53,8 +68,13 @@ const getSeverityTileStyles = (
 ): {
   iconBox: Readonly<Record<Severity, SeverityIconBoxStyles>>;
   iconGlyphRotateUp: SerializedStyles;
+  mobileTile: SerializedStyles;
   label: SerializedStyles;
+  labelMuted: SerializedStyles;
   count: SerializedStyles;
+  countMuted: SerializedStyles;
+  countWithNew: SerializedStyles;
+  newDot: SerializedStyles;
   byState: Readonly<Record<SeverityTileState, SeverityTileStateStyles>>;
 } => {
   const { euiTheme } = euiThemeContext;
@@ -94,23 +114,44 @@ const getSeverityTileStyles = (
     iconGlyphRotateUp: css`
       transform: rotate(-90deg);
     `,
+    mobileTile: css`
+      flex: 1 1 calc(50% - ${euiTheme.size.base} / 2);
+      min-width: 0;
+    `,
     // Match EuiButtonEmpty: medium weight (EuiText has no weight prop).
     label: css`
       font-weight: ${euiTheme.font.weight.medium};
+    `,
+    labelMuted: css`
+      color: ${euiTheme.colors.textDisabled};
     `,
     // Same stack/weight as Lens metric values (`echMetricText__value` + Elastic UI Numeric).
     count: css`
       font-family: 'Elastic UI Numeric', ${euiTheme.font.family};
       font-weight: ${euiTheme.font.weight.medium};
     `,
+    countMuted: css`
+      color: ${euiTheme.colors.textDisabled};
+    `,
+    countWithNew: css`
+      position: relative;
+      display: inline-flex;
+    `,
+    // Sits on the count's top-right corner, like an unread marker.
+    newDot: css`
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: 100%;
+      line-height: 0;
+      transform: translateY(-15%);
+    `,
     byState: {
-      // Empty tiles: border only, no panel fill; count/icon stay muted.
+      // Never-present tiles: border only, no panel fill.
       muted: {
         panelColor: 'transparent',
-        count: css`
-          color: ${euiTheme.colors.textDisabled};
-        `,
       },
+      // Filtered-to-zero but present: keep the plain fill; not clickable.
+      present: {},
       // Clickable EuiPanel defaults to hover shadow `m`; use `xs` for a lighter lift.
       interactive: {
         panel: css`
@@ -127,30 +168,49 @@ const getSeverityTileStyles = (
 
 export interface InvestigationSeverityTilesProps {
   severityCounts: SeverityCounts;
+  /** Severities that have at least one open investigation before search/list filters. */
+  presentSeverities: ReadonlySet<Severity>;
+  /** Severities whose list section is currently rendered (and can be scrolled to). */
   scrollableSeverities: ReadonlySet<Severity>;
+  /** Finished investigations per severity that the user started and has not viewed yet. */
+  newCounts?: Readonly<Record<Severity, number>>;
   isLoading: boolean;
   onSeverityClick: (severity: Severity) => void;
 }
 
 export const InvestigationSeverityTiles = ({
   severityCounts,
+  presentSeverities,
   scrollableSeverities,
+  newCounts,
   isLoading,
   onSeverityClick,
 }: InvestigationSeverityTilesProps): React.ReactElement => {
   const euiThemeContext = useEuiTheme();
   const styles = useMemo(() => getSeverityTileStyles(euiThemeContext), [euiThemeContext]);
+  const isMobile = useIsMobile();
 
   return (
-    <EuiFlexGroup gutterSize="m" responsive={false}>
+    <EuiFlexGroup gutterSize="m" responsive={false} wrap={isMobile}>
       {SEVERITY_OPTIONS.map((severity) => {
         const count = severityCounts[severity];
-        const isMuted = !scrollableSeverities.has(severity);
-        const stateStyles = styles.byState[isMuted ? 'muted' : 'interactive'];
+        const isPresent = presentSeverities.has(severity);
+        const isScrollable = scrollableSeverities.has(severity);
+        // Never-present → fully muted. Present but filtered empty → keep fill + colour; zero stays muted.
+        const tileState: SeverityTileState = !isPresent
+          ? 'muted'
+          : isScrollable
+            ? 'interactive'
+            : 'present';
+        const isMuted = tileState === 'muted';
+        const stateStyles = styles.byState[tileState];
         const icon = SEVERITY_TILE_ICON[severity];
+        const countIsMuted = isMuted || count === 0;
+        const newCount = newCounts?.[severity] ?? 0;
+        const hasNew = !countIsMuted && newCount > 0;
 
         return (
-          <EuiFlexItem key={severity}>
+          <EuiFlexItem key={severity} css={isMobile ? styles.mobileTile : undefined}>
             <EuiPanel
               hasBorder
               hasShadow={false}
@@ -158,19 +218,24 @@ export const InvestigationSeverityTiles = ({
               color={stateStyles.panelColor}
               css={stateStyles.panel}
               data-test-subj={`nightshiftSeverityTile-${severity}`}
-              onClick={isMuted ? undefined : () => onSeverityClick(severity)}
-              {...(isMuted
-                ? {}
-                : getEbtProps({
+              data-tile-state={tileState}
+              onClick={isScrollable ? () => onSeverityClick(severity) : undefined}
+              {...(isScrollable
+                ? getEbtProps({
                     action: NIGHTSHIFT_EBT_ACTIONS.VIEW_SEVERITY_INVESTIGATIONS,
                     element: NIGHTSHIFT_EBT_ELEMENTS.SEVERITY_TILES,
                     // The tier is the point of the click; the count rides on the page-view event.
                     detail: severity,
-                  }))}
+                  })
+                : {})}
             >
               <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
                 <EuiFlexItem grow={false}>
-                  <EuiText color="default" size="xs" css={styles.label}>
+                  <EuiText
+                    color="default"
+                    size="xs"
+                    css={[styles.label, isMuted ? styles.labelMuted : undefined]}
+                  >
                     {getSeverityLabel(severity)}
                   </EuiText>
                 </EuiFlexItem>
@@ -204,18 +269,39 @@ export const InvestigationSeverityTiles = ({
                       </EuiFlexItem>
                     ) : (
                       <EuiFlexItem grow={false}>
-                        <EuiTitle size="l" css={[styles.count, stateStyles.count]}>
-                          <span
-                            aria-label={i18n.translate(
-                              'xpack.nightshift.investigations.severityTileCountAriaLabel',
-                              {
-                                defaultMessage: '{severityLabel} investigation count: {count}',
-                                values: { severityLabel: getSeverityLabel(severity), count },
-                              }
+                        <EuiTitle
+                          size="l"
+                          css={[styles.count, countIsMuted ? styles.countMuted : undefined]}
+                        >
+                          <span css={hasNew ? styles.countWithNew : undefined}>
+                            <span
+                              aria-label={i18n.translate(
+                                'xpack.nightshift.investigations.severityTileCountAriaLabel',
+                                {
+                                  defaultMessage: '{severityLabel} investigation count: {count}',
+                                  values: { severityLabel: getSeverityLabel(severity), count },
+                                }
+                              )}
+                              data-test-subj={`nightshiftSeverityTileCount-${severity}`}
+                            >
+                              {count}
+                            </span>
+                            {hasNew && (
+                              <span
+                                css={styles.newDot}
+                                data-test-subj={`nightshiftSeverityTileNew-${severity}`}
+                              >
+                                <EuiIconTip
+                                  type="dot"
+                                  size="s"
+                                  color="primary"
+                                  content={getNewResultsLabel(newCount)}
+                                  aria-label={getNewResultsLabel(newCount)}
+                                  iconProps={NEW_DOT_ICON_PROPS}
+                                  disableScreenReaderOutput
+                                />
+                              </span>
                             )}
-                            data-test-subj={`nightshiftSeverityTileCount-${severity}`}
-                          >
-                            {count}
                           </span>
                         </EuiTitle>
                       </EuiFlexItem>

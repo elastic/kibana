@@ -7,212 +7,51 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
-import { render, screen } from '@testing-library/react';
-import { useTable } from '@tanstack/react-table';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { screen } from '@testing-library/react';
 
-import { DataGrid } from './data_grid';
-import { createDataGridColumnHelper } from './data_grid_column';
+import type { DataGridAppearance } from './data_grid';
 
-const measureElement = jest.fn();
+import {
+  cleanupDataGridTestState,
+  mockUseTable,
+  mockUseVirtualizer,
+  renderGrid,
+  resetDataGridTestState,
+  virtualizerTestHarness,
+} from './data_grid.test.helpers';
 
-jest.mock('@tanstack/react-table', () => {
-  const actual =
-    jest.requireActual<typeof import('@tanstack/react-table')>('@tanstack/react-table');
-  return {
-    ...actual,
-    useTable: jest.fn(actual.useTable),
-  };
-});
-
-jest.mock('@tanstack/react-virtual', () => ({
-  ...jest.requireActual('@tanstack/react-virtual'),
-  useVirtualizer: jest.fn(() => ({
-    getTotalSize: () => 4_000,
-    getVirtualItems: () => [
-      { index: 0, key: 'row-0', start: 0, end: 40, size: 40, lane: 0 },
-      { index: 1, key: 'row-1', start: 40, end: 80, size: 40, lane: 0 },
-      { index: 2, key: 'row-2', start: 80, end: 120, size: 40, lane: 0 },
-    ],
-    measureElement,
-  })),
-}));
-
-interface TestRow {
-  id: string;
-  name: string;
-  value: number;
-}
-
-const columnHelper = createDataGridColumnHelper<TestRow>();
-const columns = [
-  columnHelper.accessor({
-    id: 'name',
-    header: 'Name',
-    getValue: (row) => row.name,
-    renderCell: ({ value }) => value,
-  }),
-  columnHelper.accessor({
-    id: 'value',
-    header: 'Value',
-    getValue: (row) => row.value,
-    renderCell: ({ value }) => value.toLocaleString(),
-  }),
-];
-const columnsWithAriaLabel = [
-  columnHelper.accessor({
-    id: 'name',
-    header: 'Name',
-    ariaLabel: 'Full name',
-    getValue: (row) => row.name,
-    renderCell: ({ value }) => value,
-  }),
-];
-const rows = Array.from({ length: 100 }, (_, index) => ({
-  id: `row-${index}`,
-  name: `Name ${index}`,
-  value: index,
-}));
-
-describe('DataGrid', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('renders typed column content from stable rows', () => {
-    render(
-      <DataGrid
-        ariaLabel="Example data"
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        height={160}
-      />
-    );
-
-    expect(screen.getByRole('grid', { name: 'Example data' })).not.toBeNull();
-    expect(screen.getAllByRole('columnheader')).toHaveLength(2);
-    expect(
-      screen.getByRole('columnheader', { name: 'Name' }).getAttribute('aria-label')
-    ).toBeNull();
-    expect(screen.getByText('Name 1')).not.toBeNull();
-    expect(screen.getByText('1')).not.toBeNull();
-  });
-
-  it('allows a column header to override its accessible name', () => {
-    render(
-      <DataGrid
-        ariaLabel="Example data"
-        columns={columnsWithAriaLabel}
-        rows={rows}
-        getRowId={(row) => row.id}
-        height={160}
-      />
-    );
-
-    const header = screen.getByRole('columnheader', { name: 'Full name' });
-    expect(header.textContent).toBe('Name');
-    expect(header.getAttribute('aria-label')).toBe('Full name');
-  });
-
-  it('registers data-backed columns as TanStack accessor columns', () => {
-    render(
-      <DataGrid
-        ariaLabel="Example data"
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        height={160}
-      />
-    );
-
-    const tableOptions = jest.mocked(useTable).mock.calls[0][0];
-    expect(tableOptions.columns).toHaveLength(2);
-    expect(tableOptions.columns).toEqual([
-      expect.objectContaining({ accessorFn: expect.any(Function) }),
-      expect.objectContaining({ accessorFn: expect.any(Function) }),
-    ]);
-  });
+describe('DataGrid rendering', () => {
+  beforeEach(resetDataGridTestState);
+  afterEach(cleanupDataGridTestState);
 
   it('renders only the virtual window and measures every mounted row', () => {
-    render(
-      <DataGrid
-        ariaLabel="Example data"
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        height={160}
-        virtualization={{
-          rows: {
-            estimatedHeight: 40,
-            overscan: 2,
-          },
-        }}
-      />
-    );
+    renderGrid();
 
     expect(screen.getAllByRole('row')).toHaveLength(4);
     expect(screen.getAllByRole('gridcell')).toHaveLength(6);
     expect(screen.getAllByRole('row')[1].getAttribute('data-striped')).toBe('false');
     expect(screen.getAllByRole('row')[2].getAttribute('data-striped')).toBe('true');
-    expect(measureElement).toHaveBeenCalledTimes(3);
+    expect(virtualizerTestHarness.measureElement).toHaveBeenCalledTimes(3);
   });
 
-  it('exposes the total row count and absolute indexes for virtualized rows', () => {
-    render(
-      <DataGrid
-        ariaLabel="Example data"
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        height={160}
-      />
-    );
+  it('configures Table and virtualization from stable logical identities', () => {
+    renderGrid();
 
-    expect(screen.getByRole('grid').getAttribute('aria-rowcount')).toBe('101');
-    expect(screen.getAllByRole('row').map((row) => row.getAttribute('aria-rowindex'))).toEqual([
-      '1',
-      '2',
-      '3',
-      '4',
+    const tableOptions = mockUseTable.mock.calls[0][0];
+    expect(tableOptions.columns).toEqual([
+      expect.objectContaining({ accessorFn: expect.any(Function), meta: { ariaLabel: undefined } }),
+      expect.objectContaining({ accessorFn: expect.any(Function), meta: { ariaLabel: undefined } }),
     ]);
-  });
 
-  it('configures virtualization from the final table model using stable row IDs', () => {
-    render(
-      <DataGrid
-        ariaLabel="Example data"
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        height={160}
-        virtualization={{
-          rows: {
-            estimatedHeight: 48,
-            overscan: 3,
-          },
-        }}
-      />
-    );
-
-    const virtualizerOptions = jest.mocked(useVirtualizer).mock.calls[0][0];
+    const virtualizerOptions = mockUseVirtualizer.mock.calls[0][0];
     expect(virtualizerOptions.count).toBe(100);
-    expect(virtualizerOptions.estimateSize(42)).toBe(48);
-    expect(virtualizerOptions.overscan).toBe(3);
+    expect(virtualizerOptions.estimateSize(42)).toBe(40);
+    expect(virtualizerOptions.overscan).toBe(2);
     expect(virtualizerOptions.getItemKey?.(42)).toBe('row-42');
   });
 
   it('keeps the header fixed inside the contained scroll owner', () => {
-    render(
-      <DataGrid
-        ariaLabel="Example data"
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        height={160}
-      />
-    );
+    renderGrid();
 
     const grid = screen.getByRole('grid');
     const headerRow = screen.getAllByRole('columnheader')[0].parentElement;
@@ -220,22 +59,134 @@ describe('DataGrid', () => {
       throw new Error('Expected the column header to belong to a header row.');
     }
 
+    const headerRowGroup = headerRow.parentElement;
+    if (!headerRowGroup) {
+      throw new Error('Expected the header row to belong to a header row group.');
+    }
+
     expect(grid.getAttribute('style')).toContain('block-size: 160px');
     expect(getComputedStyle(grid).overflow).toBe('auto');
-    expect(getComputedStyle(headerRow).position).toBe('sticky');
+    expect(getComputedStyle(headerRowGroup).position).toBe('sticky');
+  });
+});
+
+describe('DataGrid viewport', () => {
+  beforeEach(resetDataGridTestState);
+  afterEach(cleanupDataGridTestState);
+
+  it('gives a fixed viewport its height in pixels', () => {
+    renderGrid({ viewport: { mode: 'fixed', height: 250 } });
+
+    expect(screen.getByRole('grid').getAttribute('style')).toContain('block-size: 250px');
+    expect(mockUseVirtualizer.mock.calls[0][0].initialRect).toEqual({ width: 0, height: 250 });
   });
 
-  it('makes the scroll owner keyboard focusable', () => {
-    render(
-      <DataGrid
-        ariaLabel="Example data"
-        columns={columns}
-        rows={rows}
-        getRowId={(row) => row.id}
-        height={160}
-      />
-    );
+  it('fills its container, up to the screen height, by default', () => {
+    renderGrid({ viewport: null });
 
-    expect(screen.getByRole('grid').tabIndex).toBe(0);
+    const grid = screen.getByRole('grid');
+    expect(grid.getAttribute('style')).not.toContain('block-size');
+    expect(getComputedStyle(grid).blockSize).toBe('100%');
+    expect(getComputedStyle(grid).maxBlockSize).toBe('100dvh');
+  });
+});
+
+describe('DataGrid density', () => {
+  beforeEach(resetDataGridTestState);
+  afterEach(cleanupDataGridTestState);
+
+  it.each([
+    { label: 'the default', cellPadding: undefined, expected: '4px' },
+    { label: 'm', cellPadding: 'm', expected: '6px' },
+    { label: 'l', cellPadding: 'l', expected: '8px' },
+  ] as const)('sets $expected cell padding for $label', ({ cellPadding, expected }) => {
+    renderGrid({ density: cellPadding && { cellPadding, fontSize: 's' } });
+
+    const grid = getComputedStyle(screen.getByRole('grid'));
+    expect(grid.getPropertyValue('--kbn-data-grid-cell-padding')).toBe(expected);
+  });
+
+  it('sizes the text, and sets the minimum cell height from its line height', () => {
+    const { unmount } = renderGrid();
+    const { fontSize: smallFontSize } = getComputedStyle(screen.getByRole('grid'));
+    unmount();
+
+    renderGrid({ density: { cellPadding: 's', fontSize: 'm' } });
+
+    const grid = getComputedStyle(screen.getByRole('grid'));
+    expect(grid.fontSize).not.toBe(smallFontSize);
+    expect(grid.getPropertyValue('--kbn-data-grid-line-height')).toBe(grid.lineHeight);
+  });
+});
+
+describe('DataGrid appearance', () => {
+  beforeEach(resetDataGridTestState);
+  afterEach(cleanupDataGridTestState);
+
+  const hasLine = (element: HTMLElement, side: 'border-block-start' | 'border-block-end') =>
+    getComputedStyle(element).getPropertyValue(side).startsWith('1px solid');
+
+  interface Presentation {
+    readonly underlinedHeader: boolean;
+    readonly lineAboveFirstRow: boolean;
+    readonly linesBetweenRows: boolean;
+    readonly stripes: boolean;
+  }
+
+  const getPresentation = (): Presentation => {
+    const [headerRow, firstRow, secondRow] = screen.getAllByRole('row');
+    return {
+      underlinedHeader: hasLine(headerRow, 'border-block-end'),
+      lineAboveFirstRow: hasLine(firstRow, 'border-block-start'),
+      linesBetweenRows: hasLine(secondRow, 'border-block-start'),
+      stripes:
+        getComputedStyle(firstRow).backgroundColor !== getComputedStyle(secondRow).backgroundColor,
+    };
+  };
+
+  const defaultPresentation: Presentation = {
+    underlinedHeader: true,
+    lineAboveFirstRow: false,
+    linesBetweenRows: true,
+    stripes: true,
+  };
+
+  it.each<{ description: string; appearance?: DataGridAppearance; expected: Presentation }>([
+    { description: 'by default', expected: defaultPresentation },
+    {
+      description: 'without borders',
+      appearance: { border: 'none' },
+      expected: { ...defaultPresentation, linesBetweenRows: false },
+    },
+    {
+      description: 'without stripes',
+      appearance: { stripes: false },
+      expected: { ...defaultPresentation, stripes: false },
+    },
+  ])('draws the header and rows $description', ({ appearance, expected }) => {
+    renderGrid({ appearance });
+
+    expect(getPresentation()).toEqual(expected);
+  });
+
+  it('shades the header', () => {
+    const { unmount } = renderGrid();
+    const [underlinedHeader] = screen.getAllByRole('row');
+    const underlinedBackground = getComputedStyle(underlinedHeader).backgroundColor;
+    unmount();
+
+    renderGrid({ appearance: { header: 'shade' } });
+
+    const [shadedHeader] = screen.getAllByRole('row');
+    expect(getComputedStyle(shadedHeader).backgroundColor).not.toBe(underlinedBackground);
+  });
+
+  it('hides the header visually without leaving space for it', () => {
+    renderGrid({ appearance: { header: 'hidden' } });
+
+    const headerRowGroup = screen.getAllByRole('rowgroup')[0];
+    expect(getComputedStyle(headerRowGroup).position).toBe('absolute');
+    expect(getComputedStyle(headerRowGroup).overflow).toBe('hidden');
+    expect(mockUseVirtualizer.mock.lastCall?.[0].scrollMargin).toBe(0);
   });
 });

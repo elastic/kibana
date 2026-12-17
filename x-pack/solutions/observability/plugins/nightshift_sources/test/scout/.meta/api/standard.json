@@ -1,5 +1,5 @@
 {
-  "sha1": "1c3fa430e9dad342660bcf72284f23e5b17bca44",
+  "sha1": "7076a2130b198503d0e22425e2bee1f4a01d4b4e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -272,13 +272,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 85,
-        "column": 31
+        "line": 92,
+        "column": 23
       }
     },
     {
-      "id": "bd16983193fab33-39c6cb5faeb0144",
-      "title": "POST /internal/nightshift/sources validation rejects a first command that is not FROM or TS with a 400",
+      "id": "bd16983193fab33-01b1143a559314c",
+      "title": "POST /internal/nightshift/sources validation rejects a first command that is not FROM with a 400",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -288,8 +288,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 85,
-        "column": 31
+        "line": 92,
+        "column": 23
+      }
+    },
+    {
+      "id": "bd16983193fab33-5ce5496ad1e9569",
+      "title": "POST /internal/nightshift/sources validation rejects TS with a 400",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
+        "line": 92,
+        "column": 23
       }
     },
     {
@@ -304,8 +320,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 85,
-        "column": 31
+        "line": 92,
+        "column": 23
       }
     },
     {
@@ -320,8 +336,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 85,
-        "column": 31
+        "line": 92,
+        "column": 23
       }
     },
     {
@@ -336,8 +352,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 85,
-        "column": 31
+        "line": 92,
+        "column": 23
       }
     },
     {
@@ -352,8 +368,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 85,
-        "column": 31
+        "line": 92,
+        "column": 23
       }
     },
     {
@@ -368,8 +384,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 93,
-        "column": 24
+        "line": 100,
+        "column": 14
       }
     },
     {
@@ -384,8 +400,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 101,
-        "column": 56
+        "line": 107,
+        "column": 18
       }
     },
     {
@@ -400,8 +416,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 110,
-        "column": 25
+        "line": 115,
+        "column": 21
       }
     },
     {
@@ -416,8 +432,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 117,
-        "column": 28
+        "line": 127,
+        "column": 13
       }
     },
     {
@@ -432,8 +448,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 124,
-        "column": 73
+        "line": 131,
+        "column": 9
       }
     },
     {
@@ -448,24 +464,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 134,
-        "column": 5
-      }
-    },
-    {
-      "id": "bd16983193fab33-5343124ec890df5",
-      "title": "POST /internal/nightshift/sources validation accepts TS over a pattern with no indices yet",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 145,
-        "column": 13
+        "line": 140,
+        "column": 9
       }
     },
     {
@@ -480,8 +480,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 153,
-        "column": 14
+        "line": 147,
+        "column": 24
       }
     },
     {
@@ -496,8 +496,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 161,
-        "column": 28
+        "line": 156,
+        "column": 5
       }
     },
     {
@@ -512,8 +512,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 170,
-        "column": 89
+        "line": 166,
+        "column": 14
       }
     },
     {
@@ -528,8 +528,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 184,
-        "column": 13
+        "line": 177,
+        "column": 14
       }
     },
     {
@@ -544,8 +544,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_sources/test/scout/api/tests/sources_validation.spec.ts",
-        "line": 204,
-        "column": 9
+        "line": 199,
+        "column": 21
       }
     }
   ]

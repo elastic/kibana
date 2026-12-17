@@ -8,7 +8,7 @@
  */
 
 import type { PaletteRegistry } from '@kbn/coloring';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 
 export const [getPaletteService, setPaletteService] =
   createGetterSetter<PaletteRegistry>('palette');

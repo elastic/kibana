@@ -12,10 +12,10 @@ import type { KbnClient } from '@kbn/kbn-client';
 import type { LlmProxy } from '@kbn/ftr-llm-proxy';
 import { createLlmProxy } from '@kbn/ftr-llm-proxy';
 import {
+  mockDynamicToolCall,
   mockFinalAnswer,
   mockTemplateGeneration,
   mockTitleGeneration,
-  mockToolCall,
 } from '../../common/llm_mocks';
 
 const COMMON_HEADERS = {
@@ -144,9 +144,10 @@ apiTest.describe(
       'a tool UI event sent by custom_content_update_panel reaches the events-native stream',
       async ({ apiClient }) => {
         mockTitleGeneration(llmProxy, 'Tool UI events');
-        mockToolCall(llmProxy, CUSTOM_CONTENT_UPDATE_TOOL_ID, {
+        // the tool is exposed by the attachment type, so the agent calls it as a dynamic tool
+        mockDynamicToolCall(llmProxy, CUSTOM_CONTENT_UPDATE_TOOL_ID, {
           embeddable_id: EMBEDDABLE_ID,
-          esqlQuery: UPDATED_ESQL_QUERY,
+          dataQueries: [{ esql: UPDATED_ESQL_QUERY }],
         });
         mockTemplateGeneration(llmProxy, '<p>{{ rows[0]["count"].value }}</p>');
         mockFinalAnswer(llmProxy, 'Panel updated');
@@ -170,12 +171,14 @@ apiTest.describe(
           },
           responseType: 'buffer',
         });
-        await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
-
         expect(res).toHaveStatusCode(200);
 
+        // Recorded before the interceptor wait: the catch-all final answer lets Kibana persist the
+        // conversation even when a scripted call never matched, and `afterAll` must still delete it.
         const streamText = (res.body as Buffer).toString('utf8');
         conversationIds.push(getConversationId(streamText));
+
+        await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         const uiEvents = parseSseBlocks(streamText).filter(
           ({ type, data }) =>

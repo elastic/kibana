@@ -6,6 +6,7 @@
  */
 
 import apm from 'elastic-apm-node';
+import { cloneDeep } from 'lodash';
 import { isExternalUiamCredential } from '@kbn/core-security-server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import type { ISavedObjectsRepository, Logger } from '@kbn/core/server';
@@ -26,13 +27,14 @@ import type {
 import { getDeleteRuleTaskRunResult } from './types';
 import { getExecutorServices } from './get_executor_services';
 import { isAlertStatusChangedEnabled } from '../lib/workflow_extensions/alert_status_changed_opt_in';
-import { getNextRun, isRuleSnoozed, ruleExecutionStatusToRaw } from '../lib';
+import { getNextRuleRun, isRuleSnoozed, ruleExecutionStatusToRaw } from '../lib';
+import type { RuleSchedule } from '../../common';
 import type {
-  IntervalSchedule,
   RawRuleExecutionStatus,
   RawRuleLastRun,
   RawRuleMonitoring,
   RuleExecutionStatus,
+  RuleTaskState,
   RuleTypeRegistry,
 } from '../types';
 import type { RawRuleSnoozedInstance } from '../saved_objects/schemas/raw_rule';
@@ -90,8 +92,7 @@ import {
 } from '../lib/error_with_type';
 import type { AlertStatusChangedV1Payload } from '../../common/workflows/triggers';
 import { ALERT_STATUS_CHANGED_EVENT_TYPE } from '../lib/workflow_extensions/events';
-
-const FALLBACK_RETRY_INTERVAL = '5m';
+import { translations } from '../constants/translations';
 
 /**
  * The severity of an alert as the alerts client built it for this run, or null when the rule type
@@ -110,7 +111,7 @@ interface TaskRunnerConstructorParams<
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
+  AlertData extends RuleAlertData,
 > {
   context: TaskRunnerContext;
   inMemoryMetrics: InMemoryMetrics;
@@ -137,7 +138,7 @@ export class TaskRunner<
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
+  AlertData extends RuleAlertData,
 > {
   private context: TaskRunnerContext;
   private logger: Logger;
@@ -164,6 +165,7 @@ export class TaskRunner<
   private searchAbortController: AbortController;
   private cancelled: boolean;
   private stackTraceLog: RuleRunnerErrorStackTraceLog | null;
+  private persistedAlertsState: RuleTaskState | null = null;
   private ruleMonitoring: RuleMonitoringService;
   private ruleRunning: RuleRunningHandler;
   private ruleResult: RuleResultService;
@@ -429,6 +431,8 @@ export class TaskRunner<
           snoozedInstances: activeInstances,
         },
         ruleType: this.ruleType as UntypedNormalizedRuleType,
+        // The task state here is the rule's own, which the ad hoc task runner cannot offer.
+        shouldUntrackOrphanedAlerts: true,
         startedAt: this.taskInstance.startedAt,
         taskInstance: this.taskInstance,
       })
@@ -480,6 +484,32 @@ export class TaskRunner<
     const alertsToUpdateWithMaintenanceWindows =
       await alertsClient.getAlertsToUpdateWithMaintenanceWindows();
 
+    // Saved as task state if a later step fails, so it matches the alert documents written above.
+    // Copied before actions are scheduled, so alerts whose actions fail to enqueue notify again.
+    // Copied after scoped maintenance windows are added to new alerts, which only happens in the
+    // run that creates them, so the next run still suppresses their actions.
+    // Recovered alerts keep their previous entry, so the next run recovers them again.
+    // The rest of the state, such as the rule type state, stays at the previous run, so the next
+    // run evaluates the same data again instead of skipping the data of this run.
+    if (this.ruleType.autoRecoverAlerts && this.shouldLogAndScheduleActionsForAlerts()) {
+      const { rawActiveAlerts, rawRecoveredAlerts } =
+        alertsClient.getRawAlertInstancesForState(true);
+      const alertInstances = { ...rawActiveAlerts };
+      const alertRecoveredInstances = { ...rawRecoveredAlerts };
+      for (const id of Object.keys(alertsClient.getProcessedAlerts('recovered'))) {
+        const previousAlertInstance = alertsClient.getRawTrackedActiveAlert(id);
+        if (previousAlertInstance) {
+          alertInstances[id] = previousAlertInstance;
+          delete alertRecoveredInstances[id];
+        }
+      }
+      this.persistedAlertsState = cloneDeep({
+        ...this.taskInstance.state,
+        alertInstances,
+        alertRecoveredInstances,
+      });
+    }
+
     const alertAsDataByInstanceId = new Map<string, Record<string, unknown>>();
     for (const instance of activeInstances) {
       if (!instance.conditions?.length) {
@@ -517,6 +547,7 @@ export class TaskRunner<
       taskRunnerContext: this.context,
       taskInstance: this.taskInstance,
       ruleRunMetricsStore,
+      ruleResultService: this.ruleResult,
       apiKey: effectiveApiKey,
       // Carry the UIAM key id so the connector tasks are visible to the API key invalidation
       // task's in-use guard, which cannot see the encrypted key material itself.
@@ -598,10 +629,19 @@ export class TaskRunner<
     if (this.shouldLogAndScheduleActionsForAlerts()) {
       await withAlertingSpan('alerting:update-alerts', () =>
         this.timer.runWithTimer(TaskRunnerTimerSpan.UpdateAlerts, async () => {
-          await alertsClient.updatePersistedAlerts({
-            alertsToUpdateWithLastScheduledActions,
-            alertsToUpdateWithMaintenanceWindows,
-          });
+          // The alerts are written and their actions enqueued, so this update must not fail the run.
+          try {
+            await alertsClient.updatePersistedAlerts({
+              alertsToUpdateWithLastScheduledActions,
+              alertsToUpdateWithMaintenanceWindows,
+            });
+          } catch (err) {
+            this.ruleResult
+              .getLastRunSetters()
+              .addLastRunWarning(
+                translations.taskRunner.warning.updatePersistedAlerts(err.message)
+              );
+          }
         })
       );
     } else {
@@ -854,22 +894,23 @@ export class TaskRunner<
     schedule,
     runRuleResult,
   }: {
-    schedule: Result<IntervalSchedule, Error>;
+    schedule: Result<RuleSchedule, Error>;
     runRuleResult: Result<RunRuleResult, Error>;
   }) {
     const result = await this.timer.runWithTimer(TaskRunnerTimerSpan.ProcessRuleRun, async () => {
       const {
         params: { alertId: ruleId },
         startedAt,
+        runAt,
         schedule: taskSchedule,
       } = this.taskInstance;
 
       let nextRun: string | null = null;
       if (isOk(schedule)) {
-        nextRun = getNextRun({ startDate: startedAt, interval: schedule.value.interval });
+        nextRun = getNextRuleRun({ startDate: startedAt, runAt, schedule: schedule.value });
       } else if (taskSchedule) {
-        // rules cannot use rrule for scheduling yet
-        nextRun = getNextRun({ startDate: startedAt, interval: taskSchedule.interval });
+        // the rule could not be loaded, fall back to the schedule stored on the task
+        nextRun = getNextRuleRun({ startDate: startedAt, runAt, schedule: taskSchedule });
       }
 
       const { executionStatus, executionMetrics, lastRun, outcome } = processRunResults({
@@ -989,6 +1030,7 @@ export class TaskRunner<
 
   async run(): Promise<RuleTaskRunResult> {
     this.runDate = new Date();
+    this.persistedAlertsState = null;
     const {
       params: { alertId: ruleId, spaceId },
       startedAt,
@@ -1008,7 +1050,7 @@ export class TaskRunner<
     });
 
     let runRuleResult: Result<RunRuleResult, Error>;
-    let schedule: Result<IntervalSchedule, Error>;
+    let schedule: Result<RuleSchedule, Error>;
     let shouldDisableTask = false;
     try {
       const validatedRuleData = await this.prepareToRun();
@@ -1039,6 +1081,8 @@ export class TaskRunner<
     // Events follow persisted state, the same as actions do.
     // - If the rule type throws, the run result is an error and nothing is published. The state
     //   falls back to the previous run, so the next run classifies those alerts again.
+    // - If the run fails after the alerts were persisted, the state keeps them, so the events of
+    //   that run are dropped (at most once).
     // - If the rule type only records an error (addLastRunError) and finishes, the new alert
     //   state is persisted and its actions are scheduled, so the events are published too.
     //   Holding them back would lose them, because the next run sees those alerts as ongoing.
@@ -1067,12 +1111,13 @@ export class TaskRunner<
         stackTraceLog: this.stackTraceLog,
         apiKeyCreatedByUser: this.apiKeyCreatedByUser,
         originalState,
+        persistedAlertsState: this.persistedAlertsState,
       }),
-      schedule: getSchedule({
+      ...getSchedule({
         schedule,
+        taskSchedule,
         ruleId,
         spaceId,
-        retryInterval: taskSchedule?.interval ?? FALLBACK_RETRY_INTERVAL,
         logger: this.logger,
       }),
       ...getTaskRunError({
@@ -1100,6 +1145,7 @@ export class TaskRunner<
       params: { alertId: ruleId, consumer },
       schedule: taskSchedule,
       startedAt,
+      runAt,
     } = this.taskInstance;
 
     if (consumer && !this.ruleConsumer) {
@@ -1121,8 +1167,7 @@ export class TaskRunner<
 
     let nextRun: string | null = null;
     if (taskSchedule) {
-      // rules cannot use rrule for scheduling yet
-      nextRun = getNextRun({ startDate: startedAt, interval: taskSchedule.interval });
+      nextRun = getNextRuleRun({ startDate: startedAt, runAt, schedule: taskSchedule });
     }
 
     const outcomeMsg = [

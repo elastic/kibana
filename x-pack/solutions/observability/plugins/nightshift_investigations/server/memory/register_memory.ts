@@ -9,13 +9,16 @@ import type { CoreStart, ElasticsearchClient, KibanaRequest, Logger } from '@kbn
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { ContextEnginePluginSetup } from '@kbn/context-engine-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
 import { i18n } from '@kbn/i18n';
+import { NIGHTSHIFT_INVESTIGATION_MEMORY_USAGE_ID } from '@kbn/nightshift-shared';
 import type { AuditedSandboxSession } from '../sandbox_audit';
 import { MEMORY_AI_INDEX_ID, MEMORY_INDEX } from '../../common/memory';
 import {
-  createInvestigationMemoryTelemetry,
+  createInvestigationBackgroundTelemetry,
   createOptimizeModel,
 } from '../lib/create_optimize_model';
+import type { ModelUsageCollector } from '../lib/model_usage_collector';
 import type { InvestigationToolCall } from '../decision_trees/accessed_trees';
 import { previewText } from './log_format';
 import { stepsFromRound, stepsFromToolCalls, type TranscriptStep } from './transcript';
@@ -153,12 +156,14 @@ export const runMemoryOptimize = async ({
   signal,
   getAgentBuilder,
   getInference,
+  getSearchInferenceEndpoints,
   getSavedObjects,
   getUiSettings,
   logger,
   requestedConnectorId,
   roundConnectorId,
   interactionId,
+  modelUsage,
 }: {
   request: KibanaRequest;
   agentId?: string;
@@ -174,12 +179,14 @@ export const runMemoryOptimize = async ({
   signal?: AbortSignal;
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints?: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   logger: Logger;
   requestedConnectorId?: string;
   roundConnectorId?: string;
   interactionId: string;
+  modelUsage?: ModelUsageCollector;
 }): Promise<MemoryOptimizeSummary | MemoryOptimizeSkipped | undefined> => {
   logger.debug(
     `Memory optimize wiring space=${spaceId} agent=${agentId} ` +
@@ -194,9 +201,14 @@ export const runMemoryOptimize = async ({
     roundConnectorId,
     agentBuilder: getAgentBuilder(),
     inference: getInference(),
+    searchInferenceEndpoints: getSearchInferenceEndpoints?.(),
     savedObjects: getSavedObjects(),
     uiSettings: getUiSettings(),
-    telemetryMetadata: createInvestigationMemoryTelemetry(interactionId),
+    telemetryMetadata: createInvestigationBackgroundTelemetry(
+      NIGHTSHIFT_INVESTIGATION_MEMORY_USAGE_ID,
+      interactionId
+    ),
+    modelUsage,
     logger,
   });
   if (!model) {

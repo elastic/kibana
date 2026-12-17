@@ -42,7 +42,7 @@ const attachment = (
     data: { proposalId: 'proposal-1' },
     origin: 'proposal-1',
     ...overrides,
-  } as Attachment<typeof PROPOSAL_ATTACHMENT_TYPE, ProposalAttachmentData>);
+  }) as Attachment<typeof PROPOSAL_ATTACHMENT_TYPE, ProposalAttachmentData>;
 
 const createType = () => {
   const get = jest.fn().mockResolvedValue(proposal());
@@ -55,7 +55,7 @@ const createType = () => {
 
   return {
     type: createProposalAttachmentType({
-      getProposalsService: () => ({ get } as unknown as ProposalsService),
+      getProposalsService: () => ({ get }) as unknown as ProposalsService,
       privileges,
       logger,
     }),
@@ -202,6 +202,20 @@ describe('proposalAttachmentType', () => {
       // The gate can settle a proposal as expired before its deadline, so the
       // banner must not claim the deadline is what passed.
       expect(value).not.toContain('deadline has passed');
+    });
+
+    it('should say the workflow stopped, not that it expired, once the proposal is aborted', async () => {
+      const { type, get } = createType();
+      get.mockResolvedValue(proposal({ status: 'aborted', expiresAt: '2099-01-01T00:00:00.000Z' }));
+
+      const { value } = (await represent(type)) as { value: string };
+
+      expect(value).toContain(
+        'ABORTED: the workflow behind this proposal stopped before a decision; it can no longer be decided.'
+      );
+      expect(value).not.toContain('EXPIRED');
+      expect(value).not.toContain('Decision: aborted');
+      expect(value).not.toContain('Awaiting a human decision');
     });
 
     it.each<Partial<ProposalWithMetadata>>([

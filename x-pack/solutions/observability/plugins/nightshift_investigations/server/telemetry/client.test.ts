@@ -13,6 +13,10 @@ import {
 } from './events';
 import { NIGHTSHIFT_ONLINE_EVAL_SCORE_EVENT } from './online_eval_score_event';
 import { NIGHTSHIFT_ALERT_ENTERED_PIPELINE_EVENT } from './alert_entered_pipeline_event';
+import { NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT } from './decision_tree_causal_check_event';
+import { NIGHTSHIFT_INVESTIGATION_ENDED_EVENT } from './investigation_ended_event';
+import { NightshiftTelemetryClient } from './client';
+import type { NightshiftMetrics } from './otel_metrics';
 
 describe('NightshiftTelemetryClient', () => {
   const logger = loggerMock.create();
@@ -100,6 +104,36 @@ describe('NightshiftTelemetryClient', () => {
     );
   });
 
+  it('registers and reports the decision-tree causal check event', () => {
+    const client = setupNightshiftTelemetry({ analytics: analytics as never, logger });
+
+    expect(analytics.registerEventType).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT })
+    );
+
+    const event = {
+      agent_id: 'nightshift.investigation',
+      conversation_id: 'conv-1',
+      round_id: 'round-2',
+      workflow_execution_id: 'exec-1',
+      outcome: 'confirmed' as const,
+      is_feedback: true,
+      causal_confirmed: true,
+      has_learning: true,
+      tree_count: 1,
+      opened_tree_count: 1,
+      recorder_outcome: 'found' as const,
+      recorder_has_confirmed_cause: true,
+      duration_ms: 1450,
+    };
+    client.reportDecisionTreeCausalCheck(event);
+
+    expect(analytics.reportEvent).toHaveBeenCalledWith(
+      NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT,
+      event
+    );
+  });
+
   it('never fails the product operation when analytics reporting throws', () => {
     analytics.reportEvent.mockImplementation(() => {
       throw new Error('telemetry unavailable');
@@ -117,5 +151,63 @@ describe('NightshiftTelemetryClient', () => {
       expect.stringContaining('Failed to report'),
       expect.objectContaining({ error: expect.any(Error) })
     );
+  });
+
+  describe('OTel metrics', () => {
+    beforeEach(() => {
+      analytics.reportEvent.mockReset();
+    });
+
+    const endedEvent = {
+      investigation_id: 'conv-1',
+      workflow_execution_id: 'exec-1',
+      outcome: 'completed' as const,
+      duration_ms: 60_000,
+    };
+
+    const createMetrics = () =>
+      ({
+        recordInvestigationStarted: jest.fn(),
+        recordInvestigationEnded: jest.fn(),
+        recordOnlineEvalsRoundClassified: jest.fn(),
+        recordOnlineEvalsStepFailed: jest.fn(),
+        recordOnlineEvalScore: jest.fn(),
+      }) as unknown as jest.Mocked<NightshiftMetrics>;
+
+    it('records the metrics alongside the EBT event', () => {
+      const metrics = createMetrics();
+      const client = new NightshiftTelemetryClient(analytics as never, logger, metrics);
+
+      client.reportInvestigationEnded(endedEvent);
+      client.reportOnlineEvalsRoundClassified({ shouldScore: true, roundKind: 'initial' });
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        NIGHTSHIFT_INVESTIGATION_ENDED_EVENT,
+        endedEvent
+      );
+      expect(metrics.recordInvestigationEnded).toHaveBeenCalledWith(endedEvent);
+      expect(metrics.recordOnlineEvalsRoundClassified).toHaveBeenCalledWith({
+        shouldScore: true,
+        roundKind: 'initial',
+      });
+    });
+
+    it('still reports the EBT event when recording metrics throws', () => {
+      const metrics = createMetrics();
+      metrics.recordInvestigationEnded.mockImplementation(() => {
+        throw new Error('meter unavailable');
+      });
+      const client = new NightshiftTelemetryClient(analytics as never, logger, metrics);
+
+      expect(() => client.reportInvestigationEnded(endedEvent)).not.toThrow();
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        NIGHTSHIFT_INVESTIGATION_ENDED_EVENT,
+        endedEvent
+      );
+      expect(logger.debug).toHaveBeenCalledWith(
+        'Failed to record Nightshift metrics',
+        expect.objectContaining({ error: expect.any(Error) })
+      );
+    });
   });
 });

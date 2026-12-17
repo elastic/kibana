@@ -24,15 +24,20 @@ import { DEFAULT_AI_INDEX_TYPE } from '../../../../common/constants';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import { AI_INDEX_CREATED_LOCATION_STATE } from '../../ai_index_created_location_state';
 import { useCreateAiIndex } from '../../hooks/use_create_ai_index';
+import { useKibana } from '../../hooks/use_kibana';
 import { useNavigation } from '../../hooks/use_navigation';
 import { getAiIndexDetailPath } from '../../paths';
 import { validateAiIndexId } from '../../utils/ai_index_dest';
+import { removeSetupWizardStoredValue } from '../../utils/setup_wizard_storage';
 
 interface CreateAiIndexModalProps {
   onClose: () => void;
 }
 
 export const CreateAiIndexModal = ({ onClose }: CreateAiIndexModalProps) => {
+  const {
+    services: { http },
+  } = useKibana();
   const { navigateToContextEngine } = useNavigation();
   const { createAiIndex, isCreating } = useCreateAiIndex();
   const [id, setId] = useState('');
@@ -41,13 +46,16 @@ export const CreateAiIndexModal = ({ onClose }: CreateAiIndexModalProps) => {
 
   const createAndContinue = async () => {
     const created = await createAiIndex({ id, description: '', sources: [] });
-    if (created) {
-      navigateToContextEngine(
-        getAiIndexDetailPath(created.id),
-        undefined,
-        AI_INDEX_CREATED_LOCATION_STATE
-      );
+    if (!created) {
+      return;
     }
+    // The Overview opens the setup wizard for a new AI index, also when an old one had this id.
+    removeSetupWizardStoredValue({ basePath: http.basePath.get(), aiIndexId: created.id });
+    navigateToContextEngine(
+      getAiIndexDetailPath(created.id),
+      undefined,
+      AI_INDEX_CREATED_LOCATION_STATE
+    );
   };
 
   const closeModal = () => {
@@ -88,6 +96,9 @@ export const CreateAiIndexModal = ({ onClose }: CreateAiIndexModalProps) => {
             value={id}
             isInvalid={nameError !== undefined}
             onChange={(event) => setId(event.target.value)}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             data-test-subj="contextAiIndexNameInput"
             placeholder={i18n.translate('xpack.contextEngine.createAiIndex.name.placeholder', {
               defaultMessage: 'e.g. support-ticket-triage',

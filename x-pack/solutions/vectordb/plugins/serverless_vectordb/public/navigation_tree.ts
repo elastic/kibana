@@ -59,10 +59,8 @@ const PROJECT_PERFORMANCE_TITLE = i18n.translate(
 
 export function createNavigationTree({
   core,
-  showAiAssistant = true,
 }: ApplicationStart & {
   core: CoreStart;
-  showAiAssistant?: boolean;
 }): NavigationTreeDefinition {
   return {
     body: [
@@ -105,6 +103,13 @@ export function createNavigationTree({
             ],
             title: i18n.translate('xpack.serverlessVectordb.nav.ingest.indices.title', {
               defaultMessage: 'Indices and data streams',
+            }),
+          },
+          {
+            id: 'ingest',
+            children: [{ link: 'management:content_connectors', breadcrumbStatus: 'hidden' }],
+            title: i18n.translate('xpack.serverlessVectordb.nav.ingest.title', {
+              defaultMessage: 'Ingest',
             }),
           },
         ],
@@ -227,14 +232,6 @@ export function createNavigationTree({
               { link: 'management:genAiSettings', breadcrumbStatus: 'hidden' },
               { link: 'management:aiAnonymizationSettings', breadcrumbStatus: 'hidden' },
               { link: 'management:evals', breadcrumbStatus: 'hidden' },
-              ...(showAiAssistant
-                ? [
-                    {
-                      link: 'management:observabilityAiAssistantManagement' as const,
-                      breadcrumbStatus: 'hidden' as const,
-                    },
-                  ]
-                : []),
             ],
           },
           {

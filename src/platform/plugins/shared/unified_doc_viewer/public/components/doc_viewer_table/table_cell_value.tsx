@@ -100,7 +100,7 @@ interface TableFieldValueProps {
   formattedValue: ReactNode;
   rawValue: unknown;
   ignoreReason?: IgnoredReason;
-  isDetails?: boolean; // true when inside EuiDataGrid cell popover
+  isDetails?: boolean; // true when inside the cell details surface
   isHighlighted?: boolean; // whether it's matching a search term
 }
 
@@ -117,7 +117,9 @@ export const TableFieldValue = ({
   const truncationHeight = DOC_VIEWER_DEFAULT_TRUNCATE_MAX_HEIGHT;
 
   const [containerRef, setContainerRef] = useState<HTMLDivElement | null>(null);
-  useResizeObserver(containerRef);
+  // Only a height change can change whether the value overflows the truncation height. Ignoring
+  // width changes avoids rendering every value cell again on each frame of a flyout resize.
+  useResizeObserver(containerRef, 'height');
   const containerScrollHeight = containerRef?.scrollHeight ?? 0;
 
   const [isValueExpanded, setIsValueExpanded] = useState(expandedFieldValuesSet.has(field));
@@ -186,6 +188,7 @@ export const TableFieldValue = ({
             className="kbnDocViewer__value"
             css={[
               styles.docViewerValue,
+              isDetails && styles.docViewerValueDetails,
               isHighlighted && !isDetails && styles.docViewerValueHighlighted,
               shouldTruncate && styles.docViewerValueTruncated,
             ]}
@@ -203,7 +206,6 @@ export const TableFieldValue = ({
 const componentStyles = {
   docViewerValue: (themeContext: UseEuiTheme) => {
     const { euiTheme } = themeContext;
-    const { fontSize } = euiFontSize(themeContext, 's');
 
     return css({
       wordBreak: 'break-all',
@@ -211,12 +213,12 @@ const componentStyles = {
       whiteSpace: 'pre-wrap',
       lineHeight: euiTheme.font.lineHeightMultiplier,
       verticalAlign: 'top',
-
-      '.euiDataGridRowCell__popover &': {
-        fontSize,
-      },
     });
   },
+  docViewerValueDetails: (themeContext: UseEuiTheme) =>
+    css({
+      fontSize: euiFontSize(themeContext, 's').fontSize,
+    }),
   docViewerValueHighlighted: ({ euiTheme }: UseEuiTheme) =>
     css({
       fontWeight: euiTheme.font.weight.bold,

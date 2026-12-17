@@ -6,6 +6,7 @@
  */
 
 import type { PanelOpenerChildDefinition } from '@kbn/core-chrome-browser';
+import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ObservabilitySharedPluginStart } from '@kbn/observability-shared-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -13,10 +14,16 @@ import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/
 
 export type EntityInventoryEntityCategory = 'all' | 'hosts' | 'kubernetes';
 
+/** The `xpack.entityInventoryApp` settings exposed to the browser. */
+export interface EntityInventoryAppPublicConfig {
+  readonly timeRangeLimit: { readonly disabled: boolean };
+}
+
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface EntityInventoryAppSetupDependencies {}
 
 export interface EntityInventoryAppStartDependencies {
+  charts: ChartsPluginStart;
   dataViews: DataViewsPublicPluginStart;
   observabilityShared: ObservabilitySharedPluginStart;
   share: SharePluginStart;

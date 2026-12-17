@@ -75,6 +75,19 @@ describe('registerFeaturePrivileges', () => {
     }
   });
 
+  it('grants write access to external sources on alerts `all` and read access on alerts `read`', () => {
+    const alertsFeature = getRegisteredFeature(ALERTING_V2_FEATURES.alerts.id);
+
+    expect(alertsFeature.privileges?.all.savedObject).toEqual({
+      all: ['alerting_external_source'],
+      read: [],
+    });
+    expect(alertsFeature.privileges?.read.savedObject).toEqual({
+      all: [],
+      read: ['alerting_external_source'],
+    });
+  });
+
   it('forwards the `alerts` privilege to the `all` and `read` privileges of the alerts feature', () => {
     const alertsFeature = getRegisteredFeature(ALERTING_V2_FEATURES.alerts.id);
 
@@ -125,6 +138,35 @@ describe('registerFeaturePrivileges', () => {
 
     expect(executionHistoryFeature.privileges?.all.aiIndex).toBeUndefined();
     expect(executionHistoryFeature.privileges?.read.aiIndex).toBeUndefined();
+  });
+
+  describe('user profile lookup', () => {
+    /* Features whose pages render people (assignees, acknowledged by, created by, ...)
+     * must grant the platform-owned tag gating POST /internal/security/user_profile/_bulk_get. */
+    it.each([
+      [ALERTING_V2_FEATURES.rules.id, 'all'],
+      [ALERTING_V2_FEATURES.rules.id, 'read'],
+      [ALERTING_V2_FEATURES.alerts.id, 'all'],
+      [ALERTING_V2_FEATURES.alerts.id, 'read'],
+      [ALERTING_V2_FEATURES.actionPolicies.id, 'all'],
+      [ALERTING_V2_FEATURES.actionPolicies.id, 'read'],
+    ] as const)(
+      'grants `bulkGetUserProfiles` on the "%s" feature `%s` privilege',
+      (featureId, level) => {
+        const registered = getRegisteredFeature(featureId);
+
+        expect(registered.privileges?.[level].api).toContain('bulkGetUserProfiles');
+      }
+    );
+
+    it('does not grant `bulkGetUserProfiles` on the execution history feature', () => {
+      const executionHistoryFeature = getRegisteredFeature(
+        ALERTING_V2_FEATURES.executionHistory.id
+      );
+
+      expect(executionHistoryFeature.privileges?.all.api).not.toContain('bulkGetUserProfiles');
+      expect(executionHistoryFeature.privileges?.read.api).not.toContain('bulkGetUserProfiles');
+    });
   });
 
   describe('management app gating', () => {

@@ -15,7 +15,7 @@ describe('getDefaultSecurityImplementation', () => {
   let implementation: CoreSecurityDelegateContract;
 
   beforeEach(() => {
-    implementation = getDefaultSecurityImplementation();
+    implementation = getDefaultSecurityImplementation({ getAccessPolicy: () => undefined });
   });
 
   describe('authc.getCurrentUser', () => {
@@ -44,6 +44,12 @@ describe('getDefaultSecurityImplementation', () => {
       const areAPIKeysEnabled = await apiKeys.areAPIKeysEnabled();
 
       expect(areAPIKeysEnabled).toBe(false);
+    });
+  });
+
+  describe('authz.uiam', () => {
+    it('is null (UIAM authorization requires the security plugin)', () => {
+      expect(implementation.authz.uiam).toBeNull();
     });
   });
 
@@ -81,6 +87,7 @@ describe('getDefaultSecurityImplementation', () => {
     it.each([
       'bindWorkload',
       'unbindWorkload',
+      'bulkUpdateWorkloadBindings',
       'getWorkloadBinding',
       'getWorkloadServiceAccountSummary',
       'withScopedRequestForWorkload',
@@ -88,6 +95,13 @@ describe('getDefaultSecurityImplementation', () => {
       await expect(
         (implementation.serviceAccounts[method] as () => Promise<unknown>)()
       ).rejects.toThrowErrorMatchingInlineSnapshot(`"Service accounts are disabled"`);
+    });
+  });
+
+  describe('authz.ols', () => {
+    // A missing delegate must not read as deliberately disabled OLS, so the default is never `null`.
+    it('is a fail-closed service', () => {
+      expect(implementation.authz.ols).not.toBeNull();
     });
   });
 

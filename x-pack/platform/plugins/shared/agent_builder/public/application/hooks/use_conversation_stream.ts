@@ -6,10 +6,13 @@
  */
 
 import { useCallback, useMemo } from 'react';
+import { useQueryClient } from '@kbn/react-query';
+import type { Conversation } from '@kbn/agent-builder-common';
 import type { PromptResponse } from '@kbn/agent-builder-common/agents';
 import { useConversationContext } from '../context/conversation/conversation_context';
 import { useConversationId } from '../context/conversation/use_conversation_id';
-import { useAgentId, useConversation } from './use_conversation';
+import { queryKeys } from '../query_keys';
+import { useAgentId } from './use_conversation';
 import { useConnectorSelection } from './chat/use_connector_selection';
 import { useAgentModel } from './agents/use_agent_model';
 import { useStreamingContext, useStreamRecord } from '../context/streaming/streaming_context';
@@ -32,16 +35,22 @@ import { useStreamingContext, useStreamRecord } from '../context/streaming/strea
 export const useConversationStream = () => {
   const conversationId = useConversationId();
   const agentId = useAgentId();
-  const { conversation } = useConversation();
-  const { attachments, resetAttachments, browserApiTools, onSubmit } = useConversationContext();
+  const queryClient = useQueryClient();
+  const { attachments, removeAttachments, browserApiTools, onSubmit } = useConversationContext();
   const { selectedConnector } = useConnectorSelection();
   const { isLocked: isModelSetByAgent } = useAgentModel(agentId);
 
   // An explicit connector overrides the agent's own model server-side.
   const connectorId = isModelSetByAgent ? undefined : selectedConnector;
 
-  const { activeStreams, mutateSendMessage, mutateResumeRound, cancelStream } =
-    useStreamingContext();
+  const {
+    activeStreams,
+    mutateSendMessage,
+    mutateResumeRound,
+    cancelStream,
+    setUnsentInput,
+    clearUnsentInput: clearUnsentInputOf,
+  } = useStreamingContext();
 
   const record = useStreamRecord(conversationId);
 
@@ -55,13 +64,19 @@ export const useConversationStream = () => {
     ({
       message,
       conversationId: targetConversationId,
+      onRejected,
     }: {
       message: string;
       conversationId: string;
+      /** Handles a request the server rejected before running anything; see `SendMessageVars`. */
+      onRejected?: (error: unknown) => boolean;
     }) => {
       if (!agentId) {
         throw new Error('agentId is required to send a message');
       }
+      const conversationAttachments = queryClient.getQueryData<Conversation>(
+        queryKeys.conversations.byId(targetConversationId)
+      )?.attachments;
       onSubmit?.();
       mutateSendMessage({
         message,
@@ -69,18 +84,19 @@ export const useConversationStream = () => {
         agentId,
         connectorId,
         attachments,
-        conversationAttachments: conversation?.attachments,
-        resetAttachments,
+        conversationAttachments,
+        removeAttachments,
         browserApiTools,
+        ...(onRejected ? { onRejected } : {}),
       });
     },
     [
       mutateSendMessage,
+      queryClient,
       agentId,
       connectorId,
       attachments,
-      conversation?.attachments,
-      resetAttachments,
+      removeAttachments,
       browserApiTools,
       onSubmit,
     ]
@@ -112,6 +128,12 @@ export const useConversationStream = () => {
     [mutateResumeRound, conversationId, agentId, connectorId, browserApiTools]
   );
 
+  const clearUnsentInput = useCallback(() => {
+    if (conversationId) {
+      clearUnsentInputOf(conversationId);
+    }
+  }, [clearUnsentInputOf, conversationId]);
+
   const cancel = useCallback(() => {
     if (conversationId) {
       cancelStream(conversationId);
@@ -126,6 +148,9 @@ export const useConversationStream = () => {
       isResponseLoading,
       isResuming,
       pendingMessage: record.pendingMessage,
+      unsentInput: record.unsentInput,
+      setUnsentInput,
+      clearUnsentInput,
       // Stop needs the server to know the run: only once `execution_started` has arrived.
       canCancel: isMyStreamActive && Boolean(myStream?.started),
       isCancelling: Boolean(myStream?.cancelling),
@@ -141,6 +166,9 @@ export const useConversationStream = () => {
       isResponseLoading,
       isResuming,
       record.pendingMessage,
+      record.unsentInput,
+      setUnsentInput,
+      clearUnsentInput,
       isMyStreamActive,
       myStream?.started,
       myStream?.cancelling,

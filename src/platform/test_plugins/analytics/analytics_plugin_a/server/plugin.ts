@@ -77,7 +77,7 @@ export class AnalyticsPluginAPlugin implements Plugin {
         validate: {
           query: schema.object({
             takeNumberOfCounters: schema.number({ min: 1 }),
-            eventType: schema.string(),
+            eventType: schema.boundedString({ maxLength: 256 }),
           }),
         },
       },

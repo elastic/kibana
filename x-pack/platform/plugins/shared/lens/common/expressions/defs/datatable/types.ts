@@ -20,7 +20,7 @@ export interface DatatableProps {
   args: DatatableArgs;
 }
 
-export interface DatatableRender {
+interface DatatableRender {
   type: 'render';
   as: 'lens_datatable_renderer';
   value: DatatableProps;

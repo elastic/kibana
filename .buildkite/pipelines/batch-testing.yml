@@ -72,6 +72,22 @@ steps:
             - exit_status: '*'
               limit: 1
 
+  - command: .buildkite/scripts/steps/test/scout/publish_test_config_stats.sh
+    label: 'Publish Scout test config stats'
+    key: publish-scout-test-config-stats
+    if: "build.env('SCOUT_TEST_RUN_SCOPE') == 'batch-3h'"
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      machineType: n2-standard-2
+    timeout_in_minutes: 15
+    soft_fail: true
+    retry:
+      automatic:
+        - exit_status: '*'
+          limit: 1
+
   - wait: ~
     continue_on_failure: true
 

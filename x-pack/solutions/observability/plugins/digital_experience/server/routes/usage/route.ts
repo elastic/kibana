@@ -5,14 +5,21 @@
  * 2.0.
  */
 
+import { lazySchema, z } from '@kbn/zod/v4';
 import type { ApplicationUsageResponse } from '../../../common/types/usage';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
-  filteredApplicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import {
+  filteredTimeRangeShape,
+  isStartBeforeEnd,
+  serviceNameParam,
+  START_AFTER_END_ISSUE,
+} from '../params';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getOtelUsage } from './otel/get_otel_usage';
 
 export const APPLICATION_USAGE_ENDPOINT =
@@ -23,8 +30,29 @@ export const usageRouteRepository = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_USAGE_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: filteredApplicationTabRouteParams,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: z
+        .object({
+          ...filteredTimeRangeShape(),
+          // The countries and the vitals of each breakdown row, which only the Overview shows.
+          withSegments: z.stringbool().optional(),
+        })
+        .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+    })
+  ),
   handler: async (resources): Promise<ApplicationUsageResponse> => {
-    return getOtelUsage(await toApplicationSearch(resources));
+    const { withSegments } = resources.params.query;
+    const search = await toApplicationSearch(resources);
+    // Only the Overview reads the breakdowns' segments, and can read them from the summaries.
+    const summaries = withSegments
+      ? await getSummariesReachFor({
+          indices: search.indices,
+          getSessionsServices: resources.getSessionsServices,
+          logger: resources.logger,
+        })
+      : null;
+    return getOtelUsage({ ...search, withSegments, summaries });
   },
 });

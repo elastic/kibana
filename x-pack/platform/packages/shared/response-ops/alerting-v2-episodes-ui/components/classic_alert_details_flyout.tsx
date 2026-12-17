@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { EuiDescriptionList, EuiEmptyPrompt } from '@elastic/eui';
 import { useQuery } from '@kbn/react-query';
 import { FlyoutTemplate, type FlyoutTabBarProps, type FlyoutTabProps } from '@kbn/flyout-template';
@@ -26,8 +26,15 @@ import {
 } from '@kbn/rule-data-utils';
 import { FLYOUT_TAKE_ACTION, formatMetadataListDuration } from './details/translations';
 import { buildEpisodeMenuPanels } from './details/build_episode_menu_panels';
-import { AlertEpisodeDescriptionListSkeleton } from './details/section_skeletons';
-import { useAlertDetailsFlyoutWidth } from './details/use_alert_details_flyout_width';
+import {
+  AlertDetailsTitleSkeleton,
+  AlertEpisodeDescriptionListSkeleton,
+} from './details/section_skeletons';
+import {
+  AlertDetailsFrame,
+  useAlertDetailsFrame,
+  type AlertDetailsTabId,
+} from './details/alert_details_frame';
 import { CLASSIC_SOURCE_LABEL, ELASTIC_SOURCE_ICON } from '../source_labels';
 import type { EpisodeAction } from '../actions';
 import { mapClassicAlertToEpisode } from '../classic_alerts/utils/map_alert';
@@ -54,8 +61,6 @@ type AlertFieldsTableAlert = React.ComponentProps<typeof AlertFieldsTable>['aler
 const toAlertFieldsTableAlert = (fields: ClassicAlertFields): AlertFieldsTableAlert =>
   fields as unknown as AlertFieldsTableAlert;
 
-type TabId = 'overview' | 'fields';
-
 const TABS: FlyoutTabProps[] = [
   {
     id: 'overview',
@@ -63,7 +68,8 @@ const TABS: FlyoutTabProps[] = [
     'data-test-subj': 'classicAlertEpisodeOverviewTab',
   },
   {
-    id: 'fields',
+    // Shares the Universal Data container tab's id, so the selection holds across both kinds.
+    id: 'metadata',
     label: i18n.CLASSIC_ALERT_DETAILS_FIELDS_TAB,
     'data-test-subj': 'classicAlertEpisodeFieldsTab',
   },
@@ -81,6 +87,8 @@ export interface ClassicAlertDetailsFlyoutProps {
   actions?: EpisodeAction[];
   onSuccess?: () => void;
 }
+
+export const CLASSIC_ALERT_DETAILS_FLYOUT_TEST_SUBJ = 'classicAlertEpisodeDetailsFlyout';
 
 /**
  * Observability alert details page path. Only observability rule types have a
@@ -135,19 +143,22 @@ const formatDurationUs = (value: unknown): string => {
 };
 
 /**
- * Classic alert details flyout. Built on `FlyoutTemplate` like the v2 episode flyout, so rows in
- * the unified table open with the same chrome; content stays classic-alert specific (overview
- * fields + fields table).
+ * Classic alert details, declared as `FlyoutTemplate` content. Render it inside an
+ * `AlertDetailsFrame` (shared with the Universal details), or use `ClassicAlertDetailsFlyout`
+ * for a standalone flyout. The content stays classic-alert specific (overview fields + fields
+ * table).
  */
-export const ClassicAlertDetailsFlyout = ({
+export const ClassicAlertDetailsFlyoutContent = ({
   alertId,
   onClose,
   services,
   actions,
   onSuccess,
 }: ClassicAlertDetailsFlyoutProps) => {
-  const [selectedTabId, setSelectedTabId] = useState<TabId>('overview');
-  const initialWidth = useAlertDetailsFlyoutWidth();
+  const { selectedTabId: requestedTabId, setSelectedTabId } = useAlertDetailsFrame();
+  // The frame keeps the tab across alert kinds. A tab only Universal alerts have, such as
+  // Timeline, renders as Overview here without losing the selection.
+  const selectedTabId = requestedTabId === 'metadata' ? 'metadata' : 'overview';
   const ruleTypeIds =
     useAdditionalEpisodesDataSource()?.ruleTypeIds ?? CLASSIC_OBS_AND_STACK_RULE_TYPE_IDS;
 
@@ -180,6 +191,8 @@ export const ClassicAlertDetailsFlyout = ({
   const isLoaded = !isLoading && !isError;
   const loadedAlert = isLoaded ? alert : undefined;
   const loadedEpisode = isLoaded ? data?.episode : undefined;
+  // The tabs show while the alert loads, so the tab bar does not appear late.
+  const showTabs = isLoading || Boolean(loadedAlert);
   const episodes = useMemo(() => (loadedEpisode ? [loadedEpisode] : []), [loadedEpisode]);
   // Keep actions the table shows while disabled, such as Unresolve on a resolved classic alert.
   const menuActions = useMemo(
@@ -256,23 +269,23 @@ export const ClassicAlertDetailsFlyout = ({
     [menuActions, episodes, alertDetailsHref, onSuccess]
   );
 
+  const loadingSkeleton = (
+    <AlertEpisodeDescriptionListSkeleton
+      aria-label={i18n.CLASSIC_ALERT_DETAILS_LOADING}
+      rows={OVERVIEW_ROW_COUNT}
+      data-test-subj="classicAlertEpisodeDetailsLoading"
+    />
+  );
+
   return (
     <FlyoutTemplate
-      type="overlay"
-      ownFocus={false}
-      resizable
-      // The header title starts as a fallback and becomes the rule name, which would make the
-      // flyout reopen on first load. A constant menu title keeps its registration stable.
-      flyoutMenuProps={{ title: i18n.CLASSIC_ALERT_DETAILS_TITLE }}
-      size={initialWidth}
       onClose={onClose}
-      data-test-subj="classicAlertEpisodeDetailsFlyout"
-      tabs={loadedAlert ? TABS : undefined}
+      tabs={showTabs ? TABS : undefined}
       tabBarProps={TAB_BAR_PROPS}
       selectedTabId={selectedTabId}
-      onTabChange={(tabId) => setSelectedTabId(tabId as TabId)}
+      onTabChange={(tabId) => setSelectedTabId(tabId as AlertDetailsTabId)}
     >
-      <FlyoutTemplate.Header title={title} isLoading={isLoading}>
+      <FlyoutTemplate.Header title={isLoading ? <AlertDetailsTitleSkeleton /> : title}>
         <FlyoutTemplate.Header.Badge
           color="hollow"
           iconType={ELASTIC_SOURCE_ICON}
@@ -283,16 +296,35 @@ export const ClassicAlertDetailsFlyout = ({
       </FlyoutTemplate.Header>
 
       <FlyoutTemplate.Body>
-        {isLoading ? (
-          // The skeleton has no accessible name of its own, so the wrapper announces what loads.
-          <div
-            role="progressbar"
-            aria-label={i18n.CLASSIC_ALERT_DETAILS_LOADING}
-            data-test-subj="classicAlertEpisodeDetailsLoading"
-          >
-            <AlertEpisodeDescriptionListSkeleton rows={OVERVIEW_ROW_COUNT} />
-          </div>
-        ) : !loadedAlert ? (
+        {showTabs ? (
+          <>
+            <FlyoutTemplate.Body.TabPanel
+              tabId="overview"
+              data-test-subj="classicAlertEpisodeOverviewTabPanel"
+            >
+              {isLoading ? (
+                loadingSkeleton
+              ) : (
+                <EuiDescriptionList
+                  listItems={overviewItems}
+                  type="column"
+                  columnWidths={[1, 3]}
+                  compressed
+                />
+              )}
+            </FlyoutTemplate.Body.TabPanel>
+            <FlyoutTemplate.Body.TabPanel
+              tabId="metadata"
+              data-test-subj="classicAlertEpisodeFieldsTabPanel"
+            >
+              {loadedAlert ? (
+                <AlertFieldsTable alert={toAlertFieldsTableAlert(loadedAlert)} />
+              ) : (
+                loadingSkeleton
+              )}
+            </FlyoutTemplate.Body.TabPanel>
+          </>
+        ) : (
           <EuiEmptyPrompt
             iconType="alert"
             color="danger"
@@ -300,26 +332,6 @@ export const ClassicAlertDetailsFlyout = ({
             body={<p>{i18n.CLASSIC_ALERT_DETAILS_ERROR_BODY}</p>}
             data-test-subj="classicAlertEpisodeDetailsError"
           />
-        ) : (
-          <>
-            <FlyoutTemplate.Body.TabPanel
-              tabId="overview"
-              data-test-subj="classicAlertEpisodeOverviewTabPanel"
-            >
-              <EuiDescriptionList
-                listItems={overviewItems}
-                type="column"
-                columnWidths={[1, 3]}
-                compressed
-              />
-            </FlyoutTemplate.Body.TabPanel>
-            <FlyoutTemplate.Body.TabPanel
-              tabId="fields"
-              data-test-subj="classicAlertEpisodeFieldsTabPanel"
-            >
-              <AlertFieldsTable alert={toAlertFieldsTableAlert(loadedAlert)} />
-            </FlyoutTemplate.Body.TabPanel>
-          </>
         )}
       </FlyoutTemplate.Body>
 
@@ -337,5 +349,21 @@ export const ClassicAlertDetailsFlyout = ({
         />
       </FlyoutTemplate.Footer>
     </FlyoutTemplate>
+  );
+};
+
+/**
+ * Classic alert details in a standalone flyout.
+ */
+export const ClassicAlertDetailsFlyout = (props: ClassicAlertDetailsFlyoutProps) => {
+  const { onClose } = props;
+  return (
+    <AlertDetailsFrame
+      alertId={props.alertId}
+      onClose={onClose}
+      data-test-subj={CLASSIC_ALERT_DETAILS_FLYOUT_TEST_SUBJ}
+    >
+      <ClassicAlertDetailsFlyoutContent {...props} />
+    </AlertDetailsFrame>
   );
 };

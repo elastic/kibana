@@ -76,9 +76,10 @@ import {
 } from './execution_runner';
 import {
   getPendingResumeRound,
-  resolveExecutionConnectorId,
+  resolveAgentBuilderDefaultEndpoint,
   serializeExecutionError,
 } from './utils';
+import { hasPromptResponses, hasStandardInput } from './run_agent/utils/preflight_checks';
 import { AbortMonitor } from './task/abort_monitor';
 import { HeartbeatReporter } from './task/heartbeat_reporter';
 import { followExecution$ } from './execution_follower';
@@ -96,7 +97,7 @@ import {
   createConversationIdSetEvent,
   createConversationUpdatedEvent,
 } from './utils/events';
-import { userMessageActor } from '../conversation/client/rounds_to_events';
+import { runTimelineExecutionId, userMessageActor } from '../conversation/client/rounds_to_events';
 
 /** The still-recorded parent execution that spawned a sub-agent execution. */
 interface ParentExecution {
@@ -179,8 +180,17 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       metadata,
       interactive,
     } = args;
+
+    // Refused before anything is resolved or written: such a request would otherwise create a
+    // conversation and an execution, then fail at the model.
+    if (!hasStandardInput(params.nextInput) && !hasPromptResponses(params.nextInput)) {
+      throw createBadRequestError(
+        'No input was provided: a message, attachments or prompt responses are required'
+      );
+    }
+
     const executionId = providedExecutionId ?? uuidv4();
-    const spaceId = getCurrentSpaceId({ request, spaces: this.deps.spaces });
+    const spaceId = getCurrentSpaceId({ request });
     const interactivity = normalizeInteractive(interactive, mode);
     const executionClient = this.createExecutionClient();
 
@@ -189,7 +199,11 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       args.mode === AgentExecutionMode.conversation
         ? args.params.reportsBackgroundExecution
         : undefined;
-    const { conversationClient, parentExecution } = await this.resolveConversationClient({
+    const {
+      conversationClient,
+      parentExecution,
+      rootExecutionId = executionId,
+    } = await this.resolveConversationClient({
       request,
       executionClient,
       parentExecutionId: params.parentExecutionId ?? reportedExecutionId,
@@ -234,6 +248,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       const connector = await this.resolveExecutionConnector({
         agentId,
         connectorId: params.connectorId,
+        inferenceFeatureId: params.inferenceFeatureId,
         request,
       });
       if (connector) {
@@ -280,6 +295,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
               }
             : validatedParams,
         parentExecutionId: params.parentExecutionId,
+        rootExecutionId,
         metadata,
         interactivity,
       });
@@ -316,7 +332,15 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
 
     if (conversationParams && conversation && conversationParams.storeConversation !== false) {
       const pendingResumeRound = getPendingResumeRound(conversation);
-      const activeExecution: AcquireActiveExecution = { action: 'acquire', executionId };
+      const activeExecution: AcquireActiveExecution = {
+        action: 'acquire',
+        executionId,
+        timelineExecutionId: runTimelineExecutionId({
+          events: conversation.events,
+          pausedRoundId: pendingResumeRound?.id,
+          roundId,
+        }),
+      };
 
       try {
         if (pendingResumeRound) {
@@ -477,7 +501,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       throw createInternalError('A user message without execution has to be stored');
     }
 
-    if (!params.nextInput.message?.trim() && !params.nextInput.attachments?.length) {
+    if (!hasStandardInput(params.nextInput)) {
       throw createBadRequestError('User message requests require input or attachments');
     }
 
@@ -490,7 +514,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       params,
       request,
       conversationClient,
-      spaceId: getCurrentSpaceId({ request, spaces: this.deps.spaces }),
+      spaceId: getCurrentSpaceId({ request }),
     });
 
     const created = conversation.operation === 'CREATE';
@@ -890,7 +914,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     request: KibanaRequest,
     options?: FindExecutionsOptions
   ): Promise<AgentExecution[]> {
-    const defaultSpaceId = getCurrentSpaceId({ request, spaces: this.deps.spaces });
+    const defaultSpaceId = getCurrentSpaceId({ request });
     const executionClient = this.createExecutionClient();
     return executionClient.find({
       ...options,
@@ -904,7 +928,8 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
    * the running parent that spawned it. The same lookup identifies the parent execution, so the
    * conversations this execution creates can be attributed to it. The attribution names the
    * parent agent only: the record id is not a conversation `execution_id`, and the parent round
-   * already points at the child conversation through its sub-agent entry.
+   * already points at the child conversation through its sub-agent entry. It also gives the root
+   * execution this one inherits, so a sub-agent or a wake joins its parent's run tree.
    */
   private async resolveConversationClient({
     request,
@@ -914,7 +939,11 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     request: KibanaRequest;
     executionClient: AgentExecutionClient;
     parentExecutionId?: string;
-  }): Promise<{ conversationClient: ConversationClient; parentExecution?: ParentExecution }> {
+  }): Promise<{
+    conversationClient: ConversationClient;
+    parentExecution?: ParentExecution;
+    rootExecutionId?: string;
+  }> {
     const { conversationService } = this.deps;
 
     const requestClient = await conversationService.getScopedClient({ request });
@@ -925,9 +954,10 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
 
     const parent = await executionClient.peek(parentExecutionId);
     const parentExecution = parent?.agentId ? { agentId: parent.agentId } : undefined;
+    const rootExecutionId = parent?.rootExecutionId;
 
     if (!parent?.owner) {
-      return { conversationClient: requestClient, parentExecution };
+      return { conversationClient: requestClient, parentExecution, rootExecutionId };
     }
 
     return {
@@ -936,7 +966,18 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
         user: { ...requestClient.getUser(), ...parent.owner },
       }),
       parentExecution,
+      rootExecutionId,
     };
+  }
+
+  async assertCanRunAgent({
+    request,
+    agentId,
+  }: {
+    request: KibanaRequest;
+    agentId: string;
+  }): Promise<void> {
+    await this.resolveExecutionIdentity({ request, agentId });
   }
 
   /** Whether the request's credential already is the service account the execution runs as. */
@@ -1018,43 +1059,39 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     return (await executionClient.peek(executionId)) !== undefined;
   }
 
+  /**
+   * The connector a run is known to use before it starts, for up-front validation.
+   * A feature-sourced run resolves nothing here, the inference plugin handles it.
+   */
   private async resolveExecutionConnector({
     agentId,
     connectorId,
+    inferenceFeatureId,
     request,
   }: {
     agentId: string;
     connectorId?: string;
+    inferenceFeatureId?: string;
     request: KibanaRequest;
   }): Promise<InferenceConnector | undefined> {
     const { inference, searchInferenceEndpoints, agentService } = this.deps;
-    const getInferenceFeatureId = async (): Promise<string | undefined> => {
+    const resolve = async (): Promise<InferenceConnector | undefined> => {
       if (connectorId !== undefined) {
+        return inference.getConnectorById(connectorId, request);
+      }
+      if (inferenceFeatureId !== undefined) {
         return undefined;
       }
       const agentRegistry = await agentService.getRegistry({ request });
-      return (await agentRegistry.get(agentId)).configuration.inference_feature_id;
+      const { inference_feature_id: agentInferenceFeatureId } = (await agentRegistry.get(agentId))
+        .configuration;
+      if (agentInferenceFeatureId !== undefined) {
+        return undefined;
+      }
+      return resolveAgentBuilderDefaultEndpoint({ request, searchInferenceEndpoints });
     };
-    return (
-      getInferenceFeatureId()
-        .then((inferenceFeatureId) =>
-          resolveExecutionConnectorId({
-            connectorId,
-            inferenceFeatureId,
-            request,
-            searchInferenceEndpoints,
-          })
-        )
-        .then(
-          ({ connectorId: resolvedConnectorId, connector }) =>
-            connector ??
-            (resolvedConnectorId
-              ? inference.getConnectorById(resolvedConnectorId, request)
-              : undefined)
-        )
-        // Leaves resolution failures to the runner, which records them against the execution
-        .catch(() => undefined)
-    );
+    // Leaves resolution failures to the runner, which records them against the execution
+    return resolve().catch(() => undefined);
   }
 
   /**

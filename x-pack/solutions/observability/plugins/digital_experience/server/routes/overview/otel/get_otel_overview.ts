@@ -7,47 +7,92 @@
 
 import { withSpan } from '@kbn/apm-utils';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { supportsSessionTrends } from '../../../../common/histogram';
 import { DEFAULT_OVERVIEW_PERCENTILE } from '../../../../common/overview_filters';
 import type { ApplicationOverviewResponse } from '../../../../common/types/overview';
 import { sortEnvironments } from '../../../lib/helpers/environment';
 import { pickerEnvironments } from '../../../lib/otel/environments';
 import { toFilterOptions } from '../../../lib/otel/overview_filters';
+import {
+  retainedSummaries,
+  summariesCoverPeriod,
+} from '../../../services/sessions/summaries_cover';
+import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import { OVERVIEW_SEARCH_SPAN_NAME } from '../constants';
 import type { OverviewSearchParams } from './search_requests';
-import { logsSearch, spansSearch } from './search_requests';
-import type { OverviewLogsAggregations, OverviewSpansAggregations } from './search_responses';
+import { logsSearch } from './search_requests';
+import type { OverviewLogsAggregations } from './search_responses';
+import { getSessionPickers } from './session_pickers';
+import { getSessionsTrend } from './sessions_trend';
+import { getSessionsWebVitals } from './sessions_web_vitals';
+import { canReadSummaries } from './summary_filters';
 import { toOverview } from './to_overview';
 
-interface GetOtelOverviewParams extends OverviewSearchParams {
+interface GetOtelOverviewParams extends Omit<
+  OverviewSearchParams,
+  'withWebVitals' | 'eventRanges' | 'onlyPageOptions'
+> {
   esClient: ElasticsearchClient;
   /** Cancels the searches, e.g. when the HTTP request is aborted. */
   signal?: AbortSignal;
+  /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
+  summaries: SummariesReach | null;
 }
 
-const searchOtelOverview = async ({
-  esClient,
-  signal,
-  ...searchParams
-}: GetOtelOverviewParams): Promise<ApplicationOverviewResponse> => {
-  // In parallel, unlike the Applications list: both searches filter on the same application, so
-  // neither needs the other's result.
-  const [logsResponse, spansResponse] = await Promise.all([
-    esClient.search(logsSearch(searchParams), { signal }),
-    esClient.search(spansSearch(searchParams), { signal }),
-  ]);
+const searchOtelOverview = async (
+  params: GetOtelOverviewParams
+): Promise<ApplicationOverviewResponse> => {
+  const { esClient, signal, summaries, ...searchParams } = params;
+  const {
+    start,
+    end,
+    filters,
+    kuery,
+    histogram: { interval },
+  } = searchParams;
+  const wideBuckets = supportsSessionTrends(interval);
+  const reach = wideBuckets ? retainedSummaries(summaries) : summaries;
+  const useSummaries =
+    canReadSummaries(filters ?? {}, kuery) && summariesCoverPeriod(start, end, reach);
+  const [webVitals, trend, pickers] = useSummaries
+    ? await Promise.all([
+        getSessionsWebVitals(esClient, searchParams, signal),
+        wideBuckets && reach
+          ? getSessionsTrend(esClient, searchParams, reach.until, signal)
+          : undefined,
+        wideBuckets
+          ? getSessionPickers({ client: esClient }, searchParams, true, signal)
+          : undefined,
+      ])
+    : [];
+  // A picker excludes its own filter, so it can still have options when the selection has no data.
+  const sessions = webVitals ? trend : undefined;
+  const { aggregations: logs } = await esClient.search<never, OverviewLogsAggregations>(
+    logsSearch({
+      ...searchParams,
+      withWebVitals: !webVitals,
+      eventRanges: sessions?.eventRanges,
+      onlyPageOptions: Boolean(pickers),
+    }),
+    { signal }
+  );
 
-  const logs = logsResponse.aggregations as unknown as OverviewLogsAggregations | undefined;
-  const spans = spansResponse.aggregations as unknown as OverviewSpansAggregations | undefined;
-
+  const eventOptions = toFilterOptions(logs);
   return {
     overview: toOverview(
       searchParams.serviceName,
       searchParams.percentile ?? DEFAULT_OVERVIEW_PERCENTILE,
+      {
+        interval: searchParams.histogram.interval,
+        start: searchParams.start,
+        end: searchParams.end,
+      },
       logs,
-      spans
+      webVitals,
+      sessions
     ),
-    environments: sortEnvironments(pickerEnvironments(logs)),
-    filters: toFilterOptions(logs),
+    environments: pickers?.environments ?? sortEnvironments(pickerEnvironments(logs)),
+    filters: pickers ? { ...pickers.filters, pageUrl: eventOptions.pageUrl } : eventOptions,
   };
 };
 

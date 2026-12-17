@@ -10,6 +10,7 @@ import { emitLifecycleEventRoute } from './emit_lifecycle_event';
 import { ensureInvestigationRoute } from './ensure_investigation';
 import { findOrCreateSlackThreadInvestigationRoute } from './find_or_create_slack_thread_investigation';
 import { getInvestigationAvailabilityRoute } from './get_investigation_availability';
+import { getSlackDeliveriesRoute } from './get_slack_deliveries';
 import { listWikiPagesRoute } from './list_wiki_pages';
 import { getWikiPageRoute } from './get_wiki_page';
 import { createWikiPageRoute, updateWikiPageRoute } from './write_wiki_page';
@@ -17,8 +18,10 @@ import { archiveWikiPageRoute } from './archive_wiki_page';
 import { getWikiAvailabilityRoute } from './get_wiki_availability';
 import { getSandboxConnectorsRoute } from './get_sandbox_connectors';
 import { getSandboxConnectorTypesRoute } from './get_sandbox_connector_types';
+import { finishSandboxSessionRoute } from './finish_sandbox_session';
 import { sandboxAllowlistRoutes } from './sandbox_allowlist';
 import { customContextRoutes } from './custom_context';
+import { investigationQuotaRoutes } from './investigation_quotas';
 import { onboardingRoutes } from './onboarding';
 import { getDecisionTreesAvailabilityRoute } from './get_decision_trees_availability';
 import { listDecisionTreesRoute } from './list_decision_trees';
@@ -34,6 +37,8 @@ import {
   listAutomationRunsRoute,
   runAutomationRoute,
   getAutomationRunActivityRoute,
+  getAutomationsRunCountsRoute,
+  getAutomationsLastRunsRoute,
   repairAutomationRoute,
 } from './automations';
 import { getMemoryAvailabilityRoute } from './get_memory_availability';
@@ -47,7 +52,12 @@ import {
   enableInvestigatorServiceAccountRoute,
   getInvestigatorServiceAccountRoute,
 } from './investigator_service_account';
-import { previewKnowledgePurgeRoute, purgeKnowledgeRoute } from './purge_knowledge';
+import {
+  getKnowledgePurgeStatusRoute,
+  previewKnowledgePurgeRoute,
+  purgeKnowledgeRoute,
+} from './purge_knowledge';
+import { trackAlertOutcomeRoute } from './track_alert_outcome';
 
 export const nightshiftInvestigationsRouteRepository = {
   ...startInvestigationRoute,
@@ -55,6 +65,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...ensureInvestigationRoute,
   ...findOrCreateSlackThreadInvestigationRoute,
   ...getInvestigationAvailabilityRoute,
+  ...getSlackDeliveriesRoute,
   ...listWikiPagesRoute,
   ...getWikiPageRoute,
   ...createWikiPageRoute,
@@ -63,8 +74,10 @@ export const nightshiftInvestigationsRouteRepository = {
   ...getWikiAvailabilityRoute,
   ...getSandboxConnectorsRoute,
   ...getSandboxConnectorTypesRoute,
+  ...finishSandboxSessionRoute,
   ...sandboxAllowlistRoutes,
   ...customContextRoutes,
+  ...investigationQuotaRoutes,
   ...onboardingRoutes,
   ...getDecisionTreesAvailabilityRoute,
   ...listDecisionTreesRoute,
@@ -79,6 +92,8 @@ export const nightshiftInvestigationsRouteRepository = {
   ...listAutomationRunsRoute,
   ...runAutomationRoute,
   ...getAutomationRunActivityRoute,
+  ...getAutomationsRunCountsRoute,
+  ...getAutomationsLastRunsRoute,
   ...repairAutomationRoute,
   ...getMemoryAvailabilityRoute,
   ...listMemoryPagesRoute,
@@ -91,6 +106,8 @@ export const nightshiftInvestigationsRouteRepository = {
   ...disableInvestigatorServiceAccountRoute,
   ...previewKnowledgePurgeRoute,
   ...purgeKnowledgeRoute,
+  ...getKnowledgePurgeStatusRoute,
+  ...trackAlertOutcomeRoute,
 };
 
 export type NightshiftInvestigationsRouteRepository =

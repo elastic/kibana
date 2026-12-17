@@ -26,20 +26,19 @@ import {
 
 export type { CascadeTable, CascadeTableCell, CascadeTableCellContext, CascadeTableRow };
 
-export interface TableProps<G extends GroupNode, L>
-  extends Omit<
-    TableOptions<CascadeTableFeatures, G>,
-    | 'features'
-    | 'columns'
-    | 'data'
-    | 'state'
-    | 'getRowId'
-    | 'getSubRows'
-    | 'onExpandedChange'
-    | 'onRowSelectionChange'
-    | 'getRowCanExpand'
-    | 'enableRowRangeSelection'
-  > {
+export interface TableProps<G extends GroupNode, L> extends Omit<
+  TableOptions<CascadeTableFeatures, G>,
+  | 'features'
+  | 'columns'
+  | 'data'
+  | 'state'
+  | 'getRowId'
+  | 'getSubRows'
+  | 'onExpandedChange'
+  | 'onRowSelectionChange'
+  | 'getRowCanExpand'
+  | 'enableRowRangeSelection'
+> {
   allowMultipleRowToggle: boolean;
   header: FC<{ table: CascadeTable<G> }>;
   rowCell: FC<CascadeTableCellContext<G, unknown>>;
@@ -152,6 +151,10 @@ export const useCascadeTable = <G extends GroupNode, L extends LeafNode>({
     debugTable: false,
     enableRowSelection,
     enableRowRangeSelection: false,
+    // The expanded state is owned by the store and changed explicitly. TanStack otherwise resets it whenever
+    // `data` changes identity, which happens when a group node's children are loaded and would collapse the
+    // row that was just expanded.
+    autoResetExpanded: false,
     getRowCanExpand,
     onRowSelectionChange,
     onExpandedChange: onExpandedChangeHandler,

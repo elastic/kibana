@@ -15,6 +15,7 @@ import type {
   Conversation,
   ConversationRoundStep,
   ConverseInput,
+  DynamicToolDefinition,
   RoundCompleteEvent,
   TimelineEvent,
   ToolCallStep,
@@ -68,15 +69,11 @@ import { eventsForContext, type ProcessedTimelineEvent } from './context_timelin
 import { prepareConversation, type ProcessedConversation } from './prepare_conversation';
 import type { CurrentRun, ToolRenderStateMap } from '../transient_state';
 import { listVisibleUnits } from './context_coverage';
-import {
-  RunAttachmentEvents,
-  inheritedAttachmentEvents,
-  runTriggerEventId,
-} from '../run_attachment_events';
+import { RunNoticeEvents, inheritedNoticeEvents, runTriggerEventId } from '../run_notice_events';
 import { RunTracker } from '../run_tracker';
 import { applyStepUpdates, stepUpdates } from '../step_state';
 import { addRoundCompleteEvent } from './add_round_complete_event';
-import { buildResumeAnchors, pausedItems } from './attachment_placement';
+import { buildResumeAnchors, pausedItems } from './notice_placement';
 import { getPendingTurn, type PendingTurn } from './conversation_turn';
 import {
   buildContextView,
@@ -298,6 +295,56 @@ describe('renderVisibleContext', () => {
     }
   });
 
+  describe('a steer the current run read', () => {
+    const delivered: ConversationRoundStep = {
+      type: ConversationRoundStepType.deliveredMessage,
+      event_id: 'steer-1',
+      author: { type: 'user', id: 'u1' },
+      is_run_owner: true,
+      message: 'STEER_TEXT',
+      delivered_at: '2026-01-01T00:00:00.000Z',
+      cycle: 1,
+      tool_call_group_id: 'x1',
+    } as ConversationRoundStep;
+    const steps = [call('x1'), delivered, call('x2'), call('x3')];
+    const currentRun = (cursor?: CompactionCursor) =>
+      run(steps, { cursor, renderState: renderStateOf(['x1', 'x2', 'x3']) });
+
+    it('stays after the request once its cycle is covered, rendered once', async () => {
+      for (const cursor of [undefined, { round_id: 'current', tool_call_id: 'x2' }]) {
+        const rendered = text(
+          await renderVisibleContext(
+            {
+              conversation: conversation(twoRoundTimeline()),
+              run: currentRun(cursor),
+              phase: 'research',
+            },
+            deps()
+          )
+        );
+        expect(rendered.split('STEER_TEXT')).toHaveLength(2);
+        expect(rendered.indexOf('STEER_TEXT')).toBeGreaterThan(rendered.indexOf('NEXT_INPUT'));
+        expect(rendered.indexOf('STEER_TEXT')).toBeLessThan(rendered.indexOf('RAW_x3'));
+      }
+    });
+
+    it('is in the unit of its own cycle only, so later units and their estimates leave it out', async () => {
+      const convo = conversation(twoRoundTimeline());
+      const view = buildContextView({ conversation: convo, run: currentRun() }, deps());
+      const units = listVisibleUnits({
+        entries: view.history.entries,
+        steps,
+        visibility: view.visibility,
+      }).filter((unit) => unit.kind === 'current_cycle');
+      const rendered = await Promise.all(
+        units.map(async (unit) =>
+          text(await renderUnit(unit, { view, run: currentRun(), conversation: convo }))
+        )
+      );
+      expect(rendered.map((unit) => unit.includes('STEER_TEXT'))).toEqual([false, true, false]);
+    });
+  });
+
   it('renders the custom events after the cursor, and hides the ones it covers', async () => {
     const [roundA, roundB] = [
       { id: 'a', input: { message: 'FIRST_INPUT', attachments: [] }, steps: [call('a1')] },
@@ -322,6 +369,169 @@ describe('renderVisibleContext', () => {
     expect(rendered).not.toContain('FIRST_INPUT');
     expect(rendered).not.toContain('COVERED_TEXT');
     expect(rendered.indexOf('VISIBLE_TEXT')).toBeLessThan(rendered.indexOf('SECOND_INPUT'));
+  });
+
+  describe('dynamic tool definitions', () => {
+    const definition = (id: string): DynamicToolDefinition => ({
+      tool_id: id,
+      description: `${id} description`,
+      parameters: { type: 'object', properties: {} },
+    });
+
+    const runWithSnapshot = (dynamicTools?: DynamicToolDefinition[]): CurrentRun => {
+      const current = run([], { cursor: { round_id: 'a', tool_call_id: 'a1' } });
+      return {
+        ...current,
+        compactionSummary: { ...current.compactionSummary!, dynamic_tools: dynamicTools },
+      };
+    };
+
+    it('re-injects the summary snapshot right after the summary', async () => {
+      const messages = await renderVisibleContext(
+        {
+          conversation: conversation(twoRoundTimeline()),
+          run: runWithSnapshot([definition('dynamic-1')]),
+          phase: 'research',
+        },
+        deps()
+      );
+      const rendered = text(messages);
+
+      expect(rendered.indexOf('SUMMARY_TEXT')).toBeLessThan(rendered.indexOf('<dynamic_tools>'));
+      expect(rendered.indexOf('<dynamic_tools>')).toBeLessThan(rendered.indexOf('FIRST_INPUT'));
+      // `text` JSON-encodes the messages, so match on the content rather than the quoting
+      expect(rendered).toContain('tool_id');
+      expect(rendered).toContain('dynamic-1 description');
+    });
+
+    it('renders the same notice when tools are loaded after the compaction', async () => {
+      const snapshot = runWithSnapshot([definition('dynamic-1')]);
+      const before = await renderVisibleContext(
+        { conversation: conversation(twoRoundTimeline()), run: snapshot, phase: 'research' },
+        deps()
+      );
+      // a skill loaded after the compaction adds a tool call to the run, not to the snapshot
+      const after = await renderVisibleContext(
+        {
+          conversation: conversation(twoRoundTimeline()),
+          run: { ...snapshot, steps: [...snapshot.steps, call('late-load')] },
+          phase: 'research',
+        },
+        deps()
+      );
+
+      const notice = (messages: BaseMessage[]) =>
+        messages.find((message) => String(message.content).startsWith('<dynamic_tools>'))?.content;
+      expect(notice(after)).toEqual(notice(before));
+      expect(text(after)).not.toContain('late-load description');
+    });
+
+    it('renders nothing for a summary without a snapshot', async () => {
+      const messages = await renderVisibleContext(
+        {
+          conversation: conversation(twoRoundTimeline()),
+          run: runWithSnapshot(undefined),
+          phase: 'research',
+        },
+        deps()
+      );
+
+      expect(text(messages)).toContain('SUMMARY_TEXT');
+      expect(text(messages)).not.toContain('<dynamic_tools>');
+    });
+
+    it('renders nothing in the answer phase, which has no tools', async () => {
+      const messages = await renderVisibleContext(
+        {
+          conversation: conversation(twoRoundTimeline()),
+          run: runWithSnapshot([definition('dynamic-1')]),
+          phase: 'answer',
+        },
+        deps()
+      );
+
+      expect(text(messages)).toContain('SUMMARY_TEXT');
+      expect(text(messages)).not.toContain('<dynamic_tools>');
+    });
+
+    it('renders the unannounced bound tools ahead of the history without a summary', async () => {
+      const messages = await renderVisibleContext(
+        {
+          conversation: {
+            ...conversation(twoRoundTimeline()),
+            unannouncedBoundToolDefinitions: async () => [definition('legacy-bound')],
+          },
+          run: run([]),
+          phase: 'research',
+        },
+        deps()
+      );
+      const rendered = text(messages);
+
+      expect(rendered.indexOf('<dynamic_tools>')).toBeLessThan(rendered.indexOf('FIRST_INPUT'));
+      expect(rendered).toContain('legacy-bound description');
+    });
+
+    it('adds the unannounced bound tools the summary snapshot does not carry', async () => {
+      const messages = await renderVisibleContext(
+        {
+          conversation: {
+            ...conversation(twoRoundTimeline()),
+            unannouncedBoundToolDefinitions: async () => [
+              { ...definition('dynamic-1'), description: 'rendered again' },
+              definition('legacy-bound'),
+            ],
+          },
+          run: runWithSnapshot([definition('dynamic-1')]),
+          phase: 'research',
+        },
+        deps()
+      );
+      const rendered = text(messages);
+
+      // one notice: the snapshot's definition, then the one it lacks
+      expect((rendered.match(/<dynamic_tools>/g) ?? []).length).toBe(1);
+      expect(rendered.indexOf('dynamic-1 description')).toBeLessThan(
+        rendered.indexOf('legacy-bound description')
+      );
+      expect(rendered).not.toContain('rendered again');
+    });
+
+    it('leaves out the snapshot tools no longer registered, as of a deleted attachment', async () => {
+      const messages = await renderVisibleContext(
+        {
+          conversation: {
+            ...conversation(twoRoundTimeline()),
+            summaryDynamicToolDefinitions: ({ dynamic_tools: snapshot = [] }) =>
+              snapshot.filter(({ tool_id: toolId }) => toolId !== 'dynamic-gone'),
+          },
+          run: runWithSnapshot([definition('dynamic-1'), definition('dynamic-gone')]),
+          phase: 'research',
+        },
+        deps()
+      );
+      const rendered = text(messages);
+
+      expect(rendered).toContain('dynamic-1 description');
+      expect(rendered).not.toContain('dynamic-gone description');
+    });
+
+    it('renders nothing when no snapshot tool is registered any more', async () => {
+      const messages = await renderVisibleContext(
+        {
+          conversation: {
+            ...conversation(twoRoundTimeline()),
+            summaryDynamicToolDefinitions: () => [],
+          },
+          run: runWithSnapshot([definition('dynamic-gone')]),
+          phase: 'research',
+        },
+        deps()
+      );
+
+      expect(text(messages)).toContain('SUMMARY_TEXT');
+      expect(text(messages)).not.toContain('<dynamic_tools>');
+    });
   });
 });
 
@@ -362,7 +572,7 @@ describe('attachment events', () => {
         },
         run: {
           ...run([call('c1')], { renderState: renderStateOf(['c1']) }),
-          attachmentEvents: [toolEvent],
+          noticeEvents: [toolEvent],
         },
         phase: 'research',
       },
@@ -411,7 +621,7 @@ describe('attachment events', () => {
         // the resume is seeded with c1; the paused round's tool event arrives through the channel
         run: {
           ...run([call('c1'), call('c2')], { renderState: renderStateOf(['c1', 'c2']) }),
-          attachmentEvents: [toolEvent],
+          noticeEvents: [toolEvent],
         },
         phase: 'research',
       },
@@ -458,7 +668,7 @@ describe('attachment events', () => {
         conversation: { ...conversation(timeline), describeAttachmentType, resumedRoundId: 'r' },
         run: {
           ...run([call('c1')], { renderState: renderStateOf(['c1']) }),
-          attachmentEvents: inheritedAttachmentEvents(timeline, 'r'),
+          noticeEvents: inheritedNoticeEvents(timeline, 'r'),
         },
         phase: 'research',
       },
@@ -491,7 +701,7 @@ describe('attachment events', () => {
         conversation: conversation([]),
         run: {
           ...run([call('c1')], { renderState: renderStateOf(['c1']) }),
-          attachmentEvents: [hookEvent],
+          noticeEvents: [hookEvent],
         },
         phase: 'research',
       },
@@ -542,7 +752,7 @@ describe('attachment events', () => {
         },
         run: {
           ...run([call('c1'), call('c2')], { renderState: renderStateOf(['c1', 'c2']) }),
-          attachmentEvents: [resumeInput],
+          noticeEvents: [resumeInput],
         },
         phase: 'research',
       },
@@ -712,11 +922,11 @@ describe('prompt-cache stability through persistence and reload', () => {
   const currentRun = (
     roundId: string,
     steps: ConversationRoundStep[],
-    attachmentEvents: CurrentRun['attachmentEvents'] = []
+    noticeEvents: CurrentRun['noticeEvents'] = []
   ): CurrentRun => ({
     ...run(steps, { renderState: renderStateOf(toolCallIds(steps)) }),
     roundId,
-    attachmentEvents,
+    noticeEvents,
   });
 
   /** What a provider caches on: each message's role, content and tool call links. */
@@ -739,7 +949,7 @@ describe('prompt-cache stability through persistence and reload', () => {
     message,
     startTime,
     context,
-    runAttachmentEvents,
+    runNoticeEvents,
   }: {
     tracker: RunTracker;
     steps: ConversationRoundStep[];
@@ -748,7 +958,7 @@ describe('prompt-cache stability through persistence and reload', () => {
     message: string;
     startTime: Date;
     context: ReturnType<typeof handlerContext>;
-    runAttachmentEvents: RunAttachmentEvents;
+    runNoticeEvents: RunNoticeEvents;
   }): Promise<RoundCompleteEvent> => {
     tracker.observeGraphEvent(
       createRootStateChunkEvent('g', {
@@ -775,7 +985,7 @@ describe('prompt-cache stability through persistence and reload', () => {
           stateManager: {} as unknown as ConversationStateManager,
           attachmentStateManager: context.attachmentStateManager,
           roundId,
-          runAttachmentEvents,
+          runNoticeEvents,
         }),
         toArray()
       )
@@ -844,14 +1054,14 @@ describe('prompt-cache stability through persistence and reload', () => {
       context,
       resumeAnchors: buildResumeAnchors(sourceEvents(received)),
     });
-    const runAttachmentEvents = new RunAttachmentEvents({
+    const runNoticeEvents = new RunNoticeEvents({
       attachmentStateManager: context.attachmentStateManager,
       roundId,
       triggerEventId: runTriggerEventId({ conversation: received, roundId }),
       inputActor: userMessageActor(received, { author }),
       agentId,
     });
-    const chatInputEvents = runAttachmentEvents.drainChatInput();
+    const chatInputEvents = runNoticeEvents.drainChatInput();
     processed.nextInput = { ...processed.nextInput, attachment_events: chatInputEvents };
 
     // one tool batch of two parallel calls, each changing an attachment
@@ -865,7 +1075,7 @@ describe('prompt-cache stability through persistence and reload', () => {
     await context.attachmentStateManager
       .forToolCall('c2')
       .add({ id: 'tool-2', type: 'text', data: 'note' });
-    const toolEvents = runAttachmentEvents.drainToolCalls(['c1', 'c2']);
+    const toolEvents = await runNoticeEvents.drainToolCalls(['c1', 'c2']);
 
     const during = await renderVisibleContext(
       {
@@ -884,7 +1094,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       message: processed.nextInput.message,
       startTime,
       context,
-      runAttachmentEvents,
+      runNoticeEvents,
     });
     await lastValueFrom(
       appendRoundTerminated$({
@@ -972,7 +1182,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       resumeAnchors,
     });
     processed.resumedRoundId = pendingTurn.id;
-    const runAttachmentEvents = new RunAttachmentEvents({
+    const runNoticeEvents = new RunNoticeEvents({
       attachmentStateManager: context.attachmentStateManager,
       roundId: pendingTurn.id,
       triggerEventId,
@@ -982,7 +1192,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       }),
       agentId,
     });
-    const chatInputEvents = runAttachmentEvents.drainChatInput();
+    const chatInputEvents = runNoticeEvents.drainChatInput();
 
     const tracker = new RunTracker({ graphName: 'g' });
     tracker.seed({
@@ -1003,7 +1213,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       {
         conversation: processed,
         run: currentRun(pendingTurn.id, steps, [
-          ...inheritedAttachmentEvents(processed.timeline, pendingTurn.id),
+          ...inheritedNoticeEvents(processed.timeline, pendingTurn.id),
           ...chatInputEvents,
         ]),
         phase: 'research',
@@ -1020,7 +1230,7 @@ describe('prompt-cache stability through persistence and reload', () => {
       message: processed.nextInput.message,
       startTime: new Date(),
       context,
-      runAttachmentEvents,
+      runNoticeEvents,
     });
     await lastValueFrom(
       appendResumeExecution$({
@@ -1080,5 +1290,116 @@ describe('renderVisibleContext injected context', () => {
 
     const covered = text(await render(steps, { round_id: 'current', tool_call_id: 'x1' }));
     expect(covered.split('HOOK_NOTE')).toHaveLength(1);
+  });
+});
+
+describe('attachment events with bound tool definitions', () => {
+  const definition: DynamicToolDefinition = {
+    tool_id: 'bound.tool',
+    description: 'Fetch the host',
+    parameters: { type: 'object', properties: {} },
+  };
+  const boundToolDefinitions = () => [definition];
+  const describeAttachmentType = (type: string) => `${type} instructions`;
+  const standaloneEvent = attachmentEventFixture({ id: 'standalone', source: 'http_api' });
+  const countTools = (messages: BaseMessage[]) =>
+    (text(messages).match(/<dynamic_tools>/g) ?? []).length;
+
+  const standaloneConversation = (): ProcessedConversation => ({
+    ...conversation([standaloneEvent as unknown as ProcessedTimelineEvent]),
+    boundToolDefinitions,
+  });
+
+  it('renders the definitions of an attachment event for the research agent', async () => {
+    const messages = await renderVisibleContext(
+      { conversation: standaloneConversation(), run: run([]), phase: 'research' },
+      deps()
+    );
+
+    expect(text(messages)).toContain('bound.tool');
+    expect(countTools(messages)).toBe(1);
+  });
+
+  it('leaves them out for the answer agent, which has no tools', async () => {
+    const messages = await renderVisibleContext(
+      { conversation: standaloneConversation(), run: run([]), phase: 'answer' },
+      deps()
+    );
+
+    expect(text(messages)).not.toContain('dynamic_tools');
+    expect(text(messages)).toContain('att-1');
+  });
+
+  it('renders the round identically during the run and on the next turn', async () => {
+    const inputEvent = attachmentEventFixture({
+      id: 'in',
+      source: 'chat_input',
+      triggerEventId: 'r::user_message',
+      executionId: 'r::execution',
+    });
+    const toolEvent = attachmentEventFixture({
+      id: 'tool',
+      toolCallId: 'c1',
+      executionId: 'r::execution',
+      attachmentId: 'att-2',
+    });
+
+    const during = await renderVisibleContext(
+      {
+        conversation: {
+          ...conversation([]),
+          nextInput: { message: 'Q', attachments: [], attachment_events: [inputEvent] },
+          describeAttachmentType,
+          boundToolDefinitions,
+        },
+        run: {
+          ...run([call('c1')], { renderState: renderStateOf(['c1']) }),
+          noticeEvents: [toolEvent],
+        },
+        phase: 'research',
+      },
+      deps()
+    );
+    const later = await renderVisibleContext(
+      {
+        conversation: {
+          ...conversation([
+            ...timelineFromRounds([
+              {
+                id: 'r',
+                input: { message: 'Q', attachments: [], attachment_events: [inputEvent] },
+                steps: [call('c1')],
+                response: { message: 'A' },
+              },
+            ]),
+            inputEvent,
+            toolEvent,
+          ]),
+          describeAttachmentType,
+          boundToolDefinitions,
+        },
+        run: run([]),
+        phase: 'research',
+      },
+      deps()
+    );
+
+    expect(countTools(during)).toBe(2);
+    expect(text(later.slice(0, during.length))).toEqual(text(during));
+  });
+
+  it('renders the definitions in a standalone event unit, without type instructions', async () => {
+    const history = standaloneConversation();
+    const view = buildContextView({ conversation: history, run: run([]) }, deps());
+    const units = listVisibleUnits({
+      entries: view.history.entries,
+      steps: [],
+      visibility: view.visibility,
+    });
+
+    const rendered = await renderUnit(units[0], { view, run: run([]), conversation: history });
+
+    expect(countTools(rendered)).toBe(1);
+    expect(text(rendered)).not.toContain('ATTACHMENT TYPES');
   });
 });

@@ -125,7 +125,7 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
 
   // Command to redirect users to the index management page
   commandDisposables.push(
-    monaco.editor.registerCommand('esql.policies.create', (...args) => {
+    monaco.editor.registerCommand('esql.policies.create', () => {
       application?.navigateToApp('management', {
         path: 'data/index_management/enrich_policies/create',
         openInNewTab: true,
@@ -135,7 +135,7 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
 
   // Choose timepicker command
   commandDisposables.push(
-    monaco.editor.registerCommand('esql.timepicker.choose', (...args) => {
+    monaco.editor.registerCommand('esql.timepicker.choose', () => {
       openTimePickerPopover();
     })
   );
@@ -372,6 +372,24 @@ export const addEditorKeyBindings = (
 
   return disposables;
 };
+
+/**
+ * An action, not a command: `addCommand` keybindings are page-wide and fire while another editor
+ * on the page has focus.
+ */
+export const addCommentLineAction = (
+  editor: monaco.editor.IStandaloneCodeEditor,
+  onCommentLine: () => void
+): monaco.IDisposable =>
+  editor.addAction({
+    id: 'esql.commentLine',
+    label: i18n.translate('esqlEditor.query.commentLineLabel', {
+      defaultMessage: 'Toggle line comment',
+    }),
+    // eslint-disable-next-line no-bitwise
+    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash],
+    run: onCommentLine,
+  });
 
 export const addTabKeybindingRules = () => {
   // When both inline and suggestion widget are visible,

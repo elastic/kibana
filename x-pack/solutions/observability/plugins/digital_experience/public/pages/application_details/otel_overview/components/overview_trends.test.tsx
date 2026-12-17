@@ -8,25 +8,34 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
-import type { BrushEndListener, SettingsProps } from '@elastic/charts';
+import type { BrushEndListener, RectAnnotationProps, SettingsProps } from '@elastic/charts';
 import type { OverviewPercentile } from '../../../../../common/overview_filters';
 import type { OverviewTrendPoint } from '../../../../../common/types/overview';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
+import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
 import { OverviewTrends } from './overview_trends';
 
 const mockBrushEndListeners: BrushEndListener[] = [];
+const mockShadedZones: RectAnnotationProps['dataValues'][] = [];
+const mockXDomains: SettingsProps['xDomain'][] = [];
 
-// jsdom draws no canvas to drag over, so the test calls the listener each chart registers.
+// jsdom draws no canvas to drag over, so the test calls the listener each chart registers, and
+// reads the zones `Endzones` hands to the annotation and the domain each chart is drawn over.
 jest.mock('@elastic/charts', () => {
   const actual = jest.requireActual('@elastic/charts');
   const { createElement } = jest.requireActual('react');
   return {
     ...actual,
+    RectAnnotation: (props: RectAnnotationProps) => {
+      mockShadedZones.push(props.dataValues);
+      return null;
+    },
     Settings: (props: SettingsProps) => {
       if (props.onBrushEnd) {
         mockBrushEndListeners.push(props.onBrushEnd);
       }
+      mockXDomains.push(props.xDomain);
       return createElement(actual.Settings, props);
     },
   };
@@ -39,20 +48,27 @@ const POINTS: OverviewTrendPoint[] = [
   { timestamp: 2_000, pageLoads: 0, loadTimePercentileMs: null },
 ];
 
+// The buckets of `POINTS` are one second wide, so this range matches their edges.
+const MATCHING_RANGE = { start: 1_000, end: 3_000 };
+
 const renderTrends = (
   points: OverviewTrendPoint[] = POINTS,
   isLoading = false,
   onTimeRangeSelect = jest.fn(),
   percentile: OverviewPercentile = 75,
-  onPercentileChange = jest.fn()
+  onPercentileChange = jest.fn(),
+  range = MATCHING_RANGE,
+  discoverHrefs: OverviewDiscoverHrefs = {}
 ) =>
   render(
     <OverviewTrends
       points={points}
+      histogram={{ interval: { value: 1, unit: 's' }, ...range }}
       pageLoads={points.reduce((sum, { pageLoads }) => sum + pageLoads, 0)}
       loadTimePercentileMs={1500.5}
       percentile={percentile}
       onPercentileChange={onPercentileChange}
+      discoverHrefs={discoverHrefs}
       isLoading={isLoading}
       onTimeRangeSelect={onTimeRangeSelect}
     />,
@@ -70,6 +86,7 @@ const hasChart = (panel: HTMLElement) => within(panel).queryByRole('graphics-doc
 
 beforeEach(() => {
   mockBrushEndListeners.length = 0;
+  mockShadedZones.length = 0;
   window.localStorage.clear();
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
@@ -77,6 +94,27 @@ beforeEach(() => {
 });
 
 describe('OverviewTrends', () => {
+  it('opens the page loads and the load time in Discover, where there are links', () => {
+    renderTrends(undefined, false, undefined, 75, undefined, undefined, {
+      pageLoads: '/discover/page-loads',
+      loadTime: '/discover/load-time',
+    });
+
+    expect(
+      within(pageLoadsChart()).getByTestId('digitalExperienceOverviewPageLoadsTrendDiscover')
+    ).toHaveAttribute('href', '/discover/page-loads');
+    expect(
+      within(loadTimeChart()).getByTestId('digitalExperienceOverviewLoadTimeTrendDiscover')
+    ).toHaveAttribute('href', '/discover/load-time');
+  });
+
+  it('has a hint on how each metric is calculated', () => {
+    renderTrends();
+
+    expect(screen.getByTestId('digitalExperienceOverviewPageLoadsTrendHint')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewLoadTimeTrendHint')).toBeInTheDocument();
+  });
+
   it('draws the page loads and the load time on the buckets of the response', () => {
     renderTrends();
 
@@ -87,15 +125,15 @@ describe('OverviewTrends', () => {
   it('shows the page loads and the load time of the whole range above their charts', () => {
     renderTrends();
 
-    expect(pageLoadsChart()).toHaveTextContent('Page loads2');
-    expect(loadTimeChart()).toHaveTextContent('Load time (p75)1.50 s');
+    expect(pageLoadsChart()).toHaveTextContent('Page loadsInfo2');
+    expect(loadTimeChart()).toHaveTextContent('Load time (p75)Info1.50 s');
   });
 
   it('names the percentile in the load time, and offers the others', () => {
     const onPercentileChange = jest.fn();
     renderTrends(POINTS, false, jest.fn(), 95, onPercentileChange);
 
-    expect(loadTimeChart()).toHaveTextContent('Load time (p95)1.50 s');
+    expect(loadTimeChart()).toHaveTextContent('Load time (p95)Info1.50 s');
     const select = screen.getByTestId('digitalExperienceOverviewPercentile');
     expect(select).toHaveValue('95');
     expect(
@@ -146,6 +184,46 @@ describe('OverviewTrends', () => {
 
     renderTrends();
     expect(screen.getByRole('button', { name: 'Bar' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  // As in Lens, both shade from the range's edges; the areas' domain reaches the last bucket's end,
+  // as their last point is at its start.
+  it.each([
+    [
+      'area',
+      { min: 1_000, max: 3_000, minInterval: 1_000 },
+      [{ coordinates: { x1: 1_500 } }, { coordinates: { x0: 2_500 } }],
+    ],
+    [
+      'bar',
+      { min: 1_000, max: 2_000, minInterval: 1_000 },
+      [{ coordinates: { x1: 1_500 } }, { coordinates: { x0: 2_500 } }],
+    ],
+  ])(
+    'marks the partial first and last buckets of both %s charts as Lens does',
+    (chartType, xDomain, zones) => {
+      window.localStorage.setItem(
+        'xpack.digitalExperience.overview.trendChartType',
+        JSON.stringify(chartType)
+      );
+      renderTrends(POINTS, false, jest.fn(), 75, jest.fn(), { start: 1_500, end: 2_500 });
+
+      expect(mockShadedZones.slice(-2)).toEqual([zones, zones]);
+      expect(mockXDomains.slice(-2)).toEqual([
+        expect.objectContaining(xDomain),
+        expect.objectContaining(xDomain),
+      ]);
+    }
+  );
+
+  it('shades nothing on bars when the range matches the bucket edges', () => {
+    window.localStorage.setItem(
+      'xpack.digitalExperience.overview.trendChartType',
+      JSON.stringify('bar')
+    );
+    renderTrends();
+
+    expect(mockShadedZones.slice(-2)).toEqual([[], []]);
   });
 
   it('shows the loading state of both charts, not their values or empty message', () => {

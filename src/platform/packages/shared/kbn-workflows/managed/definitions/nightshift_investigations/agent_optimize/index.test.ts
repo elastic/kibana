@@ -9,8 +9,10 @@
 
 import { parse } from 'yaml';
 import { NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW, NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID } from '.';
+import { createWorkflowLiquidEngine } from '../../../../common/utils/create_workflow_liquid_engine/create_workflow_liquid_engine';
 import { convertToWorkflowGraph } from '../../../../graph/build_execution_graph/build_execution_graph';
 import type { WorkflowYaml } from '../../../../spec/schema';
+import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW } from '../onboarding_suggestions';
 
 const workflow = parse(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.yaml) as {
   name: string;
@@ -22,6 +24,7 @@ const workflow = parse(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.yaml) as {
     name: string;
     type?: string;
     if?: string;
+    condition?: string;
     mode?: string;
     timeout?: string;
     'branch-timeout'?: string;
@@ -33,10 +36,32 @@ const workflow = parse(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.yaml) as {
       name: string;
       steps: Array<{ name: string; type?: string; with?: Record<string, string> }>;
     }>;
+    steps?: Array<{ type: string }>;
   }>;
 };
 
 describe('nightshift agent optimize workflow', () => {
+  it('ends onboarding runs before loading or learning from a round', () => {
+    const onboarding = parse(NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW.yaml) as {
+      steps: Array<{ name: string; with?: { conversation_id?: string } }>;
+    };
+    const conversationIdTemplate = onboarding.steps.find((step) => step.name === 'suggest')?.with
+      ?.conversation_id;
+    if (!conversationIdTemplate) throw new Error('Onboarding conversation ID is missing');
+    const conversationId = createWorkflowLiquidEngine().parseAndRenderSync(conversationIdTemplate, {
+      execution: { id: 'execution-123' },
+    });
+    const gate = workflow.steps[0];
+    expect(gate.type).toBe('if');
+    expect(gate.steps?.[0].type).toBe('workflow.output');
+    if (!gate.condition) throw new Error('Onboarding gate condition is missing');
+    // `@kbn/eval-kql` depends on this package, so match the KQL prefix wildcard directly.
+    const [, prefix] = gate.condition.match(/^inputs\.conversation_id: (\S+)\*$/) ?? [];
+    if (!prefix) throw new Error('Onboarding gate must be a conversation ID prefix match');
+    expect(conversationId.startsWith(prefix)).toBe(true);
+    expect('ordinary-conversation'.startsWith(prefix)).toBe(false);
+  });
+
   // The schema is strict, so any after-execution input Agent Builder sends must be declared here.
   it('declares every input the after-execution hook sends', () => {
     const [{ inputs }] = workflow.triggers;
@@ -51,6 +76,7 @@ describe('nightshift agent optimize workflow', () => {
         'response',
         'round_connector_id',
         'round_id',
+        'round_trace_id',
         'tool_calls',
         'tool_results',
         'workflow_context',
@@ -72,6 +98,7 @@ describe('nightshift agent optimize workflow', () => {
     );
     expect(workflow.description).toContain('trusted current-Space execution context');
     expect(workflow.steps).toEqual([
+      expect.objectContaining({ name: 'skip_onboarding', type: 'if' }),
       expect.objectContaining({
         name: 'obtain_sandbox',
         type: 'nightshift.obtainSandbox',
@@ -125,6 +152,22 @@ describe('nightshift agent optimize workflow', () => {
               }),
             ],
           }),
+          expect.objectContaining({
+            name: 'alert_outcomes',
+            steps: [
+              expect.objectContaining({
+                name: 'track_alert_outcome',
+                type: 'kibana.request',
+                with: expect.objectContaining({
+                  method: 'POST',
+                  path: '/s/{{ workflow.spaceId }}/internal/nightshift/alert_outcomes/_track',
+                  body: {
+                    execution_id: '{{ execution.id }}',
+                  },
+                }),
+              }),
+            ],
+          }),
         ],
       }),
       expect.objectContaining({
@@ -150,7 +193,7 @@ describe('nightshift agent optimize workflow', () => {
         'on-failure': { continue: true },
       }),
     ]);
-    expect(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.version).toBe(5);
+    expect(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW.version).toBe(6);
   });
 
   // A parallel branch has no per-branch timeout: it inherits `branch-timeout`. Reinforcement
@@ -277,15 +320,17 @@ describe('nightshift agent optimize workflow', () => {
     );
     expect(agent?.stepType).toBe('nightshift.decisionTreeReinforce');
 
-    // Every step in the workflow is a leaf atomic step, and the reinforcement phase sits
-    // after the two optimizers — the ordering that keeps it out of the 120s branch budget.
-    const atomicStepIds = nodes
-      .filter((node) => node.type === 'atomic')
+    // Every step in the workflow is a leaf step (`atomic` for custom steps, `kibana.request` for
+    // the alert-outcomes internal call), and the reinforcement phase sits after the parallel
+    // branches — the ordering that keeps it out of the 120s branch budget.
+    const leafStepIds = nodes
+      .filter((node) => node.type === 'atomic' || node.type === 'kibana.request')
       .map((node) => (node as { stepId: string }).stepId);
-    expect(atomicStepIds).toEqual([
+    expect(leafStepIds).toEqual([
       'obtain_sandbox',
       'optimize_wiki',
       'optimize_memory',
+      'track_alert_outcome',
       'prepare_turn',
       'resolve_model',
       'ensure_reinforcement_agent',

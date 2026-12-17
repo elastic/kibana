@@ -38,6 +38,9 @@ jest.mock('../pages/landing/onboarding/onboarding', () => ({
   NightshiftOnboarding: () => <div data-test-subj="nightshiftOnboardingStub" />,
 }));
 jest.mock('../pages/landing/onboarding/use_onboarding_visibility');
+jest.mock('../pages/landing/model_banners', () => ({
+  NightshiftModelBanners: () => <div data-test-subj="nightshiftModelBannersStub" />,
+}));
 jest.mock('../pages/knowledge/page', () => {
   const { NightshiftAppHeader } = jest.requireActual('../components/app_header');
   return {
@@ -215,6 +218,7 @@ describe('NightshiftPage', () => {
 
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftModelBannersStub')).toBeInTheDocument();
     });
 
     it('shows the app once the space is set up', async () => {
@@ -561,6 +565,7 @@ describe('NightshiftPage', () => {
 
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftModelBannersStub')).toBeInTheDocument();
       expect(mockUseOnboardingVisibility).toHaveBeenCalledWith(
         expect.objectContaining({
           isEnabled: true,
@@ -568,6 +573,31 @@ describe('NightshiftPage', () => {
           forceOnboarding: false,
         })
       );
+    });
+
+    it('replaces early header actions through First automation when onboarding ends', async () => {
+      withInvestigationsClient();
+      mockUseOnboardingVisibility.mockReturnValue({
+        isLoading: false,
+        showOnboarding: true,
+        latestInvestigation: { id: 'inv-1' },
+        dismiss: jest.fn(),
+      });
+      const { history, rerender } = renderPage();
+      expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftAutomationsPrimaryAction')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftDetectionsPrimaryAction')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('o11yNightshiftAppStartInvestigationButton')
+      ).not.toBeInTheDocument();
+
+      mockUseOnboardingVisibility.mockReturnValue({
+        isLoading: false,
+        showOnboarding: false,
+        dismiss: jest.fn(),
+      });
+      rerender(renderPageContent(history));
+      expect(await screen.findByTestId('nightshiftAutomationsPrimaryAction')).toBeInTheDocument();
     });
 
     it('hides the detection setup banner across app remounts in the same space', async () => {

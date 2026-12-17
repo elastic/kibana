@@ -67,30 +67,28 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       expect(currentURL.pathname).to.eql('/app/management/security/users');
     });
 
-    it('can login with Login Form resetting target URL', async () => {
-      this.timeout(120000);
+    for (const targetURL of [
+      '///example.com',
+      '//example.com',
+      'https://example.com',
 
-      for (const targetURL of [
-        '///example.com',
-        '//example.com',
-        'https://example.com',
+      '/\t/example.com',
+      '/\n/example.com',
+      '/\r/example.com',
 
-        '/\t/example.com',
-        '/\n/example.com',
-        '/\r/example.com',
+      '/\t//example.com',
+      '/\n//example.com',
+      '/\r//example.com',
 
-        '/\t//example.com',
-        '/\n//example.com',
-        '/\r//example.com',
+      '//\t/example.com',
+      '//\n/example.com',
+      '//\r/example.com',
 
-        '//\t/example.com',
-        '//\n/example.com',
-        '//\r/example.com',
-
-        'ht\ttps://example.com',
-        'ht\ntps://example.com',
-        'ht\rtps://example.com',
-      ]) {
+      'ht\ttps://example.com',
+      'ht\ntps://example.com',
+      'ht\rtps://example.com',
+    ]) {
+      it(`can login with Login Form resetting target URL ${JSON.stringify(targetURL)}`, async () => {
         await browser.get(
           `${deployment.getHostPort()}/login?next=${encodeURIComponent(targetURL)}`
         );
@@ -101,9 +99,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         const currentURL = parse(await browser.getCurrentUrl());
 
         expect(currentURL.pathname).to.eql('/app/home');
-        await PageObjects.security.forceLogout();
-      }
-    });
+      });
+    }
 
     it('can login with SSO preserving original URL', async () => {
       await PageObjects.common.navigateToUrl('management', 'security/users', {

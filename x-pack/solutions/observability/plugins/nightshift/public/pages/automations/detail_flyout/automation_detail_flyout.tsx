@@ -36,9 +36,18 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { useHistory, useLocation } from 'react-router-dom';
 import { cloneActionIcon, deleteActionIcon } from '../action_menu_icons';
-import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_DETAILS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../common/ebt_constants';
+import {
+  AUTOMATION_RUN_INVESTIGATION_EXECUTION_PARAM,
+  AUTOMATION_RUN_INVESTIGATION_STARTED_PARAM,
+} from '../../../common/url_params';
 import { NIGHTSHIFT_APP_ROUTE } from '../../../../common/constants';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useAllRelayAppBindings } from '../../../data/relay_apps/use_relay_app_bindings';
 import { useRuleCatalog } from '../../../data/rules/use_rule_catalog';
 import { AutomationFormBody } from '../flyouts/form/automation_form_body';
 import {
@@ -51,7 +60,7 @@ import {
   getSaveBlocker,
   isTriggerValid,
 } from '../flyouts/form/validation';
-import { useRunQuotas } from '../../../data/run_quotas/use_significant_events_run_quotas';
+import { useInvestigationQuotas } from '../../../data/run_quotas/use_investigation_quotas';
 import {
   RUN_AUTOMATION_LABEL,
   getRunAutomationDisabledReason,
@@ -61,6 +70,7 @@ import { toAutomationUpdateBody } from '../flyouts/form/to_automation_request';
 import { SectionHeader, FormSection } from '../flyouts/form/section_header';
 import {
   useAutomationRunsInRange,
+  useAutomationsRunCounts,
   useAutomationDetail,
   useAutomationRunActivity,
   useToggleAutomation,
@@ -73,9 +83,13 @@ import { useGlobalLimit } from '../hooks/use_global_limit';
 import { AutomationUsageCell } from '../list/cells/usage_cell';
 import { RunsSparkline } from '../list/cells/runs_sparkline';
 import { AutomationWorkflowWarning, getWorkflowRepairDisabledReason } from '../workflow_recovery';
+import { getUnconnectedSlackChannels } from '../utils/unconnected_slack_channels';
 import { InfoStrip } from './info_strip';
 import { RunHistory, STATUSES, type Run } from './run_history';
 import { RunDetail } from './run_detail';
+import { UnconnectedSlackChannelsCallout } from './unconnected_slack_channels_callout';
+
+const LINKED_RUN_LOOKBACK_MS = 48 * 60 * 60 * 1000;
 
 const labels = {
   title: i18n.translate('xpack.nightshift.automations.detail.title', {
@@ -194,7 +208,8 @@ export const AutomationDetailFlyout = ({
   } = useKibana().services;
   const { isReached: isGlobalLimitReached } = useGlobalLimit();
   const { pathname, search } = useLocation();
-  const statusParam = new URLSearchParams(search).get('status');
+  const searchParams = new URLSearchParams(search);
+  const statusParam = searchParams.get('status');
   const initialRunFilter = STATUSES.find((status) => status === statusParam);
   const [isEditing, setIsEditing] = useState(false);
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
@@ -202,10 +217,10 @@ export const AutomationDetailFlyout = ({
   const [exit, setExit] = useState<{ path?: string }>();
   const [isNameInvalid, setIsNameInvalid] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
-  const [selectedRun, setSelectedRun] = useState<Run>();
+  const [selectedRunId, setSelectedRunId] = useState<string>();
   const [isActionsOpen, setIsActionsOpen] = useState(false);
   const activity = useAutomationRunActivity(automation, { enabled: isActionsOpen });
-  const quotas = useRunQuotas({ enabled: isActionsOpen, poll: isActionsOpen });
+  const quotas = useInvestigationQuotas({ enabled: isActionsOpen, poll: isActionsOpen });
   const originalValues = useMemo(() => toAutomationFormValues(automation), [automation]);
   const [values, setValues] = useState<AutomationFormValues>(originalValues);
   const updateAutomation = useUpdateAutomation();
@@ -218,6 +233,23 @@ export const AutomationDetailFlyout = ({
     getManualRunQuotaDisabledReason(quotas);
   const toggleDisabledReason = automation.isEnabled ? undefined : workflowRepairReason;
   const isRunsTab = embedded ? embeddedRunsTab : pathname.endsWith('/runs');
+  const linkedInvestigationExecutionId =
+    isRunsTab && !embedded
+      ? (searchParams.get(AUTOMATION_RUN_INVESTIGATION_EXECUTION_PARAM) ?? undefined)
+      : undefined;
+  const linkedInvestigationStartedAt = Date.parse(
+    searchParams.get(AUTOMATION_RUN_INVESTIGATION_STARTED_PARAM) ?? ''
+  );
+  // A linked run can be older than the time range selected on the Automations page.
+  const selectedRunRange =
+    linkedInvestigationExecutionId && linkedInvestigationStartedAt >= 0
+      ? {
+          startedAfter: new Date(
+            Math.max(0, linkedInvestigationStartedAt - LINKED_RUN_LOOKBACK_MS)
+          ).toISOString(),
+          startedBefore: new Date(linkedInvestigationStartedAt).toISOString(),
+        }
+      : runRange;
   const isDirty = JSON.stringify(values) !== JSON.stringify(originalValues);
   const { data: catalog, isComplete } = useRuleCatalog();
   const completeCatalog = isComplete ? catalog : undefined;
@@ -225,44 +257,59 @@ export const AutomationDetailFlyout = ({
   const valid = canSaveAutomation(values, completeCatalog);
   const runsQuery = useAutomationRunsInRange(
     automation.id,
+    selectedRunRange.startedAfter,
+    selectedRunRange.startedBefore,
+    isRunsTab ? (selectedRunId ?? linkedInvestigationExecutionId) : undefined
+  );
+  const runs = runsQuery.runs as Run[];
+  const selectedRun = selectedRunId
+    ? runs.find(({ id }) => id === selectedRunId)
+    : linkedInvestigationExecutionId
+      ? runs.find(
+          ({ investigationExecutionId }) =>
+            investigationExecutionId === linkedInvestigationExecutionId
+        )
+      : undefined;
+  const runCounts = useAutomationsRunCounts(
+    [automation.id],
     runRange.startedAfter,
     runRange.startedBefore
-  );
-  const runs = (runsQuery.data?.runs ?? []) as Run[];
-  const skippedRuns = runs.filter(({ status }) => status === 'skipped').length;
-  const startedRuns = (runsQuery.data?.total ?? 0) - skippedRuns;
+  )?.[automation.id];
+  const startedRuns = runCounts && runCounts.succeeded + runCounts.running + runCounts.failed;
   const dailyLimit = automation.runtime.dailyDispatchLimit;
   const currentIndex = automations.findIndex(({ id: rowId }) => rowId === automation.id);
   const isInList = currentIndex !== -1;
   const previous = isInList ? automations[currentIndex - 1] : undefined;
   const next = isInList ? automations[currentIndex + 1] : undefined;
-  const runCount = (status: Run['status']) => runs.filter((run) => run.status === status).length;
-  const runsTooltip = i18n.translate('xpack.nightshift.automations.detail.runsTooltip', {
-    defaultMessage: '{counts} in {range}',
-    values: {
-      counts:
-        [
-          runCount('succeeded') > 0 &&
-            i18n.translate('xpack.nightshift.automations.detail.successfulCount', {
-              defaultMessage: '{count} successful',
-              values: { count: runCount('succeeded') },
-            }),
-          runCount('running') > 0 &&
-            i18n.translate('xpack.nightshift.automations.detail.runningCount', {
-              defaultMessage: '{count} running',
-              values: { count: runCount('running') },
-            }),
-          runCount('failed') > 0 &&
-            i18n.translate('xpack.nightshift.automations.detail.failedCount', {
-              defaultMessage: '{count} failed',
-              values: { count: runCount('failed') },
-            }),
-        ]
-          .filter(Boolean)
-          .join(' · ') || '0',
-      range: rangeLabel,
-    },
-  });
+  const runCount = (status: Run['status']) => runCounts?.[status] ?? 0;
+  const runsTooltip = !runCounts
+    ? undefined
+    : i18n.translate('xpack.nightshift.automations.detail.runsTooltip', {
+        defaultMessage: '{counts} in {range}',
+        values: {
+          counts:
+            [
+              runCount('succeeded') > 0 &&
+                i18n.translate('xpack.nightshift.automations.detail.successfulCount', {
+                  defaultMessage: '{count} successful',
+                  values: { count: runCount('succeeded') },
+                }),
+              runCount('running') > 0 &&
+                i18n.translate('xpack.nightshift.automations.detail.runningCount', {
+                  defaultMessage: '{count} running',
+                  values: { count: runCount('running') },
+                }),
+              runCount('failed') > 0 &&
+                i18n.translate('xpack.nightshift.automations.detail.failedCount', {
+                  defaultMessage: '{count} failed',
+                  values: { count: runCount('failed') },
+                }),
+            ]
+              .filter(Boolean)
+              .join(' · ') || '0',
+          range: rangeLabel,
+        },
+      });
 
   const navigate = (path: string) => {
     if (embedded) {
@@ -365,6 +412,12 @@ export const AutomationDetailFlyout = ({
     );
   };
 
+  const connectedChannels = useAllRelayAppBindings();
+  const unconnectedSlackChannels = getUnconnectedSlackChannels(
+    automation.trigger.rows,
+    connectedChannels
+  );
+
   const workflowWarning = (
     <AutomationWorkflowWarning
       automation={automation}
@@ -411,8 +464,12 @@ export const AutomationDetailFlyout = ({
               size="xs"
               color="text"
               data-test-subj="automationRunDetailBack"
+              {...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.BACK_TO_AUTOMATION_RUNS,
+                element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+              })}
               onClick={() => {
-                setSelectedRun(undefined);
+                setSelectedRunId(undefined);
                 navigate(`/automations/${automation.id}/runs`);
               }}
             >
@@ -497,6 +554,13 @@ export const AutomationDetailFlyout = ({
                               showLabel={false}
                               label={labels.enabled}
                               checked={automation.isEnabled}
+                              {...getEbtProps({
+                                action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTOMATION,
+                                element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                                detail: automation.isEnabled
+                                  ? NIGHTSHIFT_EBT_DETAILS.PAUSE
+                                  : NIGHTSHIFT_EBT_DETAILS.ENABLE,
+                              })}
                               disabled={
                                 !canManage ||
                                 Boolean(toggleDisabledReason) ||
@@ -533,10 +597,14 @@ export const AutomationDetailFlyout = ({
                         gap: 'xs',
                         tooltip: runsTooltip,
                         onClick: () => navigate(`/automations/${automation.id}/runs`),
+                        ebt: {
+                          action: NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATION_RUNS,
+                          element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                        },
                         value: (
                           <div css={{ inlineSize: '100%' }}>
                             {startedRuns}
-                            {startedRuns > 0 && (
+                            {startedRuns !== undefined && startedRuns > 0 && (
                               <RunsSparkline
                                 runs={runs}
                                 startedAfter={runRange.startedAfter}
@@ -568,8 +636,14 @@ export const AutomationDetailFlyout = ({
                       <EuiTab
                         key={label}
                         isSelected={Boolean(index) === isRunsTab}
+                        {...getEbtProps({
+                          action: index
+                            ? NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATION_RUNS
+                            : NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATION_OVERVIEW,
+                          element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT_TABS,
+                        })}
                         onClick={() => {
-                          setSelectedRun(undefined);
+                          setSelectedRunId(undefined);
                           navigate(`/automations/${automation.id}${index ? '/runs' : ''}`);
                         }}
                       >
@@ -605,15 +679,21 @@ export const AutomationDetailFlyout = ({
                     key={initialRunFilter}
                     initialFilter={initialRunFilter}
                     runs={runs}
+                    runCounts={runCounts}
                     isLoading={runsQuery.isLoading}
-                    startedAfter={runRange.startedAfter}
-                    startedBefore={runRange.startedBefore}
+                    isError={runsQuery.isError}
+                    onRetry={runsQuery.retry}
+                    startedAfter={selectedRunRange.startedAfter}
+                    startedBefore={selectedRunRange.startedBefore}
                     rangeLabel={rangeLabel}
                     automationName={automation.name}
-                    onSelect={setSelectedRun}
+                    onSelect={({ id }) => setSelectedRunId(id)}
                   />
                 ) : (
                   <>
+                    {unconnectedSlackChannels.length > 0 && (
+                      <UnconnectedSlackChannelsCallout channels={unconnectedSlackChannels} />
+                    )}
                     {automation.description?.trim() && (
                       <FormSection>
                         <SectionHeader title={labels.description} />
@@ -662,6 +742,7 @@ export const AutomationDetailFlyout = ({
                 justifyContent="flexEnd"
                 gutterSize="s"
                 responsive={false}
+                wrap
                 css={{ padding: euiTheme.size.m }}
               >
                 {isEditing ? (
@@ -740,6 +821,10 @@ export const AutomationDetailFlyout = ({
                         button={
                           <EuiButton
                             data-test-subj="automationActionsButton"
+                            {...getEbtProps({
+                              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION_ACTIONS_MENU,
+                              element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                            })}
                             size="s"
                             fill
                             iconType="chevronSingleDown"
@@ -833,6 +918,14 @@ export const AutomationDetailFlyout = ({
           }}
           cancelButtonText={labels.keepEditing}
           confirmButtonText={labels.discard}
+          cancelButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.KEEP_EDITING_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+          })}
+          confirmButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.DISCARD_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+          })}
           buttonColor="danger"
         >
           {i18n.translate('xpack.nightshift.automations.detail.discardBody', {

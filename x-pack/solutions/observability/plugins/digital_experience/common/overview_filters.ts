@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { FilterValue } from './filter_values';
+import type { FilterSelection } from './filters_param';
 import { SESSIONS_LIST_MAX_FACET_LENGTHS, type FacetBucket } from './sessions';
 
 /** The filters of the Overview, in display order. */
@@ -22,8 +22,16 @@ export const OVERVIEW_FILTER_NAMES = [
 export type OverviewFilterName = (typeof OVERVIEW_FILTER_NAMES)[number];
 
 /**
- * The filters on the page, which narrow the page loads only: the web vitals, errors and clicks
- * carry no page URL yet. `pageContains` matches part of the URL, the others a whole URL.
+ * The filters on the URL text, which narrow the page loads and frustration signals only: the web
+ * vitals and JS errors carry no URL. `pageUrl`, which matches a page by its route (like
+ * `/products/{slug}`), or by its whole URL when the app reports no route, narrows every browser log
+ * like the other filters, since EDOT Browser adds the route to all of them.
+ */
+export const URL_FILTER_NAMES = ['pageContains'] as const satisfies readonly OverviewFilterName[];
+
+/**
+ * The filters on a page, which read single events: the session summaries keep no URL to match, so
+ * the entry pages leave them out.
  */
 export const PAGE_FILTER_NAMES = [
   'pageUrl',
@@ -46,12 +54,8 @@ export type ListedFilterName = Exclude<OverviewFilterName, FreeTextFilterName>;
 export const isFreeTextFilter = (name: OverviewFilterName): name is FreeTextFilterName =>
   FREE_TEXT_FILTER_NAMES.some((freeText) => freeText === name);
 
-/**
- * The selected values of each filter, included or excluded; a filter without any is not applied.
- * Several included values keep the documents with any of them, and the excluded values leave out
- * those with any of them.
- */
-export type OverviewFilters = Partial<Record<OverviewFilterName, FilterValue[]>>;
+/** The selected values of each of the Overview's filters (see `FilterSelection`). */
+export type OverviewFilters = FilterSelection<OverviewFilterName>;
 
 /**
  * What narrows the Overview's data in a request: the filters as one `filters` param (see
@@ -71,7 +75,7 @@ export const OVERVIEW_FILTER_MAX_LENGTHS = {
   os: SESSIONS_LIST_MAX_FACET_LENGTHS.os,
   device: 256,
   country: SESSIONS_LIST_MAX_FACET_LENGTHS.country,
-  appVersion: 256,
+  appVersion: SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion,
   pageUrl: 1024,
   pageContains: 256,
 } as const satisfies Record<OverviewFilterName, number>;
@@ -92,6 +96,11 @@ export type OverviewPercentile = (typeof OVERVIEW_PERCENTILES)[number];
 
 /** A percentile as the routes take it in a query, e.g. `'95'`. */
 export type OverviewPercentileParam = `${OverviewPercentile}`;
+
+/** Every percentile as a query param, for a schema of the params. */
+export const OVERVIEW_PERCENTILE_PARAMS = OVERVIEW_PERCENTILES.map(
+  (percentile): OverviewPercentileParam => `${percentile}`
+);
 
 export const DEFAULT_OVERVIEW_PERCENTILE: OverviewPercentile = 75;
 
