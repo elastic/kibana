@@ -29,11 +29,13 @@ const other = { id: 'gpt-5.4', name: 'GPT-5.4' };
 const another = { id: 'claude-opus', name: 'Claude Opus' };
 
 const mockConnectors = (connectors: Array<{ id: string; name: string }>, soEntryFound: boolean) =>
-  mockUseLoadConnectors.mockReturnValue({ data: connectors, soEntryFound });
+  mockUseLoadConnectors.mockReturnValue({ data: connectors, isSuccess: true, soEntryFound });
 
-const mockRecommendedLookup = () =>
+// A lookup of a missing model succeeds with `undefined`, like `useConnectorById` on a 404.
+const mockRecommendedLookup = ({ exists = true }: { exists?: boolean } = {}) =>
   mockUseConnectorById.mockImplementation(({ connectorId }: { connectorId?: string }) => ({
-    data: connectorId === recommended.id ? recommended : undefined,
+    data: exists && connectorId === recommended.id ? recommended : undefined,
+    isSuccess: connectorId !== undefined,
   }));
 
 describe('useInvestigationModelBanner', () => {
@@ -88,7 +90,7 @@ describe('useInvestigationModelBanner', () => {
 
   it('falls back to the recommended model id when it is not available', () => {
     mockConnectors([other], true);
-    mockUseConnectorById.mockReturnValue({ data: undefined });
+    mockRecommendedLookup({ exists: false });
 
     const { result } = renderHook(() => useInvestigationModelBanner());
 
@@ -110,5 +112,113 @@ describe('useInvestigationModelBanner', () => {
     rerender();
 
     expect(result.current.isVisible).toBe(true);
+  });
+
+  describe('while investigations have no usable model', () => {
+    const regionDenied = <T extends { id: string; name: string }>(model: T) => ({
+      ...model,
+      metadata: { denied_by_region_policy: true },
+    });
+
+    it('is an error naming the recommended model id when it does not exist and nothing is picked', () => {
+      mockConnectors([other], false);
+      mockRecommendedLookup({ exists: false });
+
+      const { result } = renderHook(() => useInvestigationModelBanner());
+
+      expect(mockUseConnectorById).toHaveBeenLastCalledWith(
+        expect.objectContaining({ connectorId: recommended.id })
+      );
+      expect(result.current).toMatchObject({
+        isVisible: true,
+        unavailableReason: 'recommendedModelUnavailable',
+        recommendedModelName: NIGHTSHIFT_DEFAULT_MODELS.investigation,
+      });
+    });
+
+    it('is an error when the region policy blocks the recommended model and nothing is picked', () => {
+      mockConnectors([other], false);
+      mockUseConnectorById.mockReturnValue({ data: regionDenied(recommended), isSuccess: true });
+
+      const { result } = renderHook(() => useInvestigationModelBanner());
+
+      expect(result.current).toMatchObject({
+        isVisible: true,
+        unavailableReason: 'recommendedModelUnavailable',
+        recommendedModelName: 'Claude Sonnet 5.5',
+      });
+    });
+
+    it('is an error when none of the picked models exist', () => {
+      mockConnectors([], true);
+
+      const { result } = renderHook(() => useInvestigationModelBanner());
+
+      expect(result.current).toMatchObject({
+        isVisible: true,
+        unavailableReason: 'configuredModelUnavailable',
+        configuredModelName: undefined,
+      });
+    });
+
+    it('is an error when the region policy blocks the first picked model', () => {
+      mockConnectors([regionDenied(other), another], true);
+
+      const { result } = renderHook(() => useInvestigationModelBanner());
+
+      expect(result.current).toMatchObject({
+        isVisible: true,
+        unavailableReason: 'configuredModelUnavailable',
+        configuredModelName: 'GPT-5.4',
+      });
+    });
+
+    it('is not reported while a usable model is picked, even if the recommended one does not exist', () => {
+      mockConnectors([other], true);
+      mockRecommendedLookup({ exists: false });
+
+      const { result } = renderHook(() => useInvestigationModelBanner());
+
+      expect(result.current).toMatchObject({ isVisible: true, unavailableReason: undefined });
+    });
+
+    it('is not reported before the models are loaded', () => {
+      mockUseLoadConnectors.mockReturnValue({
+        data: undefined,
+        isSuccess: false,
+        soEntryFound: false,
+      });
+      mockRecommendedLookup({ exists: false });
+
+      const { result } = renderHook(() => useInvestigationModelBanner());
+
+      expect(result.current.isVisible).toBe(false);
+      expect(mockUseConnectorById).toHaveBeenLastCalledWith(
+        expect.objectContaining({ connectorId: undefined })
+      );
+    });
+
+    it('is not reported while the recommended model lookup is pending or failed', () => {
+      mockConnectors([other], false);
+      mockUseConnectorById.mockReturnValue({ data: undefined, isSuccess: false });
+
+      const { result } = renderHook(() => useInvestigationModelBanner());
+
+      expect(result.current.isVisible).toBe(false);
+    });
+
+    it('stays hidden after it is dismissed, without hiding the other-model warning', () => {
+      mockConnectors([], true);
+
+      const { result, rerender } = renderHook(() => useInvestigationModelBanner());
+      act(() => result.current.dismiss());
+
+      expect(result.current.isVisible).toBe(false);
+
+      mockConnectors([other], true);
+      rerender();
+
+      expect(result.current).toMatchObject({ isVisible: true, unavailableReason: undefined });
+    });
   });
 });

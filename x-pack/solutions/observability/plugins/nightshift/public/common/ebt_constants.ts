@@ -203,6 +203,7 @@ export const NIGHTSHIFT_EBT_ELEMENTS = {
   DEFAULT_CONNECTOR_ONLY_BANNER: 'nightshiftDefaultConnectorOnlyBanner',
   DETECTION_SETUP_BANNER: 'nightshiftDetectionSetupBanner',
   INVESTIGATION_MODEL_BANNER: 'nightshiftInvestigationModelBanner',
+  INVESTIGATION_MODEL_UNAVAILABLE_BANNER: 'nightshiftInvestigationModelUnavailableBanner',
   DETECTION_WORKSPACE_TABS: 'nightshiftDetectionWorkspaceTabs',
   DETECTION_ENTITIES_PANEL: 'nightshiftDetectionEntitiesPanel',
   DETECTION_RULES_TABLE: 'nightshiftDetectionRulesTable',
