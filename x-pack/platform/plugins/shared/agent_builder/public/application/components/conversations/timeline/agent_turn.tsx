@@ -142,8 +142,9 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
     min-inline-size: ${turnAvatarColumnWidth(euiTheme)};
   `;
 
-  // The loader has one size. Keep it at the avatar size and scale the dots
-  // down until the reply finishes, so they read smaller than the settled mark.
+  // The loader has one size. Dots stay at m. The growth to l waits until the
+  // settled logo is visible, so the dots themselves do not change size.
+  const settledScaleDelay = `calc(${euiTheme.animation.slow} + ${euiTheme.animation.extraFast})`;
   const loadingDotsFrameStyles = css`
     display: flex;
     flex-shrink: 0;
@@ -155,7 +156,8 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
     & > * {
       transform: scale(${isLoading ? `calc(${euiTheme.size.base} / ${euiTheme.size.l})` : 1});
       transform-origin: center;
-      transition: transform ${euiTheme.animation.slow} ${euiTheme.animation.bounce};
+      transition: transform ${euiTheme.animation.slow} ${euiTheme.animation.bounce}
+        ${isLoading ? '0s' : settledScaleDelay};
 
       @media (prefers-reduced-motion: reduce) {
         transition: none;
