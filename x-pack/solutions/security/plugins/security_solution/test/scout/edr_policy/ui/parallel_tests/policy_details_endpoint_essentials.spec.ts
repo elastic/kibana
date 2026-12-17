@@ -7,9 +7,9 @@
 
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest, tags } from '../fixtures';
-import type { PolicyProtection } from '../fixtures/page_objects/policy_settings';
+import type { ProtectionCardKey } from '../fixtures/page_objects/policy_settings';
 
-const PROTECTIONS_WITH_NOTIFICATIONS: readonly PolicyProtection[] = [
+const PROTECTIONS_WITH_NOTIFICATIONS: readonly ProtectionCardKey[] = [
   'malware',
   'ransomware',
   'memory',

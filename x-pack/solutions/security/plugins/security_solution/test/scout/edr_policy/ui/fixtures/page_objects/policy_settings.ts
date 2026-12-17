@@ -11,7 +11,7 @@ import type { ProtectionModes } from '../../../../../../common/endpoint/types';
 
 export type PolicyOs = 'windows' | 'mac' | 'linux';
 
-export type PolicyProtection = 'malware' | 'ransomware' | 'memory' | 'behaviour';
+export type ProtectionCardKey = 'malware' | 'ransomware' | 'memory' | 'behaviour';
 
 /** Save sends PUT /api/fleet/package_policies/{id}, in the worker's space. */
 const PACKAGE_POLICY_UPDATE_PATH = /\/api\/fleet\/package_policies\/[^/]+$/;
@@ -38,12 +38,8 @@ export class PolicySettingsPage {
 
   constructor(private readonly page: ScoutPage) {
     this.saveButton = this.page.testSubj.locator('policyDetailsSaveButton');
-    this.malwareProtectionSwitch = this.page.testSubj.locator(
-      'endpointPolicyForm-malware-enableDisableSwitch'
-    );
-    this.memoryProtectionSwitch = this.page.testSubj.locator(
-      'endpointPolicyForm-memory-enableDisableSwitch'
-    );
+    this.malwareProtectionSwitch = this.protectionSwitch('malware');
+    this.memoryProtectionSwitch = this.protectionSwitch('memory');
     this.protectionUpdatesTab = this.page.testSubj.locator('policyProtectionUpdatesTab');
     this.confirmModal = this.page.testSubj.locator('policyDetailsConfirmModal');
     this.confirmModalConfirmButton = this.confirmModal.getByTestId('confirmModalConfirmButton');
@@ -65,35 +61,35 @@ export class PolicySettingsPage {
   }
 
   /** The enable switch of the card of `protection`, such as `malware` or `ransomware`. */
-  protectionSwitch(protection: PolicyProtection): Locator {
+  protectionSwitch(protection: ProtectionCardKey): Locator {
     return this.page.testSubj.locator(`endpointPolicyForm-${protection}-enableDisableSwitch`);
   }
 
-  private windowsSettings(protection: PolicyProtection): Locator {
+  private windowsSettings(protection: ProtectionCardKey): Locator {
     return this.page.testSubj.locator(`endpointPolicyForm-${protection}-windows`);
   }
 
   /** The upsell shown in the Windows settings of `protection` where custom notification is locked. */
-  customNotificationLockedCard(protection: PolicyProtection): Locator {
+  customNotificationLockedCard(protection: ProtectionCardKey): Locator {
     return this.windowsSettings(protection).getByTestId(
       'endpointPolicy-customNotificationLockedCard'
     );
   }
 
-  customNotificationLockedCardBadge(protection: PolicyProtection): Locator {
+  customNotificationLockedCardBadge(protection: ProtectionCardKey): Locator {
     return this.windowsSettings(protection).getByTestId(
       'endpointPolicy-customNotificationLockedCard-badge'
     );
   }
 
-  customNotificationLockedCardTitle(protection: PolicyProtection): Locator {
+  customNotificationLockedCardTitle(protection: ProtectionCardKey): Locator {
     return this.windowsSettings(protection).getByTestId(
       'endpointPolicy-customNotificationLockedCard-title'
     );
   }
 
   /** The custom notification message input in the Windows settings of `protection`. */
-  customNotificationMessage(protection: PolicyProtection): Locator {
+  customNotificationMessage(protection: ProtectionCardKey): Locator {
     return this.windowsSettings(protection).getByTestId(
       `endpointPolicyForm-${protection}-windows-notifyUser-customMessage`
     );
