@@ -428,6 +428,9 @@ importers:
       '@elastic/filesaver':
         specifier: 1.1.2
         version: 1.1.2
+      '@elastic/isomer-primitives-charts':
+        specifier: 0.7.0
+        version: 0.7.0(@elastic/isomer-runtime@0.7.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.7))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.7)
       '@elastic/isomer-runtime':
         specifier: 0.7.0
         version: 0.7.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.7)
@@ -11392,6 +11395,20 @@ packages:
 
   '@elastic/filesaver@1.1.2':
     resolution: {integrity: sha512-YZbSufYFBhAj+S2cJgiKALoxIJevqXN2MSr6Yqr42rJdaPuM31cj6pUDwflkql1oDjupqD9la+MfxPFjXI1JFQ==}
+
+  '@elastic/isomer-primitives-charts@0.7.0':
+    resolution: {integrity: sha512-UK2C9zQhZ0+kOkWMkHNk2yu7XsnM5B8BuuXjLrgnJT+DEZbW5/dZFg1WQ5iF1hdFuEV6M3m/X4DHdS06hQ07qw==}
+    engines: {node: '>=22.13.0'}
+    peerDependencies:
+      '@elastic/isomer-runtime': ^0.7.0
+      react: '>=18 <20'
+      react-dom: '>=18 <20'
+      zod: 4.6.7
+    peerDependenciesMeta:
+      '@elastic/isomer-runtime':
+        optional: true
+      react-dom:
+        optional: true
 
   '@elastic/isomer-runtime@0.7.0':
     resolution: {integrity: sha512-ivraZBMjpI0no4b59r7po/mxomzhAay4GcZrp50Pk5o0z3+oeEXCLQ49JzQqjW0XuTmXwjUIgQh3hbnHcJBu3A==}
@@ -27231,6 +27248,18 @@ snapshots:
       vfile: 4.2.1
 
   '@elastic/filesaver@1.1.2': {}
+
+  '@elastic/isomer-primitives-charts@0.7.0(@elastic/isomer-runtime@0.7.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.7))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.7)':
+    dependencies:
+      '@elastic/distillate': 0.2.0
+      '@elastic/isomer-sdk': 0.7.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.7)
+      react: 18.2.0
+      zod: 4.6.7
+    optionalDependencies:
+      '@elastic/isomer-runtime': 0.7.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.7)
+      react-dom: 18.2.0(react@18.2.0)
+    transitivePeerDependencies:
+      - supports-color
 
   '@elastic/isomer-runtime@0.7.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:

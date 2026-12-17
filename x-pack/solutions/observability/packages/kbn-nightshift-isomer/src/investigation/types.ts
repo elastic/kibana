@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { EvidenceChart } from '@kbn/agentic-investigations-impact';
 import type { ProposalConfidence, ProposalImpact } from '@kbn/proposals-common';
 import type { Severity } from '@kbn/significant-events-schema';
 
@@ -16,7 +17,12 @@ export interface NotifiableInvestigation {
   summary?: string;
   /** The conclusion: what caused it. */
   verdict?: string;
-  impact?: { summary?: string; entities?: ReadonlyArray<{ name: string }> };
+  impact?: {
+    summary?: string;
+    /** Each entity's chart shows how it was affected. */
+    entities?: ReadonlyArray<{ name: string; chart?: EvidenceChart }>;
+    chart?: EvidenceChart;
+  };
   hypotheses?: ReadonlyArray<{
     candidate: string;
     confidence: number;

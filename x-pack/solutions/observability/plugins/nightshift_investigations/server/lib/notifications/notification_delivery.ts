@@ -30,6 +30,8 @@ export type ExecuteConnector = (
 
 export interface NotificationDelivery {
   params: JsonObject;
+  /** The same message without blocks the destination may refuse, when it has any. */
+  fallbackParams?: JsonObject;
   getOutcome: (response: ActionTypeExecutorResult<unknown>) => NotificationOutcome;
 }
 

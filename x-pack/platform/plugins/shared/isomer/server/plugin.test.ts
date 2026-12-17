@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_INPUT_VALUES } from '@elastic/isomer-sdk';
 import { coreMock } from '@kbn/core/server/mocks';
 import { createKibanaIsomerRuntime } from '@kbn/isomer';
 import type { MarkdownNode } from '@kbn/isomer-components';
@@ -54,6 +55,17 @@ describe('IsomerPlugin', () => {
     const empty: MarkdownNode = { ...markdown, text: '' };
     const { errors } = runtime.validate({ type: 'view', body: [empty] });
     expect(errors.map(({ path }) => path)).toEqual(['body[0].text']);
+  });
+
+  it("keeps the SDK's input budget rather than the charts pack's", async () => {
+    const runtime = await startPlugin().getRuntime();
+    // About twice the SDK's value limit, and far under the charts pack's.
+    const items = Array.from({ length: MAX_INPUT_VALUES }, () => ({ text: 'a' }));
+    const { errors } = runtime.validate({
+      type: 'view',
+      body: [{ type: 'context', items }],
+    } as never);
+    expect(errors.map(({ code }) => code)).toContain('INPUT_OVER_BUDGET');
   });
 
   it('renders a markdown node on html, text, markdown, and Slack', async () => {

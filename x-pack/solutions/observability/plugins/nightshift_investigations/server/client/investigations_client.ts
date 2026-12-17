@@ -381,7 +381,11 @@ const toNotifiableInvestigation = (
   ...(impact && {
     impact: {
       ...(impact.summary && { summary: impact.summary }),
-      entities: impact.entities.map(({ id: entityId, name }) => ({ name: name ?? entityId })),
+      entities: impact.entities.map(({ id: entityId, name, evidence }) => ({
+        name: name ?? entityId,
+        ...(evidence?.chart && { chart: evidence.chart }),
+      })),
+      ...(impact.evidence?.chart && { chart: impact.evidence.chart }),
     },
   }),
   ...(hypotheses?.hypotheses.length && {

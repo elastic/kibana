@@ -8,12 +8,13 @@
 import React from 'react';
 import type { AuthorComposition } from '@elastic/isomer-sdk/author';
 import { i18n } from '@kbn/i18n';
-import type { ComponentsNode } from '@kbn/isomer-components';
 import type { NotificationPhase } from '@kbn/nightshift-shared';
 import type { Severity } from '@kbn/significant-events-schema';
 import { timeTagsToText } from '../lib';
 import { primitives } from '../primitives';
+import type { NightshiftNode } from '../primitives';
 import {
+  renderCharts,
   renderContext,
   renderDetails,
   renderFailure,
@@ -31,9 +32,11 @@ export interface InvestigationCompositionParams {
   automationName?: string;
   phase?: NotificationPhase;
   reason?: string;
+  /** Positions of the charts to show, the impact chart first; the rest are counted. */
+  shownCharts?: readonly number[];
 }
 
-type InvestigationComposition = AuthorComposition<ComponentsNode>;
+type InvestigationComposition = AuthorComposition<NightshiftNode>;
 
 // The only severity label map lives in the nightshift public plugin, which the server cannot import.
 const SEVERITY_LABELS: Record<Severity, string> = {
@@ -101,6 +104,7 @@ const completedComposition = ({
   investigation,
   url,
   automationName,
+  shownCharts,
 }: InvestigationCompositionParams): InvestigationComposition => {
   const readable = withReadableTimes(investigation);
   return toComposition(
@@ -108,6 +112,7 @@ const completedComposition = ({
       {renderTitle(investigation)}
       {renderContext(severityText(investigation.severity), automationName)}
       {renderLeads(readable)}
+      {renderCharts(readable, shownCharts)}
       {renderDetails(readable)}
       {renderOpenAction(url)}
     </Composition>
