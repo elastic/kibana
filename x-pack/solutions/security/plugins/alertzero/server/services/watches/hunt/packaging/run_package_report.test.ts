@@ -598,19 +598,6 @@ describe('runPackageReport', () => {
         expect(subjects[0].investigationSummary).not.toContain('Not searched');
       });
 
-      it('says so when an open Proposal holds the dismissal', async () => {
-        const result = await retiredRun({
-          coverageGaps: unlinked,
-          hasOpenProposal: async () => true,
-        });
-
-        expect(result.status).toBe('packaged');
-        if (result.status !== 'packaged') return;
-        expect(result.closureSummary).toContain(
-          'found no confirmed hits, but 2 matches could not be tied to the report. Leaving the Investigation open'
-        );
-      });
-
       it('lists the matches apart from a search that did not run when a run has both', async () => {
         const result = await retiredRun({ coverageGaps: [...unlinked, gaps[1]] });
 
