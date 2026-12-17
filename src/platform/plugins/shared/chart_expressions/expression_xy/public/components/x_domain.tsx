@@ -10,6 +10,7 @@
 import { isUndefined, uniq } from 'lodash';
 import React from 'react';
 import moment from 'moment';
+import type { DomainRange } from '@elastic/charts';
 import {
   Endzones,
   getTimeChartXDomain,
@@ -25,6 +26,13 @@ export interface XDomain {
   max?: number;
   minInterval?: number;
 }
+
+export interface XDomainResult {
+  baseDomain?: DomainRange;
+  extendedDomain?: DomainRange;
+  lastBucketEnd?: number;
+}
+
 const getTimeVisMeta = (
   datatableUtilitites: DatatableUtilitiesService,
   layers: CommonXYDataLayerConfig[]
@@ -104,7 +112,7 @@ export const getXDomain = (
   hasBars: boolean,
   timeZone: string,
   xExtent?: AxisExtentConfigResult
-) => {
+): XDomainResult => {
   if (!isTimeVis) {
     const baseDomain = isHistogram ? { minInterval, min: NaN, max: NaN } : undefined;
 
