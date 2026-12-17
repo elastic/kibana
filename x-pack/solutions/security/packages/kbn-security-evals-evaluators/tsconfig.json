@@ -9,6 +9,5 @@
   "kbn_references": [
     "@kbn/core",
     "@kbn/evals-plugin",
-    "@kbn/logging"
   ]
 }
