@@ -12,8 +12,7 @@ import { TRIGGER_INFO_API_ROUTE } from '../../../../common/constants';
 import { interceptTriggerRecordSavedObject } from '../../../../server/saved_objects';
 import { apiTest, SavedObjectsCleanup, testData } from '../fixtures';
 
-// Failing: See https://github.com/elastic/kibana/issues/311114
-apiTest.describe.skip('Intercept Trigger APIs', { tag: tags.deploymentAgnostic }, () => {
+apiTest.describe('Intercept Trigger APIs', { tag: tags.deploymentAgnostic }, () => {
   const savedObjectsCleanup = new SavedObjectsCleanup();
   let viewerCookieHeader: Record<string, string>;
 

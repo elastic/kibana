@@ -110,7 +110,7 @@ Nothing needs the second today, so only the first is exposed as a filter.
 Two of the statuses exist to stop other values doing double duty:
 
 - **`expired`** means nobody answered in time, so `dismissed` no longer has to cover both "a human declined" and "the deadline passed".
-- **`aborted`** means nobody answered because the gate workflow stopped before the deadline: it was cancelled, timed out at the workflow level, failed, or ran out of attempts. Without it such a proposal read `expired` while its deadline was still ahead. A proposal with no `expiresAt` has no deadline to pass, so it can only be `aborted`.
+- **`aborted`** means nobody answered and the proposal ended before the deadline. Either the gate workflow stopped (cancelled, timed out at the workflow level, failed, or out of attempts), or a caller withdrew the proposal with `proposals.abortProposal` because it can no longer be applied; the `rationale` says why. Without it such a proposal read `expired` while its deadline was still ahead. A proposal with no `expiresAt` has no deadline to pass, so it can only be `aborted`.
 - **`no_action`** means a human answered and nothing will execute: a dismissal of any kind, or an approval of a proposal carrying no action. It reads as "no action was executed" under both. Without it, both cases would sit at `pending` forever, indistinguishable from awaiting.
 
 The only valid combinations, enforced by `ProposalsService.update`:
@@ -119,7 +119,7 @@ The only valid combinations, enforced by `ProposalsService.update`:
 | --- | --- | --- |
 | absent | `pending` | Awaiting a human |
 | absent | `expired` | The deadline passed unanswered |
-| absent | `aborted` | The gate workflow stopped before the deadline, unanswered |
+| absent | `aborted` | Ended before the deadline, unanswered: the gate workflow stopped, or a caller withdrew it |
 | `dismissed` | `no_action` | Declined |
 | `approved` | `no_action` | Accepted, but there is nothing to run |
 | `approved` | `executing` | The action is running |
@@ -371,7 +371,7 @@ The gate sits inside a `while` loop, because releasing a gate is not the same th
    3. records the decision together with the status it implies — never on its own, because `approved` + `pending` is not a legal pair;
    4. runs the action, with the same identity split, and reports `settled` or `action_failed`.
 5. **Recover a failed child**, which reports nothing, by reading the live head as the gate's own identity. Undecided means the answer never landed: the proposal waits for a human, even when the attempt ran under autonomy. An approval caught at `executing` is recorded as `failed` and re-offered, with an error saying the action may have run, since nothing recorded its outcome. The child keeps that case rare: once the action has run, its success write retries and never fails the child, so a lost write cannot turn a successful action into a re-offer. Anything already settled completes the loop.
-6. On `action_failed`, **clone** the proposal in the gate, adopt the new id, and loop; the clone inherits the deadline so a chain of retries cannot outlive it, and the gate's execution id, so approving it resumes this run. Cloning here rather than in the child keeps the window in which the clone is pending but the gate not yet waiting to a single step. Cloning a proposal that already carries `supersededBy` is refused, because overwriting the pointer would orphan the first clone.
+6. On `action_failed`, **clone** the proposal in the gate, adopt the new id, and loop; the clone inherits the deadline so a chain of retries cannot outlive it, and the gate's execution id, so approving it resumes this run. Cloning here rather than in the child keeps the window in which the clone is pending but the gate not yet waiting to a single step. Cloning a proposal that already carries `supersededBy` is refused, because overwriting the pointer would orphan the first clone. The clone is also refused once the proposal's conversation has been deleted; the gate then ends `failed` through the workflow-level handler, and the original action error stays on the record.
 7. On `refused`, or a failure that decided nothing, **park again** on the same proposal, for a human.
 
 The child reads the chain explicitly once per answer. Incomplete settles — gate expiry, attempt-budget exhaustion, and the workflow-level failure handler — adopt inside `proposals.settleIncompleteProposal` instead.
@@ -390,12 +390,20 @@ Conditions use a single `and` or a single comparison throughout. Liquid has no o
 | --- | --- | --- |
 | `proposals.createProposal` | manage | Fails the step |
 | `proposals.updateProposal` | manage | Fails the step |
+| `proposals.abortProposal` | manage | Fails the step |
 | `proposals.settleIncompleteProposal` | none | — |
 | `proposals.getProposal` | read | Fails the step |
 | `proposals.cloneProposal` | manage | Fails the step |
 | `proposals.checkDecidePrivileges` | manage | **Returns `false`** |
 
-`settleIncompleteProposal` deliberately skips `manage_proposals`: gate expiry, attempt-budget exhaustion, and the workflow-level fallback may run under a denied resumer's API key, and `updateProposal` would fail the settle. In exchange it settles only a proposal its own run owns: a gated proposal whose `workflowExecutionId` is the calling execution (revisions and retries carry their gate's), or a gateless one from its resolve run. A step test can still pass for that run (see [Gateless proposals may carry an action](#gateless-proposals-may-carry-an-action)). `updateProposal`, which checks the privilege, may write to any gated proposal in the space, which is how a Worker expires proposals it raised in an earlier run. It adopts the live head, then writes `failed`, `expired` or `aborted`: the explicit status when one is passed, otherwise `failed` when the record already has a decision, and for an undecided one `expired` once its deadline has passed and `aborted` before it. A proposal already settled as `expired` or `aborted` is left as it is and its status returned, so a gate that times out after the orphan sweep closed its proposal still completes. Any other settled status still conflicts, so a late settle cannot rewrite what an action did.
+`settleIncompleteProposal` deliberately skips `manage_proposals`: gate expiry, attempt-budget exhaustion, and the workflow-level fallback may run under a denied resumer's API key, and `updateProposal` would fail the settle. In exchange it settles only a proposal its own run owns: a gated proposal whose `workflowExecutionId` is the calling execution (revisions and retries carry their gate's), or a gateless one from its resolve run. A step test can still pass for that run (see [Gateless proposals may carry an action](#gateless-proposals-may-carry-an-action)). `updateProposal`, which checks the privilege, may write to any gated proposal in the space, so a workflow can settle a proposal an earlier run raised. It adopts the live head, then writes `failed`, `expired` or `aborted`: the explicit status when one is passed, otherwise `failed` when the record already has a decision, and for an undecided one `expired` once its deadline has passed and `aborted` before it. A proposal already settled as `expired` or `aborted` is left as it is and its status returned, so a gate that times out after the orphan sweep closed its proposal still completes. Any other settled status still conflicts, so a late settle cannot rewrite what an action did.
+
+`abortProposal` is for a caller that knows a pending proposal can no longer be applied, such as a Worker whose target changed after it raised the proposal. It takes a `proposalId` and an optional `rationale`, and works on any undecided proposal in the space, gated or not. `ProposalsService.abort` does two things, in this order:
+
+1. Writes `aborted` under the sequence number it loaded. An approve or dismiss that lands first makes the write conflict, and one that lands after finds the proposal settled, so the two can never both apply.
+2. Cancels the gate execution, when the proposal has one. This is best effort: a failed cancel is logged and the proposal stays `aborted`. The gate left parked then finds the proposal settled and ends at its own deadline.
+
+It refuses a proposal that is already decided or settled, one whose decision is being resolved, and one past its deadline, which the live gate expires itself. The cancel goes through `cancelWorkflowExecution`, which needs `execute` on the gate workflow and not the Workflows cancel privilege. The caller of the cancelled gate sees its `workflow.execute` step fail with "Sub-workflow execution cancelled", so a caller that should end cleanly needs its own `on-failure`.
 
 Each failure mode gets its own `ExecutionError.type` (`PermissionError`, `ConflictError`, `ExpiredError`, `NotFoundError`, `ValidationError`, `ApiError`), because the type is the only part of an error a workflow can branch on — `ExecutionError` carries just `{ type, message, details? }`, and all three timeout sources already share `TimeoutError`.
 

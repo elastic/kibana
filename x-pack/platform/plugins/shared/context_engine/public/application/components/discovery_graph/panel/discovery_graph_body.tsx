@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
@@ -70,18 +69,15 @@ export const DiscoveryGraphBody = ({
   );
 
   return (
-    <>
-      <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
-      <EuiSpacer size="s" />
-      <DiscoveryGraphCanvas
-        renderedNodes={renderedNodes}
-        isLoading={isPending}
-        canFocusUp={focus !== undefined}
-        onFocusChange={goToFocus}
-        onFocusUp={focusUp}
-        onUserMove={revealFromViewport}
-        notices={<DiscoveryGraphNotices notices={mergedNotices} />}
-      />
-    </>
+    <DiscoveryGraphCanvas
+      renderedNodes={renderedNodes}
+      isLoading={isPending}
+      canFocusUp={focus !== undefined}
+      onFocusChange={goToFocus}
+      onFocusUp={focusUp}
+      onUserMove={revealFromViewport}
+      breadcrumbs={<DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />}
+      notices={<DiscoveryGraphNotices notices={mergedNotices} />}
+    />
   );
 };

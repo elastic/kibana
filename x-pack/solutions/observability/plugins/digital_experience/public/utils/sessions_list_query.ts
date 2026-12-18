@@ -171,6 +171,8 @@ export const sessionsListQueryRt = t.partial({
   withoutUser: booleanParamRt,
   frustrationTarget: frustrationFilterRt,
   frustrationPage: frustrationFilterRt,
+  // A page the sessions viewed, as Top pages names it
+  visitedPage: entryPageFilterRt,
   duration: durationBucketRt,
   sortField: sortFieldRt,
   sortDirection: t.keyof({ asc: null, desc: null }),

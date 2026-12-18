@@ -310,6 +310,21 @@ export const getEuiContextMapping = (): EuiTokensObject => {
     'euiComboBox.listboxAriaLabel': i18n.translate('core.euiComboBox.listboxAriaLabel', {
       defaultMessage: 'Choose from the following options',
     }),
+    'euiComboBoxInput.collapsedSelections': ({ count }: EuiValues) =>
+      i18n.translate('core.euiComboBoxInput.collapsedSelections', {
+        defaultMessage: 'Show {count} hidden selections',
+        values: { count },
+        description:
+          'ARIA label for the badge that opens a popover with the combo box selections that do not fit on one line',
+      }),
+    'euiComboBoxInput.collapsedSelectionsDialog': i18n.translate(
+      'core.euiComboBoxInput.collapsedSelectionsDialog',
+      {
+        defaultMessage: 'Hidden selections',
+        description:
+          'ARIA label for the popover listing the combo box selections that do not fit on one line',
+      }
+    ),
     'euiComboBoxOptionsList.allOptionsSelected': i18n.translate(
       'core.euiComboBoxOptionsList.allOptionsSelected',
       {
@@ -854,6 +869,24 @@ export const getEuiContextMapping = (): EuiTokensObject => {
     'euiLoadingStrings.ariaLabel': i18n.translate('core.euiLoadingStrings.ariaLabel', {
       defaultMessage: 'Loading',
     }),
+    'euiLoadingText.loading': i18n.translate('core.euiLoadingText.loading', {
+      defaultMessage: 'Loading',
+      description: 'Default screen reader announcement while text is loading',
+    }),
+    'euiLoadingText.finished': ({ label }: EuiValues) =>
+      i18n.translate('core.euiLoadingText.finished', {
+        defaultMessage: '{label} finished',
+        values: { label },
+        description:
+          'Screen reader announcement when loading text finishes, `label` is the loading announcement',
+      }),
+    'euiLoadingDots.finished': ({ label }: EuiValues) =>
+      i18n.translate('core.euiLoadingDots.finished', {
+        defaultMessage: '{label} finished',
+        values: { label },
+        description:
+          'Screen reader announcement when the loading indicator finishes, `label` is the loading announcement',
+      }),
     'euiMark.highlightStart': i18n.translate('core.euiMark.highlightStart', {
       defaultMessage: 'highlight start',
     }),

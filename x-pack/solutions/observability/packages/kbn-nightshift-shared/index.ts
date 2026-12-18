@@ -174,11 +174,14 @@ export {
 } from './src/run_quota_window';
 
 export {
+  createNightshiftSpaceGate,
   isNightshiftSpaceGatedEndpoint,
   isNightshiftSupportedSpace,
+  NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
   NIGHTSHIFT_SUPPORTED_SPACE_ID,
   NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
 } from './src/spaces';
+export type { NightshiftSpaceGate } from './src/spaces';
 
 export type { NightshiftAutomationLocatorParams } from './src/automations';
 
