@@ -31,7 +31,7 @@ const DASHBOARD_B = 'export-refs-links-b';
 const LENS = 'export-refs-links-lens';
 const DRILLDOWN_DASHBOARD = 'export-refs-links-drilldown';
 const DRILLDOWN_TARGET = 'export-refs-links-drilldown-target';
-// Stored directly, since Vega's API is off by default.
+// The dashboard has a Vega library panel.
 const VEGA = 'export-refs-links-vega';
 const VEGA_DASHBOARD = 'export-refs-links-vega-dashboard';
 
@@ -176,37 +176,17 @@ apiTest.describe(
         ])
       ).toHaveStatusCode(201);
 
-      await kbnClient.savedObjects.create({
-        type: 'vega',
-        id: VEGA,
-        space: SOURCE_SPACE,
-        overwrite: true,
-        attributes: { title: 'Vega chart', spec: { format: 'hjson', value: '{ mark: point }' } },
-        references: [],
-      });
-      await kbnClient.savedObjects.create({
-        type: 'dashboard',
-        id: VEGA_DASHBOARD,
-        space: SOURCE_SPACE,
-        overwrite: true,
-        attributes: {
-          title: 'With Vega',
-          panelsJSON: JSON.stringify([
-            {
-              type: 'vega',
-              panelIndex: 'p1',
-              panelRefName: 'panel_p1',
-              gridData: { x: 0, y: 0, w: 24, h: 15, i: 'p1' },
-              embeddableConfig: {},
-            },
-          ]),
-          optionsJSON: '{}',
-          timeRestore: false,
-          version: 1,
-          kibanaSavedObjectMeta: { searchSourceJSON: '{}' },
-        },
-        references: [{ type: 'vega', id: VEGA, name: 'p1:panel_p1' }],
-      });
+      expect(
+        await putLibraryItem(apiClient, `api/vega/${VEGA}`, {
+          title: 'Vega chart',
+          spec: { format: 'hjson', value: '{ mark: point }' },
+        })
+      ).toHaveStatusCode(201);
+      expect(
+        await putDashboard(apiClient, VEGA_DASHBOARD, [
+          { type: 'vega', grid: grid(0), config: { ref_id: VEGA } },
+        ])
+      ).toHaveStatusCode(201);
     });
 
     apiTest.afterAll(async ({ kbnClient }) => {
@@ -327,25 +307,34 @@ apiTest.describe(
     );
 
     apiTest(
-      "reports a Vega library item while Vega's feature flag is off, and exports the dashboard",
+      'exports a Vega library item as its GET body and moves it with its dashboard into an empty space',
       async ({ apiClient }) => {
-        const response = await exportDashboards(apiClient, [VEGA_DASHBOARD]);
+        const { body: exported } = await exportDashboards(apiClient, [VEGA_DASHBOARD]);
+
+        expect(exported.problems).toStrictEqual([]);
+        const objects = exported.objects as ExportedObject[];
+        expect(objects.map(toTypeAndId).sort(byTypeAndId)).toStrictEqual([
+          { type: 'dashboard', id: VEGA_DASHBOARD },
+          { type: 'vega', id: VEGA },
+        ]);
+        const { body: vega } = await getLibraryItem(apiClient, SOURCE_SPACE, `api/vega/${VEGA}`);
+        expect(objects.find(({ type }) => type === 'vega')?.data).toStrictEqual(vega.data);
+
+        const response = await importObjects(apiClient, EMPTY_SPACE, { objects });
 
         expect(response).toHaveStatusCode(200);
-        expect((response.body.objects as ExportedObject[]).map(toTypeAndId)).toStrictEqual([
-          { type: 'dashboard', id: VEGA_DASHBOARD },
-        ]);
-        expect(response.body.problems).toStrictEqual(
-          expect.arrayContaining([
-            {
-              type: 'vega',
-              id: VEGA,
-              reason: 'unsupported_type',
-              message: expect.stringContaining('vega'),
-              roots: [VEGA_DASHBOARD],
-            },
-          ])
+        expect(response.body.success).toBe(true);
+        const results = response.body.results as ImportResult[];
+        const vegaId = findDestinationId(results, 'vega', VEGA);
+        const [panel] = await getDashboardPanels(
+          apiClient,
+          EMPTY_SPACE,
+          findDestinationId(results, 'dashboard', VEGA_DASHBOARD)
         );
+        expect(panel.config.ref_id).toBe(vegaId);
+        const imported = await getLibraryItem(apiClient, EMPTY_SPACE, `api/vega/${vegaId}`);
+        expect(imported).toHaveStatusCode(200);
+        expect(imported.body.data).toStrictEqual(vega.data);
       }
     );
   }
