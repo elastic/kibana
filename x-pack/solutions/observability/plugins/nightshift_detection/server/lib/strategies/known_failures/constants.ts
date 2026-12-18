@@ -27,7 +27,8 @@ export const KNOWN_FAILURES_COUNTS_SOURCE =
 /**
  * Every tunable of Known failures, in one place for the learning loop. `counted_minutes` and the
  * schedule are compiled into the rule, so tuning one gives the rules new ids and the reconciler
- * replaces them; their series keep their stored counts. The rest is only read by the generator.
+ * replaces them. The read takes only the watched rules' counts, so their series then warm up and
+ * are counted again. The rest is only read by the generator.
  */
 export const KNOWN_FAILURES_SETTINGS = {
   /**
