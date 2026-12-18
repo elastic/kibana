@@ -100,10 +100,10 @@ describe('RequestFlyout', () => {
     expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent(
       'payments:checkout:3000'
     );
-    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveAttribute(
-      'aria-label',
-      'Switch direction: checkout → payments'
+    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveTextContent(
+      'Switch direction'
     );
+    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).not.toHaveAttribute('aria-label');
   });
 
   it('switches a service → queue edge to the queue direction and back', () => {
@@ -131,10 +131,7 @@ describe('RequestFlyout', () => {
     expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveTextContent(
       'Switch direction'
     );
-    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveAttribute(
-      'aria-label',
-      'Switch direction: orders → kafka/orders'
-    );
+    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).not.toHaveAttribute('aria-label');
 
     fireEvent.click(screen.getByTestId('requestFlyoutDirectionSwitch'));
 

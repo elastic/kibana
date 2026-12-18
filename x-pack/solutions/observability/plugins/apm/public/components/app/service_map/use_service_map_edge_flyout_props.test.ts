@@ -12,10 +12,7 @@ import {
   SPAN_DESTINATION_SERVICE_RESOURCE,
   SPAN_TYPE,
 } from '../../../../common/es_fields/apm';
-import {
-  useServiceMapEdgeFlyoutProps,
-  useServiceMapReverseEdgeFlyoutProps,
-} from './use_service_map_edge_flyout_props';
+import { useServiceMapEdgeFlyoutProps } from './use_service_map_edge_flyout_props';
 
 // Minimal EdgeMarker shape required by ServiceMapEdge
 const EDGE_MARKER = {
@@ -71,9 +68,13 @@ const TARGET_SERVICE_NODE = {
   'service.environment': 'production',
 };
 
-function renderEdge(edge: ServiceMapEdge | null) {
+function renderFlyout(edge: ServiceMapEdge | null) {
   return renderHook(() => useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout: edge })).result
     .current;
+}
+
+function renderEdge(edge: ServiceMapEdge | null) {
+  return renderFlyout(edge).connection;
 }
 
 describe('useServiceMapEdgeFlyoutProps', () => {
@@ -166,10 +167,8 @@ describe('useServiceMapEdgeFlyoutProps', () => {
     expect(connection).toEqual({ sourceLabel: 'kafka', targetLabel: 'opbeans-node' });
   });
 
-  describe('useServiceMapReverseEdgeFlyoutProps', () => {
-    const renderReverse = (edge: ServiceMapEdge) =>
-      renderHook(() => useServiceMapReverseEdgeFlyoutProps({ selectedEdgeForFlyout: edge })).result
-        .current;
+  describe('reverseConnection', () => {
+    const renderReverse = (edge: ServiceMapEdge) => renderFlyout(edge).reverseConnection;
 
     it('returns null for an edge without another direction', () => {
       expect(

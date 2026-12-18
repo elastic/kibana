@@ -6,11 +6,10 @@
  */
 
 import React from 'react';
-import { RequestFlyoutNoMetricsMessage } from '../no_metrics_message';
 import { RequestFlyoutChildProvider } from '../request_flyout_child';
 import { useOptionalRequestFlyoutContext } from '../request_flyout_context';
 
-/** Test stand-in: the title, and either the queried connection or the no-metrics message. */
+/** Test stand-in: the title, and either the queried connection or a no-metrics marker. */
 export function RequestFlyoutLevel({ title }: { title: React.ReactNode }) {
   const context = useOptionalRequestFlyoutContext();
 
@@ -23,7 +22,7 @@ export function RequestFlyoutLevel({ title }: { title: React.ReactNode }) {
             {`${context.connection.sourceServiceName}:${context.connection.dependencies.join(',')}`}
           </span>
         ) : (
-          <RequestFlyoutNoMetricsMessage />
+          <span data-test-subj="requestFlyoutNoMetricsMessage" />
         )}
       </div>
     </RequestFlyoutChildProvider>

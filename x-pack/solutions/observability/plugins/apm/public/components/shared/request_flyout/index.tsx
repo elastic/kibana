@@ -86,13 +86,9 @@ export function RequestFlyout({
               title
             )
           }
-          // EUI closes and reopens a managed flyout when its registered title changes: keep it
-          // the same for both directions.
-          titleText={
-            reverseConnection
-              ? `${connection.sourceLabel} ↔ ${reverseConnection.sourceLabel}`
-              : undefined
-          }
+          // The header title is a node when the switch is shown, so the flyout menu needs the
+          // plain direction string. It changes with the direction; EUI no longer remounts for that.
+          titleText={reverseConnection ? title : undefined}
           onClose={onClose}
           session="start"
           size="m"

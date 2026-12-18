@@ -11,7 +11,6 @@ import type {
   ServiceGroupNodeData,
   ServiceGroupingSource,
   ServiceMapEdge,
-  ServiceMapEdgeDirection,
   ServiceMapGrouping,
   ServiceMapGroup,
   ServiceMapNode,
@@ -21,7 +20,7 @@ import type {
 import { isServiceNodeData } from './types';
 import { formatServiceGroupName } from './format_service_group_name';
 import { getServiceGroupAriaLabel, getServiceGroupBoxAriaLabel } from './service_group_labels';
-import { createEdgeMarker, getEdgeDirection, getEdgeId } from './utils';
+import { createEdgeMarker, getEdgeId } from './utils';
 import { DEFAULT_EDGE_STYLE, GROUP_BOX_DRAG_HANDLE_CLASS_NAME } from './constants';
 
 export interface GroupServiceNodesResult {
@@ -367,16 +366,12 @@ function highestAnomaly(members: ServiceNodeData[]): ServiceNodeData['serviceAno
   return worst;
 }
 
-function markEdgeBidirectional(
-  existing: ServiceMapEdge,
-  from?: ServiceMapEdge,
-  reverse?: ServiceMapEdgeDirection
-): ServiceMapEdge {
+function markEdgeBidirectional(existing: ServiceMapEdge, from?: ServiceMapEdge): ServiceMapEdge {
   const stroke = existing.style?.stroke ?? DEFAULT_EDGE_STYLE.stroke;
   return {
     ...existing,
     markerStart: existing.markerStart ?? from?.markerStart ?? createEdgeMarker(stroke),
-    data: { ...existing.data, isBidirectional: true, ...(reverse && { reverse }) },
+    data: { ...existing.data, isBidirectional: true },
   };
 }
 
@@ -410,10 +405,9 @@ function rewriteEdges(
 
     if (existing) {
       // Same direction after remap (checkout→postgres + cart→postgres → shop→postgres).
-      // Keep bidirectional markers if any member edge had them. The incoming edge
-      // already points this way, so its reverse is the other direction.
+      // Keep bidirectional markers if any member edge had them.
       if (edge.data?.isBidirectional && !existing.data?.isBidirectional) {
-        merged.set(id, markEdgeBidirectional(existing, edge, edge.data.reverse));
+        merged.set(id, markEdgeBidirectional(existing, edge));
       }
       continue;
     }
@@ -422,10 +416,7 @@ function rewriteEdges(
       // Opposite direction after remap (checkout→billing + ledger→cart → shop↔finance).
       // Keep the first orientation; mark it bidirectional like markBidirectionalConnections.
       if (!reversed.data?.isBidirectional) {
-        merged.set(
-          reverseId,
-          markEdgeBidirectional(reversed, edge, edge.data && getEdgeDirection(edge.data))
-        );
+        merged.set(reverseId, markEdgeBidirectional(reversed, edge));
       }
       continue;
     }

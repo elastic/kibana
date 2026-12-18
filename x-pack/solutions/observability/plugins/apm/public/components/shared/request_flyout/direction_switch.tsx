@@ -31,8 +31,8 @@ export function RequestFlyoutDirectionTitle({
   onSwitch: () => void;
 }) {
   const { closeChild } = useRequestFlyoutChild();
-  const directionLabel = i18n.translate('xpack.apm.requestFlyout.switchDirectionButtonAriaLabel', {
-    defaultMessage: 'Switch direction: {source} → {target}',
+  const directionTooltip = i18n.translate('xpack.apm.requestFlyout.switchDirectionTooltip', {
+    defaultMessage: 'Switch to {source} → {target}',
     values: { source: other.sourceLabel, target: other.targetLabel },
   });
 
@@ -40,11 +40,10 @@ export function RequestFlyoutDirectionTitle({
     <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
       <EuiFlexItem css={titleLabelStyles}>{title}</EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiToolTip content={directionLabel} disableScreenReaderOutput>
+        <EuiToolTip content={directionTooltip}>
           <EuiButtonEmpty
             iconType="merge"
             size="s"
-            aria-label={directionLabel}
             onClick={() => {
               closeChild();
               onSwitch();
