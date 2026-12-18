@@ -9,7 +9,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
-import { GRAPH_BASE, userUrl, withGraphError } from './client';
+import { GRAPH_BASE, getPage, userUrl, withGraphError } from './client';
 import {
   ListFoldersInputSchema,
   CreateFolderInputSchema,
@@ -45,17 +45,20 @@ export const mailboxActions = {
     input: ListFoldersInputSchema,
     output: GraphCollectionOutputSchema,
     handler: async (ctx, input: ListFoldersInput) => {
-      const response = await ctx.client
-        .get(`${userUrl(input.mailbox)}/mailFolders`, {
+      return getPage(
+        ctx,
+        `${userUrl(input.mailbox)}/mailFolders`,
+        {
           params: {
             $select:
               'id,displayName,parentFolderId,childFolderCount,totalItemCount,unreadItemCount,isHidden',
             $top: input.top,
             includeHiddenFolders: input.includeHidden ? 'true' : undefined,
           },
-        })
-        .catch(withGraphError);
-      return response.data;
+        },
+        input.nextLink,
+        /\/mailFolders$/
+      );
     },
   },
 
@@ -107,8 +110,10 @@ export const mailboxActions = {
     output: GraphCollectionOutputSchema,
     handler: async (ctx, input: ListMailboxesInput) => {
       // `ne null` is an advanced query: it needs ConsistencyLevel: eventual and $count=true.
-      const response = await ctx.client
-        .get(`${GRAPH_BASE}/users`, {
+      return getPage(
+        ctx,
+        `${GRAPH_BASE}/users`,
+        {
           headers: { ConsistencyLevel: 'eventual' },
           params: {
             $filter: input.filter ? `mail ne null and (${input.filter})` : 'mail ne null',
@@ -116,9 +121,10 @@ export const mailboxActions = {
             $top: input.top,
             $select: 'id,displayName,mail,userPrincipalName,accountEnabled',
           },
-        })
-        .catch(withGraphError);
-      return response.data;
+        },
+        input.nextLink,
+        /\/users$/
+      );
     },
   },
 
@@ -131,8 +137,7 @@ export const mailboxActions = {
     input: ListMailboxRulesInputSchema,
     output: GraphCollectionOutputSchema,
     handler: async (ctx, input: ListMailboxRulesInput) => {
-      const response = await ctx.client.get(rulesUrl(input.mailbox)).catch(withGraphError);
-      return response.data;
+      return getPage(ctx, rulesUrl(input.mailbox), {}, input.nextLink, /\/messageRules$/);
     },
   },
 

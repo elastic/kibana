@@ -101,6 +101,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
     - `query` (required): KQL search text. The connector puts it in double quotes, as Microsoft Graph requires.
     - `folderId` (optional): Search only this folder.
     - `top` (optional): Page size, 1 to 1,000. Defaults to 10.
+    - `nextLink` (optional): The `@odata.nextLink` of the previous page, to get the next page. Send it with the same other inputs.
 
 `listMessages`
 :   Lists the messages of a mailbox, or of one folder, with an optional OData filter and sort order. Returns message metadata. Without `filter` and `orderby`, the newest messages come first.
@@ -109,6 +110,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
     - `filter` (optional): OData filter, for example `from/emailAddress/address eq 'attacker@evil.com'`.
     - `orderby` (optional): OData sort order, for example `receivedDateTime desc`. Every property in `orderby` must also appear in `filter`, in the same order and before any other property, or Microsoft Graph can return a `400` `InefficientFilter` error.
     - `top` (optional): Page size, 1 to 1,000. Defaults to 10.
+    - `nextLink` (optional): The `@odata.nextLink` of the previous page, to get the next page. Send it with the same other inputs.
 
 `getMessage`
 :   Gets one message with its sender, recipients, Internet message headers, body, flag, read state, and folder.
@@ -124,6 +126,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
 :   Lists the attachments of a message: `id`, `name`, `contentType`, `size` in bytes, `isInline`, `lastModifiedDateTime`, and the attachment kind (`@odata.type`). The content isn't included.
     - `mailbox` (required): The mailbox.
     - `messageId` (required): The message ID.
+    - `nextLink` (optional): The `@odata.nextLink` of the previous page, to get the next page. Send it with the same other inputs.
 
 `getAttachment`
 :   Gets one attachment. A file attachment returns its content as base64 in `contentBytes`. A link attachment has no content.
@@ -157,7 +160,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
     - `mailbox` (required): The mailbox.
     - `messageId` (required): The message ID.
     - `reportAction` (required): `phish`, `junk`, or `notJunk`.
-    - `moveMessage` (optional): Set to `true` to also move the message: `phish` and `junk` to **Junk Email**, `notJunk` to **Inbox**. Defaults to `false`. The message moves right away and gets a new ID, which the result doesn't include. To find the new ID, take the `internetMessageId` from `getMessage` or a list action. Then call `listMessages` with `folderId` set to `junkemail` (for `phish` and `junk`) or `inbox` (for `notJunk`) and the filter `internetMessageId eq '<internetMessageId>'`. Without `folderId`, the filter can also match other copies of the message, such as the sender's copy in **Sent Items**., taking the `internetMessageId` from `getMessage` or a list action. Without `folderId`, the filter can also match other copies of the message, such as the sender's copy in **Sent Items**. Defaults to `false`.
+    - `moveMessage` (optional): Set to `true` to also move the message: `phish` and `junk` to **Junk Email**, `notJunk` to **Inbox**. Defaults to `false`. The message moves right away and gets a new ID, which the result doesn't include. To find the new ID, take the `internetMessageId` from `getMessage` or a list action. Then call `listMessages` with `folderId` set to `junkemail` (for `phish` and `junk`) or `inbox` (for `notJunk`) and the filter `internetMessageId eq '<internetMessageId>'`. Without `folderId`, the filter can also match other copies of the message, such as the sender's copy in **Sent Items**.
 
 ### Folders, mail, and mailboxes
 
@@ -166,6 +169,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
     - `mailbox` (required): The mailbox.
     - `includeHidden` (optional): Set to `true` to include hidden folders. Defaults to `false`.
     - `top` (optional): Page size, 1 to 1,000. Defaults to 10.
+    - `nextLink` (optional): The `@odata.nextLink` of the previous page, to get the next page. Send it with the same other inputs.
 
 `createFolder`
 :   Creates a top-level mail folder, for example a quarantine folder to move messages to. Returns the new folder, including its `id` and `displayName`. When a folder with that name already exists, the action fails with the Microsoft Graph error. To find the existing folder, use `listFolders`.
@@ -186,12 +190,14 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
 :   Lists the users of the tenant that have an email address: `id`, `displayName`, `mail`, `userPrincipalName`, and `accountEnabled`, with the total in `@odata.count`. A user with an address can still have no Exchange Online mailbox. Mailbox actions then fail with `404`.
     - `filter` (optional): Extra OData filter, combined with `mail ne null`, for example `endsWith(mail,'@contoso.com')`.
     - `top` (optional): Page size, 1 to 999. Defaults to 100.
+    - `nextLink` (optional): The `@odata.nextLink` of the previous page, to get the next page. Send it with the same other inputs.
 
 ### Inbox rules
 
 `listMailboxRules`
 :   Lists the inbox rules of a mailbox with their conditions, exceptions, and actions, such as `forwardTo`, `redirectTo`, `delete`, and `moveToFolder`. A rule that forwards mail outside the organization, or deletes or hides mail, is a common sign of a compromised mailbox. Rules that an Exchange administrator sets for the whole organization aren't listed.
     - `mailbox` (required): The mailbox.
+    - `nextLink` (optional): The `@odata.nextLink` of the previous page, to get the next page. Send it with the same other inputs.
 
 `getMailboxRule`
 :   Gets one inbox rule.
@@ -205,7 +211,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
 
 ### Paging, errors, and limits [microsoft-exchange-online-limits]
 
-- List actions return one page and, when more items exist, `@odata.nextLink`. To get more items, narrow the result with `filter`, `folderId`, or a more specific query, or increase `top`.
+- List actions return one page and, when more items exist, `@odata.nextLink`. To get the next page, send that value as `nextLink` with the same other inputs. A `nextLink` is only accepted for the action that returned it. You can also narrow the result with `filter`, `folderId`, or a more specific query, or increase `top`. `searchMessages` returns at most 1,000 results in total.
 - When Microsoft Graph returns an error, the action fails with the HTTP status, the Microsoft Graph error code, and its message.
 - Microsoft Graph limits how many requests an application can send to one mailbox. A throttled action fails with `429`. Run it again after the time in the `Retry-After` header.
 - A response larger than `xpack.actions.maxResponseContentLength` (1 MB by default) fails. This can happen with `getMessageAsEml` and `getAttachment`. Check the size with `listAttachments` first, or increase the setting.

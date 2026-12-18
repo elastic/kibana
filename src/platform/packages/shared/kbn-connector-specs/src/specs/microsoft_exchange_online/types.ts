@@ -16,6 +16,7 @@ const MAX_MAILBOX_LENGTH = 320;
 const MAX_RULE_ID_LENGTH = 256;
 const MAX_FILTER_LENGTH = 1000;
 const MAX_PAGE_SIZE = 1000;
+const MAX_NEXT_LINK_LENGTH = 4096;
 // GET /users accepts $top up to 999.
 const MAX_USERS_PAGE_SIZE = 999;
 export const MAX_RECIPIENTS = 50;
@@ -48,6 +49,17 @@ const top = (max: number, defaultValue: number) =>
     .default(defaultValue)
     .describe(`Page size (1-${max}, default ${defaultValue}).`);
 
+const nextLink = () =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_NEXT_LINK_LENGTH)
+    .optional()
+    .describe(
+      'The @odata.nextLink of the previous page of this action, to get the next page. Send it with the same other inputs.'
+    );
+
 const MessageInputSchema = lazySchema(() =>
   z.object({ mailbox: mailbox(), messageId: messageId() })
 );
@@ -73,6 +85,7 @@ export const SearchMessagesInputSchema = lazySchema(() =>
         'Folder to search in: a folder ID from listFolders or a well-known name such as inbox or junkemail. Omit to search the whole mailbox.'
       ),
     top: top(MAX_PAGE_SIZE, 10),
+    nextLink: nextLink(),
   })
 );
 export type SearchMessagesInput = z.infer<typeof SearchMessagesInputSchema>;
@@ -102,6 +115,7 @@ export const ListMessagesInputSchema = lazySchema(() =>
         'OData $orderby, for example receivedDateTime desc (the default when neither filter nor orderby is given). Every property in orderby must also appear in filter, in the same order and before any other property.'
       ),
     top: top(MAX_PAGE_SIZE, 10),
+    nextLink: nextLink(),
   })
 );
 export type ListMessagesInput = z.infer<typeof ListMessagesInputSchema>;
@@ -112,7 +126,9 @@ export type GetMessageInput = z.infer<typeof GetMessageInputSchema>;
 export const GetMessageAsEmlInputSchema = MessageInputSchema;
 export type GetMessageAsEmlInput = z.infer<typeof GetMessageAsEmlInputSchema>;
 
-export const ListAttachmentsInputSchema = MessageInputSchema;
+export const ListAttachmentsInputSchema = lazySchema(() =>
+  z.object({ mailbox: mailbox(), messageId: messageId(), nextLink: nextLink() })
+);
 export type ListAttachmentsInput = z.infer<typeof ListAttachmentsInputSchema>;
 
 export const GetAttachmentInputSchema = lazySchema(() =>
@@ -194,6 +210,7 @@ export const ListFoldersInputSchema = lazySchema(() =>
     mailbox: mailbox(),
     includeHidden: z.boolean().default(false).describe('Set to true to include hidden folders.'),
     top: top(MAX_PAGE_SIZE, 10),
+    nextLink: nextLink(),
   })
 );
 export type ListFoldersInput = z.infer<typeof ListFoldersInputSchema>;
@@ -242,11 +259,14 @@ export const ListMailboxesInputSchema = lazySchema(() =>
         "Extra OData filter, combined as mail ne null and (filter). Example: endsWith(mail,'@contoso.com')."
       ),
     top: top(MAX_USERS_PAGE_SIZE, 100),
+    nextLink: nextLink(),
   })
 );
 export type ListMailboxesInput = z.infer<typeof ListMailboxesInputSchema>;
 
-export const ListMailboxRulesInputSchema = lazySchema(() => z.object({ mailbox: mailbox() }));
+export const ListMailboxRulesInputSchema = lazySchema(() =>
+  z.object({ mailbox: mailbox(), nextLink: nextLink() })
+);
 export type ListMailboxRulesInput = z.infer<typeof ListMailboxRulesInputSchema>;
 
 export const GetMailboxRuleInputSchema = lazySchema(() =>

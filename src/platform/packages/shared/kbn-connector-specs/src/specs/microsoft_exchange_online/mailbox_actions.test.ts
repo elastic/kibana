@@ -47,6 +47,46 @@ describe('mailbox actions', () => {
     });
   });
 
+  describe('next pages', () => {
+    const link = (path: string) => `${GRAPH_BASE}${path}?$skiptoken=abc`;
+
+    it.each([
+      ['listMailboxes', {}, '/users'],
+      ['listFolders', { mailbox: MAILBOX }, '/users/u1/mailFolders'],
+      ['listMailboxRules', { mailbox: MAILBOX }, '/users/u1/mailFolders/inbox/messageRules'],
+    ] as const)('%s follows the nextLink of the previous page', async (name, input, path) => {
+      mockClient.get.mockResolvedValue({ data: { value: [] } });
+      const action = mailboxActions[name];
+      const parsed = action.input.parse({ ...input, nextLink: link(path) });
+      await action.handler(ctx, parsed as never);
+      expect(mockClient.get.mock.calls[0][0]).toBe(link(path));
+      expect(mockClient.get.mock.calls[0][1]?.params).toBeUndefined();
+    });
+
+    it('listMailboxes keeps the ConsistencyLevel header on the next page', async () => {
+      mockClient.get.mockResolvedValue({ data: { value: [] } });
+      await mailboxActions.listMailboxes.handler(ctx, {
+        top: 100,
+        nextLink: link('/users'),
+      });
+      expect(mockClient.get.mock.calls[0][1]).toEqual({
+        headers: { ConsistencyLevel: 'eventual' },
+      });
+    });
+
+    it('refuses a nextLink that is not a Graph link of the same collection', async () => {
+      await expect(
+        mailboxActions.listFolders.handler(ctx, {
+          mailbox: MAILBOX,
+          top: 10,
+          includeHidden: false,
+          nextLink: 'https://evil.example/v1.0/users/u1/mailFolders',
+        })
+      ).rejects.toThrow('nextLink must be');
+      expect(mockClient.get).not.toHaveBeenCalled();
+    });
+  });
+
   describe('createFolder', () => {
     it('posts the display name and returns the new folder', async () => {
       mockClient.post.mockResolvedValue({ data: { id: 'new-folder', displayName: 'Quarantine' } });

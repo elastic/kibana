@@ -9,7 +9,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import { userUrl, withGraphError } from './client';
+import { getPage, userUrl, withGraphError } from './client';
 import {
   SearchMessagesInputSchema,
   ListMessagesInputSchema,
@@ -70,6 +70,9 @@ const summarize = ({
   internetMessageId,
 });
 
+const MESSAGES = /\/messages$/;
+const ATTACHMENTS = /\/attachments$/;
+
 const messageUrl = (mailbox: string, messageId: string): string =>
   `${userUrl(mailbox)}/messages/${encodeURIComponent(messageId)}`;
 
@@ -100,16 +103,19 @@ export const messageActions = {
     input: SearchMessagesInputSchema,
     output: GraphCollectionOutputSchema,
     handler: async (ctx, input: SearchMessagesInput) => {
-      const response = await ctx.client
-        .get(messagesUrl(input.mailbox, input.folderId), {
+      return getPage(
+        ctx,
+        messagesUrl(input.mailbox, input.folderId),
+        {
           params: {
             $search: `"${input.query.replace(/"/g, '\\"')}"`,
             $top: input.top,
             $select: LIST_SELECT,
           },
-        })
-        .catch(withGraphError);
-      return response.data;
+        },
+        input.nextLink,
+        MESSAGES
+      );
     },
   },
 
@@ -124,17 +130,20 @@ export const messageActions = {
     handler: async (ctx, input: ListMessagesInput) => {
       // A default $orderby next to a filter on other properties fails with InefficientFilter.
       const orderby = input.orderby || (input.filter ? undefined : 'receivedDateTime desc');
-      const response = await ctx.client
-        .get(messagesUrl(input.mailbox, input.folderId), {
+      return getPage(
+        ctx,
+        messagesUrl(input.mailbox, input.folderId),
+        {
           params: {
             $select: LIST_SELECT,
             $top: input.top,
             ...(input.filter && { $filter: input.filter }),
             ...(orderby && { $orderby: orderby }),
           },
-        })
-        .catch(withGraphError);
-      return response.data;
+        },
+        input.nextLink,
+        MESSAGES
+      );
     },
   },
 
@@ -179,12 +188,13 @@ export const messageActions = {
     input: ListAttachmentsInputSchema,
     output: GraphCollectionOutputSchema,
     handler: async (ctx, input: ListAttachmentsInput) => {
-      const response = await ctx.client
-        .get(`${messageUrl(input.mailbox, input.messageId)}/attachments`, {
-          params: { $select: 'id,name,contentType,size,isInline,lastModifiedDateTime' },
-        })
-        .catch(withGraphError);
-      return response.data;
+      return getPage(
+        ctx,
+        `${messageUrl(input.mailbox, input.messageId)}/attachments`,
+        { params: { $select: 'id,name,contentType,size,isInline,lastModifiedDateTime' } },
+        input.nextLink,
+        ATTACHMENTS
+      );
     },
   },
 
