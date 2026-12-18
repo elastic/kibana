@@ -50,6 +50,7 @@ import {
 } from '@kbn/ui-callout';
 
 import { DASHBOARD_SAVED_OBJECT_TYPE } from '../../../common/constants';
+import { getTypeLabel } from '../../utils/get_type_label';
 import { importReferencedObjectsStrings as strings } from './_import_referenced_objects_strings';
 
 type ImportMode = ImportReferencedObjectsRequest['mode'];
@@ -58,9 +59,6 @@ type ImportWarning = ImportReferencedObjectsResponse['warnings'][number];
 type DecisionAction = NonNullable<ImportReferencedObjectsRequest['decisions']>[number]['action'];
 
 const toKey = ({ type, id }: SavedObjectTypeIdTuple) => `${type}:${id}`;
-// The response labels every type it lists; the raw type is only a fallback.
-const getTypeLabel = ({ type_labels: typeLabels }: ImportReferencedObjectsResponse, type: string) =>
-  typeLabels[type]?.singular ?? type;
 const toWarningKey = ({ from, reference }: ImportWarning) => `${toKey(from)}>${toKey(reference)}`;
 
 const mergeResponses = (
@@ -171,7 +169,9 @@ const readDashboardBody = async (
     };
   } catch (error) {
     return {
-      error: isHttpClientError(error) ? strings.getObjectBodyError() : strings.getGenericErrorText(),
+      error: isHttpClientError(error)
+        ? strings.getObjectBodyError()
+        : strings.getGenericErrorText(),
     };
   }
 };
@@ -314,7 +314,7 @@ export const ImportReferencedObjectsFlyout = ({
         return (
           <React.Fragment key={key}>
             <EuiRadioGroup
-              legend={{ children: `${getTypeLabel(imported, type)} ${id}` }}
+              legend={{ children: `${getTypeLabel(imported.type_labels, type)} ${id}` }}
               name={`${conflictGroupPrefix}-${key}`}
               idSelected={optionId(pending.get(key) ?? 'skip')}
               onChange={(selected) =>
@@ -340,7 +340,7 @@ export const ImportReferencedObjectsFlyout = ({
 
   const renderResults = (imported: ImportReferencedObjectsResponse) => {
     const { success, results, warnings } = imported;
-    const typeLabel = (type: string) => getTypeLabel(imported, type);
+    const typeLabel = (type: string) => getTypeLabel(imported.type_labels, type);
     const written = results.filter(
       ({ status }) => status === 'created' || status === 'overwritten'
     );

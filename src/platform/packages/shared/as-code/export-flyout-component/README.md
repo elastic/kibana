@@ -4,8 +4,9 @@ Shared UI component for exporting as-code state as JSON.
 
 Pass `getFileList` to build several files from the prepared state. With more than one file, the flyout lists them
 beside a preview of the selected file, each with its own download and Open in Console request, and the footer
-downloads the `document` the caller provides. `renderBanner` adds a dismissible banner at the top of the body. With one
-file, or without `getFileList`, the flyout shows a single preview as before.
+downloads the `document` the caller provides. Each file is told apart by its `downloadName`, or by its `id` when two
+files can share a download name. `renderBanner` adds a dismissible banner at the top of the body. With one file, or
+without `getFileList`, the flyout shows a single preview as before.
 
 The list's optional props let a caller offer a choice of files. A file with a `groupId` is listed under that group's
 header, such as "Data views (3)", after the ungrouped files and in the order of `groups`. A file with `isIncluded`

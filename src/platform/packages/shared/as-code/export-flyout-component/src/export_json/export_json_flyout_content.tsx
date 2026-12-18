@@ -28,7 +28,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { ExportJsonFileListView, toFileSections } from './export_json_file_list';
+import { ExportJsonFileListView, getFileId, toFileSections } from './export_json_file_list';
 import { ExportJsonPanel } from './export_json_panel';
 import { buildExportJsonFilename } from './export_json_share_utils';
 import type {
@@ -102,11 +102,10 @@ export const ExportJsonFlyoutContent = <
     const list = status === 'success' && data !== undefined ? getFileList?.(data) : undefined;
     return list && list.files.length > 1 ? list : undefined;
   }, [data, getFileList, status]);
-  const [selectedName, setSelectedName] = useState<string>();
+  const [selectedId, setSelectedId] = useState<string>();
   const sections = useMemo(() => (fileList ? toFileSections(fileList) : []), [fileList]);
   const files = fileList?.files ?? [];
-  const selected =
-    files.find(({ downloadName }) => downloadName === selectedName) ?? sections[0]?.files[0];
+  const selected = files.find((file) => getFileId(file) === selectedId) ?? sections[0]?.files[0];
 
   const [isBannerDismissed, setIsBannerDismissed] = useState(false);
   const banner =
@@ -200,7 +199,7 @@ export const ExportJsonFlyoutContent = <
             sections={sections}
             onIncludedChange={fileList.onIncludedChange}
             selected={selected}
-            onSelect={setSelectedName}
+            onSelect={setSelectedId}
             previewHeight={filesHeight}
             downloadExportJson={downloadExportJson}
             openInConsole={openInConsole}

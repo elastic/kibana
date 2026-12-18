@@ -33,8 +33,11 @@ import type {
   ExportJsonOpenInConsoleConfig,
 } from './types';
 
+/** The ID that tells a file apart from the others in the list. */
+export const getFileId = ({ id, downloadName }: ExportJsonFile): string => id ?? downloadName;
+
 const DownloadFileButton = ({
-  file: { downloadName, content, isLoading },
+  file,
   downloadExportJson,
   dataTestSubjPrefix,
 }: {
@@ -42,6 +45,7 @@ const DownloadFileButton = ({
   downloadExportJson: DownloadExportJson;
   dataTestSubjPrefix: string;
 }) => {
+  const { downloadName, content, isLoading } = file;
   const label = i18n.translate('asCodeExport.exportJson.downloadFileLabel', {
     defaultMessage: 'Download {downloadName}',
     values: { downloadName },
@@ -54,7 +58,7 @@ const DownloadFileButton = ({
         aria-label={label}
         isDisabled={isLoading}
         onClick={() => downloadExportJson(downloadName, content)}
-        data-test-subj={`${dataTestSubjPrefix}ExportJsonDownloadFile-${downloadName}`}
+        data-test-subj={`${dataTestSubjPrefix}ExportJsonDownloadFile-${getFileId(file)}`}
       />
     </EuiToolTip>
   );
@@ -82,7 +86,7 @@ export const toFileSections = ({ files, groups = [] }: ExportJsonFileList): File
 const excludedCss = css({ opacity: 0.6 });
 
 const IncludeCheckbox = ({
-  file: { downloadName, title, isIncluded },
+  file,
   onIncludedChange,
   dataTestSubjPrefix,
 }: {
@@ -91,16 +95,18 @@ const IncludeCheckbox = ({
   dataTestSubjPrefix: string;
 }) => {
   const checkboxId = useGeneratedHtmlId({ prefix: 'exportJsonInclude' });
+  const { title, isIncluded } = file;
+  const fileId = getFileId(file);
   return (
     <EuiCheckbox
       id={checkboxId}
       checked={isIncluded}
-      onChange={({ target: { checked } }) => onIncludedChange?.([downloadName], checked)}
+      onChange={({ target: { checked } }) => onIncludedChange?.([fileId], checked)}
       aria-label={i18n.translate('asCodeExport.exportJson.includeFileLabel', {
         defaultMessage: 'Include {title} in export',
         values: { title },
       })}
-      data-test-subj={`${dataTestSubjPrefix}ExportJsonInclude-${downloadName}`}
+      data-test-subj={`${dataTestSubjPrefix}ExportJsonInclude-${fileId}`}
     />
   );
 };
@@ -116,7 +122,7 @@ const FileRow = ({
 }: {
   file: ExportJsonFile;
   isSelected: boolean;
-  onSelect: (downloadName: string) => void;
+  onSelect: (fileId: string) => void;
   hasSelection: boolean;
   onIncludedChange: ExportJsonFileList['onIncludedChange'];
   downloadExportJson: DownloadExportJson;
@@ -152,8 +158,8 @@ const FileRow = ({
             iconType="document"
             color={isSelected ? 'primary' : 'text'}
             aria-current={isSelected}
-            onClick={() => onSelect(file.downloadName)}
-            data-test-subj={`${dataTestSubjPrefix}ExportJsonFile-${file.downloadName}`}
+            onClick={() => onSelect(getFileId(file))}
+            data-test-subj={`${dataTestSubjPrefix}ExportJsonFile-${getFileId(file)}`}
           >
             {file.title}
           </EuiButtonEmpty>
@@ -214,12 +220,7 @@ const GroupSection = ({
               label={header}
               checked={isAllIncluded}
               indeterminate={includedCount > 0 && !isAllIncluded}
-              onChange={() =>
-                onIncludedChange?.(
-                  selectable.map(({ downloadName }) => downloadName),
-                  !isAllIncluded
-                )
-              }
+              onChange={() => onIncludedChange?.(selectable.map(getFileId), !isAllIncluded)}
               data-test-subj={`${dataTestSubjPrefix}ExportJsonSelectAll-${id}`}
             />
           ) : (
@@ -246,7 +247,7 @@ export const ExportJsonFileListView = ({
   sections: readonly FileSection[];
   onIncludedChange: ExportJsonFileList['onIncludedChange'];
   selected: ExportJsonFile;
-  onSelect: (downloadName: string) => void;
+  onSelect: (fileId: string) => void;
   previewHeight: number | string;
   downloadExportJson: DownloadExportJson;
   openInConsole?: ExportJsonOpenInConsoleConfig;
@@ -258,7 +259,7 @@ export const ExportJsonFileListView = ({
   const renderRows = (files: readonly ExportJsonFile[]) =>
     files.map((file) => (
       <FileRow
-        key={file.downloadName}
+        key={getFileId(file)}
         file={file}
         isSelected={file === selected}
         onSelect={onSelect}

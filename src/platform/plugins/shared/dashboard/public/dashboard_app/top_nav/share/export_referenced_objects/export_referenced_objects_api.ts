@@ -11,16 +11,21 @@ import type { ExportReferencedObjectsResponse } from '@kbn/saved-objects-managem
 import { downloadFileAs } from '@kbn/share-plugin/public';
 
 import { DASHBOARD_API_PATH, DASHBOARD_API_VERSION } from '../../../../../common/constants';
-import { coreServices } from '../../../../services/kibana_services';
+import { coreServices, shareService } from '../../../../services/kibana_services';
 
-export const exportDashboards = (
-  ids: string[],
-  exclude?: ReadonlyArray<{ type: string; id: string }>
-) =>
+const exportDashboards = (ids: string[], exclude?: ReadonlyArray<{ type: string; id: string }>) =>
   coreServices.http.post<ExportReferencedObjectsResponse>(`${DASHBOARD_API_PATH}/_export`, {
     version: DASHBOARD_API_VERSION,
     body: JSON.stringify({ ids, exclude }),
   });
 
-export const downloadExport = (filename: string, content: string) =>
+const downloadExport = (filename: string, content: string) =>
   downloadFileAs(filename, { content, type: 'application/json' });
+
+/** What Export → JSON needs from Kibana: the `_export` call, the download, and Open in Console. */
+export const getExportJsonServices = () => ({
+  exportDashboards,
+  downloadExportJson: downloadExport,
+  canOpenInConsole: Boolean(coreServices.application?.capabilities?.dev_tools?.show),
+  useConsoleUrl: shareService?.url.locators.useUrl,
+});

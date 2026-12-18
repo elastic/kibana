@@ -16,7 +16,13 @@ import { compressToEncodedURIComponent } from 'lz-string';
 import type { ExportReferencedObjectsResponse } from '@kbn/saved-objects-management-plugin/common';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 
+import { getSampleDashboardState } from '../../../../../mocks';
+import { sanitizeDashboard } from '../sanitize_dashboard';
 import { DashboardExportJsonFlyout } from './dashboard_export_json_flyout';
+
+jest.mock('../sanitize_dashboard', () => ({
+  sanitizeDashboard: jest.fn(async (state: object) => ({ data: state, warnings: [] })),
+}));
 
 const EXPORT_RESPONSE: ExportReferencedObjectsResponse = {
   objects: [
@@ -62,7 +68,7 @@ const EXPORT_RESPONSE: ExportReferencedObjectsResponse = {
   },
 };
 
-const ON_SCREEN_STATE = { title: 'Draft', panels: [] };
+const ON_SCREEN_STATE = getSampleDashboardState({ title: 'Draft' });
 
 // Shaped like core's HttpFetchError, which `isHttpFetchError` recognizes.
 const httpError = (status: number, message: string) =>
@@ -76,25 +82,24 @@ const httpError = (status: number, message: string) =>
 const useUrl = jest.fn((_getLocator: () => { params: { loadFrom: string } }) => '/app/dev_tools');
 
 const renderFlyout = ({
+  title = 'Sales',
   dashboardIds = ['sales'],
   hasUnsavedChanges = false,
   exportDashboards = jest.fn().mockResolvedValue(EXPORT_RESPONSE),
-  sanitizeDashboard = jest.fn(async (state: object) => ({ data: state, warnings: [] })),
   downloadExportJson = jest.fn(),
 }: {
+  title?: string;
   dashboardIds?: string[];
   hasUnsavedChanges?: boolean;
   exportDashboards?: jest.Mock;
-  sanitizeDashboard?: jest.Mock;
   downloadExportJson?: jest.Mock;
 } = {}) => {
   renderWithI18n(
     <DashboardExportJsonFlyout
-      title="Sales"
+      title={title}
       dashboardIds={dashboardIds}
       hasUnsavedChanges={hasUnsavedChanges}
-      getExportJson={() => ON_SCREEN_STATE}
-      sanitizeDashboard={sanitizeDashboard}
+      neverSaved={dashboardIds.length === 0 ? { getExportJson: () => ON_SCREEN_STATE } : undefined}
       exportDashboards={exportDashboards}
       downloadExportJson={downloadExportJson}
       closeFlyout={jest.fn()}
@@ -102,7 +107,7 @@ const renderFlyout = ({
       useConsoleUrl={useUrl}
     />
   );
-  return { exportDashboards, sanitizeDashboard, downloadExportJson };
+  return { exportDashboards, downloadExportJson };
 };
 
 const previewValue = () => screen.getByTestId('mockedCodeEditor').getAttribute('data-currentvalue');
@@ -424,12 +429,51 @@ describe('DashboardExportJsonFlyout', () => {
     expect(downloadExportJson).toHaveBeenCalledWith('index-pattern-dv1.json', body);
   });
 
-  it('names a several-root Export file export.json', async () => {
+  it('names the Export file after the title, as GA Export → JSON sanitizes it', async () => {
     const user = userEvent.setup();
-    const { downloadExportJson } = renderFlyout({ dashboardIds: ['sales', 'linked'] });
+    const { downloadExportJson } = renderFlyout({ title: ' Q1: sales/costs ' });
+
+    const list = await screen.findByRole('list', { name: 'Files' });
+    expect(
+      within(list).getByRole('button', { name: 'Preview Q1_ sales_costs.json' })
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Download JSON' }));
+    expect(downloadExportJson).toHaveBeenCalledWith('Q1_ sales_costs.json', expect.any(String));
+  });
+
+  it('keeps the Export file and an object apart when they share a download name', async () => {
+    const user = userEvent.setup();
+    renderFlyout({ title: 'lens-l1' });
+
+    const list = await screen.findByRole('list', { name: 'Files' });
+    const { objects, problems } = EXPORT_RESPONSE;
+    expect(previewValue()).toBe(JSON.stringify({ objects, problems }, null, 2));
+
+    await user.click(within(list).getByRole('button', { name: 'Preview Bytes' }));
+    expect(previewValue()).toBe(JSON.stringify({ title: 'Bytes' }, null, 2));
+    expect(within(list).getByRole('button', { name: 'Preview Bytes' })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
+    expect(within(list).getByRole('button', { name: 'Preview lens-l1.json' })).toHaveAttribute(
+      'aria-current',
+      'false'
+    );
+  });
+
+  it('lists several roots without checkboxes, under the Export file the title names', async () => {
+    const user = userEvent.setup();
+    const { downloadExportJson } = renderFlyout({
+      title: 'export',
+      dashboardIds: ['sales', 'linked'],
+    });
 
     const list = await screen.findByRole('list', { name: 'Files' });
     expect(within(list).getByRole('button', { name: 'Preview export.json' })).toBeInTheDocument();
+    // Every selected dashboard is a root, so none of them can be left out.
+    expect(within(list).queryByRole('checkbox', { name: 'Include Sales in export' })).toBeNull();
+    expect(within(list).queryByRole('checkbox', { name: 'Include Linked in export' })).toBeNull();
+    expect(within(list).queryByRole('heading', { name: 'Dashboards (1)' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Download JSON' }));
     expect(downloadExportJson).toHaveBeenCalledWith('export.json', expect.any(String));
   });
@@ -470,7 +514,7 @@ describe('DashboardExportJsonFlyout', () => {
   });
 
   it('shows the single on-screen file with a notice when the dashboard was never saved', async () => {
-    const { exportDashboards, sanitizeDashboard } = renderFlyout({ dashboardIds: [] });
+    const { exportDashboards } = renderFlyout({ dashboardIds: [] });
 
     await waitFor(() => expect(previewValue()).toBe(JSON.stringify(ON_SCREEN_STATE, null, 2)));
     expect(sanitizeDashboard).toHaveBeenCalledWith(ON_SCREEN_STATE);

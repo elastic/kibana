@@ -22,19 +22,6 @@ export const exportReferencedObjectsStrings = {
             'Export {count, plural, one {# dashboard} other {# dashboards}} with referenced objects',
           values: { count },
         }),
-  getFlyoutTitle: () =>
-    i18n.translate('dashboard.exportReferencedObjects.flyoutTitle', {
-      defaultMessage: 'Export with referenced objects',
-    }),
-  getTechnicalPreviewLabel: () =>
-    i18n.translate('dashboard.exportReferencedObjects.technicalPreviewLabel', {
-      defaultMessage: 'Technical preview',
-    }),
-  getTechnicalPreviewTooltip: () =>
-    i18n.translate('dashboard.exportReferencedObjects.technicalPreviewTooltip', {
-      defaultMessage:
-        'This functionality is in technical preview and may be changed or removed in a future release.',
-    }),
   getUnsavedTitle: () =>
     i18n.translate('dashboard.exportReferencedObjects.unsavedTitle', {
       defaultMessage: 'Save the dashboard first',
@@ -42,39 +29,6 @@ export const exportReferencedObjectsStrings = {
   getUnsavedText: () =>
     i18n.translate('dashboard.exportReferencedObjects.unsavedText', {
       defaultMessage: 'Only saved dashboards can be exported with their referenced objects.',
-    }),
-  getLoadingLabel: () =>
-    i18n.translate('dashboard.exportReferencedObjects.loadingLabel', {
-      defaultMessage: 'Preparing the export',
-    }),
-  getErrorTitle: () =>
-    i18n.translate('dashboard.exportReferencedObjects.errorTitle', {
-      defaultMessage: 'The dashboard could not be exported',
-    }),
-  getGenericErrorText: () =>
-    i18n.translate('dashboard.exportReferencedObjects.genericErrorText', {
-      defaultMessage: 'Something went wrong. Try again, or check the Kibana server logs.',
-    }),
-  getObjectsSummary: (count: number) =>
-    i18n.translate('dashboard.exportReferencedObjects.objectsSummary', {
-      defaultMessage: '{count, plural, one {# object} other {# objects}} will be exported.',
-      values: { count },
-    }),
-  getObjectsTableCaption: () =>
-    i18n.translate('dashboard.exportReferencedObjects.objectsTableCaption', {
-      defaultMessage: 'Objects to export',
-    }),
-  getTypeColumnName: () =>
-    i18n.translate('dashboard.exportReferencedObjects.typeColumnName', {
-      defaultMessage: 'Type',
-    }),
-  getTitleColumnName: () =>
-    i18n.translate('dashboard.exportReferencedObjects.titleColumnName', {
-      defaultMessage: 'Title',
-    }),
-  getIdColumnName: () =>
-    i18n.translate('dashboard.exportReferencedObjects.idColumnName', {
-      defaultMessage: 'ID',
     }),
   getProblemsTitle: (count: number) =>
     i18n.translate('dashboard.exportReferencedObjects.problemsTitle', {
@@ -87,12 +41,32 @@ export const exportReferencedObjectsStrings = {
       defaultMessage: '{type} {id}: {message}',
       values: { type, id, message },
     }),
-  getCloseButtonLabel: () =>
-    i18n.translate('dashboard.exportReferencedObjects.closeButtonLabel', {
-      defaultMessage: 'Close',
+  getExportFileTypeLabel: () =>
+    i18n.translate('dashboard.exportJsonFiles.exportFileTypeLabel', {
+      defaultMessage: 'Export file',
     }),
-  getDownloadButtonLabel: () =>
-    i18n.translate('dashboard.exportReferencedObjects.downloadButtonLabel', {
-      defaultMessage: 'Download',
+  getGenericErrorText: () =>
+    i18n.translate('dashboard.exportJsonFiles.genericErrorText', {
+      defaultMessage: 'Something went wrong. Try again, or check the Kibana server logs.',
+    }),
+  getUnsavedChangesProblem: () =>
+    i18n.translate('dashboard.exportJsonFiles.unsavedChangesProblem', {
+      defaultMessage: "This export uses the saved dashboard. Your unsaved changes aren't included.",
+    }),
+  getShowDetails: () =>
+    i18n.translate('dashboard.exportJsonFiles.showProblemDetails', {
+      defaultMessage: 'Show details',
+    }),
+  getHideDetails: () =>
+    i18n.translate('dashboard.exportJsonFiles.hideProblemDetails', {
+      defaultMessage: 'Hide details',
+    }),
+  getFilterErrorTitle: () =>
+    i18n.translate('dashboard.exportJsonFiles.filterErrorTitle', {
+      defaultMessage: "The export with your selection couldn't be prepared",
+    }),
+  getRetryLabel: () =>
+    i18n.translate('dashboard.exportJsonFiles.retryFilterLabel', {
+      defaultMessage: 'Retry',
     }),
 };

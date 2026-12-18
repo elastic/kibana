@@ -10,21 +10,15 @@
 import React, { useMemo } from 'react';
 
 import { EuiButtonEmpty } from '@elastic/eui';
-import {
-  ExportJsonFlyoutContent,
-  type ExportJsonSharingData,
-} from '@kbn/as-code-export-flyout-component';
+import type { ExportJsonSharingData } from '@kbn/as-code-export-flyout-component';
 import { i18n } from '@kbn/i18n';
 import type { ExportShareParameters } from '@kbn/share-plugin/public';
-import { downloadFileAs, useShareTypeContext } from '@kbn/share-plugin/public';
+import { useShareTypeContext } from '@kbn/share-plugin/public';
 
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
-import { DASHBOARD_API_PATH } from '../../../../../common';
-import { type DashboardSanitizeResponseBody } from '../../../../../server';
-import { coreServices, shareService } from '../../../../services/kibana_services';
-import { exportDashboards } from '../export_referenced_objects/export_referenced_objects_api';
+import { getExportJsonServices } from '../export_referenced_objects/export_referenced_objects_api';
 import { DashboardExportJsonFlyout } from './flyout/dashboard_export_json_flyout';
-import { sanitizeDashboard } from './sanitize_dashboard';
+import { DashboardStateExportJsonFlyout } from './flyout/dashboard_state_export_json_flyout';
 
 const ExportJsonLabel: ExportShareParameters['label'] = ({ openFlyout }) => (
   <EuiButtonEmpty
@@ -54,31 +48,21 @@ const ExportDashboardJsonFlyout = ({ closeFlyout }: { closeFlyout: () => void })
     'integration',
     'exportDerivatives'
   );
-  const typedSharingData = sharingData as unknown as ExportJsonSharingData<DashboardState>;
-  const { title, getExportJson } = typedSharingData;
+  const { title, getExportJson } = sharingData as unknown as ExportJsonSharingData<DashboardState>;
+  const { downloadExportJson, canOpenInConsole, useConsoleUrl } = getExportJsonServices();
 
   return (
-    <ExportJsonFlyoutContent<DashboardState, DashboardSanitizeResponseBody['data']>
-      closeFlyout={closeFlyout}
-      dataTestSubjPrefix="dashboard"
-      downloadExportJson={(filename, content) =>
-        downloadFileAs(filename, { content, type: 'application/json' })
-      }
-      getExportJson={getExportJson}
-      objectType={objectTypeAlias ?? objectType.toLocaleLowerCase()}
-      openInConsole={{
-        canShow: Boolean(coreServices.application?.capabilities?.dev_tools?.show),
-        getRequest: (jsonValue) => `POST kbn:${DASHBOARD_API_PATH}\n${jsonValue}`,
-        useUrl: shareService?.url.locators.useUrl,
-      }}
-      prepareExportJson={sanitizeDashboard}
+    <DashboardStateExportJsonFlyout
       title={title}
+      objectType={objectTypeAlias ?? objectType.toLocaleLowerCase()}
+      getExportJson={getExportJson}
+      closeFlyout={closeFlyout}
+      downloadExportJson={downloadExportJson}
+      canOpenInConsole={canOpenInConsole}
+      useConsoleUrl={useConsoleUrl}
     />
   );
 };
-
-const downloadJson = (filename: string, content: string) =>
-  downloadFileAs(filename, { content, type: 'application/json' });
 
 const ExportDashboardJsonFilesFlyout = ({ closeFlyout }: { closeFlyout: () => void }) => {
   const { objectId, isDirty, sharingData } = useShareTypeContext(
@@ -89,17 +73,13 @@ const ExportDashboardJsonFilesFlyout = ({ closeFlyout }: { closeFlyout: () => vo
   const dashboardIds = useMemo(() => (objectId ? [objectId] : []), [objectId]);
 
   return (
-    <DashboardExportJsonFlyout<DashboardState>
+    <DashboardExportJsonFlyout
+      {...getExportJsonServices()}
       title={title}
       dashboardIds={dashboardIds}
       hasUnsavedChanges={isDirty}
-      getExportJson={getExportJson}
-      sanitizeDashboard={sanitizeDashboard}
-      exportDashboards={exportDashboards}
-      downloadExportJson={downloadJson}
+      neverSaved={objectId ? undefined : { getExportJson }}
       closeFlyout={closeFlyout}
-      canOpenInConsole={Boolean(coreServices.application?.capabilities?.dev_tools?.show)}
-      useConsoleUrl={shareService?.url.locators.useUrl}
     />
   );
 };

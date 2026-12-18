@@ -11,13 +11,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { EuiAccordion, EuiText, EuiTitle, useGeneratedHtmlId } from '@elastic/eui';
 import {
+  buildExportJsonFilename,
   ExportJsonFlyoutContent,
   type ExportJsonFile,
   type ExportJsonFileList,
   type UseConsoleUrl,
 } from '@kbn/as-code-export-flyout-component';
+import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import { getClientErrorMessage } from '@kbn/as-code-import-flyout-component';
-import { i18n } from '@kbn/i18n';
 import type { ExportReferencedObjectsResponse } from '@kbn/saved-objects-management-plugin/common';
 import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 
@@ -25,70 +26,43 @@ import {
   DASHBOARD_API_PATH,
   DASHBOARD_SAVED_OBJECT_TYPE,
 } from '../../../../../../common/constants';
-import { exportReferencedObjectsStrings } from '../../export_referenced_objects/_export_referenced_objects_strings';
+import { getTypeLabel } from '../../../../../utils/get_type_label';
+import { exportReferencedObjectsStrings as strings } from '../../export_referenced_objects/_export_referenced_objects_strings';
+import { DashboardStateExportJsonFlyout } from './dashboard_state_export_json_flyout';
 
-type ExportedObject = ExportReferencedObjectsResponse['objects'][number];
-type ExportProblem = ExportReferencedObjectsResponse['problems'][number];
+type ExportResponse = ExportReferencedObjectsResponse;
+type ExportedObject = ExportResponse['objects'][number];
+type ExportProblem = ExportResponse['problems'][number];
+type TypeLabels = ExportResponse['type_labels'];
 type ExcludedObject = Pick<ExportedObject, 'type' | 'id'>;
-/** The excluded objects, keyed by their file's download name; each change makes a new map. */
+/** The excluded objects, keyed by their file's ID. */
 type Exclusions = ReadonlyMap<string, ExcludedObject>;
+type ExportDashboards = (
+  ids: string[],
+  exclude?: readonly ExcludedObject[]
+) => Promise<ExportResponse>;
 
-/** How long the selection must stay unchanged before the filtered export is requested. */
 const FILTER_DELAY_MS = 400;
 
 const NO_EXCLUSIONS: Exclusions = new Map();
 
-interface DashboardExportJsonFlyoutProps<State extends object> {
+/** Object files are named `<type>-<id>.json`, so a title can name the Export file the same. */
+const EXPORT_FILE_ID = 'exportFile';
+
+interface DashboardExportJsonFlyoutProps {
+  /** Names the Export file, or the file of a dashboard that was never saved. */
   title: string;
-  /** The saved dashboards to export; empty while the open dashboard has never been saved. */
   dashboardIds: string[];
   hasUnsavedChanges: boolean;
-  /** The on-screen state, exported on its own while the dashboard has never been saved. */
-  getExportJson: () => State;
-  sanitizeDashboard: (
-    state: State
-  ) => Promise<{ data: object | undefined; warnings: readonly string[] }>;
-  exportDashboards: (
-    ids: string[],
-    exclude?: readonly ExcludedObject[]
-  ) => Promise<ExportReferencedObjectsResponse>;
+  /** Set while the open dashboard has never been saved, so only its on-screen state can be exported. */
+  neverSaved?: { getExportJson: () => DashboardState };
+  exportDashboards: ExportDashboards;
   downloadExportJson: (filename: string, content: string) => void;
   closeFlyout: () => void;
   canOpenInConsole: boolean;
   useConsoleUrl?: UseConsoleUrl;
   titleId?: string;
 }
-
-const strings = {
-  getExportFileTypeLabel: () =>
-    i18n.translate('dashboard.exportJsonFiles.exportFileTypeLabel', {
-      defaultMessage: 'Export file',
-    }),
-  getGenericErrorText: () =>
-    i18n.translate('dashboard.exportJsonFiles.genericErrorText', {
-      defaultMessage: 'Something went wrong. Try again, or check the Kibana server logs.',
-    }),
-  getUnsavedChangesProblem: () =>
-    i18n.translate('dashboard.exportJsonFiles.unsavedChangesProblem', {
-      defaultMessage: "This export uses the saved dashboard. Your unsaved changes aren't included.",
-    }),
-  getShowDetails: () =>
-    i18n.translate('dashboard.exportJsonFiles.showProblemDetails', {
-      defaultMessage: 'Show details',
-    }),
-  getHideDetails: () =>
-    i18n.translate('dashboard.exportJsonFiles.hideProblemDetails', {
-      defaultMessage: 'Hide details',
-    }),
-  getFilterErrorTitle: () =>
-    i18n.translate('dashboard.exportJsonFiles.filterErrorTitle', {
-      defaultMessage: "The export with your selection couldn't be prepared",
-    }),
-  getRetryLabel: () =>
-    i18n.translate('dashboard.exportJsonFiles.retryFilterLabel', {
-      defaultMessage: 'Retry',
-    }),
-};
 
 // Referenced types listed first, in this order; any other type follows, alphabetically by label.
 const TYPE_ORDER: readonly string[] = [
@@ -135,17 +109,154 @@ const groupProblemsByRoot = (problems: readonly ExportProblem[]): Map<string, Ex
   return byRoot;
 };
 
+const splitRoots = (objects: readonly ExportedObject[], dashboardIds: readonly string[]) => {
+  const rootIds = new Set(dashboardIds);
+  const isRoot = ({ type, id }: ExcludedObject) =>
+    type === DASHBOARD_SAVED_OBJECT_TYPE && rootIds.has(id);
+  return {
+    roots: dashboardIds.flatMap(
+      (id) => objects.find((object) => isRoot(object) && object.id === id) ?? []
+    ),
+    referenced: objects.filter((object) => !isRoot(object)),
+  };
+};
+
+const groupByType = (referenced: readonly ExportedObject[], typeLabels: TypeLabels) =>
+  [...new Set(referenced.map(({ type }) => type))]
+    .sort(compareTypes((type) => getTypeLabel(typeLabels, type, 'plural')))
+    .map((type) => ({
+      type,
+      objects: referenced
+        .filter((object) => object.type === type)
+        .sort((a, b) => getObjectTitle(a).localeCompare(getObjectTitle(b))),
+    }));
+
+const toObjectFile = (
+  object: ExportedObject,
+  { api_paths: apiPaths, type_labels: typeLabels }: ExportResponse
+): ExportJsonFile => {
+  const { type, id, data } = object;
+  const apiPath = apiPaths[type];
+  return {
+    downloadName: toDownloadName(object),
+    title: getObjectTitle(object),
+    typeLabel: getTypeLabel(typeLabels, type),
+    content: toJson(data),
+    consoleRequest: apiPath
+      ? { method: 'PUT', path: `kbn:${apiPath}/${id}`, body: data }
+      : undefined,
+  };
+};
+
+const toReferencedFile = (
+  object: ExportedObject,
+  response: ExportResponse,
+  exclusions: Exclusions
+): ExportJsonFile => {
+  const file = toObjectFile(object, response);
+  return { ...file, groupId: object.type, isIncluded: !exclusions.has(file.downloadName) };
+};
+
+const toExportFile = (
+  title: string,
+  exportResponse: ExportResponse | undefined
+): ExportJsonFile => {
+  const downloadName = buildExportJsonFilename(title, '.json');
+  return {
+    id: EXPORT_FILE_ID,
+    downloadName,
+    title: downloadName,
+    typeLabel: strings.getExportFileTypeLabel(),
+    // Without the API paths and labels, the Export file is what `_import` takes.
+    content: exportResponse
+      ? toJson({ objects: exportResponse.objects, problems: exportResponse.problems })
+      : '',
+    consoleRequest: exportResponse
+      ? {
+          method: 'POST',
+          path: `kbn:${DASHBOARD_API_PATH}/_import`,
+          body: { objects: exportResponse.objects },
+        }
+      : undefined,
+    isLoading: exportResponse === undefined,
+  };
+};
+
+const updateExclusions = (
+  current: Exclusions,
+  referenced: readonly ExportedObject[],
+  fileIds: readonly string[],
+  isIncluded: boolean
+): Exclusions => {
+  const referencedById = new Map(
+    referenced.map(({ type, id }) => [toDownloadName({ type, id }), { type, id }])
+  );
+  const next = new Map(current);
+  fileIds.forEach((fileId) => {
+    const object = referencedById.get(fileId);
+    if (!object) return;
+    if (isIncluded) next.delete(fileId);
+    else next.set(fileId, object);
+  });
+  return next.size === 0 ? NO_EXCLUSIONS : next;
+};
+
+/** Requests the export without the excluded objects once the selection stops changing. */
+const useFilteredExport = (
+  dashboardIds: string[],
+  exclusions: Exclusions,
+  exportDashboards: ExportDashboards
+) => {
+  // Kept with the exclusions it was requested for, so a stale response is never shown as current.
+  const [filtered, setFiltered] = useState<{
+    exclusions: Exclusions;
+    response?: ExportResponse;
+    error?: string;
+  }>();
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (exclusions.size === 0) return;
+    let isCurrent = true;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await exportDashboards(dashboardIds, [...exclusions.values()]);
+        if (isCurrent) setFiltered({ exclusions, response });
+      } catch (error) {
+        if (isCurrent) setFiltered({ exclusions, error: toUserMessage(error) });
+      }
+    }, FILTER_DELAY_MS);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [dashboardIds, exclusions, exportDashboards, attempt]);
+
+  const retry = useCallback(() => {
+    setFiltered(undefined);
+    setAttempt((current) => current + 1);
+  }, []);
+
+  const isCurrent = filtered?.exclusions === exclusions;
+  return {
+    response: isCurrent ? filtered?.response : undefined,
+    latestResponse: filtered?.response,
+    error: isCurrent ? filtered?.error : undefined,
+    retry,
+  };
+};
+
 const ProblemsBanner = ({
   problems,
   hasUnsavedChanges,
   getRootTitle,
-  getTypeLabel,
+  typeLabels,
   onDismiss,
 }: {
   problems: readonly ExportProblem[];
   hasUnsavedChanges: boolean;
   getRootTitle: (id: string) => string;
-  getTypeLabel: (type: string) => string;
+  typeLabels: TypeLabels;
   onDismiss: () => void;
 }) => {
   const accordionId = useGeneratedHtmlId({ prefix: 'dashboardExportJsonProblems' });
@@ -153,7 +264,7 @@ const ProblemsBanner = ({
   const count = problems.length + (hasUnsavedChanges ? 1 : 0);
   return (
     <KbnWarningCallout
-      title={exportReferencedObjectsStrings.getProblemsTitle(count)}
+      title={strings.getProblemsTitle(count)}
       size="s"
       onDismiss={onDismiss}
       data-test-subj="dashboardExportJsonProblems"
@@ -176,11 +287,7 @@ const ProblemsBanner = ({
                 {rootProblems.map(({ type, id, message }, index) => (
                   // Problems can repeat, such as one per dropped panel of the same type.
                   <li key={index}>
-                    {exportReferencedObjectsStrings.getProblemText({
-                      type: getTypeLabel(type),
-                      id,
-                      message,
-                    })}
+                    {strings.getProblemText({ type: getTypeLabel(typeLabels, type), id, message })}
                   </li>
                 ))}
               </ul>
@@ -192,20 +299,17 @@ const ProblemsBanner = ({
   );
 };
 
-/** Export → JSON with referenced objects: the Export file and every object body it holds. */
-export const DashboardExportJsonFlyout = <State extends object>({
+const SavedDashboardsExportJsonFlyout = ({
   title,
   dashboardIds,
   hasUnsavedChanges,
-  getExportJson,
-  sanitizeDashboard,
   exportDashboards,
   downloadExportJson,
   closeFlyout,
   canOpenInConsole,
   useConsoleUrl,
   titleId,
-}: DashboardExportJsonFlyoutProps<State>) => {
+}: Omit<DashboardExportJsonFlyoutProps, 'neverSaved'>) => {
   const getExportRequest = useCallback(() => ({ ids: dashboardIds }), [dashboardIds]);
 
   const prepareExport = useCallback(
@@ -220,134 +324,35 @@ export const DashboardExportJsonFlyout = <State extends object>({
   );
 
   const [exclusions, setExclusions] = useState<Exclusions>(NO_EXCLUSIONS);
-  // The export filtered by a selection, kept with the exclusions it was requested for.
-  const [filtered, setFiltered] = useState<{
-    exclusions: Exclusions;
-    response?: ExportReferencedObjectsResponse;
-    error?: string;
-  }>();
-  // Bumped by Retry to request the same selection again.
-  const [filterAttempt, setFilterAttempt] = useState(0);
+  const filteredExport = useFilteredExport(dashboardIds, exclusions, exportDashboards);
 
-  // Once the selection stops changing, ask for the export without the excluded objects.
-  useEffect(() => {
-    if (exclusions.size === 0) return;
-    let isCurrent = true;
-    const timer = setTimeout(async () => {
-      try {
-        const response = await exportDashboards(dashboardIds, [...exclusions.values()]);
-        if (isCurrent) setFiltered({ exclusions, response });
-      } catch (error) {
-        if (isCurrent) setFiltered({ exclusions, error: toUserMessage(error) });
-      }
-    }, FILTER_DELAY_MS);
-    return () => {
-      isCurrent = false;
-      clearTimeout(timer);
-    };
-  }, [dashboardIds, exclusions, exportDashboards, filterAttempt]);
-
-  const isFilterCurrent = filtered?.exclusions === exclusions;
-  const filterError = isFilterCurrent ? filtered?.error : undefined;
-
+  // Each object's preview comes from the unfiltered response, so excluded objects stay previewable.
   const getFileList = useCallback(
-    (response: ExportReferencedObjectsResponse): ExportJsonFileList => {
-      // Each object's preview comes from this unfiltered response, so excluded objects stay previewable.
-      const { objects, api_paths: apiPaths, type_labels: typeLabels } = response;
-      // The Export file follows the selection: the filtered response once it has arrived.
-      const exportResponse =
-        exclusions.size === 0 ? response : isFilterCurrent ? filtered?.response : undefined;
+    (response: ExportResponse): ExportJsonFileList => {
+      const { objects, type_labels: typeLabels } = response;
+      const exportResponse = exclusions.size === 0 ? response : filteredExport.response;
       // The banner keeps the latest problems while a new selection loads.
-      const { problems } = exportResponse ?? filtered?.response ?? response;
-      // The response labels every type it lists; the raw type is only a fallback.
-      const getTypeLabel = (type: string) => typeLabels[type]?.singular ?? type;
-      const rootIds = new Set(dashboardIds);
-      const isRoot = ({ type, id }: ExcludedObject) =>
-        type === DASHBOARD_SAVED_OBJECT_TYPE && rootIds.has(id);
-      const roots = dashboardIds.flatMap(
-        (id) =>
-          objects.find(
-            (object) => object.type === DASHBOARD_SAVED_OBJECT_TYPE && object.id === id
-          ) ?? []
-      );
-      const referenced = objects.filter((object) => !isRoot(object));
-      const types = [...new Set(referenced.map(({ type }) => type))].sort(
-        compareTypes((type) => typeLabels[type]?.plural ?? type)
-      );
-      const referencedByName = new Map(
-        referenced.map(({ type, id }) => [toDownloadName({ type, id }), { type, id }])
-      );
-
-      const toObjectFile = (object: ExportedObject): ExportJsonFile => {
-        const { type, id, data } = object;
-        const apiPath = apiPaths[type];
-        const downloadName = toDownloadName(object);
-        const isRootObject = isRoot(object);
-        return {
-          downloadName,
-          title: getObjectTitle(object),
-          typeLabel: getTypeLabel(type),
-          content: toJson(data),
-          consoleRequest: apiPath
-            ? { method: 'PUT', path: `kbn:${apiPath}/${id}`, body: data }
-            : undefined,
-          groupId: isRootObject ? undefined : type,
-          // Roots are always exported, so only referenced objects can be left out.
-          isIncluded: isRootObject ? undefined : !exclusions.has(downloadName),
-        };
-      };
-
-      // One root names the file; several share a generic name.
-      const exportFileName = `${roots.length === 1 ? getObjectTitle(roots[0]) : 'export'}.json`;
-      // The Export file leaves out the API paths and labels, so its shape is what `_import` takes.
-      const exportFileContent = exportResponse
-        ? toJson({ objects: exportResponse.objects, problems: exportResponse.problems })
-        : '';
-      const isExportFileLoading = exportResponse === undefined;
+      const { problems } = exportResponse ?? filteredExport.latestResponse ?? response;
+      const { roots, referenced } = splitRoots(objects, dashboardIds);
+      const byType = groupByType(referenced, typeLabels);
+      const exportFile = toExportFile(title, exportResponse);
       const rootTitles = new Map(roots.map((root) => [root.id, getObjectTitle(root)]));
 
       return {
         files: [
-          {
-            downloadName: exportFileName,
-            title: exportFileName,
-            typeLabel: strings.getExportFileTypeLabel(),
-            content: exportFileContent,
-            consoleRequest: exportResponse
-              ? {
-                  method: 'POST',
-                  path: `kbn:${DASHBOARD_API_PATH}/_import`,
-                  body: { objects: exportResponse.objects },
-                }
-              : undefined,
-            isLoading: isExportFileLoading,
-          },
-          ...roots.map(toObjectFile),
-          ...types.flatMap((type) =>
-            referenced
-              .filter((object) => object.type === type)
-              .map((object) => ({ object, objectTitle: getObjectTitle(object) }))
-              .sort((a, b) => a.objectTitle.localeCompare(b.objectTitle))
-              .map(({ object }) => toObjectFile(object))
+          exportFile,
+          ...roots.map((root) => toObjectFile(root, response)),
+          ...byType.flatMap(({ objects: typeObjects }) =>
+            typeObjects.map((object) => toReferencedFile(object, response, exclusions))
           ),
         ],
-        groups: types.map((type) => ({ id: type, label: typeLabels[type]?.plural ?? type })),
-        document: {
-          downloadName: exportFileName,
-          content: exportFileContent,
-          isLoading: isExportFileLoading,
-        },
-        onIncludedChange: (downloadNames, isIncluded) =>
-          setExclusions((current) => {
-            const next = new Map(current);
-            downloadNames.forEach((downloadName) => {
-              const object = referencedByName.get(downloadName);
-              if (!object) return;
-              if (isIncluded) next.delete(downloadName);
-              else next.set(downloadName, object);
-            });
-            return next.size === 0 ? NO_EXCLUSIONS : next;
-          }),
+        groups: byType.map(({ type }) => ({
+          id: type,
+          label: getTypeLabel(typeLabels, type, 'plural'),
+        })),
+        document: exportFile,
+        onIncludedChange: (fileIds, isIncluded) =>
+          setExclusions((current) => updateExclusions(current, referenced, fileIds, isIncluded)),
         renderBanner:
           problems.length > 0 || hasUnsavedChanges
             ? ({ onDismiss }) => (
@@ -355,69 +360,43 @@ export const DashboardExportJsonFlyout = <State extends object>({
                   problems={problems}
                   hasUnsavedChanges={hasUnsavedChanges}
                   getRootTitle={(id) => rootTitles.get(id) ?? id}
-                  getTypeLabel={getTypeLabel}
+                  typeLabels={typeLabels}
                   onDismiss={onDismiss}
                 />
               )
             : undefined,
       };
     },
-    [dashboardIds, exclusions, filtered, hasUnsavedChanges, isFilterCurrent]
+    [
+      dashboardIds,
+      exclusions,
+      filteredExport.latestResponse,
+      filteredExport.response,
+      hasUnsavedChanges,
+      title,
+    ]
   );
 
-  const commonProps = {
-    title,
-    objectType: DASHBOARD_SAVED_OBJECT_TYPE,
-    closeFlyout,
-    dataTestSubjPrefix: 'dashboard',
-    downloadExportJson,
-    isTechnicalPreview: true,
-    titleId,
-  };
-
-  if (dashboardIds.length === 0) {
-    return (
-      <ExportJsonFlyoutContent<State, object>
-        {...commonProps}
-        getExportJson={getExportJson}
-        prepareExportJson={sanitizeDashboard}
-        headerNotice={
-          <KbnInfoCallout
-            title={exportReferencedObjectsStrings.getUnsavedTitle()}
-            text={exportReferencedObjectsStrings.getUnsavedText()}
-            size="s"
-            data-test-subj="dashboardExportJsonNeverSaved"
-          />
-        }
-        openInConsole={{
-          canShow: canOpenInConsole,
-          getRequest: (jsonValue) => `POST kbn:${DASHBOARD_API_PATH}\n${jsonValue}`,
-          useUrl: useConsoleUrl,
-        }}
-      />
-    );
-  }
-
   return (
-    <ExportJsonFlyoutContent<{ ids: string[] }, ExportReferencedObjectsResponse>
-      {...commonProps}
+    <ExportJsonFlyoutContent<{ ids: string[] }, ExportResponse>
+      title={title}
+      objectType={DASHBOARD_SAVED_OBJECT_TYPE}
+      closeFlyout={closeFlyout}
+      dataTestSubjPrefix="dashboard"
+      downloadExportJson={downloadExportJson}
+      isTechnicalPreview
+      titleId={titleId}
       getExportJson={getExportRequest}
       prepareExportJson={prepareExport}
       getFileList={getFileList}
       headerNotice={
-        filterError ? (
+        filteredExport.error ? (
           <KbnDangerCallout
             title={strings.getFilterErrorTitle()}
-            text={filterError}
+            text={filteredExport.error}
             size="s"
             actionProps={{
-              primary: {
-                children: strings.getRetryLabel(),
-                onClick: () => {
-                  setFiltered(undefined);
-                  setFilterAttempt((attempt) => attempt + 1);
-                },
-              },
+              primary: { children: strings.getRetryLabel(), onClick: filteredExport.retry },
             }}
             data-test-subj="dashboardExportJsonFilterError"
           />
@@ -429,6 +408,38 @@ export const DashboardExportJsonFlyout = <State extends object>({
         getRequest: () => '',
         useUrl: useConsoleUrl,
       }}
+    />
+  );
+};
+
+/** Export → JSON with referenced objects: the Export file and every object body it holds. */
+export const DashboardExportJsonFlyout = ({
+  neverSaved,
+  ...props
+}: DashboardExportJsonFlyoutProps) => {
+  if (!neverSaved) return <SavedDashboardsExportJsonFlyout {...props} />;
+
+  const { title, closeFlyout, downloadExportJson, canOpenInConsole, useConsoleUrl, titleId } =
+    props;
+  return (
+    <DashboardStateExportJsonFlyout
+      title={title}
+      objectType={DASHBOARD_SAVED_OBJECT_TYPE}
+      getExportJson={neverSaved.getExportJson}
+      closeFlyout={closeFlyout}
+      downloadExportJson={downloadExportJson}
+      canOpenInConsole={canOpenInConsole}
+      useConsoleUrl={useConsoleUrl}
+      isTechnicalPreview
+      titleId={titleId}
+      headerNotice={
+        <KbnInfoCallout
+          title={strings.getUnsavedTitle()}
+          text={strings.getUnsavedText()}
+          size="s"
+          data-test-subj="dashboardExportJsonNeverSaved"
+        />
+      }
     />
   );
 };

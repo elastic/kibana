@@ -8,6 +8,7 @@
  */
 
 export { ExportJsonFlyoutContent } from './src/export_json/export_json_flyout_content';
+export { buildExportJsonFilename } from './src/export_json/export_json_share_utils';
 export type {
   ExportJsonConsoleRequest,
   ExportJsonFile,

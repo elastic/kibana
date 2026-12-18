@@ -55,6 +55,8 @@ export interface ExportJsonConsoleRequest {
 
 /** One file the flyout lists, previews and downloads on its own. */
 export interface ExportJsonFile {
+  /** Identifies the file in the list; defaults to `downloadName`, so set it when two files can share a download name. */
+  id?: string;
   downloadName: string;
   title: string;
   typeLabel: string;
@@ -80,7 +82,7 @@ export interface ExportJsonFileList {
   document: Pick<ExportJsonFile, 'downloadName' | 'content' | 'isLoading'>;
   /** The groups, in the order they are listed after the ungrouped files. */
   groups?: readonly ExportJsonFileGroup[];
-  /** Called when the user includes or excludes files; the caller owns `isIncluded`. */
-  onIncludedChange?: (downloadNames: readonly string[], isIncluded: boolean) => void;
+  /** Called with the files' IDs when the user includes or excludes them; the caller owns `isIncluded`. */
+  onIncludedChange?: (fileIds: readonly string[], isIncluded: boolean) => void;
   renderBanner?: (props: { onDismiss: () => void }) => ReactNode;
 }

@@ -12,6 +12,7 @@ import React from 'react';
 import { openLazyFlyout } from '@kbn/presentation-util';
 import { coreServices } from '../../services/kibana_services';
 
+/** Opens Export → JSON's file list for the dashboards selected on the listing. */
 export const openExportReferencedObjectsFlyout = ({
   dashboardIds,
   returnFocus,
@@ -23,28 +24,26 @@ export const openExportReferencedObjectsFlyout = ({
     core: coreServices,
     returnFocus,
     loadContent: async ({ closeFlyout, ariaLabelledBy }) => {
-      const [{ ExportReferencedObjectsFlyout }, { downloadExport, exportDashboards }] =
-        await Promise.all([
-          import(
-            '../../dashboard_app/top_nav/share/export_referenced_objects/export_referenced_objects_flyout'
-          ),
-          import(
-            '../../dashboard_app/top_nav/share/export_referenced_objects/export_referenced_objects_api'
-          ),
-        ]);
+      const [{ DashboardExportJsonFlyout }, { getExportJsonServices }] = await Promise.all([
+        import('../../dashboard_app/top_nav/share/export_json/flyout/dashboard_export_json_flyout'),
+        import('../../dashboard_app/top_nav/share/export_referenced_objects/export_referenced_objects_api'),
+      ]);
       return (
-        <ExportReferencedObjectsFlyout
+        <DashboardExportJsonFlyout
+          {...getExportJsonServices()}
+          // A bulk export's Export file is export.json, even for one dashboard.
+          title="export"
           dashboardIds={dashboardIds}
-          titleId={ariaLabelledBy}
+          hasUnsavedChanges={false}
           closeFlyout={closeFlyout}
-          exportDashboards={exportDashboards}
-          downloadExport={downloadExport}
+          titleId={ariaLabelledBy}
         />
       );
     },
     flyoutProps: {
-      'data-test-subj': 'exportReferencedObjectsFlyout',
+      'data-test-subj': 'dashboardListingExportJsonFlyout',
       type: 'overlay',
+      size: 'l',
     },
   });
 };
