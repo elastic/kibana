@@ -29,7 +29,8 @@ const MOCK_ENCRYPTION_KEY_DIR = join(__dirname, 'assets', 'mock_encryption_key')
  * The encryption key path lets Kibana seal the credentials of a unit, so a recorded unit that
  * references credentials can be stored.
  *
- * Only API specs use this set, so Kibana skips the UI optimizer. A UI spec needs its own set.
+ * The API specs of the streams plugin and the UI specs of streams_app share this set. The
+ * `--no-optimizer` flag makes Kibana serve pre-built bundles instead of building them.
  */
 export const servers: ScoutServerConfig = {
   ...defaultConfig,
