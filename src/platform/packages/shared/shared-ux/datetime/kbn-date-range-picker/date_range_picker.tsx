@@ -89,9 +89,20 @@ export interface DateRangePickerProps {
   onChange: (props: DateRangePickerOnChangeProps) => void;
   /**
    * Additional moment format strings accepted when parsing absolute dates the
-   * user types, e.g. the Kibana `dateFormat` setting. Does not affect display.
+   * user types. Does not affect display, see `dateFormat`.
    */
   inputDateFormats?: string[];
+  /**
+   * Moment format used for absolute dates instead of the picker's own, e.g. a
+   * customized Kibana `dateFormat` setting. The button and list labels show it
+   * as written. Inputs and the tooltip add the time, seconds or milliseconds it
+   * lacks, so a range is never shortened. Dates typed in it also parse.
+   *
+   * While it is used, `settings.timePrecision` has no effect and can't be
+   * changed in the Settings panel. Ignored when a date written with it can't be
+   * read back exactly, e.g. a format without a year.
+   */
+  dateFormat?: string;
   /**
    * Locale used to recognise and generate named ranges, natural-language
    * durations/instants, and delimiters. English is always recognised
