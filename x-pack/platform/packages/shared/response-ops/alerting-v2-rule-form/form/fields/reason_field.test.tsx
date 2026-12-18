@@ -19,10 +19,12 @@ jest.mock('../hooks/use_query_columns');
 const mockUseQueryColumns = jest.mocked(useQueryColumns);
 
 const mockContentListener = { dispose: jest.fn() };
+const mockDecorations = { set: jest.fn(), clear: jest.fn() };
 const mockEditor = {
   getModel: jest.fn(),
   onDidDispose: jest.fn(),
   onDidChangeModelContent: jest.fn(() => mockContentListener),
+  createDecorationsCollection: jest.fn(() => mockDecorations),
 };
 
 // A single-line model, enough to convert the offsets of a template into editor positions.
@@ -160,6 +162,7 @@ describe('ReasonField', () => {
     onDispose();
 
     expect(dispose).toHaveBeenCalledTimes(1);
+    expect(mockDecorations.clear).toHaveBeenCalled();
   });
 
   describe('syntax markers', () => {
@@ -267,6 +270,50 @@ describe('ReasonField', () => {
           startColumn: 11,
           endLineNumber: 1,
           endColumn: 19,
+        }),
+      ]);
+    });
+
+    it('highlights the variable that will be empty, without repeating the message', () => {
+      mockColumns(['host.name']);
+      renderWithTemplate('Delay: {{ data.p95 }} on {{ data.host.name }}');
+
+      expect(mockDecorations.set).toHaveBeenLastCalledWith([
+        {
+          range: { startLineNumber: 1, startColumn: 11, endLineNumber: 1, endColumn: 19 },
+          options: expect.objectContaining({ inlineClassName: 'alertingV2ReasonUnknownVariable' }),
+        },
+      ]);
+      const [[decorations]] = mockDecorations.set.mock.calls.slice(-1);
+      expect(decorations[0].options).not.toHaveProperty('hoverMessage');
+    });
+
+    it('highlights nothing when every variable is a column', () => {
+      mockColumns(['host.name']);
+      renderWithTemplate('{{ data.host.name }}');
+
+      expect(mockDecorations.set).toHaveBeenLastCalledWith([]);
+    });
+
+    it('removes the highlight when the template does not parse', () => {
+      mockColumns(['host.name']);
+      renderWithTemplate('{{ data.p95 }} {{ data.x');
+
+      expect(mockDecorations.clear).toHaveBeenCalled();
+      expect(mockDecorations.set).not.toHaveBeenCalled();
+    });
+
+    it('refreshes the highlight when the columns of the query change', () => {
+      mockColumns([]);
+      const { rerender } = renderWithTemplate('{{ data.p95 }}');
+      expect(mockDecorations.set).toHaveBeenLastCalledWith([]);
+
+      mockColumns(['host.name']);
+      rerender(<ReasonField />);
+
+      expect(mockDecorations.set).toHaveBeenLastCalledWith([
+        expect.objectContaining({
+          options: expect.objectContaining({ inlineClassName: 'alertingV2ReasonUnknownVariable' }),
         }),
       ]);
     });

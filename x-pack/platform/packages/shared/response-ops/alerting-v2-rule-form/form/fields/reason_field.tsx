@@ -8,7 +8,7 @@
 import React, { useEffect, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
-import { EuiFormRow, useEuiTheme } from '@elastic/eui';
+import { EuiFormRow, transparentize, useEuiTheme } from '@elastic/eui';
 import { CodeEditor, monaco } from '@kbn/code-editor';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { useDebounceFn } from '@kbn/react-hooks';
@@ -67,6 +67,7 @@ export const validateReasonTemplate = (value: string | undefined): string | true
 };
 
 const MARKERS_OWNER = 'alertingV2ReasonTemplate';
+const UNKNOWN_VARIABLE_CLASS_NAME = 'alertingV2ReasonUnknownVariable';
 // Module-level so the object identity is stable across renders: `useDebounceFn` re-creates the
 // debounced function whenever its options reference changes.
 const MARKERS_DEBOUNCE_OPTIONS = { wait: 300 };
@@ -93,25 +94,45 @@ const getUnknownVariableMessage = ({ name, kind }: UnknownVariable): string => {
 };
 
 /**
- * Underlines in the editor what is wrong with the template: the part the engine fails to parse, as
- * an error, or else the variables that will render empty, as warnings that do not block saving.
+ * Marks in the editor what is wrong with the template: the part the engine fails to parse, as an
+ * error, or else the variables that will render empty, as warnings that do not block saving. A
+ * warning is underlined, with the message in the marker, and the variable is also highlighted so
+ * that it stands out.
  */
-const setMarkers = (model: monaco.editor.ITextModel, columnNames: readonly string[]): void => {
+const setMarkers = (
+  model: monaco.editor.ITextModel,
+  decorations: monaco.editor.IEditorDecorationsCollection,
+  columnNames: readonly string[]
+): void => {
   const template = model.getValue();
   const parsed = template.trim() === '' ? undefined : parseReasonTemplate(template);
+  if (!parsed || !parsed.valid) {
+    decorations.clear();
+  }
   if (!parsed) {
     monaco.editor.setModelMarkers(model, MARKERS_OWNER, []);
     return;
   }
 
   if (parsed.valid) {
+    const unknownVariables = findUnknownVariables(template, columnNames);
     monaco.editor.setModelMarkers(
       model,
       MARKERS_OWNER,
-      findUnknownVariables(template, columnNames).map((variable) => ({
+      unknownVariables.map((variable) => ({
         severity: monaco.MarkerSeverity.Warning,
         message: getUnknownVariableMessage(variable),
         ...variable.range,
+      }))
+    );
+    
+    decorations.set(
+      unknownVariables.map(({ range }) => ({
+        range,
+        options: {
+          inlineClassName: UNKNOWN_VARIABLE_CLASS_NAME,
+          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        },
       }))
     );
     return;
@@ -150,6 +171,7 @@ export const ReasonField = () => {
   const columnNamesRef = useRef<string[]>([]);
   columnNamesRef.current = columnNames;
   const modelRef = useRef<monaco.editor.ITextModel | null>(null);
+  const decorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
 
   // The completion provider is registered once per editor and reads this ref on every request, so
   // it always offers the columns of the query as it is now.
@@ -157,14 +179,15 @@ export const ReasonField = () => {
   variablesRef.current = buildReasonTemplateVariables(columns);
 
   const { run: updateMarkers, cancel: cancelMarkers } = useDebounceFn(
-    (model: monaco.editor.ITextModel) => setMarkers(model, columnNamesRef.current),
+    (model: monaco.editor.ITextModel, decorations: monaco.editor.IEditorDecorationsCollection) =>
+      setMarkers(model, decorations, columnNamesRef.current),
     MARKERS_DEBOUNCE_OPTIONS
   );
 
   const columnsKey = columnNames.join('\n');
   useEffect(() => {
-    if (modelRef.current) {
-      setMarkers(modelRef.current, columnNamesRef.current);
+    if (modelRef.current && decorationsRef.current) {
+      setMarkers(modelRef.current, decorationsRef.current, columnNamesRef.current);
     }
   }, [columnsKey]);
 
@@ -182,19 +205,23 @@ export const ReasonField = () => {
     // computed from the model, so they also follow changes made from outside the editor, like
     // loading a rule.
     const model = editor.getModel();
+    const decorations = editor.createDecorationsCollection([]);
     modelRef.current = model;
+    decorationsRef.current = decorations;
     const contentListener = model
-      ? editor.onDidChangeModelContent(() => updateMarkers(model))
+      ? editor.onDidChangeModelContent(() => updateMarkers(model, decorations))
       : undefined;
     if (model) {
-      setMarkers(model, columnNamesRef.current);
+      setMarkers(model, decorations, columnNamesRef.current);
     }
 
     editor.onDidDispose(() => {
       provider.dispose();
       contentListener?.dispose();
       cancelMarkers();
+      decorations.clear();
       modelRef.current = null;
+      decorationsRef.current = null;
     });
   };
 
@@ -210,6 +237,11 @@ export const ReasonField = () => {
 
     &:focus-within {
       border-color: ${euiTheme.colors.primary};
+    }
+
+    .${UNKNOWN_VARIABLE_CLASS_NAME} {
+      background-color: ${transparentize(euiTheme.colors.warning, 0.24)};
+      border-radius: 2px;
     }
   `;
 
