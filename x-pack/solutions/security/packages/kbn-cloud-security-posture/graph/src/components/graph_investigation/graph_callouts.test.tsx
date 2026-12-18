@@ -37,6 +37,26 @@ const createNotEnrichedEntityNode = (): EntityNodeViewModel =>
     documentsData: [{ id: 'user:bob', type: 'entity', entity: { availableInEntityStore: false } }],
   });
 
+const createGroupedEntityNode = (availableInEntityStore: [boolean, boolean]): EntityNodeViewModel =>
+  createEntityNode({
+    id: 'users-group',
+    label: 'Users',
+    tag: 'Users',
+    riskScore: undefined,
+    documentsData: [
+      {
+        id: 'user:carol',
+        type: 'entity',
+        entity: { availableInEntityStore: availableInEntityStore[0] },
+      },
+      {
+        id: 'user:dave',
+        type: 'entity',
+        entity: { availableInEntityStore: availableInEntityStore[1] },
+      },
+    ],
+  });
+
 const createUnknownTargetNode = (): EntityNodeViewModel => ({
   id: 'unknown-1',
   label: 'Unknown',
@@ -137,6 +157,18 @@ describe('GraphCallouts', () => {
       renderCallouts([createEntityNode(), createLabelNode(), createNotEnrichedEntityNode()]);
 
       expect(screen.queryByTestId(GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID)).not.toBeInTheDocument();
+    });
+
+    it('does not render when an entity inside a grouped node is enriched', () => {
+      renderCallouts([createGroupedEntityNode([false, true]), createLabelNode()]);
+
+      expect(screen.queryByTestId(GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID)).not.toBeInTheDocument();
+    });
+
+    it('renders when no entity inside a grouped node is enriched', () => {
+      renderCallouts([createGroupedEntityNode([false, false]), createLabelNode()]);
+
+      expect(screen.getByTestId(GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID)).toBeInTheDocument();
     });
 
     it('does not render when every other entity is an unknown target', () => {

@@ -12,7 +12,7 @@ import { i18n } from '@kbn/i18n';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
 import { DISMISSED_GRAPH_CALLOUTS_STORAGE_KEY } from '../../common/constants';
 import type { NodeViewModel } from '../types';
-import { isEntityNode, isEntityNodeEnriched } from '../utils';
+import { isEntityNode } from '../utils';
 import {
   GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID,
   GRAPH_CALLOUT_NO_DATA_ID,
@@ -115,6 +115,11 @@ const isUnknownTargetNode = (node: NodeViewModel): boolean =>
   // the unknown-target placeholder lacks a tag.
   isEntityNode(node) && !node.tag;
 
+/** Returns true if any document of an entity node, single or grouped, is enriched by the Entity Store. */
+const hasEnrichedEntityDocument = (node: NodeViewModel): boolean =>
+  isEntityNode(node) &&
+  (node.documentsData ?? []).some(({ entity }) => entity?.availableInEntityStore === true);
+
 type GraphCalloutKind = 'noData' | 'noRelationships' | 'metadataUnavailable' | 'unknownEntities';
 
 type DismissedGraphCallouts = Partial<Record<GraphCalloutKind, boolean>>;
@@ -142,7 +147,7 @@ export const GraphCallouts: React.FC<GraphCalloutsProps> = ({ nodes, isFetching 
         hasNoNodes: isSettled && nodes.length === 0,
         hasOnlyEntityNodes: hasNodes && nodes.every(isEntityNode),
         // A single enriched entity means the Entity Store has already processed this data.
-        hasEntityMissingAllMetadata: hasNodes && !nodes.some(isEntityNodeEnriched),
+        hasEntityMissingAllMetadata: hasNodes && !nodes.some(hasEnrichedEntityDocument),
         hasUnknownEntities: hasNodes && nodes.some(isUnknownTargetNode),
       };
     }, [nodes, isFetching]);
