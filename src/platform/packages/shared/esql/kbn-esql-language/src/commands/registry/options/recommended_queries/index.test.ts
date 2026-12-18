@@ -40,14 +40,21 @@ describe('getRecommendedQueriesTemplates', () => {
   });
 
   describe('Identify patterns', () => {
+    const licenseFor = (tier: 'basic' | 'platinum' | 'enterprise' | 'trial' | 'inactive') => ({
+      isActive: tier !== 'inactive',
+      // An inactive license still meets the tier requirement so the test exercises the active check.
+      hasAtLeast: (minimum: string) =>
+        tier === 'enterprise' || tier === 'trial' || tier === 'inactive' || tier === minimum,
+    });
+
     it.each([
       ['basic', false, undefined],
+      ['inactive', false, undefined],
+      ['trial', true, 'SET approximation = TRUE;\n'],
       ['platinum', true, undefined],
       ['enterprise', true, 'SET approximation = TRUE;\n'],
     ] as const)('uses the %s license for pattern grouping', (tier, available, header) => {
-      const mode = getPatternQueryMode({
-        hasAtLeast: (minimum) => tier === 'enterprise' || tier === minimum,
-      });
+      const mode = getPatternQueryMode(licenseFor(tier));
       const template = getRecommendedQueriesTemplates({
         fromCommand: 'FROM logs',
         categorizationField: 'message',
@@ -66,6 +73,7 @@ describe('getRecommendedQueriesTemplates', () => {
       ['platinum', 'FROM a /', true],
       ['enterprise', 'FROM a / | LIMIT 10', false],
       ['basic', 'FROM a /', false],
+      ['inactive', 'FROM a /', false],
       ['enterprise', 'SET approximation = false; FROM a /', true],
       ['enterprise', 'SET approximation = {"rows":1000}; FROM a /', true],
     ] as const)('offers a pipeline fragment for %s and %s: %s', async (tier, query, available) => {
@@ -73,9 +81,7 @@ describe('getRecommendedQueriesTemplates', () => {
       const items = await suggest(query, {
         callbacks: {
           ...callbacks,
-          getLicense: async () => ({
-            hasAtLeast: (minimum) => tier === 'enterprise' || tier === minimum,
-          }),
+          getLicense: async () => licenseFor(tier),
         },
       });
       const pattern = items.find(({ label }) => label === 'Identify patterns');
@@ -87,10 +93,11 @@ describe('getRecommendedQueriesTemplates', () => {
     });
 
     it.each([
-      'FROM a',
-      'FROM a ',
-      'SET unmapped_fields = "LOAD";\n// keep this header\nFROM a, b ',
-    ])('offers a standalone approximate query after %s', async (source) => {
+      ['trial', 'FROM a'],
+      ['enterprise', 'FROM a'],
+      ['enterprise', 'FROM a '],
+      ['enterprise', 'SET unmapped_fields = "LOAD";\n// keep this header\nFROM a, b '],
+    ] as const)('offers a standalone approximate query for %s after %s', async (tier, source) => {
       const { suggest, callbacks } = await setup('^');
       const items = await suggest(source + '^', {
         callbacks: {
@@ -99,7 +106,7 @@ describe('getRecommendedQueriesTemplates', () => {
             { name: 'a', hidden: false },
             { name: 'b', hidden: false },
           ],
-          getLicense: async () => ({ hasAtLeast: () => true }),
+          getLicense: async () => licenseFor(tier),
         },
       });
       const pattern = items.find(({ label }) => label === 'Identify patterns');
