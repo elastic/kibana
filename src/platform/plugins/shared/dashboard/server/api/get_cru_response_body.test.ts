@@ -53,7 +53,8 @@ describe('getDashboardCRUResponseBody', () => {
       strictValidationSchema,
       {
         isDashboardAppRequest: false,
-        replacementPanelContext: replacesPanels ? { savedObjectsClient } : undefined,
+        replacePanels: replacesPanels,
+        savedObjectsClient: replacesPanels ? savedObjectsClient : undefined,
       }
     );
   });

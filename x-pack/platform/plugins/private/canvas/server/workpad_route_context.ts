@@ -100,7 +100,8 @@ export const createWorkpadRouteContext: () => IContextProvider<
 
           // embeddables transform out
           workpad.attributes = await transformWorkpadOut(workpad.attributes, workpad.references, {
-            replacementPanelContext: { savedObjectsClient: soClient },
+            replacePanels: true,
+            savedObjectsClient: soClient,
           });
 
           return workpad;
@@ -116,7 +117,7 @@ export const createWorkpadRouteContext: () => IContextProvider<
           resolved.saved_object.attributes = await transformWorkpadOut(
             resolved.saved_object.attributes,
             resolved.saved_object.references,
-            { replacementPanelContext: { savedObjectsClient: soClient } }
+            { replacePanels: true, savedObjectsClient: soClient }
           );
 
           return resolved;

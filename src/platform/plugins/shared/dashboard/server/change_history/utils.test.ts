@@ -517,7 +517,7 @@ describe('replaceHistoryPanels', () => {
         ],
       },
     });
-    expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' }, { savedObjectsClient });
+    expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' }, savedObjectsClient);
     expect(mockWarn).not.toHaveBeenCalled();
   });
 

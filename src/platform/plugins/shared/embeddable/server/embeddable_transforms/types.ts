@@ -100,12 +100,13 @@ export type EmbeddableServerDefinition<
   throwOnUnmappedPanel?: (config: EmbeddableState) => void;
 
   /**
-   * Returns, or resolves to, the panel that replaces a panel of this type when containers read it, or `undefined` to keep it.
+   * Resolves to the panel that replaces a panel of this type when containers read it, or `undefined` to keep it.
+   * `savedObjectsClient` is the requesting user's client, passed only on reads such as a dashboard read.
    */
   getReplacementPanel?: (
     state: EmbeddableState,
-    context: ReplacementPanelContext
-  ) => MaybePromise<EmbeddablePanel | undefined>;
+    savedObjectsClient?: SavedObjectsClientContract
+  ) => Promise<EmbeddablePanel | undefined>;
 
   /**
    * Returns the panel that containers store in place of a panel of this type when they save it, or `undefined` to store it as it is.
@@ -119,14 +120,4 @@ export type EmbeddableServerDefinition<
 export interface EmbeddablePanel {
   type: string;
   config: object;
-}
-
-/**
- * Passed to `getReplacementPanel`.
- */
-export interface ReplacementPanelContext {
-  /**
-   * The requesting user's saved objects client, present only on reads such as a dashboard read.
-   */
-  savedObjectsClient?: SavedObjectsClientContract;
 }

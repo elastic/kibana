@@ -359,14 +359,14 @@ read**. The stored saved object is not changed until it is saved with the migrat
 - **Registration**: add `getReplacementPanel` to the source type's server definition, passed to
   `registerEmbeddableServerDefinition`. The owner of the source type dispatches to other target types
   itself.
-- **Replacement**: `getReplacementPanel(config, context)` receives one panel's config, as the source
-  type's `transformOut` returns it, or the stored config when the type has no `transformOut`. Return,
-  or resolve to, `{ type, config }` to replace the panel with the given target `type`, or `undefined`
-  to leave it unchanged. Containers await the hook, and run it for the panels of one dashboard or
+- **Replacement**: `getReplacementPanel(config, savedObjectsClient)` receives one panel's config, as the source
+  type's `transformOut` returns it, or the stored config when the type has no `transformOut`. Resolve
+  to `{ type, config }` to replace the panel with the given target `type`, or to `undefined` to leave
+  it unchanged. Containers await the hook, and run it for the panels of one dashboard or
   workpad concurrently. If `getReplacementPanel` throws or rejects, Dashboard drops the panel with a
   warning (change history logs it on the server, and a restore also returns it to the browser), and Canvas logs a warning and keeps the element as its stored type, so expected failures
   should return `undefined` instead of throwing.
-- **Context**: `context.savedObjectsClient` is the requesting user's saved objects client. Reads pass
+- **Saved objects client**: `savedObjectsClient` is the requesting user's saved objects client. Reads pass
   it: the Dashboard read (public and Dashboard app), Canvas workpad get and resolve, and Dashboard
   change history when it previews, compares or restores a version. Every other caller (dashboard
   search, delete, sanitize, scans, the change history snapshots recorded on create, update and delete,

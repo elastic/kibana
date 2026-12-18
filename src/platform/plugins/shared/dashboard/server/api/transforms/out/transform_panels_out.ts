@@ -9,8 +9,7 @@
 
 import { flow } from 'lodash';
 
-import type { SavedObjectReference } from '@kbn/core/server';
-import type { ReplacementPanelContext } from '@kbn/embeddable-plugin/server';
+import type { SavedObjectReference, SavedObjectsClientContract } from '@kbn/core/server';
 import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-publishing';
 import type {
   DashboardPanel,
@@ -29,7 +28,9 @@ export interface TransformPanelsOutOptions {
   /** Return panels in the Dashboard app format. */
   isDashboardAppRequest?: boolean;
   /** Replace panels as a read does; omit to return panels as stored. */
-  replacementPanelContext?: ReplacementPanelContext;
+  replacePanels?: boolean;
+  /** The requesting user's saved objects client, passed to `getReplacementPanel` when panels are replaced. */
+  savedObjectsClient?: SavedObjectsClientContract;
 }
 
 export async function transformPanelsOut(
@@ -120,7 +121,11 @@ async function transformPanel(
   panel: SavedDashboardPanel,
   panelReferences: SavedObjectReference[],
   containerReferences: SavedObjectReference[],
-  { isDashboardAppRequest = false, replacementPanelContext }: TransformPanelsOutOptions
+  {
+    isDashboardAppRequest = false,
+    replacePanels = false,
+    savedObjectsClient,
+  }: TransformPanelsOutOptions
 ): Promise<DashboardPanel> {
   const { embeddableConfig, gridData, panelIndex, type } = panel;
 
@@ -140,10 +145,10 @@ async function transformPanel(
     type,
   };
 
-  const replacement = replacementPanelContext
+  const replacement = replacePanels
     ? await getReplacementDashboardPanel(transformedPanel, {
-        ...replacementPanelContext,
         isDashboardAppRequest,
+        savedObjectsClient,
       })
     : undefined;
   if (replacement) return replacement;

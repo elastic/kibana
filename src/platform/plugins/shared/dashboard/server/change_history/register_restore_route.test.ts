@@ -134,10 +134,7 @@ describe('restore route', () => {
       { title: 'Old title', panels: [legacyPanel] },
       expect.anything()
     );
-    expect(getReplacementPanel).toHaveBeenCalledWith(
-      { stored: true },
-      { savedObjectsClient: core.savedObjects.client }
-    );
+    expect(getReplacementPanel).toHaveBeenCalledWith({ stored: true }, core.savedObjects.client);
     expect(res.ok).toHaveBeenCalledWith({
       body: {
         data: {

@@ -543,7 +543,7 @@ describe('transformWorkpadOut panel type migrations', () => {
       ...getTransformsImplementation?.(type),
       getReplacementPanel,
     }));
-    getReplacementPanel.mockReturnValue({ type: 'vega', config: { title: 'Migrated' } });
+    getReplacementPanel.mockResolvedValue({ type: 'vega', config: { title: 'Migrated' } });
   });
 
   afterAll(() => {
@@ -552,14 +552,14 @@ describe('transformWorkpadOut panel type migrations', () => {
 
   it('replaces the embeddable type and config with panel replacement options', async () => {
     const transformedWorkpad = await transformWorkpadOut(workpad, references, {
-      replacementPanelContext: {},
+      replacePanels: true,
     });
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
     expect(getDecodedConfig(transformedWorkpad)).toEqual({ title: 'Migrated', type: 'vega' });
     expect(getReplacementPanel).toHaveBeenCalledWith(
       { title: 'Legacy vis', savedObjectId: 'vis-id' },
-      {}
+      undefined
     );
   });
 
@@ -576,7 +576,7 @@ describe('transformWorkpadOut panel type migrations', () => {
     });
 
     const transformedWorkpad = await transformWorkpadOut(workpad, references, {
-      replacementPanelContext: {},
+      replacePanels: true,
     });
 
     expect(getEmbeddableType(transformedWorkpad)).toBe(VISUALIZE_EMBEDDABLE_TYPE);
@@ -593,7 +593,7 @@ describe('transformWorkpadOut panel type migrations', () => {
     getReplacementPanel.mockResolvedValue({ type: 'vega', config: { title: 'Async' } });
 
     const transformedWorkpad = await transformWorkpadOut(workpad, references, {
-      replacementPanelContext: {},
+      replacePanels: true,
     });
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
@@ -604,7 +604,7 @@ describe('transformWorkpadOut panel type migrations', () => {
     getReplacementPanel.mockRejectedValue(new Error('Read failed'));
 
     const transformedWorkpad = await transformWorkpadOut(workpad, references, {
-      replacementPanelContext: {},
+      replacePanels: true,
     });
 
     expect(getEmbeddableType(transformedWorkpad)).toBe(VISUALIZE_EMBEDDABLE_TYPE);
@@ -617,10 +617,11 @@ describe('transformWorkpadOut panel type migrations', () => {
     const savedObjectsClient = savedObjectsClientMock.create();
 
     await transformWorkpadOut(workpad, references, {
-      replacementPanelContext: { savedObjectsClient },
+      replacePanels: true,
+      savedObjectsClient,
     });
 
-    expect(getReplacementPanel).toHaveBeenCalledWith(expect.any(Object), { savedObjectsClient });
+    expect(getReplacementPanel).toHaveBeenCalledWith(expect.any(Object), savedObjectsClient);
   });
 
   it('migrates the stored config of a type without transformOut', async () => {
@@ -629,10 +630,10 @@ describe('transformWorkpadOut panel type migrations', () => {
         `embeddable type="no_transforms" config="${encode({ title: 'Stored' })}" | render`
       ),
       [],
-      { replacementPanelContext: {} }
+      { replacePanels: true }
     );
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
-    expect(getReplacementPanel).toHaveBeenCalledWith({ title: 'Stored' }, {});
+    expect(getReplacementPanel).toHaveBeenCalledWith({ title: 'Stored' }, undefined);
   });
 });

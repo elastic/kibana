@@ -140,10 +140,7 @@ describe('details route', () => {
       getReplacementPanel.mockResolvedValue({ type: 'replacement', config: { replaced: true } });
 
       await expectSnapshotPanels([legacyPanel, otherPanel], [replacedPanel, otherPanel]);
-      expect(getReplacementPanel).toHaveBeenCalledWith(
-        { stored: true },
-        { savedObjectsClient: userSavedObjectsClient }
-      );
+      expect(getReplacementPanel).toHaveBeenCalledWith({ stored: true }, userSavedObjectsClient);
     });
 
     it('replaces panels in sections', async () => {

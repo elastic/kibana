@@ -53,7 +53,8 @@ export async function getDashboardCRUResponseBody(
       {
         isDashboardAppRequest,
         // Panels are only replaced on reads; writes return what was stored
-        replacementPanelContext: isRead ? { savedObjectsClient } : undefined,
+        replacePanels: isRead,
+        savedObjectsClient: isRead ? savedObjectsClient : undefined,
       }
     ));
     warnings.push(...dashboardStateWarnings);
