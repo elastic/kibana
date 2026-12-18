@@ -25,6 +25,8 @@ import type {
   MobileSessionListKpis,
 } from '../../../../../common/mobile/sessions';
 import type { Formatters } from '../../../../hooks/use_formatters';
+import { kpiChange } from '../../../../utils/sessions_kpi_changes';
+import { TileChangeLabel } from '../../../sessions/components/sessions_kpis';
 import {
   MOBILE_ISSUE_FILTERS,
   type MobileSessionIssueFilter,
@@ -76,25 +78,6 @@ const countOf = (counts: MobileSessionListKpiCounts, tile: MobileTileId): number
   }
 };
 
-const rateDeltaPoints = (
-  current: MobileSessionListKpiCounts,
-  previous: MobileSessionListKpiCounts,
-  tile: MobileSessionIssueFilter
-): number | null => {
-  if (current.totalSessions === 0 || previous.totalSessions === 0) return null;
-  const currentRate = (countOf(current, tile) / current.totalSessions) * 100;
-  const previousRate = (countOf(previous, tile) / previous.totalSessions) * 100;
-  return Math.round((currentRate - previousRate) * 10) / 10;
-};
-
-const totalDeltaPercent = (
-  current: MobileSessionListKpiCounts,
-  previous: MobileSessionListKpiCounts
-): number | null => {
-  if (previous.totalSessions === 0) return null;
-  return ((current.totalSessions - previous.totalSessions) / previous.totalSessions) * 100;
-};
-
 function IssueTileCard({
   tile,
   kpis,
@@ -115,7 +98,7 @@ function IssueTileCard({
   const { label, hint } = ISSUE_META[tile];
   const count = kpis ? countOf(kpis, tile) : 0;
   const rate = kpis && kpis.totalSessions > 0 ? count / kpis.totalSessions : 0;
-  const delta = kpis?.previous ? rateDeltaPoints(kpis, kpis.previous, tile) : null;
+  const change = kpiChange(kpis, (counts) => countOf(counts, tile));
 
   return (
     <EuiFlexItem>
@@ -170,22 +153,18 @@ function IssueTileCard({
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiText size="xs" color="subdued">
-                {formatters.formatPercent(rate)}
+                {formatters.formatKpiPercent(rate)}
               </EuiText>
             </EuiFlexItem>
-            {delta !== null && delta !== 0 && (
+            {change && (
               <EuiFlexItem grow={false}>
-                <EuiText
-                  size="xs"
-                  css={{
-                    color: delta > 0 ? euiTheme.colors.textDanger : euiTheme.colors.textSuccess,
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {i18n.translate('xpack.digitalExperience.mobileSessions.kpis.changePoints', {
-                    defaultMessage: '{change} pts',
-                    values: { change: formatters.formatSignedNumber(delta) },
-                  })}
+                <EuiText size="xs">
+                  <TileChangeLabel
+                    change={change}
+                    isTotal={false}
+                    formatters={formatters}
+                    data-test-subj={`digitalExperienceMobileSessionsTileChange-${tile}`}
+                  />
                 </EuiText>
               </EuiFlexItem>
             )}
@@ -213,7 +192,7 @@ export function MobileSessionsKpis({
 }) {
   const { euiTheme } = useEuiTheme();
   const allSelected = selectedIssues.length === 0;
-  const totalDelta = kpis?.previous ? totalDeltaPercent(kpis, kpis.previous) : null;
+  const totalChange = kpiChange(kpis, 'total');
 
   return (
     <EuiFlexGroup gutterSize="s" responsive data-test-subj="digitalExperienceMobileSessionsKpis">
@@ -257,13 +236,15 @@ export function MobileSessionsKpis({
                   })}
                 </EuiText>
               </EuiFlexItem>
-              {totalDelta !== null && Math.abs(totalDelta) >= 0.1 && (
+              {totalChange && (
                 <EuiFlexItem grow={false}>
-                  <EuiText size="xs" color="subdued" css={{ whiteSpace: 'nowrap' }}>
-                    {i18n.translate('xpack.digitalExperience.mobileSessions.kpis.changePercent', {
-                      defaultMessage: '{change} vs prev',
-                      values: { change: formatters.formatSignedPercent(totalDelta / 100) },
-                    })}
+                  <EuiText size="xs">
+                    <TileChangeLabel
+                      change={totalChange}
+                      isTotal
+                      formatters={formatters}
+                      data-test-subj="digitalExperienceMobileSessionsTileChange-total"
+                    />
                   </EuiText>
                 </EuiFlexItem>
               )}
