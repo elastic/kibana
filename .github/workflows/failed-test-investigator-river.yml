@@ -1,0 +1,61 @@
+name: Failed Test Investigator (River shadow run)
+
+# Investigates one failed-test issue in a River sandbox, where the failing test can run against
+# live Elasticsearch and Kibana, to compare the verdict with the one the Failed Test Investigator
+# workflow posted. Nothing is posted to the issue: the verdict goes to the job summary and to
+# the `river-investigation` artifact.
+#
+# The job signs in to River with its own OIDC token as the `kibana-ci` service account; no
+# secret is stored in this repository. See .github/scripts/river/failed_test_investigator.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Number of the failed-test issue to investigate
+        required: true
+        type: string
+      model:
+        description: River model ID
+        default: anthropic/claude-opus-5.5
+        type: string
+      reasoning_effort:
+        description: Reasoning effort, one of the levels the model supports
+        default: high
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: failed-test-investigator-river-${{ inputs.issue_number }}
+  cancel-in-progress: false
+
+jobs:
+  investigate:
+    name: Investigate in River
+    runs-on: ubuntu-latest
+    # the script waits for the run for at most 75 minutes
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the River scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts/river
+          persist-credentials: false
+
+      - name: Investigate the issue in River
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          RIVER_MODEL: ${{ inputs.model }}
+          RIVER_REASONING_EFFORT: ${{ inputs.reasoning_effort }}
+        run: .github/scripts/river/failed_test_investigator.sh
+
+      - name: Upload the verdict
+        if: ${{ !cancelled() && hashFiles('river-investigation.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: river-investigation
+          path: river-investigation.json

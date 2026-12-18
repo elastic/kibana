@@ -1,0 +1,79 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "classification",
+    "confidence",
+    "labels",
+    "closeIssue",
+    "comment",
+    "reproduction",
+    "sandboxIssues"
+  ],
+  "properties": {
+    "classification": {
+      "type": "string",
+      "enum": [
+        "test-needs-update",
+        "test-needs-migration",
+        "test-environment",
+        "application",
+        "ci-environment",
+        "inconclusive"
+      ]
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["high", "medium", "low"]
+    },
+    "labels": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The labels the investigator would add to the issue, such as failure:test-needs-update, failure:ai-fixable or ai:fix-flaky. Empty when it would add none."
+    },
+    "closeIssue": {
+      "type": "boolean",
+      "description": "Whether the investigator would close the issue because there is nothing to fix."
+    },
+    "comment": {
+      "type": "string",
+      "description": "The Markdown comment the investigator would post on the issue, in the format its specification requires."
+    },
+    "reproduction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempted", "reproduced", "command", "runs", "failures", "notes"],
+      "properties": {
+        "attempted": {
+          "type": "boolean",
+          "description": "Whether the failing test was run in the sandbox."
+        },
+        "reproduced": {
+          "type": "boolean",
+          "description": "Whether a run failed with the same error as the reported failure."
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran the test. Empty when no run was attempted."
+        },
+        "runs": {
+          "type": "integer",
+          "description": "How many times the test ran."
+        },
+        "failures": {
+          "type": "integer",
+          "description": "How many of those runs failed with the reported error."
+        },
+        "notes": {
+          "type": "string",
+          "description": "What the runs showed, or why no run was attempted. Say here when a run failed for a different reason than the reported one."
+        }
+      }
+    },
+    "sandboxIssues": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Each thing the sandbox prevented: the exact command or URL, and the error it returned. Empty when nothing was blocked."
+    }
+  }
+}
