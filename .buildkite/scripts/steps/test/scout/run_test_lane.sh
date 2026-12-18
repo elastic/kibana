@@ -270,6 +270,13 @@ run_scout_tests() {
     echo "--- Running: $config_path"
   fi
 
+  # TEMP, do not merge: stop the first attempt of the alertzero config early to see the timeout path
+  # in CI. The automatic step retry then re-runs only the specs that did not finish.
+  local global_timeout_seconds="$PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS"
+  if [[ "${BUILDKITE_RETRY_COUNT:-0}" == "0" && "$config_path" == *scout_alertzero/api/* ]]; then
+    global_timeout_seconds=300
+  fi
+
   local pw_args=(
     test
     "${spec_filter_args[@]+"${spec_filter_args[@]}"}"
@@ -277,7 +284,7 @@ run_scout_tests() {
     "--grep=$PLAYWRIGHT_GREP_TAG"
     "${PLAYWRIGHT_GREP_INVERT_ARGS[@]+"${PLAYWRIGHT_GREP_INVERT_ARGS[@]}"}"
     "--project=$PLAYWRIGHT_PROJECT"
-    "--global-timeout=$(( PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS * 1000 ))"
+    "--global-timeout=$(( global_timeout_seconds * 1000 ))"
   )
 
   local pw_env=(
