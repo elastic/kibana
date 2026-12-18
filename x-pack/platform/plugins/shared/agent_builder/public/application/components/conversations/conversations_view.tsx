@@ -31,7 +31,7 @@ export const AgentBuilderConversationsView: React.FC<{}> = () => {
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: 0 ${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.base};
+    padding: ${euiTheme.size.base};
   `;
 
   return (
