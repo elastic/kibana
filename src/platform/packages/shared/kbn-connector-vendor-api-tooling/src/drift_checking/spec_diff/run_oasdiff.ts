@@ -28,6 +28,59 @@ export type DiffSpecs = (base: string, current: string) => Promise<OasdiffEntry[
 
 const MAX_BUFFER = 50 * 1024 * 1024;
 
+// The keywords OpenAPI types as booleans. Some vendors write them as strings (`"required": "true"`),
+// which oasdiff refuses to load.
+const BOOLEAN_KEYWORDS = new Set([
+  'required',
+  'nullable',
+  'readOnly',
+  'writeOnly',
+  'deprecated',
+  'explode',
+  'allowEmptyValue',
+  'allowReserved',
+  'uniqueItems',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'additionalProperties',
+]);
+
+// Values a document holds as data, whose strings are not to be read as keywords.
+const DATA_KEYWORDS = new Set(['example', 'examples', 'default', 'enum', 'const']);
+
+const withBooleans = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(withBooleans);
+  }
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => {
+      if (DATA_KEYWORDS.has(key)) {
+        return [key, entry];
+      }
+      const isStringBoolean = entry === 'true' || entry === 'false';
+      return [
+        key,
+        BOOLEAN_KEYWORDS.has(key) && isStringBoolean ? entry === 'true' : withBooleans(entry),
+      ];
+    })
+  );
+};
+
+/**
+ * The document with the string booleans of an OpenAPI keyword, such as `"required": "true"`, as
+ * booleans. A document that isn't JSON is returned as it was.
+ */
+export const normalizeStringBooleans = (document: string): string => {
+  try {
+    return JSON.stringify(withBooleans(JSON.parse(document)));
+  } catch {
+    return document;
+  }
+};
+
 const run = (bin: string, args: string[]) =>
   new Promise<string>((resolve, reject) => {
     execFile(bin, args, { maxBuffer: MAX_BUFFER }, (error, stdout) =>
@@ -47,8 +100,8 @@ export const createOasdiff =
       const [basePath, currentPath] = ['base.json', 'current.json'].map((file) =>
         path.join(directory, file)
       );
-      await fs.writeFile(basePath, base);
-      await fs.writeFile(currentPath, current);
+      await fs.writeFile(basePath, normalizeStringBooleans(base));
+      await fs.writeFile(currentPath, normalizeStringBooleans(current));
       const output = await run(bin, ['changelog', basePath, currentPath, '--format', 'json']);
       const trimmed = output.trim();
       return trimmed ? (JSON.parse(trimmed) as OasdiffEntry[]) : [];
