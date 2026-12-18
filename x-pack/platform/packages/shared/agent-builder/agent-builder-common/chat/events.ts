@@ -160,7 +160,6 @@ export interface ToolResultEventData {
   tool_call_id: string;
   tool_id: string;
   results: ToolResult[];
-  /** Callback delivery adds the matching tool call's intent when available. */
   intent?: string;
 }
 
