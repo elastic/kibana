@@ -23,13 +23,6 @@ jest.mock('../detail_flyout/automation_detail_flyout', () => ({
     <div data-test-subj="automationDetailFlyout">{automation.name}</div>
   ),
 }));
-jest.mock('@kbn/flyout-template', () => {
-  const FlyoutTemplate = ({ children, ...props }: { children: React.ReactNode }) => (
-    <div data-test-subj={(props as Record<string, string>)['data-test-subj']}>{children}</div>
-  );
-  FlyoutTemplate.Body = ({ children }: { children: React.ReactNode }) => <div>{children}</div>;
-  return { FlyoutTemplate };
-});
 
 const useFetch = useFetchAutomations as jest.MockedFunction<typeof useFetchAutomations>;
 const fetched = (value: object) => value as ReturnType<typeof useFetchAutomations>;

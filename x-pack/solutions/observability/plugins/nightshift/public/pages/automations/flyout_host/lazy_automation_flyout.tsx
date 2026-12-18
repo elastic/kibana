@@ -10,7 +10,6 @@ import type { CoreStart } from '@kbn/core/public';
 import type {
   AgenticInvestigationsPublicPluginSetup,
   ViaFlyoutProps,
-  ViaFlyoutRegistration,
 } from '@kbn/agentic-investigations-plugin/public';
 import { NIGHTSHIFT_AUTOMATION_LOCATOR_ID } from '@kbn/deeplinks-observability';
 import type { NightshiftStartDependencies } from '../../../types';
@@ -22,22 +21,24 @@ const LazyAutomationFlyoutHost = React.lazy(async () => {
   return { default: AutomationFlyoutHost };
 });
 
-export const getAutomationId = ({ automationId }: ViaFlyoutProps['params']): string | undefined =>
+const getAutomationId = ({ automationId }: ViaFlyoutProps['params']): string | undefined =>
   typeof automationId === 'string' && automationId.length > 0 ? automationId : undefined;
 
-/** The flyout Nightshift registers for the automation locator. */
-export const createLazyAutomationFlyout = ({
+/** Registers the automation flyout with agentic investigations for the automation locator. */
+export const registerAutomationFlyout = ({
+  agenticInvestigations,
   coreStart,
   pluginsStart,
   ensureEbtEvents,
   canOpen,
 }: {
+  agenticInvestigations: AgenticInvestigationsPublicPluginSetup;
   coreStart: CoreStart;
   pluginsStart: NightshiftStartDependencies;
   /** Registers Nightshift's analytics event types; the app does it on mount, this host may not. */
   ensureEbtEvents: () => Promise<void>;
   canOpen: () => boolean;
-}): ViaFlyoutRegistration => {
+}): void => {
   const AutomationFlyoutForLocator = ({ params, onClose }: ViaFlyoutProps) => (
     <React.Suspense fallback={null}>
       <LazyAutomationFlyoutHost
@@ -49,18 +50,8 @@ export const createLazyAutomationFlyout = ({
       />
     </React.Suspense>
   );
-  return { Component: AutomationFlyoutForLocator, canOpen };
-};
-
-/** Registers the automation flyout with agentic investigations. */
-export const registerAutomationFlyout = ({
-  agenticInvestigations,
-  ...flyoutDeps
-}: Parameters<typeof createLazyAutomationFlyout>[0] & {
-  agenticInvestigations: AgenticInvestigationsPublicPluginSetup;
-}): void => {
-  agenticInvestigations.registerViaFlyout(
-    NIGHTSHIFT_AUTOMATION_LOCATOR_ID,
-    createLazyAutomationFlyout(flyoutDeps)
-  );
+  agenticInvestigations.registerViaFlyout(NIGHTSHIFT_AUTOMATION_LOCATOR_ID, {
+    Component: AutomationFlyoutForLocator,
+    canOpen,
+  });
 };

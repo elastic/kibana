@@ -7,10 +7,9 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { EuiEmptyPrompt } from '@elastic/eui';
+import { EuiEmptyPrompt, EuiFlyout, EuiFlyoutBody } from '@elastic/eui';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import type { CoreStart } from '@kbn/core/public';
-import { FlyoutTemplate } from '@kbn/flyout-template';
 import { i18n } from '@kbn/i18n';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
@@ -31,8 +30,9 @@ const UNAVAILABLE_BODY = i18n.translate('xpack.nightshift.flyout.automationUnava
 });
 
 const AutomationUnavailableFlyout = ({ onClose }: { onClose: () => void }) => (
-  <FlyoutTemplate
+  <EuiFlyout
     type="overlay"
+    size={780}
     ownFocus={false}
     session="start"
     historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
@@ -41,7 +41,7 @@ const AutomationUnavailableFlyout = ({ onClose }: { onClose: () => void }) => (
     aria-label={HOSTED_FLYOUT_TITLE}
     data-test-subj="nightshiftAutomationFlyoutStatus"
   >
-    <FlyoutTemplate.Body>
+    <EuiFlyoutBody>
       <EuiEmptyPrompt
         iconType="warning"
         color="danger"
@@ -49,8 +49,8 @@ const AutomationUnavailableFlyout = ({ onClose }: { onClose: () => void }) => (
         body={<p>{UNAVAILABLE_BODY}</p>}
         data-test-subj="nightshiftAutomationFlyoutError"
       />
-    </FlyoutTemplate.Body>
-  </FlyoutTemplate>
+    </EuiFlyoutBody>
+  </EuiFlyout>
 );
 
 const AutomationFlyoutById = ({
