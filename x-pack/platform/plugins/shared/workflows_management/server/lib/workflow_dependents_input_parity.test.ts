@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import { loggerMock } from '@kbn/logging-mocks';
 import type { WorkflowYaml } from '@kbn/workflows';
 import { validateWorkflowInputs } from '@kbn/workflows-execution-engine/server/lib/validate_workflow_inputs';
-import type { WorkflowExecutionRepository } from '@kbn/workflows-execution-engine/server/repositories/workflow_execution_repository';
 import {
   analyzeDependents,
   buildDependentsIndex,
@@ -49,18 +47,14 @@ const analyzerBreaks = (schema: Record<string, unknown>, inputs: Record<string, 
 };
 
 const engineAccepts = (schema: Record<string, unknown>, inputs: Record<string, unknown>) =>
-  validateWorkflowInputs(
-    {
-      id: 'run',
-      workflowId: CHILD_ID,
-      spaceId: 'default',
-      createdAt: '2026-01-01T00:00:00.000Z',
-      workflowDefinition: childWith(schema) as WorkflowYaml,
-      context: { inputs },
-    },
-    { updateWorkflowExecution: jest.fn() } as unknown as WorkflowExecutionRepository,
-    loggerMock.create()
-  );
+  validateWorkflowInputs({
+    id: 'run',
+    workflowId: CHILD_ID,
+    spaceId: 'default',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    workflowDefinition: childWith(schema) as WorkflowYaml,
+    context: { inputs },
+  });
 
 const MAP_ONLY = { type: 'object', additionalProperties: { type: 'string' }, required: ['token'] };
 const NESTED = {
@@ -99,7 +93,7 @@ const CASES: Array<[string, Record<string, unknown>, Record<string, unknown>]> =
 
 describe('dependents analysis and engine input validation', () => {
   it.each(CASES)('agree on %s', async (_name, schema, inputs) => {
-    const accepted = await engineAccepts(schema, inputs);
+    const accepted = engineAccepts(schema, inputs);
     expect(analyzerBreaks(schema, inputs)).toBe(!accepted);
   });
 });

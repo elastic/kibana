@@ -460,6 +460,47 @@ describe('WaitForInputStepImpl', () => {
       );
     });
 
+    it('does not fill an omitted array without a default before it picks the branch', async () => {
+      const schema = {
+        properties: { tags: { type: 'array', items: { type: 'string' } } },
+        if: { required: ['tags'] },
+        then: { properties: { reason: { type: 'string' } } },
+        else: { properties: { comment: { type: 'string' } } },
+      };
+      (node.configuration as { with?: unknown }).with = { schema };
+      mockStepExecutionRuntime.getCurrentStepInput = jest.fn().mockResolvedValue({ schema });
+      mockWorkflowRuntime.getWorkflowExecution.mockReturnValue({
+        id: 'exec-abc',
+        context: { resumeInput: { comment: 'c' }, resumedBy: 'jane.doe' },
+      } as any);
+
+      await underTest.run();
+
+      expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
+        expect.objectContaining({ response: { comment: 'c' } })
+      );
+    });
+
+    it('keeps a response that is not valid as sent', async () => {
+      const schema = {
+        properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
+        if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+        then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+      };
+      (node.configuration as { with?: unknown }).with = { schema };
+      mockStepExecutionRuntime.getCurrentStepInput = jest.fn().mockResolvedValue({ schema });
+      mockWorkflowRuntime.getWorkflowExecution.mockReturnValue({
+        id: 'exec-abc',
+        context: { resumeInput: { kind: 'bug' }, resumedBy: 'jane.doe' },
+      } as any);
+
+      await underTest.run();
+
+      expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
+        expect.objectContaining({ response: { kind: 'bug' } })
+      );
+    });
+
     it('should not call setInput on resume run', async () => {
       await underTest.run();
       expect(mockStepExecutionRuntime.setInput).not.toHaveBeenCalled();

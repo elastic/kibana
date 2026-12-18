@@ -17,16 +17,14 @@ import {
   buildExternalResumeUrl,
   ExecutionError,
 } from '@kbn/workflows/server';
+import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   dropInactiveBranchFields,
   hasConditionalRules,
   isRecord,
-  resolveConditionalDefaults,
+  resolveConditionalSchema,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
-import {
-  applyInputDefaults,
-  normalizeFieldsToJsonSchema,
-} from '@kbn/workflows/spec/lib/field_conversion';
+import { normalizeFieldsToJsonSchema } from '@kbn/workflows/spec/lib/field_conversion';
 import {
   invalidateHitlExternalResumeTokenIfPresent,
   mintHitlExternalResumeToken,
@@ -55,7 +53,8 @@ import { sendWaitForInputNotifications } from '../hitl_notifications/send_wait_f
 import type { CancellableNode, NodeImplementation } from '../node_implementation';
 
 // A resume can come from any client. As for run inputs, the response gets the defaults of the
-// active branches and loses the values that only an inactive branch declares.
+// active branches and loses the values that only an inactive branch declares. The branches come
+// from the validator's values, as in the resume form. A response that is not valid stays as sent.
 const toActiveResponse = (
   stepInput: unknown,
   input: Record<string, unknown> | undefined
@@ -67,11 +66,14 @@ const toActiveResponse = (
   if (!hasConditionalRules(normalized)) {
     return response;
   }
-  const { resolved, values } = resolveConditionalDefaults(
-    normalized,
-    (branches) => applyInputDefaults(response, branches) ?? response
-  );
-  return dropInactiveBranchFields(normalized, resolved, values);
+  const result = buildFieldsZodValidator(normalized).safeParse(response);
+  if (!result.success) {
+    return response;
+  }
+  return dropInactiveBranchFields(normalized, resolveConditionalSchema(normalized, result.data), {
+    ...response,
+    ...result.data,
+  });
 };
 
 export class WaitForInputStepImpl implements NodeImplementation, CancellableNode {
