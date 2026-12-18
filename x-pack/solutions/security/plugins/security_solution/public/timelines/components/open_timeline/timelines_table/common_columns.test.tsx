@@ -241,6 +241,7 @@ describe('#getCommonColumns', () => {
       expect(wrapper.find('thead tr th').at(1).text()).toContain(i18n.TIMELINE_NAME);
     });
 
+    // Delete this test if `| null` is removed from the `timelineType` prop.
     test('it renders the timeline column name when the timeline type is not set', () => {
       const testProps: TimelinesTableProps = {
         ...getMockTimelinesTableProps(mockResults),

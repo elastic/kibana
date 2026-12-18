@@ -12,7 +12,7 @@ import { useUpsellingMessage } from '../../../common/hooks/use_upselling';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { useTimelineClick } from '../../../common/utils/timeline/use_timeline_click';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
-import { useIsTimelineAvailable } from './use_is_timeline_available';
+import { useTimelineAvailability } from './use_timeline_availability';
 import * as i18n from './translations';
 
 export interface TimelineLinkProps {
@@ -33,10 +33,9 @@ export const TimelineLink: React.FC<TimelineLinkProps> = memo(
     const handleTimelineClick = useTimelineClick();
 
     const isDisabled = !!interactionsUpsellingMessage;
-    const { isLoading, isAvailable } = useIsTimelineAvailable({
-      timelineId,
-      enabled: canReadTimelines,
-    });
+    const availability = useTimelineAvailability({ timelineId, enabled: canReadTimelines });
+    // A failed lookup keeps the link; opening a deleted timeline shows an error toast.
+    const showLink = canReadTimelines && availability !== 'missing';
 
     const onError = useCallback(
       (error: Error, errorTimelineId: string) => {
@@ -57,7 +56,7 @@ export const TimelineLink: React.FC<TimelineLinkProps> = memo(
     const label = isDeleted ? i18n.REMOVED_TIMELINE_LABEL : i18n.ADDED_TIMELINE_LABEL;
     const dataTestSubj = `timeline-user-action-${savedObjectId}${testSubjSuffix}`;
 
-    if (isLoading) {
+    if (availability === 'loading') {
       return (
         <span data-test-subj={dataTestSubj}>
           {`${label} `}
@@ -68,9 +67,9 @@ export const TimelineLink: React.FC<TimelineLinkProps> = memo(
 
     return (
       <UserActionTitle
-        label={isAvailable ? label : `${label} ${title}`}
+        label={showLink ? label : `${label} ${title}`}
         link={
-          isAvailable
+          showLink
             ? {
                 targetId: timelineId,
                 label: title,

@@ -9,7 +9,7 @@ import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 
-import { useIsTimelineAvailable } from './use_is_timeline_available';
+import { useTimelineAvailability } from './use_timeline_availability';
 import { INTERNAL_TIMELINES_BY_IDS_URL } from '../../../../common/constants';
 
 const mockPost = jest.fn();
@@ -30,7 +30,7 @@ const createWrapper = () => {
   return Wrapper;
 };
 
-describe('useIsTimelineAvailable', () => {
+describe('useTimelineAvailability', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -39,47 +39,48 @@ describe('useIsTimelineAvailable', () => {
     mockPost.mockResolvedValue({ timeline: [{ savedObjectId: 'timeline-1' }], totalCount: 1 });
 
     const { result } = renderHook(
-      () => useIsTimelineAvailable({ timelineId: 'timeline-1', enabled: true }),
+      () => useTimelineAvailability({ timelineId: 'timeline-1', enabled: true }),
       { wrapper: createWrapper() }
     );
 
-    expect(result.current).toEqual({ isLoading: true, isAvailable: false });
-    await waitFor(() => expect(result.current).toEqual({ isLoading: false, isAvailable: true }));
+    expect(result.current).toBe('loading');
+    await waitFor(() => expect(result.current).toBe('available'));
     expect(mockPost).toHaveBeenCalledWith(
       INTERNAL_TIMELINES_BY_IDS_URL,
       expect.objectContaining({ body: JSON.stringify({ ids: ['timeline-1'] }), version: '1' })
     );
   });
 
-  it('is not available when the timeline was deleted', async () => {
+  it('is missing when the timeline was deleted', async () => {
     mockPost.mockResolvedValue({ timeline: [], totalCount: 0 });
 
     const { result } = renderHook(
-      () => useIsTimelineAvailable({ timelineId: 'timeline-1', enabled: true }),
+      () => useTimelineAvailability({ timelineId: 'timeline-1', enabled: true }),
       { wrapper: createWrapper() }
     );
 
-    await waitFor(() => expect(result.current).toEqual({ isLoading: false, isAvailable: false }));
+    await waitFor(() => expect(result.current).toBe('missing'));
   });
 
-  it('is not available when the lookup fails', async () => {
+  it('is unknown, not missing, when the lookup fails', async () => {
     mockPost.mockRejectedValue(new Error('boom'));
 
     const { result } = renderHook(
-      () => useIsTimelineAvailable({ timelineId: 'timeline-1', enabled: true }),
+      () => useTimelineAvailability({ timelineId: 'timeline-1', enabled: true }),
       { wrapper: createWrapper() }
     );
 
-    await waitFor(() => expect(result.current).toEqual({ isLoading: false, isAvailable: false }));
+    expect(result.current).toBe('loading');
+    await waitFor(() => expect(result.current).toBe('unknown'));
   });
 
-  it('neither loads nor calls the API when disabled', () => {
+  it('is unknown and calls no API when disabled', () => {
     const { result } = renderHook(
-      () => useIsTimelineAvailable({ timelineId: 'timeline-1', enabled: false }),
+      () => useTimelineAvailability({ timelineId: 'timeline-1', enabled: false }),
       { wrapper: createWrapper() }
     );
 
     expect(mockPost).not.toHaveBeenCalled();
-    expect(result.current).toEqual({ isLoading: false, isAvailable: false });
+    expect(result.current).toBe('unknown');
   });
 });

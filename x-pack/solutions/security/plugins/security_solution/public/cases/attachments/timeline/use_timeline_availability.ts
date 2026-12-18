@@ -10,23 +10,20 @@ import { fetchTimelinesByIds } from './api';
 
 const TIMELINE_AVAILABLE_QUERY_KEY = 'security-solution-case-timeline-available';
 
-interface UseIsTimelineAvailableArgs {
+interface UseTimelineAvailabilityArgs {
   timelineId: string;
   enabled: boolean;
 }
 
-interface UseIsTimelineAvailableResult {
-  isLoading: boolean;
-  isAvailable: boolean;
-}
+export type TimelineAvailability = 'loading' | 'available' | 'missing' | 'unknown';
 
 /**
- * A timeline is available only once the lookup finds it; a skipped or failed lookup is not.
+ * Looks up whether a timeline still exists. A failed or skipped lookup is `unknown`, not `missing`.
  */
-export const useIsTimelineAvailable = ({
+export const useTimelineAvailability = ({
   timelineId,
   enabled,
-}: UseIsTimelineAvailableArgs): UseIsTimelineAvailableResult => {
+}: UseTimelineAvailabilityArgs): TimelineAvailability => {
   const { data, isInitialLoading } = useQuery({
     queryKey: [TIMELINE_AVAILABLE_QUERY_KEY, timelineId],
     queryFn: async ({ signal }) => {
@@ -37,5 +34,11 @@ export const useIsTimelineAvailable = ({
     refetchOnWindowFocus: false,
   });
 
-  return { isLoading: isInitialLoading, isAvailable: data === true };
+  if (isInitialLoading) {
+    return 'loading';
+  }
+  if (data === undefined) {
+    return 'unknown';
+  }
+  return data ? 'available' : 'missing';
 };

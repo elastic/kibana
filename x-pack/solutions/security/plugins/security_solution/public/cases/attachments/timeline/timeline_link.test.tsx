@@ -8,30 +8,26 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 
 import { TimelineLink } from './timeline_link';
 import { useUpsellingMessage } from '../../../common/hooks/use_upselling';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { useTimelineClick } from '../../../common/utils/timeline/use_timeline_click';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
-import { useIsTimelineAvailable } from './use_is_timeline_available';
-import { fetchTimelinesByIds } from './api';
+import { useTimelineAvailability } from './use_timeline_availability';
 import { FAILED_TO_RETRIEVE_TIMELINE, TIMELINE_ERROR_TITLE } from './translations';
 
 jest.mock('../../../common/hooks/use_upselling');
 jest.mock('../../../common/components/user_privileges');
 jest.mock('../../../common/utils/timeline/use_timeline_click');
 jest.mock('../../../common/hooks/use_app_toasts');
-jest.mock('./use_is_timeline_available');
-jest.mock('./api');
+jest.mock('./use_timeline_availability');
 
 const useUpsellingMessageMock = useUpsellingMessage as jest.Mock;
 const useUserPrivilegesMock = useUserPrivileges as jest.Mock;
 const useTimelineClickMock = useTimelineClick as jest.Mock;
 const useAppToastsMock = useAppToasts as jest.Mock;
-const useIsTimelineAvailableMock = useIsTimelineAvailable as jest.Mock;
-const fetchTimelinesByIdsMock = fetchTimelinesByIds as jest.Mock;
+const useTimelineAvailabilityMock = useTimelineAvailability as jest.Mock;
 
 const baseProps = {
   savedObjectId: 'attachment-so-1',
@@ -49,11 +45,11 @@ describe('TimelineLink', () => {
     useUserPrivilegesMock.mockReturnValue({ timelinePrivileges: { read: true } });
     useTimelineClickMock.mockReturnValue(handleTimelineClick);
     useAppToastsMock.mockReturnValue({ addError });
-    useIsTimelineAvailableMock.mockReturnValue({ isLoading: false, isAvailable: true });
+    useTimelineAvailabilityMock.mockReturnValue('available');
   });
 
   it('renders a spinner instead of the title while the timeline lookup runs', () => {
-    useIsTimelineAvailableMock.mockReturnValue({ isLoading: true, isAvailable: false });
+    useTimelineAvailabilityMock.mockReturnValue('loading');
     render(<TimelineLink {...baseProps} />);
 
     expect(screen.getByTestId('timeline-user-action-attachment-so-1')).toHaveTextContent(
@@ -64,7 +60,7 @@ describe('TimelineLink', () => {
   });
 
   it('renders the title as plain text when the timeline was deleted', () => {
-    useIsTimelineAvailableMock.mockReturnValue({ isLoading: false, isAvailable: false });
+    useTimelineAvailabilityMock.mockReturnValue('missing');
     render(<TimelineLink {...baseProps} />);
 
     expect(screen.getByTestId('timeline-user-action-attachment-so-1')).toHaveTextContent(
@@ -73,24 +69,24 @@ describe('TimelineLink', () => {
     expect(screen.queryByTestId('timeline-attachment-link-timeline-id-1')).not.toBeInTheDocument();
   });
 
-  it('renders plain text without a lookup when the user cannot read timelines', () => {
-    const { useIsTimelineAvailable: actualUseIsTimelineAvailable } = jest.requireActual(
-      './use_is_timeline_available'
+  it('renders the title as a link when the lookup failed', () => {
+    useTimelineAvailabilityMock.mockReturnValue('unknown');
+    render(<TimelineLink {...baseProps} />);
+
+    expect(screen.getByTestId('timeline-attachment-link-timeline-id-1')).toHaveTextContent(
+      'My investigation'
     );
-    useIsTimelineAvailableMock.mockImplementation(actualUseIsTimelineAvailable);
+  });
+
+  it('renders plain text when the user cannot read timelines', () => {
+    useTimelineAvailabilityMock.mockReturnValue('unknown');
     useUserPrivilegesMock.mockReturnValue({ timelinePrivileges: { read: false } });
-    const queryClient = new QueryClient();
-    render(
-      <QueryClientProvider client={queryClient}>
-        <TimelineLink {...baseProps} />
-      </QueryClientProvider>
-    );
+    render(<TimelineLink {...baseProps} />);
 
     expect(screen.getByTestId('timeline-user-action-attachment-so-1')).toHaveTextContent(
       'added timeline My investigation'
     );
     expect(screen.queryByTestId('timeline-attachment-link-timeline-id-1')).not.toBeInTheDocument();
-    expect(fetchTimelinesByIdsMock).not.toHaveBeenCalled();
   });
 
   it('renders the title as a link with the expected test subject', () => {
