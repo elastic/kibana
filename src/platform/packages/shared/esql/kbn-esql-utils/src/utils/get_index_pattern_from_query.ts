@@ -19,6 +19,7 @@ import {
   getIndexFromPromQLParams,
   getNamedSubqueries,
   getReferencedNamedSubqueries,
+  INDEX_PATTERN_COMMANDS,
   resolveNamedSubquerySources,
   type NamedSubquery,
 } from '@kbn/esql-language';
@@ -32,9 +33,8 @@ import type {
 import { parseEsqlCached } from './parse_esql_cached';
 
 const INDEX_SOURCE_COMMANDS = new Set(['FROM', 'TS']);
-// The commands whose leading sources are the queried indices. EQL is left out of
-// INDEX_SOURCE_COMMANDS: its sources cannot be followed by ES|QL commands without its EQL query.
-const INDEX_PATTERN_COMMANDS = new Set([...INDEX_SOURCE_COMMANDS, 'EQL']);
+// EQL is left out of INDEX_SOURCE_COMMANDS: its sources cannot be followed by ES|QL commands
+// without its EQL query.
 const ALL_SOURCE_COMMANDS = new Set(
   esqlCommandRegistry.getSourceCommandNames().map((commandName) => commandName.toUpperCase())
 );
@@ -56,7 +56,9 @@ function getPromQLSources(commands: ESQLCommand[]): string[] {
 }
 
 function getDirectIndexSources(commands: ESQLCommand[]): ESQLSource[] {
-  const sourceCommand = commands.find(({ name }) => INDEX_PATTERN_COMMANDS.has(name.toUpperCase()));
+  const sourceCommand = commands.find(({ name }) =>
+    INDEX_PATTERN_COMMANDS.includes(name.toLowerCase())
+  );
   if (!sourceCommand) {
     return [];
   }
@@ -70,7 +72,9 @@ function getIndexSources(
   commands: ESQLCommand[],
   namedSubqueries: readonly NamedSubquery[]
 ): ESQLSource[] {
-  const sourceCommand = commands.find(({ name }) => INDEX_PATTERN_COMMANDS.has(name.toUpperCase()));
+  const sourceCommand = commands.find(({ name }) =>
+    INDEX_PATTERN_COMMANDS.includes(name.toLowerCase())
+  );
   if (!sourceCommand) {
     return [];
   }
@@ -203,7 +207,9 @@ export function getSourceCommandQueryFromESQLQuery(esql: string | undefined): st
   }
 
   const { root } = parseEsqlCached(esql);
-  const command = root.commands.find(({ name }) => INDEX_PATTERN_COMMANDS.has(name.toUpperCase()));
+  const command = root.commands.find(({ name }) =>
+    INDEX_PATTERN_COMMANDS.includes(name.toLowerCase())
+  );
   const sourceCommand = command && toIndexSourceCommand(command);
 
   if (sourceCommand) {

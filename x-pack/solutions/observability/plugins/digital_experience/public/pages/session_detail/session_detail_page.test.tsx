@@ -285,6 +285,7 @@ const detail = (overrides: Partial<Fixture> = {}): Fixture => ({
     userAgent: { browser: 'Firefox', browserVersion: '131', os: 'Linux', device: null },
     geo: { countryIso: 'NL', region: 'North Holland', city: 'Amsterdam' },
     webVitals: { ...emptyWebVitals(), lcp: 1800, cls: 0.3 },
+    experience: 'tolerating',
   },
   timeline: [
     event('page_view', 0, 'browser.navigation', 'https://shop.example.com/'),

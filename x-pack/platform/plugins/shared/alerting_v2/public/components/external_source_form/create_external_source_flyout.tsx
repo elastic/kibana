@@ -14,20 +14,12 @@ import {
   EuiFlyoutBody,
   EuiFlyoutFooter,
   EuiFlyoutHeader,
-  EuiSpacer,
   EuiTitle,
 } from '@elastic/eui';
 import type { ExternalSourceResponse } from '@kbn/alerting-v2-schemas';
-import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { KbnWarningCallout } from '@kbn/ui-callout';
 import React, { useCallback, useState } from 'react';
 import { FormProvider } from 'react-hook-form';
-import {
-  ALERTS_PRIVILEGE_LABEL,
-  CONNECTORS_PRIVILEGE_LABEL,
-  useCanCreateExternalSource,
-} from '../../hooks/use_can_create_external_source';
 import { useCreateExternalSource } from '../../hooks/use_create_external_source';
 import { useRotateExternalSourceToken } from '../../hooks/use_rotate_external_source_token';
 import { ExternalSourceCredentials } from './external_source_credentials';
@@ -47,7 +39,6 @@ export const CreateExternalSourceFlyout = ({
   onClose,
   onDone,
 }: CreateExternalSourceFlyoutProps) => {
-  const { canWriteAlerts, canCreateConnectors } = useCanCreateExternalSource();
   const { mutateAsync: createExternalSource, isLoading: isCreating } = useCreateExternalSource();
   const { mutateAsync: rotateToken, isLoading: isGeneratingToken } = useRotateExternalSourceToken();
   const [created, setCreated] = useState<ExternalSourceResponse | undefined>();
@@ -76,11 +67,6 @@ export const CreateExternalSourceFlyout = ({
   );
 
   const { methods, handleSubmit, canSubmit } = useExternalSourceForm({ onSubmit: connect });
-
-  const missingPrivileges = [
-    ...(canWriteAlerts ? [] : [ALERTS_PRIVILEGE_LABEL]),
-    ...(canCreateConnectors ? [] : [CONNECTORS_PRIVILEGE_LABEL]),
-  ];
   const isBusy = isCreating || isGeneratingToken;
 
   const handleClose = () => {
@@ -131,36 +117,9 @@ export const CreateExternalSourceFlyout = ({
             onGenerateToken={() => generateToken(created.connector_id)}
           />
         ) : (
-          <>
-            {missingPrivileges.length > 0 && (
-              <>
-                <KbnWarningCallout
-                  announceOnMount
-                  data-test-subj="externalSourceMissingPrivileges"
-                  title={i18n.translate(
-                    'xpack.alertingV2.externalSources.flyout.missingPrivilegesTitle',
-                    { defaultMessage: 'You need more privileges to connect a source' }
-                  )}
-                >
-                  <p>
-                    <FormattedMessage
-                      id="xpack.alertingV2.externalSources.flyout.missingPrivilegesDescription"
-                      defaultMessage="Ask your administrator for these privileges:"
-                    />
-                  </p>
-                  <ul>
-                    {missingPrivileges.map((privilege) => (
-                      <li key={privilege}>{privilege}</li>
-                    ))}
-                  </ul>
-                </KbnWarningCallout>
-                <EuiSpacer size="m" />
-              </>
-            )}
-            <FormProvider {...methods}>
-              <ExternalSourceForm isDisabled={isCreating || missingPrivileges.length > 0} />
-            </FormProvider>
-          </>
+          <FormProvider {...methods}>
+            <ExternalSourceForm isDisabled={isCreating} />
+          </FormProvider>
         )}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
@@ -199,7 +158,7 @@ export const CreateExternalSourceFlyout = ({
                 fill
                 onClick={handleSubmit}
                 isLoading={isCreating}
-                isDisabled={!canSubmit || missingPrivileges.length > 0}
+                isDisabled={!canSubmit}
                 data-test-subj="externalSourceSubmitButton"
               >
                 <FormattedMessage
