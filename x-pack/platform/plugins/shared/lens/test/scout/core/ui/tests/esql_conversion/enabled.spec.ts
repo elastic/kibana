@@ -76,8 +76,10 @@ test.describe('Lens Convert to ES|QL', { tag: '@local-stateful-classic' }, () =>
       const query = await esqlEditor.getQuery();
       expect(query).toContain('FROM logstash-*');
       expect(query).toContain('AVG(bytes)');
-      expect(query).toContain('?_tstart');
-      expect(query).toContain('?_tend');
+      // logstash-* uses @timestamp, so the time range is applied as a request filter
+      // instead of an explicit WHERE clause.
+      expect(query).not.toContain('?_tstart');
+      expect(query).not.toContain('?_tend');
 
       // Text-based layers use `lns-dimensionTrigger-textBased`, not the form-based trigger.
       await expect(

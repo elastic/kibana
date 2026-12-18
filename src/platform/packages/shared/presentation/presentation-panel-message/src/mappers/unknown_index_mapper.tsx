@@ -15,7 +15,7 @@ import { DataSourceNames } from './data_source_names';
 import type { PanelMessageMapper } from './types';
 
 /** Shows a search over missing data sources as the "Data not found" message */
-export const mapUnknownIndex: PanelMessageMapper = (error) => {
+export const mapUnknownIndex: PanelMessageMapper = (error, context) => {
   if (!(error instanceof UnknownIndexError)) return undefined;
 
   const { indexNames: names } = error;
@@ -31,6 +31,7 @@ export const mapUnknownIndex: PanelMessageMapper = (error) => {
         values={{ count: names.length, names: <DataSourceNames names={names} /> }}
       />
     ),
+    primaryAction: context?.editAction,
     onViewDetails: error.openInInspector,
     'data-test-subj': 'dataSourceNotFoundMessage',
   };

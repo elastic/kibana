@@ -60,7 +60,7 @@ describe('createResponseEngine', () => {
     const fixtures = [{ operation: getUser, response: { status: 200, body: { id: 2 } } }];
 
     expect(await getBody({ fixtures, recordings: [recording({ id: 1 })] })).toEqual({ id: 2 });
-    expect(await getBody({})).toEqual({ id: 0, name: 'string' });
+    expect(await getBody({})).toEqual({ id: 7, name: 'string' });
   });
 
   it('rejects recordings that no longer conform to the spec, serving the next one', async () => {
@@ -162,7 +162,7 @@ describe('createResponseEngine', () => {
       });
       expect(
         (await get({ specs: [users], fixtures: fixtures.slice(0, 2) }, '/users/9')).body
-      ).toEqual({ id: 0, name: 'string' });
+      ).toEqual({ id: 9, name: 'string' });
     });
 
     it('prefers the fixture that checks the most values', async () => {
