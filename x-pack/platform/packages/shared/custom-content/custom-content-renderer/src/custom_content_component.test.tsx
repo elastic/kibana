@@ -41,7 +41,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockUseCustomContentHtml.mockReturnValue({
     html: '<p>hi</p>',
-    columns: new Set<string>(),
+    columns: new Map(),
     interactionNonce: NONCE,
     listensToClicks: false,
     isLoading: false,
@@ -76,7 +76,7 @@ describe('CustomContentComponent', () => {
     const onLoadingChange = jest.fn();
     mockUseCustomContentHtml.mockReturnValue({
       html: '',
-      columns: new Set<string>(),
+      columns: new Map(),
       interactionNonce: NONCE,
       listensToClicks: false,
       isLoading: true,
@@ -96,7 +96,7 @@ describe('CustomContentComponent', () => {
       isLoading: true,
       error: undefined,
       noContent: false,
-      columns: new Set<string>(),
+      columns: new Map(),
       interactionNonce: NONCE,
       listensToClicks: false,
     });
@@ -138,7 +138,10 @@ describe('CustomContentComponent', () => {
   });
 
   describe('interactions', () => {
-    const columns = new Set(['host.name']);
+    const hostColumns = [
+      { query: 'FROM logs | STATS count = COUNT(*) BY host.name', type: 'keyword' },
+    ];
+    const columns = new Map([['host.name', hostColumns]]);
     const FILTER_HOST = {
       'data-cc-action': 'filter',
       'data-cc-field': 'host.name',
@@ -237,6 +240,7 @@ describe('CustomContentComponent', () => {
         field: 'host.name',
         value: 'a',
         negate: false,
+        columns: hostColumns,
       });
     });
 
@@ -325,7 +329,7 @@ describe('CustomContentComponent', () => {
   it('keeps the preview iframe fully sandboxed so a click cannot navigate away from the editor', () => {
     mockUseCustomContentHtml.mockReturnValue({
       html: '',
-      columns: new Set<string>(),
+      columns: new Map(),
       interactionNonce: NONCE,
       listensToClicks: false,
       isLoading: false,

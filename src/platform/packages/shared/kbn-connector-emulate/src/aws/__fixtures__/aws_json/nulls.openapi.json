@@ -1,0 +1,113 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Metrics_20240101",
+    "version": "2024-01-01"
+  },
+  "servers": [
+    {
+      "url": "https://metrics.{region}.amazonaws.com",
+      "variables": {
+        "region": {
+          "default": "us-east-1"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/PutTags": {
+      "post": {
+        "operationId": "PutTags",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutTagsRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/PutTagsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PutTags 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PutTagsResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/PutTagsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Detail": {
+        "type": "object",
+        "properties": {
+          "Note": {
+            "type": "string"
+          }
+        }
+      },
+      "PutTagsRequestContent": {
+        "type": "object",
+        "required": [
+          "Name"
+        ],
+        "properties": {
+          "Name": {
+            "type": "string"
+          },
+          "Tags": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "nullable": true
+            },
+            "minProperties": 1
+          },
+          "Detail": {
+            "$ref": "#/components/schemas/Detail"
+          }
+        }
+      },
+      "PutTagsResponseContent": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    "securitySchemes": {
+      "aws.auth.sigv4": {
+        "type": "apiKey",
+        "description": "AWS Signature Version 4 authentication",
+        "name": "Authorization",
+        "in": "header",
+        "x-amazon-apigateway-authtype": "awsSigv4"
+      }
+    }
+  },
+  "security": [
+    {
+      "aws.auth.sigv4": []
+    }
+  ],
+  "x-amz-json": {
+    "version": "1.0",
+    "targetPrefix": "Metrics_20240101",
+    "endpointPrefix": "metrics"
+  }
+}
