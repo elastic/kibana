@@ -122,4 +122,14 @@ describe('useFindPromptContexts', () => {
     const { result } = renderHook(() => useFindPromptContexts(params));
     expect(result.current).toStrictEqual(mockReturn);
   });
+
+  it('returns the same reference across renders while the prompts are unchanged', () => {
+    const params = {} as unknown as UseFindPromptContextsParams;
+    const { result, rerender } = renderHook(() => useFindPromptContexts(params));
+    const firstResult = result.current;
+
+    rerender();
+
+    expect(result.current).toBe(firstResult);
+  });
 });
