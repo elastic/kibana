@@ -17,6 +17,7 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
 const mockUseKibana = useKibana as jest.MockedFunction<typeof useKibana>;
 
 const navigateToApp = jest.fn();
+const openChat = jest.fn();
 let getUrlForApp: jest.Mock;
 
 beforeEach(() => {
@@ -24,6 +25,7 @@ beforeEach(() => {
   mockUseKibana.mockReturnValue({
     services: {
       application: { getUrlForApp, navigateToApp },
+      agentBuilder: { openChat },
     },
   } as unknown as ReturnType<typeof useKibana>);
 });
@@ -85,29 +87,19 @@ describe('useOpenInChat', () => {
   });
 
   describe('openChat', () => {
-    it('navigates to Agent Builder with the agent-scoped path', () => {
+    it('opens the conversation in the Agent Builder sidebar without leaving the page', () => {
       const { result } = renderHook(() => useOpenInChat());
       result.current.openChat('esc-1', 'agent-1');
 
-      expect(navigateToApp).toHaveBeenCalledWith(AGENTBUILDER_APP_ID, {
-        path: '/agents/agent-1/conversations/esc-1?openConversationDetails=true&sidebarCollapsed=true',
-      });
+      expect(openChat).toHaveBeenCalledWith({ conversationId: 'esc-1' });
+      expect(navigateToApp).not.toHaveBeenCalled();
     });
 
-    it('uses the legacy path when agentId is omitted', () => {
-      const { result } = renderHook(() => useOpenInChat());
-      result.current.openChat('esc-1');
-
-      expect(navigateToApp).toHaveBeenCalledWith(AGENTBUILDER_APP_ID, {
-        path: '/conversations/esc-1?openConversationDetails=true&sidebarCollapsed=true',
-      });
-    });
-
-    it('does not navigate when conversationId is undefined', () => {
+    it('does not open the sidebar when conversationId is undefined', () => {
       const { result } = renderHook(() => useOpenInChat());
       result.current.openChat(undefined, 'agent-1');
 
-      expect(navigateToApp).not.toHaveBeenCalled();
+      expect(openChat).not.toHaveBeenCalled();
     });
   });
 });

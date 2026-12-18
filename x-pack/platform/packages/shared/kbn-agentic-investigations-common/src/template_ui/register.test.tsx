@@ -60,13 +60,14 @@ const createFakeService = () => {
   const tabs = new Map<string, ConversationTemplateTabDefinition>();
   const templates = new Map<string, ConversationTemplateUIDefinition>();
   const openFullscreenConversation = jest.fn();
+  const openSidebarConversation = jest.fn();
   const getConversationUrl = jest.fn(
     ({ conversationId, agentId }: { conversationId: string; agentId: string }) =>
       `http://localhost/app/agent_builder/agents/${agentId}/conversations/${conversationId}?openConversationDetails=true`
   );
   const context: ConversationTemplateUIContext = {
     attachmentsService,
-    openSidebarConversation: jest.fn(),
+    openSidebarConversation,
     openFullscreenConversation,
     getConversationUrl,
   };
@@ -88,7 +89,7 @@ const createFakeService = () => {
     getTemplateUIDefinition: (templateId) => templates.get(templateId),
   };
 
-  return { contract, openFullscreenConversation };
+  return { contract, openSidebarConversation, openFullscreenConversation };
 };
 
 /**
@@ -381,21 +382,14 @@ describe('registerAgenticInvestigationTemplateUI', () => {
     expect(screen.queryByText('Unassigned')).not.toBeInTheDocument();
   });
 
-  it('opens the conversation full screen from the footer slot', async () => {
-    const { contract, openFullscreenConversation } = createFakeService();
+  it('opens the conversation in the sidebar from the footer slot', async () => {
+    const { contract, openSidebarConversation } = createFakeService();
     register(contract);
     await renderDetailsFlyout(contract, 'investigation', { conversation, isOpenedFromChat: false });
 
     fireEvent.click(await screen.findByTestId('investigationFlyoutOpenChat'));
 
-    // Scoped to the conversation's own agent: the Agent Builder conversation route is per-agent.
-    // The conversation list is collapsed so the investigation's chat gets the width.
-    expect(openFullscreenConversation).toHaveBeenCalledWith({
-      conversationId: 'conversation-1',
-      agentId: 'agent',
-      openDetails: true,
-      collapseSidebar: true,
-    });
+    expect(openSidebarConversation).toHaveBeenCalledWith('conversation-1');
   });
 
   it('hides the footer slot Open in chat when the flyout was opened from within chat', async () => {

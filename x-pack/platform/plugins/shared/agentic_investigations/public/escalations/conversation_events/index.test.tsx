@@ -14,18 +14,30 @@ import {
   ESCALATION_CREATED_FROM_INVESTIGATION_EVENT_TYPE,
   ESCALATION_INVESTIGATION_LINKED_EVENT_TYPE,
 } from '../../../common/escalations/conversation_events';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
+import { createOpenInChat } from '../../hooks/use_open_in_chat';
 import { createEscalationConversationEventUiDefinitions } from '.';
 
 jest.mock('@kbn/agent-builder-plugin/public', () => ({ AGENTBUILDER_APP_ID: 'agent_builder' }));
 
-const setup = (index: 0 | 1 | 2, data: object) => {
+const createDefinitions = () => {
   const application = applicationServiceMock.createStartContract();
   application.getUrlForApp.mockImplementation((appId, { path } = {}) => `/app/${appId}${path}`);
-  const definition = createEscalationConversationEventUiDefinitions({ application })[index];
+  const openChat = jest.fn();
+  const agentBuilder = { openChat } as unknown as AgentBuilderPluginStart;
+  const definitions = createEscalationConversationEventUiDefinitions({
+    openInChat: createOpenInChat({ application, agentBuilder }),
+  });
+  return { application, openChat, definitions };
+};
+
+const setup = (index: 0 | 1 | 2, data: object) => {
+  const { application, openChat, definitions } = createDefinitions();
+  const definition = definitions[index];
   const event = { id: 'e1', type: definition.type, data } as never;
   const ctx = { conversationId: 'esc-1' };
   render(<I18nProvider>{definition.render(event, ctx)}</I18nProvider>);
-  return { application, definition };
+  return { application, openChat, definition };
 };
 
 const data = { investigation_id: 'inv 1', title: 'Phishing', agent_id: 'agent-1' };
@@ -60,22 +72,21 @@ describe('escalation conversation event UI definitions', () => {
     );
   });
 
-  it('navigates in-app on a plain click', () => {
-    const { application } = setup(0, data);
+  it('opens the investigation in the sidebar on a plain click', () => {
+    const { application, openChat } = setup(0, data);
 
     fireEvent.click(screen.getByTestId('escalationEventInvestigationLink'));
 
-    expect(application.navigateToApp).toHaveBeenCalledWith('agent_builder', {
-      path: '/agents/agent-1/conversations/inv%201?openConversationDetails=true&sidebarCollapsed=true',
-    });
+    expect(openChat).toHaveBeenCalledWith({ conversationId: 'inv 1' });
+    expect(application.navigateToApp).not.toHaveBeenCalled();
   });
 
   it('leaves modified clicks to the browser', () => {
-    const { application } = setup(0, data);
+    const { openChat } = setup(0, data);
 
     fireEvent.click(screen.getByTestId('escalationEventInvestigationLink'), { metaKey: true });
 
-    expect(application.navigateToApp).not.toHaveBeenCalled();
+    expect(openChat).not.toHaveBeenCalled();
   });
 
   it('renders how many attachments were synced from the investigation', () => {
@@ -96,8 +107,9 @@ describe('escalation conversation event UI definitions', () => {
   });
 
   it('registers all types with a header', () => {
-    const application = applicationServiceMock.createStartContract();
-    const [a, b, c] = createEscalationConversationEventUiDefinitions({ application });
+    const {
+      definitions: [a, b, c],
+    } = createDefinitions();
 
     expect([a.type, b.type, c.type]).toEqual([
       ESCALATION_CREATED_FROM_INVESTIGATION_EVENT_TYPE,
