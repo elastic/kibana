@@ -1,0 +1,179 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
+import type { KiConnection } from '../../../../../../common/http_api/knowledge_indicators';
+import { getKiKey, getNodeId } from '../../helpers';
+import { getRenderedNodes } from '../focus/get_rendered_nodes';
+import { packKiLayout, packTypeLayout } from '../layout/pack_layout';
+import { getKiEdges } from './get_ki_edges';
+
+const layout = packTypeLayout([
+  { type: `${FACT_TYPE_PREFIX}query`, count: 4 },
+  { type: `${FACT_TYPE_PREFIX}policy`, count: 2 },
+  { type: `${ENTITY_TYPE_PREFIX}user`, count: 3 },
+]);
+
+const factGroupId = getNodeId('group', 'fact');
+const entityGroupId = getNodeId('group', 'entity');
+const factTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}query`);
+const factPolicyTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}policy`);
+const entityTypeId = getNodeId('type', `${ENTITY_TYPE_PREFIX}user`);
+
+const factGroup = layout.byId.get(factGroupId);
+const entityGroup = layout.byId.get(entityGroupId);
+const factType = layout.byId.get(factTypeId);
+const entityType = layout.byId.get(entityTypeId);
+
+if (
+  factGroup === undefined ||
+  entityGroup === undefined ||
+  factType === undefined ||
+  entityType === undefined ||
+  factType.level !== 'type' ||
+  entityType.level !== 'type'
+) {
+  throw new Error('fixture layout incomplete');
+}
+
+const kiConnection = ({
+  id,
+  index = 'idx',
+  title,
+  type,
+  relationshipId = 'rel',
+}: {
+  id: string;
+  index?: string;
+  title?: string;
+  type?: string;
+  relationshipId?: string;
+}): KiConnection => ({
+  relationship: { id: relationshipId, index: 'rel-idx' },
+  relation: 'relates_to',
+  direction: 'outgoing',
+  ki: { id, index, title, type },
+});
+
+describe('getKiEdges', () => {
+  const factKis = packKiLayout(factType, [
+    { id: 'source', index: 'idx', status: 'active' },
+    { id: 'drawn-target', index: 'idx', status: 'active' },
+    { id: 'self', index: 'idx', status: 'active' },
+  ]);
+  const sourceKi = factKis.find(({ ki }) => ki.id === 'source');
+  const drawnTargetKi = factKis.find(({ ki }) => ki.id === 'drawn-target');
+
+  if (sourceKi === undefined || drawnTargetKi === undefined) {
+    throw new Error('fixture KIs incomplete');
+  }
+
+  drawnTargetKi.label = 'Drawn title';
+
+  const renderedNodes = getRenderedNodes({ layout, kiNodes: factKis, focus: factTypeId });
+
+  const baseParams = {
+    source: sourceKi,
+    renderedNodes,
+    layout,
+  };
+
+  it('links a drawn connected KI and prefers ki.title', () => {
+    const targetId = drawnTargetKi.id;
+    const edges = getKiEdges({
+      ...baseParams,
+      connections: [kiConnection({ id: 'drawn-target', title: 'Conn title' })],
+    });
+
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.targetId).toBe(targetId);
+    expect(edges[0]?.label).toBe('Conn title');
+    expect(edges[0]?.destination).toEqual({ typeId: factTypeId, kiNodeId: targetId });
+    expect(edges[0]?.line).toBeDefined();
+  });
+
+  it('falls back to the drawn KI label when ki.title is empty', () => {
+    const label = getKiEdges({
+      ...baseParams,
+      connections: [kiConnection({ id: 'drawn-target' })],
+    })[0]?.label;
+
+    expect(label).toBe('Drawn title');
+  });
+
+  it('falls back to the ki id when no labels are available', () => {
+    const edges = getKiEdges({
+      ...baseParams,
+      connections: [kiConnection({ id: 'sibling-type', type: `${FACT_TYPE_PREFIX}policy` })],
+    });
+
+    expect(edges[0]?.label).toBe('sibling-type');
+  });
+
+  it('targets a sibling type node when the connected KI is not drawn', () => {
+    const edges = getKiEdges({
+      ...baseParams,
+      connections: [kiConnection({ id: 'sibling-type', type: `${FACT_TYPE_PREFIX}policy` })],
+    });
+
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.targetId).toBe(factPolicyTypeId);
+    expect(edges[0]?.destination.kiNodeId).toBe(
+      getNodeId('ki', getKiKey({ index: 'idx', id: 'sibling-type' }))
+    );
+  });
+
+  it('targets the other group circle when the connected KI is in that group', () => {
+    const edges = getKiEdges({
+      ...baseParams,
+      connections: [kiConnection({ id: 'other-group', type: `${ENTITY_TYPE_PREFIX}user` })],
+    });
+
+    expect(edges[0]?.targetId).toBe(entityGroupId);
+    expect(edges[0]?.destination.typeId).toBe(entityTypeId);
+  });
+
+  it('skips connections whose resolved type is a focus-path container', () => {
+    const entityKis = packKiLayout(entityType, [
+      { id: 'entity-ki', index: 'idx', status: 'active' },
+    ]);
+    const entityRendered = getRenderedNodes({
+      layout,
+      kiNodes: [...factKis, ...entityKis],
+      focus: entityTypeId,
+    });
+    const entitySource = entityKis[0];
+    if (entitySource === undefined) {
+      throw new Error('entity KI missing');
+    }
+
+    expect(
+      getKiEdges({
+        source: entitySource,
+        renderedNodes: entityRendered,
+        layout,
+        connections: [kiConnection({ id: 'in-focused-type', type: `${ENTITY_TYPE_PREFIX}user` })],
+      })
+    ).toEqual([]);
+  });
+
+  it('skips missing index, unknown types, self connections, and duplicate targets', () => {
+    const connections = [
+      kiConnection({ id: 'source', index: 'idx' }),
+      kiConnection({ id: 'missing-index', index: undefined }),
+      kiConnection({ id: 'unknown', type: 'fact.unknown' }),
+      kiConnection({ id: 'drawn-target', title: 'first' }),
+      kiConnection({ id: 'drawn-target', title: 'duplicate', relationshipId: 'rel-2' }),
+    ];
+
+    const edges = getKiEdges({ ...baseParams, connections });
+
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.label).toBe('first');
+    expect(edges[0]?.id).toBe(`${sourceKi.id}->${drawnTargetKi.id}`);
+  });
+});
