@@ -13,9 +13,18 @@ import { I18nProvider } from '@kbn/i18n-react';
 import React, { forwardRef } from 'react';
 import { INITIAL_VIEWPORT, ZOOM_CSS_VARIABLE } from '../../constants';
 import type { DiscoveryEdge, GroupNode, KiNode, RenderedNode } from '../../types';
-import { toFlowEdge, type DiscoveryFlowEdge } from './edges/to_flow_edge';
+import {
+  EDGE_INTERACTION_WIDTH,
+  EDGE_STROKE_WIDTH,
+  EDGE_STROKE_WIDTH_HOVER,
+} from './edges/edge_constants';
+import type { DiscoveryFlowEdge } from './edges/to_flow_edge';
 import { DiscoveryGraphCanvas, type DiscoveryGraphCanvasProps } from './graph_canvas';
 import type { DiscoveryFlowNode } from './to_flow_node';
+
+jest.mock('./edges/get_edge_label_position', () => ({
+  getEdgeLabelFlowPosition: () => ({ x: 0, y: 0 }),
+}));
 
 jest.mock('./use_canvas_colors', () => ({
   useCanvasColors: () => ({
@@ -37,6 +46,8 @@ interface MockReactFlowProps {
   onPaneClick?: (event: React.MouseEvent<Element>) => void;
   onNodeClick?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
   onEdgeClick?: (event: React.MouseEvent, edge: DiscoveryFlowEdge) => void;
+  onEdgeMouseEnter?: (event: React.MouseEvent, edge: DiscoveryFlowEdge) => void;
+  onEdgeMouseLeave?: (event: React.MouseEvent, edge: DiscoveryFlowEdge) => void;
   onMove?: MoveHandler;
   children?: React.ReactNode;
 }
@@ -65,7 +76,16 @@ jest.mock('@xyflow/react', () => {
     }),
     ReactFlow: forwardRef<HTMLDivElement, MockReactFlowProps>((props, ref) => {
       lastReactFlowProps = props;
-      const { nodes, edges, onPaneClick, onNodeClick, onEdgeClick, children } = props;
+      const {
+        nodes,
+        edges,
+        onPaneClick,
+        onNodeClick,
+        onEdgeClick,
+        onEdgeMouseEnter,
+        onEdgeMouseLeave,
+        children,
+      } = props;
       return (
         <div ref={ref} data-test-subj="mockDiscoveryReactFlow">
           <div
@@ -87,6 +107,8 @@ jest.mock('@xyflow/react', () => {
               type="button"
               data-test-subj={`mockDiscoveryEdge-${edge.id}`}
               onClick={(event) => onEdgeClick?.(event, edge)}
+              onMouseEnter={(event) => onEdgeMouseEnter?.(event, edge)}
+              onMouseLeave={(event) => onEdgeMouseLeave?.(event, edge)}
             />
           ))}
           {children}
@@ -95,6 +117,9 @@ jest.mock('@xyflow/react', () => {
     }),
     Panel: ({ children }: { children?: React.ReactNode }) => (
       <div data-test-subj="mockDiscoveryReactFlowPanel">{children}</div>
+    ),
+    EdgeLabelRenderer: ({ children }: { children?: React.ReactNode }) => (
+      <div data-test-subj="mockDiscoveryEdgeLabelRenderer">{children}</div>
     ),
     useReactFlow: () => ({
       zoomIn: mockZoomIn,
@@ -148,6 +173,7 @@ const createDiscoveryEdge = (overrides: Partial<DiscoveryEdge> = {}): DiscoveryE
   targetId: 'ki-target',
   targetGroupId: 'fact',
   label: 'Referenced KI',
+  relation: 'relates_to',
   destination: { typeId: 'type-a', kiNodeId: 'ki-target' },
   ...overrides,
 });
@@ -277,11 +303,50 @@ describe('DiscoveryGraphCanvas', () => {
     expect(onKiDeselect).not.toHaveBeenCalled();
   });
 
-  it('passes discovery edges converted with toFlowEdge to React Flow', () => {
+  it('passes discovery edges converted for React Flow', () => {
     const discoveryEdge = createDiscoveryEdge();
     renderCanvas({ edges: [discoveryEdge] });
 
-    expect(lastReactFlowProps?.edges).toEqual([toFlowEdge(discoveryEdge)]);
+    expect(lastReactFlowProps?.edges?.[0]).toMatchObject({
+      id: discoveryEdge.id,
+      type: 'simplebezier',
+      interactionWidth: EDGE_INTERACTION_WIDTH,
+      data: { edge: discoveryEdge },
+      ariaLabel: 'Go to Referenced KI',
+      style: { strokeWidth: EDGE_STROKE_WIDTH },
+    });
+  });
+
+  it('highlights a hovered edge in flow edge style', () => {
+    const discoveryEdge = createDiscoveryEdge();
+    renderCanvas({ edges: [discoveryEdge] });
+
+    fireEvent.mouseEnter(screen.getByTestId('mockDiscoveryEdge-edge-ki-ref'));
+
+    expect(lastReactFlowProps?.edges?.[0]?.style).toEqual(
+      expect.objectContaining({ strokeWidth: EDGE_STROKE_WIDTH_HOVER })
+    );
+
+    fireEvent.mouseLeave(screen.getByTestId('mockDiscoveryEdge-edge-ki-ref'));
+
+    expect(lastReactFlowProps?.edges?.[0]?.style).toEqual(
+      expect.objectContaining({ strokeWidth: EDGE_STROKE_WIDTH })
+    );
+  });
+
+  it('renders relation labels when source and target nodes are on the canvas', () => {
+    const discoveryEdge = createDiscoveryEdge({ relation: 'upgrades_to' });
+    renderCanvas({
+      edges: [discoveryEdge],
+      renderedNodes: [
+        createRenderedNode({ node: createKiNode({ id: 'ki-source', cx: 10, cy: 20 }) }),
+        createRenderedNode({ node: createKiNode({ id: 'ki-target', cx: 110, cy: 220 }) }),
+      ],
+    });
+
+    expect(screen.getByTestId('contextDiscoveryGraphEdgeLabel-edge-ki-ref')).toHaveTextContent(
+      'Upgrades to'
+    );
   });
 
   it('calls onEdgeNavigate with the discovery edge when an edge is clicked', () => {

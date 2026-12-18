@@ -57,13 +57,16 @@ const DotNodeComponent = ({ data, selected }: NodeProps<DiscoveryFlowNode>): Rea
           borderRadius: '50%',
           backgroundColor: color,
           boxShadow: dotOutline,
-          cursor: 'pointer',
+          cursor: selected ? 'default' : 'pointer',
           pointerEvents: 'auto',
           [euiCanAnimate]: { transition: `background-color ${euiTheme.animation.fast} ease` },
-          '&:hover': {
-            backgroundColor: transparentize(color, KI_HOVER_FILL_ALPHA),
-            boxShadow: selected ? selectedDotOutline : hoverDotOutline,
-          },
+          // A translucent selected dot shows the edge ends behind it.
+          '&:hover': selected
+            ? undefined
+            : {
+                backgroundColor: transparentize(color, KI_HOVER_FILL_ALPHA),
+                boxShadow: hoverDotOutline,
+              },
         })}
       />
       {selected ? (

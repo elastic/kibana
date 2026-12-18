@@ -5,21 +5,43 @@
  * 2.0.
  */
 
-import { type Edge } from '@xyflow/react';
+import type { Edge } from '@xyflow/react';
 import type { DiscoveryEdge } from '../../../types';
 import { LEVELS } from '../../levels';
+import {
+  EDGE_INTERACTION_WIDTH,
+  EDGE_STROKE_WIDTH,
+  EDGE_STROKE_WIDTH_HOVER,
+} from './edge_constants';
 
 export interface DiscoveryEdgeData extends Record<string, unknown> {
   edge: DiscoveryEdge;
 }
 
-export type DiscoveryFlowEdge = Edge<DiscoveryEdgeData, 'ki'> & { data: DiscoveryEdgeData };
+export type DiscoveryFlowEdge = Edge<DiscoveryEdgeData> & {
+  data: DiscoveryEdgeData;
+};
 
-export const toFlowEdge = (edge: DiscoveryEdge): DiscoveryFlowEdge => ({
+export interface DiscoveryFlowEdgeStyleOptions {
+  stroke: string;
+  isHovered: boolean;
+  ariaLabel: string;
+}
+
+export const toFlowEdge = (
+  edge: DiscoveryEdge,
+  { stroke, isHovered, ariaLabel }: DiscoveryFlowEdgeStyleOptions
+): DiscoveryFlowEdge => ({
   id: edge.id,
   source: edge.sourceId,
   target: edge.targetId,
-  type: 'ki',
+  type: 'simplebezier',
   zIndex: LEVELS.ki.depth,
+  interactionWidth: EDGE_INTERACTION_WIDTH,
+  ariaLabel,
   data: { edge },
+  style: {
+    stroke,
+    strokeWidth: isHovered ? EDGE_STROKE_WIDTH_HOVER : EDGE_STROKE_WIDTH,
+  },
 });
