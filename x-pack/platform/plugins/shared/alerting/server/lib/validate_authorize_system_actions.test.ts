@@ -354,6 +354,95 @@ describe('validateAndAuthorizeSystemActions', () => {
     });
   });
 
+  it('skips getBulk when connectors map has all system action ids', async () => {
+    const systemActions: RuleSystemAction[] = [
+      {
+        id: 'system_action-id',
+        uuid: '123',
+        params: { foo: 'test' },
+        actionTypeId: '.test',
+      },
+    ];
+    const connector = createMockConnector({
+      id: 'system_action-id',
+      actionTypeId: '.test',
+      name: 'system action connector',
+      isSystemAction: true,
+    });
+    registry.register(connectorAdapter);
+    actionsClient.isSystemAction.mockReturnValue(true);
+    actionsClient.listTypes.mockResolvedValue([
+      {
+        id: '.test',
+        name: 'Test',
+        enabled: true,
+        enabledInConfig: true,
+        enabledInLicense: true,
+        minimumLicenseRequired: 'basic' as const,
+        supportedFeatureIds: ['alerting'],
+        isSystemActionType: true,
+        isDeprecated: false,
+        allowMultipleSystemActions: false,
+        source: 'stack',
+        isTestable: false,
+      },
+    ]);
+
+    await validateAndAuthorizeSystemActions({
+      connectorAdapterRegistry: registry,
+      systemActions,
+      actionsClient,
+      actionsAuthorization,
+      rule: { consumer: 'stackAlerts', producer: 'alerts' },
+      connectors: new Map([['system_action-id', connector]]),
+    });
+
+    expect(actionsClient.getBulk).not.toHaveBeenCalled();
+  });
+
+  it('falls back to getBulk when connectors map is missing a system action id', async () => {
+    const systemActions: RuleSystemAction[] = [
+      {
+        id: 'system_action-id',
+        uuid: '123',
+        params: { foo: 'test' },
+        actionTypeId: '.test',
+      },
+    ];
+    registry.register(connectorAdapter);
+    actionsClient.isSystemAction.mockReturnValue(true);
+    actionsClient.listTypes.mockResolvedValue([
+      {
+        id: '.test',
+        name: 'Test',
+        enabled: true,
+        enabledInConfig: true,
+        enabledInLicense: true,
+        minimumLicenseRequired: 'basic' as const,
+        supportedFeatureIds: ['alerting'],
+        isSystemActionType: true,
+        isDeprecated: false,
+        allowMultipleSystemActions: false,
+        source: 'stack',
+        isTestable: false,
+      },
+    ]);
+
+    await validateAndAuthorizeSystemActions({
+      connectorAdapterRegistry: registry,
+      systemActions,
+      actionsClient,
+      actionsAuthorization,
+      rule: { consumer: 'stackAlerts', producer: 'alerts' },
+      connectors: new Map(),
+    });
+
+    expect(actionsClient.getBulk).toHaveBeenCalledWith({
+      ids: ['system_action-id'],
+      throwIfSystemAction: false,
+    });
+  });
+
   it('should call ensureAuthorized correctly', async () => {
     const systemActions: Array<RuleSystemAction | NormalizedSystemAction> = [
       {

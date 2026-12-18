@@ -352,4 +352,32 @@ describe('validateActions', () => {
       '"Failed to validate actions due to the following error: This type of connector cannot be used as alerting actions"'
     );
   });
+
+  it('uses connectors map and skips getBulk when all action ids resolve', async () => {
+    const connector = { id: '1', isMissingSecrets: true, name: 'from-map' };
+    await expect(
+      validateActions(
+        context as unknown as RulesClientContext,
+        ruleType,
+        data,
+        false,
+        new Map([['1', connector as never]])
+      )
+    ).rejects.toThrow(/Invalid connectors: from-map/);
+    expect(getBulkMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back to getBulk when connectors map is missing an action id', async () => {
+    getBulkMock.mockResolvedValue([{ id: '1', isMissingSecrets: true, name: 'from-getBulk' }]);
+    await expect(
+      validateActions(
+        context as unknown as RulesClientContext,
+        ruleType,
+        data,
+        false,
+        new Map() // missing id '1'
+      )
+    ).rejects.toThrow(/Invalid connectors: from-getBulk/);
+    expect(getBulkMock).toHaveBeenCalledWith({ ids: ['1'], throwIfSystemAction: false });
+  });
 });
