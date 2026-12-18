@@ -35687,7 +35687,7 @@ paths:
                     minimum: 0
                     type: integer
                   errors:
-                    description: The alerts that the request did not update, with one entry for each alert. An alert that had a version conflict is not in this list when `conflicts` is `proceed`. Elasticsearch gives only the count of such alerts, in `version_conflicts`. Elasticsearch stops the update at the first failure. An alert that it did not process is not updated and is not in this list, so compare `affected_count` with `total`.
+                    description: The alerts that the request did not update, with one entry for each alert. An alert that had a version conflict is not in this list when `conflicts` is `proceed`. Elasticsearch gives only the count of such alerts, in `version_conflicts`. Elasticsearch stops the update at the first failure. An alert that it did not process is not updated and is not in this list, so compare `affected_count` with `total`. A search failure of a shard is not a failure of one alert. It is in `failures` only.
                     items:
                       type: object
                       properties:
@@ -35733,7 +35733,7 @@ paths:
                     message: The query matches more than 10000 alerts. Make the selection smaller.
                     statusCode: 400
               schema:
-                oneOf:
+                anyOf:
                   - $ref: '#/components/schemas/Security_Detections_API_AlertSelectionOverLimitError'
                   - $ref: '#/components/schemas/Security_Detections_API_PlatformErrorResponse'
                   - $ref: '#/components/schemas/Security_Detections_API_SiemErrorResponse'
