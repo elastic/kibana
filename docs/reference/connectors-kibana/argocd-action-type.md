@@ -9,7 +9,7 @@ applies_to:
 
 # Argo CD connector [argocd-action-type]
 
-The Argo CD connector calls the [Argo CD API](https://argo-cd.readthedocs.io/en/stable/developer-guide/api-docs/) to manage GitOps applications. It exposes a generic `request` action for any API path, plus typed convenience actions for listing and inspecting applications, syncing, reading resource trees and events, fetching pod logs, and listing clusters and projects. It authenticates with an Argo CD API bearer token and can verify the server TLS certificate against a pasted PEM CA.
+The Argo CD connector calls the [Argo CD API](https://argo-cd.readthedocs.io/en/stable/developer-guide/api-docs/) to manage GitOps applications. It exposes a generic `request` action for any API path, plus typed convenience actions for listing and inspecting applications, syncing, reading resource trees and events, fetching pod logs, and listing clusters and projects. It authenticates with an Argo CD API bearer token and can use a certificate authority (CA) certificate to verify the server's TLS certificate.
 
 This connector is complementary to the [Kubernetes connector](/reference/connectors-kibana/kubernetes-action-type.md): use Argo CD for desired-versus-live GitOps lifecycle, and Kubernetes for direct cluster API operations.
 
@@ -38,10 +38,13 @@ Token
 :   A long-lived Argo CD API token (local account token or project role token). The connector sends it in the `Authorization: Bearer <token>` header. Do **not** paste short-lived session JWTs from `POST /api/v1/session` — those expire quickly and force you to recreate or re-edit the connector.
 
 Server CA certificate (PEM)
-:   Optional PEM-encoded certificate authority used to verify the Argo CD server certificate. Leave empty to rely on the system trust store or to disable verification.
+:   Optional. The connector uses this PEM-encoded CA certificate to verify the Argo CD server certificate. Leave this field empty if you use the system trust store or turn off verification.
 
 Verification mode
 :   How to verify the server TLS certificate: `full` (verify certificate and hostname, the default), `certificate` (verify certificate only), or `none` (disable verification, not recommended).
+
+:::{include} _snippets/upload-ca-certificate.md
+:::
 
 ## Test connectors [argocd-action-configuration]
 
@@ -96,4 +99,4 @@ Use a **permanent** Argo CD API token — either a local account token or a proj
    - API: `POST /api/v1/account/{name}/token` with body `{"id":"kibana-connector","expiresIn":0}` (authenticate once with a session only to mint the token; discard the session afterward).
 3. Or create a project-scoped role token (`POST /api/v1/projects/{project}/roles/{role}/token`) for least privilege.
 4. If Argo CD uses a private CA, retrieve the server CA certificate as PEM.
-5. Enter the API server URL, the permanent token, and optional CA certificate when configuring the connector in {{kib}}.
+5. In {{kib}}, enter the API server URL and the permanent token. If you retrieved a CA certificate, [configure it for the connector](#argocd-connector-authentication).

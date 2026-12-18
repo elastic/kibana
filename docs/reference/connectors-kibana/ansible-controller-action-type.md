@@ -9,7 +9,7 @@ applies_to:
 
 # Ansible Control Server connector [ansible-controller-action-type]
 
-The Ansible Control Server connector calls the [Ansible Automation Controller / AWX API](https://docs.ansible.com/automation-controller/latest/html/controllerapi/index.html) to list job templates, launch jobs, and diagnose failures via stdout and job events. It authenticates with a long-lived API bearer token and can verify the server TLS certificate against a pasted PEM CA.
+The Ansible Control Server connector calls the [Ansible Automation Controller / AWX API](https://docs.ansible.com/automation-controller/latest/html/controllerapi/index.html) to list job templates, launch jobs, and diagnose failures via stdout and job events. It authenticates with a long-lived API bearer token and can use a certificate authority (CA) certificate to verify the server's TLS certificate.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -39,10 +39,13 @@ Token
 :   A long-lived personal access token (PAT) or OAuth2 application token. The connector sends it in the `Authorization: Bearer <token>` header. Do **not** paste short-lived session cookies.
 
 Server CA certificate (PEM)
-:   Optional PEM-encoded certificate authority used to verify the server certificate.
+:   Optional. The CA certificate in PEM format that the connector uses to verify the server certificate.
 
 Verification mode
 :   How to verify the server TLS certificate: `full` (default), `certificate`, or `none` (not recommended).
+
+:::{include} _snippets/upload-ca-certificate.md
+:::
 
 ## Test connectors [ansible-controller-action-configuration]
 
@@ -72,4 +75,4 @@ The connector has the following actions:
 1. In Controller / AWX, create a dedicated automation user with execute permissions on the job templates the connector should use.
 2. Create a personal access token for that user (User → Tokens), or an OAuth2 application token.
 3. If the server uses a private CA, retrieve the CA certificate as PEM.
-4. Enter the API server URL, API base path, token, and optional CA when configuring the connector in {{kib}}.
+4. In {{kib}}, enter the API server URL, API base path, and token. If you retrieved a CA certificate, [configure it for the connector](#ansible-controller-connector-authentication).

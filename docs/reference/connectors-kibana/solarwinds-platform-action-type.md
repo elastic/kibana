@@ -26,7 +26,10 @@ Username and password
 :   A SolarWinds Platform account, for example a local Orion account or `DOMAIN\user`. The connector sends them with HTTP Basic authentication.
 
 CA certificate (PEM) and verification mode
-:   SWIS uses a self-signed certificate by default. Paste the certificate authority in PEM format to verify it, or set the verification mode to **none** to turn off verification.
+:   SWIS uses a self-signed certificate by default. To verify it, provide the certificate itself in PEM format. If a private certificate authority (CA) signed the server certificate, provide the CA certificate instead. Setting verification mode to **none** turns off certificate verification.
+
+:::{include} _snippets/upload-ca-certificate.md
+:::
 
 ## Available actions [solarwinds-platform-available-actions]
 
@@ -53,4 +56,4 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 2. Go to **Settings > All Settings > Manage Accounts** and add a SolarWinds individual account, or select an existing Windows account. The `query` action can read all data that this account can read, including device credentials such as SNMP community strings. Use an account with only the permissions and object limitations you need.
 3. To use `acknowledgeAlert`, turn on **Allow Account to Clear Events, Acknowledge Alerts and Syslogs** for the account. The other actions only read data.
 4. Enter the account username and password in the connector.
-5. If the server uses the default self-signed certificate, paste its CA certificate in PEM format, or set the verification mode to **none**.
+5. If the server uses the default self-signed certificate, [configure certificate verification](#solarwinds-platform-connector-configuration).
