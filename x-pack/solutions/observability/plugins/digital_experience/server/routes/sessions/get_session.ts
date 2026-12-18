@@ -72,6 +72,7 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import { totalHitsOf } from '../../lib/helpers/values';
+import { containsQuery } from '../../lib/helpers/wildcard';
 import { failedRequests, httpRequestDocuments } from '../../lib/otel/queries';
 import {
   attributeNumber,
@@ -1011,8 +1012,6 @@ const KIND_SEARCH_TEXT_FIELDS: Record<SessionActivityKind, string[]> = {
   web_vital: [],
 };
 
-const escapeWildcard = (text: string): string => text.replace(/[\\*?]/g, '\\$&');
-
 /** The activity of a kind that holds the search in what the journey shows of it. */
 const kindSearchQuery = (kind: SessionActivityKind, search: string): QueryDslQueryContainer => ({
   bool: {
@@ -1021,11 +1020,7 @@ const kindSearchQuery = (kind: SessionActivityKind, search: string): QueryDslQue
       {
         bool: {
           should: [
-            ...KIND_SEARCH_FIELDS[kind].map((field) => ({
-              wildcard: {
-                [field]: { value: `*${escapeWildcard(search)}*`, case_insensitive: true },
-              },
-            })),
+            ...KIND_SEARCH_FIELDS[kind].map((field) => containsQuery(field, search)),
             ...KIND_SEARCH_TEXT_FIELDS[kind].map((field) => ({
               match_phrase_prefix: { [field]: search },
             })),
