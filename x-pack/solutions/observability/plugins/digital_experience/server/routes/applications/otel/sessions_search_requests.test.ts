@@ -10,6 +10,8 @@ import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { getHistogramInterval } from '../../../lib/helpers/time_series';
 import { MAX_APPLICATIONS_PER_SOURCE, MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
 import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
+import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import { sessionsSearch, sessionsVitalsSearch } from './sessions_search_requests';
 
 const START = Date.parse('2021-01-18T12:00:00.000Z');
@@ -26,6 +28,13 @@ interface Aggregation {
   aggs: Record<string, Aggregation>;
 }
 
+const apdexThresholdsOf = (savedThresholds: Record<string, number> = {}): ApdexThresholdResolver =>
+  Object.assign(() => ({ thresholdMs: 3000, isDefault: true }), {
+    savedThresholds: new Map(Object.entries(savedThresholds)),
+  });
+
+const apdexThresholdOf = apdexThresholdsOf();
+
 const aggregationsOf = (environment?: string) =>
   sessionsSearch({
     start: START,
@@ -33,6 +42,7 @@ const aggregationsOf = (environment?: string) =>
     environment,
     indices: LOCAL_INDICES,
     histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+    apdexThresholdOf,
   }).aggs as unknown as Record<string, Aggregation>;
 
 const inEnvironment = (environment?: string) => aggregationsOf(environment).inEnvironment;
@@ -45,6 +55,7 @@ describe('sessionsSearch', () => {
         end: END,
         indices: resolveIndices(['*']),
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+        apdexThresholdOf,
       }).index
     ).toBe('digital-experience-sessions-browser-*,*:digital-experience-sessions-browser-*');
   });
@@ -56,6 +67,7 @@ describe('sessionsSearch', () => {
         end: END,
         indices: LOCAL_INDICES,
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+        apdexThresholdOf,
       })
     ).toMatchObject({
       index: 'digital-experience-sessions-browser-*',
@@ -75,6 +87,7 @@ describe('sessionsSearch', () => {
         end: END,
         indices: LOCAL_INDICES,
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+        apdexThresholdOf,
       }).query
     ).toEqual({
       bool: { filter: sessionOverlapFilters(range) },
@@ -101,6 +114,48 @@ describe('sessionsSearch', () => {
       failedHttpRequests: { sum: { field: 'http_failed_request_count' } },
       lastSeen: { max: { field: 'end_time' } },
     });
+  });
+
+  it('buckets each application at the default T, and only the saved ones at their own T', () => {
+    const search = sessionsSearch({
+      start: START,
+      end: END,
+      indices: LOCAL_INDICES,
+      histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+      apdexThresholdOf: apdexThresholdsOf({ 'shop-web': 2000, docs: 2000, blog: 5000 }),
+    });
+    const { aggs } = (search.aggs as unknown as Record<string, Aggregation>).inEnvironment;
+
+    // One aggregation under every application, whatever the saved thresholds.
+    expect(aggs.applications.aggs.experience).toEqual(webExperienceAggregation(3000));
+    expect(
+      Object.keys(aggs.applications.aggs).filter((name) =>
+        name.toLowerCase().includes('experience')
+      )
+    ).toEqual(['experience']);
+    // A bucket per saved application, grouped by its threshold.
+    expect(aggs.savedExperience_2000).toEqual({
+      terms: { field: 'service.name', include: ['shop-web', 'docs'], size: 2 },
+      aggs: { experience: webExperienceAggregation(2000) },
+    });
+    expect(aggs.savedExperience_5000).toEqual({
+      terms: { field: 'service.name', include: ['blog'], size: 1 },
+      aggs: { experience: webExperienceAggregation(5000) },
+    });
+  });
+
+  it('asks for no saved experience without a saved threshold', () => {
+    const { aggs } = (
+      sessionsSearch({
+        start: START,
+        end: END,
+        indices: LOCAL_INDICES,
+        histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+        apdexThresholdOf,
+      }).aggs as unknown as Record<string, Aggregation>
+    ).inEnvironment;
+
+    expect(Object.keys(aggs).filter((name) => name.startsWith('savedExperience_'))).toEqual([]);
   });
 
   it('counts the sessions of each application that started in the time range', () => {

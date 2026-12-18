@@ -14,6 +14,7 @@ import {
 } from '../../../../common/otel_source_fields';
 import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import { p75Of } from '../../../lib/helpers/aggregations';
+import { apdexAggregation } from '../../../lib/helpers/apdex';
 import {
   BROWSER_CSS_SELECTOR,
   BROWSER_TAG_NAME,
@@ -95,6 +96,8 @@ export interface UsageSearchOptions {
   withSegments?: boolean;
   /** Read the breakdowns and their segments, which the session summaries can give instead. */
   withBreakdowns?: boolean;
+  /** The application's Apdex target T in milliseconds, which each top page is scored at. */
+  apdexThresholdMs: number;
 }
 
 /**
@@ -111,6 +114,7 @@ export const usageSearch = ({
   filters = {},
   withSegments = false,
   withBreakdowns = true,
+  apdexThresholdMs,
   indices,
   ...application
 }: ApplicationSearchParams & UsageSearchOptions) => {
@@ -174,7 +178,10 @@ export const usageSearch = ({
               aggs: {
                 pageLoads: {
                   filter: PAGE_LOAD,
-                  aggs: { loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END) },
+                  aggs: {
+                    loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END),
+                    apdex: apdexAggregation(NAVIGATION_TIMING_LOAD_EVENT_END, apdexThresholdMs),
+                  },
                 },
                 routeChanges: { filter: ROUTE_CHANGE },
                 // Named by its route, which its web vitals and JS errors are joined on

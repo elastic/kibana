@@ -17,6 +17,7 @@ const PARAMS = {
   serviceName: 'shop',
   start: 1000,
   end: 2000,
+  apdexThresholdMs: 3000,
 };
 const SEGMENT_PARAMS = { ...PARAMS, withSegments: true };
 
@@ -131,6 +132,26 @@ describe('usageSearch', () => {
     const { pageViews } = inEnvironment(usageSearch({ ...PARAMS, filters })).aggs;
 
     expect(JSON.stringify(pageViews.filter)).toContain('*cart*');
+  });
+
+  it('scores each top page at the Apdex target T on its load event end', () => {
+    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs.pageViews.aggs.pages.aggs;
+
+    expect(pageLoads.aggs.apdex).toEqual({
+      range: {
+        field: 'browser.navigation_timing.load_event_end',
+        keyed: true,
+        ranges: [
+          { key: 'satisfied', to: 3000.001 },
+          { key: 'tolerating', from: 3000.001, to: 12000.001 },
+          { key: 'frustrated', from: 12000.001 },
+        ],
+      },
+    });
+    expect(
+      inEnvironment(usageSearch({ ...PARAMS, apdexThresholdMs: 1000 })).aggs.pageViews.aggs.pages
+        .aggs.pageLoads.aggs.apdex.range.ranges[0]
+    ).toEqual({ key: 'satisfied', to: 1000.001 });
   });
 
   it('leaves the breakdowns and their segments out when the session summaries give them', () => {

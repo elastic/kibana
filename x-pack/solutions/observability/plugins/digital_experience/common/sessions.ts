@@ -6,7 +6,9 @@
  */
 
 import type { JsonObject } from '@kbn/utility-types';
+import type { ApdexThreshold } from './apdex';
 import type { CoreWebVital } from './core_web_vitals';
+import type { ExperienceRating } from './experience_rating';
 import type { FrustrationCounts } from './frustration';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
 
@@ -507,6 +509,8 @@ export interface SessionSummary {
   userAgent: SessionUserAgent;
   geo: SessionGeo;
   webVitals: SessionWebVitals;
+  /** The rating with the application's Apdex threshold, computed when read. */
+  experience: ExperienceRating;
 }
 
 export interface FacetBucket {
@@ -556,6 +560,8 @@ export interface SessionListResponse {
   perPage: number;
   facets: SessionListFacets;
   kpis: SessionListKpis;
+  /** The application's Apdex target T, which the sessions' experience is rated with. */
+  apdexThreshold: ApdexThreshold;
 }
 
 /** The kinds of events a mobile session's timeline lists. */
