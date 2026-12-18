@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
+import { parseDocument } from 'yaml';
 import type { Logger } from '@kbn/core/server';
 import type {
   OpenedPackage,
@@ -13,9 +15,9 @@ import type {
 } from '@kbn/package-registry-plugin/server';
 import type { CatalogSource } from '../types';
 
-// The catalog sits in this folder of the package, in the same layout as the remote catalog.
-export const CATALOG_ROOT = 'catalog/';
-export const CATALOG_MANIFEST_PATH = 'manifest.json';
+// Definitions sit in this folder of the package: <id without the leading dot>/<MAJOR.MINOR>.yaml.
+export const CATALOG_ROOT = 'kibana/connector_type/';
+const DEFINITION_PATH_PATTERN = /^([a-z0-9_]+)\/([1-9]\d*\.(?:0|[1-9]\d*))\.yaml$/;
 
 export interface EprCatalogSourceOptions {
   /** From the package registry plugin, which reads with its own network settings. */
@@ -34,23 +36,89 @@ interface LoadedCatalog {
   paths: Set<string>;
 }
 
-const readManifestCatalogVersion = (raw: string): unknown => {
-  try {
-    const manifest: unknown = JSON.parse(raw);
-    return typeof manifest === 'object' && manifest !== null && 'catalogVersion' in manifest
-      ? manifest.catalogVersion
-      : undefined;
-  } catch {
-    // The sync step reports a manifest that is not valid JSON.
-    return undefined;
+const sha256 = (content: Buffer | string): string =>
+  createHash('sha256').update(content).digest('hex');
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const compareVersions = (left: string, right: string): number => {
+  const [leftMajor, leftMinor] = left.split('.').map(Number);
+  const [rightMajor, rightMinor] = right.split('.').map(Number);
+  return leftMajor - rightMajor || leftMinor - rightMinor;
+};
+
+interface DefinitionFile {
+  folder: string;
+  version: string;
+  path: string;
+  id: string;
+  contentHash: string;
+  icon: unknown;
+}
+
+const readDefinitionFile = (
+  { folder, version, path }: Pick<DefinitionFile, 'folder' | 'version' | 'path'>,
+  content: Buffer
+): DefinitionFile => {
+  const document = parseDocument(content.toString('utf8'));
+  const definition: unknown = document.errors.length === 0 ? document.toJS() : undefined;
+  const id = isRecord(definition) ? definition.id : undefined;
+  if (typeof id !== 'string' || id.replace(/^\./, '') !== folder) {
+    throw new Error(
+      `The connector type definition "${CATALOG_ROOT}${path}" must have the id ".${folder}", got ${JSON.stringify(id)}`
+    );
   }
+  const metadata = isRecord(definition) ? definition.metadata : undefined;
+  const icon = isRecord(metadata) ? metadata.icon : undefined;
+  return { folder, version, path, id, contentHash: `sha256:${sha256(content)}`, icon };
+};
+
+/**
+ * The manifest of a package, built from its definitions. The package signature covers every file,
+ * so the manifest carries no hashes of its own: a definition's hash is the hash of its file, and
+ * an icon's hash is the one its definition pins. The package version is the catalog version.
+ */
+const buildManifest = (catalogVersion: string, files: DefinitionFile[]): string => {
+  const sorted = [...files].sort((left, right) => left.path.localeCompare(right.path));
+  const latestById = new Map<string, DefinitionFile>();
+  for (const file of sorted) {
+    const latest = latestById.get(file.id);
+    if (!latest || compareVersions(file.version, latest.version) > 0) {
+      latestById.set(file.id, file);
+    }
+  }
+  const typeMetadata: Record<string, unknown> = {};
+  for (const [id, { folder, icon }] of latestById) {
+    if (!isRecord(icon)) {
+      continue;
+    }
+    const { path, contentHash } = icon;
+    // The icon path is relative to the definition file. The sync step rejects paths that leave the folder.
+    typeMetadata[id] = {
+      icon: {
+        path: typeof path === 'string' ? `${folder}/${path.replace(/^\.\//, '')}` : path,
+        contentHash,
+      },
+    };
+  }
+  return JSON.stringify({
+    catalogVersion,
+    connectors: sorted.map(({ id, version, path, contentHash }) => ({
+      id,
+      version,
+      definitionUrl: path,
+      contentHash,
+    })),
+    typeMetadata,
+  });
 };
 
 /**
  * Reads the connector catalog from an EPR package. `getManifest` takes the latest version that
  * supports this Kibana; the package registry plugin requires its signature to verify against
- * Elastic's key, as Fleet checks it. The definitions and assets come from that same package,
- * and the actions plugin checks them against their hashes in the manifest.
+ * Elastic's key, as Fleet checks it. The definitions and icons come from that same package, and
+ * the manifest is built from them.
  */
 export const createEprCatalogSource = ({
   client,
@@ -61,8 +129,8 @@ export const createEprCatalogSource = ({
 }: EprCatalogSourceOptions): CatalogSource => {
   const { location } = client;
   let current: LoadedCatalog | undefined;
-  // The version getLatestVersion listed, opened by the next getManifest. Its catalogVersion must
-  // equal the package version, so the sync compares it with the stored catalog before a download.
+  // The version getLatestVersion listed, opened by the next getManifest. The catalog version is the
+  // package version, so the sync compares it with the stored catalog before a download.
   let listed: RegistryPackageVersion | undefined;
 
   const findLatest = async (signal?: AbortSignal): Promise<RegistryPackageVersion> => {
@@ -120,15 +188,14 @@ export const createEprCatalogSource = ({
       current = undefined;
       const loaded = await loadLatestCatalog(signal);
       current = loaded;
-      const raw = (await readFile(CATALOG_MANIFEST_PATH)).toString('utf8');
-      // Binds the signed package version to the catalog, so a newer package is always a newer catalog.
-      const catalogVersion = readManifestCatalogVersion(raw);
-      if (catalogVersion !== loaded.version) {
-        throw new Error(
-          `The catalogVersion of ${packageName}-${loaded.version} must be "${loaded.version}", got ${JSON.stringify(catalogVersion)}`
-        );
+      const files: DefinitionFile[] = [];
+      for (const path of loaded.paths) {
+        const [, folder, version] = DEFINITION_PATH_PATTERN.exec(path) ?? [];
+        if (folder !== undefined && version !== undefined) {
+          files.push(readDefinitionFile({ folder, version, path }, await readFile(path)));
+        }
       }
-      return raw;
+      return buildManifest(loaded.version, files);
     },
     getDefinition: async ({ path }) => (await readFile(path)).toString('utf8'),
     getAsset: async ({ path }) => readFile(path),

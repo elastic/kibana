@@ -239,39 +239,48 @@ describe('loadCatalogConnectorTypes', () => {
   it.each([
     ['1.0', '2.0'],
     ['2.0', '1.0'],
-  ])('builds both stored versions in order: %s, %s', async (firstVersion, secondVersion) => {
-    const buildType = jest.fn((definition: StoredCatalogDefinition) =>
-      buildTypeFromStoredSpec(definition, actions)
-    );
-    const definitions = [
-      createDefinition('.declarative-a', firstVersion),
-      createDefinition('.declarative-a', secondVersion),
-    ];
-    const storage = createStorage({
-      manifest: createManifest([
-        { id: '.declarative-a', version: firstVersion },
-        { id: '.declarative-a', version: secondVersion },
-      ]),
-      definitions,
-    });
+  ])(
+    'tries the newest of two stored versions first: %s, %s',
+    async (firstVersion, secondVersion) => {
+      const buildType = jest.fn((definition: StoredCatalogDefinition) =>
+        buildTypeFromStoredSpec(definition, actions)
+      );
+      const definitions = [
+        createDefinition('.declarative-a', firstVersion),
+        createDefinition('.declarative-a', secondVersion),
+      ];
+      const storage = createStorage({
+        manifest: createManifest([
+          { id: '.declarative-a', version: firstVersion },
+          { id: '.declarative-a', version: secondVersion },
+        ]),
+        definitions,
+      });
 
-    await expect(
-      loadCatalogConnectorTypes({
-        storage,
-        actionTypeRegistry: registry,
-        buildType,
-        logger,
-        signal: new AbortController().signal,
-      })
-    ).resolves.toBe(1);
+      await expect(
+        loadCatalogConnectorTypes({
+          storage,
+          actionTypeRegistry: registry,
+          buildType,
+          logger,
+          signal: new AbortController().signal,
+        })
+      ).resolves.toBe(1);
 
-    expect(buildType).toHaveBeenCalledTimes(2);
-    expect(buildType).toHaveBeenNthCalledWith(1, definitions[0]);
-    expect(buildType).toHaveBeenNthCalledWith(2, definitions[1]);
-    expect(registry.has('.declarative-a')).toBe(true);
-    expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('already registered'));
-  });
+      expect(buildType).toHaveBeenCalledTimes(2);
+      expect(buildType).toHaveBeenNthCalledWith(
+        1,
+        definitions.find(({ version }) => version === '2.0')
+      );
+      expect(buildType).toHaveBeenNthCalledWith(
+        2,
+        definitions.find(({ version }) => version === '1.0')
+      );
+      expect(registry.has('.declarative-a')).toBe(true);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('already registered'));
+    }
+  );
 
   it('continues to another stored version when a version fails to build', async () => {
     const storage = createStorage({

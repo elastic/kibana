@@ -25,6 +25,7 @@ import {
   createRecordingProxy,
   generateSigningKey,
   listen,
+  sha256,
   signZip,
 } from '@kbn/package-registry-plugin/server/test_helpers';
 import { buildCatalogPackageZip } from '../../lib/connector_catalog/epr/test_helpers/catalog_package';
@@ -32,8 +33,10 @@ import { buildCatalogPackageZip } from '../../lib/connector_catalog/epr/test_hel
 const PACKAGE_NAME = 'kibana_connector_specs';
 const CATALOG_INDEX = '.kibana_connector_type_catalog';
 // The shipped spec already registers .abuseipdb, and the loader skips ids that exist.
-const CATALOG_TYPE_ID = '.abuseipdb-epr';
+const CATALOG_TYPE_ID = '.abuseipdb_epr';
 const CONNECTOR_ID = 'epr-catalog-connector';
+
+const ICON = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
 
 const abuseIpdbYaml = readFileSync(
   join(
@@ -41,7 +44,11 @@ const abuseIpdbYaml = readFileSync(
     'x-pack/platform/plugins/shared/actions/server/lib/declarative_connectors/__fixtures__/abuseipdb-1.1.yaml'
   ),
   'utf8'
-).replace('id: .abuseipdb', `id: ${CATALOG_TYPE_ID}`);
+)
+  .replace('id: .abuseipdb', `id: ${CATALOG_TYPE_ID}`)
+  // The package keeps the icon next to the definition, as icon.svg.
+  .replace('path: 1.1.svg', 'path: icon.svg')
+  .replace(/contentHash: sha256:[a-f0-9]{64}/, `contentHash: sha256:${sha256(ICON)}`);
 
 type Root = ReturnType<typeof createRootWithCorePlugins>;
 
@@ -87,6 +94,7 @@ describe('Connector catalog synced from an EPR package', () => {
       packageName: PACKAGE_NAME,
       version,
       definitions: [{ id: CATALOG_TYPE_ID, version: '1.1', yaml: abuseIpdbYaml }],
+      icons: { [CATALOG_TYPE_ID]: ICON },
       // The source checks the running Kibana against this range in the signed package.
       kibanaVersionRange: `^${kibanaPackageJson.version.split('-')[0]}`,
     });

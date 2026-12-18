@@ -17,58 +17,41 @@ export interface CatalogPackageContent {
   packageName: string;
   version: string;
   definitions: CatalogDefinitionFile[];
-  /** Defaults to the package version. */
-  catalogVersion?: string;
+  /** By connector id, written as `icon.svg` next to the definitions. */
   icons?: Record<string, Buffer>;
   /** conditions.kibana.version of the package manifest. Null leaves it out. */
   kibanaVersionRange?: string | null;
 }
 
-const fileName = (id: string) => id.replace(/^\./, '');
+const folderName = (id: string) => id.replace(/^\./, '');
 
-/** Builds a catalog manifest in the layout the actions sync step reads. */
-export const buildCatalogManifest = ({
-  version,
-  catalogVersion = version,
+/** The `metadata.icon` of a definition whose icon is the `icon.svg` next to it. */
+export const getIconMetadataYaml = (icon: Buffer): string =>
+  `metadata:\n  icon:\n    path: icon.svg\n    contentHash: sha256:${sha256(icon)}\n`;
+
+/**
+ * The package files of a catalog, by path relative to the package root:
+ * `kibana/connector_type/<id>/<version>.yaml` and `icon.svg`.
+ */
+export const buildCatalogFiles = ({
   definitions,
   icons = {},
-}: CatalogPackageContent): string =>
-  JSON.stringify({
-    catalogVersion,
-    connectors: definitions.map(({ id, version: specVersion, yaml }) => ({
-      id,
-      version: specVersion,
-      definitionUrl: `definitions/${fileName(id)}/${specVersion}.yaml`,
-      contentHash: `sha256:${sha256(yaml)}`,
-    })),
-    typeMetadata: Object.fromEntries(
-      Object.entries(icons).map(([id, icon]) => [
-        id,
-        { icon: { path: `icons/${fileName(id)}.svg`, contentHash: `sha256:${sha256(icon)}` } },
-      ])
-    ),
-  });
+}: CatalogPackageContent): Record<string, string | Buffer> => ({
+  ...Object.fromEntries(
+    definitions.map(({ id, version: specVersion, yaml }) => [
+      `kibana/connector_type/${folderName(id)}/${specVersion}.yaml`,
+      yaml,
+    ])
+  ),
+  ...Object.fromEntries(
+    Object.entries(icons).map(([id, icon]) => [
+      `kibana/connector_type/${folderName(id)}/icon.svg`,
+      icon,
+    ])
+  ),
+});
 
-/** The package files of a catalog, under `catalog/`, by path relative to the package root. */
-export const buildCatalogFiles = (
-  content: CatalogPackageContent
-): Record<string, string | Buffer> => {
-  const { definitions, icons = {} } = content;
-  return {
-    'catalog/manifest.json': buildCatalogManifest(content),
-    ...Object.fromEntries(
-      definitions.map(({ id, version: specVersion, yaml }) => [
-        `catalog/definitions/${fileName(id)}/${specVersion}.yaml`,
-        yaml,
-      ])
-    ),
-    ...Object.fromEntries(
-      Object.entries(icons).map(([id, icon]) => [`catalog/icons/${fileName(id)}.svg`, icon])
-    ),
-  };
-};
-
-/** Builds an EPR package zip with the catalog under `catalog/`, and a file outside it. */
+/** Builds an EPR package zip with the catalog under `kibana/connector_type/`, and a file outside it. */
 export const buildCatalogPackageZip = (content: CatalogPackageContent): Promise<Buffer> => {
   const { packageName, version, kibanaVersionRange } = content;
   return buildPackageZip({

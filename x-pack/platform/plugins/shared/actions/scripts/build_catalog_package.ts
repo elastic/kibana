@@ -15,6 +15,7 @@ import {
   signZip,
 } from '@kbn/package-registry-plugin/server/test_helpers';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { parseDocument } from 'yaml';
 import { parseDeclarativeConnectorSpec } from '../server/lib/declarative_connectors';
 import type { CatalogDefinitionFile } from '../server/lib/connector_catalog/epr/test_helpers/catalog_package';
 import { buildCatalogFiles } from '../server/lib/connector_catalog/epr/test_helpers/catalog_package';
@@ -65,6 +66,12 @@ const isSpecFile = (path: string) => /\.ya?ml$/.test(path);
 // A spec file is YAML with schemaVersion at the top. Other YAML, such as vendor API overlays, is skipped.
 const looksLikeSpec = (raw: string) => /^schemaVersion:/m.test(raw);
 
+const withPackagedIconPath = (yaml: string): string => {
+  const document = parseDocument(yaml);
+  document.setIn(['metadata', 'icon', 'path'], 'icon.svg');
+  return document.toString();
+};
+
 const readSpecs = async (
   specsDir: string,
   log: ToolingLog
@@ -89,11 +96,12 @@ const readSpecs = async (
     if (definitions.some((definition) => definition.id === id && definition.version === version)) {
       throw new Error(`${path}: ${id}@${version} is in more than one spec file`);
     }
-    definitions.push({ id, version, yaml });
     const iconPath = metadata.icon?.path;
     if (iconPath) {
       icons[id] = await readFile(resolve(dirname(path), iconPath));
     }
+    // The package keeps the icon next to the definition, as `icon.svg`.
+    definitions.push({ id, version, yaml: iconPath ? withPackagedIconPath(yaml) : yaml });
     log.debug(`Read ${id}@${version} from ${path}`);
   }
   if (definitions.length === 0) {
@@ -101,6 +109,30 @@ const readSpecs = async (
   }
   return { definitions, icons };
 };
+
+// The manifest of a content package, as the package spec (format 3.8.0) defines it.
+const buildManifestYaml = ({
+  packageName,
+  version,
+  kibanaVersionRange,
+}: Pick<BuildCatalogPackageOptions, 'packageName' | 'version' | 'kibanaVersionRange'>): string =>
+  [
+    'format_version: 3.8.0',
+    `name: ${packageName}`,
+    'title: Connector specs (development build)',
+    'description: Declarative connector definitions built from local spec files.',
+    `version: ${version}`,
+    'type: content',
+    'source:',
+    '  license: Elastic-2.0',
+    'conditions:',
+    '  kibana:',
+    `    version: "${kibanaVersionRange}"`,
+    'owner:',
+    '  github: elastic/response-ops',
+    '  type: elastic',
+    '',
+  ].join('\n');
 
 /**
  * Builds a connector catalog package from local spec files and signs it with a dev key, into a
@@ -120,6 +152,7 @@ export const buildCatalogPackage = async ({
     name: packageName,
     version,
     kibanaVersionRange,
+    manifestYaml: buildManifestYaml({ packageName, version, kibanaVersionRange }),
     files: buildCatalogFiles({ packageName, version, definitions, icons }),
   });
   const key = await loadOrCreateDevKey(keyDir, log);

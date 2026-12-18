@@ -74,12 +74,10 @@ describe('checkEprManifestUpdate', () => {
     );
   });
 
-  it('rejects a second version of a connector id, so saved connectors keep their version', () => {
+  it('accepts a new version of a stored connector id', () => {
     const incoming = manifest('1.1.0', [row('.a', '1.0'), row('.a', '1.1', 'b')]);
 
-    expect(() => checkEprManifestUpdate({ stored: v1, incoming })).toThrow(
-      'The connector catalog lists more than 1 version of .a (1.0, 1.1). Saved connectors would switch versions.'
-    );
+    expect(() => checkEprManifestUpdate({ stored: v1, incoming })).not.toThrow();
   });
 
   it('rejects a catalog that lists an id@version twice', () => {

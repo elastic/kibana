@@ -17,13 +17,13 @@ import {
   signZip,
 } from '@kbn/package-registry-plugin/server/test_helpers';
 import { createEprCatalogSource } from './epr_catalog_source';
-import { buildCatalogPackageZip } from './test_helpers/catalog_package';
+import { buildCatalogPackageZip, getIconMetadataYaml } from './test_helpers/catalog_package';
 
 const REGISTRY_URL = 'http://registry.test';
 const PACKAGE_NAME = 'kibana_connector_specs';
 
-const definitionYaml = 'id: .abuseipdb\nversion: "1.1"\n';
 const icon = Buffer.from('<svg/>');
+const definitionYaml = `id: .abuseipdb\nversion: "1.1"\n${getIconMetadataYaml(icon)}`;
 
 describe('createEprCatalogSource', () => {
   // The actions unit tests run under jsdom, where openpgp fails to load without this.
@@ -36,15 +36,11 @@ describe('createEprCatalogSource', () => {
 
   const servePackage = async (
     version: string,
-    {
-      catalogVersion = version,
-      signer = keys,
-    }: { catalogVersion?: string; signer?: SigningKey } = {}
+    { signer = keys }: { signer?: SigningKey } = {}
   ): Promise<ServedPackage> => {
     const zip = await buildCatalogPackageZip({
       packageName: PACKAGE_NAME,
       version,
-      catalogVersion,
       definitions: [{ id: '.abuseipdb', version: '1.1', yaml: definitionYaml }],
       icons: { '.abuseipdb': icon },
     });
@@ -93,7 +89,7 @@ describe('createEprCatalogSource', () => {
       expect.anything()
     );
     expect(logger.info).toHaveBeenCalledWith(
-      `Loaded ${PACKAGE_NAME}-1.10.0 from ${REGISTRY_URL}: 3 catalog file(s), package signed by key ${keys.publicKey.getKeyID().toHex()}`
+      `Loaded ${PACKAGE_NAME}-1.10.0 from ${REGISTRY_URL}: 2 catalog file(s), package signed by key ${keys.publicKey.getKeyID().toHex()}`
     );
   });
 
@@ -133,11 +129,16 @@ describe('createEprCatalogSource', () => {
     await servePackage('1.0.0');
     const source = createSource();
     const raw = await source.getManifest();
-    const [{ id, version, definitionUrl, contentHash }] = JSON.parse(raw).connectors;
+    const { connectors, typeMetadata } = JSON.parse(raw);
+    const [{ id, version, definitionUrl, contentHash }] = connectors;
 
     const yaml = await source.getDefinition({ id, version, path: definitionUrl, contentHash });
-    const asset = await source.getAsset({ path: 'icons/abuseipdb.svg', sha256: sha256(icon) });
+    const asset = await source.getAsset({ path: 'abuseipdb/icon.svg', sha256: sha256(icon) });
 
+    expect(definitionUrl).toBe('abuseipdb/1.1.yaml');
+    expect(typeMetadata).toEqual({
+      '.abuseipdb': { icon: { path: 'abuseipdb/icon.svg', contentHash: `sha256:${sha256(icon)}` } },
+    });
     expect(contentHash).toBe(`sha256:${sha256(definitionYaml)}`);
     expect(yaml).toBe(definitionYaml);
     expect(asset.equals(icon)).toBe(true);
@@ -151,7 +152,7 @@ describe('createEprCatalogSource', () => {
       `The signature of ${PACKAGE_NAME}-1.0.0 does not verify`
     );
     await expect(
-      source.getAsset({ path: 'icons/abuseipdb.svg', sha256: sha256(icon) })
+      source.getAsset({ path: 'abuseipdb/icon.svg', sha256: sha256(icon) })
     ).rejects.toThrow('Read the connector catalog manifest before its files');
   });
 
@@ -163,12 +164,59 @@ describe('createEprCatalogSource', () => {
     );
   });
 
-  it('rejects a manifest whose catalogVersion is not the package version', async () => {
-    await servePackage('1.1.0', { catalogVersion: '1.0.0' });
+  it('builds the manifest from every version of every connector, in a stable order', async () => {
+    const zip = await buildCatalogPackageZip({
+      packageName: PACKAGE_NAME,
+      version: '1.0.0',
+      definitions: [
+        { id: '.virustotal', version: '2.0', yaml: 'id: .virustotal\nversion: "2.0"\n' },
+        { id: '.abuseipdb', version: '1.10', yaml: 'id: .abuseipdb\nversion: 1.10\n' },
+        {
+          id: '.abuseipdb',
+          version: '1.2',
+          yaml: `id: .abuseipdb\nversion: "1.2"\n${getIconMetadataYaml(icon)}`,
+        },
+      ],
+      icons: { '.abuseipdb': icon },
+    });
+    served.push({ name: PACKAGE_NAME, version: '1.0.0', zip, signature: await signZip(zip, keys) });
+
+    const { connectors, typeMetadata } = JSON.parse(await createSource().getManifest());
+
+    expect(
+      connectors.map(({ id, version }: { id: string; version: string }) => `${id}@${version}`)
+    ).toEqual(['.abuseipdb@1.10', '.abuseipdb@1.2', '.virustotal@2.0']);
+    // The icon comes from the newest definition of the connector, which pins none here.
+    expect(typeMetadata).toEqual({});
+  });
+
+  it('refuses a definition whose id does not match its folder', async () => {
+    const zip = await buildCatalogPackageZip({
+      packageName: PACKAGE_NAME,
+      version: '1.0.0',
+      definitions: [{ id: '.abuseipdb', version: '1.0', yaml: 'id: .other\nversion: "1.0"\n' }],
+    });
+    served.push({ name: PACKAGE_NAME, version: '1.0.0', zip, signature: await signZip(zip, keys) });
 
     await expect(createSource().getManifest()).rejects.toThrow(
-      `The catalogVersion of ${PACKAGE_NAME}-1.1.0 must be "1.1.0", got "1.0.0"`
+      'The connector type definition "kibana/connector_type/abuseipdb/1.0.yaml" must have the id ".abuseipdb", got ".other"'
     );
+  });
+
+  it('ignores files outside kibana/connector_type, and names that are not MAJOR.MINOR', async () => {
+    const zip = await buildCatalogPackageZip({
+      packageName: PACKAGE_NAME,
+      version: '1.0.0',
+      definitions: [
+        { id: '.abuseipdb', version: '1.0.0', yaml: 'id: .abuseipdb\n' },
+        { id: '.virustotal', version: '1.0', yaml: 'id: .virustotal\nversion: "1.0"\n' },
+      ],
+    });
+    served.push({ name: PACKAGE_NAME, version: '1.0.0', zip, signature: await signZip(zip, keys) });
+
+    const { connectors } = JSON.parse(await createSource().getManifest());
+
+    expect(connectors.map(({ id }: { id: string }) => id)).toEqual(['.virustotal']);
   });
 
   it('fails when no version supports this Kibana', async () => {
@@ -206,10 +254,10 @@ describe('createEprCatalogSource', () => {
       source.getDefinition({
         id: '.x',
         version: '1.0',
-        path: 'definitions/x.yaml',
+        path: 'abuseipdb/9.9.yaml',
         contentHash: '',
       })
-    ).rejects.toThrow(`${PACKAGE_NAME}-1.0.0 has no catalog file "definitions/x.yaml"`);
+    ).rejects.toThrow(`${PACKAGE_NAME}-1.0.0 has no catalog file "abuseipdb/9.9.yaml"`);
     await expect(source.getAsset({ path: '../docs/README.md', sha256: '' })).rejects.toThrow(
       'has no catalog file'
     );

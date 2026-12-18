@@ -86,10 +86,17 @@ describe('buildCatalogPackage', () => {
     const manifest = JSON.parse(await source.getManifest());
     expect(manifest.catalogVersion).toBe('1.0.0-dev.1');
     const [{ id, version, definitionUrl, contentHash }] = manifest.connectors;
-    await expect(
-      source.getDefinition({ id, version, path: definitionUrl, contentHash })
-    ).resolves.toBe(await readFile(SPEC_FIXTURE, 'utf8'));
+    expect(definitionUrl).toBe('abuseipdb/1.1.yaml');
+    // The package keeps the icon next to the definition.
+    const definition = await source.getDefinition({
+      id,
+      version,
+      path: definitionUrl,
+      contentHash,
+    });
+    expect(definition).toContain('path: icon.svg');
     const iconPath = manifest.typeMetadata['.abuseipdb'].icon.path;
+    expect(iconPath).toBe('abuseipdb/icon.svg');
     await expect(source.getAsset({ path: iconPath, sha256: '' })).resolves.toEqual(
       Buffer.from(ICON)
     );
