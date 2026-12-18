@@ -6,6 +6,8 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type { ApdexThreshold } from '../apdex';
+import type { ExperienceCounts } from '../experience_score';
 import type { OverviewFilterOptions, OverviewPercentile } from '../overview_filters';
 import type { ComparedValue, HistogramBuckets, WebVitals } from './applications';
 
@@ -16,6 +18,8 @@ export interface OverviewTrendPoint {
   pageLoads: number;
   /** The requested percentile of the load time in milliseconds, `null` without a timed page load. */
   loadTimePercentileMs: number | null;
+  /** The Session Apdex of the sessions that started in the bucket, from 0 to 1; `null` without one. */
+  experienceScore: number | null;
 }
 
 /** A percentile over the page loads of the time range. */
@@ -37,6 +41,8 @@ export interface ApplicationOverview {
   webVitals: WebVitals;
   /** The same buckets over the whole time range; empty ones included. */
   trend: OverviewTrendPoint[];
+  /** The Apdex target T the trend's sessions are rated with. */
+  apdexThreshold?: ApdexThreshold;
   /** Some or all buckets assign page loads to the start of their session. */
   trendFromSummaries?: boolean;
   /** The buckets of the trend. */
@@ -107,12 +113,23 @@ export interface ApplicationOverviewKpisResponse {
   failedHttpRequests: ComparedValue;
   /** The average duration of the HTTP requests, in milliseconds. */
   requestLatency: ComparedValue;
+  /** The application's Apdex target T, which the sessions are rated with. */
+  apdexThreshold: ApdexThreshold;
+  /**
+   * The Session Apdex of the sessions, from 0 to 1. Only the session summaries rate sessions, so
+   * `null` when the KPIs come from the events (a page filter, a query or no summaries).
+   */
+  experienceScore: ComparedValue;
   /** What each tile opens in Discover, for the KPI row and the charts of the same events. */
   discover: OverviewDiscoverQueries;
   /** The current period's counts that the tooltips name. */
   counts: {
     sessionsWithErrors: number;
     loadTimeSamples: number;
+    /** The estimated sessions of each rating the Session Apdex is over, weighted by the sampling rate. */
+    experience: ExperienceCounts;
+    /** The recorded sessions the Session Apdex is over; `null` when they can't be rated, 0 when there are none. */
+    experienceSamples: number | null;
     httpRequests: number;
     failedHttpRequests: number;
   };

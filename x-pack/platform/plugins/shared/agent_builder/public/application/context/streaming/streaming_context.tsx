@@ -208,6 +208,7 @@ export const StreamingProvider = ({
       setActiveStream(vars.conversationId, {
         type: 'send',
         streamId,
+        attachments: vars.attachments,
       });
       sendMutate({ ...vars, streamId });
     },
