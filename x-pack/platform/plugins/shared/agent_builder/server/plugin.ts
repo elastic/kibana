@@ -7,7 +7,6 @@
 
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
-import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import type { HomeServerPluginSetup } from '@kbn/home-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
@@ -256,12 +255,6 @@ export class AgentBuilderPlugin implements Plugin<
           throw new Error('Execution service not available — plugin has not started');
         }
         return services.execution;
-      },
-      isThreadsEnabled: async (request) => {
-        const [{ uiSettings, savedObjects }] = await coreSetup.getStartServices();
-        const uiSettingsClient = uiSettings.asScopedToClient(savedObjects.getScopedClient(request));
-
-        return uiSettingsClient.get<boolean>(AGENT_BUILDER_THREADS_SETTING_ID);
       },
     });
 
@@ -522,7 +515,7 @@ export class AgentBuilderPlugin implements Plugin<
       agents: {
         getRegistry: ({ request }) => agents.getRegistry({ request }),
         ensure: agents.ensure,
-        runAgent: runner.runAgent.bind(runner),
+        runAgent: (params) => runner.runAgent(params),
       },
       tools: {
         getRegistry: ({ request }) => tools.getRegistry({ request }),

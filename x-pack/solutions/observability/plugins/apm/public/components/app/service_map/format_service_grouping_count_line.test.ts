@@ -7,6 +7,7 @@
 
 import type { ServiceMapGrouping } from '../../../../common/service_map';
 import { formatServiceGroupingCountLine } from './format_service_grouping_count_line';
+import { EMPTY_STRATEGY_SCORE } from '../../../../common/service_map/test_fixtures';
 
 const grouping: ServiceMapGrouping = {
   services: ['cart', 'checkout', 'opbeans-go', 'opbeans-node'],
@@ -15,6 +16,7 @@ const grouping: ServiceMapGrouping = {
     {
       source: 'namePrefix',
       passes: true,
+      ...EMPTY_STRATEGY_SCORE,
       groups: [
         { id: 'namePrefix:cart', kind: 'attribute', attribute: 'namePrefix', value: 'cart' },
         { id: 'namePrefix:opbeans', kind: 'attribute', attribute: 'namePrefix', value: 'opbeans' },

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ALERT_ANALYSIS_FIELDS } from '@kbn/workflows/managed';
+import { ALERT_ANALYSIS_FIELDS, ESQL_COLUMNS_FIELD } from '@kbn/workflows/managed';
 import { entityIdsOf } from '../step_types/alert_triage/group_proposals_step';
 import { REPLAY_PARITY_SCENARIOS } from './grouping_replay_parity_fixture';
 import { LOADED_ALERT_FIELDS } from './loaded_alert_fields';
@@ -18,6 +18,14 @@ type Doc = Record<string, unknown>;
 // Keeps the listed paths in both shapes, flat dotted keys and nested objects, as ES `_source`
 // filtering does.
 const pick = (doc: Doc, path: string): Doc => {
+  if (path.endsWith('.*')) {
+    const prefix = path.slice(0, -1);
+    const [head] = path.split('.');
+    return {
+      ...Object.fromEntries(Object.entries(doc).filter(([key]) => key.startsWith(prefix))),
+      ...(typeof doc[head] === 'object' && doc[head] !== null ? { [head]: doc[head] } : {}),
+    };
+  }
   if (path in doc) return { [path]: doc[path] };
   const [head, ...rest] = path.split('.');
   const child = doc[head];
@@ -82,6 +90,29 @@ describe('LOADED_ALERT_FIELDS', () => {
     expect(ALERT_ANALYSIS_FIELDS.map((field) => getField(cut, field))).toEqual(
       ALERT_ANALYSIS_FIELDS.map((field) => getField(full, field))
     );
+  });
+
+  it('keeps the ES|QL columns of an ES|QL alert, flat or nested, which Alert Analysis shows', () => {
+    const esql = {
+      'Esql.user_agent_values': ['python-requests/2.31'],
+      'Esql.source_ip_values': ['203.0.113.7'],
+      noise: 'y',
+    };
+    const nested = { Esql: { user_agent_values: ['python-requests/2.31'] }, noise: 'y' };
+
+    const withEsql = [...LOADED_ALERT_FIELDS, ESQL_COLUMNS_FIELD];
+
+    expect(trim(esql, withEsql)).toEqual({
+      'Esql.user_agent_values': ['python-requests/2.31'],
+      'Esql.source_ip_values': ['203.0.113.7'],
+    });
+    expect(trim(nested, withEsql)).toEqual({
+      Esql: { user_agent_values: ['python-requests/2.31'] },
+    });
+  });
+
+  it('leaves the ES|QL columns to the one load that asks for them', () => {
+    expect(LOADED_ALERT_FIELDS).not.toContain(ESQL_COLUMNS_FIELD);
   });
 
   it('does not load a field no reader needs', () => {

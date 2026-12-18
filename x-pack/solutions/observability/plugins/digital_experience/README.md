@@ -105,6 +105,46 @@ DEX loads history to preview missing rules or identify mobile platforms when the
 range has no platform data. If the last seven days also have no platform data, DEX checks only
 crash-free sessions and reports that platform coverage is unknown.
 
+## Browser release regressions
+
+From the **Alerts** menu, select **Release regression** and choose p75 LCP, INP, CLS or
+JavaScript errors per page load to open the prefilled ES|QL form. One rule follows new releases
+of the application.
+It checks each environment independently, even when all environments are selected.
+Overview filters don't apply. A regression rule doesn't replace a fixed-threshold recommendation.
+
+Every 15 minutes, the rule orders `service.version` values by first sighting in 31 days of
+local EDOT logs and traces. It dates a version from the first event of the kind it measures
+(a web vital for LCP, INP and CLS; an exception or a page load for JavaScript errors).
+A version counts as a release once it has at least 50 such events (the release threshold), so a
+preview deploy or a local build that sends only a few events is neither the newest release nor the
+predecessor of one. A build that sends 50 or more such events counts as a release. The newest
+release must have appeared within the last 24 hours. While a newer
+version is still below the release threshold, the previous release stays the newest.
+The rule compares that day's measurements with the immediate predecessor's over the same 24 hours.
+Both versions also need at least 50 recorded sessions that reported the measurement (the sample
+floor), and a nonzero baseline. The sample floor counts recorded sessions, not the sessions they
+stand for under sampling, so an application that records 10% of its sessions needs about ten
+times the traffic to qualify.
+
+Limits to know before relying on the rule:
+
+- **Staged rollouts.** The 24-hour window starts at a release's first sighting. A release whose
+  traffic arrives more than 24 hours after its first session is never evaluated.
+- **Fixed floors.** Neither 50 is an input: the release threshold counts events and the sample
+  floor counts recorded sessions. To lower them for a low-traffic or heavily sampled application,
+  edit both `50` literals in the ES|QL form (`sightings >= 50` and `samples >= 50`), knowing that
+  smaller samples make the alert noisier. Lowering only the sample floor still ignores releases
+  with fewer than 50 events.
+- **Query cost.** Each metric is its own rule, and each one rescans the 31 days of first sightings
+  every 15 minutes. Start with the metrics you act on, for example LCP and JavaScript errors.
+
+The default threshold is a **20% relative increase**, inclusive. For example, p75 LCP rising
+from 2,000 ms to 2,400 ms qualifies. The reason names both versions and values and links to
+the Overview for the measurement window. Missing measurements hold an active alert open.
+A valid non-breach, a newer release or the end of the 24-hour rollout window retires the
+alert. The query retains up to 200 versions per environment for pair identification.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with
@@ -114,15 +154,16 @@ on serverless and stateful.
 - **Source and type:** `source` is the data model, `otel` or `classic`. Mobile applications
   are OpenTelemetry only, so they are `otel`; what sets them apart is their `applicationType`,
   `mobile` (`web` for EDOT Browser and Classic RUM), and their `platforms` (`android`, `ios`).
-- **Identity:** a mobile `telemetry.sdk.name` (`android`, `iOS`), or, once the SDKs send the
-  upstream values (elastic/rum-dev#106), the Elastic distribution
-  (`resource.attributes.telemetry.distro.name: elastic`) on a mobile resource `os.name`: `Android`,
-  `iOS` or `iPadOS`, over `traces-*.otel-*,logs-*.otel-*`. The same rule as the mobile session
-  summaries. Not `os.type`, which can't tell the platforms apart (Android sends `linux`, iOS
+- **Identity:** the Elastic distribution (`resource.attributes.telemetry.distro.name: elastic`) on a
+  mobile resource `os.name`: `Android`, `iOS` or `iPadOS`, over `traces-*.otel-*,logs-*.otel-*`. The
+  same rule, `mobileSelector` in `common/mobile/selector.ts`, as the mobile session summaries, the
+  alert rules and the backend spans. Not `telemetry.sdk.name`, which is the upstream one now
+  (elastic/rum-dev#106, #117), so an SDK that sends the old name without the distribution is not
+  read. Not `os.type`, which can't tell the platforms apart (Android sends `linux`, iOS
   `darwin`), nor `telemetry.sdk.language`, which is `java` for EDOT Android and backend Java alike.
   EDOT Browser is the Elastic distribution too and reports the device's OS, e.g. `iOS` on an
   iPhone, so its documents (`telemetry.sdk.language: webjs`) are left out.
-- **Platform:** `android` for `os.name: Android` or `telemetry.sdk.name: android`, `ios` otherwise.
+- **Platform:** `android` for `os.name: Android`, `ios` otherwise.
 - **Key:** one application per `service.name`, as obs-execution#645 has it: a React Native app is
   one row, with the platforms it reported on (`VALUES(platform)`).
 - **Framework:** React Native will be marked by `elastic.app.framework.name`, pending the SDK team's
@@ -1695,20 +1736,62 @@ column of every row.
 A second task (`digital_experience:mobile-sessions-summaries`) summarizes EDOT Android and EDOT iOS
 sessions into `digital-experience-sessions-mobile-<version>`, with the same loop, settings and
 checkpoints as the browser one, and its own `MOBILE_SESSIONS_VERSION`, template and state. No page
-reads them yet. It reads events by `telemetry.sdk.name` (`android`, `iOS`) rather than the SDK
-language, as EDOT Android's is `java`, like any Java backend. Both SDKs are moving to the upstream
-`telemetry.sdk.*` values, so it also reads events with `telemetry.distro.name: elastic` and an
-`os.name` of `Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`). A summary has start/end time and duration, events,
+reads them yet. It reads events with `telemetry.distro.name: elastic` and an `os.name` of
+`Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`), rather than by the SDK language, as EDOT
+Android's is `java`, like any Java backend, or by `telemetry.sdk.name`, which is the upstream one.
+A summary has start/end time and duration, events,
 crashes (`app.crash`, or `crash` from older EDOT iOS), screen views (EDOT iOS `UIViewController`
 spans), taps (`app.widget.click`), HTTP requests (once per span id, as both SDKs may send a span
-twice) and failed requests, the platform (`android` or `ios`, from the OS name, or from
-`telemetry.sdk.name` for an older EDOT Android that sends no OS), and the
+twice) and failed requests, the platform (`android` or `ios`, from the OS name), and the
 environment, user, app version, build and installation id, device model identifier, OS,
 connection type and geo attributes of its latest events (`MOBILE_SESSION_ATTRIBUTE_FIELDS`). An
 EDOT iOS crash report's app and OS version come from its `Version:` and `OS Version:` lines
 (`reportRelease()`, `reportOsVersion()`), not from the launch that sent it. The
 installation id is a random id per install that both SDKs send, so it counts installs, a proxy for
 users that needs no opt-in user id.
+
+`screen_names` (a keyword list) holds the distinct `app.screen.name` of the session's events, as
+sent, the first 100 in alphabetical order of at most `MAX_SCREEN_NAME_LENGTH` characters. Crash
+group summaries hold `screen_names` too: the crash-time screens of the group's crashes, bounded the
+same way (`screenNamesOf()`). The list isn't paired with `times`, so a group whose session crashed
+on two screens matches either one for its occurrences in the range, even those on the other screen,
+until each occurrence keeps its own screen.
+
+##### Screens and rendering
+
+The Overview's Views section and its rendering charts read the raw OTel events, not the summaries.
+Like the Network tab, their routes tell whether the user can read only some of those indices
+(`isPartial`), and the panels then warn that values may be missing. The Overview's KQL query
+filters the session summaries, so it doesn't apply to these panels, which say so while one is set,
+and don't refetch when it changes:
+
+- `elastic.app.screen.load` spans (with `app.screen.name`), proposed to EDOT Android and EDOT iOS
+  like the rendering events, give each screen's loads, its users (distinct `app.installation.id`)
+  and its average load time. A retried export can store a span twice, so the tables count the loads
+  with `COUNT_DISTINCT(span_id)` at its highest precision (40,000), in one pass per screen rather
+  than one group per load, since the Overview reads them on every change. It is an estimate, within
+  about 0.2% of the exact count on the synthtrace data, but the same in every table and the error
+  rate, which count the same spans. A load stored twice weighs twice in the average load time. A
+  screen needs `MOBILE_VIEWS_MIN_LOADS` (20) loads to rank among the slowest. Handled errors are `exception` events with `app.screen.name`, and the
+  error rate is the errors divided by the loads of the screen. Crashes per screen read the
+  crash-time `app.screen.name` of `app.crash` events, the EDOT iOS crashes sent too late left out as
+  from every crash count. Errors and crashes are counted per record, as log records have no id to
+  count them once by, so a retried export counts them twice. An app whose SDK sends no load spans
+  has empty usage and slowest tables, and no error rate. The four tables are read apart: a failed one
+  shows an error and lists in `failedTables`, and the section fails only when all four do.
+- `elastic.app.screen.rendering` events, one per screen visit and proposed to the SDKs, carry
+  `elastic.app.screen.frame.count`, `elastic.app.screen.frame.slow.count` (over 16 ms, up to
+  700 ms) and `elastic.app.screen.frame.frozen.count` (over 700 ms), the first frame excluded.
+  Android API 24+ and iOS 18+ send them. The Performance charts plot the share of visits with a
+  frozen frame and the share of frames over 16 ms (slow plus frozen), both over the visits that sent
+  the event only.
+- The queries and their row mappers live in `common/mobile/views.ts` and
+  `common/mobile/rendering.ts`; the route handlers only run them, as for the other raw-event panels.
+- **Screen** is a regular mobile filter under **All filters**, with include and exclude, whose
+  options list the screens of `screen_names` (`MV_EXPAND`ed). Clicking a row of a Views table
+  toggles it. The summary panels then keep the sessions that showed the screen, the Crashes tab
+  the crash groups with a crash on it, and the Views tables, the rendering charts and the Discover
+  links the events on it.
 
 Summaries are keyed by the **lowercased** `session.id` (`TO_LOWER` in the query, as EDOT iOS reports
 uppercase ids), and the query filters each id as sent, lowercased and uppercased. Version 2 adds:

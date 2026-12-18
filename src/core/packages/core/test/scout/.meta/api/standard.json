@@ -1,5 +1,5 @@
 {
-  "sha1": "c0175985bac01666a13b4284802ae5ef75d7671d",
+  "sha1": "60c5b92eb33f652ccce290a48328761185ccde26",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -340,6 +340,19 @@
         "file": "src/core/packages/core/test/scout/api/tests/cookies.spec.ts",
         "line": 26,
         "column": 8
+      }
+    },
+    {
+      "id": "d29a833817b982f-8e0af94a8182aa1",
+      "title": "Saved Objects Field Count capture",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/saved_objects_field_count.spec.ts",
+        "line": 48,
+        "column": 23
       }
     },
     {

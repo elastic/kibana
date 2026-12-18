@@ -13,6 +13,7 @@ import { useConversationId } from '../../../../context/conversation/use_conversa
 import { useEventActorName } from '../../../../hooks/use_event_actor_name';
 import { AuthorHeader } from '../author_header';
 import { TimelineRenderErrorBoundary } from '../timeline_render_error_boundary';
+import { useHoverOrFocus } from '../use_hover_or_focus';
 import type { CustomEventItem } from '../types';
 
 const labels = {
@@ -35,6 +36,7 @@ interface CustomEventRowProps {
 /** The icon and header draw only when the definition's `getHeader` returns data. */
 const CustomEventRow = ({ item, conversationId, isStreaming }: CustomEventRowProps) => {
   const { euiTheme } = useEuiTheme();
+  const { isActive, handlers } = useHoverOrFocus();
   const { definition, event } = item;
   const authorName = useEventActorName(event.actor);
   const ctx = { conversationId, isStreaming };
@@ -55,6 +57,7 @@ const CustomEventRow = ({ item, conversationId, isStreaming }: CustomEventRowPro
       alignItems="flexStart"
       responsive={false}
       data-test-subj="agentBuilderTimelineCustomEvent"
+      {...handlers}
     >
       <EuiFlexItem
         grow={false}
@@ -67,7 +70,12 @@ const CustomEventRow = ({ item, conversationId, isStreaming }: CustomEventRowPro
         <EuiFlexGroup direction="column" gutterSize="s">
           {header && (
             <EuiFlexItem grow={false}>
-              <AuthorHeader name={authorName} label={header.label} startedAt={event.created_at} />
+              <AuthorHeader
+                name={authorName}
+                label={header.label}
+                startedAt={event.created_at}
+                isActive={isActive}
+              />
             </EuiFlexItem>
           )}
           <EuiFlexItem grow={false}>{content}</EuiFlexItem>

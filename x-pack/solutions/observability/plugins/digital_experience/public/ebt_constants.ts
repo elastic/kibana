@@ -63,6 +63,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   VIEW_ALL: 'viewAll',
   /** The user opens a dashboard of an application from its Overview. */
   VIEW_DASHBOARD: 'viewDashboard',
+  /** The user opens the details of a row in a flyout, e.g. a page of Top pages. */
+  VIEW_DETAILS: 'viewDetails',
+  /** The user closes the details of a row. */
+  CLOSE_DETAILS: 'closeDetails',
   VIEW_ERRORS: 'viewErrors',
   /** The user saves a page's panels as a Kibana dashboard. */
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
@@ -138,6 +142,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CREATE_SLO: 'createSlo',
   /** The user takes the SLO of a template on to the SLO plugin's editor, before creating it. */
   OPEN_SLO_EDITOR: 'openSloEditor',
+  /** The user picks a place in a journey, e.g. a page, to see the sessions that went through it. */
+  SELECT_JOURNEY_NODE: 'selectJourneyNode',
+  /** The user zooms a journey in or out, or fits all of it in view. */
+  ZOOM_JOURNEY: 'zoomJourney',
 } as const;
 
 /*
@@ -149,6 +157,11 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
+  /** A card of a journey chart. */
+  JOURNEY_NODE: 'journeyNode',
+  JOURNEY_ZOOM_IN: 'journeyZoomIn',
+  JOURNEY_ZOOM_OUT: 'journeyZoomOut',
+  JOURNEY_FIT_VIEW: 'journeyFitView',
 } as const;
 
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {
@@ -158,6 +171,7 @@ export const MOBILE_APPLICATION_EBT_ELEMENTS = {
   NETWORK_FILTER: 'mobileNetworkFilter',
   DEVICE_FILTER: 'mobileDeviceFilter',
   COUNTRY_FILTER: 'mobileCountryFilter',
+  SCREEN_FILTER: 'mobileScreenFilter',
   RETRY: 'mobileRetry',
   ALL_FILTERS: 'mobileAllFilters',
   ALL_FILTERS_APPLY: 'mobileAllFiltersApply',
@@ -205,10 +219,16 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   COUNTRY_SESSIONS_LINK: 'overviewCountrySessionsLink',
   FRUSTRATION_SESSIONS_LINK: 'overviewFrustrationSessionsLink',
   ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
-  ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
-  ENTRIES_RETRY: 'overviewEntryPagesRetry',
   VERSIONS_RETRY: 'overviewVersionsRetry',
   VERSIONS_DASHBOARD_LINK: 'overviewVersionsDashboardLink',
+  PAGE_DETAILS_OPEN: 'overviewPageDetailsOpen',
+  PAGE_DETAILS_CLOSE: 'overviewPageDetailsClose',
+  PAGE_DETAILS_RETRY: 'overviewPageDetailsRetry',
+  PAGE_DETAILS_FILTER: 'overviewPageDetailsFilter',
+  PAGE_DETAILS_SEGMENT_FILTER: 'overviewPageDetailsSegmentFilter',
+  PAGE_DETAILS_VIEWED_SESSIONS: 'overviewPageDetailsViewedSessions',
+  PAGE_DETAILS_STARTED_SESSIONS: 'overviewPageDetailsStartedSessions',
+  PAGE_DETAILS_ERRORS: 'overviewPageDetailsErrors',
   VERSION_COMPARISON_LINK: 'overviewVersionComparisonLink',
   VERSION_COMPARISON_RETRY: 'overviewVersionComparisonRetry',
   VERSION_COMPARISON_DASHBOARD_LINK: 'overviewVersionComparisonDashboardLink',
@@ -319,6 +339,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   WITHOUT_USER_FILTER: 'sessionsWithoutUserFilter',
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
+  VISITED_PAGE_FILTER: 'sessionsVisitedPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
   BROWSER_FILTER: 'sessionsBrowserFilter',
   OS_FILTER: 'sessionsOsFilter',
