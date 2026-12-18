@@ -253,6 +253,32 @@ describe('ApplicationUsageBuffer', () => {
     expect(repository.incrementCounter).toHaveBeenCalledTimes(1);
   });
 
+  it('does not retry the failed writes of the final flush', async () => {
+    const error = new Error('Oh no!');
+    repository.incrementCounter.mockRejectedValue(error);
+
+    buffer.add([createReport({ appId: 'app1', numberOfClicks: 1 })], timestamp);
+    await buffer.stop();
+
+    expect(repository.incrementCounter).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(error);
+  });
+
+  it('stops retrying the writes waiting for their backoff on stop', async () => {
+    const error = new Error('Oh no!');
+    repository.incrementCounter.mockRejectedValue(error);
+
+    buffer.add([createReport({ appId: 'app1', numberOfClicks: 1 })], timestamp);
+    await jest.advanceTimersByTimeAsync(BUFFER_DURATION_MS);
+    expect(repository.incrementCounter).toHaveBeenCalledTimes(1);
+
+    await buffer.stop();
+
+    expect(repository.incrementCounter).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(error);
+  });
+
   it('resolves stop once the running and the pending writes finish', async () => {
     const pendingWrites: Array<() => void> = [];
     repository.incrementCounter.mockImplementation(

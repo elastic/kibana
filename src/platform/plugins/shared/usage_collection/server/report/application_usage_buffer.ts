@@ -12,7 +12,7 @@ import moment from 'moment';
 import type { ISavedObjectsRepository, Logger } from '@kbn/core/server';
 import type { ApplicationUsageReport } from './schema';
 import { getDailyId } from '../../common/application_usage';
-import { USAGE_COUNTERS_BACKOFF_DELAY_IN_MS } from '../../common/constants';
+import { withRetries } from '../usage_counters/common/with_retries';
 
 /** Maximum number of `application_usage_daily` documents written in parallel. */
 export const MAX_CONCURRENT_APPLICATION_USAGE_WRITES = 10;
@@ -53,6 +53,7 @@ export class ApplicationUsageBuffer implements IApplicationUsageBuffer {
   private flushTimer?: NodeJS.Timeout;
   private ongoingFlush?: Promise<void>;
   private isStopped = false;
+  private readonly stop$ = new Rx.ReplaySubject<void>(1);
 
   constructor({ logger, retryCount, bufferDurationMs }: ApplicationUsageBufferDeps) {
     this.logger = logger;
@@ -86,9 +87,14 @@ export class ApplicationUsageBuffer implements IApplicationUsageBuffer {
     });
   };
 
-  /** Stops accepting new entries and resolves once the pending ones are written. */
+  /**
+   * Stops accepting new entries and resolves once the pending ones are written.
+   * Failed writes are not retried anymore, so that the plugin stops in time.
+   */
   public stop = async (): Promise<void> => {
     this.isStopped = true;
+    this.stop$.next();
+    this.stop$.complete();
     clearInterval(this.flushTimer);
     await this.ongoingFlush;
     await this.flush();
@@ -118,14 +124,11 @@ export class ApplicationUsageBuffer implements IApplicationUsageBuffer {
   };
 
   private storeDailyUsage$(repository: ISavedObjectsRepository, usage: DailyApplicationUsage) {
-    return Rx.defer(() => incrementDailyUsage(repository, usage)).pipe(
-      Rx.retry({
-        count: this.retryCount,
-        delay: (error, retryIndex) => {
-          this.logger.debug(`Error: ${error.message}, retrying attempt ${retryIndex}`);
-          return Rx.timer(Math.pow(2, retryIndex) * USAGE_COUNTERS_BACKOFF_DELAY_IN_MS);
-        },
-      }),
+    return withRetries(() => incrementDailyUsage(repository, usage), {
+      retryCount: this.retryCount,
+      logger: this.logger,
+      stop$: this.stop$,
+    }).pipe(
       Rx.catchError((error) => {
         this.logger.warn(error);
         return Rx.EMPTY;
