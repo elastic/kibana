@@ -12,8 +12,10 @@
  * spec corrections that no longer apply to it.
  */
 
-import type { ConnectorDrift, OperationLocation, StaleCorrection } from '../detect_drift';
-import { OVERLAY } from '../../spec/load_vendor_specs';
+import type { OperationLocation } from '../locate_operation';
+import type { ConnectorDrift, StaleCorrection } from '../drift_types';
+import { operationLabel } from '../../common/matched_operation';
+import { OVERLAY } from '../../common/vendor_api_files';
 import type { Addition } from '../new_in_vendor_api';
 import { newInVendorApi } from '../new_in_vendor_api';
 import type { DriftConclusions } from './drift_conclusions';
@@ -97,7 +99,7 @@ const targetText = (target: string): string => {
     return code(target);
   }
   const [, targetPath, method, rest] = match;
-  const operation = code(method ? `${method.toUpperCase()} ${targetPath}` : targetPath);
+  const operation = code(method ? operationLabel({ method, path: targetPath }) : targetPath);
   return rest ? `${operation}: ${code(rest)}` : operation;
 };
 

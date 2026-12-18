@@ -182,17 +182,37 @@ describe('combineEmulators', () => {
       expect(calls).toEqual([expect.objectContaining({ connector: 'vendor', token: true })]);
     });
 
-    it('still reaches the relative server on hosts no spec names', async () => {
+    it('reaches the relative server on hosts no spec names only with its credential', async () => {
       const { fetch, calls, answers, namesHost } = createWithSelfHosted();
       const url = 'https://argocd.internal.example/x/y';
 
-      expect((await fetch(url)).status).toBe(204);
+      const untagged = await fetch(url);
+      expect(untagged.status).toBe(404);
+      expect(await untagged.json()).toEqual(
+        expect.objectContaining({
+          detail: expect.stringContaining(
+            `self_hosted match it on any host, so send the credential of the connector it's for: ${emulatorCredential(
+              'self_hosted'
+            )}`
+          ),
+        })
+      );
+      expect((await fetch(url, bearer(emulatorCredential('self_hosted')))).status).toBe(204);
 
       expect(calls).toEqual([
+        expect.objectContaining({ status: 404 }),
         expect.objectContaining({ connector: 'self_hosted', operation: 'getItem' }),
       ]);
       expect(answers('GET', new URL(url))).toBe(true);
       expect(namesHost('GET', new URL(url))).toBe(false);
+    });
+
+    it('reaches the relative server untagged when it is the only connector', async () => {
+      const { fetch } = combineEmulators({
+        self_hosted: createEmulatorFetch({ specs: [selfHostedSpec] }),
+      });
+
+      expect((await fetch('https://argocd.internal.example/x/y')).status).toBe(204);
     });
 
     it('lets the credential pick the relative server on a named host', async () => {
@@ -222,11 +242,14 @@ describe('combineEmulators', () => {
       expect(namesHost('GET', new URL('https://okta.internal.example/x/y'))).toBe(false);
     });
 
-    it('still reaches that server on hosts no spec names', async () => {
+    it('reaches that server on hosts no spec names only with its credential', async () => {
       const { fetch, calls } = createWithAnyHost(anyHostSpec);
+      const url = 'https://okta.internal.example/x/y';
 
-      expect((await fetch('https://okta.internal.example/x/y')).status).toBe(204);
+      expect((await fetch(url)).status).toBe(404);
+      expect((await fetch(url, bearer(emulatorCredential('any_host')))).status).toBe(204);
       expect(calls).toEqual([
+        expect.objectContaining({ status: 404 }),
         expect.objectContaining({ connector: 'any_host', operation: 'getItem' }),
       ]);
     });
@@ -342,6 +365,97 @@ describe('combineEmulators', () => {
       ['one_drive', true],
       ['one_drive', undefined],
     ]);
+  });
+
+  it('tags tokens nested in the response, as Slack returns its user token', async () => {
+    const { fetch } = combineEmulators({
+      slack2: createEmulatorFetch({
+        specs: [graphSpec('/me')],
+        oauth: {
+          tokenUrls: [
+            {
+              url: 'https://slack.example.com/api/oauth.v2.access',
+              grants: [
+                { grantType: 'client_credentials', accessTokenPath: 'authed_user.access_token' },
+              ],
+            },
+          ],
+        },
+      }),
+      one_drive: createEmulatorFetch({ specs: [graphSpec('/me/drive')] }),
+    });
+
+    const token = await fetch('https://slack.example.com/api/oauth.v2.access', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=client_credentials&client_id=${emulatorCredential('slack2')}`,
+    });
+
+    expect((await token.json()).authed_user.access_token).toMatch(/^emulate-slack2\./);
+  });
+
+  it('tags the token where the grant puts it, whatever the field is called', async () => {
+    const { fetch, calls } = combineEmulators({
+      outlook: createEmulatorFetch({ specs: [graphSpec('/me')] }),
+      one_drive: createEmulatorFetch({
+        specs: [graphSpec('/me')],
+        oauth: {
+          tokenUrls: [
+            {
+              url: 'https://login.example.com/token',
+              grants: [{ grantType: 'client_credentials', accessTokenPath: 'data.token' }],
+            },
+          ],
+        },
+      }),
+    });
+
+    const response = await fetch('https://login.example.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=client_credentials&client_id=${emulatorCredential('one_drive')}`,
+    });
+    const { token } = (await response.json()).data;
+    await fetch(`${GRAPH}/me`, bearer(token));
+
+    expect(token).toMatch(/^emulate-one_drive\./);
+    expect(calls.map(({ connector }) => connector)).toEqual(['one_drive', 'one_drive']);
+  });
+
+  it('tags each token at its own path when exchanges at one URL overlap', async () => {
+    const { fetch } = combineEmulators({
+      outlook: createEmulatorFetch({ specs: [graphSpec('/me')] }),
+      one_drive: createEmulatorFetch({
+        specs: [graphSpec('/me')],
+        oauth: {
+          tokenUrls: [
+            {
+              url: 'https://login.example.com/token',
+              grants: [
+                { grantType: 'client_credentials', accessTokenPath: 'app.token' },
+                { grantType: 'refresh_token', accessTokenPath: 'user.token' },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+    const exchange = async (grant: string) => {
+      const response = await fetch('https://login.example.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: `${grant}&client_id=${emulatorCredential('one_drive')}`,
+      });
+      return response.json();
+    };
+
+    const [app, user] = await Promise.all([
+      exchange('grant_type=client_credentials'),
+      exchange('grant_type=refresh_token&refresh_token=issued'),
+    ]);
+
+    expect(app.app.token).toMatch(/^emulate-one_drive\./);
+    expect(user.user.token).toMatch(/^emulate-one_drive\./);
   });
 
   it('leaves a response alone when a token request overlaps it', async () => {

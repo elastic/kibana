@@ -37,6 +37,13 @@ describe('createGhIssueTracker', () => {
     ]);
   });
 
+  it.each(['elastic', 'elastic/kibana/issues', '../user', 'elastic/..', 'elastic/kibana?x=1'])(
+    'refuses %s as the repository, since it goes into API paths',
+    (repo) => {
+      expect(() => createGhIssueTracker(repo, jest.fn())).toThrow(/owner\/name/);
+    }
+  );
+
   it('creates, updates, comments and labels with a JSON body', async () => {
     const ghApi: RunGhApi = jest.fn(
       async () =>

@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../detect_drift';
-import type { DriftProblem } from '../../drift_problem';
+import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../drift_types';
+import type { DriftProblem } from '../../common/drift_problem';
 import { drifted, healthy } from '../drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from '.';
 
@@ -39,7 +39,6 @@ const moved: ConnectorDrift = {
   snapshotProblems: [],
   latestProblems: ['getIssue: GET /api/0/issues/string/ matches no operation of any source'],
   verdict: 'vendor-drift',
-  overlayFindings: ['overlay.yaml action 1 matches nothing in any source'],
   outcome: 'issue',
   actions: [
     {
@@ -708,6 +707,58 @@ describe('renderDriftIssue', () => {
     // The spec change on an operation no action calls
     expect(body).toContain(
       '| Request changed | `GET /items` | decreased the max of `limit` to 50 (`request-parameter-max-decreased`) | Refresh the artifacts, unless the connector depends on it |'
+    );
+  });
+
+  it('fails an action that calls an endpoint the vendor removed, apart from those no spec describes', () => {
+    const { title, body } = renderDriftIssue(
+      {
+        ...drifted,
+        actions: [
+          ...(drifted.actions ?? []).filter(({ action }) => action === 'getItem'),
+          {
+            action: 'runPlay',
+            operations: [],
+            unmatched: [
+              {
+                operation: 'POST /plays/{id}/run',
+                reason:
+                  'Plays reached end of life; see https://github.com/elastic/kibana/issues/306704',
+                status: 'removed',
+              },
+            ],
+            snapshotProblems: [],
+            latestProblems: [],
+          },
+          {
+            action: 'quota',
+            operations: [],
+            unmatched: [{ operation: 'GET /quota/', reason: 'Not in the spec' }],
+            snapshotProblems: [],
+            latestProblems: [],
+          },
+        ],
+      },
+      { owners: [] }
+    );
+
+    expect(title).toBe('[Connectors][Validation] `.acme`: 2 actions need attention');
+    expect(body).toContain(
+      '> **1 of 3 actions works with the latest spec. 2 actions need attention.**'
+    );
+    expect(body).toContain('`runPlay` calls an endpoint the vendor removed.');
+    expect(body).toContain(
+      "`quota` calls an endpoint no spec describes, so it isn't checked (see the table)."
+    );
+    expect(body).not.toContain('`runPlay` calls an endpoint no spec describes');
+    expect(body).toContain(
+      '| `runPlay` | `POST /plays/{id}/run` | ❌ Fails | Removed by the vendor: `POST /plays/{id}/run` ([#306704](https://github.com/elastic/kibana/issues/306704), see below) |'
+    );
+    expect(body).toContain(
+      '❌ **Removed by the vendor** (`runPlay`): the manifest records why: _Plays reached end of life; see https://github.com/elastic/kibana/issues/306704_'
+    );
+    expect(body).toContain(
+      '➖ **Not in the spec** (`quota`): the manifest records why: _Not in the spec_'
     );
   });
 

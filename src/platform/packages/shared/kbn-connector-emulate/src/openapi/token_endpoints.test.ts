@@ -724,3 +724,195 @@ describe('token endpoints', () => {
     });
   });
 });
+
+describe('OAuth endpoints the specs do not declare', () => {
+  const JSON_HEADERS = { 'content-type': 'application/json' };
+  const post = (
+    mockFetch: typeof fetch,
+    url: string,
+    body: string,
+    headers: Record<string, string> = FORM
+  ) => mockFetch(url, { method: 'POST', headers, body });
+
+  it('serves listed token URLs, with any value for a variable, ahead of the operations there', async () => {
+    const { fetch: mockFetch, calls } = createEmulatorFetch({
+      specs: [spec],
+      oauth: {
+        tokenUrls: [
+          {
+            url: 'https://login.example.com/{tenant}/token',
+            grants: [{ grantType: 'client_credentials' }],
+          },
+          {
+            url: 'https://api.example.com/v1/items',
+            grants: [{ grantType: 'client_credentials' }],
+          },
+        ],
+      },
+    });
+
+    const tenant = await post(
+      mockFetch,
+      'https://login.example.com/tenant-1/token',
+      'grant_type=client_credentials&client_id=id'
+    );
+    const shadowed = await post(
+      mockFetch,
+      'https://api.example.com/v1/items',
+      'grant_type=client_credentials&client_id=id'
+    );
+    const otherGrant = await post(
+      mockFetch,
+      'https://login.example.com/tenant-1/token',
+      'grant_type=password&username=u&password=p'
+    );
+
+    expect([tenant.status, shadowed.status, otherGrant.status]).toEqual([200, 200, 400]);
+    expect(calls.map(({ operation }) => operation)).toEqual([
+      'OAuth token',
+      'OAuth token',
+      'OAuth token',
+    ]);
+  });
+
+  it('takes a grant sent as JSON with its own username field', async () => {
+    const { fetch: mockFetch } = createEmulatorFetch({
+      specs: [spec],
+      oauth: {
+        tokenUrls: [
+          {
+            url: 'https://tq.example.com/api/token',
+            grants: [{ grantType: 'password', bodyFormat: 'json', usernameField: 'email' }],
+          },
+        ],
+      },
+    });
+    const url = 'https://tq.example.com/api/token';
+
+    const json = await post(
+      mockFetch,
+      url,
+      JSON.stringify({ grant_type: 'password', email: 'a@b.c', password: 'p' }),
+      JSON_HEADERS
+    );
+    const noEmail = await post(
+      mockFetch,
+      url,
+      JSON.stringify({ grant_type: 'password', username: 'u', password: 'p' }),
+      JSON_HEADERS
+    );
+    const form = await post(mockFetch, url, 'grant_type=password&email=a%40b.c&password=p');
+
+    expect(json.status).toBe(200);
+    expect(await noEmail.json()).toEqual(
+      expect.objectContaining({ error: 'invalid_request', error_description: 'Missing email' })
+    );
+    expect(await form.json()).toEqual(
+      expect.objectContaining({
+        error: 'invalid_request',
+        error_description: 'Token requests must be sent as application/json',
+      })
+    );
+  });
+
+  it('puts the access token where the client reads it', async () => {
+    const { fetch: mockFetch } = createEmulatorFetch({
+      specs: [spec],
+      oauth: {
+        tokenUrls: [
+          {
+            url: 'https://slack.example.com/api/oauth.v2.access',
+            grants: [
+              { grantType: 'client_credentials', accessTokenPath: 'authed_user.access_token' },
+            ],
+          },
+        ],
+      },
+    });
+
+    const response = await post(
+      mockFetch,
+      'https://slack.example.com/api/oauth.v2.access',
+      'grant_type=client_credentials&client_id=id'
+    );
+
+    expect(await response.json()).toEqual({
+      authed_user: {
+        access_token: 'contract-mock-access-token',
+        token_type: 'Bearer',
+        expires_in: 3600,
+      },
+    });
+  });
+
+  it('answers token and authorization requests to URLs no operation matches, when asked to', async () => {
+    const unlisted = createEmulatorFetch({
+      specs: [spec],
+      oauth: { unlisted: { grants: [{ grantType: 'client_credentials' }], authorization: true } },
+    });
+    const without = createEmulatorFetch({ specs: [spec] });
+    const authorizeUrl =
+      'https://entered.example.com/authorize?response_type=code&client_id=id&redirect_uri=https%3A%2F%2Fkibana%2Fcb';
+    const statuses = async (mockFetch: typeof fetch) => [
+      (
+        await post(
+          mockFetch,
+          'https://entered.example.com/token',
+          'grant_type=client_credentials&client_id=id'
+        )
+      ).status,
+      (await post(mockFetch, 'https://entered.example.com/token', 'client_id=id')).status,
+      (await mockFetch(authorizeUrl, { redirect: 'manual' })).status,
+    ];
+
+    expect(await statuses(unlisted.fetch)).toEqual([200, 404, 302]);
+    expect(await statuses(without.fetch)).toEqual([404, 404, 404]);
+    // Only listed URLs are the emulator's own; unlisted ones are any URL.
+    expect(unlisted.answers('POST', new URL('https://entered.example.com/token'))).toBe(false);
+  });
+
+  it('answers unlisted grants at a token URL the spec declares for other flows', async () => {
+    // The user can enter the vendor's own token URL, as an Okta org's is.
+    const specTokenUrl = 'https://api.example.com/oauth/token';
+    const unlisted = createEmulatorFetch({
+      specs: [spec],
+      oauth: { unlisted: { grants: [{ grantType: 'client_credentials' }] } },
+    });
+    const without = createEmulatorFetch({ specs: [spec] });
+    const clientCredentials = 'grant_type=client_credentials&client_id=id';
+
+    expect((await post(unlisted.fetch, specTokenUrl, clientCredentials)).status).toBe(200);
+    expect(
+      (await post(unlisted.fetch, specTokenUrl, 'grant_type=password&username=u&password=p')).status
+    ).toBe(200);
+    expect(await (await post(without.fetch, specTokenUrl, clientCredentials)).json()).toEqual(
+      expect.objectContaining({ error: 'unsupported_grant_type' })
+    );
+  });
+
+  it('counts listed URLs as answered, and as naming their hosts', () => {
+    const { answers, namesHost } = createEmulatorFetch({
+      specs: [spec],
+      oauth: {
+        tokenUrls: [
+          { url: 'https://login.example.com/token', grants: [{ grantType: 'client_credentials' }] },
+        ],
+        authorizationUrls: ['https://login.example.com/authorize'],
+      },
+    });
+
+    expect(answers('POST', new URL('https://login.example.com/token'))).toBe(true);
+    expect(namesHost('POST', new URL('https://login.example.com/token'))).toBe(true);
+    expect(namesHost('GET', new URL('https://login.example.com/authorize'))).toBe(true);
+    expect(answers('POST', new URL('https://login.example.com/authorize'))).toBe(false);
+  });
+
+  it('throws on listed URLs that are not absolute', () => {
+    expect(() =>
+      createEmulatorFetch({
+        specs: [spec],
+        oauth: { tokenUrls: [{ url: '/token', grants: [{ grantType: 'client_credentials' }] }] },
+      })
+    ).toThrow('The token URL "/token" must be an absolute URL');
+  });
+});

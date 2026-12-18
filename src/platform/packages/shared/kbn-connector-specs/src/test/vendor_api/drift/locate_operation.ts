@@ -8,8 +8,8 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import { isRecord } from '../values';
-import { pathItemOf } from '../openapi_paths';
+import { pathItemOf } from '../spec/openapi_paths';
+import { isRecord } from '../../../lib/is_record';
 
 /** Where a path, or an operation on it, is in a spec. */
 export type OperationLocation =

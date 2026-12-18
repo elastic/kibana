@@ -8,12 +8,12 @@
  */
 
 import type { ConnectorCoverageDocument } from '../connector_coverage/connector_coverage';
-import type { ConnectorDrift, DriftReportEntry, NewerVersionCheck } from './detect_drift';
+import type { ConnectorDrift, DriftReportEntry, NewerVersionCheck } from './drift_types';
 import { DRIFT_ISSUE_LABEL } from './issue_marker';
 import { drifted, healthy } from './drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import type { DriftIssue, IssueTracker, SurfaceDriftOptions } from './surface_drift';
-import { surfaceDrift } from './surface_drift';
+import { renderRefreshPrBody, surfaceDrift } from './surface_drift';
 
 const NEWER = { current: 'v1', latest: 'v2' };
 
@@ -240,6 +240,43 @@ describe('surfaceDrift', () => {
     expect(comments[0][1]).not.toContain('healthy');
   });
 
+  describe('a call to an endpoint the vendor removed', () => {
+    const removed: ConnectorDrift = {
+      ...refreshable,
+      outcome: 'issue',
+      actions: [
+        {
+          action: 'listRules',
+          operations: [],
+          unmatched: [{ operation: 'GET /rules', reason: 'Removed', status: 'removed' }],
+          snapshotProblems: [],
+          latestProblems: [],
+        },
+      ],
+    };
+
+    it('opens an issue, and still refreshes the snapshots', async () => {
+      const { tracker, issues } = createTracker();
+
+      const { actions, refresh, refreshPrBody } = await surface([removed], tracker);
+
+      expect(actions).toEqual([
+        expect.objectContaining({ connector: '.other', action: 'created' }),
+      ]);
+      expect(issues[0].body).toContain('listRules');
+      expect(refresh).toEqual(['.other']);
+      expect(refreshPrBody).toContain('### `.other`');
+    });
+
+    it('refreshes nothing when the specs need an issue too', async () => {
+      const { tracker } = createTracker();
+
+      const { refresh } = await surface([{ ...removed, verdict: 'vendor-drift' }], tracker);
+
+      expect(refresh).toEqual([]);
+    });
+  });
+
   describe('a newer version', () => {
     const NEWER_URL = 'https://x.test/v2.json';
     const withNewer = (
@@ -273,6 +310,50 @@ describe('surfaceDrift', () => {
       expect(actions[0]).toMatchObject({ connector: '.other', action: 'refresh' });
       expect(refreshPrBody).toContain('- `.other`: `main` `v1` → `v2`');
       expect(tracker.create).not.toHaveBeenCalled();
+    });
+
+    describe('the refresh PR description, as the refresh went', () => {
+      const MOVE = '- `.other`: `main` `v1` → `v2`';
+
+      it('matches the summary when every refresh succeeded', async () => {
+        const { refreshPrBody } = await surface([passing], createTracker().tracker);
+
+        expect(renderRefreshPrBody([passing], 'https://buildkite.com/build/1')).toBe(refreshPrBody);
+      });
+
+      it('lists no move for a connector whose move failed, and describes its latest specs', () => {
+        const body = renderRefreshPrBody([passing], undefined, { notMoved: new Set(['.other']) });
+
+        expect(body).not.toContain(MOVE);
+        expect(body).toContain('### `.other`');
+        expect(body).toBe(renderRefreshPrBody([refreshable]));
+      });
+
+      it('leaves out a connector whose move failed when only the move would have changed it', () => {
+        const movingOnly = withNewer(
+          { validates: true, sentByConnector: false, drift: passing.newer?.drift },
+          { ...healthy, connector: '.other' }
+        );
+
+        const body = renderRefreshPrBody([movingOnly], undefined, {
+          notMoved: new Set(['.other']),
+        });
+
+        expect(body).not.toContain('.other');
+      });
+
+      it('leaves out a connector whose refresh failed', () => {
+        const body = renderRefreshPrBody(
+          [passing, { ...refreshable, connector: '.acme' }],
+          undefined,
+          {
+            leftOut: new Set(['.other']),
+          }
+        );
+
+        expect(body).not.toContain('.other');
+        expect(body).toContain('### `.acme`');
+      });
     });
 
     it('opens an issue about one the connector passes against but sends itself, and moves nothing', async () => {

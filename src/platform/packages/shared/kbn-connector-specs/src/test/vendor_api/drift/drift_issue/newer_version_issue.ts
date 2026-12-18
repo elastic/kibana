@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift } from '../detect_drift';
+import type { ConnectorDrift } from '../drift_types';
 import { newerVersionMarkerOf } from '../issue_marker';
 
 /** A source whose vendor names a higher version than its URL does. */

@@ -7,20 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import fs from 'fs/promises';
-import os from 'os';
-import path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { vendorApiExemptionsSchema } from '../exemptions';
-import { listConnectors } from '../find_connector';
-import {
-  collectCoverage,
-  readManifest,
-  readServedTokenUrls,
-  serializeCoverage,
-} from './collect_coverage';
-
-const EXEMPTIONS_FILE = path.resolve(__dirname, '../vendor_api_exemptions.json');
+import { readExemptions } from './exemptions';
+import { listConnectors } from '../common/find_connector';
+import { collectCoverage, serializeCoverage } from './collect_coverage';
 
 describe('collectCoverage', () => {
   it('describes every connector in all_specs.ts once', async () => {
@@ -79,9 +69,7 @@ describe('collectCoverage', () => {
     const byId = new Map(documents.map((document) => [document.connector_id, document]));
     // Driven by the committed list, not by the documents: filtering on `exemption_reason`
     // would drop a connector whose exemption the collector lost, and pass on the rest.
-    const exemptions = vendorApiExemptionsSchema.parse(
-      JSON.parse(await fs.readFile(EXEMPTIONS_FILE, 'utf8'))
-    );
+    const exemptions = readExemptions();
 
     expect(Object.keys(exemptions).length).toBeGreaterThan(0);
     for (const [id, exemption] of Object.entries(exemptions)) {
@@ -110,123 +98,5 @@ describe('collectCoverage', () => {
     for (const { emulated, drift_protection: driftProtection } of documents) {
       expect(driftProtection).toBe(emulated ? 'full' : 'none');
     }
-  });
-});
-
-describe('readManifest', () => {
-  let directory: string;
-
-  beforeEach(async () => {
-    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'connector-coverage-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(directory, { recursive: true, force: true });
-  });
-
-  it('reports no manifest when the connector has none', async () => {
-    await expect(readManifest(directory)).resolves.toBeUndefined();
-  });
-
-  it('fails on a malformed manifest rather than reporting the connector as unrecorded', async () => {
-    await fs.writeFile(path.join(directory, 'manifest.json'), '{ "sources": ');
-
-    await expect(readManifest(directory)).rejects.toThrow(path.join(directory, 'manifest.json'));
-  });
-
-  it('fails on a manifest the schema rejects, naming the file', async () => {
-    await fs.writeFile(
-      path.join(directory, 'manifest.json'),
-      JSON.stringify({ sources: 'not an object', operations: {} })
-    );
-
-    await expect(readManifest(directory)).rejects.toThrow(path.join(directory, 'manifest.json'));
-  });
-});
-
-describe('readServedTokenUrls', () => {
-  let directory: string;
-
-  const writeSnapshot = async (snapshot: unknown) => {
-    await fs.mkdir(path.join(directory, 'snapshots'), { recursive: true });
-    await fs.writeFile(
-      path.join(directory, 'snapshots', 'v1.openapi.json'),
-      JSON.stringify(snapshot)
-    );
-  };
-
-  beforeEach(async () => {
-    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'connector-served-tokens-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(directory, { recursive: true, force: true });
-  });
-
-  const withTokenUrl = (
-    tokenUrl: string,
-    servers: Array<{ url: string; variables?: object | null }>
-  ) => ({
-    openapi: '3.0.3',
-    servers,
-    components: {
-      securitySchemes: {
-        oauth: { type: 'oauth2', flows: { clientCredentials: { tokenUrl, scopes: {} } } },
-      },
-    },
-  });
-
-  it('keeps an absolute token URL as declared', async () => {
-    await writeSnapshot(
-      withTokenUrl('https://id.example.com/token', [{ url: 'https://api.example.com' }])
-    );
-
-    await expect(readServedTokenUrls(directory)).resolves.toEqual(['https://id.example.com/token']);
-  });
-
-  // Okta and Datadog declare a relative token URL against a templated server. Comparing the
-  // raw `/oauth2/v1/token` with a connector's absolute default would never match.
-  it('resolves a relative token URL against the servers, templates included', async () => {
-    await writeSnapshot(withTokenUrl('/oauth2/v1/token', [{ url: 'https://{yourOktaDomain}' }]));
-
-    await expect(readServedTokenUrls(directory)).resolves.toEqual([
-      'https://{yourOktaDomain}/oauth2/v1/token',
-    ]);
-  });
-
-  // The emulator serves such a token URL on each scheme the variable allows, and so must coverage.
-  it("resolves a scheme-relative token URL on a templated server's schemes", async () => {
-    await writeSnapshot(
-      withTokenUrl('//auth.example.com/token', [
-        {
-          url: '{protocol}://api.example.com/v1',
-          variables: { protocol: { default: 'http', enum: ['http', 'https'] } },
-        },
-      ])
-    );
-
-    await expect(readServedTokenUrls(directory)).resolves.toEqual([
-      'http://auth.example.com/token',
-      'https://auth.example.com/token',
-    ]);
-  });
-
-  // An empty `variables:` key in a vendor's YAML is null, which mustn't stop the whole report.
-  it('reads a server whose variables, or one of them, are null', async () => {
-    await writeSnapshot(
-      withTokenUrl('/token', [
-        { url: 'https://a.example.com', variables: null },
-        { url: 'https://b.example.com', variables: { region: null } },
-      ])
-    );
-
-    await expect(readServedTokenUrls(directory)).resolves.toEqual([
-      'https://a.example.com/token',
-      'https://b.example.com/token',
-    ]);
-  });
-
-  it('reports no token URLs when the connector has no snapshots', async () => {
-    await expect(readServedTokenUrls(directory)).resolves.toEqual([]);
   });
 });
