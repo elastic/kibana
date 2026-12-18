@@ -925,6 +925,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 #### {{alerting-v1-system-short}} [kibana-9.5.9-fixes-classic-alerting]
 * Restrict access to reports to the user profile that created them. Before, someone with the same username in a different realm could list, download, and delete your reports, including the output of your scheduled reports. An API key can now access only the reports that it created. Reports that the key's owner created in {{kib}}, or that a different API key created, are no longer included. Reports from before this change stay accessible [#309520]({{kib-pull}}309520).
 * Prevent a rule, connector, or report ID that contains `/` or `..` from pointing the request that {{kib}} sends to a different API endpoint. {{kib}} now encodes these IDs in requests from the rules, connectors, and reporting pages [#310203]({{kib-pull}}310203).
+* Fix the create rule form ignoring the default schedule interval that a rule type sets. New rules started at 1 minute, or at the configured minimum interval when it's longer. When the rule type default is shorter than the minimum, the form now uses the minimum [#311128]({{kib-pull}}311128).
 % !!DEFERRED!! Not in the latest BC. The 9.5 backport PR (#307262) is still open as of 2026-12-18. Re-verify against the next BC.
 % * Fix rule runs failing, and sending no notifications at all, when one of the rule's actions references a connector that was deleted. {{kib}} now skips the actions of the deleted connector with a warning and sends the remaining actions [#307022]({{kib-pull}}307022).
 % !!DEFERRED!! Not in the latest BC (9.5.9-7ae680ff, built from 9be5973c). The 9.5 backport (#305345) merged after the BC was cut. Re-verify against the next BC.
@@ -987,6 +988,7 @@ For the {{elastic-sec}} 9.5.9 release information, refer to [{{elastic-sec}} Sol
 
 #### Workflows [kibana-9.5.9-fixes-workflows]
 * Fix the Agent Builder tools that run a workflow, or a single workflow step, running steps that can change data without asking for approval. In chat, the tools now ask first. In an `ai.agent` workflow step, where no one can approve, the agent stops at the request and the step doesn't run. Calls from MCP clients aren't affected [#299856]({{kib-pull}}299856).
+* Fix a scheduled workflow running with the API key of an earlier save when two saves of the same workflow overlap, such as when two people save it at about the same time. Each save now replaces the scheduled task with one that uses the API key of that save and matches the saved workflow. {{kib}} skips a scheduled run that finds a different version of the workflow than the one its schedule was saved with, and logs a warning that asks you to save the workflow again [#308893]({{kib-pull}}308893).
 
 ## 9.5.8 [kibana-9.5.8-release-notes]
 
