@@ -9,6 +9,7 @@
 
 import { cloneDeep } from 'lodash';
 import type { SavedObjectsTypeMappingDefinition } from '@kbn/core-saved-objects-server';
+import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { apiHelperMocks, type EncryptionHelperMock } from '../../../mocks/api_helpers.mocks';
 import { mergeAndEncryptForUpdate } from './merge_and_encrypt_for_update';
 
@@ -409,35 +410,44 @@ describe('mergeAndEncryptForUpdate', () => {
         );
       });
 
-      it('keeps the stored encrypted attributes exactly as they are stored', async () => {
-        const result = await mergeAndEncrypt({ aad: { kind: 'new-kind' } });
+      it('fails with a bad request error and encrypts nothing', async () => {
+        const storedAttributesBeforeUpdate = cloneDeep(storedAttributes);
 
+        const error = (await mergeAndEncrypt({ aad: { kind: 'new-kind' } }).catch(
+          (e) => e
+        )) as Error;
+
+        expect(SavedObjectsErrorHelpers.isBadRequestError(error)).toBe(true);
+        expect(error.message).toBe(
+          `Unable to update saved object [${TYPE}/${ID}] because its stored encrypted attributes cannot be decrypted. Provide a value for each encrypted attribute, or set it to null to remove it: Bad Request`
+        );
+        expect(encryptionHelper.optionallyEncryptAttributes).not.toHaveBeenCalled();
+        expect(storedAttributes).toEqual(storedAttributesBeforeUpdate);
+      });
+
+      it('fails if the update supplies only some of the stored encrypted attributes', async () => {
+        const error = (await mergeAndEncrypt({
+          aad: { kind: 'new-kind' },
+          secretOne: 'new-secret-one',
+        }).catch((e) => e)) as Error;
+
+        expect(SavedObjectsErrorHelpers.isBadRequestError(error)).toBe(true);
+        expect(encryptionHelper.optionallyEncryptAttributes).not.toHaveBeenCalled();
+      });
+
+      it('succeeds without decrypting if the update sets every stored encrypted attribute to `null`', async () => {
+        const result = await mergeAndEncrypt({
+          aad: { kind: 'new-kind' },
+          secretOne: null,
+          secretTwo: null,
+        });
+
+        expect(encryptionHelper.decryptAttributes).not.toHaveBeenCalled();
         expect(result).toEqual({
           title: 'stored-title',
           aad: { kind: 'new-kind', nested: { one: 'stored-one', two: 'stored-two' } },
-          secretOne: storedAttributes.secretOne,
-          secretTwo: storedAttributes.secretTwo,
-        });
-        // the stored ciphertext must not be encrypted a second time
-        expect(encryptionHelper.optionallyEncryptAttributes).toHaveBeenCalledWith(
-          TYPE,
-          ID,
-          NAMESPACE,
-          {
-            title: 'stored-title',
-            aad: { kind: 'new-kind', nested: { one: 'stored-one', two: 'stored-two' } },
-          }
-        );
-      });
-
-      it('encrypts the supplied encrypted attributes and keeps the other ones as stored', async () => {
-        const result = await mergeAndEncrypt({ secretOne: 'new-secret-one' });
-
-        expect(result).toEqual({
-          title: storedAttributes.title,
-          aad: storedAttributes.aad,
-          secretOne: encryptValue('new-secret-one'),
-          secretTwo: storedAttributes.secretTwo,
+          secretOne: null,
+          secretTwo: null,
         });
       });
     });

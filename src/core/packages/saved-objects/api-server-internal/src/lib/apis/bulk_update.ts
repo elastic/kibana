@@ -317,16 +317,26 @@ export const performBulkUpdate = async <T>(
 
         const typeDefinition = registry.getType(type)!;
 
-        const updatedAttributes = await mergeAndEncryptForUpdate({
-          encryptionHelper,
-          type,
-          id,
-          namespace: objectNamespace || namespace,
-          storedAttributes: migrated!.attributes as Record<string, unknown>,
-          updatedAttributes: documentToSave[type],
-          typeMappings: typeDefinition.mappings,
-          mergeAttributes,
-        });
+        let updatedAttributes: unknown;
+        try {
+          updatedAttributes = await mergeAndEncryptForUpdate({
+            encryptionHelper,
+            type,
+            id,
+            namespace: objectNamespace || namespace,
+            storedAttributes: migrated!.attributes as Record<string, unknown>,
+            updatedAttributes: documentToSave[type],
+            typeMappings: typeDefinition.mappings,
+            mergeAttributes,
+          });
+        } catch (error) {
+          // The update keeps stored encrypted attributes that cannot be decrypted. Only this object
+          // fails. Any other error fails the whole call.
+          if (SavedObjectsErrorHelpers.isBadRequestError(error)) {
+            return left({ id, type, error: errorContent(error) });
+          }
+          throw error;
+        }
 
         const migratedUpdatedSavedObjectDoc = migrationHelper.migrateInputDocument({
           ...migrated!,

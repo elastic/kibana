@@ -9,6 +9,7 @@
 
 import { cloneDeep, isPlainObject } from 'lodash';
 import type { SavedObjectsTypeMappingDefinition } from '@kbn/core-saved-objects-server';
+import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import type { IEncryptionHelper } from '../helpers';
 import { mergeForUpdate } from './merge_for_update';
 
@@ -36,7 +37,9 @@ interface MergeAndEncryptForUpdateParams {
  * attributes, not against the partial ones supplied to the update. The stored encrypted attributes
  * that the update does not replace are kept as they are stored if the merge does not change the
  * AAD. Otherwise they are decrypted first, and encrypted again together with the merged attributes.
- * If they cannot be decrypted, they are kept as they are stored. Any other error fails the update.
+ * If they cannot be decrypted, the update fails with a bad request error, and nothing is written:
+ * provide every encrypted attribute, or set it to `null`, to update such an object. Any other error
+ * also fails the update.
  */
 export const mergeAndEncryptForUpdate = async ({
   encryptionHelper,
@@ -126,16 +129,22 @@ export const mergeAndEncryptForUpdate = async ({
       storedAttributesToDecrypt
     );
 
-    if (!error) {
-      // The decrypted attributes are encrypted again, against the merged attributes.
-      for (const attributeName of Object.keys(retainedEncryptedAttributes)) {
-        mergedAttributes[attributeName] = decryptedAttributes[attributeName];
-        delete retainedEncryptedAttributes[attributeName];
-      }
+    if (error) {
+      // The stored encrypted attributes cannot be encrypted again against the merged attributes.
+      // Written back as they are stored, they would be bound to attributes that they were not
+      // encrypted with, and no key could decrypt them again. The reason for the failure is not
+      // known here: another Kibana node may still be able to decrypt them. So nothing is written.
+      // The encryption extension logs the attribute that it failed to decrypt.
+      throw SavedObjectsErrorHelpers.createBadRequestError(
+        `Unable to update saved object [${type}/${id}] because its stored encrypted attributes cannot be decrypted. Provide a value for each encrypted attribute, or set it to null to remove it`
+      );
     }
-    // With an error, the stored encrypted attributes cannot be decrypted, so they cannot be
-    // encrypted again against the merged attributes. The update must still go through: they are
-    // kept as stored. The encryption extension logs the attribute that it failed to decrypt.
+
+    // The decrypted attributes are encrypted again, against the merged attributes.
+    for (const attributeName of Object.keys(retainedEncryptedAttributes)) {
+      mergedAttributes[attributeName] = decryptedAttributes[attributeName];
+      delete retainedEncryptedAttributes[attributeName];
+    }
   }
 
   // Decrypted values only ever go into `mergedAttributes`, and those are always encrypted here.

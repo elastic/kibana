@@ -24,6 +24,7 @@ import { kibanaMigratorMock } from '../mocks';
 import type { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server-internal';
 import {
   MAIN_SAVED_OBJECT_INDEX,
+  SavedObjectsErrorHelpers,
   isSavedObjectErrorResult,
   type ISavedObjectsEncryptionExtension,
   type SavedObjectsRawDocSource,
@@ -603,65 +604,28 @@ describe('SavedObjectsRepository Encryption Extension', () => {
         expect(getIndexedAttributes()).toEqual({ ...expectedMergedAttributes, encrypted: true });
       });
 
-      it('writes the update and keeps the stored encrypted attributes if they cannot be decrypted', async () => {
+      it('fails without writing if the stored encrypted attributes cannot be decrypted', async () => {
         mockEncryptionExt.hasSameAAD.mockReturnValue(false);
         mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
           attributes: attrs,
           error: new Error('Failed to decrypt attributes'),
         }));
-
-        await updateSuccess(
-          client,
-          repository,
-          registry,
-          encryptedSO.type,
-          encryptedSO.id,
-          { attrOne: 'updated' },
-          { namespace }
+        client.get.mockResponseOnce(
+          getMockGetResponse(registry, { type: encryptedSO.type, id: encryptedSO.id }, namespace),
+          { statusCode: 200 }
         );
-
-        // the stored ciphertext is not passed to encryption again
-        const { attrSecret, attrNotSoSecret, ...storedPublicAttributes } = encryptedSO.attributes;
-        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
-        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(descriptor, {
-          ...storedPublicAttributes,
-          attrOne: 'updated',
-        });
-        expect(getIndexedAttributes()).toEqual({
-          ...encryptedSO.attributes,
-          attrOne: 'updated',
-          encrypted: true,
-        });
-      });
-
-      it('encrypts the supplied attributes and keeps the other stored encrypted attributes if they cannot be decrypted', async () => {
-        mockEncryptionExt.hasSameAAD.mockReturnValue(false);
-        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
-          attributes: attrs,
-          error: new Error('Failed to decrypt attributes'),
+        client.index.mockResponseImplementation((params) => ({
+          body: { _id: params.id, ...mockVersionProps } as estypes.CreateResponse,
         }));
 
-        await updateSuccess(
-          client,
-          repository,
-          registry,
-          encryptedSO.type,
-          encryptedSO.id,
-          { attrSecret: 'new-secret' },
-          { namespace }
-        );
+        const error = await repository
+          .update(encryptedSO.type, encryptedSO.id, { attrOne: 'updated' }, { namespace })
+          .catch((e) => e);
 
-        const { attrSecret, attrNotSoSecret, ...storedPublicAttributes } = encryptedSO.attributes;
-        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(descriptor, {
-          ...storedPublicAttributes,
-          attrSecret: 'new-secret',
-        });
-        expect(getIndexedAttributes()).toEqual({
-          ...storedPublicAttributes,
-          attrSecret: 'new-secret',
-          attrNotSoSecret: encryptedSO.attributes.attrNotSoSecret,
-          encrypted: true,
-        });
+        expect(SavedObjectsErrorHelpers.isBadRequestError(error)).toBe(true);
+        expect(error.message).toContain('its stored encrypted attributes cannot be decrypted');
+        expect(mockEncryptionExt.encryptAttributes).not.toHaveBeenCalled();
+        expect(client.index).not.toHaveBeenCalled();
       });
 
       it('fails without writing if decryption throws', async () => {
@@ -1088,29 +1052,52 @@ describe('SavedObjectsRepository Encryption Extension', () => {
         );
       });
 
-      it('writes the update and keeps the stored encrypted attributes if they cannot be decrypted', async () => {
-        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) => ({
-          attributes: attrs,
-          error: new Error('Failed to decrypt attributes'),
-        }));
+      it('returns an error for an object whose stored encrypted attributes cannot be decrypted and updates the other objects', async () => {
+        const otherId = 'other-encrypted-object';
+        mockEncryptionExt.decryptAttributes.mockImplementation(async (desc, attrs) =>
+          desc.id === encryptedSO.id
+            ? { attributes: attrs, error: new Error('Failed to decrypt attributes') }
+            : { attributes: { ...attrs, attrSecret: 'secret', attrNotSoSecret: 'not-so-secret' } }
+        );
+        const objects = [
+          { type: encryptedSO.type, id: encryptedSO.id, attributes: { attrOne: 'updated' } },
+          { type: encryptedSO.type, id: otherId, attributes: { attrOne: 'updated' } },
+        ];
+        client.mget.mockResponseOnce(getMockMgetResponse(registry, objects));
+        client.bulk.mockResponseOnce(getMockBulkUpdateResponse(registry, [objects[1]]));
 
-        const result = await bulkUpdateSuccess(client, repository, registry, [
-          {
+        const result = await repository.bulkUpdate(objects);
+
+        expect(result.saved_objects).toHaveLength(2);
+        expect(result.saved_objects[0]).toEqual(
+          expect.objectContaining({
             type: encryptedSO.type,
             id: encryptedSO.id,
-            attributes: { ...encryptedSO.attributes, attrSecret: undefined, attrOne: 'updated' },
-          },
-        ]);
+            error: {
+              statusCode: 400,
+              error: 'Bad Request',
+              message: expect.stringContaining(
+                'its stored encrypted attributes cannot be decrypted'
+              ),
+            },
+          })
+        );
+        expect(result.saved_objects[1]).toEqual(
+          expect.objectContaining({ type: encryptedSO.type, id: otherId })
+        );
+        expect(result.saved_objects[1]).not.toHaveProperty('error');
 
-        expect(result.saved_objects[0]).not.toHaveProperty('error');
-        const [, attributesToEncrypt] = mockEncryptionExt.encryptAttributes.mock.calls[0];
-        expect(attributesToEncrypt).not.toHaveProperty('attrSecret');
-        const indexedAttributes = getBulkIndexedAttributes();
-        expect(indexedAttributes).toEqual(
+        // only the other object is encrypted and written
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
+        expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
+          expect.objectContaining({ id: otherId }),
+          expect.anything()
+        );
+        expect(client.bulk).toHaveBeenCalledTimes(1);
+        expect(client.bulk.mock.calls[0][0].operations).toHaveLength(2);
+        expect(getBulkIndexedAttributes()).toEqual(
           expect.objectContaining({ attrOne: 'updated', encrypted: true })
         );
-        // whatever is stored for the encrypted attribute that is not updated is written back as is
-        expect(indexedAttributes).toHaveProperty('attrSecret');
       });
 
       it('fails without writing if decryption throws', async () => {
