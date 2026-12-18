@@ -42,7 +42,7 @@ describe('Mimecast connector', () => {
   it('offers only the read actions to agents', () => {
     const actions = Object.entries(Mimecast.actions);
     const tools = actions.filter(([, action]) => action.isTool);
-    expect(actions).toHaveLength(19);
+    expect(actions).toHaveLength(20);
     expect(tools.map(([name]) => name).sort()).toEqual([
       'decodeUrl',
       'findGroups',

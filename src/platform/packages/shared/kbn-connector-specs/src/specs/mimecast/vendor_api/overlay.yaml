@@ -47,3 +47,7 @@ actions:
             type: string
           previousPage:
             type: string
+  - target: $.paths['/email/cloud-gateway/v1/managed-senders/recipients/{recipient_email}/bulk-delete'].post.parameters[?@.name == 'RECIPIENT_EMAIL']
+    description: 'cloudgateway.yaml names the path parameter RECIPIENT_EMAIL, but the path template is {recipient_email}, so no request can satisfy the spec. The parameter is the recipient address in the path.'
+    update:
+      name: recipient_email

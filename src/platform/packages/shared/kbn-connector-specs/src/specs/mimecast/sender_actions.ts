@@ -9,8 +9,16 @@
 
 import type { ConnectorSpec } from '../../connector_spec';
 import { gatewayPost, mimecastRequest } from './client';
-import type { ListBlockedSenderPoliciesInput, PermitOrBlockSenderInput } from './types';
-import { ListBlockedSenderPoliciesInputSchema, PermitOrBlockSenderInputSchema } from './types';
+import type {
+  ListBlockedSenderPoliciesInput,
+  PermitOrBlockSenderInput,
+  RemoveManagedSenderInput,
+} from './types';
+import {
+  ListBlockedSenderPoliciesInputSchema,
+  PermitOrBlockSenderInputSchema,
+  RemoveManagedSenderInputSchema,
+} from './types';
 
 interface BlockedSenderPolicies {
   policies?: unknown[];
@@ -30,6 +38,24 @@ export const senderActions: ConnectorSpec['actions'] = {
         to: input.to,
         action: input.action,
       }),
+  },
+
+  removeManagedSender: {
+    isTool: false,
+    scope: 'destroy',
+    description:
+      'Remove a sender (address or domain) from the Managed Senders entries of one recipient, to undo permitOrBlockSender. sender and to (the recipient address) are required. Returns sender, to and removed true. Mimecast answers with no body and its API 2.0 has no route that lists Managed Senders, so the removal cannot be read back.',
+    input: RemoveManagedSenderInputSchema,
+    handler: async (ctx, input: RemoveManagedSenderInput) => {
+      await mimecastRequest(ctx, 'removeManagedSender', {
+        method: 'post',
+        url: `/email/cloud-gateway/v1/managed-senders/recipients/${encodeURIComponent(
+          input.to
+        )}/bulk-delete`,
+        data: { ids: [input.sender] },
+      });
+      return { sender: input.sender, to: input.to, removed: true };
+    },
   },
 
   listBlockedSenderPolicies: {

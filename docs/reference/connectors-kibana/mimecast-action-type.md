@@ -50,6 +50,7 @@ Each action needs the permission in the following table in the role of the API a
 | `listManagedUrls` | **URL Protection** \| **Read** |
 | `deleteManagedUrl` | **URL Protection** \| **Edit** |
 | `permitOrBlockSender` | **Gateway** \| **Managed Senders** \| **Edit** |
+| `removeManagedSender` | **Gateway** \| **Managed Senders** \| **Edit** |
 | `listBlockedSenderPolicies` | **Gateway** \| **Policies** \| **Read** |
 | `findGroups` | **Directories** \| **Groups** \| **Read** |
 | `listGroupMembers` | **Directories** \| **Groups** \| **Read** |
@@ -168,6 +169,9 @@ The Mimecast connector exposes the following actions:
 
 `permitOrBlockSender`
 :   Permits or blocks a `sender` (address or domain) for the recipient `to` in Managed Senders. `action` `permit` lets the sender bypass spam checks, and `block` rejects its mail. Returns the entry `id`, `sender`, `to`, and `type`.
+
+`removeManagedSender`
+:   Removes a `sender` (address or domain) from the Managed Senders entries of the recipient `to`, to undo `permitOrBlockSender`. Returns `sender`, `to`, and `removed`. Mimecast answers with no body and has no route that lists Managed Senders, so the removal can't be read back. A sender with no entry also returns success, so a repeated removal succeeds. Other errors fail the action.
 
 `listBlockedSenderPolicies`
 :   Lists the Cloud Gateway blocked-sender policies: `id`, description, option, from and to targets, validity window, and whether each is enabled. It lists policies only. It doesn't return the permitted or blocked sender entries that `permitOrBlockSender` writes to Managed Senders, because Mimecast API 2.0 has no endpoint that lists those entries. `pageSize` is 1 to 100 (default 25). Returns `policies` and `nextPage`.

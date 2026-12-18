@@ -35,6 +35,29 @@ describe('sender actions', () => {
     );
   });
 
+  it('removeManagedSender posts the sender to the bulk-delete route of the recipient', async () => {
+    answer('');
+    const result = await run('removeManagedSender', {
+      sender: 'bad@example.com',
+      to: 'user@example.com',
+    });
+    expect(sent()).toEqual({
+      method: 'post',
+      url: `${API}/email/cloud-gateway/v1/managed-senders/recipients/user%40example.com/bulk-delete`,
+      data: { ids: ['bad@example.com'] },
+    });
+    expect(result).toEqual({ sender: 'bad@example.com', to: 'user@example.com', removed: true });
+  });
+
+  it('removeManagedSender throws the error code of an HTTP 404 answer', async () => {
+    mockClient.request.mockRejectedValueOnce(
+      httpError(404, { errors: [{ code: 'err_not_found', message: 'Not found' }] })
+    );
+    await expect(
+      run('removeManagedSender', { sender: 'bad@example.com', to: 'user@example.com' })
+    ).rejects.toThrow('Mimecast removeManagedSender failed (status 404): err_not_found: Not found');
+  });
+
   it('listBlockedSenderPolicies reads one page of blocked-sender policies', async () => {
     const policy = { id: 'pol-1', description: 'Block spammer', option: 'block_sender' };
     answer({ policies: [policy], meta: { nextPage: 'p2' } });

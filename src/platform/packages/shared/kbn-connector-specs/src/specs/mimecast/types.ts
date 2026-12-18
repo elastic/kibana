@@ -244,6 +244,14 @@ export const PermitOrBlockSenderInputSchema = lazySchema(() =>
 );
 export type PermitOrBlockSenderInput = z.infer<typeof PermitOrBlockSenderInputSchema>;
 
+export const RemoveManagedSenderInputSchema = lazySchema(() =>
+  z.strictObject({
+    sender: text(512).describe('Sender email address or domain of the entry to remove.'),
+    to: text(512).describe('Recipient email address the entry applies to.'),
+  })
+);
+export type RemoveManagedSenderInput = z.infer<typeof RemoveManagedSenderInputSchema>;
+
 export const ListBlockedSenderPoliciesInputSchema = lazySchema(() =>
   z.strictObject({
     pageSize: pageSize(POLICY_PAGE_SIZE_MAX),

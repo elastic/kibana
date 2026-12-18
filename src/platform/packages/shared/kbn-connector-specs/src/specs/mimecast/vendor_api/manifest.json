@@ -207,6 +207,13 @@
         "source": "userandgroupmanagement"
       }
     ],
+    "removeManagedSender": [
+      {
+        "method": "post",
+        "path": "/email/cloud-gateway/v1/managed-senders/recipients/{recipient_email}/bulk-delete",
+        "source": "cloudgateway"
+      }
+    ],
     "searchMessages": [
       {
         "method": "post",
@@ -218,7 +225,7 @@
   "sources": {
     "cloudgateway": {
       "apiVersion": "1.0",
-      "fetchedAt": "2026-12-11T13:37:24.512Z",
+      "fetchedAt": "2026-12-18T17:08:33.998Z",
       "format": "openapi",
       "note": "The spec lists only the global server api.services.mimecast.com. The connector region select also offers the UK, US and DE gateways (uk-api, us-api, de-api.services.mimecast.com) that the Mimecast API Overview page documents: https://developer.services.mimecast.com/api-overview",
       "url": "https://developer.services.mimecast.com/portals/api/sites/mimecast-prod-apigee-developer/liveportal/apis/cloudgateway/download_spec"
