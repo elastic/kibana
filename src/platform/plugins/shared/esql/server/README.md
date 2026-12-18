@@ -9,6 +9,7 @@ Path constants are defined in `@kbn/esql-types` (`kbn-esql-types/src/constants.t
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/internal/esql/autocomplete/sources/{scope}` | Sources (indices, aliases, data streams) for `FROM` autocomplete; `scope` is `local` (default), `remote` or `all` |
+| POST | `/internal/esql/sources/by_name` | The sources that exist among the given `names`, for validation; with `scope` `local` (default), names on remote clusters are not looked up |
 | GET | `/internal/esql/autocomplete/join/indices` | Lookup indices for `JOIN` autocomplete; includes remote indices when `remoteClusters` is passed |
 | GET | `/internal/esql/autocomplete/timeseries/indices` | Index suggestions for time series (`TS`) queries |
 | GET | `/internal/esql/autocomplete/inference_endpoints/{taskType}` | Inference endpoints for a task type |
