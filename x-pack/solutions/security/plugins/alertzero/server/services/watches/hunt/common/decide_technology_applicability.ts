@@ -168,21 +168,25 @@ export const countTechnologyDatasetMatches = (
       )
     : 0;
 
-const unknown = (why: string): TechnologyApplicability => ({ outcome: 'unknown', why });
+/** A conclusion that ends the decision without a skip: hunt as today. */
+type Settled = Exclude<TechnologyApplicability, { outcome: 'no_data' }>;
 
-/** Decides whether the environment holds data for the report's technology; only a positive "no data" skips, and anything unclear hunts as today. */
-export const decideTechnologyApplicability = (
-  input: TechnologyApplicabilityInput
-): TechnologyApplicability => {
-  const {
-    report,
-    trigger,
-    callerSuppliedInputs,
-    ioc,
-    environment,
-    reportMatchCount,
-    datasetMatch,
-  } = input;
+const unknown = (why: string): Settled => ({ outcome: 'unknown', why });
+
+type NamedTechnologies = Extract<ReportTechnologies, { status: 'named' }>;
+
+/** What the decision needs before any search ran: everything except IOC Hunt and the model answer. */
+export type TechnologyApplicabilityPreSearchInput = Omit<
+  TechnologyApplicabilityInput,
+  'ioc' | 'datasetMatch'
+>;
+
+/** Steps 1 to 3: the report, the trigger and the history. Returns what it names when nothing here settles it. */
+const readReportConditions = ({
+  report,
+  trigger,
+  callerSuppliedInputs,
+}: TechnologyApplicabilityPreSearchInput): Settled | { named: NamedTechnologies } => {
   const { technologies } = report;
 
   // 1. The report names only devices or appliances, and describes no adversary activity.
@@ -210,13 +214,13 @@ export const decideTechnologyApplicability = (
   // 3. Only the report's first hunt in this space.
   if (report.huntedBefore) return unknown('this space already hunted the report');
 
-  // 4. IOC Hunt searched everything it had and hit no index.
-  if (ioc.hitIndexCount > 0) {
-    return { outcome: 'applicable', basis: 'IOC Hunt hit an index in this environment' };
-  }
-  if (ioc.gapReasons.length > 0) return unknown('IOC Hunt did not search everything it had');
+  return { named: technologies };
+};
 
-  // 5. The environment was fully visible to discovery.
+/** Step 5: the environment was fully visible to discovery. */
+const readEnvironmentConditions = ({
+  environment,
+}: TechnologyApplicabilityPreSearchInput): Settled | undefined => {
   if (!environment.scopeOk) return unknown('the index scope was not fully resolved');
   if (environment.crossProjectSearch) return unknown('cross-project search is on');
   if (environment.remoteEntry) return unknown('the data view reaches a remote cluster');
@@ -235,7 +239,14 @@ export const decideTechnologyApplicability = (
   if (environment.genericDatasetCount > 0) {
     return unknown('the data view includes generic log datasets that do not name their product');
   }
+  return undefined;
+};
 
+/** Steps 6 and 7: a dataset matched the report, or OT, IoT or network telemetry is present. */
+const readTelemetryConditions = (
+  { environment, reportMatchCount }: TechnologyApplicabilityPreSearchInput,
+  technologies: NamedTechnologies
+): Settled | undefined => {
   // 6. No dataset matched the report's vendor or product.
   if (reportMatchCount > 0) {
     return { outcome: 'applicable', basis: "a dataset matched the report's vendor or product" };
@@ -254,6 +265,44 @@ export const decideTechnologyApplicability = (
       basis: `network telemetry is present (${environment.networkDatasets.join(', ')})`,
     };
   }
+  return undefined;
+};
+
+/**
+ * What the report, the trigger and the environment already settle, before IOC Hunt or the model
+ * run. `search_needed` means only a search can still end in `no_data`, so a caller that pays for
+ * the search asks this first. Every other outcome is one the full decision reaches too, or one it
+ * would have replaced with `applicable` after an IOC hit, so none of them can skip.
+ */
+export const decideTechnologyApplicabilityPreSearch = (
+  input: TechnologyApplicabilityPreSearchInput
+): Settled | { outcome: 'search_needed' } => {
+  const report = readReportConditions(input);
+  if ('outcome' in report) return report;
+  return (
+    readEnvironmentConditions(input) ??
+    readTelemetryConditions(input, report.named) ?? { outcome: 'search_needed' }
+  );
+};
+
+/** Decides whether the environment holds data for the report's technology; only a positive "no data" skips, and anything unclear hunts as today. */
+export const decideTechnologyApplicability = (
+  input: TechnologyApplicabilityInput
+): TechnologyApplicability => {
+  const { ioc, environment, datasetMatch } = input;
+
+  const report = readReportConditions(input);
+  if ('outcome' in report) return report;
+  const technologies = report.named;
+
+  // 4. IOC Hunt searched everything it had and hit no index.
+  if (ioc.hitIndexCount > 0) {
+    return { outcome: 'applicable', basis: 'IOC Hunt hit an index in this environment' };
+  }
+  if (ioc.gapReasons.length > 0) return unknown('IOC Hunt did not search everything it had');
+
+  const settled = readEnvironmentConditions(input) ?? readTelemetryConditions(input, technologies);
+  if (settled) return settled;
 
   // 8. The model was asked which dataset the report is about and named none at all.
   switch (datasetMatch) {

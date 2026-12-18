@@ -25,16 +25,14 @@ import {
 import { tier2AllowedIndices, unqualifiedExclusions } from './common/cps_scope';
 import { resolveHuntScope } from './common/resolve_index_scope';
 import { needsModelDatasetMatch, resolveTier2Targets } from './common/resolve_tier2_targets';
-import type { Tier2Targets, Tier2TargetSource } from './common/resolve_tier2_targets';
+import type { Tier2TargetSource } from './common/resolve_tier2_targets';
+import { decideTechnologyApplicability } from './common/decide_technology_applicability';
 import {
-  countTechnologyDatasetMatches,
-  curatedNetworkDatasets,
-  curatedOtDatasets,
-  decideTechnologyApplicability,
-  isGenericDataset,
-} from './common/decide_technology_applicability';
+  buildIocGateInput,
+  buildPreSearchGateInput,
+  datasetMatchAnswerOf,
+} from './common/evaluate_technology_gate';
 import { buildNoDataGapDetail } from './common/no_data_gap_detail';
-import type { DatasetMatchAnswer } from './common/decide_technology_applicability';
 import { generateRecommendations } from './common/build_recommendations';
 import { selectHuntCallModel } from './common/select_hunt_call_model';
 import { buildHuntHeadline, buildHuntNarrative } from './common/build_hunt_narrative';
@@ -571,16 +569,6 @@ const buildSkippedReportResult = ({
   };
 };
 
-/** What the dataset-match model did on this run, in the terms the applicability decision reads. */
-const datasetMatchAnswerOf = ({
-  dataset_match: match,
-  empty_answer: emptyAnswer,
-}: Tier2Targets): DatasetMatchAnswer => {
-  if (match === undefined) return 'not_called';
-  if (match.status === 'failed' || match.status === 'matched') return match.status;
-  return emptyAnswer ?? 'unclear';
-};
-
 const huntCoordinatorCore = async (
   { esClient, reportsEsClient, mitreDataClient }: HuntCoordinatorClients,
   models: HuntModels,
@@ -1029,36 +1017,20 @@ const huntCoordinatorCore = async (
   // positive "no data" skips; anything unclear hunts as today.
   const technologies = reportContext?.technologies ?? { status: 'not_assessed' as const };
   const applicability = decideTechnologyApplicability({
-    report: {
-      technologies,
-      categories: reportContext?.categories ?? [],
-      hasTechniqueIds: techniques.length > 0 || (reportContext?.has_technique_behaviors ?? false),
-      // A report without a loaded context has no history to read, which is not "never hunted".
-      huntedBefore: reportContext?.hunted_before ?? true,
-    },
-    trigger,
-    callerSuppliedInputs:
-      callerText !== undefined || callerIocs !== undefined || callerTechniques !== undefined,
-    ioc: {
-      hitIndexCount: Math.max(tier1Raw.per_index.length, tier1Raw.has_confirmed_hit ? 1 : 0),
-      searched: tier1SearchedEnvironment(tier1Raw),
-      gapReasons: [...(tier1Raw.incomplete ?? []), ...inputGaps(true)].map(({ reason }) => reason),
-    },
-    environment: {
-      scopeOk: scope.status === 'ok' && scope.visibility !== undefined,
+    ...buildPreSearchGateInput({
+      reportContext,
+      techniques,
+      trigger,
+      callerSuppliedInputs:
+        callerText !== undefined || callerIocs !== undefined || callerTechniques !== undefined,
       crossProjectSearch,
-      remoteEntry: scope.visibility?.remote_entry ?? true,
-      plainIndexCount: scope.visibility?.plain_index_count ?? 0,
-      aliasCount: scope.visibility?.alias_count ?? 0,
-      droppedPatternCount: scopeGaps.length,
-      unparsedDataStreamCount: scope.visibility?.unparsed_data_stream_count ?? 0,
-      datasetCount: scope.discovered.length,
-      genericDatasetCount: scope.discovered.filter(isGenericDataset).length,
-      otDatasets: curatedOtDatasets(scope.discovered),
-      networkDatasets: curatedNetworkDatasets(scope.discovered),
-    },
-    reportMatchCount:
-      scope.report_matches.length + countTechnologyDatasetMatches(technologies, scope.discovered),
+      scope,
+      scopeGapCount: scopeGaps.length,
+    }),
+    ioc: buildIocGateInput(
+      tier1Raw,
+      inputGaps(true).map(({ reason }) => reason)
+    ),
     datasetMatch: datasetMatchAnswerOf(targets),
   });
   if (reportId !== undefined && technologies.status === 'named') {

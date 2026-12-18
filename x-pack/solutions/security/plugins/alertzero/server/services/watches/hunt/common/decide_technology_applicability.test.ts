@@ -11,6 +11,7 @@ import {
   curatedNetworkDatasets,
   curatedOtDatasets,
   decideTechnologyApplicability,
+  decideTechnologyApplicabilityPreSearch,
   isGenericDataset,
 } from './decide_technology_applicability';
 
@@ -527,4 +528,88 @@ describe('countTechnologyDatasetMatches', () => {
     expect(countTechnologyDatasetMatches({ status: 'not_assessed' }, datasets)).toBe(0);
     expect(countTechnologyDatasetMatches(named({}), datasets)).toBe(0);
   });
+});
+
+describe('decideTechnologyApplicabilityPreSearch', () => {
+  const { ioc: _ioc, datasetMatch: _datasetMatch, ...preSearchOf } = noDataInput();
+
+  /** Every way the cheap conditions can fail, so the entry point is checked against the full decision. */
+  const variants: Array<
+    [string, (input: TechnologyApplicabilityInput) => TechnologyApplicabilityInput]
+  > = [
+    ['no change', (input) => input],
+    ['a manual run', (input) => ({ ...input, trigger: 'manual' })],
+    ['caller inputs', (input) => ({ ...input, callerSuppliedInputs: true })],
+    ['already hunted', (input) => ({ ...input, report: { ...input.report, huntedBefore: true } })],
+    [
+      'technique ids',
+      (input) => ({ ...input, report: { ...input.report, hasTechniqueIds: true } }),
+    ],
+    ['no categories', (input) => ({ ...input, report: { ...input.report, categories: [] } })],
+    [
+      'a plain index',
+      (input) => ({ ...input, environment: { ...input.environment, plainIndexCount: 1 } }),
+    ],
+    [
+      'a remote entry',
+      (input) => ({ ...input, environment: { ...input.environment, remoteEntry: true } }),
+    ],
+    [
+      'a generic dataset',
+      (input) => ({ ...input, environment: { ...input.environment, genericDatasetCount: 1 } }),
+    ],
+    [
+      'no datasets',
+      (input) => ({ ...input, environment: { ...input.environment, datasetCount: 0 } }),
+    ],
+    ['a vendor match', (input) => ({ ...input, reportMatchCount: 1 })],
+    [
+      'an OT dataset',
+      (input) => ({
+        ...input,
+        environment: { ...input.environment, otDatasets: ['claroty.ctd'] },
+      }),
+    ],
+  ];
+
+  it('asks for the search when every cheap condition holds', () => {
+    expect(decideTechnologyApplicabilityPreSearch(preSearchOf)).toEqual({
+      outcome: 'search_needed',
+    });
+  });
+
+  it('settles a report the cheap conditions rule out, and says why', () => {
+    expect(decideTechnologyApplicabilityPreSearch({ ...preSearchOf, trigger: 'manual' })).toEqual({
+      outcome: 'unknown',
+      why: 'manual run',
+    });
+    expect(decideTechnologyApplicabilityPreSearch({ ...preSearchOf, reportMatchCount: 1 })).toEqual(
+      { outcome: 'applicable', basis: "a dataset matched the report's vendor or product" }
+    );
+  });
+
+  it.each(variants)(
+    'agrees with the full decision on whether a search can end in no_data: %s',
+    (_name, change) => {
+      const full = change(noDataInput());
+      const { ioc, datasetMatch, ...preSearch } = full;
+      const early = decideTechnologyApplicabilityPreSearch(preSearch);
+      const decisions = [
+        decideTechnologyApplicability(full),
+        decideTechnologyApplicability({ ...full, ioc: { ...ioc, hitIndexCount: 1 } }),
+        decideTechnologyApplicability({ ...full, ioc: { ...ioc, gapReasons: ['search_partial'] } }),
+        decideTechnologyApplicability({ ...full, datasetMatch: 'matched' }),
+        decideTechnologyApplicability({ ...full, datasetMatch: 'failed' }),
+      ];
+
+      // The full decision can reach no_data only when the early one asked for the search.
+      if (early.outcome !== 'search_needed') {
+        expect(decisions.map(({ outcome }) => outcome)).not.toContain('no_data');
+      }
+      // And when it asked, the all-clear inputs do reach no_data, so the search is never wasted.
+      if (early.outcome === 'search_needed') {
+        expect(decisions[0].outcome).toBe('no_data');
+      }
+    }
+  );
 });
