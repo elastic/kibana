@@ -9,3 +9,5 @@
 
 export { storeUiReport } from './store_ui_report';
 export { reportSchema } from './schema';
+export { ApplicationUsageBuffer } from './application_usage_buffer';
+export type { IApplicationUsageBuffer } from './application_usage_buffer';

@@ -11,12 +11,9 @@ import { renderHook } from '@testing-library/react';
 import type { CoreStart } from '@kbn/core/public';
 import type { MapCache } from 'lodash';
 import type { FavoritesClient } from '@kbn/content-management-favorites-public';
-import {
-  CACHE_INVALIDATE_DELAY,
-  DATA_SOURCES_CACHE_KEY,
-  type MemoizedCaches,
-} from './use_memoized_caches';
+import { CACHE_INVALIDATE_DELAY, type MemoizedCaches } from './use_memoized_caches';
 import { useEsqlCallbacks } from './use_esql_callbacks';
+import * as sharedSourcesCache from './shared_sources_cache';
 import type { StarredQueryMetadata } from '../editor_footer/esql_starred_queries_service';
 
 const createMapCache = (): MapCache => {
@@ -50,7 +47,7 @@ const createPendingFieldsFn = () =>
 const createDefaultParams = () => {
   const caches = {
     fields: createPendingFieldsFn(),
-    sources: createMemoizedFn(),
+    sourcesByName: createMemoizedFn(),
     historyStarredItems: createMemoizedFn(),
     timeseriesIndices: createMemoizedFn(() => ({
       timestamp: Date.now(),
@@ -88,94 +85,125 @@ const createDefaultParams = () => {
   } as unknown as Parameters<typeof useEsqlCallbacks>[0];
 };
 
+const logs = { name: 'logs', hidden: false };
+
 describe('useEsqlCallbacks', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   describe('getSources', () => {
-    it('cleans correctly the dataSourcesCache when getSources is called after invalidate time', async () => {
-      const params = createDefaultParams();
-      const staleTimestamp = Date.now() - (CACHE_INVALIDATE_DELAY + 1);
-      params.caches.sources.cache.set(DATA_SOURCES_CACHE_KEY, {
-        timestamp: staleTimestamp,
-        result: Promise.resolve([]),
-      });
-
-      (params.caches.sources as unknown as jest.Mock).mockReturnValue({
-        timestamp: Date.now(),
-        result: Promise.resolve([]),
-      });
+    it('fetches the shared sources with the project routing of the editor', async () => {
+      const params = { ...createDefaultParams(), projectRouting: '_alias:_origin' };
+      const fetchSpy = jest
+        .spyOn(sharedSourcesCache, 'fetchSharedSources')
+        .mockResolvedValue([logs]);
 
       const { result } = renderHook(() => useEsqlCallbacks(params));
 
-      await result.current.getSources!();
-
-      expect(params.caches.sources.cache.delete).toHaveBeenCalledWith(DATA_SOURCES_CACHE_KEY);
-      expect(params.caches.sources.cache.has(DATA_SOURCES_CACHE_KEY)).toBe(false);
-    });
-
-    it('do not clean the dataSourcesCache when getSources is called before invalidate time', async () => {
-      const params = createDefaultParams();
-      const cacheEntry = {
-        timestamp: Date.now(),
-        result: Promise.resolve([]),
-      };
-      params.caches.sources.cache.set(DATA_SOURCES_CACHE_KEY, cacheEntry);
-
-      (params.caches.sources as unknown as jest.Mock).mockReturnValue({
-        timestamp: Date.now(),
-        result: Promise.resolve([]),
-      });
-
-      const { result } = renderHook(() => useEsqlCallbacks(params));
-
-      await result.current.getSources!();
-
-      expect(params.caches.sources.cache.delete).not.toHaveBeenCalled();
-      expect(params.caches.sources.cache.has(DATA_SOURCES_CACHE_KEY)).toBe(true);
-      expect(params.caches.sources.cache.get(DATA_SOURCES_CACHE_KEY)).toBe(cacheEntry);
-    });
-
-    it('aborts the in-flight sources request when the editor unmounts', async () => {
-      const params = createDefaultParams();
-
-      let capturedSignal: AbortSignal | undefined;
-      (params.caches.sources as unknown as jest.Mock).mockImplementation(
-        (_core: unknown, _getLicense: unknown, _enrichSources: unknown, signal?: AbortSignal) => {
-          capturedSignal = signal;
-          return { timestamp: Date.now(), result: new Promise(() => {}) };
-        }
+      expect(await result.current.getSources!()).toEqual([logs]);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ core: params.core, projectRouting: '_alias:_origin' })
       );
+    });
+
+    it('releases the shared sources request when the editor unmounts', async () => {
+      const params = createDefaultParams();
+      const fetchSpy = jest
+        .spyOn(sharedSourcesCache, 'fetchSharedSources')
+        .mockReturnValue(new Promise(() => {}));
+      const releaseSpy = jest.spyOn(sharedSourcesCache, 'releaseSharedSources');
 
       const { result, unmount } = renderHook(() => useEsqlCallbacks(params));
 
       void result.current.getSources!();
+      const [{ consumer }] = fetchSpy.mock.calls[0];
 
-      expect(capturedSignal).toBeDefined();
-      expect(capturedSignal!.aborted).toBe(false);
+      expect(releaseSpy).not.toHaveBeenCalled();
 
       unmount();
 
-      expect(capturedSignal!.aborted).toBe(true);
+      // The same object, and not just an equal one: the cache identifies the editor by it.
+      expect(releaseSpy.mock.calls).toHaveLength(1);
+      expect(releaseSpy.mock.calls[0][0]).toBe(consumer);
     });
 
-    it('keeps sources requests alive when the fields cache is replaced', async () => {
+    it('keeps the shared sources request when the fields cache is replaced', async () => {
       const params = createDefaultParams();
+      const releaseSpy = jest.spyOn(sharedSourcesCache, 'releaseSharedSources');
 
-      let capturedSignal: AbortSignal | undefined;
-      (params.caches.sources as unknown as jest.Mock).mockImplementation(
-        (_core: unknown, _getLicense: unknown, _enrichSources: unknown, signal?: AbortSignal) => {
-          capturedSignal = signal;
-          return { timestamp: Date.now(), result: new Promise(() => {}) };
-        }
-      );
-
-      const { result, rerender } = renderHook((props) => useEsqlCallbacks(props), {
+      const { rerender } = renderHook((props) => useEsqlCallbacks(props), {
         initialProps: params,
       });
       // A project routing change recreates the fields memoized function and its cache.
       rerender({ ...params, caches: { ...params.caches, fields: createPendingFieldsFn() } });
 
-      void result.current.getSources!();
+      expect(releaseSpy).not.toHaveBeenCalled();
+    });
+  });
 
-      expect(capturedSignal!.aborted).toBe(false);
+  describe('getSourcesByName', () => {
+    const mockSourcesByName = (params: ReturnType<typeof createDefaultParams>, result: unknown) =>
+      (params.caches.sourcesByName as unknown as jest.Mock).mockReturnValue({
+        timestamp: Date.now(),
+        result,
+      });
+
+    it('asks for the named sources when the full list is not loaded', async () => {
+      const params = createDefaultParams();
+      jest.spyOn(sharedSourcesCache, 'getLoadedSharedSources').mockReturnValue(undefined);
+      const fetchSpy = jest.spyOn(sharedSourcesCache, 'fetchSharedSources');
+      mockSourcesByName(params, Promise.resolve([logs]));
+
+      const { result } = renderHook(() => useEsqlCallbacks(params));
+
+      expect(await result.current.getSourcesByName!(['logs', 'missing'])).toEqual([logs]);
+      expect(params.caches.sourcesByName).toHaveBeenCalledWith(
+        ['logs', 'missing'],
+        params.core.http,
+        undefined,
+        expect.any(AbortSignal)
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('reuses the full list once it is loaded', async () => {
+      const params = { ...createDefaultParams(), projectRouting: '_alias:_origin' };
+      const loaded = [logs, { name: 'metrics', hidden: false }];
+      const loadedSpy = jest
+        .spyOn(sharedSourcesCache, 'getLoadedSharedSources')
+        .mockReturnValue(loaded);
+
+      const { result } = renderHook(() => useEsqlCallbacks(params));
+
+      expect(await result.current.getSourcesByName!(['logs'])).toBe(loaded);
+      expect(loadedSpy).toHaveBeenCalledWith('_alias:_origin');
+      expect(params.caches.sourcesByName).not.toHaveBeenCalled();
+    });
+
+    it('asks again for named sources that are older than the invalidate time', async () => {
+      const params = createDefaultParams();
+      jest.spyOn(sharedSourcesCache, 'getLoadedSharedSources').mockReturnValue(undefined);
+      params.caches.sourcesByName.cache.set('logs', {
+        timestamp: Date.now() - (CACHE_INVALIDATE_DELAY + 1),
+        result: Promise.resolve([]),
+      });
+      mockSourcesByName(params, Promise.resolve([logs]));
+
+      const { result } = renderHook(() => useEsqlCallbacks(params));
+      await result.current.getSourcesByName!(['logs']);
+
+      expect(params.caches.sourcesByName.cache.delete).toHaveBeenCalledWith('logs');
+    });
+
+    it('returns no sources when the request fails', async () => {
+      const params = createDefaultParams();
+      jest.spyOn(sharedSourcesCache, 'getLoadedSharedSources').mockReturnValue(undefined);
+      mockSourcesByName(params, Promise.reject(new Error('failed')));
+
+      const { result } = renderHook(() => useEsqlCallbacks(params));
+
+      expect(await result.current.getSourcesByName!(['logs'])).toEqual([]);
     });
   });
 
