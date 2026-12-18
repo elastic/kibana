@@ -253,6 +253,24 @@ describe('checkAdditiveChanges', () => {
     expect(result.newSteps).toHaveLength(0);
   });
 
+  it('ignores key order when comparing existing steps', () => {
+    const previousDSL: StreamlangDSL = {
+      steps: [{ action: 'set', to: 'field1', value: 'value1' }],
+    };
+
+    const nextDSL: StreamlangDSL = {
+      steps: [
+        { value: 'value1', to: 'field1', action: 'set' },
+        { action: 'set', to: 'field2', value: 'value2' },
+      ],
+    };
+
+    const result = checkAdditiveChanges(previousDSL, nextDSL);
+
+    expect(result.isPurelyAdditive).toBe(true);
+    expect(result.newSteps).toHaveLength(1);
+  });
+
   it('returns false when a step is removed', () => {
     const previousDSL: StreamlangDSL = {
       steps: [

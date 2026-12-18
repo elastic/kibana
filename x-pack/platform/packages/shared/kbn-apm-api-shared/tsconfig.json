@@ -21,6 +21,8 @@
     "@kbn/elastic-agent-utils",
     "@kbn/apm-types-shared",
     "@kbn/zod",
-    "@kbn/zod-helpers"
+    "@kbn/zod-helpers",
+    "@kbn/crypto-browser",
+    "@kbn/std"
   ]
 }

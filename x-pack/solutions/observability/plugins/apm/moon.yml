@@ -186,6 +186,7 @@ dependsOn:
   - '@kbn/slo-constants'
   - '@kbn/core-logging-server-mocks'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/crypto-browser'
 tags:
   - plugin
   - prod

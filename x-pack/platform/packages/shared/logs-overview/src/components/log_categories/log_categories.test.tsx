@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { EuiThemeProvider } from '@elastic/eui';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
 import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
@@ -12,6 +13,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { createStubDataView } from '@kbn/data-views-plugin/common/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { embeddablePluginMock } from '@kbn/embeddable-plugin/public/mocks';
+import { I18nProvider } from '@kbn/i18n-react';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import '@testing-library/jest-dom';
@@ -103,6 +105,63 @@ describe('LogCategories', () => {
     expect(
       screen.queryByTestId('logsOverviewLogCategoriesCancelledPrompt')
     ).not.toBeInTheDocument();
+
+    subject.complete();
+  });
+
+  it('restarts categorization only when the inputs change', async () => {
+    const subject = new Subject();
+    const searchMock = jest.fn(() => subject.asObservable());
+    const props = makeProps(searchMock);
+    const renderWithProviders = (ui: React.ReactElement) => (
+      <EuiThemeProvider>
+        <I18nProvider>{ui}</I18nProvider>
+      </EuiThemeProvider>
+    );
+
+    const { rerender } = renderWithKibanaRenderContext(<LogCategories {...props} />);
+    await screen.findByTestId('o11yLogCategoriesLoadingContentButton');
+    expect(searchMock).toHaveBeenCalledTimes(1);
+
+    // Equal values in new objects, with keys in a different order, keep the running request.
+    rerender(
+      renderWithProviders(
+        <LogCategories
+          {...props}
+          documentFilters={[]}
+          logsSource={{ ...testLogsSource }}
+          timeRange={{ end: props.timeRange.end, start: props.timeRange.start }}
+        />
+      )
+    );
+    await screen.findByTestId('o11yLogCategoriesLoadingContentButton');
+    expect(searchMock).toHaveBeenCalledTimes(1);
+
+    rerender(
+      renderWithProviders(
+        <LogCategories
+          {...props}
+          timeRange={{ start: '2024-01-02T00:00:00Z', end: '2024-01-03T00:00:00Z' }}
+        />
+      )
+    );
+    await screen.findByTestId('o11yLogCategoriesLoadingContentButton');
+    expect(searchMock).toHaveBeenCalledTimes(2);
+
+    const dataView = createStubDataView({
+      spec: { id: 'different-view', title: 'logs-test-*', timeFieldName: '@timestamp' },
+    });
+    rerender(
+      renderWithProviders(
+        <LogCategories
+          {...props}
+          logsSource={{ ...testLogsSource, dataView }}
+          timeRange={{ start: '2024-01-02T00:00:00Z', end: '2024-01-03T00:00:00Z' }}
+        />
+      )
+    );
+    await screen.findByTestId('o11yLogCategoriesLoadingContentButton');
+    expect(searchMock).toHaveBeenCalledTimes(3);
 
     subject.complete();
   });

@@ -119,6 +119,18 @@ describe('getSuppressionTerms', () => {
       })
     ).toEqual([{ field: 'host.name', value: null }]);
   });
+  it('uses null for inherited names and keeps actual event data with the same name', () => {
+    expect(
+      getSuppressionTerms({
+        alertSuppression: { groupBy: ['toString', 'host.toString', 'host.valueOf'] },
+        input: { host: { toString: 'label' } },
+      })
+    ).toEqual([
+      { field: 'toString', value: null },
+      { field: 'host.toString', value: 'label' },
+      { field: 'host.valueOf', value: null },
+    ]);
+  });
   it('should return sorted suppression terms array value', () => {
     expect(
       getSuppressionTerms({

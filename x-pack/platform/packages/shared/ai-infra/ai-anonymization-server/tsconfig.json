@@ -24,6 +24,7 @@
     "@kbn/inference-tracing",
     "@kbn/logging",
     "@kbn/logging-mocks",
-    "@kbn/repo-info"
+    "@kbn/repo-info",
+    "@kbn/object-id-compat"
   ]
 }

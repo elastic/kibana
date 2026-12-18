@@ -7,6 +7,7 @@
 
 export { CommaSeparatedValues } from './comma_separated_values';
 export { BasicMissingPrivilegesCallOut } from './basic_missing_privileges_callout';
+export { getMissingPrivilegesHash } from './get_missing_privileges_hash';
 export { MissingPrivilegesCallOut } from './missing_privileges_callout';
 export { MissingPrivilegesDescription } from './missing_privileges_description';
 export { MissingPrivilegesTooltip } from './missing_privileges_tooltip';

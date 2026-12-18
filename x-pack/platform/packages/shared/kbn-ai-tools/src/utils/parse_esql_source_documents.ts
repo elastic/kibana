@@ -6,7 +6,7 @@
  */
 
 import { isPlainObject } from 'lodash';
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 
 export interface EsqlSourceDocument {
@@ -24,10 +24,11 @@ export interface EsqlSourceDocument {
  * for concrete indices, or a content hash of the reconstructed source for ES|QL
  * views (which expose no `_id`). The hash is deterministic across runs, so
  * identity-based dedup (alert dedup in the rule executor, cross-bucket sample
- * dedup) works for views too.
+ * dedup) works for views too. Features store these IDs as evidence, so they use
+ * the legacy object ID to stay the same across upgrades.
  */
 export function getEsqlDocumentId({ id, source }: EsqlSourceDocument): string {
-  return id ?? objectHash(source);
+  return id ?? legacyObjectId(source);
 }
 
 // ES|QL metadata columns that are never part of the reconstructed document body.
@@ -85,20 +86,22 @@ export function parseEsqlSourceDocuments(response: ESQLSearchResponse): EsqlSour
   }
 
   for (const row of values) {
-    const source: Record<string, unknown> = {};
-    let hasValue = false;
+    const entries: Array<[string, unknown]> = [];
     for (const { name, columnIndex } of dataColumns) {
       const value = row[columnIndex];
       if (value != null) {
-        source[name] = value;
-        hasValue = true;
+        entries.push([name, value]);
       }
     }
-    if (!hasValue) {
+    if (entries.length === 0) {
       continue;
     }
     const id = idIndex !== -1 ? row[idIndex] : undefined;
-    documents.push({ id: typeof id === 'string' ? id : undefined, source });
+    // Define every projected column as an own data property, even one named `__proto__`.
+    documents.push({
+      id: typeof id === 'string' ? id : undefined,
+      source: Object.fromEntries(entries),
+    });
   }
 
   return documents;

@@ -6,7 +6,7 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import objectHash from 'object-hash';
+
 import type { ExecaReturnValue } from 'execa';
 import { bootstrap } from './bootstrap';
 import type { BuildOptions } from './build';
@@ -67,7 +67,7 @@ export abstract class AbstractWorkspace implements IWorkspace {
   }
 
   async ensureBuild(options?: BuildOptions): Promise<void> {
-    const cacheKey = [await this.getCacheKey(), objectHash(options ?? {})].join('');
+    const cacheKey = JSON.stringify([await this.getCacheKey(), options ?? {}]);
 
     if (this.state.tasks.build?.cacheKey === cacheKey) {
       return;

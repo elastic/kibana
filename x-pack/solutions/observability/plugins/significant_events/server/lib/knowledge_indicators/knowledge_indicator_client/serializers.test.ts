@@ -6,7 +6,7 @@
  */
 
 import type { FeatureUpsert, StreamQuery } from '@kbn/significant-events-schema';
-import { computeFeatureUuid } from '@kbn/significant-events-schema';
+import { computeFeatureUuid } from '@kbn/nightshift-ai';
 import { computeRuleId } from '../helpers/compute_rule_id';
 import {
   fromStoredFeature,

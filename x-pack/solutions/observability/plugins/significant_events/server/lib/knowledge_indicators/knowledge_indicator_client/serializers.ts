@@ -12,8 +12,8 @@ import type {
   StreamQuery,
 } from '@kbn/significant-events-schema';
 import { deriveQueryType } from '@kbn/streams-schema';
-import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
-import { computeFeatureUuid, normalizeFeatureSlug } from '@kbn/significant-events-schema';
+import { normalizeFeatureSlug, QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
+import { computeFeatureUuid } from '@kbn/nightshift-ai';
 import {
   computeRevisionId,
   type StoredFeatureKnowledgeIndicator,

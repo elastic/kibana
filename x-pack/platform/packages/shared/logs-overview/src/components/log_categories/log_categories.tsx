@@ -9,7 +9,7 @@ import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/type
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import type { ISearchGeneric } from '@kbn/search-types';
 import { createConsoleInspector } from '@kbn/xstate-utils';
-import hash from 'object-hash';
+import { stableStringify } from '@kbn/std';
 import type { CSSProperties } from 'react';
 import React, { useCallback, useMemo } from 'react';
 import {
@@ -71,7 +71,13 @@ export const LogCategories = React.memo<LogCategoriesProps>(
     // component gains more state that needs to be preserved, we should move the
     // refetch logic to the state machines.
     const key = useMemo(
-      () => hash({ documentFilters, logsSource, timeRange }),
+      () =>
+        stableStringify({
+          documentFilters,
+          // The data view spec without fields identifies the data view without serializing its services.
+          logsSource: { ...logsSource, dataView: logsSource.dataView.toSpec(false) },
+          timeRange,
+        }),
       [documentFilters, logsSource, timeRange]
     );
 

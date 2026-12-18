@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { rangeQuery } from '@kbn/observability-plugin/server';
 import { RollupInterval } from '@kbn/apm-data-access-plugin/common';
@@ -29,6 +28,7 @@ import { EventOutcome } from '../../../../common/event_outcome';
 import { NodeType } from '../../../../common/connections';
 import { ApmDocumentType } from '../../../../common/document_type';
 import { excludeRumExitSpansQuery } from '../exclude_rum_exit_spans_query';
+import { getConnectionNodeId } from './get_connection_node_id';
 import type { APMEventClient } from '../../helpers/create_es_client/create_apm_event_client';
 import { getDocumentTypeFilterForServiceDestinationStatistics } from '../../helpers/spans/get_is_using_service_destination_metrics';
 
@@ -73,14 +73,14 @@ export const getConnectionStatsItems = async ({
 
       return {
         from: {
-          id: objectHash({ serviceName }),
+          id: getConnectionNodeId({ serviceName }),
           serviceName,
           environment: (sample[SERVICE_ENVIRONMENT] || ENVIRONMENT_NOT_DEFINED.value) as string,
           agentName: sample[AGENT_NAME] as AgentName,
           type: NodeType.service as const,
         },
         to: {
-          id: objectHash({ dependencyName }),
+          id: getConnectionNodeId({ dependencyName }),
           dependencyName,
           spanType: sample[SPAN_TYPE] as string,
           spanSubtype: (sample[SPAN_SUBTYPE] || '') as string,

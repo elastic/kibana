@@ -9,7 +9,7 @@ import agent from 'elastic-apm-node';
 import { createHash } from 'crypto';
 import { get, invert, isArray, isEmpty, isEqual, merge, sum } from 'lodash';
 import moment from 'moment';
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 
 import dateMath from '@kbn/datemath';
 import type { estypes, TransportResult } from '@elastic/elasticsearch';
@@ -1045,7 +1045,7 @@ export const buildShellAlertSuppressionTermsAndFields = ({
     alertSuppression: completeRule?.ruleParams?.alertSuppression,
     input: shellAlert._source,
   });
-  const instanceId = objectHash([suppressionTerms, completeRule.alertId, spaceId]);
+  const instanceId = legacyObjectId([suppressionTerms, completeRule.alertId, spaceId]);
 
   const primarySuppressionTime = robustGet({
     key: primaryTimestamp,

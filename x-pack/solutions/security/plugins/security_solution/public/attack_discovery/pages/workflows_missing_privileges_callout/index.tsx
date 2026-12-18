@@ -7,7 +7,6 @@
 
 import { EuiCode } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import hash from 'object-hash';
 import React, { memo, useMemo } from 'react';
 
 import type { CallOutMessage } from '../../../common/components/callouts';
@@ -72,7 +71,8 @@ export const WorkflowsMissingPrivilegesCallOut = memo<WorkflowsMissingPrivileges
 
       return {
         type: 'primary',
-        id: `attack-discovery-workflows-missing-privileges-${hash(missingPrivileges)}`,
+        // The callout cannot be dismissed, so its ID does not need to change with privileges.
+        id: 'attack-discovery-workflows-missing-privileges',
         title: i18n.MISSING_PRIVILEGES_CALLOUT_TITLE,
         description: workflowsMissingPrivilegesBody(missingPrivileges),
       };

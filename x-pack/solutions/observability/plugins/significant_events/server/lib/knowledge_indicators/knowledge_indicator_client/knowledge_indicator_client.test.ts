@@ -11,7 +11,7 @@ import {
   KnowledgeIndicatorClient,
   type KnowledgeIndicatorClientDeps,
 } from './knowledge_indicator_client';
-import { computeFeatureUuid } from '@kbn/significant-events-schema';
+import { computeFeatureUuid } from '@kbn/nightshift-ai';
 import {
   computeRevisionId,
   type StoredFeatureKnowledgeIndicator,

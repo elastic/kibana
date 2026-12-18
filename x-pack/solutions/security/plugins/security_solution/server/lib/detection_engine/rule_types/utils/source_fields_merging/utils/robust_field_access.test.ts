@@ -34,6 +34,17 @@ describe('robust field access', () => {
     it('returns undefined if the key does not exist', () => {
       expect(robustGet({ key: 'a.b.c', document: { a: { b: 'my-value' } } })).toEqual(undefined);
     });
+    it('ignores inherited leaves and prefixes but still checks longer own prefixes', () => {
+      const document: Record<string, unknown> = Object.create({
+        host: { name: { value: 'inherited' } },
+      });
+      document['host.name'] = { value: 'event' };
+      expect(robustGet({ key: 'toString', document })).toBeUndefined();
+      expect(robustGet({ key: 'host.name.value', document })).toBe('event');
+      expect(robustGet({ key: 'host.name.toString', document })).toBeUndefined();
+      expect(robustGet({ key: '__proto__', document: {} })).toBeUndefined();
+    });
+
     it('returns an array if the key exists', () => {
       expect(robustGet({ key: 'a.b', document: { a: { b: ['my-value'] } } })).toEqual(['my-value']);
     });

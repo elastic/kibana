@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { LRUCache } from 'lru-cache';
-import hash from 'object-hash';
+import { stableStringify } from '@kbn/std';
 import { SubActionConnector } from '@kbn/actions-plugin/server';
 import type { MCPConnectorConfig, MCPConnectorSecrets } from '@kbn/connector-schemas/mcp';
 import {
@@ -189,16 +190,18 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
 
   /**
    * Generates a cache key for listTools based on connector id, configuration, and auth headers.
-   * Uses a hash to keep keys short, consistent, and secure (secret values are not directly visible).
+   * Uses a SHA-256 hash of stable JSON to keep keys short and consistent, and to keep
+   * secret values out of the in-memory cache keys.
    */
   private getListToolsCacheKey(): string {
-    const configHash = hash({
+    const configJson = stableStringify({
       serverUrl: this.config.serverUrl,
       headers: this.config.headers,
       hasAuth: this.config.hasAuth,
       authType: this.config.authType,
       authHeaders: this.authHeaders,
     });
+    const configHash = createHash('sha256').update(configJson).digest('hex');
     return `${this.connector.id}:${configHash}`;
   }
 

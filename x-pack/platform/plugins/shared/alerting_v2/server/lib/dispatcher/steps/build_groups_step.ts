@@ -6,8 +6,8 @@
  */
 
 import { injectable } from 'inversify';
-import { get } from 'lodash';
-import objectHash from 'object-hash';
+import { get, has } from 'lodash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import type { LoggerServiceContract } from '../../services/logger_service/logger_service';
 import { RuleCatalog } from '../state';
 import type {
@@ -54,12 +54,17 @@ export function buildActionGroups(
         break;
       case 'per_field':
         groupKey = Object.fromEntries(
-          policy.grouping.fields.map((field) => [field, get(alert, field, null)])
+          policy.grouping.fields.map((field) => {
+            // Only alert data can identify a group. Inherited methods count as missing fields.
+            const value = has(alert, field) ? get(alert, field, null) : null;
+            return [field, typeof value === 'function' ? null : value];
+          })
         );
         break;
     }
 
-    const actionGroupId = objectHash({
+    // Stored notification and throttling history is keyed by this ID.
+    const actionGroupId = legacyObjectId({
       policyId: policy.id,
       groupKey,
     });

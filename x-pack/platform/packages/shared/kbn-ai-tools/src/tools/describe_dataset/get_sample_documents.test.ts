@@ -7,7 +7,6 @@
 
 import { timeoutSignal } from '@kbn/std';
 import { esql } from '@elastic/esql';
-import objectHash from 'object-hash';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { getSampleDocumentsEsql } from './get_sample_documents';
 
@@ -165,8 +164,9 @@ describe('getSampleDocumentsEsql', () => {
       const secondSource = { '@timestamp': '2026-04-28T08:01:00.000Z', message: 'second' };
       expect(result).toEqual({
         hits: [
-          { _index: '', _id: objectHash(firstSource), _source: firstSource },
-          { _index: '', _id: objectHash(secondSource), _source: secondSource },
+          // Captured with object-hash 3.0.0.
+          { _index: '', _id: '93b66f606c80f13490219a7f86168737d7829ee0', _source: firstSource },
+          { _index: '', _id: '6dd8f9823e41a5515eb2d9b384147e2e3aa6b4b2', _source: secondSource },
         ],
         total: 2,
       });

@@ -6,7 +6,6 @@
  */
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import objectHash from 'object-hash';
 import { rangeQuery } from '@kbn/observability-plugin/server';
 import { ProcessorEvent } from '@kbn/observability-plugin/common';
 import { getOffsetInMs } from '../../../../common/utils/get_offset_in_ms';
@@ -28,6 +27,7 @@ import { withApmSpan } from '../../../utils/with_apm_span';
 import type { Node } from '../../../../common/connections';
 import { NodeType } from '../../../../common/connections';
 import { excludeRumExitSpansQuery } from '../exclude_rum_exit_spans_query';
+import { getConnectionNodeId } from './get_connection_node_id';
 import type { APMEventClient } from '../../helpers/create_es_client/create_apm_event_client';
 import type { RandomSampler } from '../../helpers/get_random_sampler';
 
@@ -216,7 +216,7 @@ export const getDestinationMap = ({
           serviceName: mergedDestination.serviceName,
           agentName: mergedDestination.agentName,
           environment: mergedDestination.environment,
-          id: objectHash({ serviceName: mergedDestination.serviceName }),
+          id: getConnectionNodeId({ serviceName: mergedDestination.serviceName }),
           type: NodeType.service,
           dependencyName: mergedDestination.dependencyName,
         };
@@ -225,7 +225,7 @@ export const getDestinationMap = ({
           dependencyName: mergedDestination.dependencyName,
           spanType: mergedDestination.spanType,
           spanSubtype: mergedDestination.spanSubtype,
-          id: objectHash({ dependencyName: mergedDestination.dependencyName }),
+          id: getConnectionNodeId({ dependencyName: mergedDestination.dependencyName }),
           type: NodeType.dependency,
         };
       }

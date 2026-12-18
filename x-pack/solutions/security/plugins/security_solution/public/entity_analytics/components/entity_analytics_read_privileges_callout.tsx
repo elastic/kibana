@@ -6,10 +6,12 @@
  */
 
 import React, { useMemo } from 'react';
-import hash from 'object-hash';
 import type { CallOutMessage } from '../../common/components/callouts';
 import { CallOut, CallOutSwitcher } from '../../common/components/callouts';
-import { missingPrivilegesCallOutBody } from '../../common/components/missing_privileges';
+import {
+  getMissingPrivilegesHash,
+  missingPrivilegesCallOutBody,
+} from '../../common/components/missing_privileges';
 import { MISSING_PRIVILEGES_CALLOUT_TITLE } from '../../common/components/missing_privileges/translations';
 import type {
   MissingFeaturePrivileges,
@@ -78,7 +80,7 @@ export const EntityAnalyticsReadPrivilegesCallout = React.memo(
 
       return {
         type: 'primary' as const,
-        id: `entity-analytics-home-missing-privileges-${hash({
+        id: `entity-analytics-home-missing-privileges-${getMissingPrivilegesHash({
           indexPrivileges,
           featurePrivileges,
         })}`,

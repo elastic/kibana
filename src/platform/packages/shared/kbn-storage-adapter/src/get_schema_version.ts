@@ -7,11 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { createHash } from 'crypto';
 import { stableStringify } from '@kbn/std';
-import objectHash from 'object-hash';
 import type { IndexStorageSettings } from '..';
 
 export function getSchemaVersion(storage: IndexStorageSettings): string {
-  const version = objectHash(stableStringify(storage.schema.properties));
-  return version;
+  return createHash('sha256').update(stableStringify(storage.schema.properties)).digest('hex');
 }

@@ -58,7 +58,6 @@ export {
   LOG_PATTERNS_FEATURE_TYPE,
   LOG_SAMPLES_FEATURE_TYPE,
   baseFeatureSchema,
-  computeFeatureUuid,
   featureSchema,
   featureUpsertSchema,
   hasSameFingerprint,

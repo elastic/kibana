@@ -2049,6 +2049,8 @@
       "@kbn/notifications-plugin/*": ["./x-pack/platform/plugins/shared/notifications/*"],
       "@kbn/oas-docs": ["./oas_docs"],
       "@kbn/oas-docs/*": ["./oas_docs/*"],
+      "@kbn/object-id-compat": ["./src/platform/packages/shared/kbn-object-id-compat"],
+      "@kbn/object-id-compat/*": ["./src/platform/packages/shared/kbn-object-id-compat/*"],
       "@kbn/object-utils": ["./src/platform/packages/shared/kbn-object-utils"],
       "@kbn/object-utils/*": ["./src/platform/packages/shared/kbn-object-utils/*"],
       "@kbn/object-versioning": ["./src/platform/packages/shared/kbn-object-versioning"],

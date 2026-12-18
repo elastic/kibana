@@ -225,6 +225,32 @@ describe('StorageIndexAdapter - transport options forwarding', () => {
     );
   });
 
+  it('updates the old schema version in place without replacing the write index', async () => {
+    const oldVersion = 'f18ba576ba6e6125d9b6d5009d67d6c0964eea8e';
+    const version = '56c83f2cf01f484bca60363f02064f55f8ffae03a3fd428f7d50d85d7c8e8d27';
+    (esClient.indices.get as jest.Mock).mockResolvedValue({
+      'test_index-000001': {
+        mappings: { _meta: { version: oldVersion } },
+        aliases: { test_index: { is_write_index: true } },
+      },
+    });
+    (esClient.indices.simulateIndexTemplate as jest.Mock).mockResolvedValue({
+      template: { mappings: { _meta: { version } } },
+    });
+
+    const client = new StorageIndexAdapter(esClient, loggerMock, storageSettings).getClient();
+    await client.index({ id: 'doc1', document: { foo: 'bar' } });
+
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ _meta: { version } })
+    );
+    expect(esClient.indices.putMapping).toHaveBeenCalledWith({
+      index: 'test_index-000001',
+      _meta: { version },
+    });
+    expect(esClient.indices.create).not.toHaveBeenCalled();
+  });
+
   it('includes settings in the index template', async () => {
     const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
     const client = adapter.getClient();
