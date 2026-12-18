@@ -7,19 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { PlaywrightTestConfig } from "@playwright/test";
-import { defineConfig, devices } from "@playwright/test";
+import type { PlaywrightTestConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 import {
   scoutFailedTestsReporter,
   scoutFailureSummaryReporter,
   scoutPlaywrightReporter,
   generateTestRunId,
-} from "@kbn/scout-reporting";
-import { SCOUT_SERVERS_ROOT } from "@kbn/scout-info";
-import type { ScoutPlaywrightOptions, ScoutTestOptions } from "../types";
-import { VALID_CONFIG_MARKER } from "../types";
-import { CLOUD_LOGIN_RETRY_BUDGET_MS } from "../../common/constants";
-import { getBrowserEnvWithoutProxy } from "../utils/browser_env";
+} from '@kbn/scout-reporting';
+import { SCOUT_SERVERS_ROOT } from '@kbn/scout-info';
+import type { ScoutPlaywrightOptions, ScoutTestOptions } from '../types';
+import { VALID_CONFIG_MARKER } from '../types';
+import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../../common/constants';
+import { getBrowserEnvWithoutProxy } from '../utils/browser_env';
 
 const DEFAULT_CI_RETRIES = 1;
 const DEFAULT_CI_GLOBAL_TIMEOUT_MS = 30 * 60 * 1000;
@@ -35,10 +35,7 @@ const CLOUD_TEST_TIMEOUT_MS = 60_000 + CLOUD_LOGIN_RETRY_BUDGET_MS;
 const CLOUD_NAVIGATION_TIMEOUT_MS = 45_000;
 
 const isBuildkiteStepRetry = (): boolean => {
-  const retryCount = Number.parseInt(
-    process.env.BUILDKITE_RETRY_COUNT ?? "",
-    10
-  );
+  const retryCount = Number.parseInt(process.env.BUILDKITE_RETRY_COUNT ?? '', 10);
   return Number.isFinite(retryCount) && retryCount > 0;
 };
 
@@ -56,9 +53,7 @@ const resolveRetries = (): number => {
 
   const parsed = Number.parseInt(override, 10);
   if (Number.isNaN(parsed) || parsed < 0) {
-    throw new Error(
-      `SCOUT_TEST_RETRIES must be a non-negative integer, got '${override}'`
-    );
+    throw new Error(`SCOUT_TEST_RETRIES must be a non-negative integer, got '${override}'`);
   }
 
   return parsed;
@@ -86,9 +81,7 @@ const resolveGlobalTimeoutMs = (): number => {
   return parsed * 1000;
 };
 
-export function createPlaywrightConfig(
-  options: ScoutPlaywrightOptions
-): PlaywrightTestConfig {
+export function createPlaywrightConfig(options: ScoutPlaywrightOptions): PlaywrightTestConfig {
   /**
    * Playwright loads the config file multiple times, so we need to generate a unique run id
    * and store it in the environment to be used across all config function calls.
@@ -99,47 +92,46 @@ export function createPlaywrightConfig(
     process.env.TEST_RUN_ID = runId;
   }
 
-  const scoutDefaultProjects: PlaywrightTestConfig<ScoutTestOptions>["projects"] =
-    [
-      {
-        name: "local",
-        use: { ...devices["Desktop Chrome"], configName: "local" },
+  const scoutDefaultProjects: PlaywrightTestConfig<ScoutTestOptions>['projects'] = [
+    {
+      name: 'local',
+      use: { ...devices['Desktop Chrome'], configName: 'local' },
+    },
+    {
+      name: 'ech',
+      timeout: CLOUD_TEST_TIMEOUT_MS,
+      testIgnore: [
+        // TODO: remove when AI suggestions are supported on ECH or when the new tagging system is in place
+        '**/ai_suggestions_*.spec.ts',
+        // TODO: remove when we find a way to run "no data" tests without being affected by others
+        '**/no_data_*.spec.ts',
+      ],
+      use: {
+        ...devices['Desktop Chrome'],
+        configName: 'cloud_ech',
+        // Each test gets a fresh browser context, so every navigation is a cold, remote
+        // Kibana bootstrap; the 20 s global cap is calibrated for a local stack.
+        navigationTimeout: CLOUD_NAVIGATION_TIMEOUT_MS,
       },
-      {
-        name: "ech",
-        timeout: CLOUD_TEST_TIMEOUT_MS,
-        testIgnore: [
-          // TODO: remove when AI suggestions are supported on ECH or when the new tagging system is in place
-          "**/ai_suggestions_*.spec.ts",
-          // TODO: remove when we find a way to run "no data" tests without being affected by others
-          "**/no_data_*.spec.ts",
-        ],
-        use: {
-          ...devices["Desktop Chrome"],
-          configName: "cloud_ech",
-          // Each test gets a fresh browser context, so every navigation is a cold, remote
-          // Kibana bootstrap; the 20 s global cap is calibrated for a local stack.
-          navigationTimeout: CLOUD_NAVIGATION_TIMEOUT_MS,
-        },
+    },
+    {
+      name: 'mki',
+      timeout: CLOUD_TEST_TIMEOUT_MS,
+      testIgnore: [
+        // TODO: remove when we find a way to run "no data" tests without being affected by others
+        '**/no_data_*.spec.ts',
+      ],
+      use: {
+        ...devices['Desktop Chrome'],
+        configName: 'cloud_mki',
+        // Each test gets a fresh browser context, so every navigation is a cold, remote
+        // Kibana bootstrap; the 20 s global cap is calibrated for a local stack.
+        navigationTimeout: CLOUD_NAVIGATION_TIMEOUT_MS,
       },
-      {
-        name: "mki",
-        timeout: CLOUD_TEST_TIMEOUT_MS,
-        testIgnore: [
-          // TODO: remove when we find a way to run "no data" tests without being affected by others
-          "**/no_data_*.spec.ts",
-        ],
-        use: {
-          ...devices["Desktop Chrome"],
-          configName: "cloud_mki",
-          // Each test gets a fresh browser context, so every navigation is a cold, remote
-          // Kibana bootstrap; the 20 s global cap is calibrated for a local stack.
-          navigationTimeout: CLOUD_NAVIGATION_TIMEOUT_MS,
-        },
-      },
-    ];
+    },
+  ];
 
-  let scoutProjects: PlaywrightTestConfig<ScoutTestOptions>["projects"] = [];
+  let scoutProjects: PlaywrightTestConfig<ScoutTestOptions>['projects'] = [];
 
   /**
    * When runGlobalSetup is true, we add a setup project as a dependency for each project.
@@ -193,21 +185,18 @@ export function createPlaywrightConfig(
     workers: options.workers ?? 1,
     /* Reporter to use. See https://playwright.dev/docs/test-reporters */
     reporter: [
-      ["html", { outputFolder: "./.scout/reports", open: "never" }], // HTML report configuration
-      ["json", { outputFile: "./.scout/reports/test-results.json" }], // JSON report
-      scoutPlaywrightReporter({ name: "scout-playwright", runId }), // Scout events report
-      scoutFailedTestsReporter({
-        name: "scout-playwright-failed-tests",
-        runId,
-      }), // Scout failed test report
-      scoutFailureSummaryReporter({ name: "scout-failure-summary", runId }), // Scout failure summary (local only)
+      ['html', { outputFolder: './.scout/reports', open: 'never' }], // HTML report configuration
+      ['json', { outputFile: './.scout/reports/test-results.json' }], // JSON report
+      scoutPlaywrightReporter({ name: 'scout-playwright', runId }), // Scout events report
+      scoutFailedTestsReporter({ name: 'scout-playwright-failed-tests', runId }), // Scout failed test report
+      scoutFailureSummaryReporter({ name: 'scout-failure-summary', runId }), // Scout failure summary (local only)
     ],
     /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
     use: {
       actionTimeout: 10000, // Shorten timeout for actions like `click()`
       navigationTimeout: 20000, // Shorter timeout for page navigations
       // 'configName' is not defined by default to enforce using '--project' flag when running the tests
-      testIdAttribute: "data-test-subj",
+      testIdAttribute: 'data-test-subj',
       serversConfigDir: SCOUT_SERVERS_ROOT,
       [VALID_CONFIG_MARKER]: true,
       runGlobalSetup: options.runGlobalSetup,
@@ -217,11 +206,11 @@ export function createPlaywrightConfig(
       /* Tracing adds per-test overhead (screenshots, DOM snapshots, network/console capture)
        * for every attempt, which can push already-marginal tests over their timeout in a
        * shared CI lane. Keep it off, as it was before retries existed. */
-      trace: "off",
-      screenshot: "only-on-failure",
+      trace: 'off',
+      screenshot: 'only-on-failure',
       // video: 'retain-on-failure',
       // storageState: './output/reports/state.json', // Store session state (like cookies)
-      timezoneId: "GMT",
+      timezoneId: 'GMT',
       ignoreHTTPSErrors: true,
       ...(browserEnv ? { launchOptions: { env: browserEnv } } : {}),
     },
@@ -234,7 +223,7 @@ export function createPlaywrightConfig(
       timeout: 10000,
     },
 
-    outputDir: "./.scout/test-artifacts", // For other test artifacts (screenshots, videos, traces)
+    outputDir: './.scout/test-artifacts', // For other test artifacts (screenshots, videos, traces)
 
     projects: scoutProjects,
   });
