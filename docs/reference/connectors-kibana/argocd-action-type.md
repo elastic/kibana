@@ -9,7 +9,7 @@ applies_to:
 
 # Argo CD connector [argocd-action-type]
 
-The Argo CD connector calls the [Argo CD API](https://argo-cd.readthedocs.io/en/stable/developer-guide/api-docs/) to manage GitOps applications. It exposes a generic `request` action for any API path, plus typed convenience actions for listing and inspecting applications, syncing, reading resource trees and events, fetching pod logs, and listing clusters and projects. It authenticates with an Argo CD API bearer token and can use a certificate authority (CA) certificate to verify the server's TLS certificate.
+The Argo CD connector calls the [Argo CD API](https://argo-cd.readthedocs.io/en/stable/developer-guide/api-docs/) to manage GitOps applications. It exposes a generic `request` action for any API path, plus typed convenience actions for listing and inspecting applications, syncing, reading resource trees and events, fetching pod logs, and listing clusters and projects. It authenticates with an Argo CD API bearer token and can [verify the server's TLS certificate](#argocd-connector-authentication) using a private certificate authority (CA).
 
 This connector is complementary to the [Kubernetes connector](/reference/connectors-kibana/kubernetes-action-type.md): use Argo CD for desired-versus-live GitOps lifecycle, and Kubernetes for direct cluster API operations.
 

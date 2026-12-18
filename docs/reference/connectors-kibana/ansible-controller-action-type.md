@@ -9,7 +9,7 @@ applies_to:
 
 # Ansible Control Server connector [ansible-controller-action-type]
 
-The Ansible Control Server connector calls the [Ansible Automation Controller / AWX API](https://docs.ansible.com/automation-controller/latest/html/controllerapi/index.html) to list job templates, launch jobs, and diagnose failures via stdout and job events. It authenticates with a long-lived API bearer token and can use a certificate authority (CA) certificate to verify the server's TLS certificate.
+The Ansible Control Server connector calls the [Ansible Automation Controller / AWX API](https://docs.ansible.com/automation-controller/latest/html/controllerapi/index.html) to list job templates, launch jobs, and diagnose failures via stdout and job events. It authenticates with a long-lived API bearer token and can [verify the server's TLS certificate](#ansible-controller-connector-authentication) using a private certificate authority (CA).
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
