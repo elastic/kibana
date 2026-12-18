@@ -13,6 +13,7 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import type { JourneyColumn, JourneyLink } from './journey_layout';
 import { getLinkId, getNodeKey } from './journey_layout';
+import { highlightScale } from './journey_card_node';
 import { JourneyChart } from './journey_chart';
 
 jest.mock('../../hooks/use_kibana_services');
@@ -364,5 +365,18 @@ describe('JourneyChart', () => {
     expect(
       screen.getByRole('button', { name: 'Fit the whole journey in view' })
     ).toBeInTheDocument();
+  });
+});
+
+describe('highlightScale', () => {
+  it('grows the card the pointer is on until its text reads at full size, within a bound', () => {
+    expect(highlightScale(0.5, { isFocused: true, isHighlighted: true })).toBe(1.6);
+    expect(highlightScale(0.8, { isFocused: true, isHighlighted: true })).toBe(1.25);
+    expect(highlightScale(1.5, { isFocused: true, isHighlighted: true })).toBe(1);
+  });
+
+  it('grows the cards next to it less, and leaves the others as they are', () => {
+    expect(highlightScale(0.5, { isFocused: false, isHighlighted: true })).toBe(1.2);
+    expect(highlightScale(0.5, { isFocused: false, isHighlighted: false })).toBe(1);
   });
 });
