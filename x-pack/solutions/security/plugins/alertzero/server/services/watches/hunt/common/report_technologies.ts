@@ -90,7 +90,11 @@ export const readReportTechnologies = (raw: unknown, version?: unknown): ReportT
   return {
     status: 'named',
     label: clampLabel(label),
-    deviceOnly: kinds.every((kind) => kind !== undefined && DEVICE_KINDS.has(kind)),
+    // Entries past the limit are never matched against datasets, so a list that long cannot
+    // support a skip: the vendor that matches could be one of the entries cut.
+    deviceOnly:
+      raw.length <= MAX_ENTRIES &&
+      kinds.every((kind) => kind !== undefined && DEVICE_KINDS.has(kind)),
     hasNetworkAppliance: kinds.includes('network_appliance'),
     entries: named.slice(0, MAX_ENTRIES),
   };

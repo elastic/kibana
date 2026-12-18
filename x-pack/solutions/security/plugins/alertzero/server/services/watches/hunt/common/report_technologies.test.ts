@@ -95,6 +95,16 @@ describe('readReportTechnologies', () => {
     expect(result.status === 'named' && result.entries).toHaveLength(10);
   });
 
+  it('is not device-only when more entries were named than can be matched, so no dataset match was hidden', () => {
+    const result = readReportTechnologies(Array.from({ length: 11 }, (_, i) => device(`P${i}`)));
+    expect(result.status === 'named' && result.deviceOnly).toBe(false);
+  });
+
+  it('stays device-only at exactly the matchable limit', () => {
+    const result = readReportTechnologies(Array.from({ length: 10 }, (_, i) => device(`P${i}`)));
+    expect(result.status === 'named' && result.deviceOnly).toBe(true);
+  });
+
   it.each([[2], ['2'], [0], ['v1']])(
     'reads a list written as technologies_version %p as not assessed, because its kinds may mean something else',
     (version) => {

@@ -31,6 +31,8 @@ export type DatasetMatchAnswer =
   | 'named_nothing'
   /** Named a dataset the code dropped (not in the list, or below the confidence floor). */
   | 'named_unusable'
+  /** Answered empty, but the prompt carried only part of the report, so the rest was never assessed. */
+  | 'input_truncated'
   /** Nothing was offered to choose from. */
   | 'no_datasets'
   /** The answer was empty and nothing recorded what that meant. */
@@ -151,6 +153,9 @@ export const curatedNetworkDatasets = (datasets: readonly DiscoveredDataset[]): 
  * product wrote them, so an appliance's syslog can sit in one.
  */
 export const isGenericDataset = ({ dataset, vendor }: DiscoveredDataset): boolean =>
+  // Fleet integration datasets are `package.stream`. A name without a dot is one a user chose for
+  // a custom logs or filestream input, which can carry any product's logs.
+  !dataset.includes('.') ||
   dataset === 'generic' ||
   dataset.endsWith('.generic') ||
   ['generic', 'log', 'logs'].includes(normalizeVendorToken(vendor));
@@ -316,6 +321,8 @@ export const decideTechnologyApplicability = (
       return unknown('the dataset-match model call failed');
     case 'named_unusable':
       return unknown('the dataset-match model named a dataset that could not be used');
+    case 'input_truncated':
+      return unknown('the dataset-match model saw only part of the report');
     case 'no_datasets':
       return unknown('the dataset-match model had no dataset to choose from');
     case 'unclear':

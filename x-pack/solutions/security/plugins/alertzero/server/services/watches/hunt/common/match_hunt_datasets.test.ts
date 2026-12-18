@@ -636,6 +636,31 @@ describe('matchDatasetsWithModel: what an empty answer meant', () => {
     expect(onEmptyAnswer.mock.calls).toEqual([['named_nothing']]);
   });
 
+  it('is input_truncated when the model answered empty but saw only the start of a long report', async () => {
+    const { onEmptyAnswer } = await answerFor(
+      { datasets: [] },
+      { report: { text: 'x'.repeat(6_001) } }
+    );
+    expect(onEmptyAnswer.mock.calls).toEqual([['input_truncated']]);
+  });
+
+  it('is input_truncated when more indicators were named than the prompt carries', async () => {
+    const iocs = Array.from({ length: 26 }, (_, i) => ({
+      type: 'ip' as const,
+      value: `198.51.100.${i}`,
+    }));
+    const { onEmptyAnswer } = await answerFor({ datasets: [] }, { report: { text: 'x', iocs } });
+    expect(onEmptyAnswer.mock.calls).toEqual([['input_truncated']]);
+  });
+
+  it('is named_nothing at exactly the text limit', async () => {
+    const { onEmptyAnswer } = await answerFor(
+      { datasets: [] },
+      { report: { text: 'x'.repeat(6_000) } }
+    );
+    expect(onEmptyAnswer.mock.calls).toEqual([['named_nothing']]);
+  });
+
   it('is named_unusable when the model named a dataset that is not in the list', async () => {
     const { result, onEmptyAnswer } = await answerFor({
       datasets: [{ dataset: 'nope.nothing', confidence: 0.95 }],

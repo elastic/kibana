@@ -481,12 +481,32 @@ describe('isGenericDataset', () => {
     }
   );
 
+  it.each([['my_dataset'], ['siem'], ['app-logs']])(
+    'reads %s, a name no integration package gives, as a custom dataset',
+    (name) => {
+      expect(isGenericDataset(dataset(name))).toBe(true);
+    }
+  );
+
   it.each([['endpoint.events.process'], ['system.auth'], ['aws.cloudtrail'], ['fortinet.log']])(
     'does not read %s as generic logs',
     (name) => {
       expect(isGenericDataset(dataset(name))).toBe(false);
     }
   );
+});
+
+describe('a dataset-match answer that saw only part of the input', () => {
+  it('keeps applicability unknown', () => {
+    const decision = decideTechnologyApplicability({
+      ...noDataInput(),
+      datasetMatch: 'input_truncated',
+    });
+    expect(decision).toEqual({
+      outcome: 'unknown',
+      why: 'the dataset-match model saw only part of the report',
+    });
+  });
 });
 
 describe('countTechnologyDatasetMatches', () => {

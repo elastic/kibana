@@ -198,8 +198,14 @@ export type MatchDatasetsWithModelResult =
  * - `named_unusable`: the model named a dataset the code dropped (not in the list, or below the
  *   confidence floor).
  * - `no_datasets`: nothing was offered to choose from, so the model was never called.
+ * - `input_truncated`: the model named no dataset, but the prompt cut the report text or its
+ *   indicators, so the answer says nothing about the part it never saw.
  */
-export type EmptyDatasetAnswer = 'named_nothing' | 'named_unusable' | 'no_datasets';
+export type EmptyDatasetAnswer =
+  | 'named_nothing'
+  | 'named_unusable'
+  | 'no_datasets'
+  | 'input_truncated';
 
 /** Keeps the failure detail short enough for a narrative; the full text stays in the warn log. */
 const MAX_FAILURE_MESSAGE_CHARS = 200;
@@ -388,7 +394,16 @@ export const matchDatasetsWithModel = async ({
     if (hallucinated === 0 && belowThreshold === 0) {
       logger?.debug('Hunt dataset model matching returned no datasets');
     }
-    onEmptyAnswer?.(output.datasets.length === 0 ? 'named_nothing' : 'named_unusable');
+    const inputTruncated =
+      (report.text?.length ?? 0) > HUNT_DATASET_MATCH_REPORT_TEXT_MAX_CHARS ||
+      (report.iocs?.length ?? 0) > MAX_PROMPT_IOCS;
+    onEmptyAnswer?.(
+      output.datasets.length > 0
+        ? 'named_unusable'
+        : inputTruncated
+          ? 'input_truncated'
+          : 'named_nothing'
+    );
     return { status: 'empty' };
   }
 
