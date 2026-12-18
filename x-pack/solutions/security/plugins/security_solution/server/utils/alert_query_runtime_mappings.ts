@@ -6,12 +6,18 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { i18n } from '@kbn/i18n';
 
 import type {
   RuntimeFieldType,
   RuntimeFieldMapping,
-} from '../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
-import { ALERT_RUNTIME_FIELDS_COUNT_VALIDATION_ERROR } from './translations';
+} from '../../common/api/detection_engine/model/runtime_field_mapping.gen';
+
+const ALERT_RUNTIME_FIELDS_COUNT_VALIDATION_ERROR = (maxFields: number) =>
+  i18n.translate('xpack.securitySolution.api.alertQuery.runtimeFieldsCountValidationError', {
+    values: { maxFields },
+    defaultMessage: 'A request can hold at most { maxFields } runtime field names.',
+  });
 
 /**
  * The subset of `MappingRuntimeFields` that a route accepts in

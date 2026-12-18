@@ -20,7 +20,7 @@ import {
   MAX_RUNTIME_FIELDS_PER_REQUEST,
   buildRuntimeMappingsFromFieldTypes,
   mergeAlertQueryRuntimeMappings,
-} from '../../../detection_engine/routes/signals/alert_query_runtime_mappings';
+} from '../../../../utils/alert_query_runtime_mappings';
 import { buildFrameworkRequest } from '../../utils/common';
 import {
   BulkCreateAlertNotesRequestBody,
