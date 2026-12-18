@@ -17,7 +17,7 @@ import type { SandboxPluginConfig } from './config';
 import { SandboxApiClient } from './grpc_client';
 import { SandboxSessionImpl } from './sandbox_session';
 import type { SandboxSession } from './sandbox_session';
-import { readTlsCredentials } from './tls_credentials';
+import { readTlsCredentials, warnIfEdDsaCredentials } from './tls_credentials';
 import type { SandboxTlsCredentials } from './tls_credentials';
 
 /**
@@ -102,6 +102,7 @@ export class SandboxPlugin implements Plugin<SandboxPluginSetup, SandboxPluginSt
     const config = this.ctx.config.get();
     if (config.enabled) {
       this.tlsCredentials = readTlsCredentials(config.ssl);
+      warnIfEdDsaCredentials(this.tlsCredentials, this.logger);
       if (!this.tlsCredentials.clientCertPem) {
         this.logger.info(
           'xpack.sandbox.ssl.certificate is not set — connecting to sandbox-api without mTLS, authenticated by api_key only'
