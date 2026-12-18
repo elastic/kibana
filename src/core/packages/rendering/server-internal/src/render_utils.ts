@@ -36,6 +36,7 @@ export const getCommonStylesheetPaths = ({ baseHref }: { baseHref: string }) => 
   return [
     `${bundlesHref}/kbn-ui-shared-deps-src/${UiSharedDepsSrc.cssDistFilename}`,
     `${baseHref}/ui/legacy_styles.css`,
+    `${baseHref}/ui/eui/loading_elastic_ring.css`, // EUI's static loading ring (see views/template.tsx)
   ];
 };
 

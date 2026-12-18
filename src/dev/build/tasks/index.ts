@@ -11,6 +11,7 @@ export * from './bin';
 export * from './build_bundles_task';
 export * from './build_packages_task';
 export * from './clean_tasks';
+export * from './copy_eui_static_assets_task';
 export * from './copy_legacy_source_task';
 export * from './create_archives_sources_task';
 export * from './create_archives_task';

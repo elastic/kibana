@@ -18,8 +18,64 @@ exports[`ML Integrations renders without errors 1`] = `
         aria-label="Loading"
         class="euiLoadingSpinner emotion-euiLoadingSpinner-m"
         role="progressbar"
-        style="border-color:#0B64DD currentcolor currentcolor currentcolor"
-      />
+      >
+        <span
+          aria-hidden="true"
+          class="css-my7xpd-clip"
+        >
+          <svg
+            class="css-41d0h9-arc"
+            viewBox="0 0 24 24"
+          >
+            <circle
+              class="euiLoadingSpinner__track"
+              cx="12"
+              cy="12"
+              pathLength="360"
+              r="11"
+              stroke-dasharray="210 150"
+              stroke-dashoffset="-285"
+            />
+            <circle
+              class="euiLoadingSpinner__arc"
+              cx="12"
+              cy="12"
+              pathLength="360"
+              r="11"
+              stroke-dasharray="150 210"
+              stroke-dashoffset="-135"
+            />
+          </svg>
+        </span>
+        <span
+          aria-hidden="true"
+          class="css-my7xpd-clip"
+        >
+          <svg
+            class="css-41d0h9-arc"
+            viewBox="0 0 24 24"
+          >
+            <circle
+              class="euiLoadingSpinner__track"
+              cx="12"
+              cy="12"
+              pathLength="360"
+              r="11"
+              stroke-dasharray="210 150"
+              stroke-dashoffset="-285"
+            />
+            <circle
+              class="euiLoadingSpinner__arc"
+              cx="12"
+              cy="12"
+              pathLength="360"
+              r="11"
+              stroke-dasharray="150 210"
+              stroke-dashoffset="-135"
+            />
+          </svg>
+        </span>
+      </span>
       <span
         class="eui-textTruncate css-1ryezsz-s"
       />

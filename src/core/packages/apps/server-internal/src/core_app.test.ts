@@ -9,6 +9,19 @@
 
 import { registerBundleRoutesMock } from './core_app.test.mocks';
 
+const mockEuiLoadingRingDirExists = jest.fn();
+// Only the EUI directory is faked: other modules check files too
+jest.mock('fs', () => {
+  const actual = jest.requireActual('fs');
+  return {
+    ...actual,
+    existsSync: (path: string, ...rest: unknown[]) =>
+      path.includes('loading_elastic_ring')
+        ? mockEuiLoadingRingDirExists()
+        : actual.existsSync(path, ...rest),
+  };
+});
+
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import type { Request } from '@hapi/hapi';
 import { mockRouter } from '@kbn/core-http-router-server-mocks';
@@ -39,6 +52,7 @@ describe('CoreApp', () => {
 
   beforeEach(() => {
     jest.useFakeTimers();
+    mockEuiLoadingRingDirExists.mockReturnValue(true);
     coreContext = mockCoreContext.create();
 
     coreContext.configService.atPath.mockReturnValue(config$);
@@ -384,8 +398,8 @@ describe('CoreApp', () => {
       await coreApp.preboot(internalCorePreboot, prebootUIPlugins);
 
       expect(internalCorePreboot.http.registerStaticDir).toHaveBeenCalledTimes(
-        // Two shared plugin routes + core's UI asset routes + @elastic/charts assets
-        5
+        // Two shared plugin routes + core's UI asset routes + @elastic/charts assets + EUI's loading ring
+        6
       );
       expect(internalCorePreboot.http.registerStaticDir).toHaveBeenCalledWith(
         '/static-assets-path/ui/{path*}',
@@ -398,6 +412,10 @@ describe('CoreApp', () => {
       expect(internalCorePreboot.http.registerStaticDir).toHaveBeenCalledWith(
         '/static-assets-path/ui/charts/{file}',
         expect.any(String)
+      );
+      expect(internalCorePreboot.http.registerStaticDir).toHaveBeenCalledWith(
+        '/static-assets-path/ui/eui/{file}',
+        expect.stringContaining('@elastic/eui/dist/loading_elastic_ring')
       );
       expect(internalCorePreboot.http.registerStaticDir).toHaveBeenCalledWith(
         '/static-assets-path/plugins/{pluginName}/assets/{path*}',
@@ -470,6 +488,17 @@ describe('CoreApp', () => {
     });
   });
 
+  it('does not register the EUI loading ring route where EUI is not installed', async () => {
+    // The distributable has no EUI. The build copies the files into the core assets instead.
+    mockEuiLoadingRingDirExists.mockReturnValue(false);
+    await coreApp.setup(internalCoreSetup, emptyPlugins());
+
+    const paths = internalCoreSetup.http.registerStaticDir.mock.calls.map(([path]) => path);
+    expect(paths.filter((path) => path.includes('/ui/eui/'))).toEqual([]);
+    // The assets of core apps, which have the copied files in the distributable
+    expect(paths).toContain('/ui/{path*}');
+  });
+
   it('registers expected static dirs for all plugins with static dirs', async () => {
     const uiPlugins = emptyPlugins();
     uiPlugins.public.set('some-plugin', {
@@ -521,8 +550,8 @@ describe('CoreApp', () => {
     await coreApp.setup(internalCoreSetup, uiPlugins);
 
     expect(internalCoreSetup.http.registerStaticDir).toHaveBeenCalledTimes(
-      // Two shared plugin routes + core's UI asset routes + @elastic/charts assets
-      5
+      // Two shared plugin routes + core's UI asset routes + @elastic/charts assets + EUI's loading ring
+      6
     );
     expect(internalCoreSetup.http.registerStaticDir).toHaveBeenCalledWith(
       '/static-assets-path/ui/{path*}',
@@ -535,6 +564,10 @@ describe('CoreApp', () => {
     expect(internalCoreSetup.http.registerStaticDir).toHaveBeenCalledWith(
       '/static-assets-path/ui/charts/{file}',
       expect.any(String)
+    );
+    expect(internalCoreSetup.http.registerStaticDir).toHaveBeenCalledWith(
+      '/static-assets-path/ui/eui/{file}',
+      expect.stringContaining('@elastic/eui/dist/loading_elastic_ring')
     );
     expect(internalCoreSetup.http.registerStaticDir).toHaveBeenCalledWith(
       '/static-assets-path/plugins/{pluginName}/assets/{path*}',

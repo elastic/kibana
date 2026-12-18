@@ -31,50 +31,89 @@ const render = (metadata: RenderingMetadata) =>
   load(renderToStaticMarkup(<Template metadata={metadata} />));
 
 describe('Template (boot splash)', () => {
-  it('renders the default Logo SVG inside .kbnLoaderWrap', () => {
-    const $ = render(baseMetadata);
-    expect($('#kbn_loading_message .kbnLoaderWrap > svg.kbnLoader')).toHaveLength(1);
-    expect($('#kbn_loading_message .kbnLoaderWrap > img')).toHaveLength(0);
-  });
+  describe('default branding', () => {
+    // The ring script replaces the element with the ring, in the browser
+    it('renders the element that the EUI loading ring replaces, inside .kbnLoaderWrap', () => {
+      const $ = render(baseMetadata);
+      const mount = $('#kbn_loading_message .kbnLoaderWrap > eui-loading-elastic-ring');
 
-  it('renders the custom-branded <img> inside .kbnLoaderWrap when configured', () => {
-    const $ = render({
-      ...baseMetadata,
-      customBranding: { logo: 'https://example.test/custom.svg' },
-    });
-    expect($('#kbn_loading_message .kbnLoaderWrap > img')).toHaveLength(1);
-    expect($('#kbn_loading_message .kbnLoaderWrap > svg')).toHaveLength(0);
-  });
-
-  // Regression test for the inconsistency flagged in
-  // https://github.com/elastic/kibana/pull/272444#discussion (gsoldevila):
-  // before this fix the custom-branding <img> was hard-coded to 64×64
-  // while the default Logo had shrunk to 40×40, so the two splash
-  // variants rendered at different sizes. Both must now match
-  // <EuiLoadingElastic size="xxl"> (40px on Borealis base) — enforced
-  // here on the inline attrs *and* in legacy_styles.css via a single
-  // `.kbnLoaderWrap > svg, .kbnLoaderWrap > img` rule.
-  it('renders default and custom-branded splash logos at the same 40×40 box', () => {
-    const $default = render(baseMetadata);
-    const $custom = render({
-      ...baseMetadata,
-      customBranding: { logo: 'https://example.test/custom.svg' },
+      expect(mount).toHaveLength(1);
+      expect($('#kbn_loading_message .kbnLoaderWrap > img')).toHaveLength(0);
+      expect($('#kbn_loading_message svg.kbnLoader')).toHaveLength(0);
     });
 
-    const defaultSvg = $default('#kbn_loading_message .kbnLoaderWrap > svg');
-    const customImg = $custom('#kbn_loading_message .kbnLoaderWrap > img');
+    it('gives the ring the translated label, which the wrapper does not repeat', () => {
+      const $ = render(baseMetadata);
+      const mount = $('#kbn_loading_message eui-loading-elastic-ring');
 
-    expect(defaultSvg.attr('width')).toBe('32'); // SVG viewBox is 32; CSS scales it.
-    expect(defaultSvg.attr('viewBox')).toBe('0 0 32 32');
-    expect(customImg.attr('width')).toBe('40');
-    expect(customImg.attr('height')).toBe('40');
+      expect(mount.attr('label')).toBe('Loading Elastic');
+      const wrap = $('#kbn_loading_message .kbnLoaderWrap');
+      expect(wrap.attr('role')).toBeUndefined();
+      expect(wrap.attr('aria-label')).toBeUndefined();
+    });
+
+    it('does not render the bottom progress bar', () => {
+      const $ = render(baseMetadata);
+
+      expect($('#kbn_loading_message .kbnProgress')).toHaveLength(0);
+    });
+
+    it('loads the ring script after the splash markup, from the UI assets', () => {
+      const html = renderToStaticMarkup(<Template metadata={baseMetadata} />);
+      const $ = load(html);
+
+      expect($('body script[src="/ui/eui/loading_elastic_ring.js"]')).toHaveLength(1);
+      expect(html.indexOf('eui-loading-elastic-ring')).toBeLessThan(
+        html.indexOf('/ui/eui/loading_elastic_ring.js')
+      );
+      // before the bootstrap script, which uses the ring
+      expect(html.indexOf('/ui/eui/loading_elastic_ring.js')).toBeLessThan(
+        html.indexOf('/bootstrap.js')
+      );
+    });
   });
 
-  it('wraps the loader with role="progressbar" so it matches <EuiLoadingElastic />', () => {
+  describe('custom branding', () => {
+    const customMetadata = {
+      ...baseMetadata,
+      customBranding: { logo: 'https://example.test/custom.svg' },
+    } as unknown as RenderingMetadata;
+
+    it('renders the custom-branded <img> inside .kbnLoaderWrap', () => {
+      const $ = render(customMetadata);
+
+      expect($('#kbn_loading_message .kbnLoaderWrap > img')).toHaveLength(1);
+      expect($('#kbn_loading_message .kbnLoaderWrap > svg')).toHaveLength(0);
+      expect($('#kbn_loading_message eui-loading-elastic-ring')).toHaveLength(0);
+    });
+
+    it('renders the image at 40×40 and loads no ring script', () => {
+      const $ = render(customMetadata);
+      const img = $('#kbn_loading_message .kbnLoaderWrap > img');
+
+      expect(img.attr('width')).toBe('40');
+      expect(img.attr('height')).toBe('40');
+      expect($('body script[src*="loading_elastic_ring"]')).toHaveLength(0);
+    });
+
+    it('keeps the bottom progress bar, as the image is static', () => {
+      const $ = render(customMetadata);
+
+      expect($('#kbn_loading_message .kbnLoaderWrap > .kbnProgress')).toHaveLength(1);
+    });
+
+    it('wraps the image with role="progressbar", as the wrapper is the loader here', () => {
+      const wrap = render(customMetadata)('#kbn_loading_message .kbnLoaderWrap');
+
+      expect(wrap.attr('role')).toBe('progressbar');
+      expect(wrap.attr('aria-label')).toBe('Loading Elastic');
+    });
+  });
+
+  it('keeps the Logo SVG on the legacy browser error screen', () => {
     const $ = render(baseMetadata);
-    const wrap = $('#kbn_loading_message .kbnLoaderWrap');
-    expect(wrap.attr('role')).toBe('progressbar');
-    expect(wrap.attr('aria-label')).toBe('Loading Elastic');
+
+    expect($('#kbn_legacy_browser_error svg.kbnLoader')).toHaveLength(1);
   });
 
   describe('splash color mode', () => {

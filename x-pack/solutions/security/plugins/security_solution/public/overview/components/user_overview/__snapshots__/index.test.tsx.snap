@@ -180,7 +180,64 @@ exports[`User Summary Component it renders the default User Summary 1`] = `
             class="euiLoadingSpinner emotion-euiLoadingSpinner-m"
             data-test-subj="loading-spinner"
             role="progressbar"
-          />
+          >
+            <span
+              aria-hidden="true"
+              class="css-my7xpd-clip"
+            >
+              <svg
+                class="css-41d0h9-arc"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="euiLoadingSpinner__track"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="210 150"
+                  stroke-dashoffset="-285"
+                />
+                <circle
+                  class="euiLoadingSpinner__arc"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="150 210"
+                  stroke-dashoffset="-135"
+                />
+              </svg>
+            </span>
+            <span
+              aria-hidden="true"
+              class="css-my7xpd-clip"
+            >
+              <svg
+                class="css-41d0h9-arc"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="euiLoadingSpinner__track"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="210 150"
+                  stroke-dashoffset="-285"
+                />
+                <circle
+                  class="euiLoadingSpinner__arc"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="150 210"
+                  stroke-dashoffset="-135"
+                />
+              </svg>
+            </span>
+          </span>
         </dd>
         <dt
           class="euiDescriptionList__title emotion-euiDescriptionList__title-row-normal-s"
@@ -195,7 +252,64 @@ exports[`User Summary Component it renders the default User Summary 1`] = `
             class="euiLoadingSpinner emotion-euiLoadingSpinner-m"
             data-test-subj="loading-spinner"
             role="progressbar"
-          />
+          >
+            <span
+              aria-hidden="true"
+              class="css-my7xpd-clip"
+            >
+              <svg
+                class="css-41d0h9-arc"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="euiLoadingSpinner__track"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="210 150"
+                  stroke-dashoffset="-285"
+                />
+                <circle
+                  class="euiLoadingSpinner__arc"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="150 210"
+                  stroke-dashoffset="-135"
+                />
+              </svg>
+            </span>
+            <span
+              aria-hidden="true"
+              class="css-my7xpd-clip"
+            >
+              <svg
+                class="css-41d0h9-arc"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="euiLoadingSpinner__track"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="210 150"
+                  stroke-dashoffset="-285"
+                />
+                <circle
+                  class="euiLoadingSpinner__arc"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="150 210"
+                  stroke-dashoffset="-135"
+                />
+              </svg>
+            </span>
+          </span>
         </dd>
       </dl>
     </div>
@@ -537,7 +651,64 @@ exports[`User Summary Component it renders the panel view User Summary 1`] = `
             class="euiLoadingSpinner emotion-euiLoadingSpinner-m"
             data-test-subj="loading-spinner"
             role="progressbar"
-          />
+          >
+            <span
+              aria-hidden="true"
+              class="css-my7xpd-clip"
+            >
+              <svg
+                class="css-41d0h9-arc"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="euiLoadingSpinner__track"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="210 150"
+                  stroke-dashoffset="-285"
+                />
+                <circle
+                  class="euiLoadingSpinner__arc"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="150 210"
+                  stroke-dashoffset="-135"
+                />
+              </svg>
+            </span>
+            <span
+              aria-hidden="true"
+              class="css-my7xpd-clip"
+            >
+              <svg
+                class="css-41d0h9-arc"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="euiLoadingSpinner__track"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="210 150"
+                  stroke-dashoffset="-285"
+                />
+                <circle
+                  class="euiLoadingSpinner__arc"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="150 210"
+                  stroke-dashoffset="-135"
+                />
+              </svg>
+            </span>
+          </span>
         </dd>
         <dt
           class="euiDescriptionList__title emotion-euiDescriptionList__title-row-normal-s"
@@ -552,7 +723,64 @@ exports[`User Summary Component it renders the panel view User Summary 1`] = `
             class="euiLoadingSpinner emotion-euiLoadingSpinner-m"
             data-test-subj="loading-spinner"
             role="progressbar"
-          />
+          >
+            <span
+              aria-hidden="true"
+              class="css-my7xpd-clip"
+            >
+              <svg
+                class="css-41d0h9-arc"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="euiLoadingSpinner__track"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="210 150"
+                  stroke-dashoffset="-285"
+                />
+                <circle
+                  class="euiLoadingSpinner__arc"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="150 210"
+                  stroke-dashoffset="-135"
+                />
+              </svg>
+            </span>
+            <span
+              aria-hidden="true"
+              class="css-my7xpd-clip"
+            >
+              <svg
+                class="css-41d0h9-arc"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  class="euiLoadingSpinner__track"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="210 150"
+                  stroke-dashoffset="-285"
+                />
+                <circle
+                  class="euiLoadingSpinner__arc"
+                  cx="12"
+                  cy="12"
+                  pathLength="360"
+                  r="11"
+                  stroke-dasharray="150 210"
+                  stroke-dashoffset="-135"
+                />
+              </svg>
+            </span>
+          </span>
         </dd>
       </dl>
     </div>
