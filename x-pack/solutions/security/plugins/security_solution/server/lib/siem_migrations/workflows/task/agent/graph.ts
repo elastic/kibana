@@ -6,6 +6,7 @@
  */
 
 import { END, START, StateGraph } from '@langchain/langgraph';
+import type { ScopedModel } from '@kbn/agent-builder-server';
 import { createGenerateWorkflowGraph } from '@kbn/agent-builder-workflow-gen';
 import { migrateWorkflowState } from './state';
 import { RETRY_POLICY } from './constants';
@@ -33,7 +34,8 @@ export const getWorkflowMigrationAgent = ({
     spaceId,
   });
   const generateWorkflowGraph = createGenerateWorkflowGraph({
-    model: { chatModel: model },
+    // The generator only uses chatModel; migrations do not need to create a full ScopedModel.
+    model: { chatModel: model } as ScopedModel,
     api: workflowsApi,
     request,
     spaceId,
