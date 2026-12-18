@@ -41,6 +41,8 @@ export interface ScheduledOccurrenceState extends RenderRetryState {
   reportIndex?: string;
   /** Epoch ms of the occurrence, which a reschedule moves the task's own `runAt` away from. */
   occurrenceRunAt?: number;
+  /** Epoch ms of the run that last handed back, to tell a wait that went on from one that stopped. */
+  lastRunAt?: number;
 }
 
 export type RenderRetryDecision =

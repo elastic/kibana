@@ -53,11 +53,11 @@ jest.mock('@kbn/task-manager-plugin/server/queries/task_claiming', () => {
 
 const taskManagerStart = jest.spyOn(TaskManagerPlugin.prototype, 'start');
 
-const waitFor = async (assertion: () => void, timeoutMs = 60_000) => {
+const waitFor = async (assertion: () => void | Promise<void>, timeoutMs = 60_000) => {
   const giveUpAt = Date.now() + timeoutMs;
   for (;;) {
     try {
-      return assertion();
+      return await assertion();
     } catch (error) {
       if (Date.now() > giveUpAt) {
         throw error;

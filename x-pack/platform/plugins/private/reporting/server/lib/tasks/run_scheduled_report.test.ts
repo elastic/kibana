@@ -169,6 +169,10 @@ const savedReportData = {
 
 const savedReport = new SavedReport(savedReportData);
 
+// The state schema is covered by its own test; its snapshot is long.
+const withoutStateSchema = ({ stateSchemaByVersion, ...definition }: Record<string, unknown>) =>
+  definition;
+
 describe('Run Scheduled Report Task', () => {
   let mockReporting: ReportingCore;
   let configType: ReportingConfigType;
@@ -247,7 +251,7 @@ describe('Run Scheduled Report Task', () => {
       logger,
     });
     expect(task.getStatus()).toBe('uninitialized');
-    expect(task.getTaskDefinition()).toMatchInlineSnapshot(`
+    expect(withoutStateSchema(task.getTaskDefinition())).toMatchInlineSnapshot(`
       Object {
         "createTaskRunner": [Function],
         "maxConcurrency": 1,
@@ -267,7 +271,7 @@ describe('Run Scheduled Report Task', () => {
       logger,
     });
     expect(task.getStatus()).toBe('uninitialized');
-    expect(task.getTaskDefinition()).toMatchInlineSnapshot(`
+    expect(withoutStateSchema(task.getTaskDefinition())).toMatchInlineSnapshot(`
       Object {
         "createTaskRunner": [Function],
         "maxConcurrency": 1,
@@ -320,7 +324,7 @@ describe('Run Scheduled Report Task', () => {
       logger,
     });
     expect(task.getStatus()).toBe('uninitialized');
-    expect(task.getTaskDefinition()).toMatchInlineSnapshot(`
+    expect(withoutStateSchema(task.getTaskDefinition())).toMatchInlineSnapshot(`
       Object {
         "createTaskRunner": [Function],
         "maxConcurrency": 0,
@@ -916,7 +920,7 @@ describe('Run Scheduled Report Task', () => {
       jest
         // @ts-expect-error TS compilation fails: this overrides a private method of the task
         .spyOn(task, 'completeJob')
-        .mockResolvedValue({ _id: 'test', jobtype: 'test2', status: 'completed' } as never);
+        .mockResolvedValue(thisSavedReport as never);
       await task.init(taskManagerMock.createStart(), emailNotificationService);
       return task.getTaskDefinition().createTaskRunner({
         taskInstance: {
@@ -946,6 +950,7 @@ describe('Run Scheduled Report Task', () => {
           reportId: thisSavedReport._id,
           reportIndex: thisSavedReport._index,
           occurrenceRunAt: occurrence.getTime(),
+          lastRunAt: occurrence.getTime() + 30_000,
         }),
       });
       expect(store.setReportFailed).not.toHaveBeenCalled();
@@ -993,6 +998,7 @@ describe('Run Scheduled Report Task', () => {
           state: {
             queued: true,
             waitingSince: staleOccurrence,
+            lastRunAt: staleOccurrence,
             reportId: thisSavedReport._id,
             reportIndex: thisSavedReport._index,
             occurrenceRunAt: staleOccurrence,
@@ -1013,20 +1019,63 @@ describe('Run Scheduled Report Task', () => {
       expect(runTask.mock.calls[0][0].taskInstanceFields.report.waitingSince).toBeUndefined();
     });
 
-    it('starts a new occurrence when the pending report has already finished', async () => {
+    describe('a pending report that has already finished', () => {
+      const pending = (occurrenceRunAt: number) => ({
+        queued: true,
+        reportId: 'done',
+        reportIndex: '.reporting-x',
+        occurrenceRunAt,
+        lastRunAt: occurrenceRunAt,
+      });
+
+      beforeEach(async () => {
+        runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+        await registerExportType();
+        store.findReportFromTask = jest
+          .fn()
+          .mockResolvedValue(new SavedReport({ ...savedReportData, status: JOB_STATUS.COMPLETED }));
+      });
+
+      it('ends the occurrence without creating or sending another report', async () => {
+        const result = await (await createRunner({ state: pending(occurrence.getTime()) })).run();
+
+        expect(store.addReport).not.toHaveBeenCalled();
+        expect(runTask).not.toHaveBeenCalled();
+        // The schedule survives and advances.
+        expect(result).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
+      });
+
+      it('starts a new occurrence when the task has moved on to the next one', async () => {
+        const previous = occurrence.getTime() - 3_600_000;
+        // The earlier run threw after finishing its report, which left its state in place.
+        jest.spyOn(Date, 'now').mockReturnValue(previous + 30_000);
+
+        await (await createRunner({ runAt: occurrence, state: pending(previous) })).run();
+
+        expect(store.addReport).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('keeps handing back past ten minutes while the wait goes on, instead of replacing the report', async () => {
       runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
       await registerExportType();
-      store.findReportFromTask = jest
-        .fn()
-        .mockResolvedValue(new SavedReport({ ...savedReportData, status: JOB_STATUS.FAILED }));
+      const now = occurrence.getTime() + 30_000;
 
       await (
         await createRunner({
-          state: { queued: true, reportId: 'gone', reportIndex: '.reporting-x' },
+          state: {
+            queued: true,
+            reportId: thisSavedReport._id,
+            reportIndex: thisSavedReport._index,
+            occurrenceRunAt: now - 11 * 60_000,
+            // The last run handed back a minute ago.
+            lastRunAt: now - 60_000,
+          },
         })
       ).run();
 
-      expect(store.addReport).toHaveBeenCalledTimes(1);
+      expect(store.addReport).not.toHaveBeenCalled();
+      expect(store.setReportFailed).not.toHaveBeenCalled();
     });
 
     it('fails the report and keeps the schedule when the render can not be recovered', async () => {
@@ -1036,7 +1085,7 @@ describe('Run Scheduled Report Task', () => {
       const result = await (await createRunner({ state: {} })).run();
 
       // Returning normally leaves the schedule in place; an unrecoverable error would delete it.
-      expect(result).toEqual({ state: {} });
+      expect(result).toEqual({ state: {}, taskRunError: expect.any(Error) });
       expect(store.setReportFailed).toHaveBeenCalledWith(
         thisSavedReport,
         expect.objectContaining({ output: expect.anything() })

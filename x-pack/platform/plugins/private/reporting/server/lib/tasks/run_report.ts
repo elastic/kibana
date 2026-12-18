@@ -771,6 +771,10 @@ export abstract class RunReportTask<
             this.opts.reporting.untrackReport(jobId);
             const failedToClaimError = new Error(`Job ${jobId} could not be claimed. Exiting...`);
             if (isAlreadyFinished) {
+              // An unrecoverable error deletes a recurring task, so its schedule survives instead.
+              if (taskInstance.schedule) {
+                return this.getFinishedRunResult(undefined, taskInstance);
+              }
               // Another run could only be rejected the same way, so the task ends here.
               throwUnrecoverableError(failedToClaimError);
             }
@@ -1050,7 +1054,11 @@ export abstract class RunReportTask<
             ) {
               // An unrecoverable error deletes a recurring task, so its schedule survives instead.
               if (taskInstance.schedule) {
-                return this.getFinishedRunResult(report, taskInstance);
+                // Reported as a failed run, so that Task Manager's metrics and event log show it.
+                return {
+                  ...this.getFinishedRunResult(report, taskInstance)!,
+                  taskRunError: createTaskRunError(failedToExecuteErr, TaskErrorSource.FRAMEWORK),
+                };
               }
               // A reschedule may have restarted Task Manager's count: don't rerun a spent report.
               throwUnrecoverableError(failedToExecuteErr);
