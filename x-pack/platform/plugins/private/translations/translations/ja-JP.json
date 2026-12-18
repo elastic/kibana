@@ -24756,7 +24756,6 @@
     "xpack.cases.workflowSteps.getAllAttachments.documentation.details": "このステップでは、ページネーションなしで、ケースに関連付けられているすべての添付ファイルを取得します。例えば、クロージングやエスカレーションの前に証拠をチェックするなど、意思決定のために添付書類一式が必要な場合に使用します。",
     "xpack.cases.workflowSteps.getAllAttachments.label": "ケース - すべてのケースの添付ファイルを取得",
     "xpack.cases.workflowSteps.getCase.description": "一意の識別子を使用してケースを検索します",
-    "xpack.cases.workflowSteps.getCase.documentation.details": "このステップは、ケースシステムからIDを使用して完全なケースオブジェクトを取得します。`include_comments`パラメーターは非推奨です。`cases.getAllAttachments` ステップを使用して、ケースの添付ファイルを取得します。",
     "xpack.cases.workflowSteps.getCase.label": "ケース - IDでケースを取得",
     "xpack.cases.workflowSteps.getCases.description": "単一の呼び出しで複数のケースをIDで一括取得します",
     "xpack.cases.workflowSteps.getCases.documentation.details": "このステップでは、1回のリクエストで最大1000件のケースを取得します。取得できなかったIDはすべてエラー配列に報告されます。これを使用すると、ファンアウトワークフローでN個の連続したget操作を回避できます。",

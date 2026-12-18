@@ -292,6 +292,7 @@ const createObservableGetterServiceMock = (): ObservableGetterServiceMock => {
     findIdsForCases: jest.fn().mockResolvedValue([]),
     findExisting: jest.fn().mockResolvedValue([]),
     findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }),
+    findOldestForCase: jest.fn().mockResolvedValue({ observables: [], total: 0 }),
     findCaseIdsByValuePrefix: jest.fn().mockResolvedValue([]),
     getKeysForCase: jest.fn().mockResolvedValue([]),
     findCasesByKeys: jest.fn().mockResolvedValue({ caseIds: [], capped: false }),

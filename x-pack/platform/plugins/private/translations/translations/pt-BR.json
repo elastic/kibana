@@ -24779,7 +24779,6 @@
     "xpack.cases.workflowSteps.getAllAttachments.documentation.details": "Essa etapa busca todos os anexos associados a um caso sem paginação. Use isso quando precisar do conjunto completo de anexos para tomar decisões — por exemplo, verificar evidências antes de fechar ou escalar.",
     "xpack.cases.workflowSteps.getAllAttachments.label": "Casos - Obter todos os anexos do caso",
     "xpack.cases.workflowSteps.getCase.description": "Recupera um caso usando seu identificador único",
-    "xpack.cases.workflowSteps.getCase.documentation.details": "Essa etapa recupera um objeto de caso completo do sistema de casos usando seu ID. O parâmetro `include_comments` está obsoleto; use a etapa `cases.getAllAttachments` para recuperar anexos do caso.",
     "xpack.cases.workflowSteps.getCase.label": "Casos - Obter caso por ID",
     "xpack.cases.workflowSteps.getCases.description": "Recupera vários casos em lote pelos IDs em uma única chamada",
     "xpack.cases.workflowSteps.getCases.documentation.details": "Esta etapa recupera até 1.000 casos em uma única solicitação. Qualquer ID que não puder ser buscado será reportado no array de erros. Use para evitar N operações sequenciais get em fluxos de trabalho de distribuição.",

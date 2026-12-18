@@ -55,6 +55,7 @@ describe('getStepRisk', () => {
     ['workflow.execute', { safe: false, destructive: false }],
     ['cases.getCase', { safe: true, destructive: false }],
     ['cases.getObservables', { safe: true, destructive: false }],
+    ['cases.getAllObservables', { safe: true, destructive: false }],
     ['cases.deleteCases', { safe: false, destructive: true }],
     ['security.findEndpointArtifacts', { safe: true, destructive: false }],
     ['security.searchIntegrationKnowledge', { safe: true, destructive: false }],

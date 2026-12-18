@@ -24675,7 +24675,6 @@
     "xpack.cases.workflowSteps.getAllAttachments.documentation.details": "Cette étape récupère chaque pièce jointe associée à un cas sans pagination. Utilisez-la lorsque vous avez besoin de l'ensemble complet des pièces jointes pour prendre une décision, par exemple pour vérifier les preuves avant de clôturer ou de faire remonter le cas.",
     "xpack.cases.workflowSteps.getAllAttachments.label": "Dossiers - Obtenir toutes les pièces jointes des cas",
     "xpack.cases.workflowSteps.getCase.description": "Récupère un cas en utilisant son identifiant unique",
-    "xpack.cases.workflowSteps.getCase.documentation.details": "Cette étape récupère un objet de cas complet du système de cas en utilisant son ID. Le paramètre \"include_comments\" est obsolète ; utilisez l'étape \"cases.getAllAttachments\" pour récupérer les pièces jointes du cas.",
     "xpack.cases.workflowSteps.getCase.label": "Cas - Récupérer des cas par ID",
     "xpack.cases.workflowSteps.getCases.description": "Récupère par lots plusieurs cas par leurs identifiants en un seul appel",
     "xpack.cases.workflowSteps.getCases.documentation.details": "Cette étape récupère jusqu'à 1 000 cas en une seule requête. Les identifiants non récupérables sont consignés dans le tableau d'erreurs. Utilisez cette méthode pour éviter N opérations GET séquentielles dans les workflows de type fan-out.",
