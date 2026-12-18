@@ -10,11 +10,8 @@ on:
         type: string
   issues:
     types: [opened, labeled, reopened]
-  # listen for new "new failure" comment
-  issue_comment:
-    types: [created]
-  # the daily flaky test report files and comments with the pipeline's short-lived GitHub App
-  # token, whose bot has no repository role
+  # the daily flaky test report files and reopens issues with the pipeline's short-lived GitHub
+  # App token, whose bot has no repository role
   bots: ['elastic-vault-github-plugin-prod[bot]']
 
 permissions:
@@ -29,55 +26,27 @@ permissions:
   # threat detection runs on Copilot
   copilot-requests: write
 
-# run for one of three triggers:
+# run for one of two triggers:
 # - manual dispatch with an issue number
 # - a failed-test issue opened, reopened, or first labeled failed-test
-# - a reporter's comment on an open issue whose failcount is 2: the failed test reporter's
-#   "new failure" comment (kibanamachine), or the daily flaky test report's comment
-#   (elastic-vault-github-plugin-prod[bot], its short-lived GitHub token). The reporters reopen
-#   an issue before commenting on a failure, and comment on a closed one when they close a
-#   per-test issue in favor of a suite issue
 if: >-
   ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.issue_number != '')
   || (github.event_name == 'issues' && !github.event.issue.pull_request
   && contains(github.event.issue.labels.*.name, 'failed-test')
-  && (github.event.action != 'labeled' || github.event.label.name == 'failed-test'))
-  || (github.event_name == 'issue_comment' && !github.event.issue.pull_request
-  && github.event.issue.state == 'open'
-  && contains(github.event.issue.labels.*.name, 'failed-test')
-  && (github.event.comment.user.login == 'kibanamachine'
-  || github.event.comment.user.login == 'elastic-vault-github-plugin-prod[bot]')
-  && (contains(github.event.issue.body, '"test.failCount":2,')
-  || contains(github.event.issue.body, '"test.failCount":2}'))) }}
+  && (github.event.action != 'labeled' || github.event.label.name == 'failed-test')) }}
 
 concurrency:
   # Keep one investigation lane per issue. Events that can't activate this workflow still
   # create a run that claims the concurrency group before the `if` above is evaluated, so
   # with `cancel-in-progress` they would kill an in-flight investigation and then skip
-  # themselves. Give those events their own group suffix:
-  # - unrelated `labeled` events (e.g. `Team:*`, `needs-team`) → the label name
-  # - `issue_comment` events other than the reporter's failCount-2 "New failure" comment
-  #   (team pings, `/skip`, later "New failure" comments) → `comment-<id>`
+  # themselves. Give unrelated `labeled` events (e.g. `Team:*`, `needs-team`) their own group
+  # suffix, the label name.
   group: >-
     failed-test-investigator-${{ github.event.issue.number || github.event.inputs.issue_number }}-${{
       (
         github.event.action == 'labeled' &&
         github.event.label.name != 'failed-test' &&
         github.event.label.name
-      ) ||
-      (
-        github.event_name == 'issue_comment' &&
-        !(
-          (
-            github.event.comment.user.login == 'kibanamachine' ||
-            github.event.comment.user.login == 'elastic-vault-github-plugin-prod[bot]'
-          ) &&
-          (
-            contains(github.event.issue.body, '"test.failCount":2,') ||
-            contains(github.event.issue.body, '"test.failCount":2}')
-          )
-        ) &&
-        format('comment-{0}', github.event.comment.id)
       ) ||
       'investigate'
     }}
@@ -314,7 +283,7 @@ Request an automatic fix immediately for a fixable **`application`** failure. Fo
 
 - **`application`, and you added `failure:ai-fixable`:** add `ai:fix-flaky` immediately, regardless of `failCount`.
 - **Any other classification that recurred (`failCount >= 2`), and you added `failure:ai-fixable`:** add `ai:fix-flaky` to request a fix — its `labeled` event triggers the Flaky Test Fixer workflow, which opens a draft fix PR. If this is a re-run whose verdict is unchanged, just add the label — don't repost the analysis (see "Comment format").
-- **Any other classification with a first-time failure (`failCount` is 1, no recurrence):** do **not** add `ai:fix-flaky` yet, even if a fix is available — a single failure is likely a one-off and not worth a fix run. Still add `failure:ai-fixable` if a fix exists (so the signal is recorded) and leave the issue open. When the test fails again the reporter reopens the issue or posts a new-failure comment; either re-triggers this investigation at `failCount` 2, which requests the fix then.
+- **Any other classification with a first-time failure (`failCount` is 1, no recurrence):** do **not** add `ai:fix-flaky` yet, even if a fix is available — a single failure is likely a one-off and not worth a fix run. Still add `failure:ai-fixable` if a fix exists (so the signal is recorded) and leave the issue open. A later failure re-triggers this investigation only when the reporter reopens the issue; while the issue stays open, the fix is requested by adding `ai:fix-flaky` manually.
 
 **Skip** the `ai:fix-flaky` label — regardless of `failCount` — when a fix PR for this issue is already up (open, in draft, or in review) in the Kibana repository; you already check for one when writing the note block below, so don't request a duplicate. Also skip `ai:fix-flaky` (and `failure:ai-fixable`) for Security Cypress when the doctor action is `migrate`, a new Scout spec, a new API/unit test, or `none`.
 
@@ -370,7 +339,7 @@ When in doubt, leave the issue open.
 
 ## Comment format
 
-Post at most one comment on the issue. **On a re-run** — a reopen or a recurrence comment, where the issue already carries a prior investigation comment — read that latest comment first: if your fresh verdict agrees with it (same classification and root cause), **skip the comment entirely** and just apply the label changes the recurrence calls for — e.g. add `ai:fix-flaky`, plus add or remove any other labels as necessary. For Security Cypress, also compare **doctor actions**: if the prior comment proposed a Cypress wait, intercept, toast, or reopening a Cypress PR, and the doctor now says leave Cypress (`migrate` / `delete` / `move-to-api-or-unit` / `none`), the verdict **differs** — post. Post a comment only for the first investigation, or when your verdict genuinely differs (new evidence, a different root cause, a different doctor action, or the prior verdict was inconclusive and now is not).
+Post at most one comment on the issue. **On a re-run** — a reopen or a manual dispatch, where the issue already carries a prior investigation comment — read that latest comment first: if your fresh verdict agrees with it (same classification and root cause), **skip the comment entirely** and just apply the label changes the recurrence calls for — e.g. add `ai:fix-flaky`, plus add or remove any other labels as necessary. For Security Cypress, also compare **doctor actions**: if the prior comment proposed a Cypress wait, intercept, toast, or reopening a Cypress PR, and the doctor now says leave Cypress (`migrate` / `delete` / `move-to-api-or-unit` / `none`), the verdict **differs** — post. Post a comment only for the first investigation, or when your verdict genuinely differs (new evidence, a different root cause, a different doctor action, or the prior verdict was inconclusive and now is not).
 
 When you do post, optimize for a reviewer who spends ~30 seconds on it: the visible header must carry the verdict on its own, and the collapsed details must be skimmable, not exhaustive.
 
@@ -402,7 +371,7 @@ If a fix PR is already up (in draft or in review) in the Kibana repository — t
 
 ```markdown
 > [!TIP]
-> Marked "AI-fixable". Add `ai:fix-flaky` to request a fix now; otherwise it will be requested automatically if the test fails again.
+> Marked "AI-fixable". Add `ai:fix-flaky` to request a fix PR.
 ```
 
 ### 1. Visible header (required)
