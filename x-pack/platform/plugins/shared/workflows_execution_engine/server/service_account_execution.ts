@@ -189,30 +189,6 @@ export const getExecutionTaskRunAs = (execution: RunAsExecution): WorkflowTaskRu
   return serviceAccountId ? toTaskRunAs(execution, serviceAccountId) : undefined;
 };
 
-/** Reacquires a managed child's inherited identity without granting workflow delegation. */
-export const withManagedExecutionServiceAccount = async <T>(
-  core: CoreStart,
-  execution: IdentityExecution | null,
-  expected: { id: string; workflowId: string; spaceId: string; serviceAccountId: string },
-  run: (request: KibanaRequest) => Promise<T>
-): Promise<T | undefined> => {
-  const { id, workflowId, spaceId, serviceAccountId } = expected;
-  if (
-    execution?.managed !== true ||
-    execution.id !== id ||
-    execution.workflowId !== workflowId ||
-    execution.spaceId !== spaceId ||
-    !execution.effectiveIdentity?.inheritedFrom ||
-    execution.effectiveIdentity.id !== serviceAccountId
-  ) {
-    return undefined;
-  }
-  return core.security.serviceAccounts.withScopedRequestForWorkload(
-    { ...toTaskRunAs(execution, serviceAccountId), executionId: id },
-    run
-  );
-};
-
 /**
  * The workload a task for `execution` runs as when it is scheduled with a service account's
  * request. Task Manager can't clone that credential, so a bound execution mints its own instead.

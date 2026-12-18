@@ -68,11 +68,8 @@ import { ConversationProposalsService } from './services/conversation_proposals/
 import { WatchWorkflowsManagementClientImpl } from './services/watches/watch_workflows_management_client';
 import { ScanFailuresService } from './services/scan_failures/scan_failures_service';
 import { createHuntServices } from './services/watches/hunt';
-import {
-  WORKER_SERVER_DEFINITIONS,
-  createAlertZeroFeatureFlagValues,
-  type WorkerServerContext,
-} from './workers';
+import { ALERTZERO_FEATURE_FLAGS, type WorkerServerContext } from './workers';
+import { createAlertZeroFeatureFlagValues } from './feature_flags';
 import { listActionsTool } from './agent_builder_tools/list_actions_tool';
 import { isSpaceSupported } from './lib/is_space_supported';
 import { createAssertAlertZeroAccess } from './agent_builder_tools/assert_alertzero_access';
@@ -82,10 +79,6 @@ import { registerAttachments } from './agent_builder/attachments/register_attach
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
-import {
-  forgetReopenedProposalDecision,
-  PROPOSAL_DECISION_MEMORY_FLAG,
-} from './context_engine/proposal_decision_memory';
 import { makeReadDefaultIndex } from './step_types/read_default_index';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
@@ -126,7 +119,6 @@ export class AlertZeroPlugin implements Plugin<
   private conversationProposalsService?: ConversationProposalsService;
   private proposals?: AlertZeroStartDependencies['proposals'];
   private contextEngine?: AlertZeroStartDependencies['contextEngine'];
-  private unregisterProposalReopenListener?: () => void;
   private agentBuilderConversations?: NonNullable<
     AlertZeroStartDependencies['agentBuilder']
   >['conversations'];
@@ -138,10 +130,8 @@ export class AlertZeroPlugin implements Plugin<
   private mitreDataClient?: MitreAttackDataClient;
   private fleetAgentService?: AgentService;
   private coreStart?: CoreStart;
-  private readonly alertZeroFeatureFlagValues = createAlertZeroFeatureFlagValues([
-    PROPOSAL_DECISION_MEMORY_FLAG,
-    ...WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags),
-  ]);
+  private readonly alertZeroFeatureFlagValues =
+    createAlertZeroFeatureFlagValues(ALERTZERO_FEATURE_FLAGS);
   private alertZeroFeatureFlagValuesSubscription?: Subscription;
   /** Set at the end of `start`, which returns early when a required plugin or service accounts are missing. */
   private startFinished = false;
@@ -175,6 +165,8 @@ export class AlertZeroPlugin implements Plugin<
       getActionsService: () => this.requireActionsService(),
       getConversations: () => this.requireAgentBuilderConversations(),
       getProposalsPlugin: () => this.requireProposals(),
+      getContextEngine: () => this.contextEngine,
+      getPrincipal: (request) => this.requireCoreStart().security.authc.getPrincipal(request),
       getInference: () => this.inference,
       getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
       getMitreDataClient: () => this.mitreDataClient,
@@ -300,11 +292,6 @@ export class AlertZeroPlugin implements Plugin<
       readProposals: (proposalIds, spaceId, request) =>
         this.readProposals(proposalIds, spaceId, request),
       readDefaultIndex: makeReadDefaultIndex(() => this.requireCoreStart(), this.kibanaVersion),
-      proposalDecisionMemory: {
-        getContextEngine: () => this.contextEngine,
-        getPrincipal: (request) => this.requireCoreStart().security.authc.getPrincipal(request),
-        isEnabled: () => this.isProposalDecisionMemoryEnabled(),
-      },
     });
 
     features.registerKibanaFeature({
@@ -412,31 +399,12 @@ export class AlertZeroPlugin implements Plugin<
 
     this.serviceAccountsEnabled = core.security.serviceAccounts.isEnabled();
 
-    const {
-      agentBuilder,
-      agenticInvestigations,
-      proposals,
-      contextEngine,
-      workflowsExecutionEngine,
-    } = plugins;
+    const { agentBuilder, agenticInvestigations, proposals } = plugins;
     // Optional dependencies allow the upgrade shell to load without starting feature work.
     // Service accounts are required the same way: with the flag off the plugin stays mounted
     // for the unavailable screen and does not install or schedule workers.
     if (!agentBuilder || !proposals || !agenticInvestigations || !this.serviceAccountsEnabled) {
       return this.alertZeroStartContract();
-    }
-    if (contextEngine && workflowsExecutionEngine) {
-      this.unregisterProposalReopenListener = proposals
-        .getProposalsService()
-        .registerReopenListener((proposal, spaceId) =>
-          forgetReopenedProposalDecision({
-            proposal,
-            spaceId,
-            contextEngine,
-            workflowsExecutionEngine,
-            isEnabled: () => this.isProposalDecisionMemoryEnabled(),
-          })
-        );
     }
     void ensureAgentSafe({ agentBuilder, spaceId: DEFAULT_SPACE_ID, logger: this.logger });
 
@@ -619,12 +587,7 @@ export class AlertZeroPlugin implements Plugin<
     return request.spaceId;
   }
 
-  private isProposalDecisionMemoryEnabled(): boolean {
-    return this.alertZeroFeatureFlagValues.get(PROPOSAL_DECISION_MEMORY_FLAG);
-  }
-
   stop() {
-    this.unregisterProposalReopenListener?.();
     this.alertZeroFeatureFlagValuesSubscription?.unsubscribe();
   }
 }

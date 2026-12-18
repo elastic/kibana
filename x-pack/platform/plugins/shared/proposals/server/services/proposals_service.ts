@@ -314,18 +314,6 @@ const NEWEST_SORT: SortCombinations[] = [
 ];
 
 export class ProposalsService {
-  private readonly reopenListeners = new Set<
-    (proposal: Proposal, spaceId: string) => Promise<void>
-  >();
-
-  /** Observes the superseded decision after the reopen has been committed. */
-  registerReopenListener(
-    listener: (proposal: Proposal, spaceId: string) => Promise<void>
-  ): () => void {
-    this.reopenListeners.add(listener);
-    return () => this.reopenListeners.delete(listener);
-  }
-
   constructor(private readonly deps: ProposalsServiceDeps) {}
 
   /**
@@ -1557,18 +1545,6 @@ export class ProposalsService {
       proposal,
       successorId,
     });
-
-    await Promise.all(
-      [...this.reopenListeners].map(async (listener) => {
-        try {
-          await listener({ ...stripRanks(proposal), supersededBy: successorId }, spaceId);
-        } catch (error) {
-          this.deps.logger.warn(`A proposal reopen listener failed for proposal [${id}]`, {
-            error: { type: error instanceof Error ? error.name : 'UnknownError' },
-          });
-        }
-      })
-    );
 
     return { proposalId: successorId };
   }

@@ -9,13 +9,17 @@ import {
   ContextEngineDisabledError,
   MemoryDisabledError,
   MemoryForbiddenError,
+  RememberCapacityError,
 } from '@kbn/context-engine-plugin/server';
+import { errors } from '@elastic/elasticsearch';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { Proposal } from '@kbn/proposals-common';
 import { ProposalNotFoundError } from '@kbn/proposals-plugin/server';
+import { createWorkerServerContextMock } from '../workers/worker_server_context.mock';
 import { getProposalDecisionMemoryStepDefinitions } from './proposal_decision_memory';
 
 const accountId = 'elastic/rule-tuning';
+const closureAction = 'system-alertzero-action-close-alerts-fp';
 const request = httpServerMock.createKibanaRequest();
 const proposal = {
   id: 'proposal-id',
@@ -50,28 +54,36 @@ const setup = () => {
   const recall = jest.fn().mockResolvedValue({ results: [] });
   const getSessionMemoryClient = jest.fn(() => ({ remember, forget }));
   const getRecallClient = jest.fn(() => ({ recall }));
-  const getContextEngine = jest.fn(() => ({ getSessionMemoryClient, getRecallClient }));
+  const getContextEngine = jest.fn().mockReturnValue({ getSessionMemoryClient, getRecallClient });
   const get = jest.fn().mockResolvedValue(proposal);
   const assertCanRead = jest.fn().mockResolvedValue(undefined);
   const getPrincipal = jest
     .fn()
     .mockReturnValue({ type: 'service_account', serviceAccountId: accountId });
-  const isEnabled = jest.fn().mockReturnValue(true);
+  const getFeatureFlag = jest.fn().mockReturnValue(true);
+  const isContextEngineEnabled = jest.fn().mockResolvedValue(true);
+  const loadAlertDocuments = jest.fn().mockResolvedValue({ alerts: [] });
   const logger = loggingSystemMock.createLogger();
-  const [rememberStep, recallStep] = getProposalDecisionMemoryStepDefinitions({
-    getContextEngine: getContextEngine as never,
-    getProposals: () =>
-      ({
-        getProposalPrivileges: () => ({ assertCanRead }),
-        getProposalsService: () => ({ get }),
-      }) as never,
-    getPrincipal,
-    isEnabled,
-    logger,
-  });
+  const [rememberStep, recallStep] = getProposalDecisionMemoryStepDefinitions(
+    createWorkerServerContextMock({
+      getContextEngine,
+      getProposalsPlugin: () =>
+        ({
+          getProposalPrivileges: () => ({ assertCanRead }),
+          getProposalsService: () => ({ get }),
+        }) as never,
+      getPrincipal,
+      getFeatureFlag,
+      isContextEngineEnabled,
+      getWorkflowsManagement: () => ({ loadAlertDocuments }) as never,
+      assertStarted: jest.fn(),
+      logger,
+    })
+  );
   const run = (input: object) =>
     ({
       input,
+      abortSignal: new AbortController().signal,
       contextManager: {
         getFakeRequest: () => request,
         getContext: () => ({ workflow: { spaceId: 'security' } }),
@@ -82,12 +94,10 @@ const setup = () => {
     read: (
       input: {
         subject: string;
-        sessionId?: string;
         decision?: 'approved' | 'dismissed';
         actionWorkflowId?: string;
       } = {
         subject: 'updater-rule',
-        sessionId: proposal.conversationId,
       }
     ) => recallStep.handler(run(input)),
     get,
@@ -99,7 +109,9 @@ const setup = () => {
     getSessionMemoryClient,
     getRecallClient,
     getPrincipal,
-    isEnabled,
+    getFeatureFlag,
+    isContextEngineEnabled,
+    loadAlertDocuments,
     logger,
   };
 };
@@ -121,7 +133,7 @@ describe('AlertZero proposal decision memory steps', () => {
         attributes: {
           kind: 'alertzero_proposal_decision',
           proposalId: proposal.id,
-          investigationId: proposal.conversationId,
+          decision,
         },
         content: [
           `Proposal title: "${proposal.title}"`,
@@ -134,6 +146,43 @@ describe('AlertZero proposal decision memory steps', () => {
       });
     }
   );
+
+  it('reads only the closure entity fields as the Worker and saves the names with the refusal', async () => {
+    const { save, get, remember, loadAlertDocuments } = setup();
+    get.mockResolvedValue({
+      ...proposal,
+      actionWorkflowId: closureAction,
+      actionInput: { alertIds: ['one', 'two'] },
+    });
+    loadAlertDocuments.mockResolvedValue({ alerts: [{ host: { name: 'db-06' } }] });
+    await expect(save()).resolves.toEqual({ output: { queued: true } });
+    expect(loadAlertDocuments).toHaveBeenCalledWith({
+      request,
+      alerts: { ids: ['one', 'two'], index: '.alerts-security.alerts-security' },
+      sourceIncludes: ['user.name', 'host.name'],
+      maxBytes: expect.any(Number),
+    });
+    expect(remember).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attributes: {
+          kind: 'alertzero_proposal_decision',
+          proposalId: proposal.id,
+          decision: 'dismissed',
+          actionWorkflowId: closureAction,
+        },
+        content: expect.stringContaining('host.name: "db-06"'),
+      })
+    );
+  });
+
+  it('retries capacity errors without rereading the proposal', async () => {
+    const { save, get, remember } = setup();
+    remember.mockRejectedValueOnce(new RememberCapacityError());
+    await expect(save()).resolves.toEqual({ output: { queued: true } });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(remember).toHaveBeenCalledTimes(2);
+    expect(remember.mock.calls[0]).toEqual(remember.mock.calls[1]);
+  });
 
   it.each([
     ['automatically approved', { decisionMode: 'auto', decision: 'approved' }],
@@ -149,15 +198,34 @@ describe('AlertZero proposal decision memory steps', () => {
   });
 
   it('does not access proposals or memory for a user run or with the flag off', async () => {
-    const { save, read, get, getPrincipal, isEnabled, getRecallClient } = setup();
-    getPrincipal.mockReturnValueOnce({ type: 'user', username: 'analyst' });
+    const { save, read, get, getPrincipal, getFeatureFlag, getRecallClient } = setup();
+    getPrincipal.mockReturnValue({ type: 'user', username: 'analyst' });
     await expect(save()).resolves.toEqual({ output: { queued: false } });
-    isEnabled.mockReturnValue(false);
+    await expect(read()).resolves.toEqual({ output: { text: '' } });
+    getPrincipal.mockReturnValue({ type: 'service_account', serviceAccountId: accountId });
+    getFeatureFlag.mockReturnValue(false);
     await expect(save()).resolves.toEqual({ output: { queued: false } });
     await expect(read()).resolves.toEqual({ output: { text: '' } });
     expect(get).not.toHaveBeenCalled();
     expect(getRecallClient).not.toHaveBeenCalled();
   });
+
+  it.each(['plugin absent', 'space disabled'])(
+    'skips proposal and memory access when Context Engine is %s',
+    async (scenario) => {
+      const { save, read, get, getRecallClient, getContextEngine, isContextEngineEnabled } =
+        setup();
+      if (scenario === 'plugin absent') {
+        getContextEngine.mockReturnValue(undefined);
+      } else {
+        isContextEngineEnabled.mockResolvedValue(false);
+      }
+      await expect(save()).resolves.toEqual({ output: { queued: false } });
+      await expect(read()).resolves.toEqual({ output: { text: '' } });
+      expect(get).not.toHaveBeenCalled();
+      expect(getRecallClient).not.toHaveBeenCalled();
+    }
+  );
 
   it('returns at most three distinct proposal decisions in recall rank order', async () => {
     const { read, recall, getRecallClient, get } = setup();
@@ -185,12 +253,11 @@ describe('AlertZero proposal decision memory steps', () => {
     expect(recall).toHaveBeenCalledWith({
       query: 'updater-rule',
       include: ['session_memory'],
-      sessionIds: [proposal.conversationId],
-      tokenBudget: 6000,
+      tokenBudget: 25000,
     });
   });
 
-  it('can recall decisions from separate Investigations when the session is omitted', async () => {
+  it('can recall decisions from separate Investigations', async () => {
     const { read, recall, get } = setup();
     const prior = { ...proposal, id: 'prior', conversationId: 'earlier-investigation' };
     const latest = { ...proposal, id: 'latest', conversationId: 'another-investigation' };
@@ -216,7 +283,7 @@ describe('AlertZero proposal decision memory steps', () => {
     expect(recall).toHaveBeenCalledWith({
       query: 'updater-rule',
       include: ['session_memory'],
-      tokenBudget: 6000,
+      tokenBudget: 25000,
     });
   });
 
@@ -234,9 +301,9 @@ describe('AlertZero proposal decision memory steps', () => {
     }
   });
 
-  it('can select only dismissed closure proposals from another Investigation', async () => {
+  it('selects a refusal ranked after ten approvals without loading their proposal records', async () => {
     const { read, recall, get } = setup();
-    const actionWorkflowId = 'system-alertzero-action-close-alerts-fp';
+    const actionWorkflowId = closureAction;
     const earlier = 'earlier-investigation';
     const proposals = new Map([
       ['closure-refusal', { ...proposal, actionWorkflowId, conversationId: earlier }],
@@ -244,9 +311,17 @@ describe('AlertZero proposal decision memory steps', () => {
       ['unrelated-refusal', { ...proposal, actionWorkflowId: 'other-action' }],
     ]);
     get.mockImplementation(async (id) => proposals.get(id));
+    const approvals = Array.from({ length: 10 }, (_, index) => {
+      const approval = memory(`approval-${index}`, 'Approved close');
+      return {
+        ...approval,
+        attributes: { ...approval.attributes, decision: 'approved', actionWorkflowId },
+      };
+    });
     recall.mockResolvedValue({
       results: [
-        memory('approved-close', 'Approved close'),
+        ...approvals,
+        memory('approved-close', 'Legacy approved close'),
         memory('unrelated-refusal', 'Another action'),
         memory('closure-refusal', 'Refused closure for svc-deploy', earlier),
       ],
@@ -257,13 +332,19 @@ describe('AlertZero proposal decision memory steps', () => {
     ).resolves.toEqual({
       output: { text: recalled('Refused closure for svc-deploy') },
     });
+    expect(get.mock.calls.map(([id]) => id)).toEqual([
+      'approved-close',
+      'unrelated-refusal',
+      'closure-refusal',
+    ]);
   });
 
-  it('filters a reopened decision even if its memory became visible after the reopen', async () => {
+  it('forgets duplicate memories of a superseded decision in one call before applying the live filters', async () => {
     const { read, recall, get, forget } = setup();
-    get.mockResolvedValue({ ...proposal, supersededBy: 'reopened-proposal' });
+    get.mockResolvedValue({ ...proposal, decision: 'approved', supersededBy: 'reopened-proposal' });
     recall.mockResolvedValue({
       results: [
+        memory(proposal.id, proposal.rationale),
         {
           id: 'late-memory-id',
           source: 'session_memory',
@@ -273,8 +354,12 @@ describe('AlertZero proposal decision memory steps', () => {
         },
       ],
     });
-    await expect(read()).resolves.toEqual({ output: { text: '' } });
-    expect(forget).toHaveBeenCalledWith({ ids: ['late-memory-id'] });
+    await expect(read({ subject: 'updater-rule', decision: 'dismissed' })).resolves.toEqual({
+      output: { text: '' },
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(forget).toHaveBeenCalledWith({ ids: [`memory-${proposal.id}`, 'late-memory-id'] });
+    expect(forget).toHaveBeenCalledTimes(1);
   });
 
   it('returns the other valid decisions when a proposal cannot be verified or cleaned up', async () => {
@@ -282,6 +367,7 @@ describe('AlertZero proposal decision memory steps', () => {
     recall.mockResolvedValue({
       results: [
         memory('missing', 'Missing proposal'),
+        { ...memory('missing', 'Duplicate missing proposal'), id: 'another-memory' },
         memory('failed', 'Unreadable proposal'),
         memory('wrong-session', 'Proposal from another Investigation', 'other-investigation'),
         memory('stale', 'Superseded decision'),
@@ -294,7 +380,7 @@ describe('AlertZero proposal decision memory steps', () => {
         case 'missing':
           throw missing;
         case 'failed':
-          throw new Error('Failure looking up proposal with details that should not be logged');
+          throw new Error('Failure looking up proposal');
         case 'stale':
           return { ...proposal, id, supersededBy: 'successor' };
         default:
@@ -306,15 +392,16 @@ describe('AlertZero proposal decision memory steps', () => {
     await expect(read()).resolves.toEqual({ output: { text: recalled('Valid decision') } });
     expect(forget).toHaveBeenCalledWith({ ids: ['memory-stale'] });
     expect(forget).toHaveBeenCalledTimes(1);
+    expect(get.mock.calls.filter(([id]) => id === 'missing')).toHaveLength(1);
     expect(logger.warn).toHaveBeenNthCalledWith(
       1,
       'AlertZero could not verify recalled proposal decision memory',
-      { error: { type: 'Error' } }
+      { error: { type: 'Error', message: 'Failure looking up proposal' } }
     );
     expect(logger.warn).toHaveBeenNthCalledWith(
       2,
       'AlertZero could not forget superseded proposal decision memory',
-      { error: { type: 'Error' } }
+      { error: { type: 'Error', message: 'Failure forgetting memory' } }
     );
   });
 
@@ -341,6 +428,29 @@ describe('AlertZero proposal decision memory steps', () => {
     expect(logger.warn).toHaveBeenLastCalledWith(
       'AlertZero could not recall proposal decision memory',
       { error: { type: 'Forbidden', message: forbidden } }
+    );
+  });
+
+  it('explains a missing reranker and leaves Elasticsearch response details out of warnings', async () => {
+    const { read, recall, logger } = setup();
+    const message =
+      'Recall needs a supported EIS rerank inference endpoint, and Elasticsearch has none';
+    recall
+      .mockRejectedValueOnce(new Error(message))
+      .mockRejectedValueOnce(
+        new errors.ResponseError({ statusCode: 403, body: { error: 'sensitive details' } } as never)
+      );
+    await expect(read()).resolves.toEqual({ output: { text: '' } });
+    await expect(read()).resolves.toEqual({ output: { text: '' } });
+    expect(logger.warn).toHaveBeenNthCalledWith(
+      1,
+      'AlertZero could not recall proposal decision memory',
+      { error: { type: 'Error', message } }
+    );
+    expect(logger.warn).toHaveBeenNthCalledWith(
+      2,
+      'AlertZero could not recall proposal decision memory',
+      { error: { type: 'ResponseError' }, http: { response: { status_code: 403 } } }
     );
   });
 });

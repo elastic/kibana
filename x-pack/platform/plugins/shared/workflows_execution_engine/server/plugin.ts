@@ -114,7 +114,6 @@ import {
   getWorkflowTaskRunAs,
   isPermanentMintFailure,
   resolveInheritedWorkflowIdentity,
-  withManagedExecutionServiceAccount,
   withWorkflowBindingRequest,
   WORKFLOW_SERVICE_ACCOUNT_TYPE,
 } from './service_account_execution';
@@ -1505,10 +1504,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     return {};
   }
 
-  public start(
-    coreStart: CoreStart,
-    plugins: WorkflowsExecutionEnginePluginStartDeps
-  ): WorkflowsExecutionEnginePluginStart {
+  public start(coreStart: CoreStart, plugins: WorkflowsExecutionEnginePluginStartDeps) {
     this.logger.debug('workflows-execution-engine: Start');
 
     if (!this.setupDependencies) {
@@ -2549,15 +2545,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       workflowEventLoggerService,
       executeWorkflow,
       executeWorkflowAsServiceAccount,
-      withManagedExecutionServiceAccount: async (expected, run) => {
-        const { workflowExecutionRepository: executionRepository } =
-          this.createScopedRepositories();
-        const execution = await executionRepository.getWorkflowExecutionById(
-          expected.id,
-          expected.spaceId
-        );
-        return withManagedExecutionServiceAccount(coreStart, execution, expected, run);
-      },
       executeWorkflowStep,
       scheduleWorkflow,
       bulkScheduleWorkflow,

@@ -25,7 +25,7 @@ import { ensureAgentSafe, registerAgentType } from './agent';
 import { registerAlertZeroInferenceFeatures } from './inference_features';
 import { ALERTZERO_TELEMETRY_EVENT_TYPES } from './telemetry';
 import { ReportWorkerOutcomeStepId } from '../common/step_types';
-import { WORKER_SERVER_DEFINITIONS } from './workers';
+import { ALERTZERO_FEATURE_FLAGS, WORKER_SERVER_DEFINITIONS } from './workers';
 import { createWorkerServerContextMock } from './workers/worker_server_context.mock';
 import {
   TRIAGE_GROUPING_KILL_SWITCH,
@@ -577,14 +577,14 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       const stringFlag$ = new BehaviorSubject('');
       jest.mocked(coreStart.featureFlags.getBooleanValue$).mockReturnValue(booleanFlag$);
       jest.mocked(coreStart.featureFlags.getStringValue$).mockReturnValue(stringFlag$);
-      const flags = [
-        { key: 'alertzero.proposalDecisionMemory', fallback: false },
-        ...WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags),
-      ];
+      expect(ALERTZERO_FEATURE_FLAGS).toContainEqual({
+        key: 'alertzero.proposalDecisionMemory',
+        fallback: false,
+      });
 
       plugin.start(coreStart, {} as never);
 
-      for (const { key, fallback } of flags) {
+      for (const { key, fallback } of ALERTZERO_FEATURE_FLAGS) {
         expect(
           typeof fallback === 'boolean'
             ? coreStart.featureFlags.getBooleanValue$

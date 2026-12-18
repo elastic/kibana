@@ -19,7 +19,7 @@ import {
   triageTagPatternKeysStepCommonDefinition,
 } from '../../../common/step_types/alert_triage';
 import { LOADED_ALERT_FIELDS } from '../../alert_triage/loaded_alert_fields';
-import { buildClosureDecisionSubject } from '../../alert_triage/decision_recall_subject';
+import { buildClosureRefusalRecallQuery } from '../../alert_triage/decision_recall_subject';
 import { TAG_CHUNK_SIZE } from '../../alert_triage/constants';
 import { readHeadroom } from '../../alert_triage/headroom';
 import { planKeyTags } from '../../alert_triage/key_tags';
@@ -205,7 +205,7 @@ export const getTriageLoadAlertsStepDefinition = ({
             alerts,
             missing_alert_ids: missingIds,
             esql_omitted: esqlOmitted,
-            closure_decision_subject: buildClosureDecisionSubject(alerts),
+            closure_refusal_recall_query: buildClosureRefusalRecallQuery(alerts),
           },
         };
       } catch (error) {

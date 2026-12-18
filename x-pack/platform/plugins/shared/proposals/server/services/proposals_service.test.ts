@@ -5342,8 +5342,6 @@ describe('ProposalsService.reopen', () => {
   it('reports a reopen only for the call that won the race', async () => {
     const { storage } = createChainStorage(manual());
     const { service, analytics } = createService(storage);
-    const listener = jest.fn().mockResolvedValue(undefined);
-    service.registerReopenListener(listener);
     let marked = false;
     const index = storage.index.getMockImplementation()!;
     storage.index.mockImplementation(async (args: { id: string; if_seq_no?: number }) => {
@@ -5362,11 +5360,6 @@ describe('ProposalsService.reopen', () => {
     ]);
 
     expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'proposal-1', decision: 'approved' }),
-      SPACE_ID
-    );
   });
 
   it('does not fail a reopen that landed when the reporter throws', async () => {
@@ -5379,21 +5372,6 @@ describe('ProposalsService.reopen', () => {
     await expect(service.reopen('proposal-1', SPACE_ID, request)).resolves.toEqual({
       proposalId: expect.any(String),
     });
-  });
-
-  it('keeps a successfully reopened proposal when a listener fails', async () => {
-    const { storage, documents } = createChainStorage(manual());
-    const { service } = createService(storage);
-    let linkedSuccessor: string | undefined;
-    let notifiedSuccessor: string | undefined;
-    service.registerReopenListener(async (original) => {
-      linkedSuccessor = documents.get('proposal-1')?.supersededBy;
-      notifiedSuccessor = original.supersededBy;
-      throw new Error('Memory unavailable');
-    });
-    const { proposalId } = await service.reopen('proposal-1', SPACE_ID, request);
-    expect(linkedSuccessor).toBe(proposalId);
-    expect(notifiedSuccessor).toBe(proposalId);
   });
 
   it('leaves exactly one successor when two reopens race', async () => {

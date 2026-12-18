@@ -21,7 +21,6 @@ const rememberOutput = lazySchema(() => z.object({ queued: z.boolean() }));
 const recallInput = lazySchema(() =>
   z.strictObject({
     subject: z.string().trim().min(1).max(MAX_PROPOSAL_DECISION_SUBJECT_CHARS),
-    sessionId: z.string().min(1).max(256).optional(),
     decision: proposalDecisionSchema.optional(),
     actionWorkflowId: z.string().min(1).max(256).optional(),
   })

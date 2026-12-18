@@ -8,10 +8,13 @@
 import { coreMock } from '@kbn/core/server/mocks';
 import { BehaviorSubject } from 'rxjs';
 import { createAlertZeroFeatureFlagValues } from './feature_flags';
-import type { WorkerFeatureFlag } from './types';
+import type { AlertZeroFeatureFlag } from './feature_flags';
 
-const BOOLEAN_FLAG: WorkerFeatureFlag<boolean> = { key: 'alertzero.example', fallback: true };
-const STRING_FLAG: WorkerFeatureFlag<string> = { key: 'alertzero.exampleMode', fallback: 'shadow' };
+const BOOLEAN_FLAG: AlertZeroFeatureFlag<boolean> = { key: 'alertzero.example', fallback: true };
+const STRING_FLAG: AlertZeroFeatureFlag<string> = {
+  key: 'alertzero.exampleMode',
+  fallback: 'shadow',
+};
 
 const createFeatureFlags = () => {
   const { featureFlags } = coreMock.createStart();

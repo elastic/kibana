@@ -256,23 +256,25 @@ describe('AlertZero create proposal bridge', () => {
       'on-failure': { continue: true },
       with: { proposalId: '{{ steps.create_proposal_as_worker.output.proposalId }}' },
     });
-    const rememberIndex = workerSteps().findIndex((step) => step === remember);
-    expect(rememberIndex).toBeGreaterThan(workerSteps().indexOf(workerForward()));
-    expect(rememberIndex).toBeLessThan(
-      workerSteps().findIndex(({ name }) => name === 'output_worker_result')
-    );
+    expect(workerSteps().map(({ name }) => name)).toEqual([
+      'create_proposal_as_worker',
+      'remember_proposal_decision',
+      'output_worker_result',
+    ]);
     expect(callerSteps().some(({ type }) => type === remember?.type)).toBe(false);
-    for (const [decision, expected] of [
-      ['', false],
-      ['dismissed', true],
-      ['approved', true],
-    ]) {
-      expect(
-        evaluate(remember?.if, {
-          steps: { create_proposal_as_worker: { output: { decision } } },
-        })
-      ).toBe(expected);
-    }
+  });
+
+  it.each([
+    ['', false],
+    ['dismissed', true],
+    ['approved', true],
+  ])('guards remembering decision %j', (decision, expected) => {
+    const remember = workerSteps().find(({ name }) => name === 'remember_proposal_decision');
+    expect(
+      evaluate(remember?.if, {
+        steps: { create_proposal_as_worker: { output: { decision } } },
+      })
+    ).toBe(expected);
   });
 
   describe('output parity with the gate', () => {

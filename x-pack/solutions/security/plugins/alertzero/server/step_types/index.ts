@@ -31,7 +31,6 @@ export const registerStepDefinitions = ({
   resolveChatModel,
   readProposals,
   readDefaultIndex,
-  proposalDecisionMemory,
   workers = WORKER_SERVER_DEFINITIONS,
 }: {
   workflowsExtensions: Pick<WorkflowsExtensionsServerPluginSetup, 'registerStepDefinition'>;
@@ -40,10 +39,6 @@ export const registerStepDefinitions = ({
   readProposals: NonNullable<SummarizeInvestigationStepDependencies['readProposals']>;
   /** The space's default data view as the request's user, and whether it could be read. */
   readDefaultIndex: (request: KibanaRequest) => Promise<DefaultIndexRead>;
-  proposalDecisionMemory: Omit<
-    Parameters<typeof getProposalDecisionMemoryStepDefinitions>[0],
-    'getProposals' | 'logger'
-  >;
   workers?: readonly WorkerServerDefinition[];
 }): void => {
   const { assertStarted, getConversations, getProposalsPlugin, logger } = context;
@@ -73,14 +68,7 @@ export const registerStepDefinitions = ({
     getRemoteIndexTargetsStepDefinition({ readDefaultIndex, logger })
   );
   workflowsExtensions.registerStepDefinition(getResolveWorkerRunVerdictStepDefinition());
-  for (const definition of getProposalDecisionMemoryStepDefinitions({
-    ...proposalDecisionMemory,
-    getProposals: () => {
-      assertStarted();
-      return getProposalsPlugin();
-    },
-    logger,
-  })) {
+  for (const definition of getProposalDecisionMemoryStepDefinitions(context)) {
     workflowsExtensions.registerStepDefinition(definition);
   }
   for (const worker of workers) {

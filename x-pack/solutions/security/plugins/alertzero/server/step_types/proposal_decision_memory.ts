@@ -5,61 +5,74 @@
  * 2.0.
  */
 
-import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
-import { MemoryForbiddenError } from '@kbn/context-engine-plugin/server';
-import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
-import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
-import { ProposalNotFoundError } from '@kbn/proposals-plugin/server';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type {
+  ContextEnginePluginStart,
+  SessionMemoryClient,
+  RememberSessionMemoryInput,
+} from '@kbn/context-engine-plugin/server';
+import { RememberCapacityError } from '@kbn/context-engine-plugin/server';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { ServerHandlerStepDefinition } from '@kbn/workflows-extensions/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   recallProposalDecisionsStepCommonDefinition,
   rememberProposalDecisionStepCommonDefinition,
 } from '../../common/step_types/proposal_decision_memory';
+import { CLOSURE_ENTITY_NAME_FIELDS } from '../alert_triage/decision_recall_subject';
 import {
   buildProposalDecisionMemory,
+  getClosureAlertIds,
   getWorkerDecisionStatus,
-  isMemoryUnavailableError,
   recallProposalDecisionMemories,
+  warnOnMemoryFailure,
 } from '../context_engine/proposal_decision_memory';
-
-interface DecisionMemoryStepDependencies {
-  getContextEngine: () => ContextEnginePluginStart | undefined;
-  getProposals: () => ProposalsPluginStart;
-  getPrincipal: CoreStart['security']['authc']['getPrincipal'];
-  isEnabled: () => boolean;
-  logger: Logger;
-}
+import { PROPOSAL_DECISION_MEMORY_FLAG } from '../feature_flags';
+import type { WorkerServerContext } from '../workers';
 
 type RememberDefinition = typeof rememberProposalDecisionStepCommonDefinition;
 type RecallDefinition = typeof recallProposalDecisionsStepCommonDefinition;
 
+const CLOSURE_ALERTS_MAX_BYTES = 4 * 1024 * 1024;
+const REMEMBER_RETRY_DELAYS_MS = [250, 500, 1000];
+
+const rememberWithBackoff = async (
+  client: SessionMemoryClient,
+  memory: RememberSessionMemoryInput,
+  signal: AbortSignal
+): Promise<void> => {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    try {
+      await client.remember(memory);
+      return;
+    } catch (error) {
+      const delay = REMEMBER_RETRY_DELAYS_MS[attempt];
+      if (!(error instanceof RememberCapacityError) || delay === undefined) {
+        throw error;
+      }
+      await sleep(delay, undefined, { signal });
+    }
+  }
+};
+
 export const getProposalDecisionMemoryStepDefinitions = ({
   getContextEngine,
-  getProposals,
+  getProposalsPlugin,
+  getWorkflowsManagement,
   getPrincipal,
-  isEnabled,
+  getFeatureFlag,
+  isContextEngineEnabled,
+  assertStarted,
   logger,
-}: DecisionMemoryStepDependencies): readonly [
+}: WorkerServerContext): readonly [
   ServerHandlerStepDefinition<
     RememberDefinition['inputSchema'],
     RememberDefinition['outputSchema']
   >,
   ServerHandlerStepDefinition<RecallDefinition['inputSchema'], RecallDefinition['outputSchema']>,
 ] => {
-  const warnOnMemoryFailure = (operation: string, error: unknown): void => {
-    if (isMemoryUnavailableError(error)) {
-      return;
-    }
-    logger.warn(`AlertZero could not ${operation} proposal decision memory`, {
-      error: {
-        type: error instanceof Error ? error.name : 'UnknownError',
-        ...(error instanceof MemoryForbiddenError && { message: error.message }),
-      },
-    });
-  };
-
-  const runWithMemory = async <T>(
+  const runAsWorkerWhenMemoryOn = async <T>(
     operation: string,
     request: KibanaRequest,
     fallback: T,
@@ -67,31 +80,58 @@ export const getProposalDecisionMemoryStepDefinitions = ({
   ): Promise<T> => {
     try {
       const contextEngine = getContextEngine();
-      if (!contextEngine || !isEnabled()) {
+      if (!contextEngine || !getFeatureFlag(PROPOSAL_DECISION_MEMORY_FLAG)) {
         return fallback;
       }
       const principal = getPrincipal(request);
-      if (principal?.type !== 'service_account') {
+      if (principal?.type !== 'service_account' || !(await isContextEngineEnabled(request))) {
         return fallback;
       }
+      assertStarted();
       return await run(contextEngine, principal.serviceAccountId);
     } catch (error) {
-      warnOnMemoryFailure(operation, error);
+      warnOnMemoryFailure(logger, operation, error);
       return fallback;
+    }
+  };
+
+  const readClosureAlerts = async (
+    alertIds: string[] | undefined,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<readonly Record<string, unknown>[]> => {
+    if (!alertIds?.length) {
+      return [];
+    }
+    try {
+      const workflows = getWorkflowsManagement();
+      if (!workflows) {
+        throw new Error('Workflows alert loader is unavailable');
+      }
+      const { alerts } = await workflows.loadAlertDocuments({
+        request,
+        alerts: { ids: alertIds, index: `.alerts-security.alerts-${spaceId}` },
+        sourceIncludes: CLOSURE_ENTITY_NAME_FIELDS,
+        maxBytes: CLOSURE_ALERTS_MAX_BYTES,
+      });
+      return alerts;
+    } catch (error) {
+      warnOnMemoryFailure(logger, 'load closure alert entities for', error);
+      return [];
     }
   };
 
   return [
     createServerStepDefinition({
       ...rememberProposalDecisionStepCommonDefinition,
-      handler: async ({ input, contextManager }) => {
+      handler: async ({ input, contextManager, abortSignal }) => {
         const request = contextManager.getFakeRequest();
-        const queued = await runWithMemory(
+        const queued = await runAsWorkerWhenMemoryOn(
           'save',
           request,
           false,
           async (contextEngine, accountId) => {
-            const proposals = getProposals();
+            const proposals = getProposalsPlugin();
             await proposals.getProposalPrivileges().assertCanRead(request);
             const { spaceId } = contextManager.getContext().workflow;
             const proposal = await proposals
@@ -100,9 +140,12 @@ export const getProposalDecisionMemoryStepDefinitions = ({
             if (getWorkerDecisionStatus(proposal, accountId) !== 'current') {
               return false;
             }
-            await contextEngine
-              .getSessionMemoryClient(request)
-              .remember(buildProposalDecisionMemory(proposal));
+            const alerts = await readClosureAlerts(getClosureAlertIds(proposal), spaceId, request);
+            await rememberWithBackoff(
+              contextEngine.getSessionMemoryClient(request),
+              buildProposalDecisionMemory(proposal, alerts),
+              abortSignal
+            );
             return true;
           }
         );
@@ -113,53 +156,22 @@ export const getProposalDecisionMemoryStepDefinitions = ({
       ...recallProposalDecisionsStepCommonDefinition,
       handler: async ({ input, contextManager }) => {
         const request = contextManager.getFakeRequest();
-        const text = await runWithMemory(
+        const text = await runAsWorkerWhenMemoryOn(
           'recall',
           request,
           '',
           async (contextEngine, accountId) => {
-            const proposals = getProposals();
+            const proposals = getProposalsPlugin();
             await proposals.getProposalPrivileges().assertCanRead(request);
-            const { spaceId } = contextManager.getContext().workflow;
-            return recallProposalDecisionMemories(
-              contextEngine.getRecallClient(request),
-              input.subject,
-              input.sessionId,
-              async ({ proposalId, investigationId }) => {
-                try {
-                  const proposal = await proposals
-                    .getProposalsService()
-                    .get(proposalId, spaceId, request);
-                  if (
-                    proposal.conversationId !== investigationId ||
-                    (input.decision !== undefined && proposal.decision !== input.decision) ||
-                    (input.actionWorkflowId !== undefined &&
-                      proposal.actionWorkflowId !== input.actionWorkflowId)
-                  ) {
-                    return 'skip';
-                  }
-                  return getWorkerDecisionStatus(proposal, accountId);
-                } catch (error) {
-                  if (!(error instanceof ProposalNotFoundError)) {
-                    warnOnMemoryFailure('verify recalled', error);
-                  }
-                  return 'skip';
-                }
-              },
-              async (memoryId) => {
-                // A background remember can finish after the reopen listener looked for it.
-                try {
-                  const results = await contextEngine
-                    .getSessionMemoryClient(request)
-                    .forget({ ids: [memoryId] });
-                  if (results.some(({ outcome }) => outcome === 'failed')) {
-                    logger.warn('AlertZero could not forget superseded proposal decision memory');
-                  }
-                } catch (error) {
-                  warnOnMemoryFailure('forget superseded', error);
-                }
-              }
-            );
+            return recallProposalDecisionMemories({
+              contextEngine,
+              proposals: proposals.getProposalsService(),
+              request,
+              spaceId: contextManager.getContext().workflow.spaceId,
+              accountId,
+              input,
+              logger,
+            });
           }
         );
         return { output: { text } };

@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
+import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
+import type { CoreStart, ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { SystemSecurityWorkerCatalogEntry } from '@kbn/alertzero-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgentService } from '@kbn/fleet-plugin/server';
@@ -16,21 +17,11 @@ import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
+import type { AlertZeroFeatureFlag, AlertZeroFeatureFlagValue } from '../feature_flags';
 
 export type WorkerStepDefinition = Parameters<
   WorkflowsExtensionsServerPluginSetup['registerStepDefinition']
 >[0];
-
-/** A flag value is any boolean or string at run time, whatever literal its fallback has. */
-export type WorkerFeatureFlagValue<T extends boolean | string> = T extends boolean
-  ? boolean
-  : string;
-
-export interface WorkerFeatureFlag<T extends boolean | string = boolean | string> {
-  key: string;
-  /** The value until the first flag value arrives, and wherever no flag provider exists. */
-  fallback: T;
-}
 
 /**
  * Steps register during `setup` and run after `start`, so every service is a getter: required ones
@@ -42,6 +33,8 @@ export interface WorkerServerContext {
   getActionsService: () => ActionCatalogClient;
   getConversations: () => AgentBuilderPluginStart['conversations'];
   getProposalsPlugin: () => ProposalsPluginStart;
+  getContextEngine: () => ContextEnginePluginStart | undefined;
+  getPrincipal: CoreStart['security']['authc']['getPrincipal'];
   getInference: () => InferenceServerStart | undefined;
   getSearchInferenceEndpoints: () => SearchInferenceEndpointsPluginStart | undefined;
   getMitreDataClient: () => MitreAttackDataClient | undefined;
@@ -56,15 +49,15 @@ export interface WorkerServerContext {
    * accounts are missing. A step that must not run in that state calls it first.
    */
   assertStarted: () => void;
-  /** The latest value of a declared flag. Throws for a flag no Worker declares. */
+  /** The latest value of a declared flag. Throws for a flag AlertZero does not declare. */
   getFeatureFlag: <T extends boolean | string>(
-    flag: WorkerFeatureFlag<T>
-  ) => WorkerFeatureFlagValue<T>;
+    flag: AlertZeroFeatureFlag<T>
+  ) => AlertZeroFeatureFlagValue<T>;
 }
 
 export interface WorkerServerDefinition {
   workerId: SystemSecurityWorkerCatalogEntry['id'];
-  featureFlags?: readonly WorkerFeatureFlag[];
+  featureFlags?: readonly AlertZeroFeatureFlag[];
   /** Called once during `setup`. */
   getStepDefinitions?: (context: WorkerServerContext) => readonly WorkerStepDefinition[];
 }
