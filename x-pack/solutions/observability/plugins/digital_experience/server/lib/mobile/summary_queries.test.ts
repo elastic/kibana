@@ -42,6 +42,10 @@ import {
 } from './summary_queries';
 import { VERSION_PATTERN } from './queries';
 import {
+  MOBILE_FRUSTRATED_CONDITION,
+  MOBILE_TOLERATING_CONDITION,
+} from '../helpers/experience_rating';
+import {
   MOBILE_FILTER_MAX_LENGTHS,
   OS_MAJOR_PATTERN,
   OS_MAJOR_VERSION_PATTERN,
@@ -66,12 +70,27 @@ describe('mobileSummaryKpiStats', () => {
       RESULT_COLUMNS.users,
       RESULT_COLUMNS.exceptions,
       RESULT_COLUMNS.crashedSessions,
+      RESULT_COLUMNS.frustratedSessions,
+      RESULT_COLUMNS.toleratingSessions,
       RESULT_COLUMNS.crashedUsers,
       RESULT_COLUMNS.coldStart,
       RESULT_COLUMNS.coldStarts,
       RESULT_COLUMNS.warmStart,
       RESULT_COLUMNS.warmStarts,
+      RESULT_COLUMNS.failedHttpRequests,
+      RESULT_COLUMNS.requestLatency,
     ]);
+  });
+
+  it('divides the failed requests by the requests, and the duration by the timed requests', () => {
+    const stats = mobileSummaryKpiStats();
+
+    expect(stats).toContain(
+      'failed_http_requests = CASE(SUM(http_request_count) > 0, TO_DOUBLE(SUM(http_failed_request_count)) / SUM(http_request_count), NULL)'
+    );
+    expect(stats).toContain(
+      'request_latency = CASE(SUM(http_request_duration.count) > 0, TO_DOUBLE(SUM(http_request_duration.sum_ms)) / SUM(http_request_duration.count), NULL)'
+    );
   });
 
   it('counts the crashed sessions and users from the native crashes', () => {
@@ -81,6 +100,15 @@ describe('mobileSummaryKpiStats', () => {
     expect(stats).toContain(
       'crashed_users = COUNT_DISTINCT(app.installation_id) WHERE native_crash_count > 0'
     );
+  });
+});
+
+describe('the rated sessions stats', () => {
+  it('counts the frustrated and the tolerating sessions, which the Session Apdex is scored from', () => {
+    const stats = mobileSummaryKpiStats();
+
+    expect(stats).toContain(`frustrated_sessions = COUNT(*) WHERE ${MOBILE_FRUSTRATED_CONDITION}`);
+    expect(stats).toContain(`tolerating_sessions = COUNT(*) WHERE ${MOBILE_TOLERATING_CONDITION}`);
   });
 });
 
@@ -222,6 +250,32 @@ describe('mobileSummariesScopeQuery', () => {
         { terms: { 'app.version': ['1.2.0'] } },
       ])
     );
+  });
+
+  it('keeps the sessions that showed an included screen, and those that never showed an excluded one', () => {
+    const screen = [
+      { value: 'Checkout', exclude: false },
+      { value: 'Splash', exclude: true },
+    ];
+    const clauses = [
+      { terms: { screen_names: ['Checkout'] } },
+      { bool: { must_not: [{ terms: { screen_names: ['Splash'] } }] } },
+    ];
+
+    expect(
+      filtersOf(mobileSummariesScopeQuery({ filters: { screen }, start, end, overlap: false }))
+    ).toEqual(expect.arrayContaining(clauses));
+    expect(
+      filtersOf(
+        mobileCrashGroupsScopeQuery({
+          serviceName: 'shop',
+          filters: { screen },
+          start,
+          end,
+          kind: 'crashes',
+        })
+      )
+    ).toEqual(expect.arrayContaining(clauses));
   });
 
   it('filters the environment on the summaries field', () => {
@@ -370,6 +424,23 @@ describe('mobile summaries queries', () => {
     expect(query).toContain(
       `LIMIT ${MAX_RELEASE_ROWS} | SORT CASE(value RLIKE "${VERSION_PATTERN}", TO_VERSION(value), NULL) DESC NULLS LAST, value DESC`
     );
+  });
+
+  it('counts each screen of a session, one row per screen it showed', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'screen', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).toContain(
+      'EVAL value = screen_names | MV_EXPAND value | WHERE value IS NOT NULL AND value != ""'
+    );
+    expect(
+      mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'device', {
+        fields: SESSION_FILTER_FIELDS,
+        count: 'COUNT(*)',
+      }).toRequest().query
+    ).not.toContain('MV_EXPAND');
   });
 
   it('leaves out the values the filter cannot take before counting, so none pushes one out', () => {
@@ -562,8 +633,13 @@ describe('withCrashesIn', () => {
       '`network.connection_type`',
       '`geo.country_iso`',
       'environment',
+      'screen_names',
     ]);
     expect(keptOf(cutThrough)).toEqual(keptOf(whole));
+    // A list keeps every crash's screens, which LAST would cut to one of them
+    expect(BasicPrettyPrinter.command(cutThrough[3])).toContain(
+      'screen_names = VALUES(screen_names)'
+    );
   });
 });
 

@@ -22,6 +22,9 @@ dependsOn:
   - '@kbn/agent-builder-common'
   - '@kbn/lens-embeddable-utils'
   - '@kbn/lens-common'
+  - '@kbn/as-code-filters-schema'
+  - '@kbn/as-code-shared-schemas'
+  - '@kbn/esql-types'
 tags:
   - shared-common
   - package

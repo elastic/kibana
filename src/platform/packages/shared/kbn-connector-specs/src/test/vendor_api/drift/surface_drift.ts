@@ -13,14 +13,15 @@ import type {
   DriftReportEntry,
   FailedDrift,
   NewerVersionCheck,
-} from './detect_drift';
+} from './drift_types';
 import type { DriftCoverageSummary } from './drift_coverage';
 import { renderCoverageAnnotation, summarizeDriftCoverage } from './drift_coverage';
 import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from './issue_marker';
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
-import { renderRefreshPr } from './refresh_issue/refresh_pr';
-import type { VendorApiLog } from '../record/update_vendor_api';
-import { errorMessage } from '../values';
+import { renderRefreshPr } from './refresh_pr/refresh_pr';
+import { refreshOutcomeOf } from './review_drift';
+import type { VendorApiLog } from '../common/vendor_api_files';
+import { errorMessage } from '../common/values';
 
 export interface DriftIssue {
   readonly number: number;
@@ -28,6 +29,7 @@ export interface DriftIssue {
   readonly title: string;
   readonly body: string;
   readonly url: string;
+  readonly labels: readonly string[];
 }
 
 /** The GitHub calls surfacing needs, against one repository. */
@@ -44,6 +46,8 @@ export interface IssueTracker {
     changes: { title?: string; body?: string; state?: 'open' | 'closed' }
   ) => Promise<void>;
   readonly comment: (number: number, body: string) => Promise<void>;
+  /** Adds labels to an issue, keeping those it has. */
+  readonly addLabels: (number: number, labels: readonly string[]) => Promise<void>;
 }
 
 export type SurfaceActionKind =
@@ -90,6 +94,11 @@ export interface SurfaceDriftOptions {
   readonly dryRun: boolean;
   /** The teams owning a connector's folder, without the `@`, mentioned in its issue. */
   readonly ownersOf: (connector: string) => readonly string[];
+  /**
+   * The `Team:` labels of those teams, given to its issue so the repository's triage doesn't
+   * have to guess the team. Labels an issue already has are kept.
+   */
+  readonly teamLabelsOf?: (connector: string) => readonly string[];
   /** The connectors with vendor API artifacts; open issues of any other are closed. */
   readonly knownConnectors: ReadonlySet<string>;
   /** The build that ran the check, linked from comments. */
@@ -100,6 +109,72 @@ export interface SurfaceDriftOptions {
 }
 
 const isFailed = (entry: DriftReportEntry): entry is FailedDrift => 'error' in entry;
+
+// With the latest specs fine, a newer version the connector passes against is moved to in the
+// refresh PR. One it doesn't pass against, or one whose version the connector sends itself,
+// which moving would change, gets an issue instead; neither holds back a refresh.
+const isAdopting = (entry: ConnectorDrift): boolean =>
+  refreshOutcomeOf(entry) !== 'issue' &&
+  entry.newer?.validates === true &&
+  !entry.newer.sentByConnector;
+
+interface RefreshPlan {
+  /** The drift the refresh PR describes for the connector, when it refreshes. */
+  readonly drift?: ConnectorDrift;
+  /** The sources the refresh moves to a newer version. */
+  readonly moved?: NewerVersionCheck['sources'];
+}
+
+const refreshPlanOf = (entry: ConnectorDrift): RefreshPlan => {
+  const { newer } = entry;
+  // Not `outcome`: a connector calling a removed endpoint has an issue, and refreshes meanwhile.
+  const refreshes = refreshOutcomeOf(entry) === 'refresh';
+  if (isAdopting(entry) && newer?.drift) {
+    // The newer versions are compared with the latest specs, which are the committed ones unless
+    // the connector refreshes; then its PR describes that refresh, and lists the moves.
+    return { drift: refreshes ? entry : newer.drift, moved: newer.sources };
+  }
+  return refreshes ? { drift: entry } : {};
+};
+
+export interface RefreshResults {
+  /** Connectors whose move to a newer version failed, refreshed at the version they have. */
+  readonly notMoved?: ReadonlySet<string>;
+  /** Connectors whose refresh failed, which the PR leaves out. */
+  readonly leftOut?: ReadonlySet<string>;
+}
+
+/**
+ * The refresh PR's description for a drift report: what each refreshed connector's new specs
+ * change, and the sources moved to a newer version, as the refresh actually went.
+ */
+export const renderRefreshPrBody = (
+  report: readonly DriftReportEntry[],
+  buildUrl?: string,
+  { notMoved = new Set(), leftOut = new Set() }: RefreshResults = {}
+): string => {
+  const refreshed: ConnectorDrift[] = [];
+  const moved: Record<string, NewerVersionCheck['sources']> = {};
+  for (const entry of report) {
+    if (isFailed(entry) || leftOut.has(entry.connector)) {
+      continue;
+    }
+    if (notMoved.has(entry.connector)) {
+      if (refreshOutcomeOf(entry) === 'refresh') {
+        refreshed.push(entry);
+      }
+      continue;
+    }
+    const { drift, moved: sources } = refreshPlanOf(entry);
+    if (drift) {
+      refreshed.push(drift);
+    }
+    if (sources) {
+      moved[entry.connector] = sources;
+    }
+  }
+  return renderRefreshPr(refreshed, buildUrl, moved);
+};
 
 // A release page that didn't load says nothing about a newer version, so an open issue that
 // reported one for that source stays open. Any other open issue is judged on the findings alone.
@@ -113,7 +188,8 @@ const unsettledByReleasePage = ({ sources }: ConnectorDrift, issue: DriftIssue):
  * Turns a drift report into GitHub issues: one per connector that needs one, found again by the
  * marker in its body, updated or reopened when the findings change, and closed once the
  * connector no longer needs one or is gone. Connectors that need a refresh are listed for the
- * refresh PR, including those whose only issue is a newer version, and with the sources it moves
+ * refresh PR, including those whose only issue is a newer version or a call to an endpoint the
+ * vendor removed, and with the sources it moves
  * to a newer version they pass against and don't send themselves.
  */
 export const surfaceDrift = async ({
@@ -122,6 +198,7 @@ export const surfaceDrift = async ({
   repo,
   dryRun,
   ownersOf,
+  teamLabelsOf = () => [],
   knownConnectors,
   buildUrl,
   coverageDocuments,
@@ -138,9 +215,8 @@ export const surfaceDrift = async ({
   };
 
   const actions: SurfaceAction[] = [];
-  const refreshed: ConnectorDrift[] = [];
+  const refreshed: string[] = [];
   const adopt: Record<string, Record<string, string>> = {};
-  const adoptedVersions: Record<string, NewerVersionCheck['sources']> = {};
   for (const entry of report) {
     if (isFailed(entry)) {
       actions.push({ connector: entry.connector, action: 'failed', error: entry.error });
@@ -154,22 +230,17 @@ export const surfaceDrift = async ({
         (a, b) => Number(a.state === 'closed') - Number(b.state === 'closed') || b.number - a.number
       );
     try {
-      // With the latest specs fine, a newer version the connector passes against is moved to in
-      // the refresh PR. One it doesn't pass against, or one whose version the connector sends
-      // itself, which moving would change, gets an issue instead; neither holds back a refresh.
       const { newer } = entry;
-      const adopting = outcome !== 'issue' && newer?.validates === true && !newer.sentByConnector;
+      const adopting = isAdopting(entry);
       const newerIssue = outcome !== 'issue' && newer !== undefined && !adopting;
-      if (adopting && newer.drift) {
+      const { drift, moved } = refreshPlanOf(entry);
+      if (moved) {
         adopt[connector] = Object.fromEntries(
-          Object.entries(newer.sources).map(([source, { url }]) => [source, url])
+          Object.entries(moved).map(([source, { url }]) => [source, url])
         );
-        adoptedVersions[connector] = newer.sources;
-        // The newer versions are compared with the latest specs, which are the committed ones
-        // unless the connector refreshes; then its PR describes that refresh, and lists the moves.
-        refreshed.push(outcome === 'refresh' ? entry : newer.drift);
-      } else if (outcome === 'refresh') {
-        refreshed.push(entry);
+      }
+      if (drift) {
+        refreshed.push(connector);
       }
       if (outcome !== 'issue' && !newerIssue) {
         if (existing?.state === 'open' && unsettledByReleasePage(entry, existing)) {
@@ -198,10 +269,15 @@ export const surfaceDrift = async ({
       // version: what fails against it, or that the version it sends needs moving too.
       const render = outcome === 'issue' ? renderDriftIssue : renderNewerVersionIssue;
       const { title, body } = render(entry, { owners: ownersOf(connector), buildUrl });
+      const teamLabels = teamLabelsOf(connector);
       if (!existing) {
         let created: DriftIssue | undefined;
         await write(`create an issue for ${connector}: ${title}`, async () => {
-          created = await tracker.create({ title, body, labels: [DRIFT_ISSUE_LABEL] });
+          created = await tracker.create({
+            title,
+            body,
+            labels: [DRIFT_ISSUE_LABEL, ...teamLabels],
+          });
         });
         actions.push({ connector, action: 'created', ...(created ? { issue: created } : {}) });
       } else if (existing.state === 'closed') {
@@ -230,6 +306,15 @@ export const surfaceDrift = async ({
           );
         }
         actions.push({ connector, action: 'unchanged', issue: existing });
+      }
+      // An issue filed before its owners' labels were added, or since moved to another team.
+      const missing = existing
+        ? teamLabels.filter((label) => !existing.labels.includes(label))
+        : [];
+      if (existing && missing.length > 0) {
+        await write(`label #${existing.number} for ${connector}: ${missing.join(', ')}`, () =>
+          tracker.addLabels(existing.number, missing)
+        );
       }
     } catch (error) {
       log.warning(`${connector}: ${errorMessage(error)}`);
@@ -262,9 +347,9 @@ export const surfaceDrift = async ({
     repo,
     dryRun,
     actions,
-    refresh: refreshed.map(({ connector }) => connector),
+    refresh: refreshed,
     adopt,
-    refreshPrBody: renderRefreshPr(refreshed, buildUrl, adoptedVersions),
+    refreshPrBody: renderRefreshPrBody(report, buildUrl),
     ...(coverageDocuments ? describeCoverage(coverageDocuments, report) : {}),
   };
 };

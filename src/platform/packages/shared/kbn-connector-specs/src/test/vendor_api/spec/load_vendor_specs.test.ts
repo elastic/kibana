@@ -11,8 +11,8 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { VendorApiManifest } from '../manifest';
-import { serializeManifest } from '../manifest';
+import type { VendorApiManifest } from '../common/manifest';
+import { serializeManifest } from '../common/manifest';
 import { loadVendorSpecs, toMockPagination } from './load_vendor_specs';
 
 const SPEC_URL = 'https://specs.example.com/openapi.yaml';
