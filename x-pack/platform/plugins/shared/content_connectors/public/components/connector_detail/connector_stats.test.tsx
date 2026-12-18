@@ -7,7 +7,7 @@
 
 import React from 'react';
 
-import { fireEvent, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
@@ -53,17 +53,13 @@ const agentlessOverview = {
 const useKibanaMock = useKibana as jest.MockedFunction<typeof useKibana>;
 
 describe('ConnectorStats', () => {
-  const navigate = jest.fn();
-
   const appContext = {
     connectorTypes: [],
     hasPlatinumLicense: false,
     isAgentlessEnabled: true,
     isCloud: true,
     kibanaVersion: '9.4.0',
-    plugins: {
-      discover: { locator: { navigate } },
-    } as unknown as SearchConnectorsPluginStartDependencies,
+    plugins: {} as unknown as SearchConnectorsPluginStartDependencies,
   } as AppDependencies;
 
   beforeEach(() => {
@@ -80,23 +76,28 @@ describe('ConnectorStats', () => {
       </AppContextProvider>
     );
 
-  it('opens Discover with an ES|QL query on the agent logs', () => {
+  it('does not offer a logs link for an agentless connector', () => {
     renderStats(agentlessOverview);
 
-    fireEvent.click(screen.getByTestId('connectorStatsViewLogsButton'));
-
-    expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith({
-      query: {
-        esql: `FROM logs-elastic_agent* | WHERE elastic_agent.id == "${AGENT_ID}" | SORT @timestamp DESC | LIMIT 500`,
-      },
-      timeRange: { from: 'now-6h', to: 'now' },
-    });
+    expect(screen.queryByTestId('connectorStatsViewLogsButton')).not.toBeInTheDocument();
   });
 
-  it('disables the logs button when the connector has no agent', () => {
+  it('links to the agent and its policy in Fleet', () => {
+    renderStats(agentlessOverview);
+
+    expect(
+      screen.getByTestId('contentConnectorsConnectorStatsHostOverviewButton')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('contentConnectorsConnectorStatsManagePolicyButton')
+    ).toBeInTheDocument();
+  });
+
+  it('hides the agent link when the connector has no agent', () => {
     renderStats(undefined);
 
-    expect(screen.getByTestId('connectorStatsViewLogsButton')).toBeDisabled();
+    expect(
+      screen.queryByTestId('contentConnectorsConnectorStatsHostOverviewButton')
+    ).not.toBeInTheDocument();
   });
 });

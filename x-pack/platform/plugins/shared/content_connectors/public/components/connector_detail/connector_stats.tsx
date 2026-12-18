@@ -29,7 +29,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import type { Connector, ElasticsearchIndex } from '@kbn/search-connectors';
-import { ConnectorStatus, buildAgentlessLogsEsqlQuery } from '@kbn/search-connectors';
+import { ConnectorStatus } from '@kbn/search-connectors';
 
 import type { GetConnectorAgentlessPolicyApiResponse } from '../../api/connector/get_connector_agentless_policy_api_logic';
 import {
@@ -109,10 +109,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
   indexData,
   agentlessOverview,
 }) => {
-  const {
-    connectorTypes,
-    plugins: { discover },
-  } = useAppContext();
+  const { connectorTypes } = useAppContext();
   const {
     services: { http },
   } = useKibana();
@@ -128,16 +125,6 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
 
   const agnetlessPolicyExists = !!agentlessOverview?.policy;
   const agentlessAgentExists = !!agentlessOverview?.agent;
-
-  const navigateToDiscoverPayload = agentlessAgentExists
-    ? {
-        query: { esql: buildAgentlessLogsEsqlQuery(agentlessOverview.agent.id) },
-        timeRange: {
-          from: 'now-6h',
-          to: 'now',
-        },
-      }
-    : {};
 
   return (
     <EuiFlexGrid columns={columns} direction="row">
@@ -394,24 +381,6 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
             }
             footer={
               <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    data-test-subj="connectorStatsViewLogsButton"
-                    aria-label={i18n.translate(
-                      'xpack.contentConnectors.connectorStats.viewLogsButtonLabel',
-                      { defaultMessage: 'View logs' }
-                    )}
-                    disabled={!agentlessAgentExists}
-                    iconType="discoverApp"
-                    onClick={() => {
-                      discover?.locator?.navigate(navigateToDiscoverPayload);
-                    }}
-                  >
-                    {i18n.translate('xpack.contentConnectors.connectorStats.viewLogsButtonLabel', {
-                      defaultMessage: 'View logs',
-                    })}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   {agentlessAgentExists && (
                     <EuiButtonEmpty
