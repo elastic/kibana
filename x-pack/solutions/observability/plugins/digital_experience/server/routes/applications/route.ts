@@ -20,7 +20,7 @@ import { getSessionsApplications } from './otel/get_sessions_applications';
 import { getMobileApplications } from './mobile/get_mobile_applications';
 import { getApdexThresholds } from '../../lib/apdex/apdex_thresholds';
 import { getIndices } from '../../lib/helpers/get_indices';
-import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
+import { getLocalSummariesReach } from '../../lib/helpers/get_summaries_reach_for';
 import { getMobileSummariesCoverage } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
@@ -65,8 +65,6 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
     const internalEsClient = elasticsearch.client.asInternalUser;
     // APMEventClient cancels its own searches; the sessions one and the access checks get this signal.
     const signal = getRequestAbortedSignal(request.events.aborted$);
-
-    const apdexThresholdOf = await getApdexThresholds(savedObjects.client);
 
     const { apmDataAccess } = plugins;
     // Classic RUM is APM data shown with the ux plugin: stateful only, with both plugins enabled, as
@@ -127,8 +125,9 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           environment,
           histogram,
           indices,
-          apdexThresholdOf,
-          summaries: getSummariesReachFor({ indices, getSessionsServices, logger }),
+          getApdexThresholds: (serviceNames) =>
+            getApdexThresholds(savedObjects.client, serviceNames, logger),
+          summaries: getLocalSummariesReach({ getSessionsServices, logger }),
         }),
       getClassicApplications: getClassic,
       getMobileApplications: async () =>

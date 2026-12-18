@@ -70,6 +70,7 @@ const searchOtelOverview = async (
       ])
     : [];
   // A picker excludes its own filter, so it can still have options when the selection has no data.
+  // The page loads follow the vitals to the events; the Session Apdex stays with the summaries.
   const sessions = webVitals ? trend : undefined;
   const { aggregations: logs } = await esClient.search<never, OverviewLogsAggregations>(
     logsSearch({
@@ -94,7 +95,8 @@ const searchOtelOverview = async (
       logs,
       webVitals,
       sessions,
-      apdexThreshold
+      apdexThreshold,
+      trend
     ),
     environments: pickers?.environments ?? sortEnvironments(pickerEnvironments(logs)),
     filters: pickers ? { ...pickers.filters, pageUrl: eventOptions.pageUrl } : eventOptions,

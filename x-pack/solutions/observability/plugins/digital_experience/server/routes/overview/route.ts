@@ -30,7 +30,10 @@ import type {
 import { MAX_TREND_VERSIONS } from '../../../common/versions';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
-import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
+import {
+  getSummariesReachFor,
+  getSummariesReachesFor,
+} from '../../lib/helpers/get_summaries_reach_for';
 import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
@@ -215,8 +218,8 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
     const search = await toApplicationSearch({ params, context, request, logger });
     const { savedObjects } = await context.core;
     // Read on every request, so a changed T applies to past data at once.
-    const [summaries, apdexThreshold] = await Promise.all([
-      getSummariesReachFor({ indices: search.indices, getSessionsServices, logger }),
+    const [{ summaries, scoredSummaries }, apdexThreshold] = await Promise.all([
+      getSummariesReachesFor({ indices: search.indices, getSessionsServices, logger }),
       getApdexThreshold(savedObjects.client, params.path.serviceName),
     ]);
     return getOtelOverviewKpis({
@@ -225,6 +228,7 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
       percentile: params.query.percentile,
       kueryText: params.query.kuery,
       summaries,
+      scoredSummaries,
     });
   },
 });

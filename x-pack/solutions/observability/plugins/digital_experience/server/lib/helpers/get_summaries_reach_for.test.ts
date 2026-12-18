@@ -9,7 +9,11 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { CROSS_PROJECT_INDICES, LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import { getSummariesReach } from '../../services/sessions/summaries_reach';
-import { getSummariesReachFor } from './get_summaries_reach_for';
+import {
+  getLocalSummariesReach,
+  getSummariesReachFor,
+  getSummariesReachesFor,
+} from './get_summaries_reach_for';
 
 jest.mock('../../services/sessions/summaries_reach');
 
@@ -54,5 +58,46 @@ describe('getSummariesReachFor', () => {
     ).resolves.toBeNull();
     expect(getSessionsServices).not.toHaveBeenCalled();
     expect(getSummariesReach).not.toHaveBeenCalled();
+  });
+});
+
+describe('getLocalSummariesReach', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+  });
+
+  it("is how far this cluster's summaries task reaches, whatever clusters are searched", async () => {
+    const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
+
+    await expect(getLocalSummariesReach({ getSessionsServices, logger })).resolves.toBe(REACH);
+    expect(getSummariesReach).toHaveBeenCalledWith(taskManager, logger);
+  });
+});
+
+describe('getSummariesReachesFor', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+  });
+
+  it('gives both reaches when only this cluster is searched', async () => {
+    const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
+
+    await expect(
+      getSummariesReachesFor({ indices: LOCAL_INDICES, getSessionsServices, logger })
+    ).resolves.toEqual({ summaries: REACH, scoredSummaries: REACH });
+    expect(getSummariesReach).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['remote clusters', resolveIndices(['eu-west'])],
+    ['cross-project search', CROSS_PROJECT_INDICES],
+  ])('keeps the reach for a score under %s, and none for the view', async (_, indices) => {
+    const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
+
+    await expect(getSummariesReachesFor({ indices, getSessionsServices, logger })).resolves.toEqual(
+      { summaries: null, scoredSummaries: REACH }
+    );
   });
 });

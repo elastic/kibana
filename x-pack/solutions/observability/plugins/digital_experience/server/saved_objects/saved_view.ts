@@ -25,6 +25,20 @@ import { TAB_FACETS_MAX_LENGTH } from '../../common/tab_facets';
 
 const OFFERED_PERCENTILES = OVERVIEW_PERCENTILES.map(String);
 
+type SessionView = NonNullable<ReturnType<typeof decodeSessionView>>;
+
+/** A Sessions view of the filters `accepts`, as the URL holds it. */
+const sessionsAttribute = (accepts: (view: SessionView) => boolean) =>
+  schema.maybe(
+    schema.string({
+      maxLength: SESSION_VIEW_MAX_LENGTH,
+      validate: (value) => {
+        const view = decodeSessionView(value);
+        return view && accepts(view) ? undefined : 'Invalid Sessions view';
+      },
+    })
+  );
+
 /**
  * The attributes of a view, bounded like the params of the routes they are applied through. The
  * filters and the query are kept as the URL holds them, and are checked again when they are used.
@@ -66,12 +80,8 @@ const viewAttributesV2 = viewAttributesV1.extends(
     crashKind: schema.maybe(schema.literal('freezes')),
     errorFacets: schema.maybe(schema.string({ maxLength: TAB_FACETS_MAX_LENGTH })),
     networkFacets: schema.maybe(schema.string({ maxLength: TAB_FACETS_MAX_LENGTH })),
-    sessions: schema.maybe(
-      schema.string({
-        maxLength: SESSION_VIEW_MAX_LENGTH,
-        validate: (value) => (decodeSessionView(value) ? undefined : 'Invalid Sessions view'),
-      })
-    ),
+    // The experience filter came in v3.
+    sessions: sessionsAttribute(({ experience }) => experience === undefined),
   },
   {
     validate: (view) => {
@@ -93,8 +103,11 @@ const viewAttributesV2 = viewAttributesV1.extends(
   }
 );
 
+/** Adds the experience filter to the Sessions view. */
+const viewAttributesV3 = viewAttributesV2.extends({ sessions: sessionsAttribute(() => true) });
+
 /** Ignore unknown attributes on read, but reject invalid ones from generic saved object updates. */
-export const savedViewAttributesSchema = viewAttributesV2.extends({}, { unknowns: 'ignore' });
+export const savedViewAttributesSchema = viewAttributesV3.extends({}, { unknowns: 'ignore' });
 
 /**
  * A named view shared with everyone who can read the space's views. Nothing is
@@ -129,8 +142,15 @@ export const savedViewSavedObjectType: SavedObjectsType = {
     2: {
       changes: [],
       schemas: {
-        forwardCompatibility: savedViewAttributesSchema,
+        forwardCompatibility: viewAttributesV2.extends({}, { unknowns: 'ignore' }),
         create: viewAttributesV2,
+      },
+    },
+    3: {
+      changes: [],
+      schemas: {
+        forwardCompatibility: savedViewAttributesSchema,
+        create: viewAttributesV3,
       },
     },
   },

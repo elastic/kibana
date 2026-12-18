@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { SavedObjectsErrorHelpers, type SavedObjectsClientContract } from '@kbn/core/server';
+import {
+  SavedObjectsErrorHelpers,
+  type Logger,
+  type SavedObjectsClientContract,
+} from '@kbn/core/server';
 import { DEFAULT_APDEX_THRESHOLD, type ApdexThreshold } from '../../../common/apdex';
 import {
   APPLICATION_SETTINGS_SO_TYPE,
@@ -13,8 +17,7 @@ import {
   applicationSettingsId,
   type ApplicationSettingsAttributes,
 } from '../../saved_objects';
-
-const APPLICATION_SETTINGS_PAGE_SIZE = 1000;
+import { describeError } from '../helpers/errors';
 
 /** The Apdex threshold of an application, the default while none is saved. */
 export const getApdexThreshold = async (
@@ -41,30 +44,43 @@ export type ApdexThresholdResolver = ((serviceName: string) => ApdexThreshold) &
   savedThresholds: ReadonlyMap<string, number>;
 };
 
-/** Reads every saved threshold of the space, page by page, for lists of applications. */
+/**
+ * The saved thresholds of `serviceNames`, read by id in one request, for a list of applications.
+ * A setting that can't be read or doesn't validate leaves its application at the default, so one
+ * bad object never fails the list.
+ */
 export const getApdexThresholds = async (
-  client: SavedObjectsClientContract
+  client: SavedObjectsClientContract,
+  serviceNames: readonly string[],
+  logger: Logger
 ): Promise<ApdexThresholdResolver> => {
   const thresholds = new Map<string, number>();
-  const finder = client.createPointInTimeFinder<ApplicationSettingsAttributes>({
-    type: APPLICATION_SETTINGS_SO_TYPE,
-    perPage: APPLICATION_SETTINGS_PAGE_SIZE,
-  });
-  const namespace = client.getCurrentNamespace();
-  try {
-    for await (const { saved_objects: savedObjects } of finder.find()) {
-      for (const { id, attributes } of savedObjects) {
-        const { serviceName, apdexThresholdMs } =
-          applicationSettingsAttributesSchema.validate(attributes);
-        // The id is what `getApdexThreshold` reads, so an object under another id, such as one
-        // saved before the id held the space, is skipped rather than shown in the list alone.
-        if (id === applicationSettingsId(serviceName, namespace)) {
-          thresholds.set(serviceName, apdexThresholdMs);
+  if (serviceNames.length > 0) {
+    const namespace = client.getCurrentNamespace();
+    const { saved_objects: savedObjects } = await client.bulkGet<ApplicationSettingsAttributes>(
+      serviceNames.map((serviceName) => ({
+        type: APPLICATION_SETTINGS_SO_TYPE,
+        id: applicationSettingsId(serviceName, namespace),
+      }))
+    );
+    // `bulkGet` answers in the order of the request.
+    serviceNames.forEach((serviceName, index) => {
+      const { attributes, error } = savedObjects[index] ?? {};
+      if (error) {
+        if (error.statusCode !== 404) {
+          logger.warn(`Could not read the Apdex threshold of ${serviceName}: ${error.message}`);
         }
+        return;
       }
-    }
-  } finally {
-    await finder.close();
+      try {
+        const { apdexThresholdMs } = applicationSettingsAttributesSchema.validate(attributes);
+        thresholds.set(serviceName, apdexThresholdMs);
+      } catch (validationError) {
+        logger.warn(
+          `Ignoring the invalid Apdex threshold of ${serviceName}: ${describeError(validationError)}`
+        );
+      }
+    });
   }
   const resolve = (serviceName: string): ApdexThreshold => {
     const thresholdMs = thresholds.get(serviceName);
