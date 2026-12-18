@@ -1,6 +1,36 @@
 steps:
+  # Build Kibana Artifacts falls back to an emulated build if this step fails or is late.
+  - command: .buildkite/scripts/steps/artifacts/build_fips_provider.sh
+    label: Build OpenSSL FIPS provider (ARM64)
+    key: fips-provider-arm64
+    agents:
+      image: family/core-ubuntu-2204-aarch64
+      imageProject: elastic-images-prod
+      provider: gcp
+      machineType: t2a-standard-16
+      zones: us-central1-a,us-central1-b,us-central1-f
+    plugins:
+      - sparse-checkout#v1.6.0:
+          paths:
+            - .buildkite
+            - .nvmrc
+            - package.json
+            - tsconfig.base.json
+            - versions.json
+            - src/dev/build/lib
+            - src/dev/build/tasks/fips
+          cleanup_sparse_state: true
+    soft_fail: true
+    timeout_in_minutes: 20
+    retry:
+      automatic:
+        - exit_status: '*'
+          limit: 1
+
   - command: .buildkite/scripts/steps/artifacts/build.sh
     label: Build Kibana Artifacts
+    env:
+      KBN_FIPS_PROVIDER_ARM64_STEP: fips-provider-arm64
     agents:
       image: family/kibana-ubuntu-2404
       imageProject: elastic-images-prod

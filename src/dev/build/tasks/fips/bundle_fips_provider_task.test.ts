@@ -7,10 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { createHash } from 'crypto';
+import execa from 'execa';
+import * as tar from 'tar';
+import { setTimeout as sleep } from 'timers/promises';
 import { ToolingLog } from '@kbn/tooling-log';
 import { Build, downloadToDisk, exec } from '../../lib';
 import { getMockConfig } from '../../lib/__mocks__/get_config';
@@ -26,7 +29,11 @@ import {
 
 jest.mock('../../lib/exec', () => ({ exec: jest.fn() }));
 jest.mock('../../lib/download', () => ({ downloadToDisk: jest.fn() }));
+jest.mock('execa', () => jest.fn());
+jest.mock('timers/promises', () => ({ setTimeout: jest.fn(async () => undefined) }));
 
+const prebuiltStep = 'fips-provider-arm64';
+const prebuiltInputs = `BUILD_IMAGE=${OPENSSL_FIPS_BUILD_IMAGE}\nOPENSSL_VERSION=${OPENSSL_FIPS_VERSION}\nOPENSSL_SHA256=${OPENSSL_FIPS_SOURCE_SHA256}\n`;
 const config = getMockConfig();
 const build = new Build(config);
 const log = new ToolingLog();
@@ -42,6 +49,47 @@ let temporaryDir: string;
 let machine: number | undefined;
 let moduleConfig: string;
 let buildContexts: string[];
+
+async function writeProvider(destination: string, machineId: number, license: string) {
+  await mkdir(join(destination, 'modules'), { recursive: true });
+  await mkdir(join(destination, 'config'), { recursive: true });
+  const module = Buffer.alloc(24);
+  module.write('7f454c46', 'hex');
+  module[4] = 2;
+  module[5] = 1;
+  module.writeUInt16LE(machineId, 18);
+  await writeFile(join(destination, 'modules/fips.so'), module);
+  await writeFile(join(destination, 'config/fipsmodule.cnf'), moduleConfig);
+  await writeFile(join(destination, 'LICENSE.txt'), license);
+  await writeFile(join(destination, 'build_info.txt'), 'OpenSSL 3.1.2 build information');
+}
+
+function mockPrebuiltStep({
+  states = ['finished'],
+  outcome = 'passed',
+  inputs = prebuiltInputs,
+  machineId = 183,
+}: { states?: string[]; outcome?: string; inputs?: string; machineId?: number } = {}) {
+  process.env.KBN_FIPS_PROVIDER_ARM64_STEP = prebuiltStep;
+  jest.mocked(execa).mockImplementation((async (command: string, args: string[]) => {
+    expect(command).toBe('buildkite-agent');
+    if (args[1] === 'cancel') return { stdout: '' };
+    if (args[0] === 'step') {
+      const state = states.length > 1 ? states.shift() : states[0];
+      return { stdout: args[2] === 'state' ? state : outcome };
+    }
+    const destination = args[3];
+    expect((await stat(destination)).isDirectory()).toBe(true);
+    const providerDir = join(destination, 'provider');
+    await writeProvider(providerDir, machineId, 'natively built license');
+    await tar.create(
+      { file: join(destination, 'fips-provider-linux-arm64.tar'), cwd: providerDir },
+      ['.']
+    );
+    await writeFile(join(destination, 'fips-provider-linux-arm64.inputs'), inputs);
+    return { stdout: '' };
+  }) as unknown as typeof execa);
+}
 
 beforeEach(async () => {
   temporaryDir = await mkdtemp(join(tmpdir(), 'kibana-fips-bundle-test-'));
@@ -70,21 +118,16 @@ beforeEach(async () => {
     const destination = output.slice('type=local,dest='.length);
     const dockerPlatform = args[args.indexOf('--platform') + 1];
     if (options?.cwd) buildContexts.push(options.cwd);
-    await mkdir(join(destination, 'modules'), { recursive: true });
-    await mkdir(join(destination, 'config'), { recursive: true });
-    const module = Buffer.alloc(24);
-    module.write('7f454c46', 'hex');
-    module[4] = 2;
-    module[5] = 1;
-    module.writeUInt16LE(machine ?? (dockerPlatform === 'linux/arm64' ? 183 : 62), 18);
-    await writeFile(join(destination, 'modules/fips.so'), module);
-    await writeFile(join(destination, 'config/fipsmodule.cnf'), moduleConfig);
-    await writeFile(join(destination, 'LICENSE.txt'), 'upstream Apache license');
-    await writeFile(join(destination, 'build_info.txt'), 'OpenSSL 3.1.2 build information');
+    await writeProvider(
+      destination,
+      machine ?? (dockerPlatform === 'linux/arm64' ? 183 : 62),
+      'upstream Apache license'
+    );
   });
 });
 
 afterEach(async () => {
+  delete process.env.KBN_FIPS_PROVIDER_ARM64_STEP;
   jest.restoreAllMocks();
   jest.clearAllMocks();
   await rm(temporaryDir, { recursive: true, force: true });
@@ -251,5 +294,102 @@ it('fails the release and removes the build context when a provider build fails'
   ).rejects.toMatchObject({ code: 'ENOENT' });
   await expect(readFile(join(buildContexts[0], 'openssl.tar.gz'))).rejects.toMatchObject({
     code: 'ENOENT',
+  });
+});
+
+describe('with a natively built arm64 provider step', () => {
+  const cancelArgs = ['step', 'cancel', '--step', prebuiltStep];
+
+  it('waits for the step and bundles its provider instead of building arm64 locally', async () => {
+    mockPrebuiltStep({ states: ['running', 'finished'] });
+    await BundleFipsProvider.run(config, log, build);
+
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(execa).not.toHaveBeenCalledWith('buildkite-agent', cancelArgs, expect.anything());
+    expect(execa).toHaveBeenCalledWith('buildkite-agent', [
+      'artifact',
+      'download',
+      'fips-provider-linux-arm64.*',
+      expect.any(String),
+      '--step',
+      prebuiltStep,
+    ]);
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledWith(
+      log,
+      'docker',
+      expect.arrayContaining(['--platform', 'linux/amd64']),
+      expect.anything()
+    );
+    const fipsRoot = join(temporaryDir, 'linux-arm64/node/fips');
+    const module = await readFile(join(fipsRoot, 'modules/fips.so'));
+    expect(module.readUInt16LE(18)).toBe(183);
+    expect(await readFile(join(fipsRoot, 'LICENSE.txt'), 'utf8')).toBe('natively built license');
+    expect(JSON.parse(await readFile(join(fipsRoot, 'manifest.json'), 'utf8'))).toMatchObject({
+      architecture: 'linux/arm64',
+      moduleSha512: createHash('sha512').update(module).digest('hex'),
+    });
+  });
+
+  it.each([
+    { reason: 'the step failed', step: { outcome: 'soft_failed' } },
+    {
+      reason: 'the step used different inputs',
+      step: { inputs: prebuiltInputs.replace(OPENSSL_FIPS_VERSION, '3.0.9') },
+    },
+  ])('builds arm64 locally when $reason', async ({ step }) => {
+    mockPrebuiltStep(step);
+    await BundleFipsProvider.run(config, log, build);
+
+    expect(execa).not.toHaveBeenCalledWith('buildkite-agent', cancelArgs, expect.anything());
+    expect(exec).toHaveBeenCalledTimes(2);
+    expect(exec).toHaveBeenCalledWith(
+      log,
+      'docker',
+      expect.arrayContaining(['--platform', 'linux/arm64']),
+      expect.anything()
+    );
+    expect(await readFile(join(temporaryDir, 'linux-arm64/node/fips/LICENSE.txt'), 'utf8')).toBe(
+      'upstream Apache license'
+    );
+  });
+
+  it.each(['scheduled', 'running'])(
+    'cancels the still %s step when polling times out and builds arm64 locally',
+    async (state) => {
+      mockPrebuiltStep({ states: [state] });
+      await BundleFipsProvider.run(config, log, build);
+
+      expect(sleep).toHaveBeenCalledTimes(29);
+      expect(execa).toHaveBeenLastCalledWith('buildkite-agent', cancelArgs, {
+        timeout: expect.any(Number),
+      });
+      expect(exec).toHaveBeenCalledWith(
+        log,
+        'docker',
+        expect.arrayContaining(['--platform', 'linux/arm64']),
+        expect.anything()
+      );
+    }
+  );
+
+  it('still builds arm64 locally if the agent cannot check or cancel the step', async () => {
+    mockPrebuiltStep();
+    jest.mocked(execa).mockRejectedValue(new Error('agent unavailable'));
+    const warning = jest.spyOn(log, 'warning');
+    await BundleFipsProvider.run(config, log, build);
+
+    expect(execa).toHaveBeenLastCalledWith('buildkite-agent', cancelArgs, expect.anything());
+    expect(warning).toHaveBeenCalledWith(
+      `Could not cancel step ${prebuiltStep}: agent unavailable`
+    );
+    expect(exec).toHaveBeenCalledTimes(2);
+  });
+
+  it('still validates the natively built provider', async () => {
+    mockPrebuiltStep({ machineId: 62 });
+    await expect(BundleFipsProvider.run(config, log, build)).rejects.toThrow(
+      'does not match linux/arm64'
+    );
   });
 });
