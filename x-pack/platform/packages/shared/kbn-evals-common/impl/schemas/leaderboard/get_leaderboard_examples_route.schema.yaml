@@ -1,0 +1,159 @@
+openapi: 3.0.0
+info:
+  title: Get Leaderboard Examples API endpoint
+  version: '1'
+paths:
+  /internal/evals/leaderboard/examples:
+    get:
+      x-codegen-enabled: true
+      x-labels: [ess, serverless]
+      operationId: GetLeaderboardExamples
+      description: >-
+        The examples behind one model's leaderboard scores on one suite: per
+        example, how many runs completed or failed, the average score of each
+        evaluator over the completed runs, and the latest run to open.
+      summary: Get the examples behind a model's leaderboard scores
+      tags:
+        - Evals API
+      parameters:
+        - name: suite_id
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+        - name: model_id
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+            default: now-30d
+          description: Start of the time window, as a date or Elasticsearch date math.
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+            default: now
+          description: End of the time window, as a date or Elasticsearch date math.
+        - name: branch
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+        # maxItems is not set because the generator cannot apply it to an optional
+        # query array; the route caps the number of pipelines instead.
+        - name: pipelines
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 256
+          style: form
+          explode: true
+        # maxItems is not set because the generator cannot apply it to an optional
+        # query array; the route caps the number of datasets instead.
+        - name: dataset_ids
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 1024
+          style: form
+          explode: true
+        - name: include_local_runs
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: judge_model_id
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  examples:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LeaderboardExample'
+                  truncated:
+                    type: boolean
+                    description: True when the model had more runs than one request reads.
+                required:
+                  - examples
+                  - truncated
+
+components:
+  schemas:
+    LeaderboardExampleScore:
+      type: object
+      properties:
+        evaluatorName:
+          type: string
+        mean:
+          type: number
+          description: Average over the completed runs of the example.
+      required:
+        - evaluatorName
+        - mean
+
+    LeaderboardExample:
+      type: object
+      properties:
+        datasetId:
+          type: string
+        datasetName:
+          type: string
+        exampleId:
+          type: string
+        runs:
+          type: integer
+          description: Runs of the example, one per execution and repetition.
+        failedRuns:
+          type: integer
+        scores:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaderboardExampleScore'
+        latestExperimentId:
+          type: string
+          description: Experiment of the latest run, for linking to it.
+        latestExecutionId:
+          type: string
+      required:
+        - datasetId
+        - datasetName
+        - exampleId
+        - runs
+        - failedRuns
+        - scores
+        - latestExperimentId
+        - latestExecutionId

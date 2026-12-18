@@ -1,0 +1,494 @@
+openapi: 3.0.0
+info:
+  title: Get Model Leaderboard API endpoint
+  version: '1'
+paths:
+  /internal/evals/leaderboard:
+    get:
+      x-codegen-enabled: true
+      x-labels: [ess, serverless]
+      operationId: GetModelLeaderboard
+      description: >-
+        Rank task models over one or more suites. Each example counts once per
+        model however often it ran, models are compared on the examples they
+        all ran, and the headline score is the mean win rate over the ranked
+        (dataset, evaluator) slices, with every suite weighted equally.
+      summary: Get the model leaderboard for one or more suites
+      tags:
+        - Evals API
+      parameters:
+        # maxItems is not set because the generator cannot apply it to an optional
+        # query array; the route caps the number of suites instead.
+        - name: suite_ids
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 256
+          style: form
+          explode: true
+          description: >-
+            Suites to rank models over. More than one gives a combined
+            leaderboard. Without any, only `availableSuites` is returned.
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+            default: now-30d
+          description: Start of the time window, as a date or Elasticsearch date math.
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+            default: now
+          description: End of the time window, as a date or Elasticsearch date math.
+        - name: branch
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+          description: Only count runs from this git branch. All branches when omitted.
+        # maxItems is not set because the generator cannot apply it to an optional
+        # query array; the route caps the number of pipelines instead.
+        - name: pipelines
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 256
+          style: form
+          explode: true
+          description: >-
+            Only count runs from these CI pipelines (Buildkite pipeline slugs).
+            Every CI pipeline counts when omitted.
+        # maxItems is not set because the generator cannot apply it to an optional
+        # query array; the route caps the number of datasets instead.
+        - name: dataset_ids
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 1024
+          style: form
+          explode: true
+          description: >-
+            Only rank models on these datasets of the selected suites. Every
+            dataset counts when omitted.
+        - name: include_local_runs
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Also count runs that recorded no CI build, such as runs started from a laptop.
+        - name: judge_model_id
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+          description: Only count scores graded by this judge model. Code evaluators are always kept.
+        - name: latest_runs_per_example
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+          description: >-
+            Only average a model's most recent runs of an example, ignoring
+            older ones. Every run in the time window counts when omitted.
+        - name: min_coverage
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1
+            default: 0.8
+          description: >-
+            Share of the ranked examples a model must have run to be ranked.
+            Models below it are listed as provisional.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  models:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LeaderboardModel'
+                  slices:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LeaderboardSlice'
+                  evaluators:
+                    type: array
+                    description: >-
+                      Evaluators with values for the ranked models, one per suite and
+                      evaluator name; `ranked` tells which count towards the score.
+                    items:
+                      $ref: '#/components/schemas/LeaderboardEvaluator'
+                  headToHead:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LeaderboardHeadToHead'
+                  availableSuites:
+                    type: array
+                    description: Suites with scores in the time window, for the suite picker.
+                    items:
+                      type: string
+                  availablePipelines:
+                    type: array
+                    description: CI pipelines with scores in the time window, for the pipeline picker.
+                    items:
+                      type: string
+                  availableDatasets:
+                    type: array
+                    description: >-
+                      Datasets of the selected suites with scores in the window, before
+                      the dataset filter, for the dataset picker.
+                    items:
+                      $ref: '#/components/schemas/LeaderboardDataset'
+                  bootstrapSamples:
+                    type: integer
+                    description: Resamples behind the score and rank intervals.
+                  truncated:
+                    type: boolean
+                    description: Whether the scores were cut off at the size limit.
+                required:
+                  - models
+                  - slices
+                  - evaluators
+                  - headToHead
+                  - availableSuites
+                  - availablePipelines
+                  - availableDatasets
+                  - bootstrapSamples
+                  - truncated
+
+components:
+  schemas:
+    LeaderboardModelStatus:
+      type: string
+      enum:
+        - ranked
+        - provisional
+      description: >-
+        `ranked` models cover at least `min_coverage` of the ranked examples
+        and are compared on the examples they all ran. `provisional` models
+        have too little coverage and only report their own slice means.
+
+    LeaderboardSuiteScore:
+      type: object
+      properties:
+        suiteId:
+          type: string
+        score:
+          type: number
+          nullable: true
+          description: Mean win rate over this suite's ranked slices
+      required:
+        - suiteId
+        - score
+
+    LeaderboardSliceMean:
+      type: object
+      properties:
+        sliceId:
+          type: string
+        mean:
+          type: number
+          nullable: true
+          description: >-
+            Mean of the per-example scores. For ranked models, over the
+            examples every ranked model ran; for provisional models, over
+            their own examples.
+        examples:
+          type: integer
+      required:
+        - sliceId
+        - mean
+        - examples
+
+    LeaderboardDatasetCompletion:
+      type: object
+      properties:
+        suiteId:
+          type: string
+        datasetId:
+          type: string
+        completed:
+          type: integer
+        total:
+          type: integer
+      required:
+        - suiteId
+        - datasetId
+        - completed
+        - total
+
+    LeaderboardDataset:
+      type: object
+      properties:
+        suiteId:
+          type: string
+        datasetId:
+          type: string
+        datasetName:
+          type: string
+      required:
+        - suiteId
+        - datasetId
+        - datasetName
+
+    LeaderboardEvaluator:
+      type: object
+      properties:
+        suiteId:
+          type: string
+        evaluatorName:
+          type: string
+        direction:
+          type: string
+          enum:
+            - maximize
+            - minimize
+            - neutral
+        datasets:
+          type: integer
+          description: Datasets this evaluator scored in the suite
+        ranked:
+          type: boolean
+          description: >-
+            Whether the evaluator counts towards the ranking. Measurements such
+            as tokens or latency, and neutral evaluators, are reported but not ranked.
+      required:
+        - suiteId
+        - evaluatorName
+        - direction
+        - datasets
+        - ranked
+
+    LeaderboardEvaluatorScore:
+      type: object
+      properties:
+        suiteId:
+          type: string
+        evaluatorName:
+          type: string
+        mean:
+          type: number
+          nullable: true
+          description: >-
+            Mean of the evaluator's per-dataset means, so every dataset weighs
+            the same. Over the shared examples for ranked models, over their
+            own examples for provisional ones.
+        examples:
+          type: integer
+      required:
+        - suiteId
+        - evaluatorName
+        - mean
+        - examples
+
+    LeaderboardModel:
+      type: object
+      properties:
+        modelId:
+          type: string
+        status:
+          $ref: '#/components/schemas/LeaderboardModelStatus'
+        tier:
+          type: integer
+          nullable: true
+          description: >-
+            1 for the top group. A model starts a new tier when the top model
+            of the current tier beats it in at least 95% of bootstrap
+            resamples, so models in one tier cannot be reliably told apart.
+        score:
+          type: number
+          nullable: true
+          description: >-
+            Mean win rate in [0, 1]: per evaluator, the share of the other
+            ranked models this model beats, averaged over a suite's evaluators
+            and then over suites. Null for provisional models or when fewer than two
+            models are ranked.
+        scoreLower:
+          type: number
+          nullable: true
+          description: Lower bound of the 95% bootstrap interval of `score`
+        scoreUpper:
+          type: number
+          nullable: true
+          description: Upper bound of the 95% bootstrap interval of `score`
+        rank:
+          type: integer
+          nullable: true
+          description: 1 plus the number of ranked models with a higher score
+        rankLower:
+          type: integer
+          nullable: true
+          description: Best rank in the 95% bootstrap interval
+        rankUpper:
+          type: integer
+          nullable: true
+          description: Worst rank in the 95% bootstrap interval
+        coverage:
+          type: number
+          description: Share of the ranked (example, evaluator) cells this model has a score for
+        runs:
+          type: integer
+          description: Runs (executions) of this model in the window
+        partialRuns:
+          type: integer
+          description: >-
+            Runs that scored fewer examples than the suite's largest run in
+            the window, such as on-demand runs of a few specs.
+        scoreCount:
+          type: integer
+          description: Valid scores read for this model, over every repetition and run
+        suiteScores:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaderboardSuiteScore'
+        sliceMeans:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaderboardSliceMean'
+        evaluatorScores:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaderboardEvaluatorScore'
+        completion:
+          type: object
+          nullable: true
+          description: >-
+            Runs (one per example and repetition) that completed, over the suites
+            that record failures; null when none of the selected suites does. A run
+            failed when its `execution_success` score is 0, or, for suites without
+            that evaluator, when no evaluator could score it. Failed runs are left
+            out of every quality evaluator.
+          properties:
+            completed:
+              type: integer
+            total:
+              type: integer
+          required:
+            - completed
+            - total
+        datasetCompletion:
+          type: array
+          description: Completed and total runs per dataset, for the suites that record failures.
+          items:
+            $ref: '#/components/schemas/LeaderboardDatasetCompletion'
+      required:
+        - completion
+        - datasetCompletion
+        - modelId
+        - status
+        - tier
+        - score
+        - scoreLower
+        - scoreUpper
+        - rank
+        - rankLower
+        - rankUpper
+        - coverage
+        - runs
+        - partialRuns
+        - scoreCount
+        - suiteScores
+        - sliceMeans
+        - evaluatorScores
+
+    LeaderboardUnrankedReason:
+      type: string
+      enum:
+        - neutral
+        - unbounded
+        - no_shared_examples
+      description: >-
+        Why a slice does not count towards the score: the evaluator has no
+        better direction (`neutral`), it scores outside [0, 1], such as token
+        counts or latency (`unbounded`), or no example was run by every ranked
+        model (`no_shared_examples`).
+
+    LeaderboardSlice:
+      type: object
+      properties:
+        sliceId:
+          type: string
+        suiteId:
+          type: string
+        datasetId:
+          type: string
+        datasetName:
+          type: string
+        evaluatorName:
+          type: string
+        direction:
+          type: string
+          enum:
+            - maximize
+            - minimize
+            - neutral
+        ranked:
+          type: boolean
+        unrankedReason:
+          $ref: '#/components/schemas/LeaderboardUnrankedReason'
+        sharedExamples:
+          type: integer
+          description: Examples every ranked model ran in this slice
+        judgeModels:
+          type: array
+          description: Judge models that graded this slice. More than one makes scores less comparable.
+          items:
+            type: string
+      required:
+        - sliceId
+        - suiteId
+        - datasetId
+        - datasetName
+        - evaluatorName
+        - direction
+        - ranked
+        - sharedExamples
+        - judgeModels
+
+    LeaderboardHeadToHead:
+      type: object
+      properties:
+        modelId:
+          type: string
+        opponentId:
+          type: string
+        winRate:
+          type: number
+          description: Share of ranked evaluators where `modelId` beats `opponentId`, ties counting half
+        evaluators:
+          type: integer
+      required:
+        - modelId
+        - opponentId
+        - winRate
+        - evaluators
