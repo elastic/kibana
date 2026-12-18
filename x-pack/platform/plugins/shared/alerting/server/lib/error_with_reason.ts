@@ -12,7 +12,7 @@ export class ErrorWithReason extends Error {
   public readonly error: Error;
 
   constructor(reason: RuleExecutionStatusErrorReasons, error: Error) {
-    super(error.message);
+    super(error.message, { cause: error });
     this.error = error;
     this.reason = reason;
   }
