@@ -13,6 +13,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import {
   ENRICH_REPORT_CORE_MAX_ARTIFACTS,
   ENRICH_REPORT_CORE_MAX_BEHAVIORS,
+  TECHNOLOGY_KINDS,
   THREAT_CATEGORIES,
   THREAT_REGIONS,
   type SeverityLevel,
@@ -38,6 +39,7 @@ import {
   type ArticleContext,
 } from './article_context';
 import { requireParsedStructuredOutput } from './structured_output';
+import { extractTechnologies, technologySchema, type StoredTechnologies } from './technologies';
 
 const closedSet = <T extends string>(allowed: readonly T[], max: number) =>
   z
@@ -119,6 +121,8 @@ export const reportCoreModelOutputSchema = lazySchema(() =>
     approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)),
     behaviors: z.array(behaviorSchema),
     artifacts: z.array(artifactSchema),
+    // Nullish so a model that leaves it out or returns null reads as not assessed, not as a failed parse.
+    technologies: z.array(technologySchema).nullish(),
   })
 );
 
@@ -156,7 +160,10 @@ export interface ReportBehavior extends z.infer<typeof behaviorSchema> {
 
 export interface EnrichReportCoreResult
   extends
-    Omit<ReportCoreModelOutput, 'approved_ioc_candidate_ids' | 'severity' | 'behaviors'>,
+    Omit<
+      ReportCoreModelOutput,
+      'approved_ioc_candidate_ids' | 'severity' | 'behaviors' | 'technologies'
+    >,
     AdjudicateIocsResult {
   severity: {
     level: SeverityLevel;
@@ -164,6 +171,7 @@ export interface EnrichReportCoreResult
     rationale?: string;
   };
   behaviors: ReportBehavior[];
+  technologies: StoredTechnologies | null;
   context: Omit<ArticleContext, 'text'>;
   model_id: string;
 }
@@ -199,7 +207,7 @@ const buildPrompt = (
 ): string => `You are a precision-first threat-intelligence extraction engine.
 
 Return one strict structured result covering taxonomy, intrinsic severity, attacker behaviors,
-forensic artifacts, Diamond suitability, and IOC verdicts. Use only facts explicitly present in
+forensic artifacts, affected technologies, Diamond suitability, and IOC verdicts. Use only facts explicitly present in
 the source. Do not invent attribution, indicators, urgency, or ATT&CK mappings.
 
 Taxonomy:
@@ -226,6 +234,28 @@ Behaviors:
 
 Artifacts are literal host or campaign evidence that is not already an IOC. Supported artifact
 types: ${JSON.stringify(ARTIFACT_TYPES)}.
+
+Technologies are the products the source says are attacked, exploited, abused, or affected.
+One item per vendor and product pair, at most the products the source names:
+- vendor and product are the names exactly as the source gives them; do not infer a vendor
+  the source does not state, and do not list products only mentioned as context, examples,
+  or unrelated mitigations;
+- kind is one of ${JSON.stringify(TECHNOLOGY_KINDS)}:
+  - os: an operating system;
+  - host_software: an application, agent, server, or management software that installs and
+    runs on a host an endpoint agent could monitor, including OT engineering and
+    management software that runs on Windows or Linux;
+  - network_appliance: a firewall, router, VPN gateway, load balancer, or similar device
+    with no endpoint agent;
+  - ot_ics_device: a PLC, RTU, HMI panel, drive, gateway, or other industrial or IoT device
+    that runs its own firmware;
+  - cloud_service: an infrastructure or platform service run by a cloud provider;
+  - saas: a hosted application the victim uses as a customer;
+  - library: a package or framework linked into other software;
+- if unsure between a device and host software, choose host_software;
+- platforms are operating systems or environments the source names for that product, else [];
+- evidence_quote is a short verbatim quote from the source that names the product.
+Return an empty list when the source names no affected product. Do not guess one.
 
 ${iocCandidateInstructions}
 
@@ -478,6 +508,13 @@ export const enrichReportCore = async (
   });
   const { text: _text, ...contextMetadata } = coreCall.context;
   const parsed = coreCall.result.parsed;
+  // Null (not assessed) is written explicitly: the workflow persists with a merge-patch.
+  const technologies = extractTechnologies(
+    parsed.technologies,
+    params,
+    contextMetadata.mode,
+    logger
+  );
 
   return {
     categories: parsed.categories,
@@ -505,6 +542,7 @@ export const enrichReportCore = async (
       'artifacts',
       logger
     ),
+    technologies,
     ...adjudicated,
     context: contextMetadata,
     model_id: model.connector.connectorId,

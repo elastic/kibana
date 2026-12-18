@@ -9,7 +9,7 @@ import type { DataStreamDefinition } from '@kbn/core-data-streams-server';
 import type { Condition } from '@kbn/streamlang';
 import type { MappingsDefinition } from '@kbn/es-mappings';
 import { mappings } from '@kbn/es-mappings';
-import type { QueryFeature, QueryType, SignificantEventType } from '@kbn/significant-events-schema';
+import type { QueryFeature, SignificantEventType } from '@kbn/significant-events-schema';
 import { KI_TYPE_FEATURE, KI_TYPE_QUERY, type KnowledgeIndicatorType } from './fields';
 
 export const KNOWLEDGE_INDICATORS_DATA_STREAM = '.significant_events-knowledge_indicators';
@@ -101,7 +101,7 @@ export interface StoredFeature {
 
 export interface StoredQuery {
   esql: string;
-  query_type: QueryType;
+  query_type?: 'match';
   category?: SignificantEventType;
   rule_backed: boolean;
   rule_id: string;

@@ -62,7 +62,6 @@ describe('ki_queries_validate tool', () => {
   };
 
   const acceptedQuery: ValidatedKIQuery = {
-    type: 'match',
     esql: 'FROM logs.test | WHERE message:"failure"',
     title: 'Failures',
     description: 'Detects failures',
@@ -82,7 +81,6 @@ describe('ki_queries_validate tool', () => {
         {
           query: {
             id: 'existing-1',
-            type: 'match',
             title: 'Existing',
             description: 'Existing query',
             severity_score: 40,
@@ -183,7 +181,6 @@ describe('ki_queries_validate tool', () => {
           finalized: true,
           finalized_queries: [
             {
-              type: 'match',
               esql: { query: 'FROM logs.test | WHERE message:"failure"' },
               title: 'Failures',
               description: 'Detects failures',

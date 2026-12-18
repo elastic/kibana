@@ -344,7 +344,7 @@ describe('NightshiftApp', () => {
     expect(updatedBefore).toBeDefined();
   });
 
-  it('shows the finished open severity sum when nothing is in progress', () => {
+  it('shows only the most severe tier count when nothing is in progress', () => {
     setSections({
       sections: defaultSections({
         critical: { investigations: [investigation], total: 3 },
@@ -355,7 +355,7 @@ describe('NightshiftApp', () => {
 
     renderApp();
 
-    expect(screen.getByText('6 investigations need you')).toBeInTheDocument();
+    expect(screen.getByText('3 critical investigations need you')).toBeInTheDocument();
   });
 
   it('shows nothing-urgent copy when the finished open backlog is empty', () => {
@@ -366,7 +366,7 @@ describe('NightshiftApp', () => {
     renderApp();
 
     expect(screen.getByText('Nothing urgent so far')).toBeInTheDocument();
-    expect(screen.queryByText('0 investigations need you')).not.toBeInTheDocument();
+    expect(screen.queryByText('0 critical investigations need you')).not.toBeInTheDocument();
   });
 
   it('keeps the loading hero title until severity counts arrive when idle', () => {
@@ -404,7 +404,7 @@ describe('NightshiftApp', () => {
     renderApp();
 
     expect(screen.getByText("Your investigation count couldn't be loaded")).toBeInTheDocument();
-    expect(screen.queryByText('1 investigation needs you')).not.toBeInTheDocument();
+    expect(screen.queryByText('1 critical investigation needs you')).not.toBeInTheDocument();
   });
 
   it('dismisses the detection setup banner from its dismiss button', () => {
@@ -1112,7 +1112,7 @@ describe('NightshiftApp', () => {
       records = [criticalInvestigation];
       renderApp({ client, initialEntries: [fixedWindowUrl] });
 
-      await screen.findByText('1 investigation needs you');
+      await screen.findByText('1 critical investigation needs you');
       expect(screen.getByRole('region', { name: 'Critical' })).toHaveTextContent(
         'Checkout is down'
       );
@@ -1146,7 +1146,7 @@ describe('NightshiftApp', () => {
       bumpStatus();
 
       await waitFor(() => {
-        expect(screen.getByText('1 investigation needs you')).toBeInTheDocument();
+        expect(screen.getByText('1 critical investigation needs you')).toBeInTheDocument();
         expect(screen.getByRole('region', { name: 'Critical' })).toHaveTextContent(
           'Checkout is down'
         );
@@ -1298,7 +1298,7 @@ describe('NightshiftApp', () => {
       records = [criticalInvestigation];
       renderApp({ client, initialEntries: [fixedWindowUrl] });
 
-      await screen.findByText('1 investigation needs you');
+      await screen.findByText('1 critical investigation needs you');
       expect(screen.getByTestId('nightshiftSeverityTileCount-critical')).toHaveTextContent('1');
       expect(
         screen.getByTestId('nightshiftInvestigationSectionSkeleton-closed')

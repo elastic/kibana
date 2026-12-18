@@ -6,10 +6,20 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { EuiBadge, EuiFieldSearch, EuiFilterButton, EuiFlexItem, EuiText } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFieldSearch,
+  EuiFilterButton,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiText,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
+import type { ApdexThreshold } from '../../../../common/apdex';
 import { OVERVIEW_FILTER_LABELS } from '../../../../common/describe_overview_filters';
+import { WebRatingInfo } from '../../../components/experience_info';
+import { EXPERIENCE_LABEL, EXPERIENCE_OPTIONS } from '../../../utils/experience_ratings';
 import type { FilterValue } from '../../../../common/filter_values';
 import {
   SESSION_FACET_NAMES,
@@ -42,6 +52,7 @@ import type { SessionsListUrlQuery } from '../../../utils/sessions_list_query';
 import {
   DURATION_LABEL,
   DURATION_OPTIONS,
+  EXPERIENCE_FILTER_OPTIONS,
   REPLAY_LABEL,
   SessionsFiltersFlyout,
   exceedsFacetLimit,
@@ -71,7 +82,14 @@ const CONFIG: FacetConfig<SessionFacetName> = {
 };
 
 const FILTER_BADGES: ReadonlyArray<{
-  param: 'frustrationTarget' | 'frustrationPage' | 'duration' | 'withReplay' | 'withoutUser';
+  param:
+    | 'frustrationTarget'
+    | 'frustrationPage'
+    | 'visitedPage'
+    | 'duration'
+    | 'experience'
+    | 'withReplay'
+    | 'withoutUser';
   dataTestSubj: string;
   ebtElement: string;
   label: (value: string) => string;
@@ -85,6 +103,18 @@ const FILTER_BADGES: ReadonlyArray<{
         defaultMessage: 'Duration: {duration}',
         values: {
           duration: DURATION_OPTIONS.find(({ value }) => value === duration)?.label ?? duration,
+        },
+      }),
+  },
+  {
+    param: 'experience',
+    dataTestSubj: 'digitalExperienceSessionsPill-experience',
+    ebtElement: SESSIONS_EBT_ELEMENTS.EXPERIENCE_FILTER,
+    label: (rating) =>
+      i18n.translate('xpack.digitalExperience.sessions.filters.experiencePillLabel', {
+        defaultMessage: 'Experience: {rating}',
+        values: {
+          rating: EXPERIENCE_OPTIONS.find(({ value }) => value === rating)?.label ?? rating,
         },
       }),
   },
@@ -120,6 +150,16 @@ const FILTER_BADGES: ReadonlyArray<{
         values: { page },
       }),
   },
+  {
+    param: 'visitedPage',
+    dataTestSubj: 'digitalExperienceSessionsVisitedPage',
+    ebtElement: SESSIONS_EBT_ELEMENTS.VISITED_PAGE_FILTER,
+    label: (page) =>
+      i18n.translate('xpack.digitalExperience.sessions.filters.visitedPageBadge', {
+        defaultMessage: 'Viewed: {page}',
+        values: { page },
+      }),
+  },
 ];
 
 export function SessionsFilters({
@@ -129,6 +169,7 @@ export function SessionsFilters({
   hasActiveFilters,
   isLoading,
   formatters,
+  apdexThreshold,
   onChange,
   onSearch,
   onClear,
@@ -141,6 +182,8 @@ export function SessionsFilters({
   hasActiveFilters: boolean;
   isLoading: boolean;
   formatters: Formatters;
+  /** The application's T, which the web rating rule in the Experience filter's info uses. */
+  apdexThreshold?: ApdexThreshold;
   onChange: (patch: Partial<Record<keyof SessionsListUrlQuery, string | undefined>>) => void;
   onSearch: (search: string) => void;
   onClear: () => void;
@@ -157,7 +200,7 @@ export function SessionsFilters({
   const pinned = CONFIG.pinned.filter(
     (name) => !options || options[name].length || filters[name]?.length
   );
-  const controls = ['duration', 'withReplay', ...pinned] as const;
+  const controls = ['duration', 'experience', 'withReplay', ...pinned] as const;
   const { count, containerRef, isWrapped } = useFittingCount({
     total: flyout.showQuickFilters ? controls.length : 0,
     wrapBelow: 2,
@@ -166,13 +209,19 @@ export function SessionsFilters({
       filters,
       environment,
       state.duration,
+      state.experience,
       state.withReplay,
       Boolean(actions),
     ]),
   });
   const shown = limitFilters(
     controls,
-    { ...filters, duration: Boolean(state.duration), withReplay: state.withReplay },
+    {
+      ...filters,
+      duration: Boolean(state.duration),
+      experience: Boolean(state.experience),
+      withReplay: state.withReplay,
+    },
     count
   );
   const setFilter = (name: SessionFacetName, values: FilterValue[]) => {
@@ -225,7 +274,11 @@ export function SessionsFilters({
             <FacetButtons
               {...shared}
               names={pinned.filter((name) => shown.includes(name))}
-              additionalCount={Number(Boolean(state.duration)) + Number(state.withReplay)}
+              additionalCount={
+                Number(Boolean(state.duration)) +
+                Number(Boolean(state.experience)) +
+                Number(state.withReplay)
+              }
               setFilter={setFilter}
               onOpenAllFilters={() => {
                 setTooLong(false);
@@ -243,6 +296,26 @@ export function SessionsFilters({
                   isActive={state.duration !== undefined}
                   onChange={(value) => onChange({ duration: value || undefined })}
                 />
+              )}
+              {shown.includes('experience') && (
+                <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+                  <EuiFlexItem grow={false}>
+                    <SingleSelectFilter
+                      data-test-subj="digitalExperienceSessionsExperienceFilter"
+                      ebtElement={SESSIONS_EBT_ELEMENTS.EXPERIENCE_FILTER}
+                      label={EXPERIENCE_LABEL}
+                      options={EXPERIENCE_FILTER_OPTIONS}
+                      selected={state.experience ?? ''}
+                      isActive={state.experience !== undefined}
+                      onChange={(value) => onChange({ experience: value || undefined })}
+                    />
+                  </EuiFlexItem>
+                  {apdexThreshold && (
+                    <EuiFlexItem grow={false}>
+                      <WebRatingInfo thresholdMs={apdexThreshold.thresholdMs} />
+                    </EuiFlexItem>
+                  )}
+                </EuiFlexGroup>
               )}
               {shown.includes('withReplay') && (
                 <EuiFilterButton

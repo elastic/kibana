@@ -101,6 +101,14 @@ interface SelfFetchInit extends RequestInit {
   dispatcher?: Dispatcher;
 }
 
+type SelfCallTargetMode = 'local' | 'public';
+
+/** Where one self call goes. */
+interface SelfCallTarget {
+  readonly mode: SelfCallTargetMode;
+  readonly baseUrl: URL;
+}
+
 /** The parts of a self call that do not depend on its credential, validated and built once. */
 interface PreparedSelfRequest {
   readonly method: string;
@@ -142,13 +150,16 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     options: HttpSelfFetchOptions<TRequestBody> = {}
   ): Promise<TResponseBody | HttpSelfResponse<TResponseBody, TRequestBody>> {
     validateFetchArguments(path, options);
-    this.validateRequestContext(options.target);
+    // Resolved once, so a config reload during the call cannot pair this URL with another
+    // target's TLS profile or logs.
+    const target = this.resolveTarget(options.target);
+    this.validateRequestContext(target.mode);
 
     const fetchOptions = { ...options, path };
-    const prepared = this.prepareRequest(path, options);
+    const prepared = this.prepareRequest(path, options, target.baseUrl);
     let request: Request | undefined;
     let response: Response | undefined;
-    this.logAttempt(prepared.method, false, options.target);
+    this.logAttempt(prepared.method, false, target.mode);
     const cleanup: Array<() => void> = [];
 
     try {
@@ -163,7 +174,7 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
           redirect: 'manual',
           dispatcher: this.dispatcherProvider.get(
             new URL(outbound.url),
-            this.getEffectiveTarget(options.target),
+            target.mode,
             options.headersTimeout
           ),
         };
@@ -195,7 +206,7 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
           discardResponseBody(response);
           request = this.createRequest(prepared, options, retryAuthHeaders);
           response = undefined;
-          this.logAttempt(request.method, true, options.target);
+          this.logAttempt(request.method, true, target.mode);
           followed = await dispatch(request);
           request = followed.request;
           response = followed.response;
@@ -203,7 +214,7 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
       }
 
       if (options.rawResponse) {
-        this.logHttpStatus(request, response, options.target);
+        this.logHttpStatus(request, response, target.mode);
         return { fetchOptions, request, response };
       }
 
@@ -239,16 +250,14 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
             undefined,
             error
           );
-      this.logFailure(selfError, options.target);
+      this.logFailure(selfError, target.mode);
       throw selfError;
     } finally {
       cleanup.forEach((clean) => clean());
     }
   }
 
-  private logAttempt(targetMethod: string, isRetry: boolean, target?: 'local'): void {
-    const targetMode = this.getEffectiveTarget(target) === 'local' ? 'local' : 'public';
-
+  private logAttempt(targetMethod: string, isRetry: boolean, targetMode: SelfCallTargetMode): void {
     this.params.log.debug(() => 'Kibana scoped self HTTP call attempted', {
       labels: {
         self_http_source_method: this.request.route.method.toUpperCase(),
@@ -260,7 +269,11 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     });
   }
 
-  private logHttpStatus(request: Request, response: Response, target?: 'local'): void {
+  private logHttpStatus(
+    request: Request,
+    response: Response,
+    targetMode: SelfCallTargetMode
+  ): void {
     if (response.status < 500) {
       return;
     }
@@ -271,11 +284,11 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
         request,
         response
       ),
-      target
+      targetMode
     );
   }
 
-  private logFailure(error: HttpSelfFetchError, target?: 'local'): void {
+  private logFailure(error: HttpSelfFetchError, targetMode: SelfCallTargetMode): void {
     const statusCode = error.response?.status;
     if (statusCode === 304 || (statusCode !== undefined && statusCode >= 400 && statusCode < 500)) {
       return;
@@ -283,16 +296,15 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     this.writeFailureLog(
       statusCode !== undefined && statusCode >= 500 ? 'warn' : 'error',
       error,
-      target
+      targetMode
     );
   }
 
   private writeFailureLog(
     level: 'warn' | 'error',
     error: HttpSelfFetchError,
-    target?: 'local'
+    targetMode: SelfCallTargetMode
   ): void {
-    const targetMode = this.getEffectiveTarget(target) === 'local' ? 'local' : 'public';
     const statusCode = error.response?.status;
     const errorCode = getErrorCode(error);
 
@@ -314,28 +326,24 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     });
   }
 
-  private validateRequestContext(target?: 'local'): void {
+  private validateRequestContext(targetMode: SelfCallTargetMode): void {
     if (this.request.headers[SELF_CALL_HEADER] !== undefined) {
       throw new Error(SELF_CALL_RECURSION_ERROR);
     }
 
     const { ssl } = this.params.getHttpConfig();
-    if (
-      ssl.enabled &&
-      ssl.requestCert &&
-      ssl.rejectUnauthorized &&
-      this.getEffectiveTarget(target) === 'local'
-    ) {
+    if (ssl.enabled && ssl.requestCert && ssl.rejectUnauthorized && targetMode === 'local') {
       throw new Error(SELF_CALL_MTLS_ERROR);
     }
   }
 
   private prepareRequest<TRequestBody>(
     path: string,
-    options: HttpSelfFetchOptions<TRequestBody>
+    options: HttpSelfFetchOptions<TRequestBody>,
+    baseUrl: URL
   ): PreparedSelfRequest {
     const method = options.method ?? 'GET';
-    const url = this.createUrl(path, options);
+    const url = this.createUrl(path, options, baseUrl);
     if (options.body !== undefined && options.rawBody !== undefined) {
       throw new Error('Invalid self HTTP options, body and rawBody are mutually exclusive.');
     }
@@ -370,8 +378,11 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     });
   }
 
-  private createUrl<TRequestBody>(path: string, options: HttpSelfFetchOptions<TRequestBody>): URL {
-    const baseUrl = this.getBaseUrl(options.target);
+  private createUrl<TRequestBody>(
+    path: string,
+    options: HttpSelfFetchOptions<TRequestBody>,
+    baseUrl: URL
+  ): URL {
     const pathname =
       options.prependBasePath === false ? path : `${this.getRequestBasePath()}${path}`;
     const url = new URL(pathname, baseUrl);
@@ -395,9 +406,16 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     return url;
   }
 
-  private getEffectiveTarget(target?: 'local'): 'local' | 'public' {
-    if (target === 'local') return 'local';
-    return this.params.target === 'auto' && this.params.basePath.publicBaseUrl ? 'public' : 'local';
+  /** Picks `selfHttp.url`, then `publicBaseUrl`, then the local listener. */
+  private resolveTarget(target?: 'local'): SelfCallTarget {
+    const configuredUrl =
+      target !== 'local' && this.params.target === 'auto'
+        ? (this.params.getHttpConfig().selfHttp.url ?? this.params.basePath.publicBaseUrl)
+        : undefined;
+    if (configuredUrl) {
+      return { mode: 'public', baseUrl: new URL(configuredUrl) };
+    }
+    return { mode: 'local', baseUrl: this.getLocalBaseUrl() };
   }
 
   private getRequestBasePath(): string {
@@ -407,11 +425,7 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     return `${this.params.basePath.serverBasePath}${getSpaceUrlPrefix(this.request.spaceId)}`;
   }
 
-  private getBaseUrl(target?: 'local'): URL {
-    if (this.getEffectiveTarget(target) === 'public' && this.params.basePath.publicBaseUrl) {
-      return new URL(this.params.basePath.publicBaseUrl);
-    }
-
+  private getLocalBaseUrl(): URL {
     const serverInfo = this.params.getServerInfo();
     if (serverInfo.protocol === 'socket') {
       throw new Error('Cannot call Kibana self HTTP APIs when the server protocol is "socket".');
