@@ -22,6 +22,42 @@ describe('Cloud plugin config', () => {
     });
   });
 
+  describe('serverless.project_switcher', () => {
+    test('is absent unless configured', () => {
+      const output = config.schema.validate({ serverless: { project_id: 'project_id' } });
+      expect(output.serverless?.project_switcher).toBeUndefined();
+    });
+
+    test('defaults to disabled', () => {
+      const output = config.schema.validate({ serverless: { project_switcher: {} } });
+      expect(output.serverless?.project_switcher).toEqual({ enabled: false });
+    });
+
+    test('accepts the enabled flag and an API URL', () => {
+      const output = config.schema.validate({
+        serverless: {
+          project_switcher: { enabled: true, api_url: 'https://cloud.elastic.co/api/v1' },
+        },
+      });
+      expect(output.serverless?.project_switcher).toEqual({
+        enabled: true,
+        api_url: 'https://cloud.elastic.co/api/v1',
+      });
+    });
+
+    test('rejects an API URL that is not http or https', () => {
+      expect(() =>
+        config.schema.validate({
+          serverless: { project_switcher: { api_url: 'ftp://cloud.elastic.co' } },
+        })
+      ).toThrow(/project_switcher\.api_url/);
+    });
+
+    test('is not exposed to the browser', () => {
+      expect(config.exposeToBrowser?.serverless).not.toHaveProperty('project_switcher');
+    });
+  });
+
   describe('created_at', () => {
     test('Accepts created_at as a string and exposes it to the browser', () => {
       const output = config.schema.validate({ created_at: '2026-11-04T14:16:56.000Z' });

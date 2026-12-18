@@ -736,6 +736,15 @@ describe('buildSecurityApi', () => {
         ).resolves.toBe(false);
       });
 
+      it('should exchange the request credentials for an ephemeral token through UIAM', async () => {
+        const request = httpServerMock.createKibanaRequest();
+        uiam.getEphemeralToken.mockResolvedValue('essu_ephemeral');
+
+        await expect(api.authz.uiam!.getEphemeralToken(request)).resolves.toBe('essu_ephemeral');
+
+        expect(uiam.getEphemeralToken).toHaveBeenCalledWith(request);
+      });
+
       it.each(['canViewBillingDetails' as const, 'canInviteOrganizationMembers' as const])(
         '%s should fail without calling UIAM when no organization is configured',
         async (method) => {

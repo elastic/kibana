@@ -118,6 +118,13 @@ const configSchema = schema.object({
         product_tier: schema.maybe(createProductTiersSchema()),
         orchestrator_target: schema.maybe(schema.string()),
         in_trial: schema.maybe(schema.boolean()),
+        project_switcher: schema.maybe(
+          schema.object({
+            enabled: schema.boolean({ defaultValue: false }),
+            // Cloud API base URL, e.g. `https://cloud.elastic.co/api/v1`. Defaults to `${base_url}/api/v1`.
+            api_url: schema.maybe(schema.uri({ scheme: ['https', 'http'] })),
+          })
+        ),
       },
       // avoid future chicken-and-egg situation with the component populating the config
       { unknowns: 'ignore' }

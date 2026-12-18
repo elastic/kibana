@@ -16,6 +16,8 @@ export const ELASTICSEARCH_CONFIG_ROUTE = '/api/internal/cloud/elasticsearch_con
 
 export const ORGANIZATION_ACCESS_ROUTE = '/internal/cloud/organization_access';
 
+export const PROJECTS_ROUTE = '/internal/cloud/projects';
+
 /**
  * Without UIAM, users with any of these roles are shown Cloud billing links.
  */

@@ -55,6 +55,7 @@ describe('convertSecurityApi', () => {
         uiam: {
           canViewBillingDetails: jest.fn(),
           canInviteOrganizationMembers: jest.fn(),
+          getEphemeralToken: jest.fn(),
         },
         ols: { asScoped: jest.fn() },
       },
