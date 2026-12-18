@@ -93,6 +93,7 @@ export const importPluginOverrides: OxlintOverride[] = [
       'x-pack/platform/test/ui_capabilities/*/tests/**/*',
       'x-pack/platform/test/upgrade_assistant_integration/**/*',
       '**/cypress.config.{js,ts}',
+      'knip.ts',
       'x-pack/platform/test/serverless/shared/config*.ts',
       'x-pack/platform/test/serverless/*/test_suites/**/*',
       'x-pack/platform/test/serverless/functional/config*.ts',

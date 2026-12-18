@@ -12,11 +12,12 @@ import Path from 'path';
 
 import { REPO_ROOT } from '../../lib/paths.mjs';
 
-const WORKSPACE_PATH = Path.resolve(REPO_ROOT, 'pnpm-workspace.yaml');
+const WORKSPACE_FILE = 'deps.pnpm-workspace.yaml';
+const WORKSPACE_PATH = Path.resolve(REPO_ROOT, WORKSPACE_FILE);
 const XPACK_DIR = 'x-pack';
 
 // Markers fence the two regions we regenerate (packages + overrides); the rest of
-// pnpm-workspace.yaml is authored by hand. Keep in sync with render_pnpm_workspace.ts.
+// deps.pnpm-workspace.yaml is authored by hand. Keep in sync with render_pnpm_workspace.ts.
 const PACKAGES_START = '# START GENERATED PACKAGES';
 const PACKAGES_END = '# END GENERATED PACKAGES';
 const OVERRIDES_START = '# START GENERATED OVERRIDES';
@@ -30,7 +31,7 @@ const AUTHORED_EQUIVALENTS = new Map([
 ]);
 
 /**
- * Regenerates the fenced blocks of pnpm-workspace.yaml and synthesizes
+ * Regenerates the fenced blocks of deps.pnpm-workspace.yaml and synthesizes
  * package.json files for packages that only ship a kibana.jsonc (pnpm needs a named
  * package.json per workspace member).
  *
@@ -55,14 +56,14 @@ async function writeWorkspaceFile(pkgs, resolutions, log) {
   const packagesRe = new RegExp(`${PACKAGES_START}[\\s\\S]*?${PACKAGES_END}`);
   if (current === undefined || !packagesRe.test(current)) {
     throw new Error(
-      `pnpm-workspace.yaml must exist with the "${PACKAGES_START} … ${PACKAGES_END}" markers`
+      `${WORKSPACE_FILE} must exist with the "${PACKAGES_START} … ${PACKAGES_END}" markers`
     );
   }
 
   const next = renderOverrides(current.replace(packagesRe, packagesBlock), resolutions);
   if (current !== next) {
     await Fsp.writeFile(WORKSPACE_PATH, next);
-    log.warning('updated pnpm-workspace.yaml');
+    log.warning(`updated ${WORKSPACE_FILE}`);
   }
 }
 
@@ -76,7 +77,7 @@ function renderOverrides(content, resolutions) {
   const overridesRe = new RegExp(`  ${OVERRIDES_START}[\\s\\S]*?  ${OVERRIDES_END}`);
   if (!overridesRe.test(content)) {
     throw new Error(
-      `pnpm-workspace.yaml must exist with the "${OVERRIDES_START} … ${OVERRIDES_END}" markers inside overrides:`
+      `${WORKSPACE_FILE} must exist with the "${OVERRIDES_START} … ${OVERRIDES_END}" markers inside overrides:`
     );
   }
 
@@ -101,7 +102,7 @@ function renderOverrides(content, resolutions) {
     const got = authored.get(authoredSelector);
     if (got === undefined) {
       throw new Error(
-        `resolutions["${resKey}"] needs the authored override "${authoredSelector}" in pnpm-workspace.yaml (a broad selector would hit the elasticsearch-8.x alias)`
+        `resolutions["${resKey}"] needs the authored override "${authoredSelector}" in ${WORKSPACE_FILE} (a broad selector would hit the elasticsearch-8.x alias)`
       );
     }
     if (got !== want) {

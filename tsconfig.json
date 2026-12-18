@@ -5,6 +5,7 @@
   },
   "include": [
     "kibana.d.ts",
+    "knip.ts",
     "package.json",
   ],
   "kbn_references": [

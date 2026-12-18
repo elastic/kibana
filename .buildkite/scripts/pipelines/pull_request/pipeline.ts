@@ -98,7 +98,7 @@ const ALL_UI_TEST_SUITES = GITHUB_PR_LABELS.includes('ci:all-ui-test-suites');
 // this covers external dependency changes, which the package graph below cannot see.
 const STORYBOOK_BUILD_CRITICAL_PATHS = [
   /^pnpm-lock\.yaml$/,
-  /^pnpm-workspace\.yaml$/,
+  /^(deps\.)?pnpm-workspace\.yaml$/,
   /^\.buildkite\/scripts\/steps\/storybooks\//,
 ];
 

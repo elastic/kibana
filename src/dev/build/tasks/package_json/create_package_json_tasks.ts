@@ -71,11 +71,15 @@ export const CreatePackageJson: Task = {
 
     await write(build.resolvePath('package.json'), JSON.stringify(newPkg, null, '  '));
 
-    // pnpm 11 reads install settings + overrides only from pnpm-workspace.yaml.
+    // pnpm 11 reads install settings + overrides only from pnpm-workspace.yaml (and its includes).
     // Reuse the repo's authored settings, minus the generated `packages:` block,
     // so the build dir is its own workspace root. Removed by CleanPackageManagerRelatedFiles.
-    const rootWorkspace = await read(config.resolveFromRepo('pnpm-workspace.yaml'));
-    await write(build.resolvePath('pnpm-workspace.yaml'), renderPnpmWorkspace(rootWorkspace));
+    await write(
+      build.resolvePath('pnpm-workspace.yaml'),
+      await read(config.resolveFromRepo('pnpm-workspace.yaml'))
+    );
+    const depsWorkspace = await read(config.resolveFromRepo('deps.pnpm-workspace.yaml'));
+    await write(build.resolvePath('deps.pnpm-workspace.yaml'), renderPnpmWorkspace(depsWorkspace));
   },
 };
 

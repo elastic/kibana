@@ -29,11 +29,11 @@ export const parseConfig = (() => {
 
     const renovateFile = resolve(REPO_ROOT, 'renovate.json');
     const packageFile = resolve(REPO_ROOT, 'package.json');
-    const workspaceFile = resolve(REPO_ROOT, 'pnpm-workspace.yaml');
+    const workspaceFile = resolve(REPO_ROOT, 'deps.pnpm-workspace.yaml');
 
     const renovateConfig = JSON.parse(readFileSync(renovateFile, 'utf8'));
     const packageConfig = JSON.parse(readFileSync(packageFile, 'utf8'));
-    // pnpm 11 keeps overrides in pnpm-workspace.yaml, not package.json.
+    // pnpm 11 keeps overrides in deps.pnpm-workspace.yaml, not package.json.
     const workspaceConfig = parseYaml(readFileSync(workspaceFile, 'utf8')) ?? {};
 
     const renovateRules = (renovateConfig?.packageRules || []).filter(ruleFilter);

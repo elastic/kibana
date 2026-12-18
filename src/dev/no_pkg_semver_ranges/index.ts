@@ -16,7 +16,7 @@ import { parseLockfile, stripPeerSuffix } from '@kbn/yarn-lock-validator';
 
 const PKG_JSON_PATH = resolve(REPO_ROOT, 'package.json');
 const PNPM_LOCK_PATH = resolve(REPO_ROOT, 'pnpm-lock.yaml');
-const PNPM_WORKSPACE_PATH = resolve(REPO_ROOT, 'pnpm-workspace.yaml');
+const PNPM_WORKSPACE_PATH = resolve(REPO_ROOT, 'deps.pnpm-workspace.yaml');
 const DEPENDENCIES_FIELDS = ['dependencies', 'devDependencies'] as const;
 
 export function checkSemverRanges(
@@ -92,7 +92,7 @@ export function checkSemverRanges(
     }
   }
 
-  // pnpm-workspace.yaml overrides must also be pinned (no ranges).
+  // deps.pnpm-workspace.yaml overrides must also be pinned (no ranges).
   const { overrides } = (parseYaml(pnpmWorkspaceContent) ?? {}) as {
     overrides?: Record<string, unknown>;
   };
@@ -113,7 +113,7 @@ export function checkSemverRanges(
     if (overridesErrors.length > 0) {
       throw new Error(
         `[no-pkg-semver-ranges] Found ${overridesErrors.length} version(s) ` +
-          `with ^/~ in pnpm-workspace.yaml's overrides:\n` +
+          `with ^/~ in deps.pnpm-workspace.yaml's overrides:\n` +
           overridesErrors.join('\n') +
           `\n ^-- Please remove semver ranges and pin the overrides manually.`
       );

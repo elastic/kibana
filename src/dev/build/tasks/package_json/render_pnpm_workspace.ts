@@ -12,19 +12,18 @@ const PACKAGES_START = '# START GENERATED PACKAGES';
 const PACKAGES_END = '# END GENERATED PACKAGES';
 
 /**
- * Derives the settings-only pnpm-workspace.yaml written into the distributable
- * build dir from the repo's pnpm-workspace.yaml: we drop the generated
- * `packages:` block and keep the authored install settings, allowBuilds and
- * overrides. With no `packages:`, the build dir is its own workspace root, so
- * the in-build install resolves the same hoisted layout + pinned overrides as
- * the repo. Removed afterwards by CleanPackageManagerRelatedFiles.
+ * Derives the deps.pnpm-workspace.yaml written into the distributable build dir
+ * from the repo's copy: we drop the generated `packages:` block and keep the
+ * catalog and overrides. With no `packages:`, the build dir is its own workspace
+ * root, so the in-build install resolves the same hoisted layout + pinned
+ * overrides as the repo. Removed afterwards by CleanPackageManagerRelatedFiles.
  */
-export function renderPnpmWorkspace(rootWorkspaceYaml: string): string {
+export function renderPnpmWorkspace(depsWorkspaceYaml: string): string {
   const re = new RegExp(`${PACKAGES_START}[\\s\\S]*?${PACKAGES_END}\\n*`);
-  if (!re.test(rootWorkspaceYaml)) {
+  if (!re.test(depsWorkspaceYaml)) {
     throw new Error(
-      `pnpm-workspace.yaml is missing the "${PACKAGES_START} … ${PACKAGES_END}" markers`
+      `deps.pnpm-workspace.yaml is missing the "${PACKAGES_START} … ${PACKAGES_END}" markers`
     );
   }
-  return `${rootWorkspaceYaml.replace(re, '').replace(/^\n+/, '').replace(/\n*$/, '')}\n`;
+  return `${depsWorkspaceYaml.replace(re, '').replace(/^\n+/, '').replace(/\n*$/, '')}\n`;
 }

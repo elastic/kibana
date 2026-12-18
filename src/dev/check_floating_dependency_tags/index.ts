@@ -121,7 +121,9 @@ export function checkFloatingDependencyTags(): void {
     throw new Error('node_modules is missing; run `node scripts/kbn bootstrap` first.');
   }
 
-  const workspace = parse(fs.readFileSync(path.join(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8')) as {
+  const workspace = parse(
+    fs.readFileSync(path.join(REPO_ROOT, 'deps.pnpm-workspace.yaml'), 'utf8')
+  ) as {
     overrides?: Record<string, string>;
     packages?: string[];
   };
@@ -139,7 +141,7 @@ export function checkFloatingDependencyTags(): void {
       process.stderr.write(`  ${parent}@${version} > ${dependency}\n`);
     }
     process.stderr.write(
-      'Pin each dependency in pnpm-workspace.yaml overrides and bootstrap again.\n'
+      'Pin each dependency in deps.pnpm-workspace.yaml overrides and bootstrap again.\n'
     );
     process.exitCode = 1;
   }
