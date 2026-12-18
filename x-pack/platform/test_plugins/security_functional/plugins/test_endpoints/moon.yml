@@ -31,6 +31,7 @@ tags:
   - prod
   - group-platform
   - private
+  - jest-unit-tests
 fileGroups:
   src:
     - '**/*.ts'
