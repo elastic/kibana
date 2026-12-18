@@ -70,7 +70,7 @@ import { ScanFailuresService } from './services/scan_failures/scan_failures_serv
 import { createHuntServices } from './services/watches/hunt';
 import {
   WORKER_SERVER_DEFINITIONS,
-  createWorkerFeatureFlagValues,
+  createAlertZeroFeatureFlagValues,
   type WorkerServerContext,
 } from './workers';
 import { listActionsTool } from './agent_builder_tools/list_actions_tool';
@@ -82,7 +82,6 @@ import { registerAttachments } from './agent_builder/attachments/register_attach
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
-import { getProposalDecisionMemoryStepDefinitions } from './step_types/proposal_decision_memory';
 import {
   forgetReopenedProposalDecision,
   PROPOSAL_DECISION_MEMORY_FLAG,
@@ -139,11 +138,11 @@ export class AlertZeroPlugin implements Plugin<
   private mitreDataClient?: MitreAttackDataClient;
   private fleetAgentService?: AgentService;
   private coreStart?: CoreStart;
-  private readonly workerFeatureFlagValues = createWorkerFeatureFlagValues([
+  private readonly alertZeroFeatureFlagValues = createAlertZeroFeatureFlagValues([
     PROPOSAL_DECISION_MEMORY_FLAG,
     ...WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags),
   ]);
-  private workerFeatureFlagValuesSubscription?: Subscription;
+  private alertZeroFeatureFlagValuesSubscription?: Subscription;
   /** Set at the end of `start`, which returns early when a required plugin or service accounts are missing. */
   private startFinished = false;
   private readonly workerContext: WorkerServerContext;
@@ -189,7 +188,7 @@ export class AlertZeroPlugin implements Plugin<
           throw new Error('AlertZero has not finished starting');
         }
       },
-      getFeatureFlag: (flag) => this.workerFeatureFlagValues.get(flag),
+      getFeatureFlag: (flag) => this.alertZeroFeatureFlagValues.get(flag),
     };
   }
 
@@ -301,16 +300,12 @@ export class AlertZeroPlugin implements Plugin<
       readProposals: (proposalIds, spaceId, request) =>
         this.readProposals(proposalIds, spaceId, request),
       readDefaultIndex: makeReadDefaultIndex(() => this.requireCoreStart(), this.kibanaVersion),
+      proposalDecisionMemory: {
+        getContextEngine: () => this.contextEngine,
+        getPrincipal: (request) => this.requireCoreStart().security.authc.getPrincipal(request),
+        isEnabled: () => this.isProposalDecisionMemoryEnabled(),
+      },
     });
-    for (const definition of getProposalDecisionMemoryStepDefinitions({
-      getContextEngine: () => this.contextEngine,
-      getProposals: () => this.workerContext.getProposalsPlugin(),
-      getPrincipal: (request) => this.requireCoreStart().security.authc.getPrincipal(request),
-      isEnabled: () => this.isProposalDecisionMemoryEnabled(),
-      logger: this.logger,
-    })) {
-      workflowsExtensions.registerStepDefinition(definition);
-    }
 
     features.registerKibanaFeature({
       id: ALERTZERO_FEATURE_ID,
@@ -396,9 +391,8 @@ export class AlertZeroPlugin implements Plugin<
     this.taskManager = plugins.taskManager;
     this.coreStart = core;
     this.contextEngine = plugins.contextEngine;
-    this.workerFeatureFlagValuesSubscription = this.workerFeatureFlagValues.followCoreFeatureFlags(
-      core.featureFlags
-    );
+    this.alertZeroFeatureFlagValuesSubscription =
+      this.alertZeroFeatureFlagValues.followCoreFeatureFlags(core.featureFlags);
     this.fleetAgentService = plugins.fleet?.agentService;
     this.proposals = plugins.proposals;
     this.agentBuilderConversations = plugins.agentBuilder?.conversations;
@@ -626,11 +620,11 @@ export class AlertZeroPlugin implements Plugin<
   }
 
   private isProposalDecisionMemoryEnabled(): boolean {
-    return this.workerFeatureFlagValues.get(PROPOSAL_DECISION_MEMORY_FLAG);
+    return this.alertZeroFeatureFlagValues.get(PROPOSAL_DECISION_MEMORY_FLAG);
   }
 
   stop() {
     this.unregisterProposalReopenListener?.();
-    this.workerFeatureFlagValuesSubscription?.unsubscribe();
+    this.alertZeroFeatureFlagValuesSubscription?.unsubscribe();
   }
 }

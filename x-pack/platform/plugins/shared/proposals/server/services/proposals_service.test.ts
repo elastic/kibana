@@ -5385,12 +5385,15 @@ describe('ProposalsService.reopen', () => {
     const { storage, documents } = createChainStorage(manual());
     const { service } = createService(storage);
     let linkedSuccessor: string | undefined;
-    service.registerReopenListener(async () => {
+    let notifiedSuccessor: string | undefined;
+    service.registerReopenListener(async (original) => {
       linkedSuccessor = documents.get('proposal-1')?.supersededBy;
+      notifiedSuccessor = original.supersededBy;
       throw new Error('Memory unavailable');
     });
     const { proposalId } = await service.reopen('proposal-1', SPACE_ID, request);
     expect(linkedSuccessor).toBe(proposalId);
+    expect(notifiedSuccessor).toBe(proposalId);
   });
 
   it('leaves exactly one successor when two reopens race', async () => {

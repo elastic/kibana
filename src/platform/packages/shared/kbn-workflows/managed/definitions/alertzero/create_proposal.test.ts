@@ -18,6 +18,7 @@ interface WorkflowStep {
   type?: string;
   condition?: string;
   if?: string;
+  'on-failure'?: { continue?: boolean };
   with?: Record<string, unknown>;
   steps?: WorkflowStep[];
   else?: WorkflowStep[];
@@ -251,8 +252,14 @@ describe('AlertZero create proposal bridge', () => {
     const remember = workerSteps().find(
       ({ type }) => type === 'alertzero.rememberProposalDecision'
     );
-    expect(remember?.with?.proposalId).toBe(
-      '{{ steps.create_proposal_as_worker.output.proposalId }}'
+    expect(remember).toMatchObject({
+      'on-failure': { continue: true },
+      with: { proposalId: '{{ steps.create_proposal_as_worker.output.proposalId }}' },
+    });
+    const rememberIndex = workerSteps().findIndex((step) => step === remember);
+    expect(rememberIndex).toBeGreaterThan(workerSteps().indexOf(workerForward()));
+    expect(rememberIndex).toBeLessThan(
+      workerSteps().findIndex(({ name }) => name === 'output_worker_result')
     );
     expect(callerSteps().some(({ type }) => type === remember?.type)).toBe(false);
     for (const [decision, expected] of [

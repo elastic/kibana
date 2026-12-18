@@ -570,14 +570,17 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       );
     });
 
-    it('subscribes to each Worker feature flag in start and drops it in stop', () => {
+    it('subscribes to each AlertZero feature flag in start and drops it in stop', () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
       const coreStart = coreMock.createStart();
       const booleanFlag$ = new BehaviorSubject(true);
       const stringFlag$ = new BehaviorSubject('');
       jest.mocked(coreStart.featureFlags.getBooleanValue$).mockReturnValue(booleanFlag$);
       jest.mocked(coreStart.featureFlags.getStringValue$).mockReturnValue(stringFlag$);
-      const flags = WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags);
+      const flags = [
+        { key: 'alertzero.proposalDecisionMemory', fallback: false },
+        ...WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags),
+      ];
 
       plugin.start(coreStart, {} as never);
 

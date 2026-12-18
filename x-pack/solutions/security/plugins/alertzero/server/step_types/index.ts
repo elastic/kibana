@@ -13,6 +13,7 @@ import {
   type WorkerServerDefinition,
 } from '../workers';
 import type { DefaultIndexRead } from './read_default_index';
+import { getProposalDecisionMemoryStepDefinitions } from './proposal_decision_memory';
 import { getRemoteIndexTargetsStepDefinition } from './remote_index_targets';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
 import { getResolveWorkerRunVerdictStepDefinition } from './resolve_worker_run_verdict';
@@ -30,6 +31,7 @@ export const registerStepDefinitions = ({
   resolveChatModel,
   readProposals,
   readDefaultIndex,
+  proposalDecisionMemory,
   workers = WORKER_SERVER_DEFINITIONS,
 }: {
   workflowsExtensions: Pick<WorkflowsExtensionsServerPluginSetup, 'registerStepDefinition'>;
@@ -38,6 +40,10 @@ export const registerStepDefinitions = ({
   readProposals: NonNullable<SummarizeInvestigationStepDependencies['readProposals']>;
   /** The space's default data view as the request's user, and whether it could be read. */
   readDefaultIndex: (request: KibanaRequest) => Promise<DefaultIndexRead>;
+  proposalDecisionMemory: Omit<
+    Parameters<typeof getProposalDecisionMemoryStepDefinitions>[0],
+    'getProposals' | 'logger'
+  >;
   workers?: readonly WorkerServerDefinition[];
 }): void => {
   const { assertStarted, getConversations, getProposalsPlugin, logger } = context;
@@ -67,6 +73,16 @@ export const registerStepDefinitions = ({
     getRemoteIndexTargetsStepDefinition({ readDefaultIndex, logger })
   );
   workflowsExtensions.registerStepDefinition(getResolveWorkerRunVerdictStepDefinition());
+  for (const definition of getProposalDecisionMemoryStepDefinitions({
+    ...proposalDecisionMemory,
+    getProposals: () => {
+      assertStarted();
+      return getProposalsPlugin();
+    },
+    logger,
+  })) {
+    workflowsExtensions.registerStepDefinition(definition);
+  }
   for (const worker of workers) {
     for (const definition of worker.getStepDefinitions?.(context) ?? []) {
       workflowsExtensions.registerStepDefinition(definition);

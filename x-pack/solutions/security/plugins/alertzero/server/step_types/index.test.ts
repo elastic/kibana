@@ -25,6 +25,12 @@ jest.mock('./resolve_proposals', () => {
 const registeredIds = (registerStepDefinition: jest.Mock): string[] =>
   registerStepDefinition.mock.calls.map(([definition]) => definition.id);
 
+const proposalDecisionMemory = {
+  getContextEngine: jest.fn(),
+  getPrincipal: jest.fn(),
+  isEnabled: jest.fn(),
+};
+
 describe('registerStepDefinitions', () => {
   it('registers the shared steps, then each Worker step built from the shared context', () => {
     const registerStepDefinition = jest.fn();
@@ -42,6 +48,7 @@ describe('registerStepDefinitions', () => {
       resolveChatModel: jest.fn(),
       readProposals: jest.fn(),
       readDefaultIndex: jest.fn(),
+      proposalDecisionMemory,
       workers: [
         fakeWorkerWithOneStep,
         { workerId: SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID },
@@ -54,6 +61,8 @@ describe('registerStepDefinitions', () => {
       'alertzero.investigation.summarize',
       'alertzero.resolveRemoteIndexTargets',
       'alertzero.resolveWorkerRunVerdict',
+      'alertzero.rememberProposalDecision',
+      'alertzero.recallProposalDecisions',
       'example.step',
     ]);
   });
@@ -68,6 +77,7 @@ describe('registerStepDefinitions', () => {
       resolveChatModel: jest.fn(),
       readProposals: jest.fn(),
       readDefaultIndex: jest.fn(),
+      proposalDecisionMemory,
     });
 
     const ids = registeredIds(registerStepDefinition);
@@ -91,6 +101,7 @@ describe('registerStepDefinitions', () => {
       resolveChatModel: jest.fn(),
       readProposals: jest.fn(),
       readDefaultIndex: jest.fn(),
+      proposalDecisionMemory,
     });
     const [deps] = jest.mocked(getResolveProposalsStepDefinition).mock.lastCall ?? [];
     if (!deps) throw new Error('getResolveProposalsStepDefinition was not called');

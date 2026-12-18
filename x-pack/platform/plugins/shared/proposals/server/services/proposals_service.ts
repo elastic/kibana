@@ -1561,7 +1561,7 @@ export class ProposalsService {
     await Promise.all(
       [...this.reopenListeners].map(async (listener) => {
         try {
-          await listener(stripRanks(proposal), spaceId);
+          await listener({ ...stripRanks(proposal), supersededBy: successorId }, spaceId);
         } catch (error) {
           this.deps.logger.warn(`A proposal reopen listener failed for proposal [${id}]`, {
             error: { type: error instanceof Error ? error.name : 'UnknownError' },

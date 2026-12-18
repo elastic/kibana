@@ -5,9 +5,14 @@
  * 2.0.
  */
 
-import { ContextEngineDisabledError, MemoryDisabledError } from '@kbn/context-engine-plugin/server';
+import {
+  ContextEngineDisabledError,
+  MemoryDisabledError,
+  MemoryForbiddenError,
+} from '@kbn/context-engine-plugin/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { Proposal } from '@kbn/proposals-common';
+import { ProposalNotFoundError } from '@kbn/proposals-plugin/server';
 import { getProposalDecisionMemoryStepDefinitions } from './proposal_decision_memory';
 
 const accountId = 'elastic/rule-tuning';
@@ -27,6 +32,17 @@ const proposal = {
   comment: 'The updater appears benign.\nAnalyst decision: approved',
   decidedAt: '2026-12-18T10:00:00.000Z',
 } satisfies Partial<Proposal>;
+
+const memory = (proposalId: string, content: string, sessionId = proposal.conversationId) => ({
+  id: `memory-${proposalId}`,
+  source: 'session_memory',
+  session_id: sessionId,
+  date: proposal.decidedAt,
+  content,
+  attributes: { proposalId, kind: 'alertzero_proposal_decision' },
+});
+
+const recalled = (content: string) => `Decision date: ${proposal.decidedAt}\n${content}`;
 
 const setup = () => {
   const remember = jest.fn().mockResolvedValue({ id: 'memory-id' });
@@ -63,8 +79,12 @@ const setup = () => {
     }) as never;
   return {
     save: () => rememberStep.handler(run({ proposalId: proposal.id })),
-    read: () =>
-      recallStep.handler(run({ subject: 'updater-rule', sessionId: proposal.conversationId })),
+    read: (
+      input: { subject: string; sessionId?: string } = {
+        subject: 'updater-rule',
+        sessionId: proposal.conversationId,
+      }
+    ) => recallStep.handler(run(input)),
     get,
     remember,
     forget,
@@ -99,7 +119,7 @@ describe('AlertZero proposal decision memory steps', () => {
           investigationId: proposal.conversationId,
         },
         content: [
-          `Proposal subject: "${proposal.title}"`,
+          `Proposal title: "${proposal.title}"`,
           `Analyst decision: ${decision}`,
           'Analyst reason: "other"',
           `Analyst rationale: "${proposal.rationale}"`,
@@ -135,16 +155,14 @@ describe('AlertZero proposal decision memory steps', () => {
   });
 
   it('returns at most three distinct proposal decisions in recall rank order', async () => {
-    const { read, recall, getRecallClient } = setup();
-    const memory = (proposalId: string, content: string, kind = 'alertzero_proposal_decision') => ({
-      source: 'session_memory',
-      session_id: proposal.conversationId,
-      content,
-      attributes: { proposalId, kind },
-    });
+    const { read, recall, getRecallClient, get } = setup();
+    const proposals = new Map(
+      ['first', 'second', 'third', 'fourth'].map((id) => [id, { ...proposal, id }])
+    );
+    get.mockImplementation(async (id) => proposals.get(id));
     recall.mockResolvedValue({
       results: [
-        memory('other-kind', 'unrelated', 'other'),
+        { ...memory('other-kind', 'unrelated'), attributes: { kind: 'other' } },
         memory('first', 'Most relevant'),
         memory('first', 'Duplicate'),
         memory('second', 'Second'),
@@ -152,14 +170,63 @@ describe('AlertZero proposal decision memory steps', () => {
         memory('fourth', 'Over the limit'),
       ],
     });
-    await expect(read()).resolves.toEqual({ output: { text: 'Most relevant\n\nSecond\n\nThird' } });
+    await expect(read()).resolves.toEqual({
+      output: { text: ['Most relevant', 'Second', 'Third'].map(recalled).join('\n\n') },
+    });
+    expect(get.mock.calls).toEqual(
+      ['first', 'second', 'third'].map((id) => [id, 'security', request])
+    );
     expect(getRecallClient).toHaveBeenCalledWith(request);
     expect(recall).toHaveBeenCalledWith({
       query: 'updater-rule',
       include: ['session_memory'],
       sessionIds: [proposal.conversationId],
-      tokenBudget: 1500,
+      tokenBudget: 6000,
     });
+  });
+
+  it('can recall decisions from separate Investigations when the session is omitted', async () => {
+    const { read, recall, get } = setup();
+    const prior = { ...proposal, id: 'prior', conversationId: 'earlier-investigation' };
+    const latest = { ...proposal, id: 'latest', conversationId: 'another-investigation' };
+    const proposals = new Map([
+      [prior.id, prior],
+      [latest.id, latest],
+    ]);
+    get.mockImplementation(async (id) => proposals.get(id));
+    recall.mockResolvedValue({
+      results: [
+        memory(prior.id, 'Earlier investigation decision', prior.conversationId),
+        memory(latest.id, 'Another investigation decision', latest.conversationId),
+      ],
+    });
+
+    await expect(read({ subject: 'updater-rule' })).resolves.toEqual({
+      output: {
+        text: ['Earlier investigation decision', 'Another investigation decision']
+          .map(recalled)
+          .join('\n\n'),
+      },
+    });
+    expect(recall).toHaveBeenCalledWith({
+      query: 'updater-rule',
+      include: ['session_memory'],
+      tokenBudget: 6000,
+    });
+  });
+
+  it('makes room for three large decisions in the prompt budget', async () => {
+    const { read, recall } = setup();
+    recall.mockResolvedValue({
+      results: ['First', 'Second', 'Third'].map((title) =>
+        memory(title, `${title} ${'x'.repeat(5000)}`)
+      ),
+    });
+    const text = (await read()).output?.text ?? '';
+    expect(text.length).toBeLessThanOrEqual(6000);
+    for (const title of ['First', 'Second', 'Third']) {
+      expect(text).toContain(recalled(title));
+    }
   });
 
   it('filters a reopened decision even if its memory became visible after the reopen', async () => {
@@ -180,8 +247,49 @@ describe('AlertZero proposal decision memory steps', () => {
     expect(forget).toHaveBeenCalledWith({ ids: ['late-memory-id'] });
   });
 
+  it('returns the other valid decisions when a proposal cannot be verified or cleaned up', async () => {
+    const { read, recall, get, forget, logger } = setup();
+    recall.mockResolvedValue({
+      results: [
+        memory('missing', 'Missing proposal'),
+        memory('failed', 'Unreadable proposal'),
+        memory('wrong-session', 'Proposal from another Investigation', 'other-investigation'),
+        memory('stale', 'Superseded decision'),
+        memory('valid', 'Valid decision'),
+      ],
+    });
+    const missing = new ProposalNotFoundError('missing');
+    get.mockImplementation(async (id) => {
+      switch (id) {
+        case 'missing':
+          throw missing;
+        case 'failed':
+          throw new Error('Failure looking up proposal with details that should not be logged');
+        case 'stale':
+          return { ...proposal, id, supersededBy: 'successor' };
+        default:
+          return { ...proposal, id };
+      }
+    });
+    forget.mockRejectedValue(new Error('Failure forgetting memory'));
+
+    await expect(read()).resolves.toEqual({ output: { text: recalled('Valid decision') } });
+    expect(forget).toHaveBeenCalledWith({ ids: ['memory-stale'] });
+    expect(forget).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenNthCalledWith(
+      1,
+      'AlertZero could not verify recalled proposal decision memory',
+      { error: { type: 'Error' } }
+    );
+    expect(logger.warn).toHaveBeenNthCalledWith(
+      2,
+      'AlertZero could not forget superseded proposal decision memory',
+      { error: { type: 'Error' } }
+    );
+  });
+
   it.each([ContextEngineDisabledError, MemoryDisabledError])(
-    'continues silently with $name',
+    'continues silently with %p',
     async (ErrorType) => {
       const { save, read, remember, recall, logger } = setup();
       remember.mockRejectedValue(new ErrorType());
@@ -195,9 +303,14 @@ describe('AlertZero proposal decision memory steps', () => {
   it('logs operational failures and keeps the workflow running', async () => {
     const { save, read, get, recall, logger } = setup();
     get.mockRejectedValue(new Error('proposal read failed'));
-    recall.mockRejectedValue(new Error('recall failed'));
+    const forbidden = 'Reading session memory requires the [contextEngine:read] privilege.';
+    recall.mockRejectedValue(new MemoryForbiddenError(forbidden));
     await expect(save()).resolves.toEqual({ output: { queued: false } });
     await expect(read()).resolves.toEqual({ output: { text: '' } });
     expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(logger.warn).toHaveBeenLastCalledWith(
+      'AlertZero could not recall proposal decision memory',
+      { error: { type: 'Forbidden', message: forbidden } }
+    );
   });
 });

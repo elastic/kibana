@@ -6,6 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import { ContextEngineDisabledError, MemoryDisabledError } from '@kbn/context-engine-plugin/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import type { Proposal } from '@kbn/proposals-common';
 import { forgetReopenedProposalDecision } from './proposal_decision_memory';
@@ -21,6 +22,7 @@ const proposal = {
   decisionMode: 'manual',
   status: 'no_action',
   category: 'todo',
+  supersededBy: 'successor',
 } as Proposal;
 
 const setup = () => {
@@ -96,5 +98,37 @@ describe('forgetting the reopened AlertZero proposal decision', () => {
     withManagedExecutionServiceAccount.mockResolvedValue(undefined);
     await run();
     expect(getSessionMemoryClient).not.toHaveBeenCalled();
+  });
+
+  it('does not forget when the proposal has no matching memory', async () => {
+    const { run, listMemories, forget } = setup();
+    listMemories.mockResolvedValue([]);
+
+    await run();
+
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  it.each([ContextEngineDisabledError, MemoryDisabledError])(
+    'continues silently with %p',
+    async (ErrorType) => {
+      const { run, listMemories, forget } = setup();
+      listMemories.mockRejectedValue(new ErrorType());
+      await expect(run()).resolves.toBeUndefined();
+      expect(forget).not.toHaveBeenCalled();
+    }
+  );
+
+  it('propagates operational failures for the reopen listener to report', async () => {
+    const { run, listMemories } = setup();
+    const error = new Error('Memory list failed');
+    listMemories.mockRejectedValue(error);
+    await expect(run()).rejects.toBe(error);
+  });
+
+  it('reports an unsuccessful forget to the reopen listener', async () => {
+    const { run, forget } = setup();
+    forget.mockResolvedValue([{ id: 'matching-memory', outcome: 'failed' }]);
+    await expect(run()).rejects.toThrow('Context Engine could not forget');
   });
 });

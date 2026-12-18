@@ -6,18 +6,20 @@
  */
 
 import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
-import { ContextEngineDisabledError, MemoryDisabledError } from '@kbn/context-engine-plugin/server';
+import { MemoryForbiddenError } from '@kbn/context-engine-plugin/server';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import { ProposalNotFoundError } from '@kbn/proposals-plugin/server';
+import type { ServerHandlerStepDefinition } from '@kbn/workflows-extensions/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
-  recallProposalDecisionsStep,
-  rememberProposalDecisionStep,
+  recallProposalDecisionsStepCommonDefinition,
+  rememberProposalDecisionStepCommonDefinition,
 } from '../../common/step_types/proposal_decision_memory';
 import {
   buildProposalDecisionMemory,
-  isCurrentWorkerDecision,
+  getWorkerDecisionStatus,
+  isMemoryUnavailableError,
   recallProposalDecisionMemories,
 } from '../context_engine/proposal_decision_memory';
 
@@ -29,13 +31,34 @@ interface DecisionMemoryStepDependencies {
   logger: Logger;
 }
 
+type RememberDefinition = typeof rememberProposalDecisionStepCommonDefinition;
+type RecallDefinition = typeof recallProposalDecisionsStepCommonDefinition;
+
 export const getProposalDecisionMemoryStepDefinitions = ({
   getContextEngine,
   getProposals,
   getPrincipal,
   isEnabled,
   logger,
-}: DecisionMemoryStepDependencies) => {
+}: DecisionMemoryStepDependencies): readonly [
+  ServerHandlerStepDefinition<
+    RememberDefinition['inputSchema'],
+    RememberDefinition['outputSchema']
+  >,
+  ServerHandlerStepDefinition<RecallDefinition['inputSchema'], RecallDefinition['outputSchema']>,
+] => {
+  const warnOnMemoryFailure = (operation: string, error: unknown): void => {
+    if (isMemoryUnavailableError(error)) {
+      return;
+    }
+    logger.warn(`AlertZero could not ${operation} proposal decision memory`, {
+      error: {
+        type: error instanceof Error ? error.name : 'UnknownError',
+        ...(error instanceof MemoryForbiddenError && { message: error.message }),
+      },
+    });
+  };
+
   const runWithMemory = async <T>(
     operation: string,
     request: KibanaRequest,
@@ -53,18 +76,14 @@ export const getProposalDecisionMemoryStepDefinitions = ({
       }
       return await run(contextEngine, principal.serviceAccountId);
     } catch (error) {
-      if (!(error instanceof ContextEngineDisabledError || error instanceof MemoryDisabledError)) {
-        logger.warn(`AlertZero could not ${operation} proposal decision memory`, {
-          error: { type: error instanceof Error ? error.name : 'UnknownError' },
-        });
-      }
+      warnOnMemoryFailure(operation, error);
       return fallback;
     }
   };
 
   return [
     createServerStepDefinition({
-      ...rememberProposalDecisionStep,
+      ...rememberProposalDecisionStepCommonDefinition,
       handler: async ({ input, contextManager }) => {
         const request = contextManager.getFakeRequest();
         const queued = await runWithMemory(
@@ -78,7 +97,7 @@ export const getProposalDecisionMemoryStepDefinitions = ({
             const proposal = await proposals
               .getProposalsService()
               .get(input.proposalId, spaceId, request);
-            if (!isCurrentWorkerDecision(proposal, accountId)) {
+            if (getWorkerDecisionStatus(proposal, accountId) !== 'current') {
               return false;
             }
             await contextEngine
@@ -91,7 +110,7 @@ export const getProposalDecisionMemoryStepDefinitions = ({
       },
     }),
     createServerStepDefinition({
-      ...recallProposalDecisionsStep,
+      ...recallProposalDecisionsStepCommonDefinition,
       handler: async ({ input, contextManager }) => {
         const request = contextManager.getFakeRequest();
         const text = await runWithMemory(
@@ -106,28 +125,33 @@ export const getProposalDecisionMemoryStepDefinitions = ({
               contextEngine.getRecallClient(request),
               input.subject,
               input.sessionId,
-              async (proposalId, investigationId, memoryId) => {
-                const proposal = await proposals
-                  .getProposalsService()
-                  .get(proposalId, spaceId, request)
-                  .catch((error) => {
-                    if (error instanceof ProposalNotFoundError) {
-                      return undefined;
-                    }
-                    throw error;
-                  });
-                if (!proposal || proposal.conversationId !== investigationId) {
-                  return false;
+              async ({ proposalId, investigationId }) => {
+                try {
+                  const proposal = await proposals
+                    .getProposalsService()
+                    .get(proposalId, spaceId, request);
+                  return proposal.conversationId === investigationId
+                    ? getWorkerDecisionStatus(proposal, accountId)
+                    : 'skip';
+                } catch (error) {
+                  if (!(error instanceof ProposalNotFoundError)) {
+                    warnOnMemoryFailure('verify recalled', error);
+                  }
+                  return 'skip';
                 }
-                if (isCurrentWorkerDecision(proposal, accountId)) {
-                  return true;
-                }
+              },
+              async (memoryId) => {
                 // A background remember can finish after the reopen listener looked for it.
-                // The proposal is authoritative even when the memory is still visible.
-                if (proposal.supersededBy) {
-                  await contextEngine.getSessionMemoryClient(request).forget({ ids: [memoryId] });
+                try {
+                  const results = await contextEngine
+                    .getSessionMemoryClient(request)
+                    .forget({ ids: [memoryId] });
+                  if (results.some(({ outcome }) => outcome === 'failed')) {
+                    logger.warn('AlertZero could not forget superseded proposal decision memory');
+                  }
+                } catch (error) {
+                  warnOnMemoryFailure('forget superseded', error);
                 }
-                return false;
               }
             );
           }
@@ -135,5 +159,5 @@ export const getProposalDecisionMemoryStepDefinitions = ({
         return { output: { text } };
       },
     }),
-  ] as const;
+  ];
 };

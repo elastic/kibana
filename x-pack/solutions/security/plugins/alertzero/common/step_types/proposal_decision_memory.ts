@@ -11,11 +11,13 @@ import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
 
 export const MAX_RECALLED_DECISION_CHARS = 6000;
+export const REMEMBER_PROPOSAL_DECISION_STEP_ID = 'alertzero.rememberProposalDecision';
+export const RECALL_PROPOSAL_DECISIONS_STEP_ID = 'alertzero.recallProposalDecisions';
 
-const rememberInput = lazySchema(() => z.object({ proposalId: z.string().min(1).max(256) }));
+const rememberInput = lazySchema(() => z.strictObject({ proposalId: z.string().min(1).max(256) }));
 const rememberOutput = lazySchema(() => z.object({ queued: z.boolean() }));
 const recallInput = lazySchema(() =>
-  z.object({
+  z.strictObject({
     subject: z.string().trim().min(1).max(1024),
     sessionId: z.string().min(1).max(256).optional(),
   })
@@ -24,11 +26,11 @@ const recallOutput = lazySchema(() =>
   z.object({ text: z.string().max(MAX_RECALLED_DECISION_CHARS) })
 );
 
-export const rememberProposalDecisionStep: CommonStepDefinition<
+export const rememberProposalDecisionStepCommonDefinition: CommonStepDefinition<
   typeof rememberInput,
   typeof rememberOutput
 > = {
-  id: 'alertzero.rememberProposalDecision',
+  id: REMEMBER_PROPOSAL_DECISION_STEP_ID,
   label: i18n.translate('xpack.alertzero.workflows.steps.rememberProposalDecision.label', {
     defaultMessage: 'Remember an AlertZero proposal decision',
   }),
@@ -43,11 +45,11 @@ export const rememberProposalDecisionStep: CommonStepDefinition<
   outputSchema: rememberOutput,
 };
 
-export const recallProposalDecisionsStep: CommonStepDefinition<
+export const recallProposalDecisionsStepCommonDefinition: CommonStepDefinition<
   typeof recallInput,
   typeof recallOutput
 > = {
-  id: 'alertzero.recallProposalDecisions',
+  id: RECALL_PROPOSAL_DECISIONS_STEP_ID,
   label: i18n.translate('xpack.alertzero.workflows.steps.recallProposalDecisions.label', {
     defaultMessage: 'Recall AlertZero proposal decisions',
   }),

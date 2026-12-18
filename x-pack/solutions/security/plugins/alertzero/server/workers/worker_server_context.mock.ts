@@ -7,7 +7,7 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 import { WORKER_SERVER_DEFINITIONS } from '.';
-import { createWorkerFeatureFlagValues } from './feature_flags';
+import { createAlertZeroFeatureFlagValues } from './feature_flags';
 import type { WorkerServerContext } from './types';
 
 const notStarted = (): never => {
@@ -35,7 +35,7 @@ export const createWorkerServerContextMock = (
   isContextEngineEnabled: jest.fn(async () => false),
   assertStarted: jest.fn(notStarted),
   getFeatureFlag: jest.fn(
-    createWorkerFeatureFlagValues(
+    createAlertZeroFeatureFlagValues(
       WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags)
     ).get
   ),

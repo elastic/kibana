@@ -15,17 +15,27 @@ import type { Proposal } from '@kbn/proposals-common';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import { CREATE_PROPOSAL_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { MAX_RECALLED_DECISION_CHARS } from '../../common/step_types/proposal_decision_memory';
+import type { WorkerFeatureFlag } from '../workers/types';
 
-export const PROPOSAL_DECISION_MEMORY_FLAG = {
+export const PROPOSAL_DECISION_MEMORY_FLAG: WorkerFeatureFlag<boolean> = {
   key: 'alertzero.proposalDecisionMemory',
   fallback: false,
-} as const;
+};
 
 const DECISION_MEMORY_KIND = 'alertzero_proposal_decision';
-const MAX_DECISIONS = 3;
-const RECALL_TOKEN_BUDGET = 1500;
+const MAX_RECALLED_DECISIONS = 3;
+// Keep enough ranked candidates to validate after Context Engine packs its response.
+const RECALL_TOKEN_BUDGET = 6000;
+const DECISION_SEPARATOR = '\n\n';
+const MAX_CHARS_PER_DECISION = Math.floor(
+  (MAX_RECALLED_DECISION_CHARS - DECISION_SEPARATOR.length * (MAX_RECALLED_DECISIONS - 1)) /
+    MAX_RECALLED_DECISIONS
+);
 const MAX_ACTION_INPUT_CHARS = 1000;
 const MAX_WORKER_COMMENT_CHARS = 1000;
+
+export const isMemoryUnavailableError = (error: unknown): boolean =>
+  error instanceof ContextEngineDisabledError || error instanceof MemoryDisabledError;
 
 const excerpt = (text: string, limit: number): string =>
   text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
@@ -34,7 +44,7 @@ export const buildProposalDecisionMemory = (proposal: Proposal): RememberSession
   const { id, title, actionInput, decision, dismissReason, rationale, comment, conversationId } =
     proposal;
   const content = [
-    `Proposal subject: ${JSON.stringify(title)}`,
+    `Proposal title: ${JSON.stringify(title)}`,
     `Analyst decision: ${decision}`,
     ...(dismissReason ? [`Analyst reason: ${JSON.stringify(dismissReason)}`] : []),
     ...(rationale ? [`Analyst rationale: ${JSON.stringify(rationale)}`] : []),
@@ -54,12 +64,19 @@ export const buildProposalDecisionMemory = (proposal: Proposal): RememberSession
   };
 };
 
-export const isCurrentWorkerDecision = (proposal: Proposal, accountId: string): boolean =>
+const isManualAlertZeroDecision = (proposal: Proposal): boolean =>
   proposal.origin === 'alertzero' &&
-  proposal.createdBy?.username === accountId &&
   proposal.decision !== undefined &&
-  proposal.decisionMode === 'manual' &&
-  proposal.supersededBy === undefined;
+  proposal.decisionMode === 'manual';
+
+type DecisionStatus = 'current' | 'skip' | 'superseded';
+
+export const getWorkerDecisionStatus = (proposal: Proposal, accountId: string): DecisionStatus => {
+  if (!isManualAlertZeroDecision(proposal) || proposal.createdBy?.username !== accountId) {
+    return 'skip';
+  }
+  return proposal.supersededBy === undefined ? 'current' : 'superseded';
+};
 
 const forgetProposalDecisionMemories = async (
   client: SessionMemoryClient,
@@ -100,7 +117,7 @@ export const forgetReopenedProposalDecision = async ({
   if (
     !workflowExecutionId ||
     !createdBy?.username ||
-    !isCurrentWorkerDecision(proposal, createdBy.username) ||
+    !isManualAlertZeroDecision(proposal) ||
     !isEnabled()
   ) {
     return;
@@ -117,7 +134,7 @@ export const forgetReopenedProposalDecision = async ({
         forgetProposalDecisionMemories(contextEngine.getSessionMemoryClient(request), proposal)
     );
   } catch (error) {
-    if (!(error instanceof ContextEngineDisabledError || error instanceof MemoryDisabledError)) {
+    if (!isMemoryUnavailableError(error)) {
       throw error;
     }
   }
@@ -127,7 +144,11 @@ export const recallProposalDecisionMemories = async (
   client: ReturnType<ContextEnginePluginStart['getRecallClient']>,
   subject: string,
   sessionId: string | undefined,
-  isCurrent: (proposalId: string, investigationId: string, memoryId: string) => Promise<boolean>
+  getDecisionStatus: (decision: {
+    proposalId: string;
+    investigationId: string;
+  }) => Promise<DecisionStatus>,
+  forgetSupersededMemory: (memoryId: string) => Promise<void>
 ): Promise<string> => {
   const { results } = await client.recall({
     query: subject,
@@ -141,17 +162,24 @@ export const recallProposalDecisionMemories = async (
       continue;
     }
     const { attributes } = result;
-    if (
-      attributes?.kind === DECISION_MEMORY_KIND &&
-      attributes.proposalId &&
-      !decisions.has(attributes.proposalId) &&
-      (await isCurrent(attributes.proposalId, result.session_id, result.id))
-    ) {
-      decisions.set(attributes.proposalId, result.content);
-      if (decisions.size === MAX_DECISIONS) {
+    const proposalId = attributes?.proposalId;
+    if (attributes?.kind !== DECISION_MEMORY_KIND || !proposalId || decisions.has(proposalId)) {
+      continue;
+    }
+
+    const status = await getDecisionStatus({ proposalId, investigationId: result.session_id });
+    if (status === 'superseded') {
+      await forgetSupersededMemory(result.id);
+    }
+    if (status === 'current') {
+      decisions.set(
+        proposalId,
+        excerpt(`Decision date: ${result.date}\n${result.content}`, MAX_CHARS_PER_DECISION)
+      );
+      if (decisions.size === MAX_RECALLED_DECISIONS) {
         break;
       }
     }
   }
-  return excerpt([...decisions.values()].join('\n\n'), MAX_RECALLED_DECISION_CHARS);
+  return [...decisions.values()].join(DECISION_SEPARATOR);
 };

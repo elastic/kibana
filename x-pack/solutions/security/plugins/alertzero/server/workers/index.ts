@@ -15,7 +15,7 @@ export const WORKER_SERVER_DEFINITIONS: readonly WorkerServerDefinition[] = [
   continuousThreatHuntServerDefinition,
 ];
 
-export { createWorkerFeatureFlagValues } from './feature_flags';
+export { createAlertZeroFeatureFlagValues } from './feature_flags';
 export type {
   WorkerFeatureFlag,
   WorkerServerContext,

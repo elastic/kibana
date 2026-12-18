@@ -7,7 +7,7 @@
 
 import { coreMock } from '@kbn/core/server/mocks';
 import { BehaviorSubject } from 'rxjs';
-import { createWorkerFeatureFlagValues } from './feature_flags';
+import { createAlertZeroFeatureFlagValues } from './feature_flags';
 import type { WorkerFeatureFlag } from './types';
 
 const BOOLEAN_FLAG: WorkerFeatureFlag<boolean> = { key: 'alertzero.example', fallback: true };
@@ -22,16 +22,16 @@ const createFeatureFlags = () => {
   return { featureFlags, boolean$, string$ };
 };
 
-describe('createWorkerFeatureFlagValues', () => {
+describe('createAlertZeroFeatureFlagValues', () => {
   it('reads each fallback until start subscribes', () => {
-    const values = createWorkerFeatureFlagValues([BOOLEAN_FLAG, STRING_FLAG]);
+    const values = createAlertZeroFeatureFlagValues([BOOLEAN_FLAG, STRING_FLAG]);
 
     expect(values.get(BOOLEAN_FLAG)).toBe(true);
     expect(values.get(STRING_FLAG)).toBe('shadow');
   });
 
   it('subscribes to each flag with its own fallback and holds the latest value', () => {
-    const values = createWorkerFeatureFlagValues([BOOLEAN_FLAG, STRING_FLAG]);
+    const values = createAlertZeroFeatureFlagValues([BOOLEAN_FLAG, STRING_FLAG]);
     const { featureFlags, boolean$ } = createFeatureFlags();
 
     values.followCoreFeatureFlags(featureFlags);
@@ -47,7 +47,7 @@ describe('createWorkerFeatureFlagValues', () => {
   });
 
   it('stops following the flags once the subscription ends', () => {
-    const values = createWorkerFeatureFlagValues([BOOLEAN_FLAG]);
+    const values = createAlertZeroFeatureFlagValues([BOOLEAN_FLAG]);
     const { featureFlags, boolean$ } = createFeatureFlags();
 
     values.followCoreFeatureFlags(featureFlags).unsubscribe();
@@ -58,22 +58,22 @@ describe('createWorkerFeatureFlagValues', () => {
   });
 
   it('throws for a flag no Worker declares', () => {
-    const values = createWorkerFeatureFlagValues([BOOLEAN_FLAG]);
+    const values = createAlertZeroFeatureFlagValues([BOOLEAN_FLAG]);
 
     expect(() => values.get(STRING_FLAG)).toThrow(
-      'Feature flag alertzero.exampleMode is not declared by any AlertZero Worker'
+      'Feature flag alertzero.exampleMode is not declared by AlertZero'
     );
   });
 
   it('rejects two declarations of one flag with different fallbacks', () => {
     expect(() =>
-      createWorkerFeatureFlagValues([BOOLEAN_FLAG, { key: BOOLEAN_FLAG.key, fallback: 'on' }])
-    ).toThrow('AlertZero Workers declare feature flag alertzero.example with different fallbacks');
+      createAlertZeroFeatureFlagValues([BOOLEAN_FLAG, { key: BOOLEAN_FLAG.key, fallback: 'on' }])
+    ).toThrow('AlertZero declares feature flag alertzero.example with different fallbacks');
   });
 
   it('follows a flag two Workers declare the same way once', () => {
     const { featureFlags } = createFeatureFlags();
-    const values = createWorkerFeatureFlagValues([BOOLEAN_FLAG, { ...BOOLEAN_FLAG }]);
+    const values = createAlertZeroFeatureFlagValues([BOOLEAN_FLAG, { ...BOOLEAN_FLAG }]);
 
     values.followCoreFeatureFlags(featureFlags);
 
@@ -81,7 +81,7 @@ describe('createWorkerFeatureFlagValues', () => {
   });
 
   it('throws when a flag is read with a fallback of another type than its declaration', () => {
-    const values = createWorkerFeatureFlagValues([BOOLEAN_FLAG]);
+    const values = createAlertZeroFeatureFlagValues([BOOLEAN_FLAG]);
 
     expect(() => values.get({ key: BOOLEAN_FLAG.key, fallback: 'off' })).toThrow(
       'Feature flag alertzero.example is declared as a boolean flag'
