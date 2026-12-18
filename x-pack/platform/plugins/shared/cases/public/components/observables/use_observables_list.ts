@@ -69,14 +69,19 @@ const FIRST_PAGE: Array<string | undefined> = [undefined];
  */
 export const useObservablesList = ({
   caseId,
+  inCommonWithCaseId,
   searchTerm,
   enabled,
+  defaultPageSize = DEFAULT_OBSERVABLES_PAGE_SIZE,
 }: {
   caseId: string;
+  /** Lists only the observables whose type key and value this other case also holds. */
+  inCommonWithCaseId?: string;
   searchTerm?: string;
   enabled: boolean;
+  defaultPageSize?: number;
 }): ObservablesList => {
-  const [pageSize, setPageSize] = useState<number>(DEFAULT_OBSERVABLES_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState<number>(defaultPageSize);
   const [sort, setSort] = useState<ObservablesSort>(DEFAULT_SORT);
   const [selectedTypeKeys, setSelectedTypeKeys] = useState<string[]>([]);
 
@@ -87,12 +92,13 @@ export const useObservablesList = ({
   const query = useMemo<FindObservablesRequest>(
     () => ({
       perPage: pageSize,
+      ...(inCommonWithCaseId != null && { inCommonWithCaseId }),
       sortField: sort.field,
       sortOrder: sort.direction,
       ...(selectedTypeKeys.length > 0 && { typeKeys: selectedTypeKeys }),
       ...(search.length > 0 && { search }),
     }),
-    [pageSize, search, selectedTypeKeys, sort]
+    [inCommonWithCaseId, pageSize, search, selectedTypeKeys, sort]
   );
   const queryKey = useMemo(() => JSON.stringify({ caseId, query }), [caseId, query]);
 

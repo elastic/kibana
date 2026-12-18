@@ -7,6 +7,7 @@
 import { z, lazySchema, unboundedString } from '@kbn/zod/v4';
 import {
   MAX_BULK_CREATE_OBSERVABLES,
+  MAX_CASE_ID_LENGTH,
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
   MAX_OBSERVABLE_TYPE_KEY_LENGTH,
   MAX_OBSERVABLE_VALUE_LENGTH,
@@ -130,6 +131,8 @@ export const ObservableSortFieldSchema = lazySchema(() => z.enum(OBSERVABLE_SORT
 export const FindObservablesRequestSchema = lazySchema(() =>
   z.object({
     perPage: z.number().int().min(1).max(MAX_OBSERVABLES_FIND_PER_PAGE).optional(),
+    /** Only the observables whose type key and value this other case also holds, in either store. */
+    inCommonWithCaseId: z.string().min(1).max(MAX_CASE_ID_LENGTH).optional(),
     /** The `cursor` of the previous page; leave it out for the first page. */
     cursor: z.string().max(MAX_OBSERVABLES_CURSOR_LENGTH).optional(),
     sortField: ObservableSortFieldSchema.optional(),
