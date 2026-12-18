@@ -52,6 +52,7 @@ export * from './src/playwright/ui_components';
 // Page-object wrappers and helpers for shared Kibana surfaces.
 export {
   AppMenu,
+  CasesComponent,
   ContentListWrapper,
   Controls,
   DataGrid,
@@ -62,7 +63,9 @@ export {
   UnifiedTabs,
   ListingTable,
   EmbeddableAlertsTablePage,
+  PanelActions,
 } from './src/playwright/page_objects';
+export type { CasesComponentOptions } from './src/playwright/page_objects';
 
 // Scout core types
 export type {

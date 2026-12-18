@@ -8,13 +8,14 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 
 import type {
   BoostProfile,
   BoostProfileType,
   BoostRule,
   BoostRuleListItem,
-  BoostRuleMatch,
+  SimulateBoostResponse,
 } from '../../../common/types';
 import type { RuleFlyoutProps } from './rule_flyout';
 import { RuleFlyout } from './rule_flyout';
@@ -23,7 +24,7 @@ const GIB = 1024 ** 3;
 
 const PROFILES: readonly BoostProfile[] = [
   {
-    name: 'default_indices',
+    name: LABELED_PROFILE_NAME.defaultIndices,
     is_builtin: true,
     type: 'indices',
     min_boost: 1,
@@ -53,7 +54,7 @@ const PROFILES: readonly BoostProfile[] = [
     pinned: false,
   },
   {
-    name: 'default_data_streams_7d',
+    name: LABELED_PROFILE_NAME.defaultDataStreams7d,
     is_builtin: true,
     type: 'data_streams',
     recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
@@ -92,36 +93,49 @@ const RULES: readonly BoostRuleListItem[] = [
   ruleListItem('mobile-clicks-weekly', 'clicks-mobile', 'clickstream-recent', 20, 'data_streams'),
 ];
 
-const target = (
-  name: string,
-  sizeInGib: number,
-  overrides: Partial<BoostRuleMatch> = {}
-): BoostRuleMatch => ({
-  name,
-  storageSizeInBytes: sizeInGib * GIB,
-  ...overrides,
-});
+const INDEX_SIZES_IN_GIB: Record<string, number> = {
+  'archive-2024': 70,
+  'archive-2025': 70,
+  'catalog-2026-fall': 4,
+  'catalog-2026-spring': 4,
+  kibana_sample_data_ecommerce: 0.1,
+  kibana_sample_data_flights: 0.2,
+  products: 12,
+  synonyms: 0.01,
+  users: 1.5,
+  '.internal-alerts': 0.01,
+};
+
+const DATA_STREAM_SIZES_IN_GIB: Record<string, number> = {
+  'clicks-mobile': 10,
+  'clicks-web': 200,
+  'logs-nginx-default': 21,
+  'metrics-system-cpu': 3.4,
+  '.logs-elastic-agent': 1.2,
+};
+
+const toTargets = (sizes: Record<string, number>) => Object.keys(sizes).map((name) => ({ name }));
 
 const TARGETS: RuleFlyoutProps['targets'] = {
-  indices: [
-    target('archive-2024', 70),
-    target('archive-2025', 70),
-    target('catalog-2026-fall', 4, { outrankedByRuleName: 'storefront-catalogs' }),
-    target('catalog-2026-spring', 4, { outrankedByRuleName: 'storefront-catalogs' }),
-    target('kibana_sample_data_ecommerce', 0.1),
-    target('kibana_sample_data_flights', 0.2),
-    target('products', 12, { outrankedByRuleName: 'storefront-products' }),
-    target('synonyms', 0.01),
-    target('users', 1.5),
-    target('.internal-alerts', 0.01),
-  ],
-  data_streams: [
-    target('clicks-mobile', 10, { outrankedByRuleName: 'mobile-clicks-weekly' }),
-    target('clicks-web', 200),
-    target('logs-nginx-default', 21),
-    target('metrics-system-cpu', 3.4),
-    target('.logs-elastic-agent', 1.2),
-  ],
+  indices: toTargets(INDEX_SIZES_IN_GIB),
+  data_streams: toTargets(DATA_STREAM_SIZES_IN_GIB),
+};
+
+// The same for every draft, so the outranked targets show whatever is entered.
+const SIMULATION: SimulateBoostResponse = {
+  storageSizes: Object.fromEntries(
+    Object.entries({ ...INDEX_SIZES_IN_GIB, ...DATA_STREAM_SIZES_IN_GIB }).map(([name, gib]) => [
+      name,
+      gib * GIB,
+    ])
+  ),
+  periodSizes: { recent: 20 * GIB, standard: 60 * GIB, background: 120 * GIB },
+  outrankedByRuleNames: {
+    'catalog-2026-fall': 'storefront-catalogs',
+    'catalog-2026-spring': 'storefront-catalogs',
+    products: 'storefront-products',
+    'clicks-mobile': 'mobile-clicks-weekly',
+  },
 };
 
 const INDICES_RULE: BoostRule = {
@@ -149,6 +163,7 @@ const meta: Meta<RuleFlyoutProps> = {
     profiles: PROFILES,
     rules: RULES,
     targets: TARGETS,
+    simulation: SIMULATION,
     isSaving: false,
     onCreateProfile: async (request) => {
       action('onCreateProfile')(request);
@@ -162,6 +177,8 @@ const meta: Meta<RuleFlyoutProps> = {
     profiles: { table: { disable: true } },
     rules: { table: { disable: true } },
     targets: { table: { disable: true } },
+    simulation: { table: { disable: true } },
+    onDraftChange: { table: { disable: true } },
     onCreateProfile: { table: { disable: true } },
     onSave: { table: { disable: true } },
     onClose: { table: { disable: true } },

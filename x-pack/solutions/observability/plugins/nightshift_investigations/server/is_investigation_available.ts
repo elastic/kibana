@@ -10,14 +10,17 @@ import type { FeatureFlagsStart, KibanaRequest, Logger } from '@kbn/core/server'
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import { resolveNightshiftModel } from '@kbn/nightshift-ai';
+import {
+  getNightshiftConfiguredModels,
+  resolveNightshiftModel,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
 import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import { getNightshiftBoundInvestigationWorkflowId } from '@kbn/workflows/managed';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isEntryPointReady } from './lib/service_account/constants';
 
 export interface InvestigationInfrastructureAvailabilityDependencies {
@@ -29,6 +32,7 @@ export interface InvestigationInfrastructureAvailabilityDependencies {
   /** The investigation agent proposes actions with the proposals plugin's tool. */
   proposals?: ProposalsPluginStart;
   inference?: InferenceServerStart;
+  searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   logger: Logger;
   spaceId?: string;
   spaces?: SpacesPluginStart;
@@ -47,7 +51,6 @@ export const isInvestigationInfrastructureAvailable = async ({
   inference,
   logger,
   spaceId,
-  spaces,
   workflowsExtensions,
   workflowsManagement,
   isServiceAccountExecutionEnabled,
@@ -77,8 +80,7 @@ export const isInvestigationInfrastructureAvailable = async ({
   }
 
   try {
-    const resolvedSpaceId =
-      spaceId ?? spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+    const resolvedSpaceId = spaceId ?? request.spaceId;
     const workflow = await workflowsManagement.management
       .getClient(request)
       .getWorkflow(getNightshiftBoundInvestigationWorkflowId(resolvedSpaceId), resolvedSpaceId);
@@ -100,7 +102,7 @@ export const isInvestigationRunAvailable = async ({
     return false;
   }
 
-  const { inference, request, logger } = dependencies;
+  const { inference, searchInferenceEndpoints, request, logger } = dependencies;
   if (!inference) {
     return false;
   }
@@ -115,6 +117,8 @@ export const isInvestigationRunAvailable = async ({
       // Availability reports whether the model resolves. The restriction is checked on start so
       // a blocked model remains visible and produces the setting-specific error.
       getModelRestriction: async () => ({ defaultOnly: false }),
+      getConfiguredModels: () =>
+        getNightshiftConfiguredModels({ request, searchInferenceEndpoints, step: 'investigation' }),
     });
     return true;
   } catch (error) {

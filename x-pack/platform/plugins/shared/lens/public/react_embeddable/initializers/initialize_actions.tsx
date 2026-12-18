@@ -222,13 +222,14 @@ function createViewUnderlyingDataApis(
   searchContextApi: { timeRange$: PublishingSubject<TimeRange | undefined> },
   parentApi: unknown,
   services: LensEmbeddableStartServices
-): ViewInDiscoverCallbacks {
+): Omit<ViewInDiscoverCallbacks, 'getDiscoverParams'> {
   let viewUnderlyingDataArgs: undefined | ViewUnderlyingDataArgs;
 
   const canViewUnderlyingData$ = new BehaviorSubject<boolean>(false);
 
   return {
     canViewUnderlyingData$,
+    canOpenInDiscover$: canViewUnderlyingData$,
     loadViewUnderlyingData: () => {
       viewUnderlyingDataArgs = loadViewUnderlyingDataArgs(
         getState(),
@@ -259,7 +260,7 @@ export function initializeActionApi(
   services: LensEmbeddableStartServices,
   drilldownsManager: DrilldownsManager
 ): {
-  api: ViewInDiscoverCallbacks & Partial<HasDrilldowns>;
+  api: Omit<ViewInDiscoverCallbacks, 'getDiscoverParams'> & Partial<HasDrilldowns>;
   anyStateChange$: Observable<void>;
   getComparators: () => DrilldownsManager['comparators'];
   getLatestState: () => ReturnType<DrilldownsManager['getLatestState']>;

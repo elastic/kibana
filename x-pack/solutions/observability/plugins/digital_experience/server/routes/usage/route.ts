@@ -19,7 +19,8 @@ import {
   serviceNameParam,
   START_AFTER_END_ISSUE,
 } from '../params';
-import { getSummariesReach } from '../../services/sessions/summaries_reach';
+import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getOtelUsage } from './otel/get_otel_usage';
 
 export const APPLICATION_USAGE_ENDPOINT =
@@ -44,15 +45,18 @@ export const usageRouteRepository = createDigitalExperienceServerRoute({
   ),
   handler: async (resources): Promise<ApplicationUsageResponse> => {
     const { withSegments } = resources.params.query;
-    const [search, summaries] = await Promise.all([
-      toApplicationSearch(resources),
-      // Only the Overview reads the breakdowns' segments, and can read them from the summaries.
-      withSegments
-        ? resources
-            .getSessionsServices()
-            .then(({ taskManager }) => getSummariesReach(taskManager, resources.logger))
-        : null,
-    ]);
-    return getOtelUsage({ ...search, withSegments, summaries });
+    const search = await toApplicationSearch(resources);
+    // Only the Overview reads the breakdowns' segments, and can read them from the summaries.
+    const summaries = withSegments
+      ? await getSummariesReachFor({
+          indices: search.indices,
+          getSessionsServices: resources.getSessionsServices,
+          logger: resources.logger,
+        })
+      : null;
+    // Read on every request, so a changed T applies to past data at once.
+    const { savedObjects } = await resources.context.core;
+    const apdexThreshold = await getApdexThreshold(savedObjects.client, search.serviceName);
+    return getOtelUsage({ ...search, withSegments, summaries, apdexThreshold });
   },
 });

@@ -11,6 +11,7 @@ import { ExecutionStatus, ExecutionType } from '@kbn/workflows';
 import {
   NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
   NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
   NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import type {
@@ -34,6 +35,11 @@ import { reportUnsuccessfulInvestigation } from './report_unsuccessful_investiga
 import type { NotCreatedNoticeDeps } from './notifications/notify_investigation_not_created';
 
 export const FAILURE_SWEEP_BATCH_SIZE = 100;
+// The legacy copy keeps running in spaces set up before the bound sweep existed.
+const SWEEP_WORKFLOW_ORIGIN_IDS: readonly string[] = [
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+];
 // Overlap the five-minute schedule to tolerate scheduling and persistence delays.
 const RECENT_FAILURE_LOOKBACK_MS = 10 * 60_000;
 type Checkpoint = z.infer<typeof sweepInvestigationFailuresCheckpointSchema>;
@@ -78,8 +84,8 @@ const validateSweepWorkflow = async ({
 }: SweepScope): Promise<string> => {
   const installed = await management.getWorkflow(workflowId, spaceId, request);
   if (
-    !installed ||
-    installed.originManagedWorkflowId !== NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID
+    !installed?.originManagedWorkflowId ||
+    !SWEEP_WORKFLOW_ORIGIN_IDS.includes(installed.originManagedWorkflowId)
   ) {
     throw new Error('Failure reconciliation must run from the managed sweep workflow');
   }

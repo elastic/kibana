@@ -5,14 +5,17 @@
  * 2.0.
  */
 
-import type { LevelId } from './graph/levels';
+import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
+import type { GroupId, LevelId } from './graph/levels';
 
 /** Id of the focused group or type node. `undefined` is the whole graph. */
 export type DiscoveryFocus = string | undefined;
 
-export interface DiscoveryNode {
+interface BaseDiscoveryNode {
   id: string;
   level: LevelId;
+  /** The group the node is in, or is. Decides its color. */
+  groupId: GroupId;
   /** What the node was built from: group id, KI type, or `<index>:<id>` for a KI. */
   key: string;
   label: string;
@@ -24,6 +27,24 @@ export interface DiscoveryNode {
   cy: number;
   r: number;
 }
+
+export interface GroupNode extends BaseDiscoveryNode {
+  level: 'group';
+}
+
+export interface TypeNode extends BaseDiscoveryNode {
+  level: 'type';
+}
+
+export interface KiNode extends BaseDiscoveryNode {
+  level: 'ki';
+  /** Radius of the drawn dot, once placed in its cell. `r` is the room around it, for the label. */
+  dotR?: number;
+  /** Where to fetch the document, so nothing parses it back out of `key`. */
+  ki: Pick<KiListItem, 'id' | 'index'>;
+}
+
+export type DiscoveryNode = GroupNode | TypeNode | KiNode;
 
 export interface DiscoveryLayout {
   /** Groups and types, flat. KIs are packed on demand and are not part of the layout. */
@@ -37,4 +58,8 @@ export interface RenderedNode {
   isContainer: boolean;
   /** The focused node. */
   isSelected: boolean;
+  /** Outside the focused node and its path, so it fades out. */
+  isDimmed: boolean;
+  /** Whether its label is drawn below the shape. */
+  isLabelVisible: boolean;
 }

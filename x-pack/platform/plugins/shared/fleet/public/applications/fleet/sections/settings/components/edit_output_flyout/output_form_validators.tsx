@@ -20,6 +20,7 @@ import {
   isValidOtlpHeaderName,
   OTLP_AUTH_CREDENTIAL_MAX_LENGTH,
   OTLP_HEADER_NAME_MAX_LENGTH,
+  sendsToManagedOtlpHost,
 } from '../../../../../../../common/services/otlp_auth';
 
 import { validateSslPathInput, validateSslPathsCombo } from '../ssl_form_validators';
@@ -997,6 +998,21 @@ export function validateOtlpHttpEndpoint(value: string) {
     validateOtlpEndpoint(value) ??
     validateOtlpUrl(value.trim(), OTLP_HTTP_URL_SCHEMES, OTLP_HTTP_URL_EXAMPLE)
   );
+}
+
+/**
+ * The managed OTLP endpoint cannot be an endpoint of an OTLP output until Fleet issues scoped keys
+ * for it (elastic/ingest-dev#10857): the host is compared, whatever its scheme, port and path.
+ */
+export function validateOtlpNotManagedEndpoint(value: string, managedOtlpUrl: string | undefined) {
+  if (sendsToManagedOtlpHost([value ?? ''], managedOtlpUrl)) {
+    return [
+      i18n.translate('xpack.fleet.settings.outputForm.otlpManagedEndpointUnsupported', {
+        defaultMessage:
+          'The managed OTLP endpoint is currently unsupported. Specify the endpoint of your own OTLP receiver.',
+      }),
+    ];
+  }
 }
 
 /** An optional HTTP or HTTPS URL, such as `https://collector:4318/v1/traces`. */

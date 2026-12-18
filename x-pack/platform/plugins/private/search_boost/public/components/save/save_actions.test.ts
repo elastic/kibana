@@ -13,7 +13,11 @@ import { BOOST_QUERY_KEYS } from '../../api';
 import { showErrorToast } from '../error_details/show_error_toast';
 import { createFetchError } from '../test_utils/create_fetch_error';
 import { mockProfiles, mockRules } from '../test_utils/mock_boost_data';
-import { saveProfileWithToasts, saveRuleWithToasts } from './save_actions';
+import {
+  saveProfileWithToasts,
+  saveProjectDefaultWithToasts,
+  saveRuleWithToasts,
+} from './save_actions';
 
 jest.mock('../error_details/show_error_toast', () => ({ showErrorToast: jest.fn() }));
 
@@ -213,6 +217,48 @@ describe('save actions', () => {
       expect(toast.details.failures).toEqual([
         expect.objectContaining({ status: '404', reason: 'Boost rule [catalog] not found' }),
       ]);
+    });
+  });
+
+  describe('saveProjectDefaultWithToasts', () => {
+    const CHANGE = {
+      type: 'data_streams',
+      ruleName: 'default_data_streams',
+      profileName: 'logs-recent-week',
+    } as const;
+
+    it('changes the profile of the default rule without waiting for the lists to load again', async () => {
+      const context = createContext();
+
+      expect(await saveProjectDefaultWithToasts(context, CHANGE)).toEqual({ status: 'saved' });
+
+      expect(context.services.http.put).toHaveBeenCalledWith(
+        '/internal/search_boost/rules/default_data_streams/boost_profile',
+        { body: JSON.stringify({ boost_profile: 'logs-recent-week' }) }
+      );
+      expect(context.services.notifications.toasts.addSuccess).toHaveBeenCalledWith({
+        title: 'Saved the project default for data streams',
+        text: SAVED_TEXT,
+      });
+      const rules = context.queryClient.getQueryData<BoostLists>(BOOST_QUERY_KEYS.lists)?.rules;
+      expect(rules?.find(({ name }) => name === 'default_data_streams')).toMatchObject({
+        boost_profile: 'logs-recent-week',
+      });
+    });
+
+    it('reports a failure in a toast', async () => {
+      const context = createContext();
+      jest
+        .mocked(context.services.http.put)
+        .mockRejectedValueOnce(rejectionFromServer(500, { message: 'Something broke' }));
+
+      expect(await saveProjectDefaultWithToasts(context, CHANGE)).toEqual({ status: 'failed' });
+
+      const [[, toast]] = showErrorToastMock.mock.calls;
+      expect(toast.title).toBe('Unable to save project default');
+      expect(toast.details.description).toBe(
+        'An error prevented the project default for data streams from being saved.'
+      );
     });
   });
 });

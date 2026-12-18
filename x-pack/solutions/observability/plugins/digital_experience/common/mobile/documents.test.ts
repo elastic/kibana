@@ -16,19 +16,20 @@ describe('mobileDocuments', () => {
     );
   });
 
-  it('keeps a mobile SDK name, or the Elastic distribution on a mobile os.name, iPadOS included', () => {
+  it('keeps the Elastic distribution on a mobile os.name, iPadOS included, whatever the SDK name', () => {
     expect(query).toContain(
-      'WHERE (`telemetry.sdk.name` IN ("android", "iOS")) OR `resource.attributes.telemetry.distro.name` == "elastic" AND (`resource.attributes.os.name` IN ("Android", "iOS", "iPadOS"))'
+      'WHERE `resource.attributes.telemetry.distro.name` == "elastic" AND (`resource.attributes.os.name` IN ("Android", "iOS", "iPadOS")) AND COALESCE(`telemetry.sdk.language`, "") != "webjs"'
     );
+    expect(query).not.toContain('telemetry.sdk.name');
   });
 
   it('leaves out EDOT Browser, which reports the device OS too, e.g. iOS on an iPhone', () => {
     expect(query).toContain('COALESCE(`telemetry.sdk.language`, "") != "webjs"');
   });
 
-  it('derives the platform from os.name or the SDK name, not from os.type', () => {
+  it('derives the platform from os.name, not from os.type', () => {
     expect(query).toContain(
-      'EVAL platform = CASE((`resource.attributes.os.name` IN ("Android")) OR `telemetry.sdk.name` == "android", "android", "ios")'
+      'EVAL platform = CASE(`resource.attributes.os.name` IN ("Android"), "android", "ios")'
     );
   });
 });

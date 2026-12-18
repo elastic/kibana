@@ -10,66 +10,61 @@ import { withSpan } from '@kbn/apm-utils';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../../common/core_web_vitals';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { WebVitals } from '../../../../common/types/applications';
-import { toSummedVitalAggregation, toWebVitals } from '../../../lib/helpers/web_vitals';
+import { p75Of, sumOf, type PercentilesAggregation } from '../../../lib/helpers/aggregations';
+import { totalHitsOf } from '../../../lib/helpers/values';
 import {
-  crossingEdgesCondition,
-  withinEdgeShare,
-} from '../../../services/sessions/summaries_cover';
+  summedVitalAggs,
+  type SummedVitalBucket,
+  toSummedVitalAggregation,
+  toWebVitals,
+} from '../../../lib/helpers/web_vitals';
+import { otelSearchDefaults } from '../../../lib/otel/queries';
+import { withinEdgeShare } from '../../../services/sessions/summaries_cover';
 import { OVERVIEW_SESSIONS_WEB_VITALS_SPAN_NAME } from '../constants';
-import { summariesScopeQuery, type SummariesScope } from './summary_filters';
+import {
+  crossingSessionsFilter,
+  summariesScopeQuery,
+  type SummariesScope,
+} from './summary_filters';
 
-export type SessionsWebVitalsParams = SummariesScope;
-
-/** The columns of one vital in `sessionsWebVitalsQuery`'s row. */
-type VitalColumn = 'samples' | 'good' | 'needs_improvement' | 'p75' | 'crossing_samples';
-
-type SessionsWebVitalsRow = Record<`${CoreWebVital}_${VitalColumn}`, number | null> & {
-  recorded_sessions: number;
+export type SessionsWebVitalsParams = SummariesScope & {
+  /** The index expressions the summaries are read from. */
+  indices: DigitalExperienceIndices;
 };
 
-/**
- * The web vitals of the sessions that overlap the period (the request's `filter`,
- * `summariesScopeQuery`), from their summaries: a session counts with all its samples, as in the
- * KPI row. The ratings add up the samples of every session, and the p75 merges their histograms,
- * cast to `tdigest` for ES|QL's `PERCENTILE`, into one distribution, which their own p75s can't
- * give. The `crossing_samples` of a vital are those of the sessions crossing the period's edges,
- * which bound those the summaries have beyond the events.
- */
-export const sessionsWebVitalsQuery = ({
-  start,
-  end,
-}: Pick<SessionsWebVitalsParams, 'start' | 'end'>) =>
-  [
-    `FROM ${SESSIONS_INDEX_PATTERN}`,
-    `| EVAL is_crossing = ${crossingEdgesCondition(start, end)}`,
-    `| STATS ${[
-      'recorded_sessions = COUNT(*)',
-      ...CORE_WEB_VITALS.flatMap((vital) => [
-        `${vital}_samples = SUM(web_vital_samples.${vital}.count)`,
-        `${vital}_good = SUM(web_vital_samples.${vital}.good)`,
-        `${vital}_needs_improvement = SUM(web_vital_samples.${vital}.needs_improvement)`,
-        `${vital}_p75 = PERCENTILE(web_vital_histograms.${vital}::tdigest, 75)`,
-        `${vital}_crossing_samples = SUM(web_vital_samples.${vital}.count) WHERE is_crossing`,
-      ]),
-    ].join(',\n       ')}`,
-  ].join('\n');
+type SessionsWebVitalsAggregations = Record<
+  CoreWebVital,
+  SummedVitalBucket & { p75: PercentilesAggregation }
+> & {
+  crossing: Record<CoreWebVital, { value: number }>;
+};
 
-const valueOf = (value: number | null | undefined): number => value ?? 0;
+const sessionsWebVitalsSearch = (params: SessionsWebVitalsParams): estypes.SearchRequest => ({
+  ...otelSearchDefaults(params.indices.browserSessions),
+  // Distinguish no sessions from sessions without any vital samples.
+  track_total_hits: 1,
+  query: summariesScopeQuery(params),
+  aggs: {
+    // Native percentiles merge histograms without casting each session's five fields to t-digests.
+    ...Object.fromEntries(
+      CORE_WEB_VITALS.map((vital) => [
+        vital,
+        summedVitalAggs(vital, { p75: p75Of(`web_vital_histograms.${vital}`) }),
+      ])
+    ),
+    crossing: {
+      filter: crossingSessionsFilter(params.start, params.end),
+      aggs: Object.fromEntries(
+        CORE_WEB_VITALS.map((vital) => [vital, sumOf(`web_vital_samples.${vital}.count`)])
+      ),
+    },
+  },
+});
 
-const toSessionsWebVitals = (row: SessionsWebVitalsRow): WebVitals => {
-  const vitalOf = (vital: CoreWebVital) => {
-    const p75 = row[`${vital}_p75`];
-    return toSummedVitalAggregation(
-      {
-        samples: { value: valueOf(row[`${vital}_samples`]) },
-        good: { value: valueOf(row[`${vital}_good`]) },
-        needsImprovement: { value: valueOf(row[`${vital}_needs_improvement`]) },
-      },
-      { values: p75 === null ? [] : [{ key: 75, value: p75 }] }
-    );
-  };
+const toSessionsWebVitals = (aggs: SessionsWebVitalsAggregations): WebVitals => {
+  const vitalOf = (vital: CoreWebVital) => toSummedVitalAggregation(aggs[vital], aggs[vital].p75);
   return toWebVitals({
     lcp: vitalOf('lcp'),
     inp: vitalOf('inp'),
@@ -79,21 +74,13 @@ const toSessionsWebVitals = (row: SessionsWebVitalsRow): WebVitals => {
   });
 };
 
-const isWithinEdgeShare = (row: SessionsWebVitalsRow): boolean =>
+const isWithinEdgeShare = (aggs: SessionsWebVitalsAggregations): boolean =>
   withinEdgeShare(
     CORE_WEB_VITALS.map((vital) => ({
-      total: valueOf(row[`${vital}_samples`]),
-      crossing: valueOf(row[`${vital}_crossing_samples`]),
+      total: aggs[vital].samples.value,
+      crossing: aggs.crossing[vital].value,
     }))
   );
-
-/** The one row of the query's columns and values. */
-const firstRow = ({ columns, values }: estypes.EsqlEsqlResult): SessionsWebVitalsRow | undefined =>
-  values[0]
-    ? (Object.fromEntries(
-        columns.map(({ name }, index) => [name, values[0][index]])
-      ) as SessionsWebVitalsRow)
-    : undefined;
 
 /**
  * The web vitals of the period from the session summaries, or `undefined` when they can't answer:
@@ -108,18 +95,12 @@ export const getSessionsWebVitals = (
 ): Promise<WebVitals | undefined> =>
   withSpan(OVERVIEW_SESSIONS_WEB_VITALS_SPAN_NAME, async () => {
     try {
-      const row = firstRow(
-        await esClient.esql.query(
-          {
-            query: sessionsWebVitalsQuery(params),
-            filter: summariesScopeQuery(params),
-            allow_partial_results: false,
-          },
-          { signal }
-        )
+      const { aggregations, hits } = await esClient.search<never, SessionsWebVitalsAggregations>(
+        sessionsWebVitalsSearch(params),
+        { signal }
       );
-      return row && row.recorded_sessions > 0 && isWithinEdgeShare(row)
-        ? toSessionsWebVitals(row)
+      return aggregations && totalHitsOf(hits.total) > 0 && isWithinEdgeShare(aggregations)
+        ? toSessionsWebVitals(aggregations)
         : undefined;
     } catch (error) {
       // The Overview route asks for the Overview's privileges, not the read of the summaries.
