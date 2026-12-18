@@ -56,7 +56,7 @@ export const getBrowserProxy = (): BrowserProxy | undefined => {
   let url: URL;
   try {
     url = new URL(proxyUrl);
-  } catch (error) {
+  } catch {
     return undefined;
   }
 
