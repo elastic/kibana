@@ -26,6 +26,7 @@ import {
   CASES_PATH,
   CONFIGURATIONS_PATH,
   COVERAGE_OVERVIEW_PATH,
+  DETONATE_PATH,
   DASHBOARDS_PATH,
   DE_RULE_HEALTH_PATH,
   DE_SPACE_RULES_HEALTH_PATH,
@@ -287,6 +288,13 @@ export const isCoverageOverviewPath = (pathname: string): boolean =>
     strict: false,
   });
 
+export const isDetonatePath = (pathname: string): boolean =>
+  !!matchPath(pathname, {
+    path: DETONATE_PATH,
+    exact: true,
+    strict: false,
+  });
+
 export const isCloudSecurityPosturePath = (pathname: string): boolean =>
   !!matchPath(pathname, {
     path: CLOUD_SECURITY_POSTURE_BASE_PATH,
@@ -372,6 +380,7 @@ export const isPageWithAppHeaderPath = (pathname: string): boolean =>
     isRuleEditPath,
     isRuleDetailsPath,
     isCoverageOverviewPath,
+    isDetonatePath,
     isExceptionsPath,
     isCloudSecurityPosturePath,
     isCloudDefendPath,

@@ -168,6 +168,8 @@
     "@kbn/security-solution-features",
     "@kbn/content-management-plugin",
     "@kbn/discover-utils",
+    "@kbn/flyout-info-blocks",
+    "@kbn/flyout-template",
     "@kbn/core-application-common",
     "@kbn/openapi-generator",
     "@kbn/openapi-bundler",

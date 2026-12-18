@@ -17,9 +17,12 @@ import {
   ALERTS_PATH,
   ATTACK_DISCOVERY_FEATURE_ID,
   ATTACKS_PATH,
+  DETONATE_PATH,
+  THREAT_COMMANDS_PATH,
+  THREAT_HUNTS_PATH,
   SecurityPageName,
 } from '../../common/constants';
-import { ALERT_SUMMARY, ALERTS, ATTACKS } from '../app/translations';
+import { ALERT_SUMMARY, ALERTS, ATTACKS, DETONATE } from '../app/translations';
 import type { LinkItem } from '../common/links/types';
 import { IconAlerts } from '../common/icons/alerts';
 import { IconAttacks } from '../common/icons/attacks';
@@ -65,6 +68,61 @@ const attacksSubLink: LinkItem = {
   landingIcon: IconAttacks,
 };
 
+const detonateSubLink: LinkItem = {
+  capabilities: [[ALERTS_UI_READ_PRIVILEGE, ALERTS_UI_DETECTIONS_PRIVILEGE]],
+  globalSearchKeywords: [
+    i18n.translate('xpack.securitySolution.appLinks.detonate', {
+      defaultMessage: 'Detonate',
+    }),
+  ],
+  hideTimeline: true,
+  id: SecurityPageName.detonate,
+  path: DETONATE_PATH,
+  title: DETONATE,
+  description: i18n.translate('xpack.securitySolution.appLinks.detonate.description', {
+    defaultMessage:
+      'Run suspicious files in an isolated sandbox and review their behavior reports.',
+  }),
+};
+
+const placeholderThreatIntelLink = (
+  id: SecurityPageName.threatHunts | SecurityPageName.threatCommands,
+  path: string,
+  title: string,
+  description: string
+): LinkItem => ({
+  capabilities: [[ALERTS_UI_READ_PRIVILEGE, ALERTS_UI_DETECTIONS_PRIVILEGE]],
+  globalSearchKeywords: [title],
+  hideTimeline: true,
+  id,
+  path,
+  title,
+  description,
+});
+
+/** Prototype pages of the Threat Intel menu. They only show a placeholder. */
+export const threatHuntsLink: LinkItem = placeholderThreatIntelLink(
+  SecurityPageName.threatHunts,
+  THREAT_HUNTS_PATH,
+  i18n.translate('xpack.securitySolution.appLinks.threatHunts', {
+    defaultMessage: 'Threat Intelligence Hunts',
+  }),
+  i18n.translate('xpack.securitySolution.appLinks.threatHunts.description', {
+    defaultMessage: 'Hunt for threats in your data using the latest threat intelligence.',
+  })
+);
+
+export const threatCommandsLink: LinkItem = placeholderThreatIntelLink(
+  SecurityPageName.threatCommands,
+  THREAT_COMMANDS_PATH,
+  i18n.translate('xpack.securitySolution.appLinks.threatCommands', {
+    defaultMessage: 'Threat Commands',
+  }),
+  i18n.translate('xpack.securitySolution.appLinks.threatCommands.description', {
+    defaultMessage: 'Run commands to act on threats found with threat intelligence.',
+  })
+);
+
 export const alertDetectionsLinks: LinkItem = {
   id: SecurityPageName.alertDetections,
   title: i18n.translate('xpack.securitySolution.appLinks.alertDetections.title', {
@@ -81,14 +139,14 @@ export const alertDetectionsLinks: LinkItem = {
       defaultMessage: 'Detections',
     }),
   ],
-  links: [attacksSubLink, alertsSubLink],
+  links: [attacksSubLink, alertsSubLink, detonateSubLink],
   skipUrlState: true,
   categories: [
     {
       label: i18n.translate('xpack.securitySolution.appLinks.category.views', {
         defaultMessage: 'Views',
       }),
-      linkIds: [SecurityPageName.attacks, SecurityPageName.alerts],
+      linkIds: [SecurityPageName.attacks, SecurityPageName.alerts, SecurityPageName.detonate],
     },
   ],
 };

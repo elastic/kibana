@@ -99,6 +99,12 @@ const securityCapabilityMessages = [
       defaultMessage: 'I can create workflows',
     }
   ),
+  i18n.translate(
+    'xpack.agentBuilder.conversations.newConversationPrompt.security.detonateFilesDetail',
+    {
+      defaultMessage: 'I can detonate files',
+    }
+  ),
 ] as const;
 
 const elasticsearchCapabilityMessages = [

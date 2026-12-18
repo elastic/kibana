@@ -11,8 +11,14 @@ import {
   ResponseActionTypesEnum,
 } from '../../../common/api/detection_engine/model/rule_response_actions';
 
+/**
+ * Prototype-only response action type. It lives in the UI only: it is not part of the rule
+ * response actions API schema yet, so rules using it can't be saved.
+ */
+export const DETONATE_RESPONSE_ACTION_TYPE_ID = '.detonate' as const;
+
 export interface ResponseActionType {
-  id: ResponseActionTypes;
+  id: ResponseActionTypes | typeof DETONATE_RESPONSE_ACTION_TYPE_ID;
   name: string;
   iconClass: string;
   disabled?: boolean;
@@ -28,7 +34,10 @@ export const getSupportedResponseActions = (
 ): ResponseActionType[] =>
   actionTypes.reduce((acc: ResponseActionType[], actionType) => {
     const isEndpointAction = actionType.id === ResponseActionTypesEnum['.endpoint'];
-    if (ResponseActionTypes.options.includes(actionType.id))
+    if (
+      actionType.id === DETONATE_RESPONSE_ACTION_TYPE_ID ||
+      ResponseActionTypes.options.includes(actionType.id)
+    )
       return [
         ...acc,
         { ...actionType, disabled: isEndpointAction ? !userPermissions.endpoint : undefined },
@@ -46,5 +55,10 @@ export const responseActionTypes: ResponseActionType[] = [
     id: ResponseActionTypesEnum['.endpoint'],
     name: 'Elastic Defend',
     iconClass: 'logoSecurity',
+  },
+  {
+    id: DETONATE_RESPONSE_ACTION_TYPE_ID,
+    name: 'Detonate',
+    iconClass: 'bug',
   },
 ];
