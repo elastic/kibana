@@ -87,6 +87,25 @@ describe('Transform partial URL state into form state', () => {
         })
       ).toMatchSnapshot();
     });
+
+    it('handles partial Custom ES|QL state', () => {
+      expect(
+        transform({
+          indicator: {
+            type: 'sli.esql.custom',
+            params: { query: 'FROM override-*' },
+          },
+        })?.indicator
+      ).toEqual({
+        type: 'sli.esql.custom',
+        params: {
+          query: 'FROM override-*',
+          good: '',
+          total: 'COUNT(*)',
+          timestampField: '@timestamp',
+        },
+      });
+    });
   });
 
   it('handles partial Custom Metric state', () => {

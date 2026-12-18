@@ -177,6 +177,7 @@ describe('OAS conversion × z.codec', () => {
         'SLOIndicator',
         'SLOObjective',
         'SLOIndicatorPropertiesCustomKql',
+        'SLOIndicatorPropertiesCustomEsql',
         'SLOIndicatorPropertiesApmLatency',
       ])
     );
@@ -186,6 +187,7 @@ describe('OAS conversion × z.codec', () => {
       propertyName: 'type',
       mapping: expect.objectContaining({
         'sli.kql.custom': '#/components/schemas/SLOIndicatorPropertiesCustomKql',
+        'sli.esql.custom': '#/components/schemas/SLOIndicatorPropertiesCustomEsql',
       }),
     });
 

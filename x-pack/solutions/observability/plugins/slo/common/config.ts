@@ -21,6 +21,7 @@ export const configSchema = schema.object({
   staleInstancesCleanupTaskEnabled: schema.boolean({ defaultValue: false }),
   compositeSloSummaryTaskEnabled: schema.boolean({ defaultValue: true }),
   sliEmptyIndexCleanupTaskEnabled: schema.boolean({ defaultValue: true }),
+  esqlRollupTaskEnabled: schema.boolean({ defaultValue: true }),
   enabled: schema.boolean({ defaultValue: true }),
   sliRetention: schema.maybe(
     schema.object({

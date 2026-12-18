@@ -17,6 +17,7 @@ export const baseTaskConfig: SLOConfig = {
   staleInstancesCleanupTaskEnabled: false,
   compositeSloSummaryTaskEnabled: true,
   sliEmptyIndexCleanupTaskEnabled: true,
+  esqlRollupTaskEnabled: true,
   enabled: true,
 };
 

@@ -16,6 +16,7 @@ import {
   createTransformManagerMock,
 } from '../../mocks';
 import { runBulkDelete } from './run_bulk_delete';
+import { createEsqlExecutionRepositoryMock } from '../../esql_rollup/esql_execution_repository.mock';
 
 describe('runBulkDelete', () => {
   let telemetry: jest.Mocked<SloTelemetryReporter>;
@@ -31,7 +32,8 @@ describe('runBulkDelete', () => {
       elasticsearchServiceMock.createScopedClusterClient(),
       rulesClientMock.create(),
       loggingSystemMock.createLogger(),
-      telemetry
+      telemetry,
+      createEsqlExecutionRepositoryMock()
     );
     executeSpy = jest
       .spyOn(deleteSLO, 'execute')

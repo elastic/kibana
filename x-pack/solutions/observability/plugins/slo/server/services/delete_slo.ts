@@ -23,6 +23,8 @@ import { retryTransientEsErrors } from '../utils/retry';
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import type { ITransformManager } from './transform_manager';
 import { getSloApmLabels } from './utils';
+import type { EsqlExecutionRepository } from './esql_rollup/esql_execution_repository';
+import { isEsqlSLO } from './esql_rollup/is_esql_slo';
 
 interface Options {
   skipDataDeletion: boolean;
@@ -39,6 +41,7 @@ export class DeleteSLO {
     private rulesClient: RulesClientApi,
     private logger: Logger,
     private telemetry: SloTelemetryReporter,
+    private esqlExecutionRepository: EsqlExecutionRepository,
     private signal: AbortSignal = new AbortController().signal
   ) {}
 
@@ -74,6 +77,9 @@ export class DeleteSLO {
         )
       ),
       this.repository.deleteById(slo.id, { ignoreNotFound: true }),
+      ...(isEsqlSLO(slo)
+        ? [this.esqlExecutionRepository.invalidateAndDelete(slo.id, slo.revision)]
+        : []),
     ]);
 
     this.telemetry.report(SLO_DELETED_EBT_EVENT_TYPE, () => ({

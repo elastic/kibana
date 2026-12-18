@@ -20,6 +20,7 @@
       "dataViewFieldEditor",
       "dataViews",
       "discoverShared",
+      "encryptedSavedObjects",
       "embeddable",
       "features",
       "fieldFormats",
@@ -53,6 +54,7 @@
       "nightshiftInvestigations"
     ],
     "requiredBundles": [
+      "esql",
       "embeddable",
       "ingestPipelines",
       "kibanaReact",

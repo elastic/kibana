@@ -8,6 +8,7 @@
 import type {
   apmTransactionDurationIndicatorSchema,
   apmTransactionErrorRateIndicatorSchema,
+  esqlCustomIndicatorSchema,
   indicatorSchema,
   indicatorTypesSchema,
   kqlCustomIndicatorSchema,
@@ -18,6 +19,7 @@ import type { z } from '@kbn/zod';
 type APMTransactionErrorRateIndicator = z.output<typeof apmTransactionErrorRateIndicatorSchema>;
 type APMTransactionDurationIndicator = z.output<typeof apmTransactionDurationIndicatorSchema>;
 type KQLCustomIndicator = z.output<typeof kqlCustomIndicatorSchema>;
+type ESQLCustomIndicator = z.output<typeof esqlCustomIndicatorSchema>;
 type MetricCustomIndicator = z.output<typeof metricCustomIndicatorSchema>;
 type Indicator = z.output<typeof indicatorSchema>;
 type IndicatorTypes = z.output<typeof indicatorTypesSchema>;
@@ -28,5 +30,6 @@ export type {
   APMTransactionErrorRateIndicator,
   APMTransactionDurationIndicator,
   KQLCustomIndicator,
+  ESQLCustomIndicator,
   MetricCustomIndicator,
 };

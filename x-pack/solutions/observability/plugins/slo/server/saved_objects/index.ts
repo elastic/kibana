@@ -14,3 +14,8 @@ export {
   SO_SLO_GLOBAL_SETTINGS_TYPE,
   SLO_GLOBAL_SETTINGS_ID,
 } from './slo_global_settings';
+export {
+  sloEsqlExecution,
+  sloEsqlExecutionEncryption,
+  getEsqlExecutionId,
+} from './slo_esql_execution';

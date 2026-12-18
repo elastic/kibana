@@ -12,6 +12,7 @@ import {
   APM_LATENCY_DEFAULT_VALUES,
   BUDGETING_METHOD_OPTIONS,
   CUSTOM_KQL_DEFAULT_VALUES,
+  ESQL_CUSTOM_DEFAULT_VALUES,
   HISTOGRAM_DEFAULT_VALUES,
   SLO_EDIT_FORM_DEFAULT_VALUES,
   SLO_EDIT_FORM_DEFAULT_VALUES_CUSTOM_METRIC,
@@ -40,6 +41,8 @@ export const getIndicatorTypeDefaultValues = (
       };
     case 'sli.kql.custom':
       return { ...SLO_EDIT_FORM_DEFAULT_VALUES, indicator: CUSTOM_KQL_DEFAULT_VALUES };
+    case 'sli.esql.custom':
+      return { ...SLO_EDIT_FORM_DEFAULT_VALUES, indicator: ESQL_CUSTOM_DEFAULT_VALUES };
     case 'sli.histogram.custom':
       return { ...SLO_EDIT_FORM_DEFAULT_VALUES, indicator: HISTOGRAM_DEFAULT_VALUES };
     case 'sli.apm.transactionDuration':

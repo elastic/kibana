@@ -8,7 +8,12 @@
 import { z, lazySchema } from '@kbn/zod';
 
 import { allOrAnyString } from './common';
-import { MAX_ARRAY_LENGTH, MAX_KEYWORD_LENGTH } from './limits';
+import {
+  MAX_ARRAY_LENGTH,
+  MAX_ESQL_EXPRESSION_LENGTH,
+  MAX_ESQL_QUERY_LENGTH,
+  MAX_KEYWORD_LENGTH,
+} from './limits';
 
 const kqlQuerySchema = z.string().describe('the KQL query to filter the documents with.');
 
@@ -148,6 +153,40 @@ const kqlCustomIndicatorSchema = z
     id: 'SLOIndicatorPropertiesCustomKql',
     description: 'Defines properties for a custom query indicator type',
   });
+
+const esqlCustomIndicatorTypeSchema = lazySchema(() => z.literal('sli.esql.custom'));
+const esqlCustomIndicatorSchema = lazySchema(() =>
+  z
+    .object({
+      type: esqlCustomIndicatorTypeSchema.describe('The type of indicator.'),
+      params: z
+        .object({
+          query: z
+            .string()
+            .max(MAX_ESQL_QUERY_LENGTH)
+            .describe(
+              'The ES|QL source query, starting with a FROM or TS command, that selects the events.'
+            ),
+          good: z
+            .string()
+            .max(MAX_ESQL_EXPRESSION_LENGTH)
+            .describe('The ES|QL aggregate expression that computes the good events.'),
+          total: z
+            .string()
+            .max(MAX_ESQL_EXPRESSION_LENGTH)
+            .describe('The ES|QL aggregate expression that computes the total events.'),
+          timestampField: z
+            .string()
+            .max(MAX_KEYWORD_LENGTH)
+            .describe('The timestamp field used in the source indice.'),
+        })
+        .describe('An object containing the indicator parameters.'),
+    })
+    .meta({
+      id: 'SLOIndicatorPropertiesCustomEsql',
+      description: 'Defines properties for a custom ES|QL indicator type',
+    })
+);
 
 const timesliceMetricComparator = z
   .enum(['GT', 'GTE', 'LT', 'LTE'])
@@ -350,17 +389,20 @@ const syntheticsAvailabilityIndicatorSchema = z
     description: 'Defines properties for a synthetics availability indicator type',
   });
 
-const indicatorTypesSchema = z
-  .union([
-    apmTransactionDurationIndicatorTypeSchema,
-    apmTransactionErrorRateIndicatorTypeSchema,
-    syntheticsAvailabilityIndicatorTypeSchema,
-    kqlCustomIndicatorTypeSchema,
-    metricCustomIndicatorTypeSchema,
-    timesliceMetricIndicatorTypeSchema,
-    histogramIndicatorTypeSchema,
-  ])
-  .describe('The type of indicator.');
+const indicatorTypesSchema = lazySchema(() =>
+  z
+    .union([
+      apmTransactionDurationIndicatorTypeSchema,
+      apmTransactionErrorRateIndicatorTypeSchema,
+      syntheticsAvailabilityIndicatorTypeSchema,
+      kqlCustomIndicatorTypeSchema,
+      esqlCustomIndicatorTypeSchema,
+      metricCustomIndicatorTypeSchema,
+      timesliceMetricIndicatorTypeSchema,
+      histogramIndicatorTypeSchema,
+    ])
+    .describe('The type of indicator.')
+);
 
 /**
  * Codec between a comma separated list of indicator types
@@ -382,15 +424,18 @@ const indicatorTypesArraySchema = z.codec(
   }
 );
 
-const indicatorUnion = z.discriminatedUnion('type', [
-  apmTransactionDurationIndicatorSchema,
-  apmTransactionErrorRateIndicatorSchema,
-  syntheticsAvailabilityIndicatorSchema,
-  kqlCustomIndicatorSchema,
-  metricCustomIndicatorSchema,
-  timesliceMetricIndicatorSchema,
-  histogramIndicatorSchema,
-]);
+const indicatorUnion = lazySchema(() =>
+  z.discriminatedUnion('type', [
+    apmTransactionDurationIndicatorSchema,
+    apmTransactionErrorRateIndicatorSchema,
+    syntheticsAvailabilityIndicatorSchema,
+    kqlCustomIndicatorSchema,
+    esqlCustomIndicatorSchema,
+    metricCustomIndicatorSchema,
+    timesliceMetricIndicatorSchema,
+    histogramIndicatorSchema,
+  ])
+);
 
 // Derives the OAS discriminator mapping from the variants so each component
 // name stays defined exactly once, on the variant's `.meta({ id })`.
@@ -428,6 +473,8 @@ export {
   syntheticsAvailabilityIndicatorTypeSchema,
   kqlCustomIndicatorSchema,
   kqlCustomIndicatorTypeSchema,
+  esqlCustomIndicatorSchema,
+  esqlCustomIndicatorTypeSchema,
   metricCustomIndicatorSchema,
   metricCustomIndicatorTypeSchema,
   metricCustomDocCountMetric,

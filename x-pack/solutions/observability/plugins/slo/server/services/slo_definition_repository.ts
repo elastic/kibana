@@ -159,64 +159,7 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
   }
 
   private toSLO(storedSLOObject: SavedObject<StoredSLODefinition>): SLODefinition | undefined {
-    const storedSLO = storedSLOObject.attributes;
-    const dashboardsIds = this.getDashboardsIds({
-      dashboardsRef: storedSLO.artifacts?.dashboards,
-      references: storedSLOObject.references,
-    });
-
-    const result = sloDefinitionSchema.safeParse({
-      ...storedSLO,
-      // groupBy was added in 8.10.0
-      groupBy: storedSLO.groupBy ?? ALL_VALUE,
-      // version was added in 8.12.0. This is a safeguard against SO migration issue.
-      // if not present, we considered the version to be 1, e.g. not migrated.
-      // We would need to call the _reset api on this SLO.
-      version: storedSLO.version ?? 1,
-      // settings.preventInitialBackfill was added in 8.15.0
-      // never backfill preventCrossProjectSearch or projectRoutings — absence must stay absence
-      settings: merge(
-        {
-          preventInitialBackfill: false,
-          syncDelay: '1m',
-          frequency: '1m',
-        },
-        storedSLO.settings
-      ),
-      createdBy: storedSLO.createdBy ?? storedSLOObject.created_by,
-      updatedBy: storedSLO.updatedBy ?? storedSLOObject.updated_by,
-      artifacts: { dashboards: dashboardsIds },
-    });
-
-    if (!result.success) {
-      this.logger.debug(`Invalid stored SLO with ID [${storedSLO.id}]`);
-      return undefined;
-    }
-
-    return result.data;
-  }
-
-  private getDashboardsIds({
-    dashboardsRef,
-    references,
-  }: {
-    dashboardsRef?: { refId: string }[];
-    references: SavedObjectReference[];
-  }): { id: string }[] {
-    if (!dashboardsRef || dashboardsRef.length === 0) {
-      return [];
-    }
-
-    const refMap = new Map(references.map(({ name, id }) => [name, id]));
-
-    return dashboardsRef.flatMap(({ refId }) => {
-      const id = refMap.get(refId);
-      if (!id) {
-        this.logger.debug(`Invalid reference [${refId}]`);
-        return [];
-      }
-      return [{ id }];
-    });
+    return toSLODefinition(storedSLOObject, this.logger);
   }
 
   private isSLO(slo: SLODefinition | undefined): slo is SLODefinition {
@@ -245,3 +188,71 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
     };
   }
 }
+
+/** Decodes a stored SLO, applying the defaults of the fields added after its creation. */
+export const toSLODefinition = (
+  storedSLOObject: SavedObject<StoredSLODefinition>,
+  logger: Logger
+): SLODefinition | undefined => {
+  const storedSLO = storedSLOObject.attributes;
+  const dashboardsIds = getDashboardsIds({
+    dashboardsRef: storedSLO.artifacts?.dashboards,
+    references: storedSLOObject.references,
+    logger,
+  });
+
+  const result = sloDefinitionSchema.safeParse({
+    ...storedSLO,
+    // groupBy was added in 8.10.0
+    groupBy: storedSLO.groupBy ?? ALL_VALUE,
+    // version was added in 8.12.0. This is a safeguard against SO migration issue.
+    // if not present, we considered the version to be 1, e.g. not migrated.
+    // We would need to call the _reset api on this SLO.
+    version: storedSLO.version ?? 1,
+    // settings.preventInitialBackfill was added in 8.15.0
+    // never backfill preventCrossProjectSearch or projectRoutings — absence must stay absence
+    settings: merge(
+      {
+        preventInitialBackfill: false,
+        syncDelay: '1m',
+        frequency: '1m',
+      },
+      storedSLO.settings
+    ),
+    createdBy: storedSLO.createdBy ?? storedSLOObject.created_by,
+    updatedBy: storedSLO.updatedBy ?? storedSLOObject.updated_by,
+    artifacts: { dashboards: dashboardsIds },
+  });
+
+  if (!result.success) {
+    logger.debug(`Invalid stored SLO with ID [${storedSLO.id}]`);
+    return undefined;
+  }
+
+  return result.data;
+};
+
+const getDashboardsIds = ({
+  dashboardsRef,
+  references,
+  logger,
+}: {
+  dashboardsRef?: { refId: string }[];
+  references: SavedObjectReference[];
+  logger: Logger;
+}): { id: string }[] => {
+  if (!dashboardsRef || dashboardsRef.length === 0) {
+    return [];
+  }
+
+  const refMap = new Map(references.map(({ name, id }) => [name, id]));
+
+  return dashboardsRef.flatMap(({ refId }) => {
+    const id = refMap.get(refId);
+    if (!id) {
+      logger.debug(`Invalid reference [${refId}]`);
+      return [];
+    }
+    return [{ id }];
+  });
+};

@@ -23,7 +23,7 @@ export function createTransformGenerators(
   dataViewsService: DataViewsService,
   isServerless: boolean,
   isCpsAvailable: boolean = false
-): Record<IndicatorTypes, TransformGenerator> {
+): Record<Exclude<IndicatorTypes, 'sli.esql.custom'>, TransformGenerator> {
   return {
     'sli.apm.transactionDuration': new ApmTransactionDurationTransformGenerator(
       spaceId,

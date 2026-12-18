@@ -6,8 +6,8 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { SecurityException } from '../../errors';
-import { createSLO } from '../fixtures/slo';
+import { IllegalArgumentError, SecurityException } from '../../errors';
+import { createESQLCustomIndicator, createSLO } from '../fixtures/slo';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './assert_expected_indicator_source_index_privileges';
 
 const privilegesResponse = (hasAllRequested: boolean) => ({
@@ -47,5 +47,57 @@ describe('assertExpectedIndicatorSourceIndexPrivileges', () => {
     await assertExpectedIndicatorSourceIndexPrivileges(slo, esClient, { signal });
 
     expect(esClient.security.hasPrivileges).toHaveBeenCalledWith(expect.any(Object), { signal });
+  });
+
+  describe('ES|QL indicator', () => {
+    it.each([
+      ['FROM logs-a,logs-b* | WHERE x > 1', ['logs-a', 'logs-b*']],
+      ['TS metrics-tsds', ['metrics-tsds']],
+    ])('checks the source indices of [%s]', async (query, names) => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+      esClient.security.hasPrivileges.mockResolvedValue(privilegesResponse(true));
+
+      await assertExpectedIndicatorSourceIndexPrivileges(
+        createSLO({ indicator: createESQLCustomIndicator({ query }) }),
+        esClient
+      );
+
+      expect(esClient.security.hasPrivileges).toHaveBeenCalledWith(
+        { index: [{ names, privileges: ['read', 'view_index_metadata'] }] },
+        { signal: undefined }
+      );
+    });
+
+    it('checks the sources of the generated query when a comment spans the query and an expression', async () => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+      esClient.security.hasPrivileges.mockResolvedValue(privilegesResponse(true));
+
+      await assertExpectedIndicatorSourceIndexPrivileges(
+        createSLO({
+          indicator: createESQLCustomIndicator({
+            query: 'FROM logs-a, /*',
+            good: '*/ secret-* | STATS `slo.numerator` = COUNT(*)',
+          }),
+        }),
+        esClient
+      );
+
+      expect(esClient.security.hasPrivileges).toHaveBeenCalledWith(
+        { index: [{ names: ['logs-a', 'secret-*'], privileges: ['read', 'view_index_metadata'] }] },
+        { signal: undefined }
+      );
+    });
+
+    it('rejects a query without source indices', async () => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+
+      await expect(
+        assertExpectedIndicatorSourceIndexPrivileges(
+          createSLO({ indicator: createESQLCustomIndicator({ query: 'ROW a = 1' }) }),
+          esClient
+        )
+      ).rejects.toThrow(IllegalArgumentError);
+      expect(esClient.security.hasPrivileges).not.toHaveBeenCalled();
+    });
   });
 });

@@ -91,6 +91,17 @@ function getDummyIndicator(summaryDoc: EsSummaryDocument): Indicator {
         },
       };
       break;
+    case 'sli.esql.custom':
+      indicator = {
+        type: indicatorType,
+        params: {
+          query: '',
+          good: '',
+          total: '',
+          timestampField: '',
+        },
+      };
+      break;
     case 'sli.apm.transactionDuration':
       indicator = {
         type: indicatorType,
