@@ -19,6 +19,7 @@ import { ML_INTERNAL_BASE_PATH, type MlFeatures } from '../../common/constants/a
 import { DEFAULT_TRAINED_MODELS_PAGE_SIZE } from '../../common/constants/trained_models';
 import { wrapError } from '../client/error_wrapper';
 import { modelsProvider } from '../models/model_management';
+import { checkPipelineModelsInSpace } from '../models/model_management/pipeline_model_ids';
 import type { RouteInitialization } from '../types';
 import { forceQuerySchema } from './schemas/anomaly_detectors_schema';
 import {
@@ -319,22 +320,25 @@ export function trainedModelsRoutes(
           },
         },
       },
-      routeGuard.fullLicenseAPIGuard(async ({ client, request, mlClient, response }) => {
-        try {
-          const { pipeline, pipelineName } = request.body;
-          const body = await modelsProvider(
-            client,
-            mlClient,
-            cloud,
-            getEnabledFeatures()
-          ).createInferencePipeline(pipeline!, pipelineName);
-          return response.ok({
-            body,
-          });
-        } catch (e) {
-          return response.customError(wrapError(e));
+      routeGuard.fullLicenseAPIGuard(
+        async ({ client, request, mlClient, response, mlSavedObjectService }) => {
+          try {
+            const { pipeline, pipelineName } = request.body;
+            await checkPipelineModelsInSpace(pipeline, client, mlSavedObjectService);
+            const body = await modelsProvider(
+              client,
+              mlClient,
+              cloud,
+              getEnabledFeatures()
+            ).createInferencePipeline(pipeline!, pipelineName);
+            return response.ok({
+              body,
+            });
+          } catch (e) {
+            return response.customError(wrapError(e));
+          }
         }
-      })
+      )
     );
 
   router.versioned
@@ -588,22 +592,25 @@ export function trainedModelsRoutes(
           },
         },
       },
-      routeGuard.fullLicenseAPIGuard(async ({ client, mlClient, request, response }) => {
-        try {
-          const { pipeline, docs } = request.body;
-          const body = await modelsProvider(
-            client,
-            mlClient,
-            cloud,
-            getEnabledFeatures()
-          ).simulatePipeline(docs, pipeline);
-          return response.ok({
-            body,
-          });
-        } catch (e) {
-          return response.customError(wrapPipelineSimulateError(e));
+      routeGuard.fullLicenseAPIGuard(
+        async ({ client, mlClient, request, response, mlSavedObjectService }) => {
+          try {
+            const { pipeline, docs } = request.body;
+            await checkPipelineModelsInSpace(pipeline, client, mlSavedObjectService);
+            const body = await modelsProvider(
+              client,
+              mlClient,
+              cloud,
+              getEnabledFeatures()
+            ).simulatePipeline(docs, pipeline);
+            return response.ok({
+              body,
+            });
+          } catch (e) {
+            return response.customError(wrapPipelineSimulateError(e));
+          }
         }
-      })
+      )
     );
 
   router.versioned

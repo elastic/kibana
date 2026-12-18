@@ -35,6 +35,28 @@ describe('pipelineSimulateBody', () => {
       })
     ).toThrow('[docs]: array size is [101], but cannot be greater than [100]');
   });
+
+  test('requires the pipeline to be an object with processors', () => {
+    expect(() => pipelineSimulateBody.validate({ pipeline: 'not a pipeline', docs: [] })).toThrow(
+      '[pipeline]'
+    );
+    expect(() => pipelineSimulateBody.validate({ pipeline: {}, docs: [] })).toThrow(
+      '[pipeline.processors]'
+    );
+  });
+
+  test('accepts pipeline on_failure handlers and additional pipeline properties', () => {
+    expect(() =>
+      pipelineSimulateBody.validate({
+        pipeline: {
+          description: 'test',
+          processors: [{ set: { field: 'a', value: 'b' } }],
+          on_failure: [{ set: { field: 'error', value: 'failed' } }],
+        },
+        docs: [],
+      })
+    ).not.toThrow();
+  });
 });
 
 describe('wrapPipelineSimulateError', () => {

@@ -82,7 +82,13 @@ export const inferTrainedModelBody = schema.object({
 });
 
 export const pipelineSimulateBody = schema.object({
-  pipeline: schema.any(),
+  pipeline: schema.object(
+    {
+      processors: schema.arrayOf(schema.any(), { maxSize: 1000 }),
+      on_failure: schema.maybe(schema.arrayOf(schema.any(), { maxSize: 1000 })),
+    },
+    { unknowns: 'allow' }
+  ),
   docs: schema.arrayOf(schema.any(), { maxSize: PIPELINE_SIMULATE_MAX_DOCS }),
 });
 export const pipelineDocs = schema.arrayOf(schema.string({ maxLength: 10000 }), { maxSize: 10000 });
