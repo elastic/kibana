@@ -138,6 +138,11 @@ steps:
   # ---------------------------------------------------------------------------
   - name: load_alerts
     type: alertzero.triage.loadAlerts
+    # The load reads at most 10 MiB per response and reloads without the ES|QL columns when that is
+    # exceeded. The engine measures the output against its own limit after the step returns, and that
+    # limit is configurable, so it is pinned to the same 10 MiB: a lower one would fail a batch the
+    # reload cannot see.
+    max-step-size: '10mb'
     on-failure:
       retry:
         condition: "${{ error.type != 'StepSizeLimitExceeded' }}"
@@ -311,6 +316,7 @@ steps:
         # A child run has no trigger event of its own, so the batch must be passed
         # explicitly or the sub-workflow analyses nothing and returns empty verdicts.
         alerts: "${{ steps.load_alerts.output.alerts }}"
+        esqlOmitted: "${{ steps.load_alerts.output.esql_omitted }}"
         autoCloseEnabled: false
         autoCloseConfidenceScoreMinThreshold: "${{ inputs.confidence_floor }}"
         connectorIdByFeature: alertzero_efficient
