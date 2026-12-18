@@ -35,7 +35,7 @@ const SAVED_OBJECTS_FIELD_COUNT_GROUP = 'Saved Objects .kibana field count';
 /** Proves the capture ran; lets ci-stats distinguish skipped tests from empty results. */
 const CI_STATS_CAPTURED_METRIC_ID = '__ci_stats_captured__';
 
-// Selected on PRs that change saved object types through the implicit consumers overlay in
+// Selected on PRs that change saved object type files through the implicit consumers overlay in
 // .buildkite/scripts/steps/test/scout/scout_implicit_consumers.ts, and on every merge by
 // .buildkite/scripts/saved_object_field_metrics.sh.
 apiTest.describe('Saved Objects Field Count', { tag: ['@local-stateful-classic'] }, () => {
