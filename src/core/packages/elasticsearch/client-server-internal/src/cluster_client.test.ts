@@ -1495,6 +1495,148 @@ describe('ClusterClient', () => {
     });
   });
 
+  describe('fake requests carrying a relayed UIAM bearer token', () => {
+    const createClusterClient = (withUiam = true) =>
+      new ClusterClient({
+        config: createConfig(),
+        logger,
+        type: 'custom-type',
+        authHeaders,
+        ...(withUiam ? { security: securityServiceMock.createInternalSetup() } : {}),
+        agentFactoryProvider,
+        kibanaVersion,
+        onRequestHandlerFactory: mockOnRequestHandlerFactory,
+      });
+
+    it.each([ES_CLIENT_AUTHENTICATION_HEADER, 'X-Client-Authentication'])(
+      'refuses asCurrentUser when a fake request pairs a UIAM bearer token with %s',
+      (headerName) => {
+        const fakeRequest = httpServerMock.createFakeKibanaRequest({
+          headers: {
+            [AUTHORIZATION_HEADER]: 'Bearer essu_presented_token',
+            [headerName]: 'presenting-service-secret',
+          },
+        });
+
+        expect(() => createClusterClient().asScoped(fakeRequest).asCurrentUser).toThrow(
+          'must not carry a UIAM bearer token together with'
+        );
+        expect(scopedClient.child).not.toHaveBeenCalled();
+      }
+    );
+
+    it('refuses asSecondaryAuthUser when a fake request pairs a UIAM bearer token with client authentication', () => {
+      const fakeRequest = httpServerMock.createFakeKibanaRequest({
+        headers: {
+          [AUTHORIZATION_HEADER]: 'Bearer essu_presented_token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'presenting-service-secret',
+        },
+      });
+
+      expect(() => createClusterClient().asScoped(fakeRequest).asSecondaryAuthUser).toThrow(
+        'must not carry a UIAM bearer token together with'
+      );
+      expect(internalClient.child).not.toHaveBeenCalled();
+    });
+
+    it("accepts Kibana's own client authentication next to a UIAM bearer token on asCurrentUser", () => {
+      // The authentication providers check a UIAM session this way: a plain object with the
+      // session's access token and Kibana's own client authentication.
+      const providerRequest = {
+        headers: {
+          [AUTHORIZATION_HEADER]: 'Bearer essu_session_token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
+        },
+      };
+
+      client = createClusterClient().asScoped(providerRequest).asCurrentUser;
+
+      expect(scopedClient.child).toHaveBeenCalledWith(
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            [AUTHORIZATION_HEADER]: 'Bearer essu_session_token',
+            [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
+          }),
+        })
+      );
+    });
+
+    it("accepts Kibana's own client authentication next to a UIAM bearer token on asSecondaryAuthUser", () => {
+      const fakeRequest = httpServerMock.createFakeKibanaRequest({
+        headers: {
+          [AUTHORIZATION_HEADER]: 'Bearer essu_session_token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
+        },
+      });
+
+      expect(() => createClusterClient().asScoped(fakeRequest).asSecondaryAuthUser).not.toThrow();
+    });
+
+    it("refuses a client authentication that only starts like Kibana's own", () => {
+      const fakeRequest = httpServerMock.createFakeKibanaRequest({
+        headers: {
+          [AUTHORIZATION_HEADER]: 'Bearer essu_presented_token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret-and-more',
+        },
+      });
+
+      expect(() => createClusterClient().asScoped(fakeRequest).asCurrentUser).toThrow(
+        'must not carry a UIAM bearer token together with'
+      );
+    });
+
+    it('sends the shared secret for a fake request that carries only a UIAM bearer token Kibana holds', () => {
+      const fakeRequest = httpServerMock.createFakeKibanaRequest({
+        headers: { [AUTHORIZATION_HEADER]: 'Bearer essu_exchanged_token' },
+      });
+
+      client = createClusterClient().asScoped(fakeRequest).asCurrentUser;
+
+      expect(scopedClient.child).toHaveBeenCalledWith(
+        expect.objectContaining({
+          headers: {
+            ...defaultHeaders,
+            [AUTHORIZATION_HEADER]: 'Bearer essu_exchanged_token',
+            [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
+          },
+        })
+      );
+    });
+
+    it('keeps the current behavior for a UIAM API key next to a stray client authentication header', () => {
+      // Reporting merges the original request's headers into a request built from the task's
+      // Kibana-minted API key, so a stray header can sit next to an internal credential.
+      const fakeRequest = httpServerMock.createFakeKibanaRequest({
+        headers: {
+          [AUTHORIZATION_HEADER]: 'ApiKey essu_granted_key',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'stray-secret',
+        },
+      });
+
+      client = createClusterClient().asScoped(fakeRequest).asCurrentUser;
+
+      expect(scopedClient.child).toHaveBeenCalledWith(
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            [AUTHORIZATION_HEADER]: 'ApiKey essu_granted_key',
+            [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
+          }),
+        })
+      );
+    });
+
+    it('does not apply when UIAM is not configured', () => {
+      const fakeRequest = httpServerMock.createFakeKibanaRequest({
+        headers: {
+          [AUTHORIZATION_HEADER]: 'Bearer essu_presented_token',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: 'presenting-service-secret',
+        },
+      });
+
+      expect(() => createClusterClient(false).asScoped(fakeRequest).asCurrentUser).not.toThrow();
+    });
+  });
+
   describe('#asScoped().asSecondaryAuthUser', () => {
     it('lazily instantiate the client when first called', () => {
       const clusterClient = new ClusterClient({

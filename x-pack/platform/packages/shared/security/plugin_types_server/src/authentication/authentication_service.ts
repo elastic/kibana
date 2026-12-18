@@ -30,6 +30,30 @@ export interface SystemIdentity {
 }
 
 /**
+ * Exchanges a UIAM token that another Elastic service presented for a token this Kibana holds.
+ */
+export interface UiamTokenExchange {
+  /**
+   * Exchanges the UIAM bearer token on a real inbound request for a new ephemeral token for the
+   * same principal. UIAM authenticates the exchange with the presented token and the
+   * `x-client-authentication` that the presenting service sent with it. The returned token is an
+   * internal credential: Kibana got it from UIAM directly, so Kibana can send it with its own
+   * client authentication, for example on a fake request built to schedule a task.
+   *
+   * The returned token keeps the presented token's expiration. Callers must not persist it.
+   *
+   * Throws if the request is a fake request, if it carries no UIAM bearer token, or if it carries
+   * no client authentication. A UIAM failure is thrown as a `Boom` error with UIAM's status code.
+   * Its message holds only that status and UIAM's error code, never UIAM's own message, so callers
+   * can log it.
+   *
+   * @param request The real inbound request that carries the presented token.
+   * @param signal Aborts the in-flight request to UIAM.
+   */
+  exchangeInboundToken(request: KibanaRequest, signal?: AbortSignal): Promise<string>;
+}
+
+/**
  * Authentication services available on the security plugin's start contract.
  */
 export interface AuthenticationServiceStart {
@@ -40,4 +64,9 @@ export interface AuthenticationServiceStart {
    * when it is configured without the mTLS client certificate UIAM derives the identity from.
    */
   systemIdentity?: SystemIdentity;
+  /**
+   * Exchanges UIAM tokens that other Elastic services present. `undefined` when UIAM is not
+   * configured for this deployment.
+   */
+  uiamTokenExchange?: UiamTokenExchange;
 }

@@ -499,6 +499,24 @@ export interface UiamServicePublic {
   authenticateAsKibana(signal?: AbortSignal): Promise<unknown>;
 
   /**
+   * Exchanges a UIAM bearer token that another service presented for a new ephemeral token for
+   * the same principal. UIAM authenticates the call with the presented token and the presenting
+   * service's own client authentication, never with Kibana's shared secret. The new token keeps
+   * the presented token's expiration, so the exchange cannot extend its lifetime.
+   *
+   * The response is UIAM's raw `_authenticate` payload; callers validate the shape they need.
+   *
+   * @param authorization The presented UIAM bearer token.
+   * @param clientAuthentication The presenting service's client authentication, sent verbatim.
+   * @param signal Aborts the in-flight request.
+   */
+  exchangeToken(
+    authorization: HTTPAuthorizationHeader,
+    clientAuthentication: UiamClientAuthentication,
+    signal?: AbortSignal
+  ): Promise<unknown>;
+
+  /**
    * Creates an OAuth client via the UIAM service.
    * @param request The request carrying the UIAM access token and optional client authentication.
    * @param body The request body for creating the OAuth client.
@@ -1365,6 +1383,67 @@ export class UiamService implements UiamServicePublic {
     }
 
     this.#logger.debug('Successfully authenticated as Kibana and obtained an ephemeral token.');
+    return response;
+  }
+
+  /**
+   * See {@link UiamServicePublic.exchangeToken}.
+   */
+  async exchangeToken(
+    authorization: HTTPAuthorizationHeader,
+    clientAuthentication: UiamClientAuthentication,
+    signal?: AbortSignal
+  ): Promise<unknown> {
+    this.#logger.debug('Attempting to exchange a presented UIAM token for an ephemeral token.');
+
+    const url = new URL(`${this.#config.url}/uiam/api/v1/authentication/_authenticate`);
+    url.searchParams.set('include_token', 'true');
+
+    const requestOptions: RequestInit & { dispatcher: Agent | undefined } = {
+      method: 'POST',
+      headers: {
+        'User-Agent': this.#userAgentHeader,
+        // The presenting service vouches for its own token. Kibana's shared secret is never sent
+        // here: `clientAuthentication` is required, so the `undefined` default never applies.
+        [ES_CLIENT_AUTHENTICATION_HEADER]: clientAuthentication.sharedSecret,
+        Authorization: authorization.toString(),
+      },
+      dispatcher: this.#dispatcher,
+      signal,
+    };
+
+    const startTime = performance.now();
+    let response: unknown;
+    try {
+      response = await UiamService.#parseUiamResponse(await fetch(url.toString(), requestOptions));
+    } catch (err) {
+      const statusCode = Boom.isBoom(err) ? err.output.statusCode : undefined;
+      const payload = Boom.isBoom(err)
+        ? (err.output.payload as { error?: UiamErrorDetails } | null)
+        : undefined;
+      securityTelemetry.recordTokenExchangeAttempt(performance.now() - startTime, {
+        outcome: 'failure',
+        ...(statusCode !== undefined ? { errorStatusCode: statusCode } : {}),
+        ...(payload?.error?.code ? { errorCode: payload.error.code } : {}),
+      });
+
+      // A caller cancelling its own request is routine, not a failure to report.
+      if (signal?.aborted) {
+        this.#logger.debug('The UIAM token exchange was aborted by the caller.');
+        throw err;
+      }
+
+      // The failure may carry a credential in its message; log only the status.
+      this.#logger.error(
+        `Failed to exchange a presented UIAM token (HTTP status: ${statusCode ?? 'unavailable'}).`
+      );
+      throw err;
+    }
+
+    securityTelemetry.recordTokenExchangeAttempt(performance.now() - startTime, {
+      outcome: 'success',
+    });
+    this.#logger.debug('Successfully exchanged a presented UIAM token for an ephemeral token.');
     return response;
   }
 

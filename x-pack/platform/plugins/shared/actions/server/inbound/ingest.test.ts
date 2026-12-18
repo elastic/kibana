@@ -77,6 +77,8 @@ describe('ingestInboundEvent', () => {
   const elasticsearchClient = elasticsearchClientMock.createClusterClient();
   const getElasticsearchClient = jest.fn().mockResolvedValue(elasticsearchClient);
   const getKibanaRequestAccess = jest.fn().mockResolvedValue(true);
+  const exchangeInboundToken = jest.fn().mockResolvedValue('essu_held_by_kibana');
+  const getUiamTokenExchange = jest.fn().mockReturnValue({ exchangeInboundToken });
   let rateLimiter: InboundEventRateLimiter;
 
   const connectorId = 'connector-1';
@@ -218,6 +220,7 @@ describe('ingestInboundEvent', () => {
       getDecryptedConnectorAttributes,
       getElasticsearchClient,
       getKibanaRequestAccess,
+      getUiamTokenExchange,
       inMemoryConnectors: overrides?.inMemoryConnectors ?? [],
       rateLimiter: overrides?.rateLimiter ?? rateLimiter,
     });
@@ -395,10 +398,7 @@ describe('ingestInboundEvent', () => {
         eventId,
         request: expect.objectContaining({
           isFakeRequest: true,
-          headers: expect.objectContaining({
-            authorization,
-            [ES_CLIENT_AUTHENTICATION_HEADER]: clientAuthentication,
-          }),
+          headers: { authorization: 'Bearer essu_held_by_kibana' },
         }),
       })
     );
@@ -406,7 +406,33 @@ describe('ingestInboundEvent', () => {
     if (!emitted) {
       throw new Error('expected emitConnectorEvents to be called');
     }
+    expect(emitted).not.toHaveProperty('authenticatedUser');
     expect(isExternalUiamCredential(emitted.request)).toBe(false);
+  });
+
+  it('answers 500 and does not emit when UIAM fails to exchange the service-account bearer', async () => {
+    (connectorTypeIsDual as jest.Mock).mockReturnValue(true);
+    elasticsearchClient.asScoped().asCurrentUser.security.authenticate.mockResolvedValueOnce({
+      username: 'sa-id',
+      authentication_realm: {
+        name: CLOUD_SERVICE_ACCOUNT_REALM_TYPE,
+        type: CLOUD_SERVICE_ACCOUNT_REALM_TYPE,
+      },
+    } as never);
+    exchangeInboundToken.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+
+    const { response: res } = await run({
+      query: {},
+      headers: {
+        authorization: 'Bearer essu_exchange',
+        [ES_CLIENT_AUTHENTICATION_HEADER]: 'gateway-secret',
+      },
+      inMemoryConnectors: [memoryConnector(true)],
+    });
+
+    expect(res.accepted).not.toHaveBeenCalled();
+    expect(res.customError).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 500 }));
+    expect(emitConnectorEvents).not.toHaveBeenCalled();
   });
 
   it('returns 404 and does not emit when the bearer is not a service account', async () => {
