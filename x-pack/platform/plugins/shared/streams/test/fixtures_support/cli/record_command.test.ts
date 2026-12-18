@@ -6,6 +6,7 @@
  */
 
 import { join } from 'path';
+import { CA_CERT_PATH } from '@kbn/dev-utils';
 import type { DistributorRecording } from '../distributor/recording';
 import { alignWindow, resolveRecordOptions, runRecord, unitFromRecording } from './record_command';
 import type { RecordDeps } from './record_command';
@@ -50,6 +51,13 @@ describe('resolveRecordOptions', () => {
       flushSeconds: 45,
       force: false,
     });
+  });
+
+  it('trusts the Kibana dev CA unless --es-ca names another', () => {
+    expect(resolveRecordOptions({ name: 'a', run: 'true' }).esCa).toBe(CA_CERT_PATH);
+    expect(resolveRecordOptions({ name: 'a', run: 'true', esCa: '/tmp/ca.pem' }).esCa).toBe(
+      '/tmp/ca.pem'
+    );
   });
 
   it('keeps a colon inside the password', () => {

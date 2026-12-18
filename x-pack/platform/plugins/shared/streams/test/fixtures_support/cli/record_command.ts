@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { Client } from '@elastic/elasticsearch';
 import { parse } from 'yaml';
+import { CA_CERT_PATH } from '@kbn/dev-utils';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { RECORDINGS_DIR } from '../distributor/load_recording';
 import { componentsWithAllIncludes } from '../stats_requests';
@@ -51,7 +52,7 @@ export interface RecordOptions {
   proxyUrl: string;
   kibanaUrl: string;
   esUrl: string;
-  esCa?: string;
+  esCa: string;
   username: string;
   password: string;
   flushSeconds: number;
@@ -78,7 +79,7 @@ export const resolveRecordOptions = (flags: RecordFlags): RecordOptions => {
     proxyUrl: flags.proxyUrl ?? `http://localhost:${DEFAULT_PROXY_PORT}`,
     kibanaUrl: flags.kibanaUrl ?? 'http://localhost:5601',
     esUrl: flags.esUrl ?? 'https://localhost:9200',
-    esCa: flags.esCa,
+    esCa: flags.esCa ?? CA_CERT_PATH,
     username,
     password: passwordParts.join(':'),
     flushSeconds: flags.flushSeconds ?? 45,
@@ -249,7 +250,7 @@ export const runRecordCommand = async (flags: RecordFlags): Promise<void> => {
   const esClient = new Client({
     node: esUrl,
     auth: { username: options.username, password: options.password },
-    tls: esCa === undefined ? undefined : { ca: readFileSync(esCa) },
+    tls: { ca: readFileSync(esCa) },
   });
 
   await runRecord({

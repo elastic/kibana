@@ -36,7 +36,7 @@ record options:
   --proxy-url <url>     Recording proxy (default http://localhost:${DEFAULT_PROXY_PORT}).
   --kibana-url <url>    Kibana (default http://localhost:5601).
   --es-url <url>        Elasticsearch (default https://localhost:9200).
-  --es-ca <path>        CA certificate of Elasticsearch.
+  --es-ca <path>        CA certificate of Elasticsearch (default the Kibana dev CA, which pnpm es serverless uses).
   --auth <user:pass>    Credentials for Kibana and Elasticsearch (default elastic_serverless:changeme).
   --flush-seconds <n>   Wait after the run for the last metrics (default 45).
   --description <text>  One sentence for the manifest that says what state the recording holds.
