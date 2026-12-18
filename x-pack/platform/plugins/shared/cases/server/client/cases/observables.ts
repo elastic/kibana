@@ -9,7 +9,10 @@ import type { PublicMethodsOf } from '@kbn/utility-types';
 import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
-import { MAX_OBSERVABLES_PER_CASE } from '../../../common/constants';
+import {
+  MAX_OBSERVABLES_PER_CASE,
+  MAX_STORED_OBSERVABLES_PER_CASE,
+} from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
 import { UserActionTypes, CaseSchema } from '../../../common/types/domain';
 import type { ObservablesActionType } from '../../../common/types/domain/user_action/observables/v1';
@@ -37,7 +40,7 @@ import { createCaseError } from '../../common/error';
 import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import { flattenCaseSavedObject, mergeObservablesPreview } from '../../common/utils';
 import { LICENSING_CASE_OBSERVABLES_FEATURE } from '../../common/constants';
-import type { ObservableKey } from '../../services/observables';
+import { ObservableBulkCreateError, type ObservableKey } from '../../services/observables';
 import { ObservableBulkDeleteError, toObservable } from '../../services/observables/utils';
 import {
   validateChangedObservableLengths,
@@ -48,6 +51,7 @@ import {
 import { processObservables } from './utils';
 import { getObservableDedupeKey } from '../../../common/observables/get_observable_dedupe_key';
 import { emitObservablesAddedEvent } from './trigger_utils';
+import { addObservablesToType } from './add_observables_to_type';
 
 const ensureUpdateAuthorized = async (
   authorization: PublicMethodsOf<Authorization>,
@@ -71,9 +75,15 @@ const DUPLICATED_OBSERVABLES_MESSAGE = 'Invalid duplicated observables in reques
 const toObservableKey = ({ typeKey, value }: ObservableKey): string =>
   getObservableDedupeKey(typeKey, value);
 
+/** The most observables a case can hold across both stores, set by where new observables go. */
+const getObservablesLimit = ({ config }: CasesClientArgs): number =>
+  config.observablesTypeWrites.enabled ? MAX_STORED_OBSERVABLES_PER_CASE : MAX_OBSERVABLES_PER_CASE;
+
 interface ObservablesWrite<TResult> {
   /** The case field's observables after the write; left out when the write does not change the field. */
   observables?: Observable[];
+  /** When and by whom the case was last changed; left out to keep them as they are. */
+  modified?: Pick<CaseSavedObjectTransformed['attributes'], 'updated_at' | 'updated_by'>;
   result: TResult;
 }
 
@@ -150,6 +160,7 @@ async function writeObservablesWithRetry<TResult>({
         originalCase: retrievedCase,
         version: retrievedCase.version,
         updatedAttributes: {
+          ...write.modified,
           ...(write.observables !== undefined && { observables: write.observables }),
           total_observables: fieldObservables.length + typeCount,
         },
@@ -173,6 +184,12 @@ async function writeObservablesWithRetry<TResult>({
  */
 const toObservableWriteError = (message: string, error: unknown): Boom.Boom =>
   Boom.isBoom(error, 409) ? error : Boom.badRequest(`${message}: ${error}`);
+
+/** Like toObservableWriteError, but a failed create of `cases-observables` objects keeps its status. */
+const toObservableAddError = (error: unknown): Boom.Boom =>
+  error instanceof ObservableBulkCreateError
+    ? Boom.boomify(error)
+    : toObservableWriteError('Failed to add observable', error);
 
 const createObservablesUserAction = (
   theCase: CaseSavedObjectTransformed,
@@ -215,16 +232,20 @@ type ApplyObservablesResult =
  * for a set of observables on a case. Callers MUST enforce the Platinum license
  * gate and call notifyUsage themselves.
  *
- * New observables go to the case field. Values the case already holds in either
- * store are skipped, and the cap counts both stores.
+ * New observables go to the case field, or with `xpack.cases.observablesTypeWrites.enabled`
+ * to `cases-observables` objects (see addObservablesToType). Values the case already holds
+ * in either store are skipped, and the cap counts both stores.
  *
  * Skips both the patchCase write and the user action write when no new
  * observables were added (idempotency — avoids a no-op SO write on every
  * re-extraction of the same alert), and reports whether that was because
  * every observable was already stored or because the case is full.
  *
- * @param prefetchedCase - Optional already-fetched SO to avoid an extra getCase
- *   round-trip. When provided, `caseId` is ignored for the initial fetch.
+ * @param prefetchedCase - The case as a read returned it, with the owner the caller was authorized
+ *   against, which saves a getCase round-trip. The add starts from it: a case that an import gave
+ *   another owner since then fails the add, and attributes older than the version would overwrite
+ *   observables saved since. Without it, the add starts from a new read. When provided, `caseId`
+ *   is ignored for the initial fetch.
  */
 export const applyObservablesToCase = async (
   caseId: string,
@@ -239,6 +260,37 @@ export const applyObservablesToCase = async (
 
   if (observables.length === 0) {
     return { status: 'skipped', reason: 'nothing_new' };
+  }
+
+  if (clientArgs.config.observablesTypeWrites.enabled) {
+    const theCase = prefetchedCase ?? (await caseService.getCase({ id: caseId }));
+    return addObservablesToType({
+      theCase,
+      observables,
+      clientArgs,
+      updateCase: async () => {
+        // Starting from the authorized case makes a case that an import gave another owner during the
+        // add fail the update, rather than be returned to a caller authorized only for this owner.
+        const { retrievedCase, patchedCase } = await writeObservablesWithRetry({
+          caseId,
+          prefetchedCase: theCase,
+          caseService,
+          observableService,
+          compute: () => ({
+            modified: { updated_at: new Date().toISOString(), updated_by: user },
+            result: undefined,
+          }),
+        });
+        return {
+          ...retrievedCase,
+          ...patchedCase,
+          attributes: { ...retrievedCase.attributes, ...patchedCase?.attributes },
+          references: retrievedCase.references,
+        };
+      },
+      recordActivity: (count) =>
+        createObservablesUserAction(theCase, { actionType: 'add', count }, clientArgs),
+    });
   }
 
   // Set by the last `compute` run, which is the one that decided there was nothing to write.
@@ -391,7 +443,7 @@ export const addObservable = async (
     );
     if (applied.status === 'skipped') {
       throw applied.reason === 'limit_reached'
-        ? Boom.forbidden(`Max ${MAX_OBSERVABLES_PER_CASE} observables per case is allowed.`)
+        ? Boom.forbidden(`Max ${getObservablesLimit(clientArgs)} observables per case is allowed.`)
         : Boom.badRequest(DUPLICATED_OBSERVABLES_MESSAGE);
     }
 
@@ -411,7 +463,7 @@ export const addObservable = async (
       observablesForEmit: applied.newlyAddedObservables,
     };
   })().catch((error) => {
-    throw toObservableWriteError('Failed to add observable', error);
+    throw toObservableAddError(error);
   });
 
   emitObservablesAddedEvent(clientArgs, caseForEmit, observablesForEmit);
@@ -785,7 +837,7 @@ export const bulkAddObservables = async (
       observablesForEmit: applied.newlyAddedObservables,
     };
   })().catch((error) => {
-    throw toObservableWriteError('Failed to add observable', error);
+    throw toObservableAddError(error);
   });
 
   emitObservablesAddedEvent(clientArgs, caseForEmit, observablesForEmit);
