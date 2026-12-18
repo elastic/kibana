@@ -10,6 +10,7 @@ import {
   IOC_TYPES,
   MAX_URL_LENGTH,
   SEVERITY_LEVELS,
+  TECHNOLOGY_KINDS,
   THREAT_CATEGORIES,
   THREAT_REGIONS,
   type ThreatCategory,
@@ -118,6 +119,21 @@ const reportArtifactSchema = schema.object({
   context: schema.string({ maxLength: 1_000 }),
 });
 
+/** Shared by the response schema and the enrich_report_core service cap, so the two cannot drift. */
+export const ENRICH_REPORT_CORE_MAX_BEHAVIORS = 100;
+export const ENRICH_REPORT_CORE_MAX_ARTIFACTS = 200;
+export const ENRICH_REPORT_CORE_MAX_TECHNOLOGIES = 20;
+
+const reportTechnologySchema = schema.object({
+  vendor: schema.string({ maxLength: MAX_URL_LENGTH }),
+  product: schema.string({ maxLength: MAX_URL_LENGTH }),
+  kind: oneOfLiterals(TECHNOLOGY_KINDS),
+  // The model's own label, set only when the evidence check rewrote `kind` to host_software.
+  demoted_from: schema.maybe(oneOfLiterals(TECHNOLOGY_KINDS)),
+  platforms: schema.arrayOf(schema.string({ maxLength: 64 }), { maxSize: 10 }),
+  evidence_quote: schema.string({ maxLength: 1_000 }),
+});
+
 export const enrichReportCoreResponseSchema = schema.object({
   categories: schema.arrayOf(schema.string(), { maxSize: THREAT_CATEGORIES.length }),
   regions: schema.arrayOf(schema.string(), { maxSize: THREAT_REGIONS.length }),
@@ -142,8 +158,13 @@ export const enrichReportCoreResponseSchema = schema.object({
     deterministic_references: schema.number(),
     deferred_unreviewed: schema.number(),
   }),
-  behaviors: schema.arrayOf(reportBehaviorSchema, { maxSize: 100 }),
-  artifacts: schema.arrayOf(reportArtifactSchema, { maxSize: 200 }),
+  behaviors: schema.arrayOf(reportBehaviorSchema, { maxSize: ENRICH_REPORT_CORE_MAX_BEHAVIORS }),
+  artifacts: schema.arrayOf(reportArtifactSchema, { maxSize: ENRICH_REPORT_CORE_MAX_ARTIFACTS }),
+  // Null means not assessed, an empty array means assessed and none named. Always sent, because
+  // the workflow persists with a merge-patch and an absent key would leave an older list.
+  technologies: schema.nullable(
+    schema.arrayOf(reportTechnologySchema, { maxSize: ENRICH_REPORT_CORE_MAX_TECHNOLOGIES })
+  ),
   context: schema.object({
     mode: schema.oneOf([schema.literal('full'), schema.literal('degraded_context')]),
     original_chars: schema.number(),

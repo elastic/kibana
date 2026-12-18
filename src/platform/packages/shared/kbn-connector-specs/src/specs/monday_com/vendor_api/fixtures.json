@@ -1,0 +1,8 @@
+{
+  "callTool": {
+    "input": {
+      "name": "get_user_context",
+      "arguments": {}
+    }
+  }
+}

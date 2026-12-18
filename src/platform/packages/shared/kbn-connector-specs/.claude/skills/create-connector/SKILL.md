@@ -3,7 +3,7 @@ name: create-connector
 description: Creates a new connector spec for Kibana. Use when asked to create (or add) a new connector, integration, or data source.
 allowed-tools: WebFetch, WebSearch, Read, Grep, Glob, Write, Edit, Bash, Skill
 context: fork
-argument-hint: [3rd-party-service-name] [actions to build]
+argument-hint: "[3rd-party-service-name] [actions to build]"
 ---
 
 # Create a Connector
@@ -46,7 +46,7 @@ Choose from the questions a user is likely to ask an agent about $0, not from th
 These are the "Tool Design" checks in `review-connector`, applied before the code exists. A given list
 is only extended where it fails them, and each addition is reported as such.
 
-Record the result in the PR description's `## Actions` section (see
+Record the result in the PR description's `## Connector actions` section (see
 [reference/pr-validation-table.md](reference/pr-validation-table.md)), and start your report with it,
 so the user can change the set before the connector is tested.
 
@@ -63,20 +63,8 @@ vendor occurrence a workflow, case, or alert will actually use (created, updated
 comment), and leave the rest of the vendor catalog out. Say which occurrences you are not modeling.
 A connector that only calls the vendor gets no `events`; say that explicitly in the report.
 
-Do not declare `events` on the first PR that introduces the connector type. Record the agreed event
-keys in that PR's description as the required follow-up. Add `events` only in the follow-up that also
-adds `'workflows'`, once the type is registered in every Production-NonCanary version (Step 2).
-
-`getConnectorEventTriggerDefinitions()` publishes a trigger for every definition without reading
-`supportedFeatureIds`, and `getAvailableConnectors()` includes event connector types even when
-`'workflows'` is absent. Keeping `['agentBuilder']` and writing the docs as "not available yet" does
-not hide the triggers. A workflow saved against the new event id breaks on a rollout or rollback node
-that does not have the type.
-
-An inbound-only connector uses the same split. The first PR registers the type with no `events`. The
-follow-up adds `events` and `supportedFeatureIds: ['workflows']` (see `.inboundWebhook`). An existing
-connector that is already on every Production-NonCanary version can take `events` in the PR that adds
-them.
+Declare `events` in the same PR as the actions. An inbound-only connector uses
+`supportedFeatureIds: ['workflows']` (see `.inboundWebhook`).
 
 ### Research the vendor API before writing schemas or handlers
 
@@ -124,22 +112,23 @@ Follow the patterns in [reference/connector-patterns.md](reference/connector-pat
 
 Register in `src/platform/packages/shared/kbn-connector-specs/src/all_specs.ts` and `connector_icons_map.ts`.
 
-### `supportedFeatureIds` on a brand-new connector: two-step release
+### `supportedFeatureIds` on a new connector
 
-A new connector type must reach Production-NonCanary before it can declare user-facing features.
-Serverless rollouts and rollbacks leave nodes on different Kibana versions for a while, and a user action
-referencing a connector type that a node does not have breaks on that node. So the first PR ships
-`supportedFeatureIds: ['agentBuilder']`.
+Ship `supportedFeatureIds: ['agentBuilder', 'workflows']` and any `events` in the same PR. Some
+existing specs ship `['agentBuilder']` only, with a comment about Production-NonCanary and a
+follow-up PR. That rule no longer applies; do not copy it.
 
-Do not put `'workflows'` or any other user-facing feature ID in the first PR. Do not declare `events`
-either. Workflow triggers come from `events.definitions` with no `supportedFeatureIds` check, and the
-workflows connector list adds event connector types back in when `'workflows'` is missing, so the
-feature id does not gate them. Both land in the follow-up PR once the connector is registered in every
-Production-NonCanary version.
+In the same PR, add the connector to the workflow visual builder's Scout tests. These tests rebuild
+fixture workflows through the graph form and fail on any value the form cannot author.
+Add one step of the connector (an action with its main input fields) to
+`x-pack/platform/plugins/shared/workflows_management/test/scout/ui/fixtures/graph_rebuild/workflows/connectors.yaml`,
+with `connector-id` set to a placeholder, and a matching entry (the connector's `connectorTypeId` and
+secrets) in the `connectors` fixture of `graph_rebuild/fixtures.ts`. The two ids differ: the step's `type` is
+the connector's workflow step type (for Slack, `slack`), while the fixture's `connectorTypeId` is its action type
+id (`.slack`). Run `graph_rebuild/README.md`'s command for `connectors.spec.ts`. The directory belongs to the
+workflows team.
 
-Mention the required follow-up PR, including the agreed event keys, in the first PR's description so
-it is not forgotten. When this invocation is that follow-up, or the connector type is already on every
-Production-NonCanary version, add `'workflows'` and `events` together.
+A connector with only inbound `events` and no actions (`actions: {}`) has no step to add: skip this.
 
 **MCP connectors**: Use [reference/mcp-connector-setup.md](reference/mcp-connector-setup.md) as the direct starting template for the spec — it has concrete, copy-ready examples with the correct `lazySchema`, `callToolJson`/`callToolContent`, and test-mock patterns already in place. Do not reverse-engineer from existing connectors.
 
@@ -160,15 +149,11 @@ import time.
 `test: { enabled: true, handler: ... }` — don't drop `enabled` when you flesh out the handler body.
 An inbound-only spec (`actions: {}`) keeps `enabled: false`. Test is an outbound call.
 
-**Add inbound `events` when the vendor pushes them, on the rollout-safe PR.** Bi-directional
+**Add inbound `events` when the vendor pushes them.** Bi-directional
 connectors — cases, alerting, and workflows that start from the vendor — use this same spec:
 outbound `actions` and inbound `events`. Follow [Inbound events](../../../README.md#inbound-events)
 in the package README and [Inbound events](reference/connector-patterns.md#inbound-events) here.
 Omit `events` when the connector never receives a webhook, subscription, or callback.
-
-On the first PR for a new connector type, do not add `events`, the allowlist entry, or the ingest
-section of the docs page. The event keys from [Choose the inbound events](#choose-the-inbound-events)
-go in the PR description as the follow-up. Build them when this invocation is that follow-up.
 
 1. Add `metadata.id` to `SPECS_ALLOWED_EVENTS` in `src/specs_allowed_events.ts` in the same change.
    The contract test rejects `events` on an id that is not in the set.
@@ -326,7 +311,7 @@ of them. Write the tests its own surface needs instead.
 Every connector has a `vendor_api/` folder next to its spec, or an entry in `vendor_api_exemptions.json`;
 the contract test fails otherwise. The folder records the vendor operations each action calls and a cut-down
 snapshot of the vendor's spec, so the connector is checked offline against it on every CI run. See
-"Vendor API artifacts" in the package README for the file formats.
+"Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/test/vendor_api/README.md) for the file formats.
 
 1. **Record.** The sources you inspected in Step 1 are already in `manifest.json`, so run:
 
@@ -339,8 +324,10 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
    and Google Discovery documents all work.
    The script runs every action against a mock built from the spec, under each auth type, with inputs
    generated from its schema: without and with optional properties, at every upper bound, and with each
-   enum value. After changing the connector, rerun it without `--source` to record offline against the
-   committed snapshots.
+   enum value. The connector's enabled `test` handler runs too, as the `_test` action, so the operation
+   **Test** calls is recorded and served by the emulator; its problems are reported, and fixed in
+   `fixtures.json` and `manifest.json`, under `_test` like an action's. After changing the connector,
+   rerun it without `--source` to record offline against the committed snapshots.
 2. **Fix every problem it reports.** Fix the connector first; correct the spec only with evidence:
    - *breaks the spec*: the action sent something the vendor rejects. A *String is too long* or
      *exceeds maximum* error usually means the action's schema is looser than the vendor's; tighten the
@@ -349,7 +336,10 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
    - *matches no operation*: the path or method is wrong, or the spec lacks the endpoint. If the vendor's
      docs document it, add an overlay action (below). If the endpoint is real but documented nowhere
      machine-readable, list it in `unmatched` in `manifest.json`, with a `reason` that links the docs page
-     or a follow-up issue. Use `{name}` for the variable path segments.
+     or a follow-up issue. Use `{name}` for the variable path segments. If the vendor removed the
+     endpoint, drop the action or move it to the replacement; if that has to wait, list it with
+     `"status": "removed"` and a `reason` that links the issue tracking the fix, so the drift check
+     reports the action as failing instead of not checked.
    - *has scope 'read' but sent …*: the action is `read` but sends a `POST`/`PUT`/`PATCH`/`DELETE`. If
      the vendor documents that operation as a query (a search sent as `POST`), add it to the action's
      `queries` in `fixtures.json`; otherwise the scope is wrong.
@@ -359,6 +349,23 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
      input; add the `input` it needs, or fix the handler.
    - *looks like it returns a collection, but has no pagination*: declare `pagination` for that
      operation in `manifest.json`, or `"none"` if it returns everything at once.
+   - *input "…" accepts more than … allows*: the input takes values the vendor field it feeds
+     rejects, for the `format`, `pattern`, `enum` or bound named. Give the input the same constraint
+     (`.guid()` for `format: uuid`, as zod's `.uuid()` also rejects UUIDs the vendor takes;
+     `.datetime({ offset: true })` for `date-time`; the vendor's `pattern` as a `.regex()`). An
+     `anyOf` finding lists every shape the vendor takes; accept all of them, not just the first.
+     Copy a constraint only onto the input the finding names: a filter, a prefix or a pagination
+     cursor isn't an identifier, even when it filters on one. If the input is looser on purpose, such
+     as a refinement that checks the value another way, list it under `looseInputs` in
+     `fixtures.json` with that reason. For every input you give a format or pattern, add a row to
+     `src/connector_spec_input_formats.test.ts` with values the vendor takes and values it doesn't.
+   - *failed on a response at the schema's bounds*, *crashed on HTTP …* or *returned a result for
+     HTTP …*: the handler throws on a response the vendor can send, or turns a vendor error into a
+     result. Fix the handler. *Stopped paging*, *didn't stop* or *returned a result missing … items*:
+     the handler's pagination disagrees with the operation's `pagination` descriptor; fix whichever
+     is wrong against the vendor's docs. Opt out under `responseChecks` in `fixtures.json` only when
+     the action behaves that way on purpose, and say why. A check *skipped* because the action's
+     fixture answers every call isn't a problem.
 3. **Review the warnings.** For each proposed `pagination` descriptor, check it against the vendor's docs:
    the parameter that selects the page, the page size parameter, and where the items and the next cursor
    sit in the response. Correct it in `manifest.json`; the script keeps what is declared. Handler errors
@@ -383,13 +390,16 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
        update:
          maximum: 100
    ```
-5. **No usable spec?** Add the connector to `vendor_api_exemptions.json` with a reason that names what
-   is missing (no public spec, a database protocol rather than HTTP). New connectors can be exempted in
-   the PR that adds them, and reviewers check the reason. Connectors that already exist can't be added.
+5. **No usable spec?** Add the connector to `vendor_api_exemptions.json` with a `category`, an `apiType`
+   and a `reason` that names what is missing (no public spec, a database protocol rather than HTTP). Use
+   `permanent` when no tooling could record it, or `temporary` with the issue it waits on in `blockedBy`
+   (a spec behind credentials). [Vendor API artifacts](../../../src/test/vendor_api/README.md#vendor-api-artifacts) in the vendor API
+   tooling README lists the API types. New connectors can be exempted
+   in the PR that adds them, and reviewers check the entry. Connectors that already exist can't be added.
 6. **Run the contract test** and commit the whole `vendor_api/` folder:
 
    ```bash
-   node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_vendor_api_contract.test.ts
+   node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
    ```
 
 ### Self-review before handing off
@@ -398,7 +408,7 @@ First run the deterministic checks, and fix every failure for your connector:
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
 ```
 
 They check that the docs page exists at the URL derived from the connector id, that it states the
@@ -406,8 +416,9 @@ availability `supportedFeatureIds` allows (and only that), that a page for a con
 support does not describe workflow use, that the docs page avoids internal wording ("custom connector", "MCP-native",
 "connector spec"), that the navigation links resolve, that every tool action and input parameter has a
 description, and that every input string and array has a `.max()`. The vendor API contract test checks
-that the connector's `vendor_api/` artifacts are current and that no action sends a request the vendor's
-spec rejects. Do not re-check those by hand.
+that the connector's `vendor_api/` artifacts are current, that no action sends a request the vendor's
+spec rejects or has an input looser than the vendor field it feeds, and that each action handles the
+boundary, multi-page and error responses the spec allows. Do not re-check those by hand.
 
 Then, before treating the connector as done, re-read the whole diff once, end to end, specifically hunting for:
 
@@ -460,10 +471,9 @@ Then, before treating the connector as done, re-read the whole diff once, end to
   `input`, that is not wrapped in `lazySchema(() => ...)`
 - `test.enabled` missing or set to `false` on a connector that has outbound actions. An inbound-only
   spec keeps `test.enabled: false`
-- `events` on the first PR for a new connector type. They belong in the follow-up that adds
-  `'workflows'`, once the type is on every Production-NonCanary version
-- `events` missing on that follow-up when the first PR recorded event keys, or `events` present
-  while `metadata.id` is absent from `SPECS_ALLOWED_EVENTS`
+- A new connector without `'workflows'` in `supportedFeatureIds`, or without the agreed event keys
+  in `events`
+- `events` present while `metadata.id` is absent from `SPECS_ALLOWED_EVENTS`
 - an event defined only on the spec, or an `eventId` that is not the `@kbn/connector-topics` `name`
   (that name still equals `buildEventId(metadata.id, definitionKey)`), a payload with secrets, or
   `events.headers` containing `authorization`, `cookie`, or a mixed-case name
@@ -518,18 +528,9 @@ This step requires documentation skills from https://github.com/elastic/elastic-
    Three things a template page will not teach you:
 
    - **State what the connector can be used with**, right after the intro paragraph, matching
-     `supportedFeatureIds`. A first-PR connector ships `supportedFeatureIds: ['agentBuilder']` (see
-     Step 2) — follow `gitlab-action-type.md`:
-
-     ```
-     ::::{note}
-     This connector is currently available in **Agent Builder** only. Workflow support is planned for a
-     future release.
-     ::::
-     ```
-
-     A connector that supports both says `You can use this connector in **Agent Builder** and
-     **Workflows**.`, and a Workflows-only one says it is available in **Workflows** only.
+     `supportedFeatureIds`. A connector that supports both says `You can use this connector in
+     **Agent Builder** and **Workflows**.` An Agent Builder-only one uses the note in
+     `gitlab-action-type.md`, and a Workflows-only one says it is available in **Workflows** only.
 
      On an Agent Builder-only page, nothing else may suggest workflow use: not the opening sentence
      ("a workflow or agent can..."), and not the actions. An `isTool: false` action on such a connector
@@ -544,8 +545,7 @@ This step requires documentation skills from https://github.com/elastic/elastic-
      about an action, put it below the final row — then count the rendered rows against the number of
      actions to confirm the table is still contiguous.
 
-   The first PR for a new connector type has no `events`, so its page does not document an ingest URL.
-   The follow-up that adds `events` and `'workflows'` documents, in that same page:
+   A connector with `events` documents, in that same page:
 
    - the ingest URL for this type id
      (`POST {publicBaseUrl}/s/{spaceId}/api/actions/events/{connector_type_id}/{connector_id}`,
@@ -555,7 +555,7 @@ This step requires documentation skills from https://github.com/elastic/elastic-
    - that Receive events is turned on per connector instance, and the token comes from rotate
 
    An inbound-only connector documents them as available in Workflows, matching
-   `supportedFeatureIds: ['workflows']`, on that same follow-up.
+   `supportedFeatureIds: ['workflows']`.
 
 3. Run these skills on the new file and fix any issues:
    - `frontmatter-description` — generate the `description` frontmatter field

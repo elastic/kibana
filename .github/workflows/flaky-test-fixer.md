@@ -59,6 +59,9 @@ engine:
   version: '2.1.317'
   model: claude-opus-5-5
   max-turns: 200
+  # Claude Code tells the agent to end PR descriptions with a "Generated with Claude Code" line;
+  # gh-aw already adds its own footer, so drop it. Commit trailers are left alone.
+  args: ['--settings', '{"attribution":{"pr":""}}']
   env:
     BUILDKITE_API_TOKEN: ${{ steps.buildkite_auth.outputs.token }}
     ANTHROPIC_BASE_URL: https://llm.idea.elastichosting.ai/anthropic
@@ -237,6 +240,7 @@ safe-outputs:
       needs: safe_outputs
       if: needs.safe_outputs.outputs.created_pr_url != '' && needs.safe_outputs.outputs.comment_id != ''
       permissions:
+        contents: read
         issues: write
       inputs:
         confirm:
@@ -250,31 +254,27 @@ safe-outputs:
         # The id of the outcome comment safe_outputs just posted (which comment to edit).
         GH_AW_COMMENT_ID: ${{ needs.safe_outputs.outputs.comment_id }}
       steps:
+        - name: Checkout link helper from trusted main
+          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          with:
+            repository: elastic/kibana
+            ref: main
+            sparse-checkout: .github/scripts
+            persist-credentials: false
         - name: Append PR link to outcome comment
           uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
           with:
             github-token: ${{ github.token }}
             script: |
-              const prUrl = process.env.GH_AW_PR_URL;
-              const prNumber = process.env.GH_AW_PR_NUMBER;
-              const commentId = Number(process.env.GH_AW_COMMENT_ID);
-              if (!prUrl || !prNumber || !Number.isInteger(commentId)) {
-                core.info('Missing PR URL, PR number, or comment id; nothing to do.');
-                return;
-              }
-              const { owner, repo } = context.repo;
-              const { data: comment } = await github.rest.issues.getComment({ owner, repo, comment_id: commentId });
-              const body = comment.body || '';
-              // Live PR-state badge (open/draft/merged/closed) linking to the fix PR.
-              const badge = `[<img src="https://img.shields.io/github/pulls/detail/state/${owner}/${repo}/${prNumber}">](${prUrl})`;
-              // Fill the placeholders the agent left in the outcome comment.
-              const updated = body.replaceAll('%%FIX_PR_URL%%', prUrl).replaceAll('%%FIX_PR_BADGE%%', badge);
-              if (updated === body) {
-                core.info('No fix-PR placeholders found; nothing to do.');
-                return;
-              }
-              await github.rest.issues.updateComment({ owner, repo, comment_id: commentId, body: updated });
-              core.info(`Filled fix-PR placeholders for #${prNumber} in comment ${commentId}.`);
+              const { linkFixPr } = require('./.github/scripts/link_fix_pr.js');
+              await linkFixPr({
+                github,
+                core,
+                ...context.repo,
+                commentId: Number(process.env.GH_AW_COMMENT_ID),
+                prNumber: process.env.GH_AW_PR_NUMBER,
+                prUrl: process.env.GH_AW_PR_URL,
+              });
 strict: false
 # the Agent Router token lasts about an hour and is not refreshed
 timeout-minutes: 55
@@ -437,15 +437,19 @@ Write the body so a developer can grasp the fix and its root cause at a glance, 
 
   Omit the table for every other kind of flake.>
 
-  <when relevant causal history is strongly supported, include this section after the Summary and its runtime table, if present; otherwise omit it entirely>
-  ### Relevant history
-  - #<relevant-pr>: <one sentence naming the relevant file or symbol changes and their precise causal role>
-  <repeat the bullet only for each additional relevant PR>
+  <details>
+  <summary>Context</summary>
 
-  ### Context
   <a few bullets of additional context around this flake, in the same concise, high-value style as the Summary — every bullet earned, and omit any you cannot back with real evidence. Cover, where known:
   - a link to the failed test investigator's comment on the issue, flagging whether this patch follows or departs from their proposed fix — and, if you re-investigated because that comment was stale (see "Validate the investigation is current"), say so and summarize what your fresh analysis concluded
   - a one-line recount of where the failures happened — e.g. the CI pipeline/lane and how often/recently — from the issue's CI data and the investigator's comment>
+
+  <when relevant causal history is strongly supported, close the block with this subsection; otherwise omit it entirely>
+  #### Relevant history
+  - #<relevant-pr>: <one sentence naming the relevant file or symbol changes and their precise causal role>
+  <repeat the bullet only for each additional relevant PR>
+
+  </details>
 
   <details>
   <summary>Verification</summary>
@@ -464,13 +468,15 @@ Write the body so a developer can grasp the fix and its root cause at a glance, 
   </details>
   ```
 
-The first line links only the failed-test issue. When supported, the **Relevant history** section follows the Summary (and its runtime table, when present) and precedes Context; it links the one PR, or small set of PRs, needed to understand how the flake became possible or observable:
+The first line links only the failed-test issue. Only the Summary (and its runtime table, when present) is shown expanded: the context bullets and Relevant history sit together in one collapsed Context block right below it, above Verification. Leave a blank line after each `</summary>` so the Markdown inside renders.
+
+When relevant causal history is strongly supported, the **Relevant history** subsection closes the Context block; it links the one PR, or small set of PRs, needed to understand how the flake became possible or observable:
 - Write exactly one bullet and one sentence per PR. Name the relevant file(s), component, helper, assertion, or API that changed and state the PR's precise causal role — e.g. introduced the faulty behavior, exposed a pre-existing issue, or supplied a prerequisite change.
 - Use `git log` / `git blame` only as evidence to investigate, never as proof that the author or last person to touch the file caused the flake. Omit the entire section when the causal link is ambiguous or no PR materially helps explain it.
 - Never name, `@`-mention, or request review from the linked PR authors. Describe each PR's precise causal role in the Relevant history section without assigning personal responsibility.
 - Add more `Fixes #<issue-number>` references if this fix resolves multiple issues.
 
-Add the following at the very end of the PR description (and outside of the details block):
+Add the following at the very end of the PR description (and outside of the details blocks):
 
 ```markdown
 > [!IMPORTANT]

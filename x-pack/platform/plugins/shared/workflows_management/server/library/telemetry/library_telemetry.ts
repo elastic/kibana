@@ -8,6 +8,7 @@
 import type { AnalyticsServiceSetup, Logger } from '@kbn/core/server';
 import type { TemplateOriginFields, WorkflowTemplateOrigin } from '@kbn/workflows';
 import type { InstallFormField, Template } from '@kbn/workflows-library';
+import { getInstallFormConnectorTypes } from '@kbn/workflows-library';
 
 import type { LibraryCatalogFailedEvent, TemplateInstalledEvent } from './events';
 import { LIBRARY_CATALOG_FAILED_EVENT_TYPE, TEMPLATE_INSTALLED_EVENT_TYPE } from './events';
@@ -57,13 +58,6 @@ const findCatalogTemplate = (
 ): Template | undefined =>
   slug === undefined ? undefined : templates?.find((template) => template.slug === slug);
 
-/** Connector types of every connector field in the form, required or optional. */
-const getConnectorTypes = (form: InstallFormField[]): string[] => [
-  ...new Set(
-    form.flatMap((field) => (field.inputType === 'connector' ? [field.connectorType] : []))
-  ),
-];
-
 /** `describeForm` is false when the form's field names are free text (an uploaded file). */
 const getFailureFields = (error: unknown, describeForm: boolean): TemplateInstallFailureFields => {
   const classified = classifyLibraryError(error);
@@ -106,7 +100,9 @@ const buildTemplateInstalledEvent = (
     ...(templateVersion ? { templateVersion } : {}),
     ...(catalogTemplate ? { solutions: catalogTemplate.solutions ?? [] } : {}),
     ...(installForm ? { formFieldCount: installForm.length } : {}),
-    ...(describeForm && installForm ? { connectorTypes: getConnectorTypes(installForm) } : {}),
+    ...(describeForm && installForm
+      ? { connectorTypes: getInstallFormConnectorTypes(installForm) }
+      : {}),
     ...('workflow' in outcome
       ? { workflowId: outcome.workflow.id, workflowValid: outcome.workflow.valid }
       : getFailureFields(outcome.error, describeForm)),

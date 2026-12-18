@@ -39,6 +39,7 @@ import { selectNamedResponses } from '../engine/named_responses';
 import type { StoredResponse } from '../engine/response_engine';
 import { checkGraphQLValue, resolveStoredType } from './check_graphql_value';
 import { sampleGraphQLValue } from './sample_graphql_value';
+import { isRecord } from '../openapi/schema_walk';
 
 /** A vendor's GraphQL schema and the endpoints that serve it. */
 export interface GraphQLSpec {
@@ -69,9 +70,6 @@ const violation = (path: string[], code: string, message: string): Violation => 
   code,
   message,
 });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const parseJsonParam = (value: string | string[] | undefined): unknown => {
   if (typeof value !== 'string') {
@@ -214,7 +212,14 @@ const rejected = (
 const builtSchemas = new Map<string, GraphQLSchema>();
 
 const buildCachedSchema = (sdl: string): GraphQLSchema => {
-  const schema = builtSchemas.get(sdl) ?? buildSchema(sdl);
+  // The snapshot is the vendor's schema as published, and some of them break the GraphQL spec in
+  // corners no connector touches: New Relic's NerdGraph deprecates fields of types implementing an
+  // interface whose own fields aren't. Validating the schema here would fail every action over a
+  // defect in an unrelated type, so only the connector's own documents are validated against it,
+  // as `normalizeSdl` in the recorder already assumes.
+  // `assumeValid` also stops `validate` asserting the schema before checking a document, which it
+  // does on every call; the document itself is still validated against the schema in full.
+  const schema = builtSchemas.get(sdl) ?? buildSchema(sdl, { assumeValid: true });
   builtSchemas.set(sdl, schema);
   return schema;
 };

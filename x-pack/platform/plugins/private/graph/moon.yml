@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/navigation-plugin'
   - '@kbn/saved-objects-plugin'
   - '@kbn/home-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/spaces-plugin'
   - '@kbn/i18n'
@@ -62,6 +61,7 @@ dependsOn:
   - '@kbn/scout'
   - '@kbn/content-list-provider'
   - '@kbn/chart-icons'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

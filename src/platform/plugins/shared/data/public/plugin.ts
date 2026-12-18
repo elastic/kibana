@@ -8,8 +8,8 @@
  */
 
 import type { PluginInitializerContext, CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
-import { Storage, createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
+import { Storage, createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import { ON_CLICK_VALUE, ON_SELECT_RANGE } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import {
   EVENT_PROPERTY_EXECUTION_CONTEXT,
@@ -97,7 +97,12 @@ export class DataPublicPlugin implements Plugin<
     );
 
     inspector.registerView(
-      getEsqlQueryProfileViewDescription(() => ({ search: startServices().self.search }))
+      getEsqlQueryProfileViewDescription(() => ({
+        search: startServices().self.search,
+        http: startServices().core.http,
+        licensing: startServices().plugins.licensing,
+        application: startServices().core.application,
+      }))
     );
 
     fieldFormats.register(
@@ -164,6 +169,7 @@ export class DataPublicPlugin implements Plugin<
 
     const replayCache = new ReplayCache({
       hasSession: (sessionId) => search.session.hasSession(sessionId),
+      isSessionStored: (sessionId) => Boolean(search.session.getSearchOptions(sessionId)?.isStored),
       hasResponseCacheForSession: (sessionId) => search.hasResponseCacheForSession(sessionId),
       evictResponseCacheForSession: (sessionId) => search.evictResponseCacheForSession(sessionId),
     });

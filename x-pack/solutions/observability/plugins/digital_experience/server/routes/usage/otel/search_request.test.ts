@@ -5,13 +5,21 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { FRUSTRATION_EVENTS } from '../../../../common/otel_data';
 import { usageSearch } from './search_request';
 
 /** The runtime field of the page filter, which reads the route of a page and then its URL. */
 const PAGE_FIELD = 'digital_experience_filter_pageUrl';
 
-const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+const PARAMS = {
+  indices: LOCAL_INDICES,
+  serviceName: 'shop',
+  start: 1000,
+  end: 2000,
+  apdexThresholdMs: 3000,
+};
+const SEGMENT_PARAMS = { ...PARAMS, withSegments: true };
 
 const inEnvironment = (request: ReturnType<typeof usageSearch>) => {
   return request.aggs.inEnvironment;
@@ -35,6 +43,7 @@ describe('usageSearch', () => {
     expect(filter).toContainEqual({
       terms: {
         event_name: [
+          'browser.navigation',
           'browser.navigation_timing',
           'browser.user_action.click',
           'elastic.frustration.rage_click',
@@ -55,7 +64,7 @@ describe('usageSearch', () => {
     });
     // By the indexed route, no script: these events carry no URL to fall back to. More candidates
     // than rows, as the pages with the most vitals need not be the most loaded.
-    expect(pageSignals.aggs.pages.terms).toEqual({ field: 'attributes.url.template', size: 30 });
+    expect(pageSignals.aggs.pages.terms).toEqual({ field: 'attributes.url.template', size: 150 });
     expect(pageSignals.aggs.pages.aggs.lcp).toEqual({
       filter: { term: { 'browser.web_vital.name': { value: 'lcp', case_insensitive: true } } },
       aggs: {
@@ -81,38 +90,127 @@ describe('usageSearch', () => {
     expect(JSON.stringify(aggs.environments)).not.toContain('production');
   });
 
-  it('reads the top pages from navigation timings, with their load time', () => {
-    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs;
+  const PAGE_LOAD = { term: { event_name: 'browser.navigation_timing' } };
+  const ROUTE_CHANGE = {
+    bool: {
+      filter: [
+        { term: { event_name: 'browser.navigation' } },
+        { term: { 'attributes.browser.navigation.same_document': true } },
+      ],
+    },
+  };
 
-    expect(pageLoads.filter.bool.filter).toEqual([
-      { term: { event_name: 'browser.navigation_timing' } },
+  it('ranks the top pages by their views, page loads and route changes together', () => {
+    const { pageViews } = inEnvironment(usageSearch(PARAMS)).aggs;
+
+    expect(pageViews.filter.bool.filter).toEqual([
+      { bool: { should: [PAGE_LOAD, ROUTE_CHANGE], minimum_should_match: 1 } },
     ]);
     // The route of the page, or its URL for an app that reports none: the field the page filter reads
-    expect(pageLoads.aggs.topPages.terms).toEqual({
+    expect(pageViews.aggs.pages.terms).toEqual({
       field: 'digital_experience_filter_pageUrl',
-      size: 10,
-    });
-    expect(pageLoads.aggs.topPages.aggs.loadTime.percentiles).toMatchObject({
-      field: 'browser.navigation_timing.load_event_end',
-      percents: [75],
+      // The pages the table pages through, ten at a time.
+      size: 50,
     });
   });
 
-  it('reads the breakdowns from the fields the filters read, so a row is a value to filter on', () => {
-    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs;
+  it('counts the page loads of each page, with their load time, and its route changes', () => {
+    const { aggs } = inEnvironment(usageSearch(PARAMS)).aggs.pageViews.aggs.pages;
 
-    expect(pageLoads.aggs.browsers.terms).toEqual({
+    expect(aggs.pageLoads.filter).toEqual(PAGE_LOAD);
+    expect(aggs.pageLoads.aggs.loadTime.percentiles).toMatchObject({
+      field: 'browser.navigation_timing.load_event_end',
+      percents: [75],
+    });
+    expect(aggs.routeChanges.filter).toEqual(ROUTE_CHANGE);
+    // Whether the page is named by its route, which its web vitals are joined on
+    expect(aggs.routed.filter).toEqual({ exists: { field: 'attributes.url.template' } });
+  });
+
+  it('narrows the page views to the URL text', () => {
+    const filters = { pageContains: [{ value: 'cart', exclude: false }] };
+    const { pageViews } = inEnvironment(usageSearch({ ...PARAMS, filters })).aggs;
+
+    expect(JSON.stringify(pageViews.filter)).toContain('*cart*');
+  });
+
+  it('scores each top page at the Apdex target T on its load event end', () => {
+    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs.pageViews.aggs.pages.aggs;
+
+    expect(pageLoads.aggs.apdex).toEqual({
+      range: {
+        field: 'browser.navigation_timing.load_event_end',
+        keyed: true,
+        ranges: [
+          { key: 'satisfied', to: 3000.001 },
+          { key: 'tolerating', from: 3000.001, to: 12000.001 },
+          { key: 'frustrated', from: 12000.001 },
+        ],
+      },
+    });
+    expect(
+      inEnvironment(usageSearch({ ...PARAMS, apdexThresholdMs: 1000 })).aggs.pageViews.aggs.pages
+        .aggs.pageLoads.aggs.apdex.range.ranges[0]
+    ).toEqual({ key: 'satisfied', to: 1000.001 });
+  });
+
+  it('leaves the breakdowns and their segments out when the session summaries give them', () => {
+    const { pageLoads, segmentSignals } = inEnvironment(
+      usageSearch({ ...SEGMENT_PARAMS, withBreakdowns: false })
+    ).aggs;
+
+    expect(Object.keys(pageLoads.aggs)).toEqual([]);
+    expect(segmentSignals).toBeUndefined();
+  });
+
+  it('reads the breakdowns from the fields the filters read, so a row is a value to filter on', () => {
+    const { pageLoads } = inEnvironment(usageSearch(SEGMENT_PARAMS)).aggs;
+
+    expect(pageLoads.aggs.browsers?.terms).toEqual({
       field: 'digital_experience_filter_browser',
       size: 10,
     });
-    expect(pageLoads.aggs.operatingSystems.terms).toEqual({
+    expect(pageLoads.aggs.operatingSystems?.terms).toEqual({
       field: 'digital_experience_filter_os',
       size: 10,
     });
-    expect(pageLoads.aggs.devices.terms).toEqual({
+    expect(pageLoads.aggs.devices?.terms).toEqual({
       field: 'digital_experience_filter_device',
       size: 10,
     });
+    // Every country the list pages through, not only the top ten of the other breakdowns.
+    expect(pageLoads.aggs.countries?.terms).toEqual({
+      field: 'digital_experience_filter_country',
+      size: 50,
+    });
+  });
+
+  it('reads the vitals and errors of each segment from the same fields, over the vital and error events', () => {
+    const { segmentSignals } = inEnvironment(usageSearch(SEGMENT_PARAMS)).aggs;
+
+    expect(segmentSignals?.filter.bool.filter).toEqual([
+      { terms: { event_name: ['browser.web_vital', 'exception'] } },
+    ]);
+    expect(segmentSignals?.aggs.browsers.terms).toEqual({
+      field: 'digital_experience_filter_browser',
+      size: 30,
+    });
+    expect(segmentSignals?.aggs.countries.terms).toEqual({
+      field: 'digital_experience_filter_country',
+      size: 30,
+    });
+    expect(Object.keys(segmentSignals?.aggs.devices.aggs ?? {})).toEqual([
+      'lcp',
+      'inp',
+      'jsErrors',
+    ]);
+  });
+
+  it('leaves the countries and the signals of the segments out unless asked, as the frustration page shows none', () => {
+    const { pageLoads, segmentSignals } = inEnvironment(usageSearch(PARAMS)).aggs;
+
+    expect(Object.keys(pageLoads.aggs)).toEqual(['browsers', 'operatingSystems', 'devices']);
+    expect(segmentSignals).toBeUndefined();
   });
 
   it('counts the clicks by selector with its tag name', () => {
@@ -142,7 +240,8 @@ describe('usageSearch', () => {
           },
         },
         pages: {
-          terms: { field: 'url.full', size: 30 },
+          // The URL without its query string, so a page's query strings are one row
+          terms: { field: 'digital_experience_page_path', size: 30 },
           aggs: { byType, sessions },
         },
       },
@@ -168,6 +267,7 @@ describe('usageSearch with filters', () => {
       'digital_experience_filter_country',
       'digital_experience_filter_appVersion',
       'digital_experience_filter_pageUrl',
+      'digital_experience_page_path',
     ]);
   });
 

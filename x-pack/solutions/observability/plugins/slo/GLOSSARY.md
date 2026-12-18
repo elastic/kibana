@@ -7,7 +7,7 @@ Service Level Objectives: definitions, the rollup data computed from their sourc
 ### Settings
 
 **Global SLO settings**:
-Settings that apply to the whole deployment, across all spaces, and that only an SLO global admin can read or change.
+Settings that apply to the whole deployment, across all spaces, and that only an SLO global admin can read or change. Changing them also requires the `delete_index` privilege on SLI indices, because SLI retention deletes SLI data in all spaces.
 _Avoid_: Cluster settings, admin settings
 
 **Space SLO settings**:
@@ -19,7 +19,7 @@ A user granted the SLO feature's `All` privilege on all spaces.
 _Avoid_: Admin, superuser, operator
 
 **Config override**:
-A global SLO setting fixed by the operator in `kibana.yml`; while it is set, it takes precedence over the stored value, which an SLO global admin can no longer change.
+A global SLO setting fixed by the operator in `kibana.yml`; while it is set, it takes precedence over the stored value, which an SLO global admin can still change for when the override is removed.
 _Avoid_: YML setting, locked setting, overwrite
 
 **Effective setting**:
@@ -35,6 +35,34 @@ _Avoid_: Rollover index, daily index
 **Rounding**:
 The period covered by one dated SLI index: monthly, weekly or daily.
 _Avoid_: Rollover, index period, granularity
+
+**Requested rounding**:
+The rounding an SLO global admin saved in the global SLO settings: monthly, weekly or daily. None is saved by default; once saved, it can be changed but not removed.
+_Avoid_: Configured rounding, rounding setting
+
+**Default rounding**:
+The rounding the resource installer measures from the SLI data volume when the rounding schedule is created, stored as `internal.defaultRounding`; it is used while no rounding is requested. It is chosen once and never measured again.
+_Avoid_: Automatic rounding, computed rounding
+
+**Legacy rounding**:
+The rounding a resources version used before the rounding schedule existed (monthly before 3.6, daily for 3.6, monthly after); it applies to that version's data before the first scheduled segment.
+_Avoid_: Historical rounding
+
+**Rounding segment**:
+A rounding together with the instant from which it applies; a segment in effect never changes.
+_Avoid_: Rounding change, rounding entry
+
+**Rounding schedule**:
+The ordered list of rounding segments, past and pending, shared by every resources version, that decides which dated SLI index a rollup document goes to. The resource installer is its only writer.
+_Avoid_: Routing state, rounding history, changes over time
+
+**Cutover**:
+The start of the first scheduled segment after the legacy rounding: the first UTC month start at least 7 days after the rounding schedule is created.
+_Avoid_: Switch date, migration date
+
+**Routing pipeline**:
+The shared ingest pipeline, scoped to the major resources version, that every per-SLO SLI pipeline calls to route its documents to a dated SLI index; it is rendered from the rounding schedule.
+_Avoid_: Shared pipeline, date index pipeline
 
 **SLI retention**:
 The policy that deletes dated SLI indices, and the data in them, once their whole period is older than the retention period. Disabled unless an SLO global admin or a config override enables it.

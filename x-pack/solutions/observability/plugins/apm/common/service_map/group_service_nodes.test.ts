@@ -9,7 +9,8 @@ import type { ServiceMapEdge, ServiceMapGrouping, ServiceMapNode, ServiceNodeDat
 import { isServiceGroupBoxNodeData, isServiceGroupNodeData, isServiceNodeData } from './types';
 import { groupServiceNodes } from './group_service_nodes';
 import { createEdgeMarker, getEdgeId } from './utils';
-import { DEFAULT_EDGE_STYLE } from './constants';
+import { DEFAULT_EDGE_STYLE, GROUP_BOX_DRAG_HANDLE_CLASS_NAME } from './constants';
+import { EMPTY_STRATEGY_SCORE } from './test_fixtures';
 
 /** Illustration payload (service.namespace strategy). */
 const ILLUSTRATION_GROUPING: ServiceMapGrouping = {
@@ -29,6 +30,7 @@ const ILLUSTRATION_GROUPING: ServiceMapGrouping = {
     {
       source: 'service.namespace',
       passes: true,
+      ...EMPTY_STRATEGY_SCORE,
       groups: [
         { id: 'shared', kind: 'shared' },
         {
@@ -170,6 +172,7 @@ describe('groupServiceNodes', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [
             {
               id: 'namePrefix:app',
@@ -230,6 +233,7 @@ describe('groupServiceNodes', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [
             {
               id: 'namePrefix:app',
@@ -343,6 +347,7 @@ describe('groupServiceNodes', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [
             {
               id: 'namePrefix:service.namespace:svc',
@@ -378,12 +383,14 @@ describe('groupServiceNodes', () => {
         {
           source: 'calls',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [{ id: 'calls:a', kind: 'calls', busiestService: 'a' }],
           assignment: [0, 0, 0],
         },
         {
           source: 'namePrefix',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [
             { id: 'namePrefix:x', kind: 'attribute', attribute: 'namePrefix', value: 'x' },
             { id: 'namePrefix:y', kind: 'attribute', attribute: 'namePrefix', value: 'y' },
@@ -401,7 +408,7 @@ describe('groupServiceNodes', () => {
     const byPrefix = groupServiceNodes(nodes, [], grouping, 'namePrefix');
     expect(byPrefix.nodes.filter((n) => isServiceGroupNodeData(n.data))).toHaveLength(1);
     expect(byPrefix.nodes.find((n) => n.id === 'namePrefix:x')?.data).toMatchObject({
-      label: 'x',
+      label: 'x*',
       memberCount: 2,
     });
     expect(byPrefix.nodes.some((n) => n.id === 'c' && isServiceNodeData(n.data))).toBe(true);
@@ -472,8 +479,13 @@ describe('groupServiceNodes', () => {
       expect(members.every((n) => n.extent === 'parent')).toBe(true);
       expect(members.every((n) => nextNodes.indexOf(n) > boxIndex)).toBe(true);
 
-      // dragging the box would take over panning, but its members can be dragged inside it
-      expect(box?.draggable).toBe(false);
+      // only the handle of the box moves the group, the rest lets the pointer through to pan the
+      // map, and the members can be dragged inside the box
+      expect(box?.draggable).not.toBe(false);
+      expect(box?.dragHandle).toBe(`.${GROUP_BOX_DRAG_HANDLE_CLASS_NAME}`);
+      expect(box?.style).toEqual({ pointerEvents: 'none' });
+      // selected, it would be moved by the arrow keys that move the focus between nodes
+      expect(box?.selectable).toBe(false);
       expect(members.every((n) => n.draggable !== false)).toBe(true);
 
       // the other groups stay closed, so each service is on the map exactly once

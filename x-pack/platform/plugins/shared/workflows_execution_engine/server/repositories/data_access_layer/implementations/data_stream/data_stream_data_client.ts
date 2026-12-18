@@ -14,6 +14,12 @@ import type { DocumentVersionManager } from './document_version_manager';
 
 import type { SharedBulkItem } from '../../lib/bulk/shared_bulk';
 import { sharedBulk } from '../../lib/bulk/shared_bulk';
+import {
+  blocksConfirmedMiss,
+  incompleteReadError,
+  searchCompleted,
+} from '../../lib/read_completeness';
+import { attachExecutionIoIdsToHits, withExecutionIoIds } from '../../lib/with_execution_io_ids';
 import type {
   BulkItemResponse,
   BulkPlainItem,
@@ -31,8 +37,6 @@ import type {
 } from '../../types';
 import { isBulkUpdaterItem } from '../../types';
 
-const DELETE_PAGE_SIZE = 1000;
-
 const isSoftDeleted = (source: object): boolean =>
   (source as { deleted?: unknown }).deleted === true;
 
@@ -44,6 +48,8 @@ export interface DataStreamDataClientDeps<TExecution extends { id: string }> {
   additionalIndexesToQuery?: string[];
   dateField: keyof TExecution;
   logger: Logger;
+  /** Step documents derive inputId and outputId from their id. Workflow documents do not. */
+  stampExecutionIoIds?: boolean;
 }
 
 export class DataStreamDataClient<
@@ -55,6 +61,10 @@ export class DataStreamDataClient<
   constructor(private readonly deps: DataStreamDataClientDeps<TExecution>) {
     this.additionalIndexesToQuery = deps.additionalIndexesToQuery ?? [];
     this.indexesToQuery = [this.deps.dataStreamName, ...this.additionalIndexesToQuery];
+  }
+
+  private documentWithIoIds(document: TExecution): TExecution {
+    return this.deps.stampExecutionIoIds ? withExecutionIoIds(document) : document;
   }
 
   public async search(
@@ -76,7 +86,9 @@ export class DataStreamDataClient<
         });
       }
     });
-    return searchResponse;
+    return this.deps.stampExecutionIoIds
+      ? attachExecutionIoIdsToHits(searchResponse)
+      : searchResponse;
   }
 
   public async count(request: ExecutionsCountRequest): Promise<estypes.CountResponse> {
@@ -134,15 +146,20 @@ export class DataStreamDataClient<
 
     const items: Array<GetExecutionByIdsItem<TExecution>> = [];
     const foundIds = new Set<string>();
+    const legacyIndexes = new Set(this.additionalIndexesToQuery);
+    const unconfirmedIds = new Set<string>();
 
     for (const doc of mgetResponse.docs) {
+      if (!('found' in doc) && blocksConfirmedMiss(doc, legacyIndexes)) {
+        unconfirmedIds.add(doc._id);
+      }
       if ('found' in doc && doc.found && doc._source && doc._id) {
         const docId = doc._id;
         // Soft-deleted documents are treated as missing.
         if (!isSoftDeleted(doc._source) && !foundIds.has(docId)) {
           foundIds.add(docId);
           items.push({
-            document: { ...doc._source, id: docId } as TExecution,
+            document: this.documentWithIoIds({ ...doc._source, id: docId } as TExecution),
             index: doc._index,
             seqNo: doc._seq_no,
             primaryTerm: doc._primary_term,
@@ -168,12 +185,15 @@ export class DataStreamDataClient<
         _source_includes: options?.sourceIncludes,
         _source_excludes: options?.sourceExcludes,
       });
+      if (!searchCompleted(searchResponse)) {
+        throw incompleteReadError(mgetMissing);
+      }
 
       for (const hit of searchResponse.hits.hits) {
         if (hit._id && hit._source && !isSoftDeleted(hit._source) && !foundIds.has(hit._id)) {
           foundIds.add(hit._id);
           items.push({
-            document: { ...hit._source, id: hit._id } as TExecution,
+            document: this.documentWithIoIds({ ...hit._source, id: hit._id } as TExecution),
             index: hit._index,
             seqNo: hit._seq_no,
             primaryTerm: hit._primary_term,
@@ -182,7 +202,13 @@ export class DataStreamDataClient<
       }
     }
 
-    return { items, missing: ids.filter((id) => !foundIds.has(id)) };
+    const missing = ids.filter((id) => !foundIds.has(id));
+    // An mget error doc is not a miss, even when the search fallback found nothing.
+    const unreadable = missing.filter((id) => unconfirmedIds.has(id));
+    if (unreadable.length > 0) {
+      throw incompleteReadError(unreadable);
+    }
+    return { items, missing };
   }
 
   public async bulk(request: BulkRequestOptions<TExecution>): Promise<BulkResponse> {
@@ -206,97 +232,16 @@ export class DataStreamDataClient<
   }
 
   public async deleteByQuery(
-    _request: ExecutionsDeleteByQueryRequest
+    request: ExecutionsDeleteByQueryRequest
   ): Promise<estypes.DeleteByQueryResponse> {
-    const startedAt = Date.now();
-    let deleted = 0;
-    let batches = 0;
-    let versionConflicts = 0;
-    let timedOut = false;
-    const failures: estypes.BulkIndexByScrollFailure[] = [];
-
-    // Data stream documents are soft-deleted (deleted: true), page by page. Soft-deleted
-    // documents are filtered out of the next page, so the loop ends on a short page.
-    let hasMore = true;
-    while (hasMore) {
-      const searchResponse = await this.deps.esClient.search({
-        index: this.deps.dataStreamName,
-        query: this.excludeDeleted(_request.query),
-        size: DELETE_PAGE_SIZE,
-        _source: false,
-        ignore_unavailable: true,
-      });
-      // A timed-out page is partial. Stop after it so callers do not treat the purge as finished.
-      if (searchResponse.timed_out) {
-        timedOut = true;
-      }
-      const hits = searchResponse.hits.hits;
-      if (hits.length === 0) {
-        break;
-      }
-      batches++;
-
-      const bulkResponse = await this.privateBulk({
-        // Each page must be visible to the next search.
-        refresh: true,
-        items: hits.map((hit) => ({
-          operation: 'update',
-          document: { id: hit._id, deleted: true } as unknown as Partial<TExecution> & {
-            id: string;
-          },
-          index: hit._index,
-          retryOnConflict: 3,
-        })),
-      });
-
-      let pageDeleted = 0;
-      for (const item of bulkResponse.items) {
-        if (!item.error) {
-          pageDeleted++;
-        } else {
-          const isConflict = item.error.type === 'version_conflict_engine_exception';
-          if (isConflict) {
-            versionConflicts++;
-          }
-          failures.push({
-            cause: item.error,
-            id: item.id,
-            index: item.index,
-            status: isConflict ? 409 : 500,
-          });
-        }
-      }
-      deleted += pageDeleted;
-
-      // Stop on a short page, a timed-out page, or when nothing in the page could be deleted.
-      hasMore = !timedOut && hits.length >= DELETE_PAGE_SIZE && pageDeleted > 0;
-    }
-
-    // Legacy plain indexes hold regular documents, which are hard-deleted.
-    if (this.additionalIndexesToQuery.length > 0) {
-      const legacyResponse = await this.deps.esClient.deleteByQuery({
-        ..._request,
-        index: this.additionalIndexesToQuery,
-        ignore_unavailable: true,
-      });
-      deleted += legacyResponse.deleted ?? 0;
-      batches += legacyResponse.batches ?? 0;
-      versionConflicts += legacyResponse.version_conflicts ?? 0;
-      failures.push(...(legacyResponse.failures ?? []));
-      timedOut = timedOut || legacyResponse.timed_out === true;
-    }
-
-    return {
-      deleted,
-      batches,
-      version_conflicts: versionConflicts,
-      noops: 0,
-      retries: { bulk: 0, search: 0 },
-      timed_out: timedOut,
-      took: Date.now() - startedAt,
-      task: '',
-      failures,
-    };
+    // Data streams support _delete_by_query natively: matching documents are hard-deleted
+    // inside their backing indices. The query is intentionally not wrapped in excludeDeleted
+    // so tombstones left behind by the former soft-delete purge are removed as well.
+    return this.deps.esClient.deleteByQuery({
+      ...request,
+      index: this.indexesToQuery,
+      ignore_unavailable: true,
+    });
   }
 
   // The stream refresh must fail if the stream is missing. Legacy indexes are optional, so a

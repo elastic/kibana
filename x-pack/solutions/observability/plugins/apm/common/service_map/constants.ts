@@ -94,6 +94,12 @@ export const GROUP_BOX_PADDING = 24;
 export const GROUP_BOX_HEADER_HEIGHT = 48;
 
 /**
+ * Class of the part of the box of an open group that moves the group when it is dragged. The rest
+ * of the box lets the pointer through to the map, so the map can still be panned over a big box.
+ */
+export const GROUP_BOX_DRAG_HANDLE_CLASS_NAME = 'serviceMapGroupBoxDragHandle';
+
+/**
  * From this many members, an open group whose own layout is much longer than it is wide (see
  * `FOLD_ASPECT_RATIO_THRESHOLD`) packs its members into a grid. Members with few or no calls
  * between them would otherwise line up in one long row or column.

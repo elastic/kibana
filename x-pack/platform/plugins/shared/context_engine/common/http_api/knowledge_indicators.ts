@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
 import type { KiStatus } from '../ki_lifecycle_status';
 import type { KiTypeCount } from './ai_indices';
 import type { KiReferenceRelation } from '../step_types/ki';
@@ -32,22 +33,6 @@ export interface ListKisResponse {
   summary: KiListSummary;
 }
 
-/** One KI type with its count and its first KIs in the requested sort. */
-export interface KiGroup {
-  type: string;
-  count: number;
-  kis: KiListItem[];
-}
-
-export interface ListKiGroupsResponse {
-  /** KIs that match the filters. */
-  total: number;
-  /** KIs that match the filters but are in none of the returned groups. */
-  total_other: number;
-  /** The biggest types, `count` descending, then `type` ascending. */
-  groups: KiGroup[];
-}
-
 export interface KiHistogramBucket {
   /** UTC day, `YYYY-MM-DD`. */
   date: string;
@@ -59,8 +44,16 @@ export interface KiHistogramResponse {
   buckets: KiHistogramBucket[];
 }
 
-export type KiJsonPrimitive = string | number | boolean | null;
-export type KiJsonValue = KiJsonPrimitive | KiJsonValue[] | { [key: string]: KiJsonValue };
+export interface ListKiTypeCountsResponse {
+  /** Matching types, `count` descending, then `type` ascending. */
+  types: KiTypeCount[];
+  /** More types exist than `MAX_KI_TYPE_COUNTS`. */
+  truncated: boolean;
+  /** Every matching KI, typed or not, past the type limit too. */
+  total: number;
+  /** Matching KIs without a type a client can filter by (none, or one longer than the limit). */
+  untyped: number;
+}
 
 export interface KiDocumentProvenanceWriter {
   uri?: string;
@@ -83,6 +76,19 @@ export interface KiDocumentReference {
   description?: string;
 }
 
+export interface KiPrivilegeGroup {
+  space: string;
+  name?: string[];
+  count?: number;
+}
+
+export interface KiDocumentPermissions {
+  kibana?: {
+    /** Elasticsearch returns a single object as stored when a document was indexed with one. */
+    privileges?: KiPrivilegeGroup | KiPrivilegeGroup[];
+  };
+}
+
 export interface KiDocument {
   id?: string;
   type?: string;
@@ -96,11 +102,43 @@ export interface KiDocument {
   attributes?: Record<string, KiJsonValue>;
   references?: KiDocumentReference[];
   governance?: KiDocumentGovernance;
+  permissions?: KiDocumentPermissions;
 }
+
+/** The KI a `ki://` reference points at, as it is now. */
+export interface KiReferenceTarget {
+  /** The backing index the KI is stored in. */
+  index: string;
+  status: KiStatus;
+}
+
+/** The stored relation, or `other` when it is missing or unknown. */
+export type KiReferenceViewRelation = KiReferenceRelation | 'other';
+
+interface KiReferenceViewBase {
+  uri: string;
+  relation: KiReferenceViewRelation;
+}
+
+/** A reference of a KI, ready to show. */
+export type KiReferenceView =
+  | (KiReferenceViewBase & {
+      kind: 'ki';
+      id: string;
+      label?: string;
+      /** Left out when the KI is missing or not visible in the current space. */
+      target?: KiReferenceTarget;
+    })
+  | (KiReferenceViewBase & { kind: 'conversation'; id: string; label?: string })
+  | (KiReferenceViewBase & { kind: 'session_turn'; date: string })
+  | (KiReferenceViewBase & { kind: 'other'; label?: string });
 
 export interface GetKiResponse {
   id: string;
+  /** The KI as stored. */
   document: KiDocument;
+  /** The document's references, in stored order, ready to show. */
+  resolved_references: KiReferenceView[];
 }
 
 export interface UpdateKiBody {

@@ -414,6 +414,7 @@ export const createFleetStartContractMock = (): DeeplyMockedKeys<FleetStartContr
       createRumClient: jest.fn(() => ({
         isConfigured: jest.fn(() => false),
         mintToken: jest.fn(),
+        validate: jest.fn(),
         publish: jest.fn(),
       })),
     },

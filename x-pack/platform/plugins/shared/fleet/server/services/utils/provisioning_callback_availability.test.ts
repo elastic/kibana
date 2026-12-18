@@ -22,6 +22,7 @@ describe('getProvisioningCallbackAvailability', () => {
 
     expect(getProvisioningCallbackAvailability()).toEqual({
       available: false,
+      reasonCode: 'no_public_url',
       reason: 'Kibana has no public URL: server.publicBaseUrl is not set.',
     });
   });
@@ -32,6 +33,7 @@ describe('getProvisioningCallbackAvailability', () => {
     expect(getProvisioningCallbackAvailability()).toEqual({
       available: false,
       kibanaUrl: 'http://kibana.example.com',
+      reasonCode: 'not_https',
       reason:
         'The public Kibana URL http://kibana.example.com is not https. CloudFormation only accepts an https callback URL.',
     });

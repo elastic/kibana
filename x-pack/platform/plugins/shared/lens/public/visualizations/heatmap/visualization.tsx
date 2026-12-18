@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { Ast } from '@kbn/interpreter';
@@ -83,7 +84,7 @@ function isTimeBasedXAxisSortingDisabled(
   return isTimeSeriesOperation(operation);
 }
 
-export const isBucketed = (op: OperationMetadata) => op.isBucketed && op.scale === 'ordinal';
+const isBucketed = (op: OperationMetadata) => op.isBucketed && op.scale === 'ordinal';
 const isNumericMetric = (op: OperationMetadata) => op.dataType === 'number' && !op.isStaticValue;
 
 export const filterOperationsAxis = (op: OperationMetadata) =>
@@ -312,11 +313,14 @@ export const getHeatmapVisualization = ({
     if (prevState.valueAccessor === columnId) {
       delete update.valueAccessor;
     }
+    // A custom axis title belongs to the dimension, so drop it together with the accessor
     if (prevState.xAccessor === columnId) {
       delete update.xAccessor;
+      update.gridConfig = omit(update.gridConfig, 'xTitle');
     }
     if (prevState.yAccessor === columnId) {
       delete update.yAccessor;
+      update.gridConfig = omit(update.gridConfig, 'yTitle');
     }
 
     return update;

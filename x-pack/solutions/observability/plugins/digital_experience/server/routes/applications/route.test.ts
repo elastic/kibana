@@ -6,7 +6,8 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { getClassicApplications } from './classic/get_classic_applications';
@@ -46,7 +47,16 @@ const runHandler = ({
     core: Promise.resolve({
       featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
       elasticsearch: { client: { asCurrentUser: {}, asInternalUser: {} } },
-      savedObjects: { client: {} },
+      // No saved Apdex threshold: every application has the default.
+      savedObjects: {
+        client: {
+          getCurrentNamespace: () => undefined,
+          createPointInTimeFinder: () => ({
+            async *find() {},
+            close: jest.fn(),
+          }),
+        },
+      },
       uiSettings: { client: { get: jest.fn().mockResolvedValue(false) } },
     }),
   };
@@ -71,6 +81,9 @@ const runHandler = ({
     isServerless,
     isUxEnabled,
     logger: loggingSystemMock.createLogger(),
+    isCrossProjectSearch: () => false,
+    // No task manager, so no summaries coverage: the mobile comparisons are left out
+    getSessionsServices: async () => ({ taskManager: undefined }),
   });
   return { result, getApmIndices };
 };
@@ -108,6 +121,8 @@ describe('GET /internal/digital_experience/applications', () => {
           sessions: { count: 3 },
           users: { count: 2 },
           crashFreeSessions: { value: null, previous: null, delta: null },
+          experienceScore: { value: null, previous: null, delta: null },
+          experienceCounts: { good: 0, tolerating: 0, frustrated: 0 },
           errorRate: 0.5,
           lastSeen: null,
         },
@@ -223,10 +238,10 @@ describe('GET /internal/digital_experience/applications', () => {
       'traces-apm*',
     ]);
     expect(classicCheck.ignoredPatterns).toEqual(['logs-*.otel-*', 'traces-*.otel-*']);
-    await expect(mobileCheck.getIndices()).resolves.toEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    await expect(mobileCheck.getIndices()).resolves.toEqual([MOBILE_SESSIONS_READ_PATTERN]);
     expect(getApmIndices).toHaveBeenCalledTimes(1);
     expect(response.partiallyAvailableSources).toEqual(['otel', 'classic']);
-    // Mobile applications read the raw OTel indices, but aren't a source.
+    // Mobile applications read the mobile session summaries, but aren't a source.
     expect(response.mobileAvailability).toBe('partial');
   });
 

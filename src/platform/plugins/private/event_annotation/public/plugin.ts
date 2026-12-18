@@ -8,7 +8,6 @@
  */
 
 import type { Plugin, CoreSetup, CoreStart } from '@kbn/core/public';
-import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
 import type { ExpressionsSetup } from '@kbn/expressions-plugin/public';
 import type {
   ContentManagementPublicSetup,
@@ -23,6 +22,7 @@ import {
   manualPointEventAnnotation,
   manualRangeEventAnnotation,
   queryPointEventAnnotation,
+  esqlEventAnnotation,
   eventAnnotationGroup,
 } from '../common';
 import { getFetchEventAnnotations } from './fetch_event_annotations';
@@ -30,7 +30,6 @@ import { CONTENT_ID, LATEST_VERSION } from '../common/content_management';
 
 export interface EventAnnotationStartDependencies {
   data: DataPublicPluginStart;
-  savedObjectsTagging: SavedObjectTaggingPluginStart;
   dataViews: DataViewsPublicPluginStart;
   unifiedSearch: UnifiedSearchPublicPluginStart;
   contentManagement: ContentManagementPublicStart;
@@ -57,6 +56,7 @@ export class EventAnnotationPlugin implements Plugin<
     dependencies.expressions.registerFunction(manualPointEventAnnotation);
     dependencies.expressions.registerFunction(manualRangeEventAnnotation);
     dependencies.expressions.registerFunction(queryPointEventAnnotation);
+    dependencies.expressions.registerFunction(esqlEventAnnotation);
     dependencies.expressions.registerFunction(eventAnnotationGroup);
     dependencies.expressions.registerFunction(
       getFetchEventAnnotations({ getStartServices: core.getStartServices })

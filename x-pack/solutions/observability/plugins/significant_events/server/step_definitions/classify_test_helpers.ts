@@ -7,7 +7,7 @@
 
 import type { SignalVerdict } from '@kbn/significant-events-schema';
 import { classifyBatch, type ClassifyBatchParams } from './classify_batch';
-import type { ClassifyDetectionsOutput } from './classify_output';
+import type { ClassifyDetectionsOutput } from '../../common/workflows/steps/classify_detections';
 import type { LiveRuleMembership } from '../lib/significant_events/events/rule_events_client';
 
 export const COLUMNS = [

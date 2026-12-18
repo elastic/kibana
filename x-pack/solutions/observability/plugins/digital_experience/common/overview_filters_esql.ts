@@ -5,8 +5,10 @@
  * 2.0.
  */
 
+import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { partitionFilterValues } from './filter_values';
+import { matchedFilterValues } from './page_url';
 import {
   OVERVIEW_FILTER_NAMES,
   URL_FILTER_NAMES,
@@ -15,7 +17,11 @@ import {
   type OverviewFilters,
 } from './overview_filters';
 import { cleanedValue } from './esql_values';
-import { FIELD_VALUE_LABELS, FILTER_SOURCE_FIELDS } from './overview_filter_fields';
+import {
+  FIELD_VALUE_LABELS,
+  FILTER_SOURCE_FIELDS,
+  PAGE_PATH_FIELDS,
+} from './overview_filter_fields';
 
 // The ES|QL form of the Overview's filters (`overview_filters.ts`), which match the same
 // documents: ES|QL can't read the runtime fields the searches coalesce the alternatives into.
@@ -24,8 +30,23 @@ import { FIELD_VALUE_LABELS, FILTER_SOURCE_FIELDS } from './overview_filter_fiel
 const filterColumnOf = (name: OverviewFilterName): string =>
   `filter_${name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`;
 
+/**
+ * A URL as a page: without its query string (each `?` up to the next `#` or the end) and without
+ * its fragment, unless that is a route (`#/`); empty or `null` as missing. The scripts of the
+ * searches (`server/lib/otel/overview_filters.ts`) do the same.
+ */
+const pagePathValue = (field: string): string => {
+  const url = `TRIM(TO_STRING(${field}))`;
+  const withoutQuery = `REPLACE(${url}, ${escapeStringValue('\\?[^#]*')}, "")`;
+  const path = `REPLACE(${withoutQuery}, ${escapeStringValue('^([^#]*)#(?!/).*$')}, "$1")`;
+  return `CASE(${path} IN ("", "null"), null, ${path})`;
+};
+
 /** A field's value as the filter reads it: in other words when its values have labels. */
 const labeledValue = (field: string): string => {
+  if (PAGE_PATH_FIELDS.includes(field)) {
+    return pagePathValue(field);
+  }
   const labels = FIELD_VALUE_LABELS[field];
   if (!labels) {
     return cleanedValue(field);
@@ -58,13 +79,25 @@ const anyOf = (conditions: string[]): string =>
  * The conditions of one filter: any included value and none of the excluded. A document without
  * the field has none of the excluded values, as the searches' `must_not` keeps it too.
  */
-const filterConditions = (name: OverviewFilterName, filters: OverviewFilters): string[] => {
-  const { include, exclude } = partitionFilterValues(filters[name] ?? []);
+const filterConditions = (
+  name: OverviewFilterName,
+  filters: OverviewFilters,
+  hashValues = false
+): string[] => {
+  const partitioned = partitionFilterValues(filters[name] ?? []);
+  const include = matchedFilterValues(name, partitioned.include);
+  const exclude = matchedFilterValues(name, partitioned.exclude);
   const column = filterValueOf(name);
-  const matching = (values: string[]): string =>
-    isFreeTextFilter(name)
-      ? anyOf(values.map((text) => containsCondition(column, text)))
-      : `${column} IN (${values.map(escapeStringValue).join(', ')})`;
+  const matching = (values: string[]): string => {
+    if (isFreeTextFilter(name)) {
+      return anyOf(values.map((text) => containsCondition(column, text)));
+    }
+    if (hashValues) {
+      const hashes = values.map((value) => new Sha256().update(value, 'utf8').digest('hex'));
+      return `SHA256(${column}) IN (${hashes.map(escapeStringValue).join(', ')})`;
+    }
+    return `${column} IN (${values.map(escapeStringValue).join(', ')})`;
+  };
   return [
     ...(include.length > 0 ? [matching(include)] : []),
     ...(exclude.length > 0 ? [`(${column} IS NULL OR NOT ${matching(exclude)})`] : []),
@@ -110,8 +143,10 @@ export const esqlDocumentConditions = (filters: OverviewFilters): string[] =>
   );
 
 /** The selected page filter, which narrows the logs only, as `WHERE` conditions. */
-export const esqlLogConditions = (filters: OverviewFilters): string[] =>
-  LOG_FILTER_NAMES.flatMap((name) => filterConditions(name, filters));
+export const esqlLogConditions = (
+  filters: OverviewFilters,
+  { hashPageUrls = false } = {}
+): string[] => LOG_FILTER_NAMES.flatMap((name) => filterConditions(name, filters, hashPageUrls));
 
 /** The selected filters on the URL text, which narrow the page loads only, as `WHERE` conditions. */
 export const esqlPageLoadConditions = (filters: OverviewFilters): string[] =>

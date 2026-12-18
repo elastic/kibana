@@ -17,8 +17,8 @@ import {
 import { assertNightshiftSpace } from './assert_nightshift_space';
 
 /**
- * Ensures the Nightshift investigation agent in the default space, the only space Nightshift runs
- * in; installing it anywhere else would show Nightshift in a space that cannot use it.
+ * Ensures the Nightshift investigation agent in a space Nightshift runs in; installing it anywhere
+ * else would show Nightshift in a space that cannot use it.
  */
 export const installInvestigationAgent = async ({
   agentBuilder,
@@ -35,7 +35,7 @@ export const installInvestigationAgent = async ({
    */
   hidden?: boolean;
 }): Promise<void> => {
-  assertNightshiftSpace(spaceId);
+  await assertNightshiftSpace(spaceId);
   await agentBuilder.agents.ensure({
     spaceId,
     availability,

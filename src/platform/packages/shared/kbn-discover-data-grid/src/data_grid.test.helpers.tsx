@@ -13,8 +13,13 @@ import { useTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
 import type { DataGridApi, DataGridCommandResult } from './data_grid_api';
-import { DataGrid } from './data_grid';
-import type { DataGridColumn } from './data_grid_column';
+import {
+  DataGrid,
+  type DataGridAppearance,
+  type DataGridCellDensity,
+  type DataGridViewport,
+} from './data_grid';
+import type { DataGridColumn, DataGridControlColumn } from './data_grid_column';
 import { createDataGridColumnHelper } from './data_grid_column';
 
 const ROW_HEIGHT = 40;
@@ -22,7 +27,7 @@ const VISIBLE_ROW_COUNT = 3;
 
 const mockMeasureElement = jest.fn();
 const mockGetOffsetForIndex = jest.fn();
-const mockScrollToOffset = jest.fn();
+const mockScrollToIndex = jest.fn();
 let mockScrollOffsetAvailable = true;
 let mockDelayVirtualMount = false;
 let mockPendingVirtualScrolls: Array<() => void> = [];
@@ -34,7 +39,7 @@ jest.mock('@elastic/eui', () => {
   const { dirname, join } = jest.requireActual<typeof import('path')>('path');
   // Kibana's EUI Jest build stubs tabular copy, so test against its browser implementation.
   const tabularCopy = jest.requireActual<typeof import('@elastic/eui')>(
-    join(dirname(require.resolve('@elastic/eui/package.json')), 'lib/services/copy/tabular_copy')
+    join(dirname(require.resolve('@elastic/eui/package.json')), 'es/services/copy/tabular_copy')
   );
   return {
     ...actual,
@@ -95,6 +100,9 @@ jest.mock('@tanstack/react-virtual', () => {
       }));
 
       return {
+        scrollOffset: start * ROW_HEIGHT,
+        scrollRect: { width: 0, height: VISIBLE_ROW_COUNT * ROW_HEIGHT },
+        options: { scrollPaddingStart: 0 },
         getTotalSize: () => options.count * ROW_HEIGHT,
         getVirtualItems: () => virtualItems,
         measureElement: mockMeasureElement,
@@ -102,9 +110,8 @@ jest.mock('@tanstack/react-virtual', () => {
           mockGetOffsetForIndex(index, align);
           return mockScrollOffsetAvailable ? ([index * ROW_HEIGHT, align] as const) : undefined;
         },
-        scrollToOffset: (offset: number) => {
-          mockScrollToOffset(offset);
-          const index = Math.floor(offset / ROW_HEIGHT);
+        scrollToIndex: (index: number, scrollOptions: { align: string }) => {
+          mockScrollToIndex(index, scrollOptions);
           const commitScroll = () => setRequestedStart(Math.min(Math.max(index, 0), maximumStart));
           if (mockDelayVirtualMount) {
             mockPendingVirtualScrolls.push(commitScroll);
@@ -140,11 +147,11 @@ export const focusVisibleTestHarness = {
 export const virtualizerTestHarness = {
   measureElement: mockMeasureElement,
   getOffsetForIndex: mockGetOffsetForIndex,
-  scrollToOffset: mockScrollToOffset,
+  scrollToIndex: mockScrollToIndex,
   reset: (): void => {
     mockMeasureElement.mockReset();
     mockGetOffsetForIndex.mockReset();
-    mockScrollToOffset.mockReset();
+    mockScrollToIndex.mockReset();
     mockScrollOffsetAvailable = true;
     mockDelayVirtualMount = false;
     mockPendingVirtualScrolls = [];
@@ -159,7 +166,7 @@ export const virtualizerTestHarness = {
     mockScrollOffsetAvailable = true;
   },
   throwOnNextScroll: (): void => {
-    mockScrollToOffset.mockImplementationOnce(() => {
+    mockScrollToIndex.mockImplementationOnce(() => {
       throw new Error('virtualizer unavailable');
     });
   },
@@ -229,23 +236,37 @@ export const getRowId = (row: TestRow): string => row.id;
 export interface TestDataGridProps {
   readonly gridRows?: readonly TestRow[];
   readonly gridColumns?: ReadonlyArray<DataGridColumn<TestRow>>;
+  readonly leadingControlColumns?: ReadonlyArray<DataGridControlColumn<TestRow>>;
   readonly apiRef?: React.RefObject<DataGridApi | null>;
   readonly ariaLabel?: string;
+  readonly viewport?: DataGridViewport | null;
+  readonly dataTestSubj?: string;
+  readonly density?: DataGridCellDensity;
+  readonly appearance?: DataGridAppearance;
 }
 
 export const TestDataGrid = ({
   gridRows = rows,
   gridColumns = columns,
+  leadingControlColumns,
   apiRef,
   ariaLabel = 'Example data',
+  viewport = { mode: 'fixed', height: 160 },
+  dataTestSubj,
+  density,
+  appearance,
 }: TestDataGridProps): React.ReactElement => (
   <DataGrid
     ariaLabel={ariaLabel}
     columns={gridColumns}
+    leadingControlColumns={leadingControlColumns}
     rows={gridRows}
     getRowId={getRowId}
-    height={160}
+    viewport={viewport ?? undefined}
+    data-test-subj={dataTestSubj}
     apiRef={apiRef}
+    density={density}
+    appearance={appearance}
     virtualization={{
       rows: {
         estimatedHeight: ROW_HEIGHT,

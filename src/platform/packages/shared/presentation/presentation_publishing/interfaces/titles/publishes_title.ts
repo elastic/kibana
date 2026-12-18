@@ -31,15 +31,3 @@ export const apiPublishesTitle = (unknownApi: null | unknown): unknownApi is Pub
     (unknownApi as PublishesTitle)?.hideTitle$ !== undefined
   );
 };
-
-export const apiPublishesWritableTitle = (
-  unknownApi: null | unknown
-): unknownApi is PublishesWritableTitle => {
-  return (
-    apiPublishesTitle(unknownApi) &&
-    (unknownApi as PublishesWritableTitle).setTitle !== undefined &&
-    (typeof (unknownApi as PublishesWritableTitle).setTitle === 'function' &&
-      (unknownApi as PublishesWritableTitle).setHideTitle) !== undefined &&
-    typeof (unknownApi as PublishesWritableTitle).setHideTitle === 'function'
-  );
-};

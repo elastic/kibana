@@ -34,8 +34,6 @@ import {
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { getUserPrivilegesMockDefaultValue } from '../../../../../common/components/user_privileges/__mocks__';
 import * as timelineActions from '../../../../store/actions';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import { createExpandableFlyoutApiMock } from '../../../../../common/mock/expandable_flyout';
 import { userEvent } from '@testing-library/user-event';
 import * as notesApi from '../../../../../notes/api/api';
 import {
@@ -110,8 +108,6 @@ jest.mock('../../../../../common/lib/kibana');
 
 // unified-field-list is reporting multiple analytics events
 jest.mock(`@elastic/ebt/client`);
-
-jest.mock('@kbn/expandable-flyout');
 
 // The real body mounts the whole data grid, which is slow. Tests of what the query tab itself does
 // (the notes and pin controls, the notes it loads for a page) use the stub below instead.
@@ -279,7 +275,6 @@ describe('query tab with unified timeline', () => {
   let flyoutApi: ReturnType<typeof createFlyoutApiMock>;
   beforeAll(() => {
     fetchNotesSpy.mockImplementation(jest.fn());
-    jest.mocked(useExpandableFlyoutApi).mockImplementation(() => createExpandableFlyoutApiMock());
 
     // https://github.com/atlassian/react-beautiful-dnd/blob/4721a518356f72f1dac45b5fd4ee9d466aa2996b/docs/guides/setup-problem-detection-and-error-recovery.md#disable-logging
     Object.defineProperty(window, '__@hello-pangea/dnd-disable-dev-warnings', {
@@ -467,6 +462,7 @@ describe('query tab with unified timeline', () => {
     it(
       'should load more records according to sample size correctly',
       async () => {
+        useStubbedGrid();
         render(
           <TestProviders
             store={createMockStore({
@@ -477,21 +473,16 @@ describe('query tab with unified timeline', () => {
           </TestProviders>
         );
 
-        expect(await screen.findByTestId('discoverDocTable')).toBeVisible();
+        await waitFor(() => {
+          expect(getUnifiedTimelineBodyProps().events).toHaveLength(3);
+        });
+
+        act(() => {
+          getUnifiedTimelineBodyProps().onFetchMoreRecords();
+        });
 
         await waitFor(() => {
-          expect(screen.getByTestId('pagination-button-0')).toHaveAttribute('aria-current', 'page');
-          expect(screen.getByTestId('pagination-button-2')).toBeVisible();
-        });
-        // Go to last page
-        fireEvent.click(screen.getByTestId('pagination-button-2'));
-        await waitFor(() => {
-          expect(screen.getByTestId('dscGridSampleSizeFetchMoreLink')).toBeVisible();
-        });
-        fireEvent.click(screen.getByTestId('dscGridSampleSizeFetchMoreLink'));
-        await waitFor(() => {
-          expect(screen.getByTestId('pagination-button-2')).toHaveAttribute('aria-current', 'page');
-          expect(screen.getByTestId('pagination-button-5')).toBeVisible();
+          expect(getUnifiedTimelineBodyProps().events).toHaveLength(6);
         });
       },
       SPECIAL_TEST_TIMEOUT
@@ -581,47 +572,28 @@ describe('query tab with unified timeline', () => {
     );
   });
 
-  const openDisplaySettings = async () => {
-    expect(screen.getByTestId('dataGridDisplaySelectorButton')).toBeVisible();
-
-    fireEvent.click(screen.getByTestId('dataGridDisplaySelectorButton'));
-
-    await waitFor(() => {
-      expect(
-        screen
-          .getAllByTestId('unifiedDataTableSampleSizeInput')
-          .find((el) => el.getAttribute('type') === 'number')
-      ).toBeVisible();
-    });
-  };
-
-  const updateSampleSize = async (sampleSize: number) => {
-    const sampleSizeInput = screen
-      .getAllByTestId('unifiedDataTableSampleSizeInput')
-      .find((el) => el.getAttribute('type') === 'number');
-
-    expect(sampleSizeInput).toBeVisible();
-
-    fireEvent.change(sampleSizeInput as HTMLElement, {
-      target: { value: sampleSize },
-    });
-  };
-
   describe('controls', () => {
     it(
       'should reftech on sample size change',
       async () => {
-        renderTestComponents();
+        useStubbedGrid();
+        const store = createMockStore(structuredClone(mockState));
+        render(
+          <TestProviders store={store}>
+            <TestComponent />
+          </TestProviders>
+        );
 
         await waitFor(() => {
-          expect(screen.getByTestId('discoverDocTable')).toBeVisible();
+          expect(getUnifiedTimelineBodyProps().events).toHaveLength(1);
         });
-        expect(screen.queryByTestId('pagination-button-1')).not.toBeInTheDocument();
 
-        await openDisplaySettings();
-        await updateSampleSize(2);
+        act(() => {
+          store.dispatch(timelineActions.updateSampleSize({ id: TimelineId.test, sampleSize: 2 }));
+        });
+
         await waitFor(() => {
-          expect(screen.getByTestId('pagination-button-1')).toBeVisible();
+          expect(getUnifiedTimelineBodyProps().events).toHaveLength(2);
         });
       },
       SPECIAL_TEST_TIMEOUT

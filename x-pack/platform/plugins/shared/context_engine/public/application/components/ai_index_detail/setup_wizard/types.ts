@@ -13,7 +13,7 @@ import type { SetupWizardStepRules } from '../../../utils/setup_wizard_view';
 export interface SetupWizardStepTexts {
   /** Short name in the steps bar. */
   readonly stepTitle: string;
-  /** Heading of the step's panel. */
+  /** Heading of the step's panel, unless the step gives the layout its own `title`. */
   readonly title: string;
   readonly description: string;
   readonly docsLinkLabel: string;
@@ -33,13 +33,12 @@ export interface SetupWizardStepLayoutControls {
   readonly headingRef: RefObject<HTMLHeadingElement>;
   readonly isDone: boolean;
   readonly isFirstStep: boolean;
-  /** No open step comes after this one, so Continue and Skip finish setup. */
+  /** No step comes after this one, so Continue finishes setup. */
   readonly isLastStep: boolean;
   readonly isBusy: boolean;
   readonly onBack: () => void;
-  readonly onSkip: () => void;
   readonly onExit: () => void;
-  /** Runs `save` when given, then opens the next open step or finishes setup. */
+  /** Runs `save` when given, then opens the next step or finishes setup. */
   readonly onContinue: (save?: () => Promise<boolean>) => void;
 }
 

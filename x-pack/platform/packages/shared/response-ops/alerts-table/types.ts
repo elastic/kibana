@@ -51,7 +51,7 @@ import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { SettingsStart } from '@kbn/core-ui-settings-browser';
 import type { RenderingService } from '@kbn/core-rendering-browser';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { ProjectRouting } from '@kbn/es-query';
 import type { EuiDataGridCellValueElementProps } from '@elastic/eui/src/components/datagrid/data_grid_types';
 import type { EuiContextMenuPanelId } from '@elastic/eui/src/components/context_menu/context_menu';
@@ -622,7 +622,6 @@ export interface PublicAlertsDataGridProps extends Omit<
    * Cases-specific configuration options
    */
   casesConfiguration?: {
-    featureId: string;
     owner: CasesOwner[];
     appId?: string;
   };

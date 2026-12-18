@@ -66,6 +66,7 @@ export const triageHeadroomStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: headroomInputSchema,
   outputSchema: headroomSchema,
 };
@@ -127,6 +128,7 @@ export const triagePlanSweepStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: planSweepInputSchema,
   outputSchema: planSweepOutputSchema,
 };
@@ -143,6 +145,11 @@ const loadAlertsOutputSchema = lazySchema(() =>
         'Alerts with `_id`, `_index` and the fields Alert Analysis and the pattern keys read, in the shape Alert Analysis takes.'
       ),
     missing_alert_ids: z.array(z.string()).describe('Ids that no longer match an alert.'),
+    esql_omitted: z
+      .boolean()
+      .describe(
+        'True when the batch was too large to load with its ES|QL columns, so the alerts carry none.'
+      ),
   })
 );
 
@@ -159,6 +166,7 @@ export const triageLoadAlertsStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: loadAlertsInputSchema,
   outputSchema: loadAlertsOutputSchema,
 };
@@ -204,6 +212,7 @@ export const triageTagPatternKeysStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: tagPatternKeysInputSchema,
   outputSchema: tagPatternKeysOutputSchema,
 };
@@ -323,6 +332,7 @@ export const triageGroupFpCandidatesStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: groupFpCandidatesInputSchema,
   outputSchema: groupFpCandidatesOutputSchema,
 };
@@ -364,6 +374,7 @@ export const triageJoinProposalStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: joinProposalInputSchema,
   outputSchema: joinProposalOutputSchema,
 };
@@ -418,6 +429,7 @@ export const triageRetagProposalAlertsStepCommonDefinition: CommonStepDefinition
   ),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: retagProposalAlertsInputSchema,
   outputSchema: retagProposalAlertsOutputSchema,
 };
@@ -493,6 +505,7 @@ export const triageStoreFpDecisionsStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: storeFpDecisionsInputSchema,
   outputSchema: storeFpDecisionsOutputSchema,
 };
@@ -592,6 +605,7 @@ export const triageMatchFpDecisionsStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: matchFpDecisionsInputSchema,
   outputSchema: matchFpDecisionsOutputSchema,
 };
@@ -640,6 +654,7 @@ export const triageRevokeFpDecisionStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.KibanaSecurity,
   stability: 'tech_preview',
+  exposure: 'internal',
   inputSchema: revokeFpDecisionInputSchema,
   outputSchema: revokeFpDecisionOutputSchema,
 };

@@ -426,6 +426,50 @@ describe('DataStreamDataClient', () => {
     );
   });
 
+  it('throws when an id is unreadable in mget and absent from the search fallback', async () => {
+    const { esClient, dataAccess } = createClient();
+    esClient.mget.mockResolvedValue({
+      docs: [{ _id: 'a', _index: BACKING_INDEX, error: { type: 'index_closed_exception' } }],
+    } as never);
+    // A closed index is skipped by ignore_unavailable, so the search looks complete.
+    esClient.search.mockResolvedValue({
+      _shards: { total: 0, successful: 0, failed: 0 },
+      hits: { hits: [] },
+    } as never);
+
+    await expect(dataAccess.getByIds(['a'])).rejects.toThrow(
+      'Incomplete Elasticsearch read for executions [a]'
+    );
+  });
+
+  it('throws when the search fallback has failed shards', async () => {
+    const { esClient, dataAccess } = createClient();
+    esClient.mget.mockResolvedValue({
+      docs: [{ _id: 'a', _index: BACKING_INDEX, found: false }],
+    } as never);
+    esClient.search.mockResolvedValue({
+      _shards: { total: 2, successful: 1, failed: 1 },
+      hits: { hits: [] },
+    } as never);
+
+    await expect(dataAccess.getByIds(['a'])).rejects.toThrow(
+      'Incomplete Elasticsearch read for executions [a]'
+    );
+  });
+
+  it('treats a missing legacy index as absence', async () => {
+    const { esClient, dataAccess } = createClient([LEGACY_INDEX]);
+    esClient.mget.mockResolvedValue({
+      docs: [
+        { _id: 'a', _index: BACKING_INDEX, found: false },
+        { _id: 'a', _index: LEGACY_INDEX, error: { type: 'index_not_found_exception' } },
+      ],
+    } as never);
+    esClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
+
+    expect((await dataAccess.getByIds(['a'])).missing).toEqual(['a']);
+  });
+
   it('drops a soft-deleted search fallback hit from getByIds', async () => {
     const { esClient, dataAccess } = createClient();
     esClient.mget.mockResolvedValue({
@@ -579,110 +623,55 @@ describe('DataStreamDataClient', () => {
   describe('deleteByQuery', () => {
     const query = { term: { workflowId: 'wf-1' } };
 
-    const searchPage = (count: number, timedOut = false) =>
-      ({
-        timed_out: timedOut,
-        hits: {
-          hits: Array.from({ length: count }, (_, i) => ({
-            _id: `id-${i}`,
-            _index: BACKING_INDEX,
-          })),
-        },
-      }) as never;
-
-    const bulkPage = (count: number) =>
-      ({
-        errors: false,
-        items: Array.from({ length: count }, (_, i) => updatedBulkItem(`doc-${i}`, i)),
-      }) as never;
-
-    it('pages until a short page and hard-deletes the legacy index', async () => {
-      const { esClient, versionManager, dataAccess } = createClient([LEGACY_INDEX]);
-      versionManager.bulkGetVersions.mockImplementation(async (ids: string[]) => ({
-        versions: Object.fromEntries(
-          ids.map((id) => [id, { index: BACKING_INDEX, seqNo: 1, primaryTerm: 1 }])
-        ),
-        confirmedMissing: new Set(),
-      }));
-      esClient.search.mockResolvedValueOnce(searchPage(1000)).mockResolvedValueOnce(searchPage(1));
-      esClient.bulk.mockResolvedValueOnce(bulkPage(1000)).mockResolvedValueOnce(bulkPage(1));
-      esClient.deleteByQuery.mockResolvedValue({
-        deleted: 4,
+    it('issues one native delete_by_query across the stream and the legacy index', async () => {
+      const { esClient, dataAccess } = createClient([LEGACY_INDEX]);
+      const response = {
+        deleted: 5,
         batches: 1,
         version_conflicts: 2,
-        failures: [{ id: 'legacy-fail', index: LEGACY_INDEX, status: 409 }],
+        failures: [{ id: 'fail-1', index: LEGACY_INDEX, status: 409 }],
         timed_out: false,
-      } as never);
+      };
+      esClient.deleteByQuery.mockResolvedValue(response as never);
 
       const result = await dataAccess.deleteByQuery({ query, refresh: true });
 
-      expect(esClient.search).toHaveBeenCalledTimes(2);
-      expect(esClient.search).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({
-          index: DATA_STREAM,
-          size: 1000,
-          query: excludeDeletedQuery(query),
-        })
-      );
-      expect(esClient.bulk).toHaveBeenCalledTimes(2);
+      expect(esClient.deleteByQuery).toHaveBeenCalledTimes(1);
       expect(esClient.deleteByQuery).toHaveBeenCalledWith({
         query,
         refresh: true,
-        index: [LEGACY_INDEX],
+        index: [DATA_STREAM, LEGACY_INDEX],
         ignore_unavailable: true,
       });
-      expect(result.deleted).toBe(1000 + 1 + 4);
-      expect(result.batches).toBe(3);
-      expect(result.version_conflicts).toBe(2);
-      expect(result.failures).toEqual([
-        expect.objectContaining({ id: 'legacy-fail', index: LEGACY_INDEX }),
-      ]);
-      expect(result.timed_out).toBe(false);
+      // Tombstones from the former soft-delete purge must match too, so the
+      // query is passed through without the excludeDeleted wrapper.
+      expect(esClient.search).not.toHaveBeenCalled();
+      expect(esClient.bulk).not.toHaveBeenCalled();
+      expect(result).toBe(response);
     });
 
-    it('propagates a timed-out legacy cleanup', async () => {
+    it('targets only the data stream when no legacy index is configured', async () => {
+      const { esClient, dataAccess } = createClient();
+      esClient.deleteByQuery.mockResolvedValue({ deleted: 0, timed_out: false } as never);
+
+      await dataAccess.deleteByQuery({ query });
+
+      expect(esClient.deleteByQuery).toHaveBeenCalledWith({
+        query,
+        index: [DATA_STREAM],
+        ignore_unavailable: true,
+      });
+    });
+
+    it('passes conflicts through to the native call', async () => {
       const { esClient, dataAccess } = createClient([LEGACY_INDEX]);
-      esClient.search.mockResolvedValueOnce(searchPage(0));
-      esClient.deleteByQuery.mockResolvedValue({
-        deleted: 0,
-        batches: 1,
-        version_conflicts: 0,
-        failures: [],
-        timed_out: true,
-      } as never);
+      esClient.deleteByQuery.mockResolvedValue({ deleted: 0, timed_out: false } as never);
 
-      const result = await dataAccess.deleteByQuery({ query });
+      await dataAccess.deleteByQuery({ query, conflicts: 'proceed' });
 
-      expect(result.timed_out).toBe(true);
-      expect(result.deleted).toBe(0);
-    });
-
-    it('stops paging when a data stream search times out', async () => {
-      const { esClient, versionManager, dataAccess } = createClient([LEGACY_INDEX]);
-      versionManager.bulkGetVersions.mockImplementation(async (ids: string[]) => ({
-        versions: Object.fromEntries(
-          ids.map((id) => [id, { index: BACKING_INDEX, seqNo: 1, primaryTerm: 1 }])
-        ),
-        confirmedMissing: new Set(),
-      }));
-      esClient.search
-        .mockResolvedValueOnce(searchPage(1000, true))
-        .mockResolvedValueOnce(searchPage(1000));
-      esClient.bulk.mockResolvedValueOnce(bulkPage(1000));
-      esClient.deleteByQuery.mockResolvedValue({
-        deleted: 1,
-        batches: 1,
-        version_conflicts: 0,
-        failures: [],
-        timed_out: false,
-      } as never);
-
-      const result = await dataAccess.deleteByQuery({ query });
-
-      expect(esClient.search).toHaveBeenCalledTimes(1);
-      expect(result.timed_out).toBe(true);
-      expect(result.deleted).toBe(1000 + 1);
+      expect(esClient.deleteByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ conflicts: 'proceed' })
+      );
     });
   });
 });

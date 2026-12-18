@@ -16,7 +16,7 @@ import {
 const mockGet = jest.fn();
 const mockSet = jest.fn();
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => ({
+jest.mock('@kbn/kibana-utils-browser', () => ({
   createKbnUrlStateStorage: () => ({
     get: mockGet,
     set: mockSet,

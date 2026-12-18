@@ -7,7 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { partitionFilterValues } from '../../../common/filter_values';
-import type { FacetBucket } from '../../../common/sessions';
+import { matchedFilterValues, pageFilterValue } from '../../../common/page_url';
 import {
   isFreeTextFilter,
   OVERVIEW_FILTER_MAX_LENGTHS,
@@ -20,7 +20,12 @@ import {
   type OverviewFilters,
 } from '../../../common/overview_filters';
 import { ENVIRONMENT_FIELDS, EVENT_NAVIGATION_TIMING } from '../../../common/otel_data';
-import { FIELD_VALUE_LABELS, FILTER_SOURCE_FIELDS } from '../../../common/overview_filter_fields';
+import {
+  FIELD_VALUE_LABELS,
+  FILTER_SOURCE_FIELDS,
+  PAGE_PATH_FIELDS,
+} from '../../../common/overview_filter_fields';
+import { facetAggregations, facetBuckets, type FacetAggregation } from '../helpers/aggregations';
 import { environmentFilter } from '../helpers/environment';
 import { eventCount } from './queries';
 
@@ -35,12 +40,39 @@ export const filterFieldOf = (name: OverviewFilterName): string =>
  * Takes the first non-empty value of the fields, like the session summaries do, so a
  * document with the same value in both scopes is counted once. Unmapped fields are skipped: the
  * OTel indices map only what their data had. A field with `params.labels` says its value in other
- * words, e.g. `true` as "Mobile"; a value without a label is skipped.
+ * words, e.g. `true` as "Mobile"; a value without a label is skipped. A field of
+ * `params.pathFields` is read as a page: its URL without the query string and the fragment (unless
+ * that is a route), as the ES|QL queries' `pagePathValue` does.
  */
 const COALESCE_SCRIPT = `
+  String pagePath(String url) {
+    StringBuilder kept = new StringBuilder();
+    boolean inQuery = false;
+    for (int i = 0; i < url.length(); i++) {
+      char c = url.charAt(i);
+      if (c == (char) '?') {
+        inQuery = true;
+      } else if (c == (char) '#') {
+        inQuery = false;
+      }
+      if (!inQuery) {
+        kept.append(c);
+      }
+    }
+    String path = kept.toString();
+    int hash = path.indexOf('#');
+    if (hash >= 0 && !(hash + 1 < path.length() && path.charAt(hash + 1) == (char) '/')) {
+      path = path.substring(0, hash);
+    }
+    return path;
+  }
+
   for (def field : params.fields) {
     if (doc.containsKey(field) && doc[field].size() > 0) {
       String value = doc[field].value.toString().trim();
+      if (params.pathFields.contains(field)) {
+        value = pagePath(value);
+      }
       def labels = params.labels.get(field);
       if (labels != null) {
         value = labels.getOrDefault(value, '');
@@ -53,6 +85,28 @@ const COALESCE_SCRIPT = `
   }
 `;
 
+/**
+ * The URL of an event as a page, without its query string and fragment (`PAGE_PATH_FIELDS`), which
+ * groups a page's URLs where `url.full` has one value for each query string. Unlike the page
+ * filter, it has no route: the sessions' frustrated pages are paths, which a row links to.
+ */
+export const PAGE_PATH_FIELD = 'digital_experience_page_path';
+
+/** The runtime field of `PAGE_PATH_FIELD`; add it to a search that ranks pages by it. */
+export const pagePathRuntimeMapping = (): estypes.MappingRuntimeFields => ({
+  [PAGE_PATH_FIELD]: {
+    type: 'keyword' as const,
+    script: {
+      source: COALESCE_SCRIPT,
+      params: {
+        fields: [...PAGE_PATH_FIELDS],
+        labels: FIELD_VALUE_LABELS,
+        pathFields: [...PAGE_PATH_FIELDS],
+      },
+    },
+  },
+});
+
 /** The runtime fields of the filters that read more than one field; add them to a search. */
 export const filterRuntimeMappings = (): estypes.MappingRuntimeFields =>
   Object.fromEntries(
@@ -62,7 +116,11 @@ export const filterRuntimeMappings = (): estypes.MappingRuntimeFields =>
         type: 'keyword' as const,
         script: {
           source: COALESCE_SCRIPT,
-          params: { fields: [...FILTER_SOURCE_FIELDS[name]], labels: FIELD_VALUE_LABELS },
+          params: {
+            fields: [...FILTER_SOURCE_FIELDS[name]],
+            labels: FIELD_VALUE_LABELS,
+            pathFields: [...PAGE_PATH_FIELDS],
+          },
         },
       },
     ])
@@ -85,7 +143,9 @@ const filterClause = (
   name: OverviewFilterName,
   filters: OverviewFilters
 ): estypes.QueryDslQueryContainer[] => {
-  const { include, exclude } = partitionFilterValues(filters[name] ?? []);
+  const partitioned = partitionFilterValues(filters[name] ?? []);
+  const include = matchedFilterValues(name, partitioned.include);
+  const exclude = matchedFilterValues(name, partitioned.exclude);
   const field = filterFieldOf(name);
   if (isFreeTextFilter(name)) {
     return [
@@ -104,11 +164,16 @@ const filterClause = (
         : []),
     ];
   }
-  return [
-    ...(include.length > 0 ? [{ terms: { [field]: include } }] : []),
-    ...(exclude.length > 0 ? [{ bool: { must_not: [{ terms: { [field]: exclude } }] } }] : []),
-  ];
+  return termsFilters(field, { include, exclude });
 };
+
+export const termsFilters = (
+  field: string,
+  { include, exclude }: ReturnType<typeof partitionFilterValues>
+): estypes.QueryDslQueryContainer[] => [
+  ...(include.length > 0 ? [{ terms: { [field]: include } }] : []),
+  ...(exclude.length > 0 ? [{ bool: { must_not: [{ terms: { [field]: exclude } }] } }] : []),
+];
 
 /**
  * The selected filters that narrow every log of the Overview, except `exclude`'s own. The filters
@@ -134,15 +199,7 @@ export const pageLoadFilters = (
 
 const optionsKeyOf = (name: ListedFilterName) => `${name}Options` as const;
 
-/** The aggregation of one filter: its values with their page loads. */
-export interface FilterOptionsAggregation {
-  values: { buckets: Array<{ key: string | number; doc_count: number }> };
-}
-
-export type FilterOptionsAggregations = Record<
-  `${ListedFilterName}Options`,
-  FilterOptionsAggregation
->;
+export type FilterOptionsAggregations = Record<`${ListedFilterName}Options`, FacetAggregation>;
 
 const LISTED_FILTER_NAMES = OVERVIEW_FILTER_NAMES.filter(
   (name): name is ListedFilterName => !isFreeTextFilter(name)
@@ -154,10 +211,11 @@ const LISTED_FILTER_NAMES = OVERVIEW_FILTER_NAMES.filter(
  */
 export const filterOptionsAggs = (
   filters: OverviewFilters,
-  environment: string | undefined
+  environment: string | undefined,
+  names: readonly ListedFilterName[] = LISTED_FILTER_NAMES
 ): Record<string, estypes.AggregationsAggregationContainer> =>
   Object.fromEntries(
-    LISTED_FILTER_NAMES.map((name) => [
+    names.map((name) => [
       optionsKeyOf(name),
       {
         filter: {
@@ -170,17 +228,18 @@ export const filterOptionsAggs = (
             ],
           },
         },
-        aggs: { values: { terms: { field: filterFieldOf(name), size: OVERVIEW_FILTER_SIZE } } },
+        aggs: facetAggregations(
+          filterFieldOf(name),
+          OVERVIEW_FILTER_SIZE,
+          filters[name],
+          name === 'pageUrl' ? pageFilterValue : undefined
+        ),
       },
     ])
   );
 
-const toBuckets = (name: ListedFilterName, aggregation?: FilterOptionsAggregation) =>
-  (aggregation?.values.buckets ?? []).flatMap(({ key, doc_count: count }): FacetBucket[] => {
-    const value = String(key);
-    // Longer values could not be selected: the routes and the URL accept no more.
-    return value.length <= OVERVIEW_FILTER_MAX_LENGTHS[name] ? [{ key: value, count }] : [];
-  });
+const toBuckets = (name: ListedFilterName, aggregation?: FacetAggregation) =>
+  facetBuckets(aggregation).filter(({ key }) => key.length <= OVERVIEW_FILTER_MAX_LENGTHS[name]);
 
 /** The values of every filter; empty ones for the empty data of indices that do not exist. */
 export const toFilterOptions = (

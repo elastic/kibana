@@ -58,7 +58,7 @@ import { discoverSharedPluginMock } from '@kbn/discover-shared-plugin/public/moc
 import { createUrlTrackerMock } from './url_tracker.mock';
 import { createBrowserHistory } from 'history';
 import { cpsPluginMock } from '@kbn/cps/public/mocks';
-import type { DiscoverSessionService } from '../session';
+import type { DiscoverSessionClient, DiscoverSessionService } from '../session';
 
 export function createDiscoverServicesMock(): DiscoverServices {
   const dataPlugin = dataPluginMock.createStartContract();
@@ -189,6 +189,13 @@ export function createDiscoverServicesMock(): DiscoverServices {
 
   const { profilesManagerMock } = createContextAwarenessMocks();
   const savedSearch = savedSearchPluginMock.createStartContract();
+  const discoverSessionClient: jest.Mocked<DiscoverSessionClient> = {
+    search: jest.fn(),
+    create: jest.fn(),
+    get: jest.fn(),
+    upsert: jest.fn(),
+    delete: jest.fn(),
+  };
   const discoverSessionService: DiscoverSessionService = {
     get: jest.fn(async (id: string) => ({
       session: await savedSearch.getDiscoverSession(id),
@@ -199,6 +206,7 @@ export function createDiscoverServicesMock(): DiscoverServices {
       id: session.id ?? 'new-session',
       managed: false,
     })),
+    delete: jest.fn(),
   };
 
   return {
@@ -299,6 +307,7 @@ export function createDiscoverServicesMock(): DiscoverServices {
       },
     },
     savedSearch,
+    discoverSessionClient,
     discoverSessionService,
     searchSessionsManagement: searchSessionsManagementMock.createStartContract(),
     dataViews: dataPlugin.dataViews,

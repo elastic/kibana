@@ -138,7 +138,7 @@ describe('getConnectorSpecRoute', () => {
 
     const [context, req, res] = mockHandlerArguments(
       { actionsClient },
-      { params: { id: 'test-connector' }, query: { spec_version: '1.3' } },
+      { params: { id: 'test-connector' }, query: { version: '1.3' } },
       ['ok', 'notFound']
     );
 
@@ -345,7 +345,7 @@ describe('getConnectorSpecRoute', () => {
     expect(validateConfig.request?.query).toBeUndefined();
   });
 
-  it('accepts the spec_version query when catalog is enabled', () => {
+  it('accepts the version query when catalog is enabled', () => {
     const licenseState = licenseStateMock.create();
     const router = httpServiceMock.createRouter();
     getConnectorSpecRoute(
@@ -359,15 +359,15 @@ describe('getConnectorSpecRoute', () => {
     expect(config.validate).toBeDefined();
     const validateConfig = config.validate as { request?: { query?: Type<unknown> } };
     expect(validateConfig.request?.query).toBeDefined();
-    expect(validateConfig.request?.query!.validate({ spec_version: '1.0' })).toEqual({
-      spec_version: '1.0',
+    expect(validateConfig.request?.query!.validate({ version: '1.0' })).toEqual({
+      version: '1.0',
     });
   });
 
-  it('rejects an oversized spec_version query', () => {
+  it('rejects an oversized version query', () => {
     expect(() =>
       getConnectorSpecQuerySchemaV1.validate({
-        spec_version: '1'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH + 1),
+        version: '1'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH + 1),
       })
     ).toThrow('maximum length');
   });
@@ -384,7 +384,7 @@ describe('getConnectorSpecRoute', () => {
     const [, handler] = router.get.mock.calls[0];
     const [context, req, res] = mockHandlerArguments(
       { actionsClient },
-      { params: { id: 'test-connector' }, query: { spec_version: 'invalid' } },
+      { params: { id: 'test-connector' }, query: { version: 'invalid' } },
       ['ok']
     );
 

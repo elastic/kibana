@@ -24,7 +24,10 @@ import {
   parseAssessPolicyChangeParams,
 } from '../domain/impact';
 import type { PolicyChangeAssessment } from '../domain/impact';
-import { expectedVersionInputSchema } from '../../../../../common/workflows/step_types/endpoint/policies/input_schemas';
+import {
+  expectedVersionInputSchema,
+  proposalDigestInputSchema,
+} from '../../../../../common/workflows/step_types/endpoint/policies/input_schemas';
 import { normalize } from '../domain/normalize_policy_config';
 import { normalizeEndpointPolicy } from '../domain/normalized_endpoint_policy';
 import type { NormalizedEndpointPolicy } from '../domain/normalized_endpoint_policy';
@@ -34,18 +37,19 @@ import type { EndpointCountResult } from './count_endpoints';
 import { countEndpoints } from './count_endpoints';
 import { toPolicyChangeCapabilities } from './policy_change_capabilities';
 import {
+  assertEligibleAssessment,
+  getPolicyChangeProposalDigest,
+} from './policy_change_applicability';
+import {
   InvalidEndpointPolicyError,
-  PolicyBlockedChangeError,
-  PolicyNoChangeError,
   PolicyVersionConflictError,
+  PolicyChangedSinceApprovalError,
   PolicyWriteRejectedError,
   PolicyWriteUnverifiedError,
 } from './policy_errors';
 import type { PolicyWriteIdentity } from './policy_errors';
 import { getPackagePolicyById, uniqueAgentPolicyIds } from './policy_lookup';
 import { ensureResolvedInCurrentSpace, getNormalizedEndpointPolicy } from './read_policy';
-
-export type ApplyPolicyCallSource = 'agent' | 'user' | 'mcp' | 'unknown';
 
 export interface ApplyPolicyChangeDependencies {
   readonly endpointAppContextService: EndpointAppContextService;
@@ -57,6 +61,7 @@ export type ApplyPolicyChangeParams = Readonly<{
   idOrName: string;
   changes: ReturnType<typeof parseAssessPolicyChangeParams>['changes'];
   expectedVersion: string;
+  expectedProposalDigest?: string;
 }>;
 
 export type ApplyPolicyChangePreview = Readonly<{
@@ -70,6 +75,7 @@ export type PreparedApplyPolicyChange = ApplyPolicyChangePreview & {
   readonly access: PolicyWriteAccessContext;
   readonly user: AuthenticatedUser;
   readonly expectedVersion: string;
+  readonly expectedProposalDigest?: string;
 };
 
 export type ApplyPolicyChangeResult = Readonly<{
@@ -103,11 +109,22 @@ const parseApplyPolicyChangeParams = (rawParams: unknown): ApplyPolicyChangePara
     );
   }
 
-  const { expectedVersion, ...assessParams } = rawParams;
-  return {
+  const { expectedVersion, expectedProposalDigest, ...assessParams } = rawParams;
+  const params = {
     ...parseAssessPolicyChangeParams(assessParams),
     expectedVersion: parseExpectedVersion(expectedVersion),
   };
+  if (!('expectedProposalDigest' in rawParams)) {
+    return params;
+  }
+  const parsed = proposalDigestInputSchema.safeParse(expectedProposalDigest);
+  if (!parsed.success) {
+    throw new PolicyChangePreparationError(
+      POLICY_CHANGE_PREPARATION_ERROR_CODE.invalid_input,
+      POLICY_CHANGE_SCHEMA_MESSAGE
+    );
+  }
+  return { ...params, expectedProposalDigest: parsed.data };
 };
 
 const toIdentityPick = (identity: PolicyWriteIdentity): PolicyWriteIdentity => ({
@@ -155,19 +172,6 @@ const currentUser = (
 ): AuthenticatedUser | null =>
   endpointAppContextService.security?.authc.getCurrentUser(request) ?? null;
 
-const assertEligibleAssessment = (assessment: PolicyChangeAssessment): void => {
-  if (
-    assessment.globalBlockers.length > 0 ||
-    assessment.changes.some((change) => !change.eligibility.eligible)
-  ) {
-    throw new PolicyBlockedChangeError();
-  }
-
-  if (assessment.normalizedDiff.length === 0) {
-    throw new PolicyNoChangeError();
-  }
-};
-
 const throwWriteUnverified = async (
   access: PolicyWriteAccessContext,
   before: PolicyWriteIdentity,
@@ -180,16 +184,11 @@ const throwWriteUnverified = async (
 
 export const prepareApplyPolicyChange = async (
   deps: ApplyPolicyChangeDependencies,
-  rawParams: unknown,
-  options?: Readonly<{ callSource?: ApplyPolicyCallSource }>
+  rawParams: unknown
 ): Promise<PreparedApplyPolicyChange> => {
   const { endpointAppContextService, request, spaceId } = deps;
   assertParameterBounds(rawParams);
   const params = parseApplyPolicyChangeParams(rawParams);
-
-  if (options?.callSource !== undefined && options.callSource !== 'agent') {
-    throw new PolicyWriteRejectedError();
-  }
 
   const access = await createPolicyAccessContext(
     endpointAppContextService,
@@ -222,6 +221,9 @@ export const prepareApplyPolicyChange = async (
     access,
     user,
     expectedVersion: params.expectedVersion,
+    ...(params.expectedProposalDigest !== undefined
+      ? { expectedProposalDigest: params.expectedProposalDigest }
+      : {}),
     policy: toIdentityPick(policy.snapshot.identity),
     agentPolicyCount: uniqueAgentPolicyIds(policy.snapshot.agentPolicyIds).length,
     assessment,
@@ -287,11 +289,14 @@ const persistPreparedApply = async (
 
 export const applyPolicyChange = async (
   deps: ApplyPolicyChangeDependencies,
-  rawParams: unknown,
-  input: Readonly<{ callSource: ApplyPolicyCallSource }>
+  rawParams: unknown
 ): Promise<ApplyPolicyChangeResult> => {
-  const prepared = await prepareApplyPolicyChange(deps, rawParams, {
-    callSource: input.callSource,
-  });
+  const prepared = await prepareApplyPolicyChange(deps, rawParams);
+  if (
+    prepared.expectedProposalDigest !== undefined &&
+    getPolicyChangeProposalDigest(prepared.assessment) !== prepared.expectedProposalDigest
+  ) {
+    throw new PolicyChangedSinceApprovalError();
+  }
   return persistPreparedApply(prepared);
 };

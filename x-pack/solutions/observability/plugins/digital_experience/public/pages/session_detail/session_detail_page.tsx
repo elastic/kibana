@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { css } from '@emotion/react';
 import {
   EuiButton,
   EuiEmptyPrompt,
@@ -14,8 +15,10 @@ import {
   EuiPanel,
   EuiProgress,
   EuiSpacer,
+  EuiText,
   EuiTitle,
   copyToClipboard,
+  useEuiTheme,
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import type { IHttpFetchError } from '@kbn/core/public';
@@ -24,6 +27,8 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { AppHeaderBadge, AppHeaderMetadataItems } from '@kbn/app-header';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../common/feature';
+import { indicesOfSession } from '../../../common/indices';
 import type { SessionDetailResponse, SessionSummary as Session } from '../../../common/sessions';
 import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
@@ -34,20 +39,43 @@ import { useDiscoverHref } from '../../hooks/use_discover_href';
 import { usePersistedChoice } from '../../hooks/use_persisted_choice';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useIndices } from '../../hooks/use_indices';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { ANONYMOUS_USER, OPEN_IN_DISCOVER_LABEL, SESSIONS_LABEL } from '../../labels';
 import { sessionSignals, shortSessionId, type SessionSignal } from '../../utils/describe_session';
 import { formatSessionDuration } from '../../utils/format_session_duration';
+import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
-import { JourneyFilters } from './components/journey_filters';
+import {
+  HEADER_HEIGHT_VAR,
+  JourneyToolbar,
+  LAYOUT_HEADERS,
+  TOOLBAR_HEIGHT_VAR,
+} from './components/journey_toolbar';
 import { SessionsFlyout } from './components/sessions_flyout';
 import { SessionsRail } from './components/sessions_rail';
 import { PageJourney } from './components/page_journey';
+import { SessionReplay } from './components/session_replay';
 import { SessionSummary } from './components/session_summary';
-import { SessionWaterfall, pageColors } from './components/session_waterfall';
+import { SessionWaterfall } from './components/session_waterfall';
+import { TimelineLegend, pageColors } from './components/timeline_legend';
 import { sessionEsqlQuery, sessionTimeRange } from './utils/session_discover';
-import { groupEventsByVisit, layoutWaterfall } from './utils/session_timeline';
-import { ACTIVITY_KINDS, type ActivityFilters, type ActivityKind } from './utils/visit_activity';
+import { toReplayMarkers } from './utils/replay_markers';
+import { useElementHeight } from './hooks/use_element_height';
+import { useIsStuck } from './hooks/use_is_stuck';
+import { useStickyHeaderHeight } from './hooks/use_sticky_header_height';
+import { useVisitDetails } from './hooks/use_visit_details';
+import { useVisitMatches } from './hooks/use_visit_matches';
+import {
+  initialOpenVisits,
+  issueVisitIndexes,
+  scrollToEdge,
+  stepIssue,
+  VIRTUALIZE_ABOVE_VISITS,
+} from './utils/journey_navigation';
+import { layoutWaterfall } from './utils/session_timeline';
+import { createVisibleRangeStore } from './utils/visible_range';
+import { ACTIVITY_KINDS, type ActivityFilters } from './utils/visit_activity';
 
 const BACK_TO_SESSIONS = i18n.translate(
   'xpack.digitalExperience.sessionDetail.backToSessionsButtonLabel',
@@ -115,6 +143,20 @@ const BADGE_TOOLTIPS: Partial<Record<SessionSignal['id'], string>> = {
 
 /** What kind of session it is, at a glance: its errors, failed requests, bounce and environment. */
 const sessionBadges = (session: Session): AppHeaderBadge[] => [
+  // First, as the header shows the first few badges and folds the rest: where the session lives
+  // is what a session of a remote cluster is opened for, before what happened in it.
+  ...(session.cluster
+    ? [
+        {
+          label: session.cluster,
+          tooltip: i18n.translate('xpack.digitalExperience.sessionDetail.badges.clusterTooltip', {
+            defaultMessage: 'The remote cluster this session lives on',
+          }),
+          color: 'hollow' as const,
+          'data-test-subj': 'digitalExperienceSessionBadge-cluster',
+        },
+      ]
+    : []),
   ...sessionSignals(session).map((signal) => ({
     label: badgeLabel(signal),
     tooltip: BADGE_TOOLTIPS[signal.id],
@@ -135,6 +177,40 @@ const sessionBadges = (session: Session): AppHeaderBadge[] => [
       ]
     : []),
 ];
+
+const parseUrl = (value: string): URL | undefined => {
+  try {
+    return new URL(value);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Where the session opens in the Kibana of the cluster it lives on: its page there, for a session
+ * found through a remote cluster whose summary names its Kibana. None for this cluster's own.
+ */
+export const remoteSessionHref = (session: Session | undefined): string | undefined => {
+  if (!session?.cluster || !session.kibanaUrl) {
+    return undefined;
+  }
+  // The URL comes from a summary another cluster wrote: only a web address is linked to.
+  const base = parseUrl(session.kibanaUrl);
+  if (!base || (base.protocol !== 'https:' && base.protocol !== 'http:')) {
+    return undefined;
+  }
+  // Keep the base path of a Kibana served under one, whatever slashes close it.
+  const basePath = base.pathname.split('/').filter(Boolean);
+  const path = [
+    ...basePath,
+    'app',
+    DIGITAL_EXPERIENCE_FEATURE_ID,
+    encodeURIComponent(session.serviceName),
+    'sessions',
+    encodeURIComponent(session.sessionId),
+  ];
+  return `${base.origin}/${path.join('/')}?source=otel`;
+};
 
 const ID_COPIED_LABEL = i18n.translate('xpack.digitalExperience.sessionDetail.idCopiedToast', {
   defaultMessage: 'Session ID copied',
@@ -159,82 +235,263 @@ const isNotFound = (error: Error): boolean => (error as IHttpFetchError).respons
 function SessionDetail({
   detail,
   formatters,
+  serviceName,
+  focus,
 }: {
   detail: SessionDetailResponse;
   formatters: ReturnType<typeof useFormatters>;
+  serviceName: string;
+  /** The part of the page the link to it asked to bring into view. */
+  focus?: SessionDetailFocus;
 }) {
-  const { session, pageVisits, timeline, timelineTruncated, requests, requestsTruncated } = detail;
+  const {
+    session,
+    pageVisits,
+    pageVisitsTruncated,
+    markers,
+    markersTruncated,
+    clickMarkers,
+    clickMarkersTruncated,
+    counts,
+  } = detail;
+  const { euiTheme } = useEuiTheme();
   const [filters, setFilters] = useState<ActivityFilters>(() => ({
     kinds: new Set(ACTIVITY_KINDS),
     search: '',
   }));
-  const visitElements = useRef(new Map<number, HTMLElement>());
+  // A long session starts with its visits closed, so that its page is not a wall of them.
+  const [openVisits, setOpenVisits] = useState<ReadonlySet<number>>(() =>
+    initialOpenVisits(pageVisits)
+  );
+  // The position, among the visits with issues, of the one the user stepped to.
+  const [currentIssue, setCurrentIssue] = useState<number | null>(null);
+  // The visit to bring to the top of the page, by its index, and a count that makes asking again scroll again.
+  const [scrollRequest, setScrollRequest] = useState<{
+    index: number;
+    nonce: number;
+    align?: 'start' | 'end';
+  } | null>(null);
+  const journeyRef = useRef<HTMLDivElement>(null);
+  const replaySectionRef = useRef<HTMLDivElement>(null);
+  const hasReplay = session.hasReplay === true;
+  const headerHeight = useStickyHeaderHeight();
+  // The section's top clears the layout's headers and the page's own sticky header, whose height
+  // is measured after the first paint. The page scrolls on arrival and again when that height
+  // settles, and no later: `focus` stays in the URL, so a later resize must not take the user back.
+  const arrivedAtReplay = useRef(false);
+  const settledHeaderHeight = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (focus !== 'replay' || !hasReplay) {
+      return;
+    }
+    const firstArrival = !arrivedAtReplay.current;
+    const headerSettled = settledHeaderHeight.current === undefined && headerHeight > 0;
+    if (!firstArrival && !headerSettled) {
+      return;
+    }
+    arrivedAtReplay.current = true;
+    if (headerHeight > 0) {
+      settledHeaderHeight.current = headerHeight;
+    }
+    replaySectionRef.current?.scrollIntoView?.({ block: 'start' });
+    replaySectionRef.current?.focus({ preventScroll: true });
+  }, [focus, hasReplay, headerHeight]);
+  const {
+    states: detailStates,
+    request: requestDetails,
+    retry: retryDetails,
+  } = useVisitDetails({
+    serviceName,
+    sessionId: session.sessionId,
+  });
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const timelineHeight = useElementHeight(timelineRef);
+  // Where the timeline would sit if it did not stick, to tell when it does.
+  const timelineSentinelRef = useRef<HTMLDivElement>(null);
+  const isTimelineStuck = useIsStuck(timelineSentinelRef, timelineRef, headerHeight);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  // Where the page is scrolled to in the journey, which only the timeline draws.
+  const rangeStore = useMemo(createVisibleRangeStore, []);
+  const toolbarHeight = useElementHeight(toolbarRef);
   const colors = useMemo(() => pageColors(pageVisits), [pageVisits]);
   const layout = useMemo(
-    () => layoutWaterfall(session, pageVisits, timeline),
-    [session, pageVisits, timeline]
+    () => layoutWaterfall(session, pageVisits, markers),
+    [session, pageVisits, markers]
   );
-  const visits = useMemo(
-    () => groupEventsByVisit(pageVisits, timeline, requests),
-    [pageVisits, timeline, requests]
+  const issues = useMemo(() => issueVisitIndexes(pageVisits), [pageVisits]);
+  // A search narrows the journey to the visits with a match, across the whole session.
+  const {
+    matching,
+    isSearching,
+    failed: searchFailed,
+    retry: retrySearch,
+  } = useVisitMatches({
+    serviceName,
+    sessionId: session.sessionId,
+    search: filters.search,
+    kinds: filters.kinds,
+  });
+  const visibleVisits = useMemo<ReadonlySet<number> | null>(
+    () =>
+      matching === null
+        ? null
+        : new Set(
+            pageVisits.flatMap(({ startTime }, index) => (matching.has(startTime) ? [index] : []))
+          ),
+    [matching, pageVisits]
   );
-  const counts = useMemo(() => {
-    const byKind: Record<ActivityKind, number> = {
-      request: requests.length,
-      click: 0,
-      error: 0,
-      frustration: 0,
-      web_vital: 0,
-    };
-    for (const { kind } of timeline) {
-      if (kind === 'click' || kind === 'error' || kind === 'frustration' || kind === 'web_vital') {
-        byKind[kind] += 1;
+  // The session-level markers hold errors; the clicks come apart, as the replay alone marks them.
+  const replayMarkers = useMemo(
+    () => toReplayMarkers(pageVisits, [...markers, ...clickMarkers], colors),
+    [pageVisits, markers, clickMarkers, colors]
+  );
+  const visibleIssues = useMemo(
+    () => (visibleVisits === null ? issues : issues.filter((index) => visibleVisits.has(index))),
+    [issues, visibleVisits]
+  );
+  const visibleCount = visibleVisits === null ? pageVisits.length : visibleVisits.size;
+  const expandedCount =
+    visibleVisits === null
+      ? openVisits.size
+      : [...openVisits].filter((index) => visibleVisits.has(index)).length;
+  // The issue stepped to belongs to the visits shown before the search.
+  useEffect(() => setCurrentIssue(null), [visibleVisits]);
+
+  const scrollToVisit = useCallback((index: number, align?: 'start' | 'end') => {
+    setScrollRequest((previous) => ({ index, nonce: (previous?.nonce ?? 0) + 1, align }));
+  }, []);
+
+  const openVisit = useCallback((index: number) => {
+    setOpenVisits((previous) => (previous.has(index) ? previous : new Set(previous).add(index)));
+  }, []);
+
+  const toggleVisit = useCallback((index: number) => {
+    setOpenVisits((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(index)) {
+        next.add(index);
       }
-    }
-    return byKind;
-  }, [requests, timeline]);
-
-  const registerVisit = useCallback((index: number, element: HTMLElement | null) => {
-    if (element) {
-      visitElements.current.set(index, element);
-    } else {
-      visitElements.current.delete(index);
-    }
+      return next;
+    });
   }, []);
 
-  const scrollToVisit = useCallback((index: number) => {
-    visitElements.current.get(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
+  // A visit on the waterfall opens, as a closed one has nothing to scroll to.
+  const selectVisit = useCallback(
+    (index: number) => {
+      openVisit(index);
+      scrollToVisit(index);
+    },
+    [openVisit, scrollToVisit]
+  );
+
+  const stepToIssue = useCallback(
+    (direction: 1 | -1) => {
+      const position = stepIssue(visibleIssues.length, currentIssue, direction);
+      setCurrentIssue(position);
+      selectVisit(visibleIssues[position]);
+    },
+    [visibleIssues, currentIssue, selectVisit]
+  );
+
+  // The end of a long journey is where the last visit is, which a windowed list has to draw to know.
+  const jumpTo = (edge: 'top' | 'end') => {
+    const shown = pageVisits
+      .map((_, index) => index)
+      .filter((index) => visibleVisits === null || visibleVisits.has(index));
+    if (edge === 'end' && shown.length > VIRTUALIZE_ABOVE_VISITS) {
+      scrollToVisit(shown[shown.length - 1], 'end');
+      return;
+    }
+    // A windowed list measures what it draws as the page scrolls, which stops a smooth scroll.
+    scrollToEdge(
+      journeyRef.current,
+      edge,
+      shown.length > VIRTUALIZE_ABOVE_VISITS ? 'auto' : 'smooth'
+    );
+  };
+
+  const shownVisits = () =>
+    new Set(
+      pageVisits.flatMap((_, index) =>
+        visibleVisits === null || visibleVisits.has(index) ? [index] : []
+      )
+    );
 
   return (
     <>
       <SessionSummary session={session} formatters={formatters} />
       <EuiSpacer size="l" />
-      {timelineTruncated && (
+      {pageVisitsTruncated && (
         <>
           <KbnWarningCallout
             data-test-subj="digitalExperienceSessionTimelineTruncated"
             size="s"
             title={i18n.translate('xpack.digitalExperience.sessionDetail.timelineTruncatedTitle', {
               defaultMessage:
-                'This session has more events than can be shown, so the timeline and journey end early.',
+                'This session has more page views than can be shown, so the timeline and journey end early: showing the first {shown} of {total}.',
+              values: { shown: pageVisits.length, total: session.pageViewCount },
             })}
           />
           <EuiSpacer size="m" />
         </>
       )}
-      {requestsTruncated && (
+      {markersTruncated && (
         <>
           <KbnWarningCallout
-            data-test-subj="digitalExperienceSessionRequestsTruncated"
+            data-test-subj="digitalExperienceSessionMarkersTruncated"
             size="s"
-            title={i18n.translate('xpack.digitalExperience.sessionDetail.requestsTruncatedTitle', {
+            title={i18n.translate('xpack.digitalExperience.sessionDetail.markersTruncatedTitle', {
               defaultMessage:
-                'This session made more requests than can be shown, so the last pages miss some of theirs. Their clicks and errors all show.',
+                'This session has more errors and frustration signals than the timeline can mark, so it marks only the first {shown}.',
+              values: { shown: markers.length },
             })}
           />
           <EuiSpacer size="m" />
         </>
+      )}
+      {session.hasReplay === true && (
+        <div
+          ref={replaySectionRef}
+          tabIndex={-1}
+          data-test-subj="digitalExperienceSessionReplaySection"
+          css={{
+            scrollMarginTop: `calc(${LAYOUT_HEADERS} + ${headerHeight}px + ${euiTheme.size.s})`,
+            outline: 'none',
+          }}
+        >
+          <EuiTitle size="xs">
+            <h2>
+              {i18n.translate('xpack.digitalExperience.sessionDetail.replayTitle', {
+                defaultMessage: 'Replay',
+              })}
+            </h2>
+          </EuiTitle>
+          <EuiSpacer size="m" />
+          {clickMarkersTruncated && (
+            <>
+              <KbnWarningCallout
+                data-test-subj="digitalExperienceSessionClickMarkersTruncated"
+                size="s"
+                title={i18n.translate(
+                  'xpack.digitalExperience.sessionDetail.clickMarkersTruncatedTitle',
+                  {
+                    defaultMessage:
+                      'This session has more clicks than the replay can mark, so it marks only the first {shown}.',
+                    values: { shown: clickMarkers.length },
+                  }
+                )}
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
+          <SessionReplay
+            serviceName={session.serviceName}
+            sessionId={session.sessionId}
+            cluster={session.cluster}
+            markers={replayMarkers}
+          />
+          <EuiSpacer size="l" />
+        </div>
       )}
       {pageVisits.length === 0 ? (
         <EuiEmptyPrompt
@@ -267,15 +524,35 @@ function SessionDetail({
               })}
             </h2>
           </EuiTitle>
-          <EuiSpacer size="m" />
-          <EuiPanel hasBorder paddingSize="m">
-            <SessionWaterfall
-              layout={layout}
-              pageVisits={pageVisits}
-              colors={colors}
-              onSelectVisit={scrollToVisit}
-            />
-          </EuiPanel>
+          <EuiSpacer size="s" />
+          <TimelineLegend colors={colors} />
+          <EuiSpacer size="s" />
+          <div ref={timelineSentinelRef} aria-hidden={true} />
+          {/* Sticks under the page's header, so the whole session stays in reach while its journey scrolls. */}
+          <div
+            ref={timelineRef}
+            data-test-subj="digitalExperienceStickyTimeline"
+            css={css({
+              position: 'sticky',
+              top: `calc(${LAYOUT_HEADERS} + ${headerHeight}px)`,
+              zIndex: euiTheme.levels.header,
+              background: euiTheme.colors.backgroundBasePlain,
+              paddingBottom: euiTheme.size.xs,
+            })}
+          >
+            <EuiPanel hasBorder paddingSize="s">
+              <SessionWaterfall
+                layout={layout}
+                pageVisits={pageVisits}
+                colors={colors}
+                visibleVisits={visibleVisits}
+                rangeStore={rangeStore}
+                showScrollPosition={isTimelineStuck}
+                startTime={session.startTime}
+                onSelectVisit={selectVisit}
+              />
+            </EuiPanel>
+          </div>
           <EuiSpacer size="l" />
           <EuiTitle size="xs">
             <h2>
@@ -285,15 +562,88 @@ function SessionDetail({
             </h2>
           </EuiTitle>
           <EuiSpacer size="s" />
-          <JourneyFilters filters={filters} counts={counts} onChange={setFilters} />
-          <EuiSpacer size="m" />
-          <PageJourney
-            visits={visits}
-            colors={colors}
-            filters={filters}
-            formatters={formatters}
-            registerVisit={registerVisit}
-          />
+          <div
+            ref={journeyRef}
+            css={css({
+              [HEADER_HEIGHT_VAR]: `${headerHeight + timelineHeight}px`,
+              ...(toolbarHeight > 0 ? { [TOOLBAR_HEIGHT_VAR]: `${toolbarHeight}px` } : {}),
+            })}
+          >
+            <JourneyToolbar
+              filters={filters}
+              counts={counts}
+              onFiltersChange={setFilters}
+              isSearching={isSearching}
+              visitCount={pageVisits.length}
+              matchCount={visibleVisits === null ? null : visibleCount}
+              expandedCount={expandedCount}
+              issueCount={visibleIssues.length}
+              currentIssue={currentIssue}
+              onExpandAll={() => setOpenVisits(shownVisits())}
+              onCollapseAll={() => setOpenVisits(new Set())}
+              onExpandIssues={() => setOpenVisits(new Set(visibleIssues))}
+              onStepIssue={stepToIssue}
+              onJump={jumpTo}
+              containerRef={toolbarRef}
+            />
+            <EuiSpacer size="m" />
+            {searchFailed && (
+              <>
+                <KbnWarningCallout
+                  size="s"
+                  title={i18n.translate('xpack.digitalExperience.sessionDetail.searchFailed', {
+                    defaultMessage: 'Could not search the page visits of this session',
+                  })}
+                  actionProps={{
+                    primary: {
+                      children: i18n.translate(
+                        'xpack.digitalExperience.sessionDetail.searchRetry',
+                        {
+                          defaultMessage: 'Try again',
+                        }
+                      ),
+                      onClick: retrySearch,
+                      'data-test-subj': 'digitalExperienceSearchRetry',
+                      ...getEbtProps({
+                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+                        element: SESSIONS_EBT_ELEMENTS.ACTIVITY_SEARCH,
+                      }),
+                    },
+                  }}
+                  data-test-subj="digitalExperienceSearchError"
+                />
+                <EuiSpacer size="m" />
+              </>
+            )}
+            {visibleVisits !== null && visibleVisits.size === 0 && (
+              <EuiText
+                size="s"
+                color="subdued"
+                textAlign="center"
+                data-test-subj="digitalExperienceNoVisitMatches"
+              >
+                {i18n.translate('xpack.digitalExperience.sessionDetail.noVisitMatches', {
+                  defaultMessage: 'No page visit of this session matches the search.',
+                })}
+              </EuiText>
+            )}
+            <PageJourney
+              visits={pageVisits}
+              colors={colors}
+              filters={filters}
+              formatters={formatters}
+              scrollRequest={scrollRequest}
+              openVisits={openVisits}
+              visibleVisits={visibleVisits}
+              currentVisit={currentIssue === null ? null : visibleIssues[currentIssue]}
+              detailStates={detailStates}
+              onToggleVisit={toggleVisit}
+              onRequestDetails={requestDetails}
+              onRetryDetails={retryDetails}
+              rangeStore={rangeStore}
+              topEdge={toolbarRef}
+            />
+          </div>
         </>
       )}
     </>
@@ -327,9 +677,12 @@ export function SessionDetailPage({
   useEffect(() => {
     if (shownSessionId.current !== sessionId) {
       shownSessionId.current = sessionId;
-      pageRef.current?.scrollIntoView?.({ block: 'start' });
+      // A session opened at its replay scrolls there once it has loaded.
+      if (query.focus !== 'replay') {
+        pageRef.current?.scrollIntoView?.({ block: 'start' });
+      }
     }
-  }, [sessionId]);
+  }, [sessionId, query.focus]);
 
   useRouteBreadcrumb([
     { text: serviceName, href: overviewHref },
@@ -408,7 +761,16 @@ export function SessionDetailPage({
       return loadingPrompt;
     }
     // Keyed, so that what the user expanded or filtered on one session doesn't carry to the next.
-    return <SessionDetail key={detail.session.sessionId} detail={detail} formatters={formatters} />;
+    return (
+      <SessionDetail
+        key={detail.session.sessionId}
+        detail={detail}
+        formatters={formatters}
+        serviceName={serviceName}
+        // Not the session on its way out, which stays on screen while the next one loads.
+        focus={detail.session.sessionId === sessionId ? query.focus : undefined}
+      />
+    );
   };
 
   const copySessionId = () => {
@@ -424,8 +786,14 @@ export function SessionDetailPage({
     () => (session ? sessionTimeRange(session) : undefined),
     [session]
   );
+  const { indices, isLoading: isIndicesLoading } = useIndices();
+  // The session's events are on the cluster it lives on, which another cluster being down must
+  // not make partial. Under cross-project search the space's indices say where, so wait for them.
+  const remoteHref = remoteSessionHref(session);
   const discoverHref = useDiscoverHref(
-    session ? sessionEsqlQuery(session) : undefined,
+    session && !isIndicesLoading
+      ? sessionEsqlQuery(session, indicesOfSession(indices, session.cluster))
+      : undefined,
     discoverTimeRange
   );
   const copyIdItem = {
@@ -487,6 +855,24 @@ export function SessionDetailPage({
                 testId: 'digitalExperienceSessionsListToggle',
                 ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_SESSIONS_LIST },
               },
+              ...(remoteHref
+                ? [
+                    {
+                      id: 'openInRemoteKibana',
+                      order: 3,
+                      label: i18n.translate(
+                        'xpack.digitalExperience.sessionDetail.openInRemoteKibana',
+                        {
+                          defaultMessage: 'Open in {cluster}',
+                          values: { cluster: session?.cluster ?? '' },
+                        }
+                      ),
+                      iconType: 'external',
+                      href: remoteHref,
+                      testId: 'digitalExperienceSessionOpenInRemoteKibana',
+                    },
+                  ]
+                : []),
               ...(discoverHref
                 ? [
                     {

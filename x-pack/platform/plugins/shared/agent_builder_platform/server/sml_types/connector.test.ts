@@ -10,18 +10,49 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { SmlListItem } from '@kbn/agent-builder-sml-plugin/server';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import { CONNECTOR_KI_TYPE } from '@kbn/agent-builder-elastic-ai-index-ki-types';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { createConnectorSmlType } from './connector';
-
-jest.mock('@kbn/connector-specs', () => ({
-  ...jest.requireActual('@kbn/connector-specs'),
-  getConnectorSpec: jest.fn(),
-}));
 
 jest.mock('../skills/connector_authoring/utils', () => ({
   isChatCallableConnectorType: jest.fn(),
 }));
 
-const { getConnectorSpec } = jest.requireMock('@kbn/connector-specs');
+const mockListTypes = jest.fn();
+
+interface TestAction {
+  name: string;
+  isTool: boolean;
+  description?: string;
+}
+
+/** Makes the actions registry serve a spec summary for the connector type. */
+const givenSpec = ({
+  id,
+  displayName,
+  description,
+  actions = [],
+}: {
+  id: string;
+  displayName: string;
+  description: string;
+  actions?: TestAction[];
+}) => {
+  mockListTypes.mockReturnValue([
+    {
+      id,
+      specSummary: {
+        id,
+        displayName,
+        description,
+        isTechnicalPreview: false,
+        authTypeIds: [],
+        isEarsExperimental: false,
+        actions: actions.map((action) => ({ scope: 'read', ...action })),
+      },
+    },
+  ]);
+};
+
 const { isChatCallableConnectorType } = jest.requireMock('../skills/connector_authoring/utils');
 
 const mockFinder = {
@@ -60,11 +91,13 @@ async function collectPages(iterable: AsyncIterable<SmlListItem[]>): Promise<Sml
 describe('connectorSmlType', () => {
   const connectorSmlType = createConnectorSmlType({
     getActionSavedObjectsClient: mockGetActionSavedObjectsClient,
+    getActionsStart: async () => ({ listTypes: mockListTypes }) as unknown as ActionsPluginStart,
     logger: mockLogger,
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockListTypes.mockReturnValue([]);
   });
 
   describe('id', () => {
@@ -229,8 +262,8 @@ describe('connectorSmlType', () => {
 
       await collectPages(connectorSmlType.list(createContext() as never));
 
-      expect(isChatCallableConnectorType).toHaveBeenCalledWith('.slack');
-      expect(isChatCallableConnectorType).toHaveBeenCalledWith('.mcp');
+      expect(isChatCallableConnectorType).toHaveBeenCalledWith('.slack', expect.anything());
+      expect(isChatCallableConnectorType).toHaveBeenCalledWith('.mcp', expect.anything());
     });
 
     it('yields nothing when no connectors pass the chat-callable filter', async () => {
@@ -261,13 +294,10 @@ describe('connectorSmlType', () => {
         references: [],
       });
 
-      getConnectorSpec.mockReturnValue({
-        metadata: {
-          id: '.mcp',
-          displayName: 'MCP',
-          description: 'Model Context Protocol connector',
-        },
-        actions: {},
+      givenSpec({
+        id: '.mcp',
+        displayName: 'MCP',
+        description: 'Model Context Protocol connector',
       });
 
       const result = await connectorSmlType.getSmlEntry!('conn-1', createContext() as never);
@@ -301,13 +331,10 @@ describe('connectorSmlType', () => {
         references: [],
       });
 
-      getConnectorSpec.mockReturnValue({
-        metadata: {
-          id: '.mcp',
-          displayName: 'MCP',
-          description: 'Model Context Protocol connector',
-        },
-        actions: {},
+      givenSpec({
+        id: '.mcp',
+        displayName: 'MCP',
+        description: 'Model Context Protocol connector',
       });
 
       const result = await connectorSmlType.getSmlEntry!('conn-1', createContext() as never);
@@ -324,29 +351,15 @@ describe('connectorSmlType', () => {
         references: [],
       });
 
-      getConnectorSpec.mockReturnValue({
-        metadata: {
-          id: '.slack2',
-          displayName: 'Slack',
-          description: 'Search and send Slack messages',
-        },
-        actions: {
-          searchMessages: {
-            isTool: true,
-            description: 'Search Slack messages',
-            handler: jest.fn(),
-          },
-          sendMessage: {
-            isTool: true,
-            description: 'Send a message to a channel',
-            handler: jest.fn(),
-          },
-          internalAction: {
-            isTool: false,
-            description: 'Internal only',
-            handler: jest.fn(),
-          },
-        },
+      givenSpec({
+        id: '.slack2',
+        displayName: 'Slack',
+        description: 'Search and send Slack messages',
+        actions: [
+          { name: 'searchMessages', isTool: true, description: 'Search Slack messages' },
+          { name: 'sendMessage', isTool: true, description: 'Send a message to a channel' },
+          { name: 'internalAction', isTool: false, description: 'Internal only' },
+        ],
       });
 
       const result = await connectorSmlType.getSmlEntry!('conn-1', createContext() as never);
@@ -364,7 +377,7 @@ describe('connectorSmlType', () => {
         references: [],
       });
 
-      getConnectorSpec.mockReturnValue(undefined);
+      mockListTypes.mockReturnValue([]);
 
       const result = await connectorSmlType.getSmlEntry!('conn-1', createContext() as never);
 

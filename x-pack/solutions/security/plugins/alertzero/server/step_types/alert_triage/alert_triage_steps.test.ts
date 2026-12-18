@@ -8,6 +8,7 @@
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { AlertDocumentsTooLargeError } from '@kbn/workflows-management-plugin/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
+import { ESQL_COLUMNS_FIELD } from '@kbn/workflows/managed';
 import { TM_DELAY_LIMIT_MS } from '../../alert_triage/constants';
 import { LOADED_ALERT_FIELDS } from '../../alert_triage/loaded_alert_fields';
 import {
@@ -203,19 +204,19 @@ describe('triage plan sweep step', () => {
 
 describe('triage load alerts step', () => {
   const request = { id: 'fake-request' };
-  const createLoaderContext = (input: Record<string, unknown>) =>
+  const createLoaderContext = (input: Record<string, unknown>, warn: jest.Mock) =>
     ({
       input,
       contextManager: {
         getFakeRequest: () => request,
         getContext: () => ({ workflow: { spaceId: 'team-a' } }),
       },
-      logger: { warn: jest.fn() },
+      logger: { warn },
     }) as unknown as StepHandlerContext<unknown, unknown>;
-  const loadWith = (loadAlertDocuments: jest.Mock) =>
+  const loadWith = (loadAlertDocuments: jest.Mock, warn: jest.Mock = jest.fn()) =>
     getTriageLoadAlertsStepDefinition({
       getWorkflowsManagement: () => ({ loadAlertDocuments }),
-    }).handler(createLoaderContext({ alert_ids: ['a-1', 'a-2'] }));
+    }).handler(createLoaderContext({ alert_ids: ['a-1', 'a-2'] }, warn));
 
   it('loads the batch through the shared workflows loader, as the requesting user in the execution space', async () => {
     const loadAlertDocuments = jest
@@ -227,14 +228,52 @@ describe('triage load alerts step', () => {
     expect(loadAlertDocuments).toHaveBeenCalledWith({
       request,
       alerts: { ids: ['a-1', 'a-2'], index: '.alerts-security.alerts-team-a' },
-      sourceIncludes: LOADED_ALERT_FIELDS,
+      sourceIncludes: [...LOADED_ALERT_FIELDS, ESQL_COLUMNS_FIELD],
       maxBytes: 9 * 1024 * 1024,
     });
     expect(output).toEqual({
       alerts: [{ _id: 'a-1', _index: 'idx' }],
       // An alert deleted between planning and the batch is reported, not silently dropped.
       missing_alert_ids: ['a-2'],
+      esql_omitted: false,
     });
+  });
+
+  it('retries a batch over the byte cap without the ES|QL columns instead of failing it', async () => {
+    const loadAlertDocuments = jest
+      .fn()
+      .mockRejectedValueOnce(new AlertDocumentsTooLargeError(10, 20))
+      .mockResolvedValueOnce({ alerts: [{ _id: 'a-1', _index: 'idx' }], missingIds: [] });
+
+    const warn = jest.fn();
+
+    const { output } = await loadWith(loadAlertDocuments, warn);
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('without their ES|QL columns'));
+    expect(loadAlertDocuments).toHaveBeenCalledTimes(2);
+    expect(loadAlertDocuments.mock.calls[0][0].sourceIncludes).toContain(ESQL_COLUMNS_FIELD);
+    expect(loadAlertDocuments.mock.calls[1][0].sourceIncludes).toEqual(LOADED_ALERT_FIELDS);
+    expect(output).toEqual({
+      alerts: [{ _id: 'a-1', _index: 'idx' }],
+      missing_alert_ids: [],
+      esql_omitted: true,
+    });
+  });
+
+  it('fails the batch when it is over the byte cap even without the ES|QL columns', async () => {
+    const loadAlertDocuments = jest.fn().mockRejectedValue(new AlertDocumentsTooLargeError(10, 20));
+
+    await expect(loadWith(loadAlertDocuments)).rejects.toMatchObject({
+      type: 'StepSizeLimitExceeded',
+    });
+    expect(loadAlertDocuments).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a failure that is not about size', async () => {
+    const loadAlertDocuments = jest.fn().mockRejectedValue(new Error('failed'));
+
+    await expect(loadWith(loadAlertDocuments)).rejects.toMatchObject({ type: 'ApiError' });
+    expect(loadAlertDocuments).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -244,7 +283,7 @@ describe('triage load alerts step', () => {
       'StepSizeLimitExceeded',
     ],
     ['any other failure', new Error('failed'), 'ApiError'],
-  ])('reports %s as %s', async (_label, error, type) => {
+  ])('reports %s with the expected error type', async (_label, error, type) => {
     await expect(loadWith(jest.fn().mockRejectedValue(error))).rejects.toMatchObject({ type });
   });
 });

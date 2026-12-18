@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { ControlGroupRuntimeState } from '@kbn/control-group-renderer';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 
 interface UseControlGroupSyncToLocalStorageArgs {
   Storage: typeof Storage;

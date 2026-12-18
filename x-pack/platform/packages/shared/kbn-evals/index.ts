@@ -57,7 +57,11 @@ export {
   type EvalRunContext,
   type ResolveEvalRunContextOptions,
   type BuildEvalRunArgsOptions,
+  readSpaceIdsFlag,
 } from './src/cli/run_helpers';
+// Building blocks for extension CLI commands that talk to the evaluations cluster.
+export { getEvaluationsKbnClient } from './src/utils/evaluations_kbn_client';
+export { getSpaceIdsFromEnv } from './src/utils/space_ids';
 
 export {
   resolveEvalSuites,
@@ -102,6 +106,8 @@ export type {
   OnEvaluationComplete,
   ExperimentStartEvent,
   OnExperimentStart,
+  ExperimentCompleteEvent,
+  OnExperimentComplete,
 } from './src/types';
 export { KibanaEvalsClient } from './src/kibana_evals_executor/client';
 export { createQuantitativeCorrectnessEvaluators } from './src/evaluators/correctness';
@@ -118,6 +124,7 @@ export {
 export type { EvaluationDataset, EvaluationWorkerFixtures, EvaluationReport } from './src/types';
 export { withEvaluatorSpan, withTaskSpan, getCurrentTraceId } from './src/utils/tracing';
 export { withRetry, type RetryOptions } from './src/utils/retry_utils';
+export { readGcsObject, type ReadGcsObject } from './src/utils/read_gcs_object';
 export { calculateSetMetrics, type SetMetrics } from './src/utils/set_metrics';
 export {
   containsAllTerms,

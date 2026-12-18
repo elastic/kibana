@@ -10,23 +10,9 @@
 import React, { useMemo, useCallback } from 'react';
 import { EuiSelectable, EuiIcon, useEuiTheme, type Query, EuiIconTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import {
-  useContentListConfig,
-  useContentListSort,
-  DEFAULT_SORT_FIELDS,
-  getSortFieldDirections,
-  type SortField,
-  type SortingConfig,
-} from '@kbn/content-list-provider';
+import { useContentListConfig, useContentListSort } from '@kbn/content-list-provider';
 import { CONTENT_LIST_TEST_SUBJECTS } from '@kbn/content-list-common';
 import { useFilterPopover, FilterPopover } from '../filter_popover';
-
-// Helper to safely extract SortingConfig from features.sorting.
-const getSortingConfig = (
-  sorting: SortingConfig | boolean | undefined
-): SortingConfig | undefined => {
-  return typeof sorting === 'object' ? sorting : undefined;
-};
 
 /**
  * Props for the {@link SortRenderer} component.
@@ -136,37 +122,6 @@ const getOptionAppend = (
 );
 
 /**
- * Generates sort options from an array of {@link SortField} configurations.
- *
- * Label resolution follows the same strategy as `TableListView`:
- *
- * 1. Explicit `ascLabel` / `descLabel` on the field (highest priority).
- * 2. Title-like fields (`title`, `name`, `*.title`) default to `A-Z` / `Z-A`.
- * 3. Date-like fields (`updatedAt`, `createdAt`, `*At`, `*date`) default to
- *    `Oldest first` / `Newest first`.
- * 4. Everything else falls back to `"{name} (ascending)"` / `"{name} (descending)"`.
- *
- * Consumers can always override heuristic labels by providing explicit
- * `ascLabel` / `descLabel` on the {@link SortField}.
- *
- * @param fields - Array of sort field configurations.
- * @returns Array of {@link SortItem} options for the sort selector.
- */
-const generateOptionsFromFields = (fields: SortField[]): SortItem[] =>
-  fields.flatMap((sortField) => {
-    const { field, name, ascLabel, descLabel, description } = sortField;
-    const directions = getSortFieldDirections(sortField);
-    const showDirection = directions.length > 1;
-    return directions.map((direction) => ({
-      label:
-        (direction === 'asc' ? ascLabel : descLabel) ?? getDefaultLabel(field, name, direction),
-      field,
-      direction,
-      append: getOptionAppend(direction, { showDirection, description }),
-    }));
-  });
-
-/**
  * Generates a default sort label when no explicit label is provided.
  *
  * - Title-like fields (`title`, `name`, `*.title`) → `A-Z` / `Z-A`.
@@ -211,31 +166,24 @@ export const SortRenderer = ({
   'data-test-subj': dataTestSubj = CONTENT_LIST_TEST_SUBJECTS.sortFilter,
 }: SortRendererProps) => {
   const { euiTheme } = useEuiTheme();
-  const config = useContentListConfig();
+  const {
+    allowedSorts: { options: sortOptions },
+  } = useContentListConfig();
   const { field, direction, setSort } = useContentListSort();
   const { isOpen, toggle, close } = useFilterPopover();
 
-  const sortingConfig = getSortingConfig(config.features.sorting);
-
-  const baseOptions = useMemo((): SortItem[] => {
-    if (sortingConfig?.fields && sortingConfig.fields.length > 0) {
-      return generateOptionsFromFields(sortingConfig.fields);
-    }
-
-    if (sortingConfig?.options && sortingConfig.options.length > 0) {
-      return sortingConfig.options.map((option) => ({
-        label: option.label,
-        field: option.field,
-        direction: option.direction,
-        append: (
-          <EuiIcon type={option.direction === 'asc' ? 'sortUp' : 'sortDown'} aria-hidden={true} />
-        ),
-      }));
-    }
-
-    // Default options when no sorting config is provided.
-    return generateOptionsFromFields(DEFAULT_SORT_FIELDS);
-  }, [sortingConfig]);
+  const baseOptions = useMemo(
+    (): SortItem[] =>
+      sortOptions.map(
+        ({ field: optionField, direction: optionDirection, name, label, ...icons }) => ({
+          label: label ?? getDefaultLabel(optionField, name ?? optionField, optionDirection),
+          field: optionField,
+          direction: optionDirection,
+          append: getOptionAppend(optionDirection, icons),
+        })
+      ),
+    [sortOptions]
+  );
 
   // Derive checked state from provider sort values instead of duplicating in local state.
   const options = useMemo(

@@ -56,13 +56,19 @@ export { log, type LogDocument, LONG_FIELD_NAME } from './src/lib/logs';
 export { otelLog, type OtelLogDocument } from './src/lib/otel_logs';
 export {
   edotBrowser,
+  type BotProfile,
+  type BotProfileId,
   type BrowserProfileId,
+  type GeoAudience,
   type EdotBrowserClickTarget,
   type EdotBrowserClientOptions,
+  type EdotBrowserGeo,
   type EdotBrowserUser,
   type EdotBrowserDocument,
   type EdotBrowserEvent,
   type EdotBrowserExceptionTemplate,
+  type EdotBrowserLcpElement,
+  type EdotBrowserNetworkSlowdown,
   type EdotBrowserOutage,
   type EdotBrowserPage,
   type EdotBrowserRatedException,
@@ -104,13 +110,37 @@ export {
   type NetworkConnectionType,
 } from './src/lib/edot_react_native';
 export {
+  GEO_FIELD_NAMES,
+  geoAttributes,
+  type EdotGeo,
+  type GeoFieldNames,
+} from './src/lib/edot_shared/geo_attributes';
+export {
   EVENT_APP_CRASH,
   EVENT_EXCEPTION,
   EVENT_WIDGET_CLICK,
 } from './src/lib/edot_shared/constants';
 export {
+  ATTR_FEATURE_FLAG_CONTEXT_ID,
+  ATTR_FEATURE_FLAG_KEY,
+  ATTR_FEATURE_FLAG_PROVIDER,
+  ATTR_FEATURE_FLAG_REASON,
+  ATTR_FEATURE_FLAG_VALUE,
+  ATTR_FEATURE_FLAG_VARIANT,
+  EVENT_FEATURE_FLAG_EVALUATION,
+  evaluateFeatureFlag,
+  featureFlagAttributes,
+  type FeatureFlag,
+  type FeatureFlagEvaluation,
+  type FeatureFlagVariant,
+} from './src/lib/edot_shared/feature_flags';
+export {
   ATTR_APP_START_DURATION,
+  ATTR_ERROR_DURATION,
+  ATTR_ERROR_FATAL,
   ATTR_ERROR_KIND,
+  ATTR_ERROR_THRESHOLD,
+  ATTR_ERROR_USER_PERCEIVED,
   ATTR_SCREEN_NAME,
   ATTR_SESSION_PREVIOUS_ID,
   ATTR_START_TYPE,

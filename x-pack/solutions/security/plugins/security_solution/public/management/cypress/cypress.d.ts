@@ -18,7 +18,6 @@ import type {
   IndexEndpointHostsCyTaskOptions,
   LoadUserAndRoleCyTaskOptions,
   CreateUserAndRoleCyTaskOptions,
-  LogItTaskOptions,
   CaptureHostVmAgentDiagnosticsOptions,
 } from './types';
 import type {
@@ -29,8 +28,10 @@ import type {
   DeletedIndexedCase,
   IndexedCase,
 } from '../../../common/endpoint/data_loaders/index_case';
-import type { IndexedHostsAndAlertsResponse } from '../../../common/endpoint/index_data';
-import type { DeleteIndexedEndpointHostsResponse } from '../../../common/endpoint/data_loaders/index_endpoint_hosts';
+import type {
+  DeleteIndexedHostsAndAlertsResponse,
+  IndexedHostsAndAlertsResponse,
+} from '../../../common/endpoint/index_data';
 import type {
   DeletedIndexedEndpointRuleAlerts,
   IndexedEndpointRuleAlerts,
@@ -130,7 +131,7 @@ declare global {
         name: 'deleteIndexedEndpointHosts',
         arg: IndexedHostsAndAlertsResponse,
         options?: Partial<Loggable & Timeoutable>
-      ): Chainable<DeleteIndexedEndpointHostsResponse>;
+      ): Chainable<DeleteIndexedHostsAndAlertsResponse>;
 
       task(
         name: 'indexEndpointRuleAlerts',
@@ -191,12 +192,6 @@ declare global {
         arg: CreateUserAndRoleCyTaskOptions,
         options?: Partial<Loggable & Timeoutable>
       ): Chainable<LoadedRoleAndUser>;
-
-      task(
-        name: 'logIt',
-        arg: LogItTaskOptions,
-        options?: Partial<Loggable & Timeoutable>
-      ): Chainable<null>;
 
       task(
         name: 'captureHostVmAgentDiagnostics',

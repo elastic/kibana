@@ -28,7 +28,6 @@ import { useStepsFromSavedTurns } from '../../../../hooks/use_steps_from_saved_t
 import { useConversationContext } from '../../../../context/conversation/conversation_context';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
-import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { AgentBuilderStartDependencies } from '../../../../../types';
 import { setWith } from '@kbn/safer-lodash-set';
 import { ChartType } from '@kbn/visualization-utils';
@@ -70,7 +69,6 @@ jest.mock('@kbn/agent-builder-visualizations', () => {
 
 const application = {} as ApplicationStart;
 const http = {} as HttpStart;
-const uiSettings = {} as IUiSettingsClient;
 
 jest.mock('../../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: jest.fn(),
@@ -281,7 +279,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies,
         stepsFromCurrentTurn: [vegaVisualizationStep],
         stepsFromPreviousTurns: [],
@@ -305,7 +302,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies,
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -331,7 +327,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -348,7 +343,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -373,7 +367,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [stepWithoutQuery],
         stepsFromPreviousTurns: [],
@@ -393,7 +386,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [],
         stepsFromPreviousTurns: [toolCallStep],
@@ -409,7 +401,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -431,7 +422,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -447,6 +437,14 @@ describe('chat_message_text', () => {
   });
 
   describe('<ChatMessageText />', () => {
+    it('renders a table that directly follows a paragraph', () => {
+      const content = 'Open (3)\n| PR | Title |\n|---|---|\n| a | b |';
+      const { container } = render(<ChatMessageText content={content} steps={[]} />);
+
+      expect(container.querySelectorAll('table')).toHaveLength(1);
+      expect(screen.getByText('Open (3)')).toBeInTheDocument();
+    });
+
     it('renders VisualizeESQL for visualization tags with matching tool results', () => {
       useStepsFromSavedTurnsMock.mockReturnValue([toolCallStep]);
 

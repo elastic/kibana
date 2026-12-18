@@ -6,6 +6,7 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
+import type { DeleteByQueryResponse } from '@elastic/elasticsearch/lib/api/types';
 import seedrandom from 'seedrandom';
 import type { KbnClient } from '@kbn/test';
 import type { CreatePackagePolicyResponse } from '@kbn/fleet-plugin/common';
@@ -22,6 +23,8 @@ import {
   indexEndpointHostDocs,
 } from './data_loaders/index_endpoint_hosts';
 import { enableFleetServerIfNecessary } from './data_loaders/index_fleet_server';
+import type { IndexedFleetAgentResponse } from './data_loaders/index_fleet_agent';
+import { deleteIndexedFleetAgents } from './data_loaders/index_fleet_agent';
 import { indexAlerts } from './data_loaders/index_alerts';
 import { indexDeviceEvents } from './data_loaders/index_device_events';
 import { setupFleetForEndpoint } from './data_loaders/setup_fleet_for_endpoint';
@@ -33,7 +36,22 @@ import {
 } from './utils/transforms';
 import { getEndpointPackageInfo } from './utils/package';
 
-export type IndexedHostsAndAlertsResponse = IndexedHostsResponse;
+export interface IndexedHostsAndAlertsResponse extends IndexedHostsResponse {
+  /**
+   * The fake Fleet Server agent this seed indexed into `.fleet-agents`, set only when the active
+   * space had none. It is kept apart from `agents` (the endpoint agents) so callers and the
+   * metadata waits never see it. `deleteIndexedHostsAndAlerts` deletes it.
+   */
+  fleetServerAgent?: IndexedFleetAgentResponse;
+}
+
+/** Whether a failed seed indexed anything it has to roll back. */
+const hasIndexedData = ({
+  hosts,
+  agents,
+  fleetServerAgent,
+}: IndexedHostsAndAlertsResponse): boolean =>
+  hosts.length > 0 || agents.length > 0 || fleetServerAgent !== undefined;
 
 /**
  * Indexes Endpoint Hosts (with optional Fleet counterparts) along with alerts
@@ -55,6 +73,7 @@ export type IndexedHostsAndAlertsResponse = IndexedHostsResponse;
  * @param numResponseActions
  * @param alertIds
  * @param logger_
+ * @param waitUntilTransformed
  */
 export const indexHostsAndAlerts = usageTracker.track(
   'indexHostsAndAlerts',
@@ -78,7 +97,8 @@ export const indexHostsAndAlerts = usageTracker.track(
     alertIds?: string[],
     isServerless: boolean = false,
     logger_?: ToolingLog,
-    responseState?: 'success'
+    responseState?: 'success',
+    waitUntilTransformed: boolean = true
   ): Promise<IndexedHostsAndAlertsResponse> => {
     const random = seedrandom(seed);
     const logger = logger_ ?? createToolingLogger();
@@ -102,24 +122,45 @@ export const indexHostsAndAlerts = usageTracker.track(
       agentPolicies: [],
     };
     let metadataTransformsStopped = false;
+    // Callers opting out of transformed metadata never read it, so leave the transforms running.
+    const shouldWaitForEndpointMetadataDocs = fleet && waitUntilTransformed;
 
     try {
+      // Stop any running metadata transforms before (re)installing/upgrading the Endpoint package.
+      // An upgrade deletes and recreates the transform configs, which kills a still-running
+      // prior-version transform mid-reload and leaves it in an unrecoverable failed state — that
+      // dead transform then never populates the united metadata index and the test's wait times out.
+      // The transform id pattern does not depend on the package version, so this also matches the
+      // prior version's transforms. On a first install there are none (allow_no_match makes this
+      // a no-op).
+      if (shouldWaitForEndpointMetadataDocs) {
+        // Set before stopping: a force stop can partially succeed before it throws.
+        metadataTransformsStopped = true;
+        await stopMetadataTransforms(client, epmEndpointPackage.version);
+      }
+
       // Ensure fleet is setup and endpoint package installed
       await setupFleetForEndpoint(kbnClient, logger);
 
       // If `fleet` integration is true, then ensure a (fake) fleet-server is connected
       if (fleet) {
-        await enableFleetServerIfNecessary(client, isServerless, kbnClient, logger);
+        const fleetServerAgent = await enableFleetServerIfNecessary(
+          client,
+          isServerless,
+          kbnClient,
+          logger
+        );
+
+        if (fleetServerAgent) {
+          response.fleetServerAgent = fleetServerAgent;
+        }
       }
 
       // Keep a map of host applied policy ids (fake) to real ingest package configs (policy record)
       const realPolicies: Record<string, CreatePackagePolicyResponse['item']> = {};
 
-      const shouldWaitForEndpointMetadataDocs = fleet;
       if (shouldWaitForEndpointMetadataDocs) {
         await waitForMetadataTransformsReady(client, epmEndpointPackage.version);
-        // Set before stopping: a force stop can partially succeed before it throws.
-        metadataTransformsStopped = true;
         await stopMetadataTransforms(client, epmEndpointPackage.version);
       }
 
@@ -178,7 +219,7 @@ export const indexHostsAndAlerts = usageTracker.track(
       // Hosts and policies are indexed before metadata transforms start. A throw
       // after that point never returns `response`, so roll those documents back
       // here. Callers only receive this value on success.
-      if (response.hosts.length > 0 || response.agents.length > 0) {
+      if (hasIndexedData(response)) {
         await deleteIndexedHostsAndAlerts(client, kbnClient, response).catch(() => undefined);
       }
       // Restart only after the rollback so the transforms do not re-materialize the
@@ -194,14 +235,23 @@ export const indexHostsAndAlerts = usageTracker.track(
   }
 );
 
-export type DeleteIndexedHostsAndAlertsResponse = DeleteIndexedEndpointHostsResponse;
+export interface DeleteIndexedHostsAndAlertsResponse extends DeleteIndexedEndpointHostsResponse {
+  fleetServerAgents: DeleteByQueryResponse | undefined;
+}
 
 export const deleteIndexedHostsAndAlerts = async (
   esClient: Client,
   kbnClient: KbnClient,
   indexedData: IndexedHostsAndAlertsResponse
 ): Promise<DeleteIndexedHostsAndAlertsResponse> => {
+  const response = await deleteIndexedEndpointHosts(esClient, kbnClient, indexedData);
+  // Only the agent this seed indexed: an agent that existed before the seed is never tracked.
+  const fleetServerAgents = indexedData.fleetServerAgent
+    ? (await deleteIndexedFleetAgents(esClient, indexedData.fleetServerAgent)).agents
+    : undefined;
+
   return {
-    ...(await deleteIndexedEndpointHosts(esClient, kbnClient, indexedData)),
+    ...response,
+    fleetServerAgents,
   };
 };

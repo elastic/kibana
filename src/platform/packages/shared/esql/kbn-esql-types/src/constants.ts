@@ -9,6 +9,12 @@
 
 export const REGISTRY_EXTENSIONS_ROUTE = '/internal/esql_registry/extensions/';
 export const SOURCES_AUTOCOMPLETE_ROUTE = '/internal/esql/autocomplete/sources/';
+export const SOURCES_AUTOCOMPLETE_PATHS = {
+  all: `${SOURCES_AUTOCOMPLETE_ROUTE}all`,
+  local: `${SOURCES_AUTOCOMPLETE_ROUTE}local`,
+  remote: `${SOURCES_AUTOCOMPLETE_ROUTE}remote`,
+} as const;
+export const SOURCES_BY_NAME_ROUTE = '/internal/esql/sources/by_name';
 export const JOIN_INDICES_AUTOCOMPLETE_ROUTE = '/internal/esql/autocomplete/join/indices';
 export const TIMESERIES_INDICES_AUTOCOMPLETE_ROUTE =
   '/internal/esql/autocomplete/timeseries/indices';
@@ -29,6 +35,7 @@ export const ESQL_VIEWS_CAPABILITIES = {
 } as const;
 export const NL_TO_ESQL_ROUTE = '/internal/esql/nl_to_esql';
 export const SUGGEST_FIX_ROUTE = '/internal/esql/suggest_fix';
+export const OPTIMIZE_QUERY_ROUTE = '/internal/esql/optimize_query';
 export const EXPLAIN_ERROR_ROUTE = '/internal/esql/explain_error';
 export const NO_AI_CONNECTOR_ERROR_CODE = 'no_ai_connector';
 export const FIX_WITH_AI_COMMAND_ID = 'esql.fixWithAI';
@@ -39,6 +46,9 @@ export const LOOKUP_INDEX_UPDATE_ROUTE = `${LOOKUP_INDEX_ROUTE}/update`;
 export const LOOKUP_INDEX_RECREATE_ROUTE = `${LOOKUP_INDEX_ROUTE}/recreate`;
 export const LOOKUP_INDEX_PRIVILEGES_ROUTE = `${LOOKUP_INDEX_ROUTE}/privileges`;
 export const LOOKUP_INDEX_UPDATE_MAPPINGS_ROUTE = `${LOOKUP_INDEX_ROUTE}/update_mappings`;
+
+/** Id of the UI action that opens the lookup index editor; registered only when the editor is available. */
+export const ACTION_EDIT_LOOKUP_INDEX = 'ACTION_EDIT_LOOKUP_INDEX';
 
 export enum SOURCES_TYPES {
   INDEX = 'Index',

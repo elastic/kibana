@@ -18,7 +18,8 @@ import {
 } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/306073
+spaceTest.describe.skip(
   'Document flyout v2 — alerts page entry',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {

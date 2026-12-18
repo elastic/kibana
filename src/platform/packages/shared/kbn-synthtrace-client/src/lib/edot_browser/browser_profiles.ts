@@ -115,6 +115,71 @@ export const BROWSER_PROFILES: Readonly<Record<BrowserProfileId, BrowserProfile>
   },
 };
 
+export type BotProfileId = 'googlebot' | 'headlessChrome' | 'agentBrowser';
+
+/** An automated browser that runs the page's scripts, and so EDOT Browser. */
+export interface BotProfile {
+  id: BotProfileId;
+  /**
+   * `crawler`: a search engine's renderer, `automation`: a headless browser of a script or test,
+   * `agent`: an AI agent that drives a real browser for its user.
+   */
+  kind: 'crawler' | 'automation' | 'agent';
+  resourceAttributes: EdotBrowserResourceAttributes;
+}
+
+/**
+ * Bots that execute JavaScript, as EDOT Browser sees them. Googlebot's renderer and headless Chrome
+ * say what they are in their user agent; an AI agent's browser looks like any desktop Chrome, and
+ * only how it behaves gives it away.
+ */
+export const BOT_PROFILES: Readonly<Record<BotProfileId, BotProfile>> = {
+  googlebot: {
+    id: 'googlebot',
+    kind: 'crawler',
+    resourceAttributes: {
+      // EDOT Browser can't make sense of the crawler's user agent, and its renderer has no brands
+      'browser.version': `${CHROMIUM_VERSION}.0.7390.122`,
+      'browser.language': 'en-US',
+      'user_agent.original': `Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/${CHROMIUM_VERSION}.0.7390.122 Safari/537.36`,
+    },
+  },
+  headlessChrome: {
+    id: 'headlessChrome',
+    kind: 'automation',
+    resourceAttributes: {
+      'browser.name': 'HeadlessChrome',
+      'browser.version': `${CHROMIUM_VERSION}.0.0.0`,
+      'browser.platform': 'Linux',
+      'browser.mobile': false,
+      'browser.language': 'en-US',
+      'browser.brands': [
+        `HeadlessChrome ${CHROMIUM_VERSION}`,
+        `Chromium ${CHROMIUM_VERSION}`,
+        'Not?A_Brand 24',
+      ],
+      'user_agent.original': `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/${CHROMIUM_VERSION}.0.0.0 Safari/537.36`,
+    },
+  },
+  agentBrowser: {
+    id: 'agentBrowser',
+    kind: 'agent',
+    resourceAttributes: {
+      'browser.name': 'Chrome',
+      'browser.version': `${CHROMIUM_VERSION}.0.0.0`,
+      'browser.platform': 'Linux',
+      'browser.mobile': false,
+      'browser.language': 'en-US',
+      'browser.brands': [
+        `Google Chrome ${CHROMIUM_VERSION}`,
+        `Chromium ${CHROMIUM_VERSION}`,
+        'Not?A_Brand 24',
+      ],
+      'user_agent.original': `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROMIUM_VERSION}.0.0.0 Safari/537.36`,
+    },
+  },
+};
+
 /**
  * The profile of a user agent that EDOT Browser can't make sense of, like a crawler or an in-app
  * webview: it only knows the language and the raw user agent, and no name, platform or mobile flag.

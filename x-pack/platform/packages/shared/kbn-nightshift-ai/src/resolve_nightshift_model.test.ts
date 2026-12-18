@@ -10,6 +10,7 @@ import {
   NIGHTSHIFT_DEFAULT_MODELS,
   NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
 import {
   resolveNightshiftModel,
@@ -17,7 +18,10 @@ import {
 } from './resolve_nightshift_model';
 
 type ResolverInputOverrides = Partial<
-  Pick<ResolveNightshiftModelOptions, 'step' | 'requestedId' | 'roundConnectorId' | 'onFallback'>
+  Pick<
+    ResolveNightshiftModelOptions,
+    'step' | 'requestedId' | 'roundConnectorId' | 'onFallback' | 'getConfiguredModels'
+  >
 >;
 
 describe('resolveNightshiftModel', () => {
@@ -223,6 +227,81 @@ describe('resolveNightshiftModel', () => {
       getModelRestriction.mockRejectedValue(error);
 
       await expect(resolve()).rejects.toBe(error);
+    });
+  });
+
+  describe('configured models', () => {
+    const getConfiguredModels = jest.fn<Promise<string[] | undefined>, []>();
+
+    beforeEach(() => {
+      getConfiguredModels.mockReset();
+    });
+
+    it('uses the first configured model instead of the step default', async () => {
+      getConfiguredModels.mockResolvedValue(['configured-model', 'second-model']);
+
+      await expect(resolve({ step: 'investigation', getConfiguredModels })).resolves.toBe(
+        'configured-model'
+      );
+      expect(validateConnector).not.toHaveBeenCalled();
+    });
+
+    it('uses the step default when the step has no registered feature', async () => {
+      getConfiguredModels.mockResolvedValue(undefined);
+
+      await expect(resolve({ step: 'investigation', getConfiguredModels })).resolves.toBe(
+        NIGHTSHIFT_DEFAULT_MODELS.investigation
+      );
+    });
+
+    it('throws a named error when no configured model exists', async () => {
+      getConfiguredModels.mockResolvedValue([]);
+
+      await expect(resolve({ step: 'investigation', getConfiguredModels })).rejects.toEqual(
+        new NightshiftNoModelAvailableError('investigation')
+      );
+    });
+
+    it('gives a requested model precedence over the configured models', async () => {
+      await expect(
+        resolve({ step: 'investigation', requestedId: 'requested-model', getConfiguredModels })
+      ).resolves.toBe('requested-model');
+      expect(getConfiguredModels).not.toHaveBeenCalled();
+    });
+
+    it('ignores the configured models and blocks the step default with "Default connector only"', async () => {
+      getConfiguredModels.mockResolvedValue(['platform-default']);
+      getModelRestriction.mockResolvedValue({
+        defaultOnly: true,
+        defaultConnectorId: 'platform-default',
+      });
+
+      await expect(resolve({ step: 'investigation', getConfiguredModels })).rejects.toEqual(
+        new NightshiftModelBlockedError(NIGHTSHIFT_DEFAULT_MODELS.investigation, 'platform-default')
+      );
+      expect(getConfiguredModels).not.toHaveBeenCalled();
+    });
+
+    it('allows the step default when it is the default connector', async () => {
+      getModelRestriction.mockResolvedValue({
+        defaultOnly: true,
+        defaultConnectorId: NIGHTSHIFT_DEFAULT_MODELS.investigation,
+      });
+
+      await expect(resolve({ step: 'investigation', getConfiguredModels })).resolves.toBe(
+        NIGHTSHIFT_DEFAULT_MODELS.investigation
+      );
+    });
+
+    it('blocks a requested model with "Default connector only"', async () => {
+      getModelRestriction.mockResolvedValue({
+        defaultOnly: true,
+        defaultConnectorId: 'platform-default',
+      });
+
+      await expect(
+        resolve({ step: 'investigation', requestedId: 'requested-model', getConfiguredModels })
+      ).rejects.toEqual(new NightshiftModelBlockedError('requested-model', 'platform-default'));
     });
   });
 });

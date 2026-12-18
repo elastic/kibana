@@ -9,22 +9,22 @@ import { i18n } from '@kbn/i18n';
 import { CORE_WEB_VITAL, getVitalRating } from '../../../common/core_web_vitals';
 import type { CoreWebVital } from '../../../common/core_web_vitals';
 import type { VitalRatings, WebVitals } from '../../../common/types/applications';
-import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
-import { isNegligibleChange, type ChangeUnit } from '../../../common/negligible_change';
-import type {
-  CoreWebVitalsAssessment,
-  MeasureUnit,
-  ScorecardMeasure,
-  ScorecardPeriod,
-  ScorecardReport,
-  ScorecardVerdict,
+import type { ComparedKpis } from '../../routes/overview/otel/get_otel_overview_kpis';
+import { getDirection, type BetterWhen } from '../../../common/change_direction';
+import type { ChangeUnit } from '../../../common/negligible_change';
+import {
+  ASSESSED_CORE_WEB_VITALS,
+  type CoreWebVitalsAssessment,
+  type MeasureUnit,
+  type ScorecardChangeUnit,
+  type ScorecardMeasure,
+  type ScorecardPeriod,
+  type ScorecardReport,
+  type ScorecardWorstPage,
 } from '../../../common/types/scorecard';
 
-/** Which direction of change is an improvement; traffic is neither. */
-export type BetterWhen = 'lower' | 'higher' | 'neutral';
-
 /** Shares change in percentage points, as on the Overview, and any other measure relatively. */
-const changeUnitOf = (unit: MeasureUnit): ChangeUnit =>
+const changeUnitOf = (unit: MeasureUnit): ScorecardChangeUnit =>
   unit === 'ratio' ? 'percentagePoints' : 'relative';
 
 const getChange = (
@@ -39,25 +39,6 @@ const getChange = (
     return value - previous;
   }
   return previous === 0 ? null : (value - previous) / previous;
-};
-
-const getDirection = (
-  betterWhen: BetterWhen,
-  value: number | null,
-  previous: number | null,
-  changeUnit: ChangeUnit
-): ScorecardVerdict => {
-  if (value === null || previous === null) {
-    return 'unknown';
-  }
-  // Noise by the Overview's cutoffs, so that both pages call the same change unchanged.
-  if (isNegligibleChange(value, previous, changeUnit)) {
-    return 'unchanged';
-  }
-  if (betterWhen === 'neutral') {
-    return 'neutral';
-  }
-  return value > previous === (betterWhen === 'higher') ? 'better' : 'worse';
 };
 
 interface MeasureInput {
@@ -136,9 +117,6 @@ const VITAL_LABELS: Record<CoreWebVital, string> = {
 
 const VITAL_ORDER: readonly CoreWebVital[] = ['lcp', 'inp', 'cls', 'fcp', 'ttfb'];
 
-/** The vitals Google's assessment rates, in its order; INP only counts with samples. */
-const ASSESSED_VITALS: readonly CoreWebVital[] = ['lcp', 'inp', 'cls'];
-
 /**
  * Google's Core Web Vitals assessment, as PageSpeed Insights makes it: passed when the 75th
  * percentiles of LCP, CLS and INP are all good, or of LCP and CLS without INP samples; not
@@ -148,7 +126,7 @@ export const assessCoreWebVitals = (webVitals: WebVitals): CoreWebVitalsAssessme
   if (vitalValue(webVitals, 'lcp') === null || vitalValue(webVitals, 'cls') === null) {
     return { status: 'notAssessed', failing: [] };
   }
-  const failing = ASSESSED_VITALS.filter((vital) => {
+  const failing = ASSESSED_CORE_WEB_VITALS.filter((vital) => {
     const value = vitalValue(webVitals, vital);
     return value !== null && getVitalRating(vital, value) !== 'good';
   });
@@ -184,7 +162,7 @@ export const NO_BASELINE_KPIS: BaselineKpis = {
 
 export interface BuildScorecardParams {
   /** The KPIs of the period against the previous one. */
-  kpis: ApplicationOverviewKpisResponse;
+  kpis: ComparedKpis;
   serviceName: string;
   /** The web vitals of the period and of the previous one. */
   webVitals: WebVitals;
@@ -197,6 +175,10 @@ export interface BuildScorecardParams {
   previousPeriod: ScorecardPeriod;
   baselinePeriod: ScorecardPeriod;
   generatedAt: number;
+  /** The pages of the period that fail the Core Web Vitals, the most loaded first. */
+  worstPages: ScorecardWorstPage[];
+  /** Omit JS errors per 100 page loads when URL-text filters narrow only page loads. */
+  suppressJsErrorsPer100?: boolean;
 }
 
 /** The scorecard of one application: this period's measures next to the previous period's. */
@@ -212,6 +194,8 @@ export const buildScorecard = ({
   previousPeriod,
   baselinePeriod,
   generatedAt,
+  worstPages,
+  suppressJsErrorsPer100 = false,
 }: BuildScorecardParams): ScorecardReport => {
   const {
     sessions,
@@ -283,18 +267,22 @@ export const buildScorecard = ({
       previous: jsErrors.previous,
       baseline: baselineKpis.jsErrors,
     }),
-    toMeasure({
-      id: 'jsErrorsPer100',
-      label: i18n.translate('xpack.digitalExperience.report.scorecard.jsErrorsPer100', {
-        defaultMessage: 'JavaScript errors per 100 page loads',
-      }),
-      unit: 'rate',
-      betterWhen: 'lower',
-      value: errorsPer100(jsErrors.value, pageLoads.value),
-      previous: errorsPer100(jsErrors.previous, pageLoads.previous),
-      baseline: baselineKpis.jsErrorsPer100,
-      sampleCount: pageLoads.value,
-    }),
+    ...(suppressJsErrorsPer100
+      ? []
+      : [
+          toMeasure({
+            id: 'jsErrorsPer100',
+            label: i18n.translate('xpack.digitalExperience.report.scorecard.jsErrorsPer100', {
+              defaultMessage: 'JavaScript errors per 100 page loads',
+            }),
+            unit: 'rate',
+            betterWhen: 'lower',
+            value: errorsPer100(jsErrors.value, pageLoads.value),
+            previous: errorsPer100(jsErrors.previous, pageLoads.previous),
+            baseline: baselineKpis.jsErrorsPer100,
+            sampleCount: pageLoads.value,
+          }),
+        ]),
     toMeasure({
       id: 'failedRequests',
       label: i18n.translate('xpack.digitalExperience.report.scorecard.failedRequests', {
@@ -364,5 +352,6 @@ export const buildScorecard = ({
         measures: webVitals,
       },
     ],
+    worstPages,
   };
 };
