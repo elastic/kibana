@@ -11,10 +11,12 @@ import {
   systemConnectorActionRefPrefix,
 } from '../common/constants';
 import type { DenormalizedAction, NormalizedAlertActionWithGeneratedValues } from '../types';
+import { getConnectorsForIds, type ConnectorsById } from './prefetch_connectors';
 
 export async function denormalizeActions(
   actionsClient: ActionsClient,
-  alertActions: NormalizedAlertActionWithGeneratedValues[]
+  alertActions: NormalizedAlertActionWithGeneratedValues[],
+  connectors?: ConnectorsById
 ): Promise<{ actions: DenormalizedAction[]; references: SavedObjectReference[] }> {
   const references: SavedObjectReference[] = [];
   const actions: DenormalizedAction[] = [];
@@ -22,10 +24,13 @@ export async function denormalizeActions(
   if (alertActions.length) {
     const actionIds = [...new Set(alertActions.map((alertAction) => alertAction.id))];
 
-    const actionResults = await actionsClient.getBulk({
-      ids: actionIds,
-      throwIfSystemAction: false,
-    });
+    let actionResults = getConnectorsForIds(connectors, actionIds);
+    if (!actionResults) {
+      actionResults = await actionsClient.getBulk({
+        ids: actionIds,
+        throwIfSystemAction: false,
+      });
+    }
 
     const actionTypeIds = [...new Set(actionResults.map((action) => action.actionTypeId))];
 

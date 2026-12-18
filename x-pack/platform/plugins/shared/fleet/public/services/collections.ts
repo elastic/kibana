@@ -26,6 +26,19 @@ const matchesAllTokens = (queryTokens: string[], text: string): boolean => {
 };
 
 /**
+ * Whether a search term matches a text, either as a substring or token by token, so
+ * "nginx opentelemetry" matches "Nginx (OpenTelemetry)". The term must already be lowercase.
+ */
+export const matchesSearchTerm = (term: string, text: string): boolean => {
+  const lowerText = text.toLowerCase();
+  if (lowerText.includes(term)) {
+    return true;
+  }
+  const queryTokens = tokenize(term);
+  return queryTokens.length > 0 && matchesAllTokens(queryTokens, text);
+};
+
+/**
  * The members of a collection a search term is about, so a result can explain why it showed up.
  * Returns an empty list when the term is about the collection itself (the generic result fits)
  * or when no member matches.

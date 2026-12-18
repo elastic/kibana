@@ -7,6 +7,7 @@
 
 import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
+import { LABELED_PROFILE_NAME } from '../../../../common/profiles';
 import { getMockProfile, getMockRule } from '../../test_utils/mock_details_data';
 import { RuleSettings } from './rule_settings';
 
@@ -34,6 +35,6 @@ export const Default: Story = {};
 export const ManagedProfile: Story = {
   args: {
     rule: getMockRule('default_indices'),
-    profile: getMockProfile('default_indices'),
+    profile: getMockProfile(LABELED_PROFILE_NAME.defaultIndices),
   },
 };

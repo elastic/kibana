@@ -79,6 +79,7 @@ const fleetAgentsRoute = createApmServerRoute({
 
 const saveApmServerSchemaRoute = createApmServerRoute({
   endpoint: routeDefinitions.fleet.saveSchema.endpoint,
+  options: { spaceIsolated: false },
   params: routeDefinitions.fleet.saveSchema.params,
   security: {
     authz: {

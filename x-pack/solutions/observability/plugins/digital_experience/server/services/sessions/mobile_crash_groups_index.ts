@@ -52,6 +52,13 @@ export interface MobileCrashGroupDocument {
   app: { installation_id: string | null };
   environment: string | null;
   platform: MobilePlatform | null;
+  /**
+   * The screens the group's crashes happened on (`app.screen.name` at crash time). Mapped without a
+   * `MOBILE_SESSIONS_VERSION` bump: a weekly index created before it doesn't map it
+   * (`dynamic: false`), so the Crashes tab's screen filter finds nothing on that index until the
+   * next weekly one (pre-release only).
+   */
+  screen_names: string[];
 }
 
 export const mobileCrashGroupsIndexMappings = {
@@ -76,6 +83,7 @@ export const mobileCrashGroupsIndexMappings = {
     app: { properties: { installation_id: keyword } },
     environment: keyword,
     platform: keyword,
+    screen_names: keyword,
   },
 } as const;
 

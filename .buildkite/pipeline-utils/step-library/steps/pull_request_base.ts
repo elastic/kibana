@@ -10,6 +10,7 @@
 import { commandStep, gateStep } from '../helpers.ts';
 import {
   agentZones,
+  minimalImage,
   withHyperdisk,
   onDemandAgent,
   retry,
@@ -19,7 +20,6 @@ import {
 } from '../presets.ts';
 import type { Step } from '../types.ts';
 
-const minimalImage = 'family/kibana-minimal-ubuntu-2604';
 const needsKibanaBuild =
   "build.env('KIBANA_BUILD_ID') == null || build.env('KIBANA_BUILD_ID') == ''";
 
