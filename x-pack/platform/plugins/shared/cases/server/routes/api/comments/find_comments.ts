@@ -8,12 +8,13 @@
 import { schema } from '@kbn/config-schema';
 
 import type { attachmentApiV1 } from '../../../../common/types/api';
-import { CASE_FIND_ATTACHMENTS_URL } from '../../../../common/constants';
+import { CASE_ATTACHMENTS_URL, CASE_FIND_ATTACHMENTS_URL } from '../../../../common/constants';
 import { COMMENT_ATTACHMENT_TYPE } from '../../../../common/constants/attachments';
 import { createCasesRoute } from '../create_cases_route';
 import { createCaseError } from '../../../common/error';
 import { DEFAULT_CASES_ROUTE_SECURITY } from '../constants';
 import { toLegacyFindResponse } from '../../../common/attachments';
+import { getCommentsRouteDeprecation } from './deprecation';
 
 export const findCommentsRoute = createCasesRoute({
   method: 'get',
@@ -24,8 +25,10 @@ export const findCommentsRoute = createCasesRoute({
       case_id: schema.string(),
     }),
   },
+  options: { deprecated: true },
   routerOptions: {
     access: 'public',
+    deprecated: getCommentsRouteDeprecation('GET', CASE_ATTACHMENTS_URL),
     summary: `Find case comments`,
     tags: ['oas-tag:cases'],
     description: 'Retrieves a paginated list of comments for a case.',

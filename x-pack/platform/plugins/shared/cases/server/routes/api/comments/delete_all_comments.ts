@@ -6,17 +6,20 @@
  */
 
 import { schema } from '@kbn/config-schema';
-import { CASE_COMMENTS_URL } from '../../../../common/constants';
+import { CASE_ATTACHMENTS_URL, CASE_COMMENTS_URL } from '../../../../common/constants';
 import { createCasesRoute } from '../create_cases_route';
 import { createCaseError } from '../../../common/error';
 import { DEFAULT_CASES_ROUTE_SECURITY } from '../constants';
+import { getCommentsRouteDeprecation } from './deprecation';
 
 export const deleteAllCommentsRoute = createCasesRoute({
   method: 'delete',
   path: CASE_COMMENTS_URL,
   security: DEFAULT_CASES_ROUTE_SECURITY,
+  options: { deprecated: true },
   routerOptions: {
     access: 'public',
+    deprecated: getCommentsRouteDeprecation('DELETE', CASE_ATTACHMENTS_URL),
     summary: `Delete all case comments and alerts`,
     tags: ['oas-tag:cases'],
     description:

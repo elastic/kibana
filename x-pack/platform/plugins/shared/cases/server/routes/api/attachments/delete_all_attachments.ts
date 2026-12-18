@@ -25,7 +25,7 @@ export const deleteAllAttachmentsRoute = createCasesRoute({
   },
   routerOptions: {
     access: 'public',
-    availability: { stability: 'tech_preview', since: '9.6.0' },
+    availability: { stability: 'stable', since: '9.6.0' },
     summary: `Delete all case attachments`,
     tags: ['oas-tag:cases'],
     description: 'Deletes all attachments from a case.',
