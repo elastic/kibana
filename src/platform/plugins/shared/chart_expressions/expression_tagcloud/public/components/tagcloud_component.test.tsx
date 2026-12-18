@@ -8,17 +8,35 @@
  */
 
 import React from 'react';
-import { EuiProvider } from '@elastic/eui';
+import { screen } from '@testing-library/react';
 import type { WordcloudSpec } from '@elastic/charts';
 import { Wordcloud, Settings, Chart } from '@elastic/charts';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import type { Datatable } from '@kbn/expressions-plugin/public';
-import { mount } from 'enzyme';
-import { findTestSubject } from '@elastic/eui/es/test';
+import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 import type { TagCloudChartProps } from './tagcloud_component';
 import TagCloudChart from './tagcloud_component';
 import type { TagCloudRendererParams } from '../../common/types';
 import { ScaleOptions, Orientation } from '../../common/constants';
+
+jest.mock('@elastic/charts', () => {
+  const actual = jest.requireActual<typeof import('@elastic/charts')>('@elastic/charts');
+  return {
+    ...actual,
+    Chart: jest.fn((props: React.ComponentProps<typeof actual.Chart>) => (
+      <actual.Chart {...props} />
+    )),
+    Settings: jest.fn((props: React.ComponentProps<typeof actual.Settings>) => (
+      <actual.Settings {...props} />
+    )),
+    Wordcloud: jest.fn((props: React.ComponentProps<typeof actual.Wordcloud>) => (
+      <actual.Wordcloud {...props} />
+    )),
+  };
+});
+
+const getLastProps = <Props,>(component: React.ComponentType<Props>) =>
+  jest.mocked(component).mock.lastCall?.[0];
 
 jest.mock('../format_service', () => ({
   getFormatService: jest.fn(() => {
@@ -101,9 +119,9 @@ describe('TagCloudChart', function () {
   let wrapperPropsWithIndexes: TagCloudChartProps;
   let wrapperPropsWithColumnNames: TagCloudChartProps;
 
-  const WrappingComponent = ({ children }: { children: React.ReactNode }) => (
-    <EuiProvider>{children}</EuiProvider>
-  );
+  beforeEach(() => {
+    jest.mocked(Wordcloud).mockClear();
+  });
 
   beforeAll(() => {
     wrapperPropsWithIndexes = {
@@ -150,42 +168,30 @@ describe('TagCloudChart', function () {
   });
 
   it('renders the Wordcloud component with', async () => {
-    const component = mount(<TagCloudChart {...wrapperPropsWithIndexes} />, {
-      wrappingComponent: WrappingComponent,
-    });
-    expect(component.find(Wordcloud).length).toBe(1);
+    renderWithEuiTheme(<TagCloudChart {...wrapperPropsWithIndexes} />);
+    expect(Wordcloud).toHaveBeenCalled();
   });
 
   it('renders the label correctly', async () => {
-    const component = mount(<TagCloudChart {...wrapperPropsWithIndexes} />, {
-      wrappingComponent: WrappingComponent,
-    });
-    const label = findTestSubject(component, 'tagCloudLabel');
-    expect(label.text()).toEqual('geo.dest: Descending - Count');
+    renderWithEuiTheme(<TagCloudChart {...wrapperPropsWithIndexes} />);
+    expect(screen.getByTestId('tagCloudLabel')).toHaveTextContent('geo.dest: Descending - Count');
   });
 
   it('not renders the label if showLabel setting is off', async () => {
     const newVisParams = { ...visParams, showLabel: false };
     const newProps = { ...wrapperPropsWithIndexes, visParams: newVisParams };
-    const component = mount(<TagCloudChart {...newProps} />, {
-      wrappingComponent: WrappingComponent,
-    });
-    const label = findTestSubject(component, 'tagCloudLabel');
-    expect(label.length).toBe(0);
+    renderWithEuiTheme(<TagCloudChart {...newProps} />);
+    expect(screen.queryByTestId('tagCloudLabel')).not.toBeInTheDocument();
   });
 
   it('receives the data in the correct format for bucket and metric accessors of type number', () => {
-    const component = mount(<TagCloudChart {...wrapperPropsWithIndexes} />, {
-      wrappingComponent: WrappingComponent,
-    });
-    expect(component.find(Wordcloud).prop('data')).toStrictEqual(formattedData);
+    renderWithEuiTheme(<TagCloudChart {...wrapperPropsWithIndexes} />);
+    expect(getLastProps(Wordcloud)?.data).toStrictEqual(formattedData);
   });
 
   it('receives the data in the correct format for bucket and metric accessors of type DatatableColumn', () => {
-    const component = mount(<TagCloudChart {...wrapperPropsWithColumnNames} />, {
-      wrappingComponent: WrappingComponent,
-    });
-    expect(component.find(Wordcloud).prop('data')).toStrictEqual(formattedData);
+    renderWithEuiTheme(<TagCloudChart {...wrapperPropsWithColumnNames} />);
+    expect(getLastProps(Wordcloud)?.data).toStrictEqual(formattedData);
   });
 
   it('sets the angles correctly', async () => {
@@ -194,18 +200,14 @@ describe('TagCloudChart', function () {
       orientation: Orientation.RIGHT_ANGLED,
     };
     const newProps = { ...wrapperPropsWithIndexes, visParams: newVisParams };
-    const component = mount(<TagCloudChart {...newProps} />, {
-      wrappingComponent: WrappingComponent,
-    });
-    expect(component.find(Wordcloud).prop('endAngle')).toBe(90);
-    expect(component.find(Wordcloud).prop('angleCount')).toBe(2);
+    renderWithEuiTheme(<TagCloudChart {...newProps} />);
+    expect(getLastProps(Wordcloud)?.endAngle).toBe(90);
+    expect(getLastProps(Wordcloud)?.angleCount).toBe(2);
   });
 
   it('calls filter callback', () => {
-    const component = mount(<TagCloudChart {...wrapperPropsWithIndexes} />, {
-      wrappingComponent: WrappingComponent,
-    });
-    component.find(Settings).prop('onElementClick')!([
+    renderWithEuiTheme(<TagCloudChart {...wrapperPropsWithIndexes} />);
+    getLastProps(Settings)?.onElementClick?.([
       [
         {
           text: 'BR',
@@ -222,16 +224,13 @@ describe('TagCloudChart', function () {
   });
 
   test('should apply overrides at the right level', async () => {
-    const component = mount(
+    renderWithEuiTheme(
       <TagCloudChart
         {...wrapperPropsWithIndexes}
         overrides={{ settings: { rotation: -90 }, chart: { title: 'Hello' } }}
-      />,
-      {
-        wrappingComponent: WrappingComponent,
-      }
+      />
     );
-    expect(component.find(Chart).props().title).toBe('Hello');
-    expect(component.find(Settings).props().rotation).toBe(-90);
+    expect(getLastProps(Chart)?.title).toBe('Hello');
+    expect(getLastProps(Settings)?.rotation).toBe(-90);
   });
 });
