@@ -1,0 +1,104 @@
+# ES|QL Data Federation — query recipes
+
+`platform.core.generate_esql` resolves datasets and can generate chart queries
+directly. Use it for dashboard panels and standalone charts.
+
+The recipes below cover the **discovery and profiling workflow** (steps 1–4 in
+the dataset discovery guide) and dataset-specific ES|QL patterns that the
+generator may not know.
+
+When using a recipe with `execute_esql`, pass the confirmed sample window as
+`time_range` so the tool binds `?_tstart`/`?_tend` to that window. Without an
+explicit `time_range`, the tool defaults to screen context or the last 24 hours,
+which may return no rows for historical partitions.
+
+---
+
+## Discovery recipes
+
+### probe
+
+Use this to find the latest partition that has data. Not for charts.
+Replace `<start>` and `<end>` with one partition unit (one hour or one day).
+
+```esql
+FROM <dataset>
+| WHERE @timestamp >= TO_DATETIME("<start>") AND @timestamp < TO_DATETIME("<end>")
+| LIMIT 1
+```
+
+If 0 rows, step backward by one partition unit. Try at most 3 windows.
+
+### sample
+
+```esql
+FROM <dataset>
+| WHERE @timestamp >= TO_DATETIME("<start>") AND @timestamp < TO_DATETIME("<end>")
+| LIMIT 20
+```
+
+### profile
+
+```esql
+FROM <dataset>
+| KEEP @timestamp, <col_1>, <col_2>, <col_3>
+| WHERE @timestamp >= TO_DATETIME("<start>") AND @timestamp < TO_DATETIME("<end>")
+| STATS rows = COUNT(*), <col_1>_nulls = COUNT(*) - COUNT(<col_1>), <col_1>_distinct = COUNT_DISTINCT(<col_1>), <col_2>_nulls = COUNT(*) - COUNT(<col_2>), <col_2>_distinct = COUNT_DISTINCT(<col_2>)
+```
+
+### frequent values
+
+For low-cardinality columns (`distinct` at most 20):
+
+```esql
+FROM <dataset>
+| KEEP @timestamp, <category>
+| WHERE @timestamp >= TO_DATETIME("<start>") AND @timestamp < TO_DATETIME("<end>")
+| EVAL v = <category>
+| STATS n = COUNT(*) BY v
+| SORT n DESC
+| LIMIT 10
+```
+
+---
+
+## Dataset-specific ES|QL patterns
+
+### sum of a text-format number
+
+On NDJSON, CSV, or TSV, the sample may show a numeric column as `keyword`.
+Cast before aggregating. Parquet numeric columns do not need this.
+
+```esql
+FROM <dataset>
+| KEEP @timestamp, <measure>
+| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
+    AND <measure> != "<no_data_token>"
+| EVAL val = TO_DOUBLE(<measure>)
+| STATS `Total` = SUM(val)
+```
+
+### csv sentinel token
+
+`IS NULL` does not match a CSV token unless the dataset sets `null_value`.
+Compare the token the user confirmed.
+
+```esql
+FROM <dataset>
+| KEEP @timestamp, <measure>
+| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
+    AND <measure> != "<no_data_token>"
+| STATS `Rows with data` = COUNT(<measure>)
+```
+
+### dotted field
+
+```esql
+FROM <dataset>
+| KEEP @timestamp, `<parent>.<child>`
+| WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
+| EVAL field = `<parent>.<child>`
+| STATS `Events` = COUNT(*) BY field
+| SORT `Events` DESC
+| LIMIT 10
+```

@@ -9,6 +9,22 @@ import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { MappingField } from '../mappings';
 import { executeEsql } from '../esql';
 
+/** Dataset-level settings returned by the `_query/dataset` API. */
+export interface DatasetSettings {
+  partition_spec?: string;
+  partition_detection?: string;
+  schema_resolution?: string;
+  format?: string;
+  [key: string]: unknown;
+}
+
+/** Dataset-level mappings returned by the `_query/dataset` API. */
+export interface DatasetMappings {
+  dynamic?: string;
+  properties?: Record<string, { type: string; path?: string; format?: string }>;
+  [key: string]: unknown;
+}
+
 /**
  * An external ES|QL dataset, registered via the `_query/dataset` API. Datasets are only
  * queryable through ES|QL (`FROM <name>`) and are invisible to the `_resolve/index`,
@@ -18,6 +34,8 @@ export interface DatasetInfo {
   name: string;
   data_source: string;
   resource: string;
+  settings?: DatasetSettings;
+  mappings?: DatasetMappings;
 }
 
 interface QueryDatasetResponse {
