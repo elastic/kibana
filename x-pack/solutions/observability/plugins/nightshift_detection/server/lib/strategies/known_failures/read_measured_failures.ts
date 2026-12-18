@@ -26,7 +26,10 @@ import {
 } from './stored_series';
 import { MINUTE_MS } from '../../../../common/time';
 
-/** Series measured between two yields to the event loop, so a big space does not stall Kibana. */
+/**
+ * Series decoded, then measured, between two yields to the event loop, so a big space does not stall
+ * Kibana.
+ */
 const SERIES_PER_YIELD = 200;
 
 /** A watched knowledge indicator with what the tick measured of its stored series. */
@@ -88,12 +91,17 @@ export async function readMeasuredFailures(context: GeneratorContext): Promise<{
     abortSignal,
   });
   const truncated = rows.length >= MAX_ROWS;
-  const storedBySeries = new Map(
-    rows.flatMap((row) => {
-      const stored = decodeStoredSeries({ row, start });
-      return stored ? [[stored.series, stored] as const] : [];
-    })
-  );
+  const storedBySeries = new Map<string, StoredSeries>();
+  // A loop, so decoding a big space's series can yield to the event loop between them.
+  for (const [index, row] of rows.entries()) {
+    if (index > 0 && index % SERIES_PER_YIELD === 0) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const stored = decodeStoredSeries({ row, start });
+    if (stored) {
+      storedBySeries.set(stored.series, stored);
+    }
+  }
 
   // 3. Measures each watched series once, however many indicators share it.
   const measurementBySeries = new Map<string, SeriesMeasurement | undefined>();
