@@ -74,10 +74,6 @@ describe('AgentBuilderDashboardsPlugin', () => {
     );
 
     const expectedReadArgs = [savedObjectsClient, 'dashboard-1', { isDashboardAppRequest: true }];
-    expect(read.mock.calls).toEqual([
-      expectedReadArgs,
-      expectedReadArgs,
-      expectedReadArgs,
-    ]);
+    expect(read.mock.calls).toEqual([expectedReadArgs, expectedReadArgs, expectedReadArgs]);
   });
 });
