@@ -96,14 +96,19 @@ const UNWRAPPED_ROOT_KEYWORDS = new Set([
   'description',
 ]);
 
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /**
- * Only a schema with exactly `type: 'object'` at its root counts as an object schema. One that
- * describes an object some other way (only `properties`, or `type: ['object', 'null']`) is wrapped.
+ * Only a schema with `type: 'object'` and a `properties` object at its root can be sent unwrapped:
+ * OpenAI rejects top-level tool parameters with `type: 'object'` and no `properties` (such as a
+ * typed map with only `additionalProperties`), and schemas that describe an object without
+ * `type: 'object'` (only `properties`, or `type: ['object', 'null']`) need the wrapper too.
  */
 const canSendUnwrapped = (schema: unknown): schema is Record<string, unknown> =>
-  typeof schema === 'object' &&
-  schema !== null &&
-  (schema as { type?: unknown }).type === 'object' &&
+  isPlainObject(schema) &&
+  schema.type === 'object' &&
+  isPlainObject(schema.properties) &&
   Object.keys(schema).every((keyword) => UNWRAPPED_ROOT_KEYWORDS.has(keyword));
 
 /**
@@ -161,7 +166,7 @@ export const parseTemplateReply = (content: string, schema: unknown): unknown =>
       message: `The template reply is not JSON (${content.length} characters).`,
     });
   }
-  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) {
+  if (!isPlainObject(schema)) {
     return value;
   }
   const { valid, errors } = new Validator(schema, '2020-12', false).validate(value);
@@ -174,11 +179,12 @@ export const parseTemplateReply = (content: string, schema: unknown): unknown =>
           return `${location}: ${keyword === 'required' ? error : keyword}`;
         })
     );
+    const summary = [...details].slice(0, MAX_TEMPLATE_SCHEMA_ERRORS).join('; ');
     throw new ExecutionError({
       type: 'InvalidModelResponse',
-      message: `The template reply does not match the schema. ${[...details]
-        .slice(0, MAX_TEMPLATE_SCHEMA_ERRORS)
-        .join('; ')}`,
+      message: summary
+        ? `The template reply does not match the schema. ${summary}`
+        : 'The template reply does not match the schema.',
     });
   }
   return value;
@@ -268,7 +274,7 @@ const completePromptWithTemplate = async ({
     return { content: response.content, metadata };
   }
   try {
-    return { content: parseTemplateReply(response.content, schema), metadata };
+    return { content: parseTemplateReply(response.content ?? '', schema), metadata };
   } catch (error) {
     if (!(error instanceof ExecutionError)) throw error;
     return { content: null, metadata, error };

@@ -92,7 +92,7 @@ The raw `coverage`, `checks`, and `claims` are captured in the task output and g
 node scripts/evals start --suite security-attack-discovery-fp-tp --model <connector-id> --repetitions 5
 ```
 
-The suite's stack uses the `evals_attack_discovery_fp_tp` Scout config set, which enables AlertZero (and the `agenticInvestigations` and `proposals` plugins it requires) plus the Workflows UI and agent settings.
+The suite's stack uses the `evals_attack_discovery_fp_tp` Scout config set, which enables AlertZero (and the `agenticInvestigations` and `proposals` plugins it requires) plus the Workflows UI setting.
 
 ## Seeding a twin by hand
 

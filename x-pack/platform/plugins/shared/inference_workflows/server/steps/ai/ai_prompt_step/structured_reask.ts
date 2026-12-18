@@ -94,7 +94,7 @@ export const buildReaskMessages = (
 ): Array<{ role: string; content: string }> => [
   {
     role: 'assistant',
-    content: truncate(previousReply, STRUCTURED_REASK_MAX_REPLY_LENGTH) || '(empty reply)',
+    content: truncate(previousReply.trim(), STRUCTURED_REASK_MAX_REPLY_LENGTH) || '(empty reply)',
   },
   {
     role: 'user',

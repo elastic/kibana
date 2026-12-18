@@ -439,6 +439,11 @@ describe('aiPromptStepDefinition', () => {
         ],
         ['no top-level type', { properties: { a: { type: 'string' } } }],
         ['a type list', { type: ['object', 'null'], properties: { a: { type: 'string' } } }],
+        ['no properties', { type: 'object' }],
+        [
+          'additionalProperties without properties',
+          { type: 'object', additionalProperties: { type: 'string' } },
+        ],
       ])('wraps an object schema with %s, so none of it is dropped', async (_, schema) => {
         mockRunnable.invoke.mockResolvedValue({ parsed: { response: { a: 'x' } }, raw: {} });
 
@@ -450,6 +455,19 @@ describe('aiPromptStepDefinition', () => {
         );
         expect(result.output.content).toEqual({ a: 'x' });
       });
+
+      it.each([false, 0, '', null])(
+        'returns falsy wrapped response %p without re-asking',
+        async (response) => {
+          const schema = { type: ['boolean', 'number', 'string', 'null'] };
+          mockRunnable.invoke.mockResolvedValueOnce({ parsed: { response }, raw: {} });
+
+          const result = await handler({ ...mockContext, input: { ...mockContext.input, schema } });
+
+          expect(result.output.content).toBe(response);
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
+        }
+      );
 
       describe('when the model returns output that does not match the schema', () => {
         const contextWithSchema = () => ({
@@ -689,6 +707,17 @@ describe('aiPromptStepDefinition', () => {
 
           await expect(handler(contextWithSchema())).rejects.toThrow('connector unavailable');
           expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
+        });
+
+        it('re-asks with an empty reply when the model replied with whitespace only', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: '   \n\t ' }) })
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.content).toEqual({ verdict: 'tp' });
+          expect(lastTwoMessages(1)[0]).toEqual({ role: 'assistant', content: '(empty reply)' });
         });
 
         it('does not re-ask once aborted', async () => {
@@ -1144,6 +1173,13 @@ describe('aiPromptStepDefinition', () => {
 
           expect((error as ExecutionError).type).toBe('InvalidModelResponse');
           expect(error?.message).toBe('The template reply is not JSON (8 characters).');
+        });
+
+        it('fails with InvalidModelResponse when the reply content is undefined', async () => {
+          const { error } = await runTemplate(undefined as unknown as string);
+
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toBe('The template reply is not JSON (0 characters).');
         });
       });
 
