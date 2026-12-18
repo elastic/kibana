@@ -300,11 +300,18 @@ describe('agentBuilderTarget', () => {
     // On resume Agent Builder fills the confirmed call's results in place.
     const confirmedDelete = { ...pendingDelete, results: ['deleted'] };
     const summary = { type: 'reasoning', reasoning: 'Done' };
+    // Unchanged steps can come back from storage with their keys in another order.
+    const reorderedLookup = {
+      results: lookup.results,
+      tool_id: lookup.tool_id,
+      tool_call_id: lookup.tool_call_id,
+      type: lookup.type,
+    };
     const resumed = {
       id: 'round-1',
       status: 'completed',
       response: { message: 'Deleted.' },
-      steps: [lookup, confirmedDelete, summary],
+      steps: [reorderedLookup, confirmedDelete, summary],
       trace_id: ['trace-1', 'trace-2'],
       model_usage: { input_tokens: 250, output_tokens: 30 },
     };

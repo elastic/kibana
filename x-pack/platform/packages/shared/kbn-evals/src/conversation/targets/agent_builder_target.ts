@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isEqual } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
@@ -79,8 +80,7 @@ const toNewSteps = (
   earlierSteps: Array<Record<string, unknown>>
 ) =>
   steps.filter(
-    (step, index) =>
-      index >= earlierSteps.length || JSON.stringify(step) !== JSON.stringify(earlierSteps[index])
+    (step, index) => index >= earlierSteps.length || !isEqual(step, earlierSteps[index])
   );
 
 const subtractUsage = (total?: number, earlier?: number): number | undefined =>
