@@ -9,7 +9,9 @@ import type { Kind, Provenance, RuleType, TwinClass, VariantKind } from './schem
 
 export const PACK_LABEL = 'alert-triage-testbed';
 
-export type SourceBuilder = 'aws' | 'okta' | 'github' | 'k8s';
+export type PoolBuilder = 'aws' | 'okta' | 'github' | 'k8s';
+
+export type SourceBuilder = PoolBuilder | 'gcp' | 'docker';
 
 export type Fields = Record<string, unknown>;
 
@@ -19,6 +21,7 @@ export interface RulePin {
   kind: Kind;
   type: RuleType;
   aggregation?: boolean;
+  source?: 'custom';
 }
 
 export interface BurstLimits {

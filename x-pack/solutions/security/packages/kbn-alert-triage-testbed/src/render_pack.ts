@@ -267,9 +267,16 @@ export const renderPack = async (
   scenarios: PackScenario[],
   seed: string,
   log: (message: string) => void,
-  options: { resetStreams?: boolean } = {}
+  options: { resetStreams?: boolean; customRules?: Map<string, PrebuiltRule> } = {}
 ): Promise<RenderResult> => {
-  const rules = await fetchPrebuiltRules(stack, new Set(scenarios.map((s) => s.rule.ruleId)));
+  const { customRules = new Map<string, PrebuiltRule>() } = options;
+  const prebuilt = await fetchPrebuiltRules(
+    stack,
+    new Set(
+      scenarios.map((scenario) => scenario.rule.ruleId).filter((ruleId) => !customRules.has(ruleId))
+    )
+  );
+  const rules = new Map([...prebuilt, ...customRules]);
   const dropped: string[] = [];
   const usable = scenarios.filter((scenario) => {
     const rule = rules.get(scenario.rule.ruleId);
