@@ -59,6 +59,7 @@ import {
 import { journeyPickerSearch } from './picker_search';
 import {
   evidenceSessionsOf,
+  sessionsToWatch,
   stepEvidenceQuery,
   toStepEvidence,
   type StepEvidenceRow,
@@ -230,6 +231,8 @@ export const getJourneyStep = async ({
       ...nodeSessions.filter(isTroubled),
       ...nodeSessions.filter((session) => !isTroubled(session)),
     ].slice(0, JOURNEY_WATCH_SESSIONS),
+    jsErrorSessionIds: sessionsToWatch(own.errorSessions),
+    frustratedSessionIds: sessionsToWatch(own.frustratedSessions),
   };
 };
 

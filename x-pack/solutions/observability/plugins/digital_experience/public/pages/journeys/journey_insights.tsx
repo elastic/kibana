@@ -7,20 +7,17 @@
 
 import React, { useState, type MouseEvent } from 'react';
 import {
-  EuiBadge,
   EuiBasicTable,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
   EuiNotificationBadge,
   EuiPanel,
-  EuiScreenReaderOnly,
   EuiSpacer,
   EuiTab,
   EuiTabs,
   EuiText,
   EuiTitle,
-  useEuiTheme,
   useGeneratedHtmlId,
   type DefaultItemAction,
   type EuiBasicTableColumn,
@@ -33,11 +30,11 @@ import type {
   JourneyTransition,
 } from '../../../common/journeys';
 import { ShareBar } from '../../components/bar_list';
-import { getJourneyKindColor } from '../../components/journey_chart/journey_colors';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useFormatters } from '../../hooks/use_formatters';
 import { formatDurationMs } from '../../utils/format_duration';
 import { shouldSkipRowClick } from '../../utils/should_skip_row_click';
+import { JourneyStepChip } from './journey_step_chip';
 import type { JourneyNodeDescription } from './to_journey_chart';
 
 const TITLE = i18n.translate('xpack.digitalExperience.journeys.insights.title', {
@@ -80,35 +77,6 @@ export const formatStepTime = (ms: number): string =>
         values: { value: ms / MINUTE_MS },
       });
 
-/** A step as a chip: its name, after a dot of the color the chart gives its kind. */
-function StepChip({ description }: { description: JourneyNodeDescription }) {
-  const theme = useEuiTheme();
-  const { kind, name, kindLabel } = description;
-  const isBoundary = kind === 'exit' || kind === 'entry';
-  return (
-    <EuiBadge
-      color="hollow"
-      title={isBoundary ? name : `${kindLabel}: ${name}`}
-      css={{ maxWidth: 280 }}
-      data-test-subj="digitalExperienceJourneysInsightStep"
-    >
-      <EuiIcon
-        type="dot"
-        size="s"
-        color={getJourneyKindColor(kind, theme)}
-        css={{ marginRight: theme.euiTheme.size.xs }}
-        aria-hidden={true}
-      />
-      {!isBoundary && (
-        <EuiScreenReaderOnly>
-          <span>{`${kindLabel}: `}</span>
-        </EuiScreenReaderOnly>
-      )}
-      {name}
-    </EuiBadge>
-  );
-}
-
 /** Steps as chips in time order, an arrow between each and the next. */
 function StepChips({
   nodes,
@@ -127,7 +95,7 @@ function StepChips({
             </EuiFlexItem>
           )}
           <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
-            <StepChip description={describe(node)} />
+            <JourneyStepChip description={describe(node)} />
           </EuiFlexItem>
         </React.Fragment>
       ))}

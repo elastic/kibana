@@ -46,41 +46,46 @@ const visits: StepVisit[] = [
 
 describe('toStepEvidence', () => {
   it('counts what happened during each visit, on its page, until the session went on', () => {
-    const { evidence, troubledSessions } = toStepEvidence(visits, [
-      row('a', minute(2), EVENT_EXCEPTION, {
-        error_type: 'TypeError',
-        error_message: 'x is undefined',
-      }),
-      row('a', minute(3), EVENT_EXCEPTION, {
-        error_type: 'TypeError',
-        error_message: 'x is undefined',
-      }),
-      // After `a` went on to its next step.
-      row('a', minute(6), EVENT_EXCEPTION, { error_type: 'Error', error_message: 'later' }),
-      // Before `b` got to the step, and on another page after it.
-      row('b', minute(0), EVENT_RAGE_CLICK, { selector: '#buy' }),
-      row('b', minute(3), EVENT_RAGE_CLICK, { selector: '#buy', step: 'page:/home' }),
-      row('b', minute(3), EVENT_DEAD_CLICK, { selector: '#apply' }),
-      row('c', minute(1), EVENT_WEB_VITAL, { vital: 'lcp', vital_value: 5000 }),
-      row('a', minute(1), EVENT_WEB_VITAL, { vital: 'lcp', vital_value: 1000 }),
-      row('a', minute(1), EVENT_WEB_VITAL, { vital: 'inp', vital_value: 120 }),
-    ]);
+    const { evidence, troubledSessions, errorSessions, frustratedSessions } = toStepEvidence(
+      visits,
+      [
+        row('a', minute(2), EVENT_EXCEPTION, {
+          error_type: 'TypeError',
+          error_message: 'x is undefined',
+        }),
+        row('a', minute(3), EVENT_EXCEPTION, {
+          error_type: 'TypeError',
+          error_message: 'x is undefined',
+        }),
+        // After `a` went on to its next step.
+        row('a', minute(6), EVENT_EXCEPTION, { error_type: 'Error', error_message: 'later' }),
+        // Before `b` got to the step, and on another page after it.
+        row('b', minute(0), EVENT_RAGE_CLICK, { selector: '#buy' }),
+        row('b', minute(3), EVENT_RAGE_CLICK, { selector: '#buy', step: 'page:/home' }),
+        row('b', minute(3), EVENT_DEAD_CLICK, { selector: '#apply' }),
+        row('c', minute(1), EVENT_WEB_VITAL, { vital: 'lcp', vital_value: 5000 }),
+        row('a', minute(1), EVENT_WEB_VITAL, { vital: 'lcp', vital_value: 1000 }),
+        row('a', minute(1), EVENT_WEB_VITAL, { vital: 'inp', vital_value: 120 }),
+      ]
+    );
 
     expect(evidence).toEqual({
       sessions: 3,
       jsErrorSessions: 1,
-      topErrors: [{ type: 'TypeError', message: 'x is undefined', sessions: 1 }],
+      topErrors: [{ type: 'TypeError', message: 'x is undefined', sessions: 1, sessionIds: ['a'] }],
       frustratedSessions: 1,
       rageClicks: 0,
       deadClicks: 1,
       errorClicks: 0,
-      topTargets: [{ selector: '#apply', sessions: 1 }],
+      topTargets: [{ selector: '#apply', sessions: 1, sessionIds: ['b'] }],
       lcpP75Ms: 5000,
       inpP75Ms: 120,
       lcpSessions: 2,
       poorLcpSessions: 1,
     });
     expect([...troubledSessions].sort()).toEqual(['a', 'b']);
+    expect([...errorSessions]).toEqual(['a']);
+    expect([...frustratedSessions]).toEqual(['b']);
   });
 
   it('counts an event without a page only when the end of the visit is known', () => {
@@ -103,7 +108,9 @@ describe('toStepEvidence of a click', () => {
       ]
     );
 
-    expect(evidence.topErrors).toEqual([{ type: 'Error', message: '422', sessions: 1 }]);
+    expect(evidence.topErrors).toEqual([
+      { type: 'Error', message: '422', sessions: 1, sessionIds: ['a'] },
+    ]);
   });
 });
 

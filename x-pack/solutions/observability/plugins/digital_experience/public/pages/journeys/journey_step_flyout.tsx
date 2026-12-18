@@ -5,47 +5,60 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, type ReactNode } from 'react';
 import {
-  EuiBasicTable,
+  EuiBadge,
   EuiButton,
   EuiButtonEmpty,
+  EuiButtonIcon,
+  EuiFlexGrid,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyout,
   EuiFlyoutBody,
   EuiFlyoutFooter,
   EuiFlyoutHeader,
+  EuiIcon,
   EuiLink,
   EuiLoadingChart,
+  EuiPanel,
   EuiSpacer,
   EuiText,
+  EuiTextColor,
   EuiTitle,
+  EuiToolTip,
+  useEuiTheme,
   useGeneratedHtmlId,
-  type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
   encodeJourneyPath,
   encodeJourneyStep,
+  outstandingJourneySignals,
   type ApplicationJourneyStepResponse,
+  type JourneyNodeRef,
+  type JourneySignalKind,
+  type JourneySignalShares,
   type JourneyStep,
   type JourneyStepDetails,
-  type JourneyStepError,
   type JourneyStepEvidence,
-  type JourneyStepTarget,
 } from '../../../common/journeys';
 import { encodeSessionIds } from '../../../common/sessions';
 import type { ApplicationSource } from '../../../common/types/applications';
+import { ShareBar, ShareValue } from '../../components/bar_list';
+import { getJourneyKind, getJourneyKindColor } from '../../components/journey_chart/journey_colors';
 import type { JourneyNode } from '../../components/journey_chart/journey_layout';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
+import { WebVitalValue } from '../../components/web_vital_badges';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useApplicationData, type ApplicationRequest } from '../../hooks/use_application_data';
 import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useFormatters } from '../../hooks/use_formatters';
 import { frustrationFilterRt } from '../../utils/sessions_list_query';
 import { formatVital } from '../../utils/web_vitals';
+import { JourneyStepChip } from './journey_step_chip';
+import type { JourneyNeighbor, JourneyNodeDescription } from './to_journey_chart';
 import type { JourneySettings } from './use_journey_settings';
 
 /** The node the flyout is about: where it is, and what the chart shows of it. */
@@ -58,22 +71,6 @@ export interface SelectedJourneyNode {
   /** For a click or action step: where it happened, and on what. */
   details?: JourneyStepDetails;
 }
-
-const LEFT_LABEL = i18n.translate('xpack.digitalExperience.journeys.step.left', {
-  defaultMessage: 'Left',
-});
-
-const WENT_ON_LABEL = i18n.translate('xpack.digitalExperience.journeys.step.wentOn', {
-  defaultMessage: 'Went on',
-});
-
-const STARTED_LABEL = i18n.translate('xpack.digitalExperience.journeys.step.started', {
-  defaultMessage: 'Started here',
-});
-
-const CAME_FROM_LABEL = i18n.translate('xpack.digitalExperience.journeys.step.cameFrom', {
-  defaultMessage: 'Came from a step',
-});
 
 /** What the evidence of a node is about: its step, or the step next to its boundary. */
 const DESCRIPTIONS: Record<'step' | 'exit' | 'entry', string> = {
@@ -91,89 +88,304 @@ const DESCRIPTIONS: Record<'step' | 'exit' | 'entry', string> = {
   }),
 };
 
-const METRIC_LABEL = i18n.translate('xpack.digitalExperience.journeys.step.metric', {
-  defaultMessage: 'On the step',
-});
+/** Whom a node's sessions are compared with, in words. */
+const COMPARED_WITH: Record<'exit' | 'entry' | 'journey', string> = {
+  exit: i18n.translate('xpack.digitalExperience.journeys.step.comparedWithWentOn', {
+    defaultMessage: 'the sessions that went on',
+  }),
+  entry: i18n.translate('xpack.digitalExperience.journeys.step.comparedWithCameFrom', {
+    defaultMessage: 'the sessions that came from a step',
+  }),
+  journey: i18n.translate('xpack.digitalExperience.journeys.step.comparedWithJourney', {
+    defaultMessage: 'the journey',
+  }),
+};
 
-interface MetricRow {
-  id: string;
-  label: string;
-  values: string[];
-}
+const SIGNAL_LABELS: Record<JourneySignalKind, string> = {
+  jsErrors: i18n.translate('xpack.digitalExperience.journeys.step.jsErrors', {
+    defaultMessage: 'Hit a JS error',
+  }),
+  frustration: i18n.translate('xpack.digitalExperience.journeys.step.frustration', {
+    defaultMessage: 'Rage, dead or error clicks',
+  }),
+  poorLcp: i18n.translate('xpack.digitalExperience.journeys.step.poorLcp', {
+    defaultMessage: 'Poor LCP',
+  }),
+};
+
+const SIGNAL_ICONS: Record<JourneySignalKind, string> = {
+  jsErrors: 'bug',
+  frustration: 'faceSad',
+  poorLcp: 'clock',
+};
 
 const shareOf = (count: number, total: number) => (total > 0 ? count / total : 0);
 
-/** The rows of the evidence table: one column of values per evidence. */
-const metricRows = (
-  evidences: JourneyStepEvidence[],
-  {
-    formatKpiPercent,
-    formatNumber,
-  }: Pick<ReturnType<typeof useFormatters>, 'formatKpiPercent' | 'formatNumber'>
-): MetricRow[] => {
-  const sessionsShare = (count: number, sessions: number) =>
-    i18n.translate('xpack.digitalExperience.journeys.step.sessionsShare', {
-      defaultMessage: '{share} ({count, plural, one {{value} session} other {{value} sessions}})',
-      values: {
-        share: formatKpiPercent(shareOf(count, sessions)),
-        count,
-        value: formatNumber(count),
-      },
-    });
-  const vital = (value: number | null, name: 'lcp' | 'inp') =>
-    value === null ? '-' : formatVital(name, value);
-  return [
-    {
-      id: 'jsErrors',
-      label: i18n.translate('xpack.digitalExperience.journeys.step.jsErrors', {
-        defaultMessage: 'Hit a JS error',
-      }),
-      values: evidences.map((evidence) =>
-        sessionsShare(evidence.jsErrorSessions, evidence.sessions)
-      ),
-    },
-    {
-      id: 'frustration',
-      label: i18n.translate('xpack.digitalExperience.journeys.step.frustration', {
-        defaultMessage: 'Rage, dead or error clicks',
-      }),
-      values: evidences.map((evidence) =>
-        sessionsShare(evidence.frustratedSessions, evidence.sessions)
-      ),
-    },
-    {
-      id: 'poorLcp',
-      label: i18n.translate('xpack.digitalExperience.journeys.step.poorLcp', {
-        defaultMessage: 'Poor LCP',
-      }),
-      // Of the sessions that measured an LCP: a route change measures none.
-      values: evidences.map((evidence) =>
-        evidence.lcpSessions > 0
-          ? sessionsShare(evidence.poorLcpSessions, evidence.lcpSessions)
-          : '-'
-      ),
-    },
-    {
-      id: 'lcp',
-      label: i18n.translate('xpack.digitalExperience.journeys.step.lcpP75', {
-        defaultMessage: 'LCP (p75)',
-      }),
-      values: evidences.map(({ lcpP75Ms }) => vital(lcpP75Ms, 'lcp')),
-    },
-    {
-      id: 'inp',
-      label: i18n.translate('xpack.digitalExperience.journeys.step.inpP75', {
-        defaultMessage: 'INP (p75)',
-      }),
-      values: evidences.map(({ inpP75Ms }) => vital(inpP75Ms, 'inp')),
-    },
-  ];
+/** The shares of a step's sessions that hit each signal; a poor LCP of those that measured one. */
+const sharesOf = (evidence: JourneyStepEvidence): JourneySignalShares => ({
+  jsErrors: shareOf(evidence.jsErrorSessions, evidence.sessions),
+  frustration: shareOf(evidence.frustratedSessions, evidence.sessions),
+  poorLcp: shareOf(evidence.poorLcpSessions, evidence.lcpSessions),
+});
+
+/** What a node's sessions are compared with: those next to its boundary, or the journey. */
+interface Comparison {
+  label: string;
+  shares: JourneySignalShares;
+  /** Of the sessions next to the boundary, whose vitals can be compared too. */
+  evidence?: JourneyStepEvidence;
+}
+
+const comparisonOf = (
+  boundary: JourneyNode['boundary'],
+  continued: JourneyStepEvidence | undefined,
+  baseline: JourneySignalShares | undefined
+): Comparison | undefined => {
+  // Narrowed to the boundary's own sessions, none went on or came from a step to compare with.
+  if (boundary && continued && continued.sessions > 0) {
+    return { label: COMPARED_WITH[boundary], shares: sharesOf(continued), evidence: continued };
+  }
+  return baseline ? { label: COMPARED_WITH.journey, shares: baseline } : undefined;
 };
 
+/** One number of what a step's sessions ran into, what it is compared with, and what to do. */
+function SignalTile({
+  iconType,
+  label,
+  value,
+  isOutstanding = false,
+  detail,
+  comparison,
+  action,
+  'data-test-subj': dataTestSubj,
+}: {
+  iconType: string;
+  label: string;
+  value: ReactNode;
+  isOutstanding?: boolean;
+  detail?: string;
+  comparison?: ReactNode;
+  action?: ReactNode;
+  'data-test-subj': string;
+}) {
+  return (
+    <EuiPanel
+      hasBorder
+      paddingSize="m"
+      color={isOutstanding ? 'danger' : 'plain'}
+      css={{ height: '100%' }}
+      data-test-subj={dataTestSubj}
+    >
+      <EuiFlexGroup direction="column" gutterSize="xs" css={{ height: '100%' }}>
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+            <EuiIcon type={iconType} size="s" color="subdued" aria-hidden={true} />
+            <EuiText size="xs" color="subdued">
+              <span>{label}</span>
+            </EuiText>
+          </EuiFlexGroup>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="m">
+            <p>{isOutstanding ? <EuiTextColor color="danger">{value}</EuiTextColor> : value}</p>
+          </EuiTitle>
+        </EuiFlexItem>
+        {detail && (
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs">{detail}</EuiText>
+          </EuiFlexItem>
+        )}
+        {comparison && (
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs" color="subdued">
+              {comparison}
+            </EuiText>
+          </EuiFlexItem>
+        )}
+        {action && (
+          <EuiFlexItem grow={false} css={{ marginTop: 'auto', alignSelf: 'flex-start' }}>
+            {action}
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+    </EuiPanel>
+  );
+}
+
+/** A section of the flyout: a titled panel, with what to do about it under it. */
+function EvidencePanel({
+  iconType,
+  title,
+  footer,
+  children,
+  'data-test-subj': dataTestSubj,
+}: {
+  iconType: string;
+  title: string;
+  footer?: ReactNode;
+  children: ReactNode;
+  'data-test-subj': string;
+}) {
+  return (
+    <EuiPanel hasBorder paddingSize="m" css={{ height: '100%' }} data-test-subj={dataTestSubj}>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiIcon type={iconType} aria-hidden={true} />
+        <EuiTitle size="xxs">
+          <h3>{title}</h3>
+        </EuiTitle>
+      </EuiFlexGroup>
+      <EuiSpacer size="m" />
+      {children}
+      {footer && (
+        <>
+          <EuiSpacer size="m" />
+          {footer}
+        </>
+      )}
+    </EuiPanel>
+  );
+}
+
+/** Ranked rows, a gap between each. */
+function RankedList({ children }: { children: ReactNode }) {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <ul css={{ display: 'flex', flexDirection: 'column', gap: euiTheme.size.m }}>{children}</ul>
+  );
+}
+
+/** A ranked row: its name, its sessions and their share, a bar, and a button to watch them. */
+function RankedRow({
+  label,
+  title,
+  sessions,
+  total,
+  watchHref,
+  watchLabel,
+  watchEbtElement,
+  'data-test-subj': dataTestSubj,
+}: {
+  label: ReactNode;
+  title: string;
+  sessions: number;
+  total: number;
+  watchHref?: string;
+  watchLabel: string;
+  watchEbtElement: string;
+  'data-test-subj': string;
+}) {
+  return (
+    <li data-test-subj={dataTestSubj}>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem css={{ minWidth: 0 }}>
+          <EuiText size="s" className="eui-textTruncate" title={title}>
+            {label}
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <ShareValue value={sessions} total={total} wholePercent />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={watchLabel} disableScreenReaderOutput>
+            <EuiButtonIcon
+              iconType="play"
+              display="empty"
+              size="xs"
+              href={watchHref}
+              isDisabled={!watchHref}
+              aria-label={watchLabel}
+              data-test-subj={`${dataTestSubj}Watch`}
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS,
+                element: watchEbtElement,
+              })}
+            />
+          </EuiToolTip>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <ShareBar value={sessions} total={total} label={title} color="danger" />
+    </li>
+  );
+}
+
+const watchLabelOf = (count: number) =>
+  i18n.translate('xpack.digitalExperience.journeys.step.watchSessions', {
+    defaultMessage: 'Watch {count, plural, one {# session} other {# sessions}}',
+    values: { count },
+  });
+
+/** The steps sessions came to the node from, or went on to, each narrowing the journey to them. */
+function NeighborList({
+  neighbors,
+  total,
+  describe,
+  onSelect,
+  'data-test-subj': dataTestSubj,
+}: {
+  neighbors: JourneyNeighbor[];
+  total: number;
+  describe: (node: JourneyNodeRef) => JourneyNodeDescription;
+  onSelect: (neighbor: JourneyNodeRef) => void;
+  'data-test-subj': string;
+}) {
+  const theme = useEuiTheme();
+  return (
+    <EuiFlexGroup direction="column" gutterSize="xs" data-test-subj={dataTestSubj}>
+      {neighbors.map(({ node, sessions }) => {
+        const description = describe(node);
+        return (
+          <EuiPanel
+            key={`${node.offset}:${node.id}`}
+            paddingSize="s"
+            hasShadow={false}
+            hasBorder
+            onClick={() => onSelect(node)}
+            aria-label={i18n.translate('xpack.digitalExperience.journeys.step.narrowToNeighbor', {
+              defaultMessage: 'Narrow the journey to the sessions through {step}',
+              values: { step: description.name },
+            })}
+            data-test-subj={`${dataTestSubj}Item`}
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+              element: JOURNEYS_EBT_ELEMENTS.STEP_NEIGHBOR,
+            })}
+          >
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              <EuiFlexItem css={{ minWidth: 0 }}>
+                <div>
+                  <JourneyStepChip
+                    description={description}
+                    data-test-subj="digitalExperienceJourneyStepNeighbor"
+                  />
+                </div>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <ShareValue value={sessions} total={total} wholePercent />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiIcon type="filter" size="s" color="subdued" aria-hidden={true} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+            <EuiSpacer size="xs" />
+            <ShareBar
+              value={sessions}
+              total={total}
+              label={description.name}
+              color={getJourneyKindColor(description.kind, theme)}
+            />
+          </EuiPanel>
+        );
+      })}
+    </EuiFlexGroup>
+  );
+}
+
 /**
- * What the sessions of a node of a journey ran into on its step: JS errors, frustration and web
- * vitals, and for the sessions that ended there, what they ran into on their last step next to
- * those that went on. Its sessions can be watched, and the journey narrowed to them.
+ * What the sessions of a node of a journey ran into on its step, to investigate it: JS errors,
+ * frustration and web vitals next to the journey's (or, for the sessions that ended or started
+ * there, next to those that went on or came from a step), the errors and elements behind them, and
+ * where the sessions came from and went on to. Every finding opens its sessions, and every
+ * neighbor narrows the journey to the sessions that went that way.
  */
 export function JourneyStepFlyout({
   serviceName,
@@ -182,7 +394,11 @@ export function JourneyStepFlyout({
   settings,
   filtersParam,
   kuery,
+  baseline,
+  neighbors,
+  describe,
   onNarrow,
+  onNarrowTo,
   onClose,
 }: {
   serviceName: string;
@@ -192,13 +408,21 @@ export function JourneyStepFlyout({
   /** The journey's filters, as its route takes them. */
   filtersParam?: string;
   kuery?: string;
+  /** The journey's shares, to tell what stands out on a step; unset while they load. */
+  baseline?: JourneySignalShares;
+  /** The nodes the chart links to the node, in the columns before and after it. */
+  neighbors: { before: JourneyNeighbor[]; after: JourneyNeighbor[] };
+  /** A node in words, whether or not the journey's columns show it. */
+  describe: (node: JourneyNodeRef) => JourneyNodeDescription;
   /** Narrows the journey to the node's sessions; unset when it already is. */
   onNarrow?: () => void;
+  /** Narrows the journey to the sessions through these nodes, in place of what it had there. */
+  onNarrowTo: (nodes: JourneyNodeRef[]) => void;
   onClose: () => void;
 }) {
+  const theme = useEuiTheme();
   const titleId = useGeneratedHtmlId({ prefix: 'journeyStep' });
-  const formatters = useFormatters();
-  const { formatNumber } = formatters;
+  const { formatNumber, formatKpiPercent } = useFormatters();
   const { sessionsHref, pageErrorsHref } = useApplicationLinks(serviceName, source);
   const { offset, node, columnTitle, step, details } = selected;
   // A click's or an action's errors are those of the page it happened on the most.
@@ -242,174 +466,387 @@ export function JourneyStepFlyout({
   );
   const { response, error, refresh } = useApplicationData(serviceName, request);
 
-  const isBoundary = node.boundary !== undefined;
-  const columns = useMemo(() => {
-    if (!isBoundary) {
-      return [METRIC_LABEL];
-    }
-    return node.boundary === 'exit'
-      ? [LEFT_LABEL, WENT_ON_LABEL]
-      : [STARTED_LABEL, CAME_FROM_LABEL];
-  }, [isBoundary, node.boundary]);
+  const watchHrefOf = useCallback(
+    (ids: string[]) => {
+      const encoded = encodeSessionIds(ids);
+      return encoded ? sessionsHref({ sessionIds: encoded }) : undefined;
+    },
+    [sessionsHref]
+  );
+  const watchHref = useMemo(
+    () => (response ? watchHrefOf(response.sessionIds) : undefined),
+    [response, watchHrefOf]
+  );
+  // A neighbor narrows the journey to the sessions through it and the node, in time order.
+  const narrowWith = (neighbor: JourneyNodeRef) =>
+    onNarrowTo([{ offset, id: node.id }, neighbor].sort((a, b) => a.offset - b.offset));
 
-  const watchHref = useMemo(() => {
-    const ids = response ? encodeSessionIds(response.sessionIds) : undefined;
-    return ids ? sessionsHref({ sessionIds: ids }) : undefined;
-  }, [response, sessionsHref]);
+  const renderSignals = (
+    {
+      evidence,
+      continued,
+      jsErrorSessionIds,
+      frustratedSessionIds,
+    }: ApplicationJourneyStepResponse,
+    comparison: Comparison | undefined
+  ) => {
+    const shares = sharesOf(evidence);
+    const outstanding = new Set(
+      comparison
+        ? outstandingJourneySignals(
+            {
+              offset,
+              id: node.id,
+              sessions: evidence.sessions,
+              lcpSessions: evidence.lcpSessions,
+              ...shares,
+            },
+            comparison.shares
+          )
+        : []
+    );
+    const sessionsOf = (count: number, of: number) =>
+      i18n.translate('xpack.digitalExperience.journeys.step.sessionsOf', {
+        defaultMessage: '{count} of {total, plural, one {# session} other {# sessions}}',
+        values: { count: formatNumber(count), total: of },
+      });
+    const compareShare = (kind: JourneySignalKind) => {
+      if (!comparison) {
+        return undefined;
+      }
+      const other = comparison.shares[kind];
+      const ratio = other > 0 ? shares[kind] / other : undefined;
+      return (
+        <>
+          {outstanding.has(kind) && ratio !== undefined && (
+            <>
+              <EuiBadge color="danger">
+                {i18n.translate('xpack.digitalExperience.journeys.step.ratio', {
+                  defaultMessage: '{ratio, number, ::.0}×',
+                  values: { ratio },
+                })}
+              </EuiBadge>{' '}
+            </>
+          )}
+          {i18n.translate('xpack.digitalExperience.journeys.step.comparedShare', {
+            defaultMessage: 'vs {share} for {whom}',
+            values: { share: formatKpiPercent(other), whom: comparison.label },
+          })}
+        </>
+      );
+    };
+    const watchAction = (ids: string[], element: string, kind: JourneySignalKind) => {
+      const href = ids.length > 0 ? watchHrefOf(ids) : undefined;
+      return href ? (
+        <EuiButtonEmpty
+          size="xs"
+          flush="left"
+          iconType="play"
+          href={href}
+          data-test-subj={`digitalExperienceJourneyStepWatch-${kind}`}
+          {...getEbtProps({ action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS, element })}
+        >
+          {watchLabelOf(ids.length)}
+        </EuiButtonEmpty>
+      ) : undefined;
+    };
+    const compareVital = (value: number | null | undefined, vital: 'lcp' | 'inp') =>
+      comparison?.evidence && value !== null && value !== undefined
+        ? i18n.translate('xpack.digitalExperience.journeys.step.comparedVital', {
+            defaultMessage: 'vs {value} for {whom}',
+            values: { value: formatVital(vital, value), whom: comparison.label },
+          })
+        : undefined;
 
-  const renderEvidence = ({ sessions, evidence, continued }: ApplicationJourneyStepResponse) => {
-    const evidences = continued ? [evidence, continued] : [evidence];
-    const rows = metricRows(evidences, formatters);
-    const tableColumns: Array<EuiBasicTableColumn<MetricRow>> = [
-      { field: 'label', name: '', width: '14em' },
-      ...columns.map((name, index) => ({
-        field: 'values',
-        name,
-        render: (values: string[]) => values[index],
-      })),
-    ];
+    return (
+      <EuiFlexGrid columns={3} gutterSize="m" data-test-subj="digitalExperienceJourneyStepMetrics">
+        <EuiFlexItem>
+          <SignalTile
+            iconType={SIGNAL_ICONS.jsErrors}
+            label={SIGNAL_LABELS.jsErrors}
+            value={formatKpiPercent(shares.jsErrors)}
+            isOutstanding={outstanding.has('jsErrors')}
+            detail={sessionsOf(evidence.jsErrorSessions, evidence.sessions)}
+            comparison={compareShare('jsErrors')}
+            action={watchAction(
+              jsErrorSessionIds,
+              JOURNEYS_EBT_ELEMENTS.STEP_WATCH_ERRORS,
+              'jsErrors'
+            )}
+            data-test-subj="digitalExperienceJourneyStepSignal-jsErrors"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <SignalTile
+            iconType={SIGNAL_ICONS.frustration}
+            label={SIGNAL_LABELS.frustration}
+            value={formatKpiPercent(shares.frustration)}
+            isOutstanding={outstanding.has('frustration')}
+            detail={sessionsOf(evidence.frustratedSessions, evidence.sessions)}
+            comparison={compareShare('frustration')}
+            action={watchAction(
+              frustratedSessionIds,
+              JOURNEYS_EBT_ELEMENTS.STEP_WATCH_FRUSTRATION,
+              'frustration'
+            )}
+            data-test-subj="digitalExperienceJourneyStepSignal-frustration"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <SignalTile
+            iconType={SIGNAL_ICONS.poorLcp}
+            label={SIGNAL_LABELS.poorLcp}
+            // Of the sessions that measured an LCP: a route change measures none.
+            value={evidence.lcpSessions > 0 ? formatKpiPercent(shares.poorLcp) : '-'}
+            isOutstanding={outstanding.has('poorLcp')}
+            detail={
+              evidence.lcpSessions > 0
+                ? sessionsOf(evidence.poorLcpSessions, evidence.lcpSessions)
+                : i18n.translate('xpack.digitalExperience.journeys.step.noLcp', {
+                    defaultMessage: 'No page loads measured an LCP',
+                  })
+            }
+            comparison={evidence.lcpSessions > 0 ? compareShare('poorLcp') : undefined}
+            data-test-subj="digitalExperienceJourneyStepSignal-poorLcp"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <SignalTile
+            iconType="visGauge"
+            label={i18n.translate('xpack.digitalExperience.journeys.step.lcpP75', {
+              defaultMessage: 'LCP (p75)',
+            })}
+            value={
+              evidence.lcpP75Ms === null ? (
+                '-'
+              ) : (
+                <WebVitalValue
+                  vital="lcp"
+                  value={evidence.lcpP75Ms}
+                  data-test-subj="digitalExperienceJourneyStepLcp"
+                />
+              )
+            }
+            comparison={compareVital(continued?.lcpP75Ms, 'lcp')}
+            data-test-subj="digitalExperienceJourneyStepSignal-lcp"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <SignalTile
+            iconType="bolt"
+            label={i18n.translate('xpack.digitalExperience.journeys.step.inpP75', {
+              defaultMessage: 'INP (p75)',
+            })}
+            value={
+              evidence.inpP75Ms === null ? (
+                '-'
+              ) : (
+                <WebVitalValue
+                  vital="inp"
+                  value={evidence.inpP75Ms}
+                  data-test-subj="digitalExperienceJourneyStepInp"
+                />
+              )
+            }
+            comparison={compareVital(continued?.inpP75Ms, 'inp')}
+            data-test-subj="digitalExperienceJourneyStepSignal-inp"
+          />
+        </EuiFlexItem>
+      </EuiFlexGrid>
+    );
+  };
+
+  const renderEvidence = (stepResponse: ApplicationJourneyStepResponse) => {
+    const { sessions, evidence, continued } = stepResponse;
+    const comparison = comparisonOf(node.boundary, continued, baseline);
     return (
       <>
         <EuiText size="s" color="subdued">
           <p>{DESCRIPTIONS[node.boundary ?? 'step']}</p>
         </EuiText>
         <EuiSpacer size="m" />
-        <EuiBasicTable<MetricRow>
-          tableCaption={i18n.translate('xpack.digitalExperience.journeys.step.metricsCaption', {
-            defaultMessage: 'What the sessions ran into on the step',
-          })}
-          items={rows}
-          columns={tableColumns}
-          compressed
-          data-test-subj="digitalExperienceJourneyStepMetrics"
-        />
+        {renderSignals(stepResponse, comparison)}
         {evidence.sessions < sessions && (
-          <EuiText size="xs" color="subdued">
-            <p>
-              {i18n.translate('xpack.digitalExperience.journeys.step.evidenceSample', {
-                defaultMessage: 'Read from {read} of {total} sessions.',
-                values: {
-                  read: formatNumber(evidence.sessions),
-                  total: formatNumber(sessions),
-                },
-              })}
-            </p>
-          </EuiText>
-        )}
-        <EuiSpacer size="l" />
-        <EuiTitle size="xxs">
-          <h3>
-            {i18n.translate('xpack.digitalExperience.journeys.step.topErrors', {
-              defaultMessage: 'JS errors',
-            })}
-          </h3>
-        </EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiBasicTable<JourneyStepError>
-          tableCaption={i18n.translate('xpack.digitalExperience.journeys.step.topErrorsCaption', {
-            defaultMessage: 'The JS errors of the most sessions on the step',
-          })}
-          items={evidence.topErrors}
-          compressed
-          noItemsMessage={i18n.translate('xpack.digitalExperience.journeys.step.noErrors', {
-            defaultMessage: 'No JS errors on this step',
-          })}
-          columns={[
-            {
-              field: 'message',
-              name: i18n.translate('xpack.digitalExperience.journeys.step.errorColumn', {
-                defaultMessage: 'Error',
-              }),
-              render: (message: string | null, { type }: JourneyStepError) => (
-                <EuiText size="xs">
-                  <strong>{type ?? '-'}</strong> {message ?? ''}
-                </EuiText>
-              ),
-            },
-            {
-              field: 'sessions',
-              name: i18n.translate('xpack.digitalExperience.journeys.step.sessionsColumn', {
-                defaultMessage: 'Sessions',
-              }),
-              width: '90px',
-              render: (count: number) => formatNumber(count),
-            },
-          ]}
-          data-test-subj="digitalExperienceJourneyStepErrors"
-        />
-        {page && evidence.topErrors.length > 0 && (
           <>
             <EuiSpacer size="s" />
-            <EuiLink
-              href={pageErrorsHref(page)}
-              data-test-subj="digitalExperienceJourneyStepErrorsLink"
-              {...getEbtProps({
-                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
-                element: JOURNEYS_EBT_ELEMENTS.STEP_ERRORS,
-              })}
-            >
-              {i18n.translate('xpack.digitalExperience.journeys.step.openErrors', {
-                defaultMessage: 'Open the errors of this page',
-              })}
-            </EuiLink>
+            <EuiText size="xs" color="subdued">
+              <p>
+                {i18n.translate('xpack.digitalExperience.journeys.step.evidenceSample', {
+                  defaultMessage: 'Read from {read} of {total} sessions.',
+                  values: {
+                    read: formatNumber(evidence.sessions),
+                    total: formatNumber(sessions),
+                  },
+                })}
+              </p>
+            </EuiText>
           </>
         )}
         <EuiSpacer size="l" />
-        <EuiTitle size="xxs">
-          <h3>
-            {i18n.translate('xpack.digitalExperience.journeys.step.topTargets', {
-              defaultMessage: 'Frustrating elements',
-            })}
-          </h3>
-        </EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiBasicTable<JourneyStepTarget>
-          tableCaption={i18n.translate('xpack.digitalExperience.journeys.step.topTargetsCaption', {
-            defaultMessage: 'The elements of the most frustrated sessions on the step',
-          })}
-          items={evidence.topTargets}
-          compressed
-          noItemsMessage={i18n.translate('xpack.digitalExperience.journeys.step.noTargets', {
-            defaultMessage: 'No rage, dead or error clicks on this step',
-          })}
-          columns={[
-            {
-              field: 'selector',
-              name: i18n.translate('xpack.digitalExperience.journeys.step.elementColumn', {
-                defaultMessage: 'Element',
-              }),
-              render: (selector: string) => {
-                // The list filters by a selector it can take; a longer one is shown as text.
-                const href = frustrationFilterRt.is(selector)
-                  ? sessionsHref({ withFrustration: true, frustrationTarget: selector })
-                  : undefined;
-                return href ? (
+        <EuiFlexGroup gutterSize="m" alignItems="stretch">
+          <EuiFlexItem css={{ minWidth: 0 }}>
+            <EvidencePanel
+              iconType="bug"
+              title={i18n.translate('xpack.digitalExperience.journeys.step.topErrors', {
+                defaultMessage: 'JS errors',
+              })}
+              footer={
+                page && evidence.topErrors.length > 0 ? (
                   <EuiLink
-                    href={href}
-                    data-test-subj="digitalExperienceJourneyStepTargetLink"
+                    href={pageErrorsHref(page)}
+                    data-test-subj="digitalExperienceJourneyStepErrorsLink"
                     {...getEbtProps({
-                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS,
-                      element: JOURNEYS_EBT_ELEMENTS.STEP_TARGET,
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
+                      element: JOURNEYS_EBT_ELEMENTS.STEP_ERRORS,
                     })}
                   >
-                    <code>{selector}</code>
+                    {i18n.translate('xpack.digitalExperience.journeys.step.openErrors', {
+                      defaultMessage: 'Open the errors of this page',
+                    })}
                   </EuiLink>
-                ) : (
-                  <code>{selector}</code>
-                );
-              },
-            },
-            {
-              field: 'sessions',
-              name: i18n.translate('xpack.digitalExperience.journeys.step.sessionsColumn', {
-                defaultMessage: 'Sessions',
-              }),
-              width: '90px',
-              render: (count: number) => formatNumber(count),
-            },
-          ]}
-          data-test-subj="digitalExperienceJourneyStepTargets"
-        />
+                ) : undefined
+              }
+              data-test-subj="digitalExperienceJourneyStepErrors"
+            >
+              {evidence.topErrors.length === 0 ? (
+                <EuiText size="s" color="subdued">
+                  {i18n.translate('xpack.digitalExperience.journeys.step.noErrors', {
+                    defaultMessage: 'No JS errors on this step',
+                  })}
+                </EuiText>
+              ) : (
+                <RankedList>
+                  {evidence.topErrors.map(({ type, message, sessions: count, sessionIds }) => {
+                    const title = [type, message].filter(Boolean).join(': ');
+                    return (
+                      <RankedRow
+                        key={title}
+                        label={
+                          <>
+                            <strong>{type ?? '-'}</strong> {message ?? ''}
+                          </>
+                        }
+                        title={title}
+                        sessions={count}
+                        total={evidence.sessions}
+                        watchHref={watchHrefOf(sessionIds)}
+                        watchLabel={watchLabelOf(sessionIds.length)}
+                        watchEbtElement={JOURNEYS_EBT_ELEMENTS.STEP_WATCH_ERROR}
+                        data-test-subj="digitalExperienceJourneyStepError"
+                      />
+                    );
+                  })}
+                </RankedList>
+              )}
+            </EvidencePanel>
+          </EuiFlexItem>
+          <EuiFlexItem css={{ minWidth: 0 }}>
+            <EvidencePanel
+              iconType="faceSad"
+              title={i18n.translate('xpack.digitalExperience.journeys.step.topTargets', {
+                defaultMessage: 'Frustrating elements',
+              })}
+              data-test-subj="digitalExperienceJourneyStepTargets"
+            >
+              {evidence.topTargets.length === 0 ? (
+                <EuiText size="s" color="subdued">
+                  {i18n.translate('xpack.digitalExperience.journeys.step.noTargets', {
+                    defaultMessage: 'No rage, dead or error clicks on this step',
+                  })}
+                </EuiText>
+              ) : (
+                <RankedList>
+                  {evidence.topTargets.map(({ selector, sessions: count, sessionIds }) => {
+                    // The list filters every session by a selector it can take, beyond these.
+                    const allHref = frustrationFilterRt.is(selector)
+                      ? sessionsHref({ withFrustration: true, frustrationTarget: selector })
+                      : undefined;
+                    return (
+                      <RankedRow
+                        key={selector}
+                        label={
+                          allHref ? (
+                            <EuiLink
+                              href={allHref}
+                              title={i18n.translate(
+                                'xpack.digitalExperience.journeys.step.allFrustrated',
+                                {
+                                  defaultMessage:
+                                    'Every session frustrated by this element, beyond this step',
+                                }
+                              )}
+                              data-test-subj="digitalExperienceJourneyStepTargetLink"
+                              {...getEbtProps({
+                                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSIONS,
+                                element: JOURNEYS_EBT_ELEMENTS.STEP_TARGET,
+                              })}
+                            >
+                              <code>{selector}</code>
+                            </EuiLink>
+                          ) : (
+                            <code>{selector}</code>
+                          )
+                        }
+                        title={selector}
+                        sessions={count}
+                        total={evidence.sessions}
+                        watchHref={watchHrefOf(sessionIds)}
+                        watchLabel={watchLabelOf(sessionIds.length)}
+                        watchEbtElement={JOURNEYS_EBT_ELEMENTS.STEP_WATCH_TARGET}
+                        data-test-subj="digitalExperienceJourneyStepTarget"
+                      />
+                    );
+                  })}
+                </RankedList>
+              )}
+            </EvidencePanel>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        {(neighbors.before.length > 0 || neighbors.after.length > 0) && (
+          <>
+            <EuiSpacer size="l" />
+            <EuiFlexGroup gutterSize="m" alignItems="stretch">
+              {neighbors.before.length > 0 && (
+                <EuiFlexItem css={{ minWidth: 0 }}>
+                  <EvidencePanel
+                    iconType="sortLeft"
+                    title={i18n.translate('xpack.digitalExperience.journeys.step.cameFromTitle', {
+                      defaultMessage: 'Where they came from',
+                    })}
+                    data-test-subj="digitalExperienceJourneyStepBefore"
+                  >
+                    <NeighborList
+                      neighbors={neighbors.before}
+                      total={node.value}
+                      describe={describe}
+                      onSelect={narrowWith}
+                      data-test-subj="digitalExperienceJourneyStepBeforeList"
+                    />
+                  </EvidencePanel>
+                </EuiFlexItem>
+              )}
+              {neighbors.after.length > 0 && (
+                <EuiFlexItem css={{ minWidth: 0 }}>
+                  <EvidencePanel
+                    iconType="sortRight"
+                    title={i18n.translate('xpack.digitalExperience.journeys.step.wentNextTitle', {
+                      defaultMessage: 'Where they went next',
+                    })}
+                    data-test-subj="digitalExperienceJourneyStepAfter"
+                  >
+                    <NeighborList
+                      neighbors={neighbors.after}
+                      total={node.value}
+                      describe={describe}
+                      onSelect={narrowWith}
+                      data-test-subj="digitalExperienceJourneyStepAfterList"
+                    />
+                  </EvidencePanel>
+                </EuiFlexItem>
+              )}
+            </EuiFlexGroup>
+          </>
+        )}
       </>
     );
   };
@@ -448,16 +885,24 @@ export function JourneyStepFlyout({
   return (
     <EuiFlyout
       onClose={onClose}
-      size="m"
+      size="l"
       ownFocus
       aria-labelledby={titleId}
       data-test-subj="digitalExperienceJourneyStepFlyout"
     >
       <EuiFlyoutHeader hasBorder>
-        <EuiText size="xs" color="subdued">
+        <EuiBadge color="hollow">
+          <EuiIcon
+            type="dot"
+            size="s"
+            color={getJourneyKindColor(getJourneyKind(node), theme)}
+            css={{ marginRight: theme.euiTheme.size.xs }}
+            aria-hidden={true}
+          />
           {node.kind}
-        </EuiText>
-        <EuiTitle size="s">
+        </EuiBadge>
+        <EuiSpacer size="s" />
+        <EuiTitle size="m">
           <h2 id={titleId} className="eui-textBreakAll">
             {node.label}
           </h2>

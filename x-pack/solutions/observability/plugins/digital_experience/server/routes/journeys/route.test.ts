@@ -195,6 +195,8 @@ describe(APPLICATION_JOURNEY_STEP_ENDPOINT, () => {
       sessions: 0,
       evidence: {} as never,
       sessionIds: [],
+      jsErrorSessionIds: [],
+      frustratedSessionIds: [],
     };
     jest.mocked(getJourneyStep).mockResolvedValue(response);
     const handler = journeysRouteRepository[APPLICATION_JOURNEY_STEP_ENDPOINT].handler as (

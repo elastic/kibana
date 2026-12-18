@@ -10,6 +10,7 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import { getVitalRating } from '../../../common/core_web_vitals';
 import {
   JOURNEY_EVIDENCE_SESSIONS,
+  JOURNEY_WATCH_SESSIONS,
   type JourneyStepError,
   type JourneyStepEvidence,
   type JourneyStepTarget,
@@ -126,11 +127,19 @@ const percentile75 = (values: number[]): number | null => {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.75) - 1)];
 };
 
+/** At most the sessions a list of sessions takes to watch. */
+export const sessionsToWatch = (sessions: Iterable<string>): string[] =>
+  [...sessions].slice(0, JOURNEY_WATCH_SESSIONS);
+
 const topBySessions = <T>(
   sessionsByKey: Map<string, { value: T; sessions: Set<string> }>
-): Array<T & { sessions: number }> =>
+): Array<T & { sessions: number; sessionIds: string[] }> =>
   [...sessionsByKey.values()]
-    .map(({ value, sessions }) => ({ ...value, sessions: sessions.size }))
+    .map(({ value, sessions }) => ({
+      ...value,
+      sessions: sessions.size,
+      sessionIds: sessionsToWatch(sessions),
+    }))
     .sort((a, b) => b.sessions - a.sessions)
     .slice(0, TOP_EVIDENCE);
 
@@ -149,6 +158,9 @@ export interface StepEvidence {
   evidence: JourneyStepEvidence;
   /** The sessions with an error or a frustration signal during their visit. */
   troubledSessions: Set<string>;
+  /** Those with an error, and those with a frustration signal. */
+  errorSessions: Set<string>;
+  frustratedSessions: Set<string>;
 }
 
 /** What the visits' sessions ran into while on their step, from `stepEvidenceQuery`'s rows. */
@@ -170,11 +182,11 @@ export const toStepEvidence = (
   const poorLcpSessions = new Set<string>();
   const errors = new Map<
     string,
-    { value: Omit<JourneyStepError, 'sessions'>; sessions: Set<string> }
+    { value: Omit<JourneyStepError, 'sessions' | 'sessionIds'>; sessions: Set<string> }
   >();
   const targets = new Map<
     string,
-    { value: Omit<JourneyStepTarget, 'sessions'>; sessions: Set<string> }
+    { value: Omit<JourneyStepTarget, 'sessions' | 'sessionIds'>; sessions: Set<string> }
   >();
   const clicks = { rage: 0, dead: 0, error: 0 };
   const lcp: number[] = [];
@@ -244,5 +256,7 @@ export const toStepEvidence = (
       poorLcpSessions: poorLcpSessions.size,
     },
     troubledSessions: new Set([...errorSessions, ...frustratedSessions]),
+    errorSessions,
+    frustratedSessions,
   };
 };

@@ -17,6 +17,7 @@ import {
   type JourneyBoundary,
   type JourneyDirection,
   type JourneyNodeData,
+  type JourneyNodeRef,
   type JourneySignalKind,
   type JourneyStep,
   type JourneyStepDetails,
@@ -324,3 +325,33 @@ export const toJourneyChart = (
     value: sessions,
   })),
 });
+
+/** A node next to another in a journey's chart, and the sessions that went between them. */
+export interface JourneyNeighbor {
+  node: JourneyNodeRef;
+  sessions: number;
+}
+
+/**
+ * The nodes sessions came to a node from, in the column before it, and went on to, in the column
+ * after it, the most sessions first, as the chart's links draw them.
+ */
+export const journeyNeighbors = (
+  { columns, links }: Pick<ApplicationJourneyResponse, 'columns' | 'links'>,
+  { offset, id }: JourneyNodeRef
+): { before: JourneyNeighbor[]; after: JourneyNeighbor[] } => {
+  const index = columns.findIndex((column) => column.offset === offset);
+  const bySessions = (a: JourneyNeighbor, b: JourneyNeighbor) => b.sessions - a.sessions;
+  const neighborAt = (column: number, nodeId: string, sessions: number): JourneyNeighbor[] =>
+    columns[column] ? [{ node: { offset: columns[column].offset, id: nodeId }, sessions }] : [];
+  return {
+    before: links
+      .filter(({ targetColumn, target }) => targetColumn === index && target === id)
+      .flatMap(({ sourceColumn, source, sessions }) => neighborAt(sourceColumn, source, sessions))
+      .sort(bySessions),
+    after: links
+      .filter(({ sourceColumn, source }) => sourceColumn === index && source === id)
+      .flatMap(({ targetColumn, target, sessions }) => neighborAt(targetColumn, target, sessions))
+      .sort(bySessions),
+  };
+};

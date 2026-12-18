@@ -112,12 +112,12 @@ const fetch = jest.fn();
 const EVIDENCE = {
   sessions: 2,
   jsErrorSessions: 1,
-  topErrors: [{ type: 'TypeError', message: 'x is undefined', sessions: 1 }],
+  topErrors: [{ type: 'TypeError', message: 'x is undefined', sessions: 1, sessionIds: ['s1'] }],
   frustratedSessions: 1,
   rageClicks: 1,
   deadClicks: 0,
   errorClicks: 0,
-  topTargets: [{ selector: '#buy', sessions: 1 }],
+  topTargets: [{ selector: '#buy', sessions: 1, sessionIds: ['s2'] }],
   lcpP75Ms: 1800,
   inpP75Ms: 120,
   lcpSessions: 2,
@@ -128,6 +128,8 @@ const STEP: ApplicationJourneyStepResponse = {
   sessions: 2,
   evidence: EVIDENCE,
   sessionIds: ['s1', 's2'],
+  jsErrorSessionIds: ['s1'],
+  frustratedSessionIds: ['s2'],
 };
 
 const SIGNALS_ENDPOINT =
@@ -268,10 +270,23 @@ describe('JourneysTab', () => {
     fireEvent.click(await screen.findByTestId('journeyChartNode-page:/checkout'));
 
     const flyout = await screen.findByTestId('digitalExperienceJourneyStepFlyout');
-    expect(await screen.findByTestId('digitalExperienceJourneyStepMetrics')).toHaveTextContent(
-      'Hit a JS error50% (1 session)'
+    const jsErrors = await screen.findByTestId('digitalExperienceJourneyStepSignal-jsErrors');
+    expect(jsErrors).toHaveTextContent('Hit a JS error50%1 of 2 sessions');
+    // Next to the journey's share, from the signals.
+    expect(jsErrors).toHaveTextContent('vs 2% for the journey');
+    expect(screen.getByTestId('digitalExperienceJourneyStepWatch-jsErrors')).toHaveAttribute(
+      'href',
+      expect.stringContaining('sessionIds=s1')
     );
     expect(flyout).toHaveTextContent('TypeError x is undefined');
+    expect(screen.getByTestId('digitalExperienceJourneyStepErrorWatch')).toHaveAttribute(
+      'href',
+      expect.stringContaining('sessionIds=s1')
+    );
+    expect(screen.getByTestId('digitalExperienceJourneyStepTargetWatch')).toHaveAttribute(
+      'href',
+      expect.stringContaining('sessionIds=s2')
+    );
     const stepQuery = fetch.mock.calls.find(([endpoint]) => endpoint === STEP_ENDPOINT)?.[1].params
       .query;
     expect(stepQuery).toEqual(
@@ -295,6 +310,24 @@ describe('JourneysTab', () => {
     expect(journeyQueries().at(-1)).toEqual(
       expect.objectContaining({ through: '[[1,"page:/checkout"]]' })
     );
+  });
+
+  it('narrows the journey to the sessions that came to a step from one before it', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+    fireEvent.click(await screen.findByTestId('journeyChartNode-page:/checkout'));
+
+    const before = await screen.findByTestId('digitalExperienceJourneyStepBeforeList');
+    expect(before).toHaveTextContent('/cart');
+    expect(screen.queryByTestId('digitalExperienceJourneyStepAfter')).not.toBeInTheDocument();
+
+    fireEvent.click(within(before).getByTestId('digitalExperienceJourneyStepBeforeListItem'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[0,"page:/cart"],[1,"page:/checkout"]]'
+      )
+    );
+    expect(screen.queryByTestId('digitalExperienceJourneyStepFlyout')).not.toBeInTheDocument();
   });
 
   it('uses typed text as a page only when it is a path, so a search never becomes the step', async () => {

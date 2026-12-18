@@ -217,12 +217,16 @@ export interface JourneyStepError {
   type: string | null;
   message: string | null;
   sessions: number;
+  /** The sessions to watch for it: at most `JOURNEY_WATCH_SESSIONS`. */
+  sessionIds: string[];
 }
 
 /** An element that sessions were frustrated by at a step, by its CSS selector. */
 export interface JourneyStepTarget {
   selector: string;
   sessions: number;
+  /** The sessions to watch for it: at most `JOURNEY_WATCH_SESSIONS`. */
+  sessionIds: string[];
 }
 
 /** What the sessions of a step ran into while they were on it. */
@@ -261,6 +265,9 @@ export interface ApplicationJourneyStepResponse {
   continued?: JourneyStepEvidence;
   /** Sessions to watch, those with errors or frustration on the step first. */
   sessionIds: string[];
+  /** Of `evidence`, the sessions to watch for each signal: at most `JOURNEY_WATCH_SESSIONS`. */
+  jsErrorSessionIds: string[];
+  frustratedSessionIds: string[];
 }
 
 /** What a node's sessions can run into on its step, which a badge on the node calls out. */

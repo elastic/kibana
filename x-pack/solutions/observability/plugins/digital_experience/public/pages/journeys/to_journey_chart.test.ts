@@ -13,6 +13,7 @@ import {
 import {
   describeJourneyNode,
   journeyColumnTitle,
+  journeyNeighbors,
   journeyNodeBadges,
   journeyStepLabels,
   toJourneyChart,
@@ -218,5 +219,60 @@ describe('toJourneyChart', () => {
     ],
   ] as const)('describes %s', (_, id, details, description) => {
     expect(describeJourneyNode(id, details)).toEqual(description);
+  });
+});
+
+describe('journeyNeighbors', () => {
+  const node = (id: string) => ({ id, sessions: 1 });
+  const journey = {
+    columns: [
+      { offset: -1, sessions: 3, nodes: [node('page:/'), node('page:/search')] },
+      { offset: 0, sessions: 3, nodes: [node('page:/cart')] },
+      { offset: 1, sessions: 3, nodes: [node('page:/checkout'), node(JOURNEY_EXIT_NODE_ID)] },
+    ],
+    links: [
+      { sourceColumn: 0, source: 'page:/', targetColumn: 1, target: 'page:/cart', sessions: 1 },
+      {
+        sourceColumn: 0,
+        source: 'page:/search',
+        targetColumn: 1,
+        target: 'page:/cart',
+        sessions: 2,
+      },
+      {
+        sourceColumn: 1,
+        source: 'page:/cart',
+        targetColumn: 2,
+        target: 'page:/checkout',
+        sessions: 2,
+      },
+      {
+        sourceColumn: 1,
+        source: 'page:/cart',
+        targetColumn: 2,
+        target: JOURNEY_EXIT_NODE_ID,
+        sessions: 1,
+      },
+    ],
+  };
+
+  it('gives the nodes the chart links a node to, before and after it, the most sessions first', () => {
+    expect(journeyNeighbors(journey, { offset: 0, id: 'page:/cart' })).toEqual({
+      before: [
+        { node: { offset: -1, id: 'page:/search' }, sessions: 2 },
+        { node: { offset: -1, id: 'page:/' }, sessions: 1 },
+      ],
+      after: [
+        { node: { offset: 1, id: 'page:/checkout' }, sessions: 2 },
+        { node: { offset: 1, id: JOURNEY_EXIT_NODE_ID }, sessions: 1 },
+      ],
+    });
+  });
+
+  it('gives none for a node the chart does not link', () => {
+    expect(journeyNeighbors(journey, { offset: 1, id: JOURNEY_EXIT_NODE_ID })).toEqual({
+      before: [{ node: { offset: 0, id: 'page:/cart' }, sessions: 1 }],
+      after: [],
+    });
   });
 });

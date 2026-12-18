@@ -63,11 +63,18 @@ import {
   journeyColumnTitle,
   journeyNodeBadges,
   describeJourneyNode,
+  journeyNeighbors,
   toJourneyChart,
+  type JourneyNeighbor,
 } from './to_journey_chart';
 import { useJourneySettings, type JourneySettings } from './use_journey_settings';
 
 const CHART_HEIGHT = 560;
+
+const NO_NEIGHBORS: { before: JourneyNeighbor[]; after: JourneyNeighbor[] } = {
+  before: [],
+  after: [],
+};
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.fetchErrorTitle', {
   defaultMessage: 'Could not load the journeys',
@@ -559,6 +566,20 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
                   setSelected(undefined);
                 }
           }
+          baseline={signals.response?.baseline}
+          neighbors={
+            journey.response
+              ? journeyNeighbors(journey.response, {
+                  offset: selected.offset,
+                  id: selected.node.id,
+                })
+              : NO_NEIGHBORS
+          }
+          describe={describeNode}
+          onNarrowTo={(nodes) => {
+            narrowTo(nodes);
+            setSelected(undefined);
+          }}
           onClose={() => setSelected(undefined)}
         />
       )}
