@@ -11,6 +11,8 @@ import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import { useService } from '@kbn/core-di-browser';
 import { useDebouncedValue } from '@kbn/react-hooks';
 import {
+  EMPTY_SECTION_RESULT,
+  LOADING_SECTION_RESULT,
   MAX_RESULTS_PER_SECTION,
   type RuleCreateSearchItem,
   type RuleCreateSearchSectionResult,
@@ -19,16 +21,6 @@ import { UserCapabilities } from '../services/user_capabilities';
 import { useFetchRuleTemplates } from './use_fetch_rule_templates';
 
 const SEARCH_DEBOUNCE_MS = 300;
-
-const EMPTY_SECTION_RESULT: RuleCreateSearchSectionResult = {
-  items: [],
-  isLoading: false,
-};
-
-const LOADING_SECTION_RESULT: RuleCreateSearchSectionResult = {
-  items: [],
-  isLoading: true,
-};
 
 export interface TemplatesSearchSectionHandlers {
   readonly onSelectTemplate?: (template: RuleTemplateResponse) => void;
