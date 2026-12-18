@@ -101,6 +101,14 @@ export function getPrebuiltRuleAssetsSearchNamespace(
   return [savedObjectsClient.getCurrentNamespace() ?? 'default'];
 }
 
+/**
+ * The id of a `security-rule` saved object, without the type prefix. Every place that creates or
+ * looks up a prebuilt rule asset must derive it from here.
+ */
+export function getPrebuiltRuleAssetId(ruleId: string, version: number): string {
+  return `${ruleId}_${version}`;
+}
+
 export function getPrebuiltRuleAssetSoId(ruleId: string, version: number): string {
-  return `${PREBUILT_RULE_ASSETS_SO_TYPE}:${ruleId}_${version}`;
+  return `${PREBUILT_RULE_ASSETS_SO_TYPE}:${getPrebuiltRuleAssetId(ruleId, version)}`;
 }

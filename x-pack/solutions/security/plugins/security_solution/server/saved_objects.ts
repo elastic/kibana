@@ -23,6 +23,7 @@ import { noteType, pinnedEventType, timelineType } from './lib/timeline/saved_ob
 // eslint-disable-next-line no-restricted-imports
 import { legacyType as legacyRuleActionsType } from './lib/detection_engine/rule_actions_legacy';
 import { prebuiltRuleAssetType } from './lib/detection_engine/prebuilt_rules';
+import { librarySyncStateType } from './lib/detection_engine/prebuilt_rules/git_distribution';
 import { type as signalsMigrationType } from './lib/detection_engine/migrations/saved_objects';
 import { manifestType, unifiedManifestType } from './endpoint/lib/artifacts/saved_object_mappings';
 import { riskEngineConfigurationType } from './lib/entity_analytics/risk_score/saved_object';
@@ -47,7 +48,10 @@ import {
 const typesTiedToFeatureFlags: Array<{
   feature: keyof ExperimentalFeatures;
   soType: SavedObjectsType;
-}> = [{ feature: 'responseActionsScriptLibraryManagement', soType: scriptsLibrarySavedObjectType }];
+}> = [
+  { feature: 'responseActionsScriptLibraryManagement', soType: scriptsLibrarySavedObjectType },
+  { feature: 'prebuiltRulesGitDistributionEnabled', soType: librarySyncStateType },
+];
 
 // Registered on their own and always: not in `types`, which feeds `savedObjectTypes` and so the
 // feature privileges (nobody gets access to these through a feature), and not behind a feature flag,
