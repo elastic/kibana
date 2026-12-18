@@ -24,7 +24,10 @@ import { i18n } from '@kbn/i18n';
 
 import type { DataGridCellAction } from './data_grid_column';
 
-/** The part of the viewport, in viewport coordinates, that the details stay inside. */
+/**
+ * The part of the viewport, in viewport coordinates, that the details stay inside. In a grid that
+ * shows all its rows, they keep inside it only sideways.
+ */
 export type DataGridDetailsBoundary = Pick<DOMRect, 'top' | 'right' | 'bottom' | 'left'>;
 
 /**
@@ -48,7 +51,8 @@ interface DataGridCellDetailsProps {
 type DataGridDetailsInsets = [number, number, number, number];
 
 interface DataGridCellDetailsPlacement {
-  readonly container: HTMLElement;
+  /** Holds the details, with `buffer`: the grid's scroll container, or the window without one. */
+  readonly container?: HTMLElement;
   /** Keeps the details inside the boundary, by their distance from its edges. */
   readonly buffer: DataGridDetailsInsets;
   /** Where in the cell, from its top, the details open over it. */
@@ -89,18 +93,25 @@ const getInsets = (
 // unless there is more room up from its bottom, which is at least half the boundary however tall
 // the cell is. They are as wide as the cell, and wide enough to read in a narrow one, and keep
 // inside the boundary sideways. They are no taller than the room on the side they open to, so that
-// they stay inside the boundary even when their content grows.
+// they stay inside the boundary even when their content grows. A grid that shows all its rows, such
+// as a short table in a page, can be too short for them and has nothing to scroll, so they may cover
+// the page above and below it, inside the window, as a popover does.
 const getPlacement = (
   cell: HTMLElement,
   container: HTMLElement,
-  boundary: DataGridDetailsBoundary
+  gridBoundary: DataGridDetailsBoundary
 ): DataGridCellDetailsPlacement => {
-  const containerRect = container.getBoundingClientRect();
+  const { clientWidth, clientHeight } = document.documentElement;
+  const showsAllRows = container.scrollHeight <= container.clientHeight;
+  const area = showsAllRows
+    ? { top: 0, right: clientWidth, bottom: clientHeight, left: 0 }
+    : container.getBoundingClientRect();
+  const boundary = showsAllRows ? { ...gridBoundary, top: 0, bottom: clientHeight } : gridBoundary;
   const cellRect = cell.getBoundingClientRect();
   const isRtl = getComputedStyle(cell).direction === 'rtl';
   // EuiPopover also keeps the details inside the viewport.
   const minTop = Math.max(boundary.top, 0) + EDGE_INSET;
-  const maxBottom = Math.min(boundary.bottom, document.documentElement.clientHeight) - EDGE_INSET;
+  const maxBottom = Math.min(boundary.bottom, clientHeight) - EDGE_INSET;
   const top = Math.max(cellRect.top, minTop);
   const bottom = Math.max(Math.min(cellRect.bottom, maxBottom), top);
   const roomDown = maxBottom - top;
@@ -108,8 +119,8 @@ const getPlacement = (
   const opensDown = roomDown >= Math.min(roomUp, MAX_BLOCK_SIZE);
 
   return {
-    container,
-    buffer: getInsets(containerRect, boundary, EDGE_INSET),
+    container: showsAllRows ? undefined : container,
+    buffer: getInsets(area, boundary, EDGE_INSET),
     anchorInset: (opensDown ? top : bottom) - cellRect.top,
     anchorPosition: `${opensDown ? 'down' : 'up'}${isRtl ? 'Right' : 'Left'}`,
     inlineSize: Math.min(
