@@ -10,6 +10,7 @@ import pRetry from 'p-retry';
 import type { errors as EsErrors } from '@elastic/elasticsearch';
 import type { IScopedClusterClient, Logger } from '@kbn/core/server';
 import { isRetryableEsClientError } from '@kbn/core-elasticsearch-server-utils';
+import type { RiskLevel } from '@kbn/cloud-security-posture-common/schema/graph/v1';
 import { GRAPH_ACTOR_EUID_SOURCE_FIELDS, TYPED_ENTITY_PREFIXES } from './constants';
 import { isKnownAssetCriticalityLevel } from './asset_criticality_levels';
 
@@ -29,6 +30,12 @@ export interface EntityEnrichmentFields {
    */
   sources?: string[];
   sourceFields?: Record<string, string | string[]>;
+  /** Origin entity only: risk level, score change and resolution group risk. See fetchOriginEntityRisk. */
+  riskLevel?: RiskLevel;
+  riskScoreChange?: number;
+  resolutionRiskScore?: number;
+  resolutionRiskLevel?: RiskLevel;
+  resolutionRiskScoreChange?: number;
 }
 
 // Capped at 1000 to stay under Elasticsearch's dynamic boolean-clause limit
@@ -64,7 +71,7 @@ const EXTRA_SOURCE_FIELD_COLUMNS = [
  * any column; taking the first value keeps a stray multi-value from leaking an array into
  * a scalar DTO field.
  */
-const firstValue = <T>(value: T | T[] | null | undefined): T | null => {
+export const firstValue = <T>(value: T | T[] | null | undefined): T | null => {
   if (value == null) return null;
   return Array.isArray(value) ? (value[0] ?? null) : value;
 };

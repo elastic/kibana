@@ -18,6 +18,7 @@ import {
   enrichEntityRecords,
 } from './parse_records';
 import { fetchEntityEnrichment, type EntityEnrichmentFields } from './fetch_entity_enrichment';
+import { fetchOriginEntityRisk } from './fetch_origin_entity_risk';
 import { resolveEntitiesIndexName, addValuesToSet } from './utils';
 import type {
   EsQuery,
@@ -44,6 +45,8 @@ export interface FetchGraphParams {
   pinnedIds?: string[];
   projectRouting?: ProjectRouting;
   integrationRuntimeEvalsEnabled?: boolean;
+  /** Enterprise license, required for the resolution group risk of the origin entity. */
+  hasEntityResolutionLicense?: boolean;
 }
 
 export interface FetchGraphResult {
@@ -76,6 +79,7 @@ export const fetchGraph = async ({
   pinnedIds,
   projectRouting,
   integrationRuntimeEvalsEnabled,
+  hasEntityResolutionLicense = false,
 }: FetchGraphParams): Promise<FetchGraphResult> => {
   // Only fetch events when originEventIds or esQuery are provided
   const hasOriginEventIds = originEventIds.length > 0;
@@ -141,6 +145,18 @@ export const fetchGraph = async ({
       })
     : Promise.resolve(emptyEntitiesResult);
 
+  // Never rejects: a failure only drops the origin entity's risk fields.
+  const originEntityRiskPromise = fetchOriginEntityRisk({
+    esClient,
+    logger,
+    originEntityIds: entityIds?.filter(({ isOrigin }) => isOrigin).map(({ id }) => id) ?? [],
+    entityStoreIndexName,
+    spaceId,
+    start,
+    end,
+    hasEntityResolutionLicense,
+  });
+
   const [relationshipsResult, entitiesResult] = await Promise.all([
     relationshipsPromise,
     entitiesPromise,
@@ -178,6 +194,11 @@ export const fetchGraph = async ({
           throw error;
         })
       : new Map<string, EntityEnrichmentFields>();
+
+  for (const [id, risk] of await originEntityRiskPromise) {
+    const enrichment = enrichmentMap.get(id);
+    if (enrichment) enrichmentMap.set(id, { ...enrichment, ...risk });
+  }
 
   return {
     events: enrichEventDocData(regroupEvents(eventsResult.records, enrichmentMap), enrichmentMap),

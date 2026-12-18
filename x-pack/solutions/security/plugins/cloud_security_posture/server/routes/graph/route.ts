@@ -96,6 +96,8 @@ export const defineGraphRoute = (router: CspRouter) =>
             showUnknownTarget,
             nodesLimit,
             integrationRuntimeEvalsEnabled,
+            // Entity resolution (resolution group risk) requires Enterprise, above the graph's Platinum.
+            hasEntityResolutionLicense: license.hasAtLeast('enterprise'),
           });
 
           return response.ok({ body: resp });

@@ -205,6 +205,20 @@ export const DOCUMENT_TYPE_EVENT = 'event' as const;
 export const DOCUMENT_TYPE_ALERT = 'alert' as const;
 export const DOCUMENT_TYPE_ENTITY = 'entity' as const;
 
+// Risk levels written by the risk engine (`calculated_level`), mirrored from
+// security_solution's `RiskSeverity` so the shared-common schema does not depend on it.
+export const RISK_LEVELS = ['Unknown', 'Low', 'Moderate', 'High', 'Critical'] as const;
+
+export type RiskLevel = (typeof RISK_LEVELS)[number];
+
+const riskLevelSchema = schema.oneOf([
+  schema.literal(RISK_LEVELS[0]),
+  schema.literal(RISK_LEVELS[1]),
+  schema.literal(RISK_LEVELS[2]),
+  schema.literal(RISK_LEVELS[3]),
+  schema.literal(RISK_LEVELS[4]),
+]);
+
 export const entitySchema = schema.object({
   name: schema.maybe(schema.string()),
   type: schema.maybe(schema.string()),
@@ -227,6 +241,18 @@ export const entitySchema = schema.object({
   // (not in the entity store, or the risk score maintainer has not scored it yet) —
   // absent is not the same as zero.
   riskScore: schema.maybe(schema.number()),
+  // The fields below are returned for the origin entity only, and each is omitted when absent.
+  // Risk level of this entity (`entity.risk.calculated_level`).
+  riskLevel: schema.maybe(riskLevelSchema),
+  // Last minus first risk score of this entity within the graph's time range. Omitted when the
+  // range holds fewer than two scores.
+  riskScoreChange: schema.maybe(schema.number()),
+  // Score and level of the resolution group this entity belongs to
+  // (`entity.relationships.resolution.risk.*`, stored on the group's target), and the group's
+  // score change within the graph's time range. Require an Enterprise license.
+  resolutionRiskScore: schema.maybe(schema.number()),
+  resolutionRiskLevel: schema.maybe(riskLevelSchema),
+  resolutionRiskScoreChange: schema.maybe(schema.number()),
   // Raw asset criticality level for this entity (e.g. "extreme_impact"). Omitted when
   // unassigned. Node-level `assetCriticality` carries the same raw levels as a
   // distribution; see `entityNodeDataSchema`.

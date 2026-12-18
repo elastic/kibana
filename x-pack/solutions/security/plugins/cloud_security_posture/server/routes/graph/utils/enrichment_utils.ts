@@ -270,6 +270,18 @@ export const rebuildDocData = (
     // Omitted entirely when absent: an unscored / uncategorized entity carries no key,
     // rather than a null the client would have to distinguish from a real value.
     if (enrichment?.riskScore != null) entityData.riskScore = enrichment.riskScore;
+    if (enrichment?.riskLevel != null) entityData.riskLevel = enrichment.riskLevel;
+    if (enrichment?.riskScoreChange != null)
+      entityData.riskScoreChange = enrichment.riskScoreChange;
+    if (enrichment?.resolutionRiskScore != null) {
+      entityData.resolutionRiskScore = enrichment.resolutionRiskScore;
+    }
+    if (enrichment?.resolutionRiskLevel != null) {
+      entityData.resolutionRiskLevel = enrichment.resolutionRiskLevel;
+    }
+    if (enrichment?.resolutionRiskScoreChange != null) {
+      entityData.resolutionRiskScoreChange = enrichment.resolutionRiskScoreChange;
+    }
     // Levels the graph does not model are dropped rather than passed through, so a future or
     // invalid value can never reach a consumer whose label map has no entry for it. Enforced
     // here as well as at the enrichment source, since this is the single point every entity
