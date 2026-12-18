@@ -20,6 +20,7 @@ export const toChartOverlay = ({
   data,
   xAccessor,
   yAccessor,
+  getTooltipRows,
   clickable,
 }: LensXYOverlay): XYOverlay => ({
   type,
@@ -29,5 +30,6 @@ export const toChartOverlay = ({
   data,
   xAccessor,
   yAccessor,
+  getTooltipRows,
   clickable,
 });

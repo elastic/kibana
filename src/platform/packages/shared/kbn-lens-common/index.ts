@@ -328,6 +328,8 @@ export type {
   LensXYOverlayAccessor,
   LensXYOverlayDatum,
   LensXYOverlayPointClickEvent,
+  LensXYOverlayTooltipPoint,
+  LensXYOverlayTooltipRow,
   LensXYPointsOverlay,
 } from './xy_overlay_providers/types';
 

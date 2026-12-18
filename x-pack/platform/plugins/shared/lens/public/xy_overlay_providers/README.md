@@ -50,6 +50,10 @@ const exemplarsProvider: LensXYOverlayProvider = {
   onPointClick: ({ datum }) => {
     // `datum` is the clicked row: open a flyout, navigate, ...
   },
+  getTooltipRows: ({ datum, formattedValue }) => [
+    { label: 'value', value: formattedValue },
+    { label: 'trace.id', value: String(datum.trace_id) },
+  ],
 };
 
 export class MyPlugin {
@@ -129,6 +133,17 @@ goes to the chart and applies its filter as usual.
 
 Open UI through core services, for example `core.overlays.openFlyout`, so it works on every surface
 and not only inside your own app.
+
+### `getTooltipRows(point)`
+
+Optional. When the user hovers a point of the overlay, Lens shows a tooltip for that point instead of
+the chart default tooltip: the overlay `title`, then the rows.
+
+- `point.datum` is the hovered row, the same object the provider returned in `data`.
+- `point.formattedValue` is the point's Y value, formatted like the chart's Y axis.
+- Each returned row is a `{ label, value }` pair of strings.
+
+A click while the tooltip is shown sends the same point to `onPointClick`.
 
 ## Lifecycle and failures
 

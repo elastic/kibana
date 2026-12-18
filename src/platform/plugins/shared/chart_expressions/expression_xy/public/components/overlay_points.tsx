@@ -21,6 +21,7 @@ import type { CommonXYDataLayerConfig, XScaleType, XYOverlay, XYOverlayDatum } f
 import { XScaleTypes } from '../../common/constants';
 import { getSeriesXScaleType, getSeriesYScaleType, type GroupsConfiguration } from '../helpers';
 import type { OverlayPointClickEvent } from '../types';
+import { OverlayPointTooltip } from './overlay_tooltip';
 
 const OVERLAY_SPEC_ID_PREFIX = 'xy-overlay';
 
@@ -142,6 +143,11 @@ export const OverlayPoints = ({
               yAccessors={[overlay.yAccessor]}
               data={overlay.data}
               hideInLegend
+              customTooltip={
+                overlay.getTooltipRows
+                  ? (props) => <OverlayPointTooltip {...props} overlay={overlay} />
+                  : undefined
+              }
               color={color}
               bubbleSeriesStyle={{
                 point: {

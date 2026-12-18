@@ -66,6 +66,19 @@ export type LensXYOverlayDatum = DatatableRow;
 /** Reads a coordinate from a datum: a column name, or a function for values that need converting. */
 export type LensXYOverlayAccessor = string | ((datum: LensXYOverlayDatum) => number);
 
+/** The hovered point of an overlay. */
+export interface LensXYOverlayTooltipPoint {
+  readonly datum: LensXYOverlayDatum;
+  /** The point's Y value, formatted the way the chart formats that axis. */
+  readonly formattedValue: string;
+}
+
+/** A label and a value, drawn as one row of a point's tooltip. */
+export interface LensXYOverlayTooltipRow {
+  readonly label: string;
+  readonly value: string;
+}
+
 /**
  * Points drawn over an XY chart, bound to the Y axis of the layer they belong to.
  */
@@ -78,14 +91,21 @@ export interface LensXYPointsOverlay {
   /** On time charts, must read a timestamp in milliseconds. */
   readonly xAccessor: LensXYOverlayAccessor;
   readonly yAccessor: LensXYOverlayAccessor;
+  readonly getTooltipRows?: LensXYOverlayProvider['getTooltipRows'];
   /** True when the owning provider has an `onPointClick` callback. */
   readonly clickable: boolean;
 }
 
 export type LensXYOverlay = LensXYPointsOverlay;
 
-/** Overlay as returned by a provider; Lens adds the owning provider and layer ids, and whether points are clickable. */
-export type LensXYOverlayData = Omit<LensXYOverlay, 'providerId' | 'layerId' | 'clickable'>;
+/**
+ * Overlay as returned by a provider; Lens adds the owning provider and layer ids, whether points are clickable,
+ * and the provider's tooltip rows.
+ */
+export type LensXYOverlayData = Omit<
+  LensXYOverlay,
+  'providerId' | 'layerId' | 'clickable' | 'getTooltipRows'
+>;
 
 export interface LensXYOverlayPointClickEvent {
   readonly providerId: string;
@@ -109,6 +129,13 @@ export interface LensXYOverlayProvider {
     context: LensXYOverlayFetchContext
   ) => Promise<LensXYOverlayData | undefined>;
   readonly onPointClick?: (event: LensXYOverlayPointClickEvent) => void;
+  /**
+   * Gives each point its own tooltip: these rows, under the overlay title,
+   * replace the chart default tooltip while the point is hovered.
+   */
+  readonly getTooltipRows?: (
+    point: LensXYOverlayTooltipPoint
+  ) => readonly LensXYOverlayTooltipRow[];
 }
 
 /**

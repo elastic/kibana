@@ -173,6 +173,32 @@ describe('overlay points', () => {
     );
   });
 
+  it('gives points their own tooltip only when the overlay describes them', () => {
+    const renderOverlay = (drawn: XYOverlay) =>
+      render(
+        <EuiThemeProvider>
+          <OverlayPoints
+            overlays={[drawn]}
+            yAxesConfiguration={yAxesConfiguration}
+            dataLayers={[createLayer()]}
+            defaultXScaleType={XScaleTypes.TIME}
+          />
+        </EuiThemeProvider>
+      );
+
+    renderOverlay({ ...overlay, getTooltipRows: () => [] });
+    expect(jest.mocked(BubbleSeries)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ customTooltip: expect.any(Function) }),
+      expect.anything()
+    );
+
+    renderOverlay(overlay);
+    expect(jest.mocked(BubbleSeries)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ customTooltip: undefined }),
+      expect.anything()
+    );
+  });
+
   it('follows the scale type of the Y axis', () => {
     const [{ yScaleType }] = getOverlaySeriesConfigs(
       [overlay],
