@@ -43,6 +43,7 @@ import {
 } from './utils';
 import { toolConfirmationId, createToolConfirmationPrompt } from './utils/prompts';
 import { enforceResultSizeLimit } from './utils/enforce_result_size_limit';
+import { withRequestTimeout } from './utils/with_request_timeout';
 import type { RunnerManager } from './runner';
 
 export const runTool = async <TParams = Record<string, unknown>>({
@@ -304,6 +305,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     skillServiceStart,
     toolManager,
     experimentalFeatures,
+    toolQueryTimeoutMs,
     projectRouting,
   } = manager.deps;
   const spaceId = getCurrentSpaceId({ request });
@@ -320,13 +322,16 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     request,
     spaceId,
     logger,
-    esClient: elasticsearch.client.asScoped(
-      request,
-      projectRouting
-        ? { projectRouting: 'expression', value: projectRouting }
-        : {
-            projectRouting: 'space',
-          }
+    esClient: withRequestTimeout(
+      elasticsearch.client.asScoped(
+        request,
+        projectRouting
+          ? { projectRouting: 'expression', value: projectRouting }
+          : {
+              projectRouting: 'space',
+            }
+      ),
+      toolQueryTimeoutMs
     ),
     savedObjectsClient,
     modelProvider,

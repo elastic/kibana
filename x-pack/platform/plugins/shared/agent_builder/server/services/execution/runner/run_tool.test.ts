@@ -18,6 +18,7 @@ import { getToolResultId } from '@kbn/agent-builder-server/tools/utils';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import { ConfirmationStatus, AgentPromptType } from '@kbn/agent-builder-common/agents/prompts';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import type { CreateScopedRunnerDepsMock, MockedTool, ToolRegistryMock } from '../../../test_utils';
 import {
   createScopedRunnerDepsMock,
@@ -527,6 +528,34 @@ describe('runTool', () => {
     expect(runnerDeps.elasticsearch.client.asScoped).toHaveBeenCalledWith(runnerDeps.request, {
       projectRouting: 'space',
     });
+  });
+
+  it('hands the tool an ES client with the space query timeout when one is set', async () => {
+    const scopedClient = elasticsearchServiceMock.createScopedClusterClient();
+    runnerDeps.elasticsearch.client.asScoped.mockReturnValue(scopedClient);
+    const managerWithTimeout = new RunnerManager({ ...runnerDeps, toolQueryTimeoutMs: 180_000 });
+
+    await runTool({
+      toolExecutionParams: { toolId: 'test-tool', toolParams: { foo: 'bar' } },
+      parentManager: managerWithTimeout,
+    });
+
+    const { esClient } = toolHandler.mock.calls[0][1];
+    expect(esClient.asCurrentUser).toBe(scopedClient.asCurrentUser.child.mock.results[0].value);
+    expect(scopedClient.asCurrentUser.child).toHaveBeenCalledWith({ requestTimeout: 180_000 });
+  });
+
+  it('hands the tool the scoped ES client as is when no query timeout is set', async () => {
+    const scopedClient = elasticsearchServiceMock.createScopedClusterClient();
+    runnerDeps.elasticsearch.client.asScoped.mockReturnValue(scopedClient);
+
+    await runTool({
+      toolExecutionParams: { toolId: 'test-tool', toolParams: { foo: 'bar' } },
+      parentManager: runnerManager,
+    });
+
+    const { esClient } = toolHandler.mock.calls[0][1];
+    expect(esClient).toBe(scopedClient);
   });
 });
 
