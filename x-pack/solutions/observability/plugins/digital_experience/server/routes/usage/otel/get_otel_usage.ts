@@ -5,31 +5,32 @@
  * 2.0.
  */
 
+import type { ApdexThreshold } from '../../../../common/apdex';
 import type { ApplicationUsageResponse } from '../../../../common/types/usage';
 import { sortEnvironments } from '../../../lib/helpers/environment';
 import { pickerEnvironments } from '../../../lib/otel/environments';
-import { summariesCoverPeriod } from '../../../services/sessions/summaries_cover';
+import {
+  retainedSummaries,
+  summariesCoverPeriod,
+} from '../../../services/sessions/summaries_cover';
 import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import type { ApplicationSearch } from '../../application_tab_route';
 import { canReadSummaries, summariesFiltersQuery } from '../../overview/otel/summary_filters';
 import { USAGE_SEARCH_SPAN_NAME } from '../constants';
 import { usageSearch, type UsageSearchOptions } from './search_request';
-import { getSessionsBreakdowns } from './sessions_breakdowns';
+import { getSessionsUsage } from './sessions_breakdowns';
 import { toUsage } from './to_usage';
 
 type GetOtelUsageParams = ApplicationSearch &
-  Omit<UsageSearchOptions, 'withBreakdowns'> & {
+  Omit<UsageSearchOptions, 'withBreakdowns' | 'apdexThresholdMs'> & {
     /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
     summaries: SummariesReach | null;
+    /** The application's saved Apdex target T (`getApdexThreshold`). */
+    apdexThreshold: ApdexThreshold;
   };
 
-/**
- * The Overview's breakdowns and segments from the session summaries, which are cheap to read, or
- * `undefined` where they can't answer, don't cover the range (`summariesCoverPeriod`), or the
- * request has a filter or a KQL query that reads single events. The other pages read no segments,
- * and keep the events.
- */
-const getSummariesBreakdowns = ({
+/** Only the Overview requests segments and session totals; the other pages read events. */
+const getEligibleSessionUsage = ({
   esClient,
   summaries,
   withSegments,
@@ -39,9 +40,12 @@ const getSummariesBreakdowns = ({
   environment,
   filters = {},
   kuery,
+  indices,
 }: GetOtelUsageParams) =>
-  withSegments && canReadSummaries(filters, kuery) && summariesCoverPeriod(start, end, summaries)
-    ? getSessionsBreakdowns(esClient, { serviceName, start, end, environment, filters })
+  withSegments &&
+  canReadSummaries(filters, kuery) &&
+  summariesCoverPeriod(start, end, retainedSummaries(summaries))
+    ? getSessionsUsage(esClient, { serviceName, start, end, environment, filters, indices })
     : undefined;
 
 /**
@@ -52,18 +56,24 @@ const getSummariesBreakdowns = ({
 export const getOtelUsage = async (
   params: GetOtelUsageParams
 ): Promise<ApplicationUsageResponse> => {
-  const { esClient, summaries, ...searchParams } = params;
+  const { esClient, summaries, apdexThreshold, ...searchParams } = params;
   // First, so that the events search leaves out the breakdowns the summaries give.
-  const fromSummaries = await getSummariesBreakdowns(params);
+  const { segments, sessionTotals } = (await getEligibleSessionUsage(params)) ?? {};
   const { aggregations } = await esClient.search(
     USAGE_SEARCH_SPAN_NAME,
-    usageSearch({ ...searchParams, withBreakdowns: !fromSummaries })
+    usageSearch({
+      ...searchParams,
+      withBreakdowns: !segments,
+      apdexThresholdMs: apdexThreshold.thresholdMs,
+    })
   );
   return {
     serviceName: searchParams.serviceName,
+    apdexThreshold,
     ...toUsage(aggregations),
-    ...fromSummaries,
-    summariesQuery: fromSummaries ? summariesFiltersQuery(searchParams) : null,
+    ...segments,
+    sessionTotals,
+    summariesQuery: segments ? summariesFiltersQuery(searchParams) : null,
     environments: sortEnvironments(pickerEnvironments(aggregations)),
   };
 };

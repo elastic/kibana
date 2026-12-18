@@ -140,7 +140,7 @@ export const useTimelineItems = (): TimelineItem[] => {
       resolveTimelineItems(
         buildItems(events, {
           pendingUserMessageId: isPendingUnsaved ? pendingUserMessageId : undefined,
-          showThreadStarted: isThreadsEnabled,
+          showThreadEvents: isThreadsEnabled,
         }),
         {
           attachments: conversationAttachments,

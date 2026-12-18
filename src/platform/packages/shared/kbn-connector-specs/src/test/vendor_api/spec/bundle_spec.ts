@@ -8,8 +8,10 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { JsonObject } from '../json_pointer';
-import { getAtTokens, isJsonObject, setAtTokens, toPointer, toTokens } from '../json_pointer';
+import type { JsonObject } from './json_pointer';
+import { getAtTokens, setAtTokens, toPointer, toTokens } from './json_pointer';
+import { isRecord } from '../../../lib/is_record';
+import { isNotFound } from './http_status_error';
 
 /** Loads and parses the document at a URL (without fragment). */
 export type LoadDocument = (url: string) => Promise<unknown>;
@@ -109,12 +111,12 @@ export const bundleSpec = async (
   const refs = new Map<string, string>();
   const sections = swagger2
     ? Object.keys(SWAGGER2_SECTIONS)
-    : Object.keys(isJsonObject(document.components) ? document.components : {});
+    : Object.keys(isRecord(document.components) ? document.components : {});
   const taken = new Set(
     sections.flatMap((section) => {
       const container = containerOf(swagger2, section);
       const entries = container && getAtTokens(document, container);
-      return Object.keys(isJsonObject(entries) ? entries : {}).map((name) => `${section}/${name}`);
+      return Object.keys(isRecord(entries) ? entries : {}).map((name) => `${section}/${name}`);
     })
   );
   // Inlined components, by section; merged into the result once the walk is done.
@@ -196,6 +198,32 @@ export const bundleSpec = async (
     return componentRef;
   };
 
+  /**
+   * A bundled spec can keep a ref to the file a component came from (Zendesk's
+   * `$ref: ResourceCollectionAutomationDefinition.yaml`) after inlining that file as a
+   * component of the same name. When such a file doesn't exist (HTTP 404 or 410), the ref points
+   * at that component instead; any other failure to load it is reported as usual.
+   */
+  const ownComponentFor = async (
+    target: RefTarget,
+    trail: readonly string[]
+  ): Promise<string | undefined> => {
+    const container = containerOf(swagger2, sectionFor(trail));
+    if (target.tokens.length > 0 || container === undefined || isPathItem(trail)) {
+      return undefined;
+    }
+    const name = fileStem(target.url);
+    if (getAtTokens(document, [...container, name]) === undefined) {
+      return undefined;
+    }
+    try {
+      await loadDocument(target.url);
+      return undefined;
+    } catch (error) {
+      return isNotFound(error) ? `#${toPointer([...container, name])}` : undefined;
+    }
+  };
+
   const bundle = async (
     node: unknown,
     base: string,
@@ -208,7 +236,7 @@ export const bundleSpec = async (
       }
       return items;
     }
-    if (!isJsonObject(node)) {
+    if (!isRecord(node)) {
       return node;
     }
     const { $ref: ref, ...siblings } = node;
@@ -224,11 +252,15 @@ export const bundleSpec = async (
         $ref: base === rootUrl ? ref : `#${toPointer(target.tokens)}`,
       };
     }
+    const ownComponent = await ownComponentFor(target, trail);
+    if (ownComponent !== undefined) {
+      return { ...bundledSiblings, $ref: ownComponent };
+    }
     const componentRef = isPathItem(trail) ? undefined : await componentRefFor(target, ref, trail);
     if (componentRef === undefined) {
       // Inlined where it stands; the node's own fields take precedence over the referenced ones.
       const referenced = await bundle(await resolve(target, ref, trail), target.url, trail);
-      return { ...(isJsonObject(referenced) ? referenced : {}), ...bundledSiblings };
+      return { ...(isRecord(referenced) ? referenced : {}), ...bundledSiblings };
     }
     return { ...bundledSiblings, $ref: componentRef };
   };
@@ -253,7 +285,7 @@ export const bundleSpec = async (
     const container = containerOf(swagger2, section) ?? [];
     const current = getAtTokens(result, container);
     setAtTokens(result, container, {
-      ...(isJsonObject(current) ? current : {}),
+      ...(isRecord(current) ? current : {}),
       ...(entries as JsonObject),
     });
   }

@@ -9,7 +9,7 @@ import type { AnalyticsServiceSetup, CoreStart, IRouter, Logger } from '@kbn/cor
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { ATTACK_DISCOVERY_API_ACTION_ALL } from '@kbn/security-solution-features/actions';
 import { ALERTS_API_READ } from '@kbn/security-solution-features/constants';
-import { WorkflowsManagementApiActions } from '@kbn/workflows';
+import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import type { SourceMetadata } from '@kbn/discoveries/impl/attack_discovery/persistence/event_logging';
 import { PostGenerateRequestBody } from '@kbn/discoveries-schemas';
 import type { PostGenerateResponse } from '@kbn/discoveries-schemas';
@@ -65,8 +65,7 @@ export const registerGenerateRoute = (
           requiredPrivileges: [
             ATTACK_DISCOVERY_API_ACTION_ALL,
             ALERTS_API_READ,
-            WorkflowsManagementApiActions.read,
-            WorkflowsManagementApiActions.execute,
+            ...WorkflowsManagementOperationPrivileges.execute,
           ],
         },
       },
@@ -137,7 +136,7 @@ export const registerGenerateRoute = (
 
           const { pluginsStart } = await getStartServices();
           const { authz } = pluginsStart.security;
-          const spaceId = getSpaceId({ request, spaces: pluginsStart.spaces?.spacesService });
+          const spaceId = getSpaceId({ request });
 
           // Reject a client-supplied alerts index that targets another space or
           // a cross-space wildcard before dispatching the pipeline.

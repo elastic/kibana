@@ -15,21 +15,25 @@ import {
   type DiscoverSessionApiEmbeddableOverrides,
   type DiscoverSessionApiEmbeddableTab,
 } from '@kbn/as-code-discover-schema';
+import { fromStoredDataView } from '@kbn/as-code-data-views-transforms';
+import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
+import type { DataView } from '@kbn/data-views-plugin/common';
 import { DiscoverTabType } from '@kbn/discover-session-constants';
+import type { Filter, Query } from '@kbn/es-query';
 import {
   areComparatorsEqual,
   diffComparators,
   type StateComparators,
 } from '@kbn/presentation-publishing';
 import type { DiscoverSessionInternalData } from '../../../server/api/internal_schema';
-import { fromStoredEmbeddableTab } from '../../../common/embeddable';
-import { EDITABLE_SAVED_SEARCH_KEYS } from '../../../common/embeddable/constants';
-import { fromStoredTableSettings, toStoredTab } from '../../../common/embeddable/transform_utils';
+import { fromStoredTableSettings } from '../../../common/embeddable/transform_utils';
 import { getInlineDataView } from '../../../common/session/inline_data_view';
 import {
-  toStoredSearchAndTable,
+  fromStoredQueryField,
   toStoredSearchSource,
+  toStoredTableSettings,
+  toStoredTableState,
   type StoredTableSettings,
 } from '../../../common/session/search_and_table_mapping';
 import { omitInlineDataViewIdFromFilters } from '../../../common/session/session_tab_mapping';
@@ -37,8 +41,8 @@ import { toStoredTabTypeState } from '../../../common/session/tab_type_state';
 import { isDiscoverSessionEsqlTab } from '../../../common/session/type_guards';
 import type {
   SearchEmbeddablePanelTab,
-  SearchEmbeddableSerializedAttributes,
   SearchEmbeddableSessionTab,
+  SearchEmbeddableTabInitState,
 } from '../types';
 
 type TableSettings = DiscoverSessionApiEmbeddableOverrides;
@@ -97,77 +101,89 @@ export const fromSessionApiTab = (
   return { id, label, tab: { ...tab, data_source: dataSource }, inlineDataViewId };
 };
 
-/** Converts a panel tab to the attributes the panel searches and renders with. */
-const toSearchEmbeddableAttributes = (
-  tab: DiscoverSessionApiEmbeddableTab,
-  inlineDataViewId?: string
-): SearchEmbeddableSerializedAttributes => {
-  const { serializedSearchSource, isTextBasedQuery, ...tableFields } = toStoredSearchAndTable(tab);
+/** Gets the settings the panel needs to load this tab. */
+export const toTabInitState = ({
+  tab,
+  inlineDataViewId,
+}: SearchEmbeddablePanelTab): SearchEmbeddableTabInitState => {
+  // With no tab to load, the panel shows a prompt.
+  if (!tab) {
+    return { serializedSearchSource: {} };
+  }
+
+  const tableState = toStoredTableState(tab);
+  const serializedSearchSource = toStoredSearchSource(tab);
   const tabTypeState = toStoredTabTypeState(tab);
 
   return {
-    ...tableFields,
+    ...tableState,
     serializedSearchSource: withInlineDataViewId(serializedSearchSource, inlineDataViewId),
     ...(tabTypeState !== undefined && { tabTypeState }),
   };
 };
 
-/** Reads the panel's table settings in the public panel format. */
-const toPanelTableSettings = (
-  attributes: Partial<SearchEmbeddableSerializedAttributes>
-): TableSettings => fromStoredTableSettings(pick(attributes, EDITABLE_SAVED_SEARCH_KEYS));
-
-/** Converts the tab a panel shows to the attributes the panel searches and renders with. */
-export const toPanelTabAttributes = ({
-  tab,
-  inlineDataViewId,
-}: SearchEmbeddablePanelTab): SearchEmbeddableSerializedAttributes =>
-  // Without a Data View, the panel shows a prompt instead of a table
-  tab ? toSearchEmbeddableAttributes(tab, inlineDataViewId) : { serializedSearchSource: {} };
-
-/** Applies the table settings changed on the panel, in the format the grid uses, to a panel tab. */
+/** Copies changes from the grid back to the tab. */
 export const withTableSettings = (
-  panelTab: SearchEmbeddablePanelTab,
-  tableSettings: StoredTableSettings
-): SearchEmbeddablePanelTab => {
-  const { tab } = panelTab;
+  tab: DiscoverSessionApiEmbeddableTab,
+  changes: StoredTableSettings
+): DiscoverSessionApiEmbeddableTab => {
+  const currentGridSettings = toStoredTableSettings(tab);
+  // An explicit undefined clears a setting.
+  const nextGridSettings = { ...currentGridSettings, ...changes };
+  const nextTabSettings = fromStoredTableSettings(nextGridSettings);
 
-  if (!tab) {
-    return panelTab;
-  }
-
-  return {
-    ...panelTab,
-    // The panel's table settings are complete, so a setting changed to undefined is cleared
-    tab: applyTableSettings(
-      tab,
-      toPanelTableSettings({ ...toSearchEmbeddableAttributes(tab), ...tableSettings })
-    ),
-  };
+  return applyTableSettings(tab, nextTabSettings);
 };
 
-/** Replaces the query, filters and Data View of a panel tab with those the panel searches with. */
-export const withSearchSource = (
+/** Sets or clears the query on a Classic tab. */
+export const withQuery = (
   panelTab: SearchEmbeddablePanelTab,
-  searchSource: SerializedSearchSourceFields
+  query: Query | undefined
 ): SearchEmbeddablePanelTab => {
   const { tab } = panelTab;
 
-  if (!tab) {
+  if (!tab || isDiscoverSessionEsqlTab(tab)) {
     return panelTab;
   }
 
-  // A Data View that could not be loaded is missing from the SearchSource, so the tab keeps its own
-  const { index = toStoredSearchSource(tab).index } = searchSource;
-  const panelSearchSource = { ...searchSource, index };
+  const { query: previousQuery, ...tabWithoutQuery } = tab;
+  const nextTab = { ...tabWithoutQuery, ...fromStoredQueryField(query) };
 
-  return {
-    tab: fromStoredEmbeddableTab(
-      { ...toStoredTab(tab).state, tabTypeState: toStoredTabTypeState(tab) },
-      panelSearchSource
-    ),
-    inlineDataViewId: getInlineDataView(panelSearchSource)?.id,
-  };
+  return { ...panelTab, tab: nextTab };
+};
+
+/** Sets or clears the filters on a Classic tab. */
+export const withFilters = (
+  panelTab: SearchEmbeddablePanelTab,
+  filters: Filter[] | undefined
+): SearchEmbeddablePanelTab => {
+  const { tab } = panelTab;
+
+  if (!tab || isDiscoverSessionEsqlTab(tab)) {
+    return panelTab;
+  }
+
+  const nextTab = { ...tab, filters: fromStoredFilters(filters) ?? [] };
+  return { ...panelTab, tab: nextTab };
+};
+
+/** Changes the Data View on a Classic tab. */
+export const withDataView = (
+  panelTab: SearchEmbeddablePanelTab,
+  dataView: DataView | undefined
+): SearchEmbeddablePanelTab => {
+  const { tab } = panelTab;
+
+  if (!tab || !dataView || isDiscoverSessionEsqlTab(tab)) {
+    return panelTab;
+  }
+
+  // Use the ID for a saved Data View and the spec for an ad hoc one, just like SearchSource.
+  const index = dataView.isPersisted() ? dataView.id : dataView.toMinimalSpec();
+  const nextTab = { ...tab, data_source: fromStoredDataView(index) };
+  const inlineDataViewId = getInlineDataView({ index })?.id;
+
+  return { tab: nextTab, inlineDataViewId };
 };
 
 /** Converts a session tab to a by-value tab, dropping filter references to its inline Data View. */

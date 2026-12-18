@@ -54,6 +54,8 @@ export interface InvestigationSectionProps {
   onShowMore: () => void;
   onRetry: () => void;
   selectedInvestigationId?: string;
+  /** Finished investigations the user started and has not viewed yet; their cards are marked new. */
+  newInvestigationIds?: ReadonlySet<string>;
   onInvestigationClick?: (investigation: InvestigationSummary) => void;
   /** Whether the section's body is shown. Sections are open unless the list says otherwise. */
   isOpen?: boolean;
@@ -339,6 +341,7 @@ const SectionRows = ({
   presentation,
   onShowMore,
   selectedInvestigationId,
+  newInvestigationIds,
   onInvestigationClick,
 }: Pick<
   InvestigationSectionProps,
@@ -347,6 +350,7 @@ const SectionRows = ({
   | 'isLoadingMore'
   | 'onShowMore'
   | 'selectedInvestigationId'
+  | 'newInvestigationIds'
   | 'onInvestigationClick'
 > & {
   remaining: number;
@@ -376,13 +380,6 @@ const SectionRows = ({
             key={investigation.id}
             grow={false}
             data-test-subj="nightshiftInvestigationListItem"
-            {...(onInvestigationClick
-              ? getEbtProps({
-                  action: NIGHTSHIFT_EBT_ACTIONS.VIEW_INVESTIGATION,
-                  element: NIGHTSHIFT_EBT_ELEMENTS.INVESTIGATIONS_LIST,
-                  detail: investigation.in_progress ? 'running' : 'complete',
-                })
-              : {})}
           >
             {InvestigationCard && (
               <InvestigationCard
@@ -390,7 +387,13 @@ const SectionRows = ({
                 // Newest activity first, so the age shown is when it last changed.
                 timestamp="updated"
                 isSelected={investigation.id === selectedInvestigationId}
+                isNew={newInvestigationIds?.has(investigation.id) ?? false}
                 onClick={onInvestigationClick}
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.VIEW_INVESTIGATION,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.INVESTIGATIONS_LIST,
+                  detail: investigation.in_progress ? 'running' : 'complete',
+                })}
                 actions={
                   <InvestigationCardActions
                     investigation={investigation}
@@ -438,6 +441,7 @@ export const InvestigationSection = ({
   onShowMore,
   onRetry,
   selectedInvestigationId,
+  newInvestigationIds,
   onInvestigationClick,
   isOpen = true,
   onToggle,
@@ -485,6 +489,7 @@ export const InvestigationSection = ({
               presentation={presentation}
               onShowMore={onShowMore}
               selectedInvestigationId={selectedInvestigationId}
+              newInvestigationIds={newInvestigationIds}
               onInvestigationClick={onInvestigationClick}
             />
           </>

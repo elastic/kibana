@@ -12,8 +12,8 @@ import os from 'os';
 import path from 'path';
 import { z } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../../connector_spec';
-import { parseManifest, serializeManifest } from '../manifest';
-import type { UpdateVendorApiOptions } from './update_vendor_api';
+import { parseManifest, serializeManifest } from '../common/manifest';
+import type { UpdateVendorApiOptions } from './update_vendor_api_types';
 import { updateVendorApi } from './update_vendor_api';
 
 const BASE = 'https://api.example.com';
@@ -299,7 +299,7 @@ describe('updateVendorApi', () => {
   it('proposes pagination for review once, then keeps what the manifest declares', async () => {
     await update({ sources: { main: SPEC_URL } });
     expect(warnings).toEqual([
-      'GET /items (main): proposed "pagination" from parameter and field names in manifest.json; review it',
+      'main GET /items: proposed "pagination" from parameter and field names in manifest.json; review it',
     ]);
 
     const manifest = await readJson('manifest.json');
@@ -479,6 +479,70 @@ actions:
         'overlay.yaml action 0 matches nothing in any source; the vendor may have fixed it',
       ]);
     });
+  });
+
+  describe('with a pinned source that says where newer versions are announced', () => {
+    const V1 = 'https://specs.example.com/v1/openapi.yaml';
+    const V2 = 'https://specs.example.com/v2/openapi.yaml';
+    const NOTE = 'The vendor publishes a file per release and no URL for the latest.';
+    const LATEST = { url: 'https://specs.example.com/releases', pattern: '/(v\\d+)/' };
+
+    it('stays pinned, and keeps where to look, when it moves to the next version', async () => {
+      for (const version of ['v1', 'v2']) {
+        documents[`https://specs.example.com/${version}/openapi.yaml`] = documents[SPEC_URL];
+        documents[`https://specs.example.com/${version}/models.yaml`] = documents[MODELS_URL];
+      }
+      await update({ sources: { main: V1 } });
+      const manifest = await readJson('manifest.json');
+      manifest.sources.main = {
+        ...manifest.sources.main,
+        pinned: true,
+        note: NOTE,
+        latest: LATEST,
+      };
+      await fs.writeFile(
+        path.join(directory, 'manifest.json'),
+        serializeManifest(parseManifest(JSON.stringify(manifest)))
+      );
+
+      await update({ sources: { main: V2 } });
+
+      expect((await readJson('manifest.json')).sources.main).toMatchObject({
+        url: V2,
+        pinned: true,
+        note: NOTE,
+        latest: LATEST,
+      });
+    });
+  });
+
+  it('drops the pin, and where to look, when a capture replaces a pinned source', async () => {
+    const V1 = 'https://specs.example.com/v1/openapi.yaml';
+    documents[V1] = documents[SPEC_URL];
+    documents['https://specs.example.com/v1/models.yaml'] = documents[MODELS_URL];
+    await update({ sources: { main: V1 } });
+    const manifest = await readJson('manifest.json');
+    manifest.sources.main = {
+      ...manifest.sources.main,
+      pinned: true,
+      note: 'The vendor publishes a file per release.',
+      latest: { url: 'https://specs.example.com/releases', pattern: '/(v\\d+)/' },
+    };
+    await fs.writeFile(
+      path.join(directory, 'manifest.json'),
+      serializeManifest(parseManifest(JSON.stringify(manifest)))
+    );
+
+    await update({
+      sources: { main: V1 },
+      captures: { main: selfContainedSpecYaml('2.0') },
+      notes: { main: 'Captured with credentials.' },
+    });
+
+    const { main } = (await readJson('manifest.json')).sources;
+    expect(main).toMatchObject({ captured: true });
+    expect(main.pinned).toBeUndefined();
+    expect(main.latest).toBeUndefined();
   });
 
   describe('with a captured source', () => {

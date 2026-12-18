@@ -29,6 +29,26 @@ const configSchema = schema.object(
     registryUrl: schema.uri({ scheme: ['http', 'https'], defaultValue: DEFAULT_REGISTRY_URL }),
     // xpack.fleet.registryProxyUrl. Used by the default reader; a consumer can pass its own.
     proxyUrl: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
+    // TLS for the default reader, as in elasticsearch.ssl. Not in Fleet, which relies on
+    // NODE_EXTRA_CA_CERTS. Without `certificateAuthorities`, the Node default trust store applies.
+    ssl: schema.object({
+      // Paths of PEM files. They replace the default trust store for registry requests.
+      certificateAuthorities: schema.maybe(
+        schema.oneOf([
+          schema.string({ minLength: 1, maxLength: 4096 }),
+          schema.arrayOf(schema.string({ minLength: 1, maxLength: 4096 }), {
+            minSize: 1,
+            maxSize: 100,
+          }),
+        ])
+      ),
+      // full: the certificate chain and the host name. certificate: the chain only. none: nothing,
+      // which leaves the registry, and the packages it serves, open to interception.
+      verificationMode: schema.oneOf(
+        [schema.literal('full'), schema.literal('certificate'), schema.literal('none')],
+        { defaultValue: 'full' }
+      ),
+    }),
     // xpack.fleet.packageVerification.gpgKeyPath: Elastic's armored OpenPGP public key.
     gpgKeyPath: schema.string({ defaultValue: DEFAULT_GPG_KEY_PATH, maxLength: 4096 }),
     // xpack.fleet.isAirGapped: no network request is sent. The folder backend still works.

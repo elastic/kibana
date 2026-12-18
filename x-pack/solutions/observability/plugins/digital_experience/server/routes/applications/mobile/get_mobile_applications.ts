@@ -12,10 +12,13 @@ import { termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
+import { experienceCountsOf, experienceScore } from '../../../../common/experience_score';
 import { runEsql } from '../../../lib/esql';
 import {
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
+  canScoreMobileRange,
+  type MobileSummaryIndices,
 } from '../../../lib/mobile/summary_queries';
 import { toEnvironments } from '../../../lib/mobile/rows';
 import type { EnvironmentRow } from '../../../lib/mobile/rows';
@@ -41,37 +44,45 @@ interface PreviousCrashRow {
   [MOBILE_FIELDS.serviceName]: string;
   [RESULT_COLUMNS.sessions]?: number;
   [RESULT_COLUMNS.crashedSessions]?: number;
+  [RESULT_COLUMNS.frustratedSessions]?: number;
+  [RESULT_COLUMNS.toleratingSessions]?: number;
 }
 
 export interface GetMobileApplicationsParams {
   esClient: TracedElasticsearchClient;
+  /** The mobile summaries the list reads, remote clusters' included. */
+  indices: MobileSummaryIndices;
   start: number;
   end: number;
   /** Only this environment's data when set. */
   environment?: string;
-  /** `SummariesReach.from` of the mobile summaries; null without them. */
+  /** Where the mobile summaries hold every session from for a comparison; null without one. */
   summariesFrom: number | null;
+  /** Where they start for a score (`MobileSummariesCoverage.scoredFrom`); null gives none. */
+  scoredFrom: number | null;
 }
 
 const searchMobileApplications = async ({
   esClient,
+  indices,
   start,
   end,
   environment,
   summariesFrom,
+  scoredFrom,
 }: GetMobileApplicationsParams): Promise<SourceApplications> => {
   const scope = { start, end, overlap: true };
   const [applicationRows, environmentRows] = await Promise.all([
     runEsql<MobileApplicationRow>(
       esClient,
       'get_mobile_applications',
-      applicationsQuery(),
+      applicationsQuery(indices),
       mobileSummariesScopeQuery({ ...scope, environment })
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_environments',
-      environmentsQuery(),
+      environmentsQuery(indices),
       mobileSummariesScopeQuery(scope)
     ),
   ]);
@@ -90,7 +101,7 @@ const searchMobileApplications = async ({
           runEsql<LatestReleaseRow>(
             esClient,
             'get_mobile_latest_releases',
-            latestReleasesQuery(),
+            latestReleasesQuery(indices),
             withServices(
               mobileSummariesScopeQuery({
                 start: Math.max(start, end - DAY_MS),
@@ -104,7 +115,7 @@ const searchMobileApplications = async ({
             ? runEsql<PreviousCrashRow>(
                 esClient,
                 'get_mobile_applications_previous_crashes',
-                previousApplicationsCrashQuery(),
+                previousApplicationsCrashQuery(indices),
                 withServices(mobileSummariesScopeQuery({ ...previous, overlap: true, environment }))
               )
             : Promise.resolve([]),
@@ -123,13 +134,29 @@ const searchMobileApplications = async ({
     ])
   );
 
+  const previousExperienceByApplication = new Map(
+    previousRows.map((row) => [
+      row[MOBILE_FIELDS.serviceName],
+      experienceScore(
+        experienceCountsOf(
+          row[RESULT_COLUMNS.sessions] ?? 0,
+          row[RESULT_COLUMNS.frustratedSessions] ?? 0,
+          row[RESULT_COLUMNS.toleratingSessions] ?? 0
+        )
+      ),
+    ])
+  );
+
+  const scored = canScoreMobileRange(start, scoredFrom);
   return {
     applications: applicationRows.map((row) => {
       const serviceName = row[MOBILE_FIELDS.serviceName];
       return toApplication(
         row,
         latestByApplication.get(serviceName) ?? null,
-        previousCrashFreeByApplication.get(serviceName) ?? null
+        previousCrashFreeByApplication.get(serviceName) ?? null,
+        previousExperienceByApplication.get(serviceName) ?? null,
+        scored
       );
     }),
     environments: toEnvironments(environmentRows),
