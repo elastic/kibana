@@ -228,19 +228,9 @@ export class DashboardPlugin implements Plugin<
         id: 'exportJson',
         groupId: 'exportDerivatives',
         getShareIntegrationConfig: async () => {
-          const { exportJsonConfig } = await import('./dashboard_renderer/dashboard_module');
-          return exportJsonConfig;
-        },
-      });
-      share.registerShareIntegration<ExportShareDerivatives>('dashboard', {
-        id: 'exportReferencedObjects',
-        groupId: 'exportDerivatives',
-        prerequisiteCheck: () => this.isExportReferencedObjectsEnabled,
-        getShareIntegrationConfig: async () => {
-          const { exportReferencedObjectsConfig } = await import(
-            './dashboard_renderer/dashboard_module'
-          );
-          return exportReferencedObjectsConfig;
+          const { exportJsonConfig, exportJsonFilesConfig } =
+            await import('./dashboard_renderer/dashboard_module');
+          return this.isExportReferencedObjectsEnabled ? exportJsonFilesConfig : exportJsonConfig;
         },
       });
     }

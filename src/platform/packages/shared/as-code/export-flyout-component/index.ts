@@ -13,4 +13,5 @@ export type {
   ExportJsonFile,
   ExportJsonFileList,
   ExportJsonSharingData,
+  UseConsoleUrl,
 } from './src/export_json/types';
