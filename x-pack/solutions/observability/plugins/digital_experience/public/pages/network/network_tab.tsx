@@ -25,7 +25,7 @@ import { useApplicationData } from '../../hooks/use_application_data';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useLastTabOptions } from '../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
-import { SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
+import { NETWORK_SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
 import {
   FILTER_LABELS,
   FILTER_EBT_ELEMENTS,
@@ -79,7 +79,7 @@ export function NetworkTab({ serviceName }: { serviceName: string }) {
     query: { networkFacets },
   } = useDigitalExperienceParams('/{serviceName}/network');
   const { filters: overview } = useOverviewFilters();
-  const shared = useMemo(() => pick(overview, SHARED_FILTER_NAMES), [overview]);
+  const shared = useMemo(() => pick(overview, NETWORK_SHARED_FILTER_NAMES), [overview]);
   const filters = useMemo(
     () => ({
       ...shared,

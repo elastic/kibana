@@ -39,6 +39,7 @@ describe('createSharedServices', () => {
   const setup = ({ hasAllRequested }: { hasAllRequested: boolean }) => {
     const clusterClient = elasticsearchServiceMock.createClusterClient();
     const scopedClient = elasticsearchServiceMock.createScopedClusterClient();
+    const uiSettings = uiSettingsServiceMock.createStartContract();
     clusterClient.asScoped.mockReturnValue(scopedClient);
     const authorization = securityMock.createSetup().authz;
     const checkPrivileges = jest.fn().mockResolvedValue({ hasAllRequested });
@@ -53,7 +54,7 @@ describe('createSharedServices', () => {
       resolveMlCapabilities,
       () => clusterClient,
       () => savedObjectsClientMock.create(),
-      () => uiSettingsServiceMock.createStartContract(),
+      () => uiSettings,
       () => null,
       () => ({}) as DataViewsPluginStart,
       () => securityServiceMock.createStart().audit,
@@ -76,6 +77,7 @@ describe('createSharedServices', () => {
       scopedClient,
       clusterClient,
       sharedServicesProviders,
+      uiSettings,
     };
   };
 
@@ -119,5 +121,29 @@ describe('createSharedServices', () => {
     expect(resolveMlCapabilities).not.toHaveBeenCalled();
     expect(clusterClient.asScoped).not.toHaveBeenCalled();
     expect(clusterClient.asInternalUser.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves ELSER as the internal user and scopes UI settings to the given client', async () => {
+    const {
+      authorization,
+      resolveMlCapabilities,
+      clusterClient,
+      sharedServicesProviders,
+      uiSettings,
+    } = setup({ hasAllRequested: false });
+    clusterClient.asScoped.mockClear();
+    clusterClient.asInternalUser.transport.request.mockResolvedValue({ nodes: {} });
+    const savedObjectsClient = savedObjectsClientMock.create();
+
+    const model = await sharedServicesProviders.getElserModel(savedObjectsClient);
+
+    expect(model.model_id).toEqual(expect.any(String));
+    expect(authorization.checkPrivilegesDynamicallyWithRequest).not.toHaveBeenCalled();
+    expect(resolveMlCapabilities).not.toHaveBeenCalled();
+    expect(clusterClient.asScoped).not.toHaveBeenCalled();
+    expect(uiSettings.asScopedToClient).toHaveBeenCalledWith(savedObjectsClient);
+    expect(clusterClient.asInternalUser.transport.request).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/_nodes/ml:true/os' })
+    );
   });
 });

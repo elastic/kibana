@@ -107,6 +107,7 @@ Existing namespaces and their source scope:
 | `exceptions` | `public/exceptions/` | no |
 | `flyout` | `public/flyout_v2/` | no |
 | `reports` | `public/reports/` | no |
+| `threat_intelligence` | `public/threat_intelligence/` | no |
 | `timelines` | `public/timelines/` | no |
 | `workflows` | `public/workflows/` | no |
 

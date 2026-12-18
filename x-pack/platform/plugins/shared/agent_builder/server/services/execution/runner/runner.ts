@@ -40,7 +40,6 @@ import type {
   RunAgentReturn,
   RunContext,
   RunApprovals,
-  Runner,
   RunToolReturn,
   ScopedRunner,
   ScopedRunnerRunAgentParams,
@@ -63,11 +62,11 @@ import type {
   ScopedRunnerRunToolsParams,
   ToolManager,
   WritableSkillsStore,
+  SkillLoadLog,
 } from '@kbn/agent-builder-server/runner';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { AgentExecutionService, ExecutionRunAs } from '@kbn/agent-builder-server/execution';
-import { AGENT_BUILDER_DYNAMIC_TOOLS_SETTING_ID } from '../../../../common/constants';
 import { DEDUCTIVE_AGENT_ID, getDeductiveConfig } from '../run_agent/deductive/config';
 import type { ToolsServiceStart } from '../../tools';
 import type { AgentsServiceStart } from '../../agents';
@@ -76,11 +75,13 @@ import type { AttachmentServiceStart } from '../../attachments';
 import type { RendererServiceStart } from '../../renderers';
 import type { ConversationEventsServiceStart } from '../../conversation_events';
 import type { ModelProviderFactoryFn } from './model_provider';
+import type { InternalRunner } from './types';
 import { connectorModelSource } from './model_provider';
 import type { AnalyticsService, TrackingService } from '../../../telemetry';
 import {
   createConversationStateManager,
   createEmptyRunContext,
+  createSkillLoadLog,
   createSubAgentExecutor,
   createToolManager,
 } from './utils';
@@ -145,6 +146,7 @@ export interface CreateScopedRunnerDeps {
   // context-aware deps
   resultStore: WritableToolResultStore;
   skillsStore: WritableSkillsStore;
+  skillLoads: SkillLoadLog;
   attachmentStateManager: AttachmentStateManager;
   skillServiceStart: SkillServiceStart;
   pluginsServiceStart: PluginsServiceStart;
@@ -164,6 +166,8 @@ export interface CreateScopedRunnerDeps {
    * rebuilt for an agent run (see `runAgent`) still passes it on to the sub-agents it spawns.
    */
   workflowExecutionId?: string;
+  /** Root execution of the run tree, read from the execution document; nested runs keep it. */
+  rootExecutionId?: string;
   /** Lazy getter for the execution service. */
   getExecutionService: () => AgentExecutionService;
   /** Experimental features enabled for this runner context. */
@@ -191,6 +195,7 @@ export type CreateRunnerDeps = Omit<
   | 'projectRouting'
   | 'resultStore'
   | 'skillsStore'
+  | 'skillLoads'
   | 'attachmentStateManager'
   | 'modelProvider'
   | 'promptManager'
@@ -198,6 +203,7 @@ export type CreateRunnerDeps = Omit<
   | 'toolManager'
   | 'subAgentExecutor'
   | 'workflowExecutionId'
+  | 'rootExecutionId'
   | 'executionMode'
   | 'interactivity'
   | 'parentExecutionId'
@@ -287,7 +293,7 @@ export const createScopedRunner = (deps: CreateScopedRunnerDeps): ScopedRunner =
   return manager.getRunner();
 };
 
-export const createRunner = (deps: CreateRunnerDeps): Runner => {
+export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
   const { modelProviderFactory, ...runnerDeps } = deps;
   const { getExecutionService } = runnerDeps;
 
@@ -310,6 +316,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     parentExecutionId,
     conversationAccess = 'readWrite',
     workflowExecutionId,
+    rootExecutionId,
   }: {
     request: KibanaRequest;
     owner?: UserIdAndName;
@@ -331,9 +338,11 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     conversationAccess?: ExecutionConversationAccess;
     /** Passed on to the sub-agents this run spawns, so their rounds join to the workflow run. */
     workflowExecutionId?: string;
+    rootExecutionId?: string;
   }): Promise<ScopedRunner> => {
     const resultStore = createResultStore({ conversation });
     const skillsStore = createSkillsStore({ skills: [] });
+    const skillLoads = createSkillLoadLog();
 
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
@@ -361,24 +370,15 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
 
     const savedObjectsClient = runnerDeps.savedObjects.getScopedClient(request);
     const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(savedObjectsClient);
-    const [
-      experimentalEnabled,
-      bashEnabled,
-      apiDiscoveryEnabled,
-      contextEngineEnabled,
-      dynamicToolsEnabled,
-    ] = await Promise.all([
-      uiSettingsClient
-        .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
-        .catch(() => false),
-      uiSettingsClient.get<boolean>(AGENT_BUILDER_BASH_SUPPORT_SETTING_ID).catch(() => false),
-      uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
-      uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
-      uiSettingsClient
-        .get<boolean | undefined>(AGENT_BUILDER_DYNAMIC_TOOLS_SETTING_ID)
-        .then((value) => !!value)
-        .catch(() => false),
-    ]);
+    const [experimentalEnabled, bashEnabled, apiDiscoveryEnabled, contextEngineEnabled] =
+      await Promise.all([
+        uiSettingsClient
+          .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
+          .catch(() => false),
+        uiSettingsClient.get<boolean>(AGENT_BUILDER_BASH_SUPPORT_SETTING_ID).catch(() => false),
+        uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
+        uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
+      ]);
     // The memory setting is global, so it is a second settings read: skip it unless it can matter.
     const memoryToolsEnabled =
       experimentalEnabled && contextEngineEnabled
@@ -396,7 +396,6 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       // forcefully disabled until the UI is implemented
       bash: bashEnabled,
       apiDiscovery: apiDiscoveryEnabled,
-      dynamicTools: dynamicToolsEnabled,
     };
 
     // External Deductive execution path: gated per-deployment by the LaunchDarkly feature
@@ -424,6 +423,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       abortSignal,
       resultStore,
       skillsStore,
+      skillLoads,
       attachmentStateManager,
       stateManager,
       promptManager,
@@ -434,6 +434,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       conversationAccess,
       subAgentExecutor,
       workflowExecutionId,
+      rootExecutionId,
       experimentalFeatures,
       ...(deductive ? { deductive } : {}),
     };
@@ -469,7 +470,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       });
       return runner.runInternalTool(otherParams);
     },
-    runAgent: async (params) => {
+    runAgent: async (params, { rootExecutionId } = {}) => {
       const {
         request,
         owner,
@@ -508,6 +509,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         parentExecutionId,
         conversationAccess,
         workflowExecutionId,
+        rootExecutionId,
         promptState: getAgentPromptStorageState({
           input: nextInput,
           conversation,

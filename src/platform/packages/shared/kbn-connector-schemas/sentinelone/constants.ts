@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 
 export const CONNECTOR_ID = '.sentinelone';
 export const CONNECTOR_NAME = i18n.translate('connectors.sentinelone.title', {
-  defaultMessage: 'Sentinel One',
+  defaultMessage: 'SentinelOne - Response Console',
 });
 
 export const API_MAX_RESULTS = 1000;

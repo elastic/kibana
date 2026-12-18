@@ -241,6 +241,22 @@ describe('buildListSessionsRequest', () => {
     expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
   });
 
+  it('filters by the app version of the summaries and counts the versions apart from their own selection', () => {
+    const browser = { term: { 'user_agent.browser': 'Chrome' } };
+    const version = { bool: { must_not: [{ terms: { 'service.version': ['2.1.0'] } }] } };
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      facets: { browsers: 'Chrome', appVersions: [{ value: '2.1.0', exclude: true }] },
+    });
+
+    expect(request.post_filter).toEqual({ bool: { filter: [browser, version] } });
+    expect(request.aggs?.appVersions.filter).toEqual({ bool: { filter: [browser] } });
+    expect(request.aggs?.browsers.filter).toEqual({ bool: { filter: [version] } });
+    expect(request.aggs?.appVersions.aggs?.values).toEqual({
+      terms: { field: 'service.version', size: 10 },
+    });
+  });
+
   it('applies mixed selections to the list, chart and KPIs but omits each facet from its own counts', () => {
     const params = {
       ...baseParams,
@@ -257,7 +273,19 @@ describe('buildListSessionsRequest', () => {
       { terms: { 'user_agent.browser': ['Chrome', 'Firefox'] } },
       { bool: { must_not: [{ terms: { 'user_agent.browser': ['Safari'] } }] } },
     ];
-    const page = { bool: { must_not: [{ terms: { entry_page: ['/cart'] } }] } };
+    // An entry page is its path or its route, as Top pages names it
+    const page = {
+      bool: {
+        must_not: [
+          {
+            bool: {
+              should: [{ terms: { entry_page: ['/cart'] } }, { terms: { entry_route: ['/cart'] } }],
+              minimum_should_match: 1,
+            },
+          },
+        ],
+      },
+    };
     const request = buildListSessionsRequest(params);
     expect(request.post_filter).toEqual({ bool: { filter: [...browsers, page] } });
     expect(request.aggs?.browsers.filter).toEqual({ bool: { filter: [page] } });
@@ -363,6 +391,56 @@ describe('buildListSessionsRequest', () => {
     });
     expect(request.post_filter).toEqual({
       bool: { filter: [{ term: { frustration_pages: '/cart' } }] },
+    });
+  });
+
+  it('filters to the sessions that viewed a page, by the route Top pages names it by', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      filters: { visitedPage: '/products/{slug}' },
+    });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ term: { journey_routes: '/products/{slug}' } }] },
+    });
+  });
+
+  it('counts a selected entry page by its path or by its route, as the list matches it', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      facets: { entryPages: [{ value: '/products/{slug}', exclude: false }] },
+    });
+    expect(request.aggs?.entryPages.aggs?.selected.filters?.filters).toEqual({
+      '/products/{slug}': {
+        bool: {
+          should: [
+            { terms: { entry_page: ['/products/{slug}'] } },
+            { terms: { entry_route: ['/products/{slug}'] } },
+          ],
+          minimum_should_match: 1,
+        },
+      },
+    });
+  });
+
+  it('matches an entry page by its path or by its route', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      facets: { entryPages: '/products/{slug}' },
+    });
+    expect(request.post_filter).toEqual({
+      bool: {
+        filter: [
+          {
+            bool: {
+              should: [
+                { terms: { entry_page: ['/products/{slug}'] } },
+                { terms: { entry_route: ['/products/{slug}'] } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
+        ],
+      },
     });
   });
 
@@ -709,6 +787,7 @@ describe('parseListSessionsResponse', () => {
         },
         os: { values: { buckets: [] } },
         countries: { values: { buckets: [] } },
+        appVersions: { values: { buckets: [] } },
         entryPages: { values: { buckets: [] } },
         kpis: {
           doc_count: 0,
@@ -744,6 +823,15 @@ describe('parseListSessionsResponse', () => {
             ],
           },
         },
+        appVersions: {
+          values: {
+            buckets: [
+              { key: '2.1.0', doc_count: 30 },
+              { key: 'v'.repeat(300), doc_count: 2 },
+              { key: '', doc_count: 1 },
+            ],
+          },
+        },
         entryPages: { values: { buckets: [] } },
         kpis: {
           doc_count: 100,
@@ -774,6 +862,7 @@ describe('parseListSessionsResponse', () => {
         browsers: [{ key: 'Chrome', count: 80 }],
         os: [],
         countries: [{ key: 'NL', count: 12 }],
+        appVersions: [{ key: '2.1.0', count: 30 }],
         entryPages: [],
       },
       kpis: {
@@ -816,7 +905,7 @@ describe('parseListSessionsResponse', () => {
       total: 0,
       page: 0,
       perPage: 25,
-      facets: { browsers: [], os: [], countries: [], entryPages: [] },
+      facets: { browsers: [], os: [], countries: [], appVersions: [], entryPages: [] },
       kpis: {
         totalSessions: 0,
         sessionsWithJsErrors: 0,

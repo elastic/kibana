@@ -224,13 +224,19 @@ export const SESSIONS_MAX_ID_LENGTH = 256;
  */
 export const SESSIONS_MAX_SESSION_HOURS = 24;
 export const SESSIONS_MAX_SESSION_MS = SESSIONS_MAX_SESSION_HOURS * 60 * 60 * 1000;
-/** Max page views kept, in order, for the session journey. */
-export const SESSIONS_JOURNEY_SIZE = 10;
+/** Max distinct pages kept, in order, for the session journey. */
+export const SESSIONS_JOURNEY_SIZE = 25;
 /**
- * Page-view URLs collected per session to build the journey. Higher than the journey size, as
- * URLs that differ only in their query or hash collapse into one page.
+ * Page URLs collected per session to build the journey. Higher than the journey size, as URLs
+ * that differ only in their query or hash collapse into one page.
  */
 export const SESSIONS_JOURNEY_URL_CANDIDATES = 3 * SESSIONS_JOURNEY_SIZE;
+/**
+ * The latest page visits kept per session to tell which page an issue happened on. Independent of
+ * the journey size: each of the lists of visits reserves memory for this many values per session in
+ * the summary query, so a longer journey does not make them longer.
+ */
+export const SESSIONS_VISIT_CANDIDATES = 30;
 /** Latest timestamps per issue type retained for attribution to page visits. */
 export const SESSIONS_ISSUE_TIMES = 20;
 /** Frustrated element selectors and page paths kept per session, the ones with the most signals. */
@@ -277,6 +283,7 @@ export const SESSIONS_LIST_MAX_FACET_LENGTHS = {
   browser: 256,
   os: 256,
   country: 16,
+  appVersion: 256,
   entryPage: 1024,
 } as const;
 /** The longest frustrated element selector or page path the list filters by: the summaries' keyword `ignore_above`. */
@@ -511,6 +518,7 @@ export interface SessionListFacets {
   browsers: FacetBucket[];
   os: FacetBucket[];
   countries: FacetBucket[];
+  appVersions: FacetBucket[];
   entryPages: FacetBucket[];
 }
 
@@ -793,3 +801,10 @@ export const toPagePath = (raw: string | null | undefined): string | null => {
   }
   return path === '' ? '/' : path;
 };
+
+/**
+ * A page of Top pages as the session summaries name it: a route as it is, a URL by its path, as the
+ * summaries name a page without a route.
+ */
+export const summaryPageOf = (page: string): string =>
+  page.includes('://') ? (toPagePath(page) ?? page) : page;

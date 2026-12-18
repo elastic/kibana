@@ -27,6 +27,7 @@ export const EpisodeReasonText = ({
   <EuiText
     size={size}
     data-test-subj={dataTestSubj}
+    dir="auto"
     css={css`
       ${euiTextBreakWord()}
     `}

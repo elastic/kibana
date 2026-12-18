@@ -575,9 +575,12 @@ export class SearchService {
         options: ISearchOptions = {}
       ) => this.search<SearchStrategyRequest, SearchStrategyResponse>(deps, searchRequest, options);
 
-      const searchMethodsService = new SearchMethodsService(search as ISearchGeneric, {
-        getEsQueryConfig: () => getEsQueryConfigAsync(deps.uiSettingsClient),
-      });
+      // The search methods poll here until a search completes, so the signal of their caller cancels it
+      const searchMethodsService = new SearchMethodsService(
+        ((searchRequest, options) =>
+          search(searchRequest, { ...options, cancelOnAbort: true })) as ISearchGeneric,
+        { getEsQueryConfig: () => getEsQueryConfigAsync(deps.uiSettingsClient) }
+      );
 
       return {
         search,

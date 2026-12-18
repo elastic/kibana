@@ -12,6 +12,7 @@ export { TRANSFORMATIONAL_COMMANDS } from './src/constants';
 export {
   COORDINATOR_LOOKUP_JOIN_PREFIX,
   CommandNames,
+  DESCRIBE_COLUMNS,
   ESQL_APPLY_TEXT_REPLACEMENT_COMMAND,
   FULL_TEXT_SEARCH_FUNCTIONS,
   FunctionDefinitionTypes,
@@ -36,6 +37,7 @@ export {
   inlineCastsMapping,
   isNumericType,
   logicalOperators,
+  matchesWildcardPattern,
   nullCheckOperators,
   operatorsDefinitions,
   resolveNamedSubquerySources,
