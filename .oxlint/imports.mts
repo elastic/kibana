@@ -234,6 +234,7 @@ export const importsOverrides: OxlintOverride[] = [
   {
     files: [
       // TODO @kibana/operations
+      'scripts/alerting_scaffold.js', // is importing "@kbn/alerting-scaffold" (observability/private)
       'scripts/create_observability_rules.js', // is importing "@kbn/observability-alerting-test-data" (observability/private)
       'scripts/capture_sigevents_env_snapshot.js',
       'scripts/capture_sigevents_otel_demo_snapshots.js',

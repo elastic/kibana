@@ -1807,6 +1807,7 @@
     "@jest/transform": "29.7.0",
     "@jest/types": "29.6.3",
     "@kbn/alerting-api-integration-helpers": "workspace:*",
+    "@kbn/alerting-scaffold": "workspace:*",
     "@kbn/ambient-common-types": "workspace:*",
     "@kbn/ambient-ftr-types": "workspace:*",
     "@kbn/ambient-storybook-types": "workspace:*",
