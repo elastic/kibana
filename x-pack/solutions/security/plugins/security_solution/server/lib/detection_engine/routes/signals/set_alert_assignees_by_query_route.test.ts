@@ -29,12 +29,11 @@ const openAlertsQuery = {
 // client throws. The body has the result of the update.
 const getUpdateWithFailuresError = (
   updated: number,
-  failedId: string,
-  total = updated + 1
+  failedId: string
 ): { body: estypes.UpdateByQueryResponse; error: errors.ResponseError } => {
   const body: estypes.UpdateByQueryResponse = {
     ...getSuccessfulSignalUpdateResponse(),
-    total,
+    total: updated + 1,
     updated,
     failures: [
       {
@@ -238,6 +237,36 @@ describe('setAlertAssigneesRoute with a query', () => {
         affected_count: 2,
         errors: [{ id: 'alert-3', status_code: 403, message: 'index blocked' }],
       });
+    });
+
+    test('leaves a search failure out of the list of failed alerts', async () => {
+      // Elasticsearch also reports a failed shard in `failures`. That entry has no `id` and no
+      // `cause`, so the route must not read it as a failed alert.
+      const { body } = getUpdateWithFailuresError(2, 'alert-3');
+      const searchFailure = { index: 'alerts', shard: 0, node: 'node-1', status: 500 };
+      const bodyWithSearchFailure = {
+        ...body,
+        failures: [...(body.failures ?? []), searchFailure],
+      };
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockRejectedValue(
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 500,
+            body: bodyWithSearchFailure,
+          })
+        )
+      );
+
+      const response = await server.inject(
+        postQuery(getQueryRequestBody()),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(200);
+      expect(response.body.errors).toEqual([
+        { id: 'alert-3', status_code: 403, message: 'index blocked' },
+      ]);
+      expect(response.body.failures).toEqual(bodyWithSearchFailure.failures);
     });
 
     test('returns the Elasticsearch error when the update changed no alert', async () => {
@@ -469,27 +498,11 @@ describe('setAlertAssigneesRoute with a query', () => {
         );
       });
 
-      test('does not report a failed alert as changed', async () => {
-        // The prefetch names `alert-1` as an alert that changes. The update fails for it, so
-        // an event for it states a change that did not occur.
-        const { error } = getUpdateWithFailuresError(1, 'alert-1');
-        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockRejectedValue(error);
-
-        const response = await server.inject(
-          postQuery(),
-          requestContextMock.convertContext(context)
-        );
-        await new Promise((r) => setTimeout(r, 0));
-
-        expect(response.status).toEqual(200);
-        expect(mockEventBus.emitAlertAssigneesChanged).not.toHaveBeenCalled();
-      });
-
-      test('does not emit when Elasticsearch stopped the update before all the alerts', async () => {
-        // Elasticsearch stops at the first group of alerts that has a failure. The alerts after
-        // that group did not change and are not in `failures`, so the prefetch list is not a
-        // list of changed alerts.
-        const { error } = getUpdateWithFailuresError(1, 'alert-9', 5);
+      test('sends no event for a partial update', async () => {
+        // The prefetch names the alerts and the assignees that change when all the alerts are
+        // updated. For a part of them, the event states a change that possibly did not occur:
+        // `alert-1` is updated here, but the list of added assignees also comes from `alert-2`.
+        const { error } = getUpdateWithFailuresError(1, 'alert-2');
         context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockRejectedValue(error);
 
         const response = await server.inject(

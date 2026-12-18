@@ -7,11 +7,7 @@
 
 import { errors, type estypes } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import {
-  getPartialUpdateResult,
-  getUpdatedAlertIds,
-  recoverPartialUpdate,
-} from './partial_alerts_update';
+import { getPartialUpdateResult, recoverPartialUpdate } from './partial_alerts_update';
 
 const getResult = (
   overrides: Partial<estypes.UpdateByQueryResponse> = {}
@@ -59,31 +55,5 @@ describe('recoverPartialUpdate', () => {
     const error = new Error('socket hang up');
 
     expect(() => recoverPartialUpdate(error)).toThrow(error);
-  });
-});
-
-describe('getUpdatedAlertIds', () => {
-  const candidateIds = ['alert-1', 'alert-2', 'alert-3'];
-
-  it('returns all the alerts when the update has no failures', () => {
-    expect(getUpdatedAlertIds(getResult({ updated: 3, failures: [] }), candidateIds)).toEqual(
-      candidateIds
-    );
-  });
-
-  it('leaves out the failed alerts when Elasticsearch processed all the alerts', () => {
-    expect(getUpdatedAlertIds(getResult(), candidateIds)).toEqual(['alert-1', 'alert-2']);
-  });
-
-  it('returns no alert when Elasticsearch stopped before all the alerts', () => {
-    // The alerts after the failed group are not updated and are not in `failures`, so the
-    // function cannot know which of the other alerts changed.
-    expect(getUpdatedAlertIds(getResult({ total: 2000 }), candidateIds)).toEqual([]);
-  });
-
-  it('counts skipped alerts as processed', () => {
-    const result = getResult({ total: 5, noops: 1, version_conflicts: 1 });
-
-    expect(getUpdatedAlertIds(result, candidateIds)).toEqual(['alert-1', 'alert-2']);
   });
 });

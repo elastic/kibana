@@ -32,28 +32,3 @@ export const recoverPartialUpdate = (err: unknown): estypes.UpdateByQueryRespons
   }
   return partialResult;
 };
-
-/**
- * Returns the alerts in `candidateIds` that the update did not fail to change.
- * Elasticsearch stops at the first group of alerts that has a failure. The alerts after that
- * group are not updated and are not in `failures`, so no alert is known as updated then.
- */
-export const getUpdatedAlertIds = (
-  {
-    failures = [],
-    total = 0,
-    updated = 0,
-    noops = 0,
-    version_conflicts: conflicts = 0,
-  }: estypes.UpdateByQueryResponse,
-  candidateIds: string[]
-): string[] => {
-  if (failures.length === 0) {
-    return candidateIds;
-  }
-  if (updated + noops + conflicts + failures.length < total) {
-    return [];
-  }
-  const failedIds = new Set(failures.map(({ id }) => id));
-  return candidateIds.filter((id) => !failedIds.has(id));
-};

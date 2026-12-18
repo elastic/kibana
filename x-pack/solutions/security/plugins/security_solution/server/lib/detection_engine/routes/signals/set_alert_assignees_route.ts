@@ -42,10 +42,7 @@ import { hasExactlyOneAlertSelector } from '../common/validators/validate_alert_
 import { ALERT_SELECTION_OVER_LIMIT_ERROR, ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
 import { buildAlertAssigneesResponse } from './build_alert_assignees_response';
 import { exceedsAlertSelectionLimit } from '../common/operations/alerts_query_selection';
-import {
-  getUpdatedAlertIds,
-  recoverPartialUpdate,
-} from '../common/operations/partial_alerts_update';
+import { recoverPartialUpdate } from '../common/operations/partial_alerts_update';
 import {
   buildRuntimeMappingsFromPassthrough,
   validateRuntimeFieldsCount,
@@ -234,12 +231,15 @@ export const setAlertAssigneesRoute = (
 
           const result = await updateAssignees({ context, index, assignees, ...selector });
 
-          const updatedAlertIds = getUpdatedAlertIds(result, prefetched?.changedIds ?? []);
-          // Elasticsearch can skip every matched alert on a version conflict and still answer
-          // with a success. The prefetch list then names alerts that did not change.
-          if (eventBus && prefetched && updatedAlertIds.length > 0 && result.updated) {
+          // The route sends no event for an update that has failures. The prefetch names the
+          // alerts and the assignees that change when all the alerts are updated, so it does not
+          // state facts for a part of them.
+          // Elasticsearch can also skip every matched alert on a version conflict and still
+          // answer with a success. The prefetch list then names alerts that did not change.
+          const hasFailures = (result.failures ?? []).length > 0;
+          if (eventBus && prefetched?.changedIds.length && result.updated && !hasFailures) {
             void eventBus.emitAlertAssigneesChanged(request, {
-              alertIds: updatedAlertIds.slice(0, MAX_ALERTS_PER_TRIGGER),
+              alertIds: prefetched.changedIds.slice(0, MAX_ALERTS_PER_TRIGGER),
               assigneesAdded: prefetched.actualAdded,
               assigneesRemoved: prefetched.actualRemoved,
               // The selection limit is equal to MAX_ALERTS_PER_TRIGGER, so `prefetched.truncated`
