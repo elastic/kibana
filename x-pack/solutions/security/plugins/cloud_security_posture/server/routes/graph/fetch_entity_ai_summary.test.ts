@@ -120,14 +120,6 @@ describe('fetchEntityAiSummary', () => {
     expect(logger.debug).toHaveBeenCalled();
   });
 
-  it('returns undefined without a warning when the datastream does not exist', async () => {
-    getLatestByEntityId.mockRejectedValue(new Error('index_not_found_exception: no such index'));
-
-    await expect(run()).resolves.toBeUndefined();
-    expect(logger.warn).not.toHaveBeenCalled();
-    expect(logger.debug).toHaveBeenCalled();
-  });
-
   it('returns undefined and warns on any other error, without logging the entity id', async () => {
     getLatestByEntityId.mockRejectedValue(new Error('boom'));
 

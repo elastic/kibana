@@ -13,7 +13,6 @@ import { AI_SUMMARY_TEXT_MAX_LENGTH } from '@kbn/cloud-security-posture-common/s
 import type { GraphAiSummary } from './types';
 
 const FORBIDDEN_STATUS_CODE = 403;
-const INDEX_NOT_FOUND_EXCEPTION = 'index_not_found_exception';
 
 const getStatusCode = (error: unknown): number | undefined =>
   typeof error === 'object' && error !== null && 'statusCode' in error
@@ -63,12 +62,8 @@ export const fetchEntityAiSummary = async ({
       logger.debug('Entity AI summary is not readable by the current user');
       return undefined;
     }
-    const message = getMessage(error);
-    if (message.includes(INDEX_NOT_FOUND_EXCEPTION)) {
-      logger.debug('Entity metadata datastream does not exist, skipping the entity AI summary');
-      return undefined;
-    }
-    logger.warn(`Failed to read entity AI summary: ${message}`);
+    // A missing metadata data stream never reaches this point: the entity store client maps it to no doc.
+    logger.warn(`Failed to read entity AI summary: ${getMessage(error)}`);
     return undefined;
   }
 };
