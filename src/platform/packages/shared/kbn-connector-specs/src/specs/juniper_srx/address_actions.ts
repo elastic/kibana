@@ -197,7 +197,7 @@ export const addressActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'destroy',
     description:
-      'Stage the removal of an IP address or prefix from the containment address set. Always removes the set membership, and removes the address entry itself only when no other address set still references it, because the device refuses to delete an address a set still uses and a dangling reference fails the commit for everyone editing the device. Nothing changes until commitConfig runs. An existing entry of the derived name that holds another prefix, or no ip-prefix at all, is refused, so an entry that is not this address is never deleted. Sends one configuration request, preceded by one lookup that reads the address book. If the device does not confirm the load, the action fails with an error that names what was sent and what the device answered, and never reports staged. Returns the address entry name, whether the entry was removed, the sets that still reference it and an outcome of staged or alreadyAbsent.',
+      'Stage the removal of an IP address or prefix from the containment address set. Removes the set membership only. The address entry itself is always left on the device, because the connector cannot tell an entry it created from one an administrator created under the same derived name, and a security policy or a NAT rule can reference an entry without the address book showing it. Nothing changes until commitConfig runs. An existing entry of the derived name that holds another prefix, or no ip-prefix at all, is refused, so an entry that is not this address is never deleted. Sends one configuration request, preceded by one lookup that reads the address book. If the device does not confirm the load, the action fails with an error that names what was sent and what the device answered, and never reports staged. Returns the address entry name, whether the entry was removed, the sets that still reference it and an outcome of staged or alreadyAbsent.',
     input: UnblockIpInputSchema,
     handler: async (ctx, input: UnblockIpInput) => {
       const action = 'unblockIp';
@@ -223,20 +223,21 @@ export const addressActions: ConnectorSpec['actions'] = {
       }
 
       const referencedBy = otherSetsReferencing(view, addressName, memberOf);
-      const removeEntry = referencedBy.length === 0 && view.addresses.has(addressName);
-      const statements = [
-        ...memberOf.map(
-          (set) => `delete security address-book ${book} address-set ${set} address ${addressName}`
-        ),
-        ...(removeEntry ? [`delete security address-book ${book} address ${addressName}`] : []),
-      ];
+      // Only the set membership is removed. The address entry itself is left on the device: the
+      // connector cannot tell an entry it created from one an administrator created under the same
+      // derived name, and an entry can also be referenced by a security policy or a NAT rule, which
+      // the address book does not show. Deleting it could break the next commit for everyone on the
+      // device, while an unused entry is harmless.
+      const statements = memberOf.map(
+        (set) => `delete security address-book ${book} address-set ${set} address ${addressName}`
+      );
       const written = await rpcRequest(ctx, { action, body: loadConfigurationBody(statements) });
       requireLoadSuccess(action, written, statements);
       return {
         staged: true,
         outcome: 'staged',
         addressName,
-        addressEntryDeleted: removeEntry,
+        addressEntryDeleted: false,
         referencedBy,
         statements,
         committed: false,

@@ -237,6 +237,18 @@ describe('rollbackConfig', () => {
     });
   });
 
+  it('does not commit when the device does not confirm the rollback load', async () => {
+    // Without this guard an unconfirmed load would commit whatever the shared candidate holds.
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(xmlReply('<rollback-config-results></rollback-config-results>'));
+    const ctx = mockCtx({ request });
+    await expect(runAction('rollbackConfig', ctx, { rollbackIndex: 3 })).rejects.toThrow(
+      'did not confirm that it loaded configuration 3'
+    );
+    expect(sentBodies(ctx)).toEqual(['<rollback-config><index>3</index></rollback-config>']);
+  });
+
   it('discards the loaded candidate and names both outcomes when the commit is refused', async () => {
     const request = jest
       .fn()

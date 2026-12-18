@@ -100,8 +100,57 @@ const HOST_PREFIX_LENGTH = { ipv4: 32, ipv6: 128 } as const;
  * case. Comparing a caller value with a stored one is only meaningful in this form: without it a
  * repeat block of a bare address reads as a conflict with the entry the first call created.
  */
+const IPV6_GROUPS = 8;
+
+/**
+ * An IPv6 address in the shortest form of RFC 5952, which is how Junos stores and returns one:
+ * lower case, no leading zeros in a group, and the longest run of two or more zero groups replaced
+ * by `::`. Junos answers a blocked `2001:db8:0:0::1` with `2001:db8::1`, so without this an address
+ * could not be unblocked with the same value that blocked it. A value this function cannot parse as
+ * eight groups is returned lower-cased and otherwise unchanged, so the device's own answer decides.
+ */
+const compressIpv6 = (value: string): string => {
+  const halves = value.split('::');
+  if (halves.length > 2) return value;
+  const parse = (part: string): string[] => (part === '' ? [] : part.split(':'));
+  const head = parse(halves[0]);
+  const tail = halves.length === 2 ? parse(halves[1]) : [];
+  // An embedded IPv4 tail (::ffff:192.0.2.1) has no single hexadecimal form; leave it to the device.
+  if ([...head, ...tail].some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return value;
+  const missing = IPV6_GROUPS - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return value;
+  const groups = [
+    ...head,
+    ...Array<string>(halves.length === 2 ? missing : 0).fill('0'),
+    ...tail,
+  ].map((group) => group.replace(/^0+(?=.)/, ''));
+
+  let runStart = -1;
+  let runLength = 0;
+  let bestStart = -1;
+  let bestLength = 0;
+  groups.forEach((group, index) => {
+    if (group !== '0') {
+      runStart = -1;
+      runLength = 0;
+      return;
+    }
+    runStart = runStart === -1 ? index : runStart;
+    runLength += 1;
+    if (runLength > bestLength) {
+      bestStart = runStart;
+      bestLength = runLength;
+    }
+  });
+  if (bestLength < 2) return groups.join(':');
+  return `${groups.slice(0, bestStart).join(':')}::${groups.slice(bestStart + bestLength).join(':')}`;
+};
+
 export const canonicalPrefix = (value: string): string => {
-  const lowered = isIpv6(value) ? value.toLowerCase() : value;
-  if (prefixLengthOf(lowered) !== undefined) return lowered;
-  return `${lowered}/${isIpv6(lowered) ? HOST_PREFIX_LENGTH.ipv6 : HOST_PREFIX_LENGTH.ipv4}`;
+  const slash = value.indexOf('/');
+  const address = slash < 0 ? value : value.slice(0, slash);
+  const suffix = slash < 0 ? '' : value.slice(slash);
+  const normalised = isIpv6(address) ? compressIpv6(address.toLowerCase()) : address;
+  if (suffix !== '') return `${normalised}${suffix}`;
+  return `${normalised}/${isIpv6(normalised) ? HOST_PREFIX_LENGTH.ipv6 : HOST_PREFIX_LENGTH.ipv4}`;
 };

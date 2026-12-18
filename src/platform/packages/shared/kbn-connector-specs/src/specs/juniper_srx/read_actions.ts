@@ -66,7 +66,7 @@ export const readActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the security policies on the SRX. Reads the configuration, so a suspended policy is still listed and carries an inactive flag, and the candidate database also shows edits that are staged but not yet committed. Use the committed database to see what the device enforces right now. The zone and name filters narrow the subtree the device reads. Returns each policy with its zones, its match, its action and whether it is inactive, plus the count and whether the answer was cut at the limit. Sends one request.',
+      'List the zone-pair security policies on the SRX, those configured under a from-zone and to-zone pair. Global policies, which the device keeps under security policies global, are not read and are not supported by this connector. Reads the configuration, so a suspended policy is still listed and carries an inactive flag, and the candidate database also shows edits that are staged but not yet committed. Use the committed database to see what the device enforces right now. The zone and name filters narrow the subtree the device reads. Returns each policy with its zones, its match, its action and whether it is inactive, plus the count and whether the answer was cut at the limit. Sends one request.',
     input: ListSecurityPoliciesInputSchema,
     handler: async (ctx, input: ListSecurityPoliciesInput) => {
       const answer = await rpcRequest(ctx, {

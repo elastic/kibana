@@ -45,8 +45,32 @@ describe('the address entry name the connector derives', () => {
     ['192.0.2.0/24', '192.0.2.0/24'],
     ['2001:DB8::1', '2001:db8::1/128'],
     ['2001:db8::/64', '2001:db8::/64'],
+    // Junos stores and returns IPv6 in the shortest form of RFC 5952, so an uncompressed input
+    // has to reach the same stored value or the block cannot be undone with the value that made it.
+    ['2001:db8:0:0::1', '2001:db8::1/128'],
+    ['2001:0db8::1', '2001:db8::1/128'],
+    ['2001:0db8:0000:0000:0000:0000:0000:0001', '2001:db8::1/128'],
+    ['2001:db8:0:0:1:0:0:1', '2001:db8::1:0:0:1/128'],
+    ['2001:0db8:0000:0000:0000:0000:0000:0001/128', '2001:db8::1/128'],
+    ['::1', '::1/128'],
+    // A single zero group is never shortened to ::, and one zero run only is replaced.
+    ['1:2:3:4:5:6:7:0', '1:2:3:4:5:6:7:0/128'],
   ])('reads %s as the stored form %s', (value, canonical) => {
     expect(canonicalPrefix(value)).toBe(canonical);
+  });
+
+  it('gives every written form of one address the same entry name', () => {
+    const names = [
+      '2001:db8:0:0::1',
+      '2001:0db8::1',
+      '2001:DB8::1',
+      '2001:0db8:0000:0000:0000:0000:0000:0001',
+    ].map((value) => addressEntryName(canonicalPrefix(value)));
+    expect(new Set(names).size).toBe(1);
+  });
+
+  it('leaves a value it cannot read as eight groups to the device', () => {
+    expect(canonicalPrefix('::ffff:192.0.2.1')).toBe('::ffff:192.0.2.1/128');
   });
 
   it('never produces a name longer than the device allows', () => {
@@ -258,21 +282,30 @@ describe('unblockIp', () => {
     sets: [{ name: 'SOAR-CONTAINMENT', address: [{ name: 'SOAR-SEED' }, { name: BLOCKED.name }] }],
   };
 
-  it('removes the membership first, then the address entry', async () => {
+  it('removes the set membership and leaves the address entry on the device', async () => {
     const ctx = mockCtx({ request: bookThenWrite(addressBookJson(member)) });
     const result = await runAction('unblockIp', ctx, { ipAddress: '192.0.2.250/32' });
     expect(result).toEqual({
       staged: true,
       outcome: 'staged',
       addressName: '192_0_2_250_32',
-      addressEntryDeleted: true,
+      addressEntryDeleted: false,
       referencedBy: [],
       statements: [
         'delete security address-book global address-set SOAR-CONTAINMENT address 192_0_2_250_32',
-        'delete security address-book global address 192_0_2_250_32',
       ],
       committed: false,
     });
+  });
+
+  it('never deletes an address entry an administrator may own or a policy may reference', async () => {
+    const ctx = mockCtx({ request: bookThenWrite(addressBookJson(member)) });
+    const result = await runAction('unblockIp', ctx, { ipAddress: '192.0.2.250/32' });
+    expect(result.addressEntryDeleted).toBe(false);
+    // Only the address-set membership is deleted; no bare `address <name>` removal is ever staged.
+    expect(result.statements).toEqual([
+      'delete security address-book global address-set SOAR-CONTAINMENT address 192_0_2_250_32',
+    ]);
   });
 
   it('keeps the address entry when another address set still references it', async () => {
@@ -354,7 +387,7 @@ describe('an existing entry that is not the requested address', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('still removes an entry whose stored prefix is the same address in another form', async () => {
+  it('still removes the membership when the stored prefix is the same address in another form', async () => {
     const request = bookThenWrite(
       addressBookJson({
         addresses: [SEED, { name: NAME, 'ip-prefix': '192.0.2.250/32' }],
@@ -362,7 +395,7 @@ describe('an existing entry that is not the requested address', () => {
       })
     );
     const result = await runAction('unblockIp', mockCtx({ request }), { ipAddress: '192.0.2.250' });
-    expect(result).toMatchObject({ staged: true, addressEntryDeleted: true });
+    expect(result).toMatchObject({ staged: true, addressEntryDeleted: false });
   });
 });
 

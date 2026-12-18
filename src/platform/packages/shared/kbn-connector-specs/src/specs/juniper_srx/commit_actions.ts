@@ -11,6 +11,7 @@ import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import {
   answerMessage,
   buildXml,
+  describeAnswer,
   deviceWarnings,
   hasElement,
   junosText,
@@ -197,7 +198,7 @@ export const commitActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Roll the device configuration back. Index 0 replaces the candidate configuration with the running configuration, which discards every uncommitted edit on the device, including edits staged by other users, and does NOT commit. An index from 1 to 49 loads that earlier committed configuration and then commits it, in two sequential requests, which reverts every change made since that commit, by anyone. When the commit fails after the load succeeded, the connector sends one rollback at index 0 and reports both outcomes.',
+      'Roll the device configuration back. Index 0 replaces the candidate configuration with the running configuration, which discards every uncommitted edit on the device, including edits staged by other users, and does NOT commit. An index from 1 to 49 loads that earlier committed configuration and then commits it, in two sequential requests, which reverts every change made since that commit, by anyone. The commit is sent only when the device confirms the load; an unconfirmed load fails the action and commits nothing. When the commit fails after the load succeeded, the connector sends one rollback at index 0 and reports both outcomes.',
     input: RollbackConfigInputSchema,
     handler: async (ctx, input: RollbackConfigInput) => {
       const action = 'rollbackConfig';
@@ -217,6 +218,17 @@ export const commitActions: ConnectorSpec['actions'] = {
           warnings: deviceWarnings(loadAnswer),
           message: answerMessage(loadAnswer),
         };
+      }
+
+      // A nonzero index commits the whole device, so the load must be confirmed first. Without this
+      // an unconfirmed load would commit whatever the shared candidate already holds instead of the
+      // configuration that was asked for.
+      if (!loaded) {
+        throw new Error(
+          `Juniper SRX ${action}: the device did not confirm that it loaded configuration ${input.rollbackIndex} (no load-success in its answer), so nothing was committed. The device answered: ${describeAnswer(
+            loadAnswer
+          )}. The candidate configuration of the device is unchanged by this action.`
+        );
       }
 
       try {
