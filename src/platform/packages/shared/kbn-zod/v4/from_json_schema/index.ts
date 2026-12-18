@@ -27,6 +27,8 @@ import { inlineRootJsonSchemaRef, normalizeJsonSchemaTypeArrays } from '../json_
 
 export type { JsonSchema } from './types';
 export { extractMeta as extractUiMeta } from './meta_utils';
+export { getUnsupportedJsonSchemaPatterns } from './re2_pattern';
+export type { UnsupportedJsonSchemaPattern } from './re2_pattern';
 
 export interface FromJSONSchemaOptions {
   /**
