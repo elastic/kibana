@@ -170,49 +170,71 @@ describe('external source form utils', () => {
   });
 
   describe('toUpdatePayload', () => {
-    it('sends only the metadata, because the type and kind cannot change', () => {
-      expect(toUpdatePayload({ ...values, tags: ['prod'], routingTags: ['sre'] })).toEqual({
-        metadata: {
-          name: 'Datadog production',
-          description: 'Production monitors',
-          tags: ['prod'],
-          routing_tags: ['sre'],
-        },
+    const initial: ExternalSourceFormValues = {
+      ...values,
+      tags: ['prod'],
+      routingTags: ['sre'],
+    };
+
+    it('returns undefined when nothing changed', () => {
+      expect(toUpdatePayload(initial, initial)).toBeUndefined();
+    });
+
+    it('returns undefined when the only change is whitespace that trimming removes', () => {
+      expect(
+        toUpdatePayload({ ...initial, name: '  Datadog production  ' }, initial)
+      ).toBeUndefined();
+    });
+
+    it('sends only the changed fields, so the server keeps the others', () => {
+      expect(toUpdatePayload({ ...initial, name: '  Datadog EU  ' }, initial)).toEqual({
+        metadata: { name: 'Datadog EU' },
       });
     });
 
-    it('trims the name and the description', () => {
+    it('sends the whole tag list when a tag is added or removed', () => {
       expect(
-        toUpdatePayload({ ...values, name: '  Datadog  ', description: '  Monitors  ' }).metadata
-      ).toMatchObject({ name: 'Datadog', description: 'Monitors' });
+        toUpdatePayload({ ...initial, tags: ['prod', 'eu'], routingTags: [] }, initial)
+      ).toEqual({ metadata: { tags: ['prod', 'eu'], routing_tags: null } });
     });
 
-    it('sends null for a blank description and empty tag lists, which clears them', () => {
-      expect(toUpdatePayload({ ...values, description: '   ' })).toEqual({
-        metadata: {
-          name: 'Datadog production',
-          description: null,
-          tags: null,
-          routing_tags: null,
-        },
+    it('sends null for a description and tags that were cleared', () => {
+      expect(toUpdatePayload({ ...initial, description: '   ', tags: [] }, initial)).toEqual({
+        metadata: { description: null, tags: null },
       });
     });
 
-    it('omits the routing tags for a signal source', () => {
+    it('sends a description that was added to a source without one', () => {
       expect(
-        toUpdatePayload({ ...values, kind: 'signal', routingTags: ['sre'] }).metadata
-      ).not.toHaveProperty('routing_tags');
+        toUpdatePayload(
+          { ...initial, description: 'Owned by SRE' },
+          { ...initial, description: '' }
+        )
+      ).toEqual({ metadata: { description: 'Owned by SRE' } });
+    });
+
+    it('never sends routing tags for a signal source', () => {
+      const signal: ExternalSourceFormValues = { ...initial, kind: 'signal', routingTags: [] };
+
+      expect(
+        toUpdatePayload({ ...signal, name: 'Datadog EU', routingTags: ['sre'] }, signal)
+      ).toEqual({ metadata: { name: 'Datadog EU' } });
     });
 
     it.each([
-      ['an alert with every field', { ...values, tags: ['prod'], routingTags: ['sre'] }],
-      ['an alert with every optional field cleared', { ...values, description: '' }],
+      ['a renamed alert', { ...initial, name: 'Datadog EU' }],
       [
-        'a signal with leftover routing tags',
-        { ...values, kind: 'signal' as const, routingTags: ['sre'] },
+        'an alert with every optional field cleared',
+        { ...initial, description: '', tags: [], routingTags: [] },
+      ],
+      [
+        'a signal with a new description',
+        { ...initial, kind: 'signal' as const, description: 'New' },
       ],
     ])('builds a body the update schema accepts for %s', (_label, input) => {
-      expect(updateExternalSourceDataSchema.safeParse(toUpdatePayload(input)).success).toBe(true);
+      expect(
+        updateExternalSourceDataSchema.safeParse(toUpdatePayload(input, initial)).success
+      ).toBe(true);
     });
   });
 });

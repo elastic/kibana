@@ -518,6 +518,36 @@ describe('ExternalSourceFlyout', () => {
       );
     }, 30_000);
 
+    it('patches only the fields that changed', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { http, onDone } = renderFlyout(EXISTING_SOURCE);
+      http.patch.mockResolvedValueOnce(UPDATED_SOURCE);
+
+      const nameInput = screen.getByTestId('externalSourceNameInput');
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Datadog EU');
+      await blurField(user);
+      await user.click(getSubmitButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(http.patch).toHaveBeenCalledWith(
+        `${ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH}/source-1`,
+        { body: JSON.stringify({ metadata: { name: 'Datadog EU' } }) }
+      );
+    }, 30_000);
+
+    it('closes without a request when the only edit is whitespace', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { http, onDone } = renderFlyout(EXISTING_SOURCE);
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), '   ');
+      await blurField(user);
+      await user.click(getSubmitButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(http.patch).not.toHaveBeenCalled();
+    }, 30_000);
+
     it('stays on the form when the source cannot be updated', async () => {
       const user = userEvent.setup({ delay: null });
       const { http, notifications, onDone } = renderFlyout(EXISTING_SOURCE);

@@ -5,9 +5,15 @@
  * 2.0.
  */
 
+import { isEqual } from 'lodash';
 import type { CreateExternalSourceData, UpdateExternalSourceData } from '@kbn/alerting-v2-schemas';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
 import type { ExternalSourceFormState, ExternalSourceFormValues } from './types';
+
+/** The form fields that make up the metadata of an external source. */
+type MetadataFields = Omit<ExternalSourceFormState, 'type'>;
+
+type UpdateMetadata = NonNullable<UpdateExternalSourceData['metadata']>;
 
 export const DEFAULT_EXTERNAL_SOURCE_FORM_STATE: ExternalSourceFormState = {
   type: null,
@@ -18,7 +24,7 @@ export const DEFAULT_EXTERNAL_SOURCE_FORM_STATE: ExternalSourceFormState = {
   routingTags: [],
 };
 
-/** Narrows the form state to values with a chosen type, which every request body needs. */
+/** Narrows the form state to values with a chosen type, which the create request body needs. */
 export const hasSourceType = (
   values: ExternalSourceFormState
 ): values is ExternalSourceFormValues => values.type !== null;
@@ -51,7 +57,7 @@ const toMetadata = ({
   description,
   tags,
   routingTags,
-}: ExternalSourceFormValues): CreateExternalSourceData['metadata'] => {
+}: MetadataFields): CreateExternalSourceData['metadata'] => {
   const trimmedDescription = description.trim();
 
   return {
@@ -70,24 +76,44 @@ export const toCreatePayload = (values: ExternalSourceFormValues): CreateExterna
 });
 
 /**
- * Builds the update request body. The type and kind are left out because they cannot change. A
- * field the form leaves blank is sent as `null`, which clears it. Routing tags are left out for
- * signals, which never have them.
+ * The metadata as a PATCH sends it: a field left blank is `null`, which clears it, and routing
+ * tags are left out for signals, which never have them.
  */
-export const toUpdatePayload = (values: ExternalSourceFormValues): UpdateExternalSourceData => {
+const toUpdateMetadata = (fields: MetadataFields): UpdateMetadata => {
   const {
     name,
     description = null,
     tags = null,
     routing_tags: routingTags = null,
-  } = toMetadata(values);
+  } = toMetadata(fields);
 
   return {
-    metadata: {
-      name,
-      description,
-      tags,
-      ...(values.kind === 'alert' ? { routing_tags: routingTags } : {}),
-    },
+    name,
+    description,
+    tags,
+    ...(fields.kind === 'alert' ? { routing_tags: routingTags } : {}),
   };
+};
+
+/**
+ * Builds the update request body from the metadata fields that differ from `initial`, so fields
+ * the user did not change keep the values stored on the server. The type and kind are left out
+ * because they cannot change. Returns `undefined` when no field changed.
+ */
+export const toUpdatePayload = (
+  values: MetadataFields,
+  initial: MetadataFields
+): UpdateExternalSourceData | undefined => {
+  const next = toUpdateMetadata(values);
+  const previous = toUpdateMetadata(initial);
+  const metadata: UpdateMetadata = {
+    ...(isEqual(next.name, previous.name) ? {} : { name: next.name }),
+    ...(isEqual(next.description, previous.description) ? {} : { description: next.description }),
+    ...(isEqual(next.tags, previous.tags) ? {} : { tags: next.tags }),
+    ...(isEqual(next.routing_tags, previous.routing_tags)
+      ? {}
+      : { routing_tags: next.routing_tags }),
+  };
+
+  return Object.keys(metadata).length > 0 ? { metadata } : undefined;
 };

@@ -27,7 +27,7 @@ import { useUpdateExternalSource } from '../../hooks/use_update_external_source'
 import { ConfirmExternalSourceClose } from './confirm_external_source_close';
 import { ExternalSourceCredentials } from './external_source_credentials';
 import { ExternalSourceForm } from './external_source_form';
-import { toCreatePayload, toUpdatePayload } from './form_utils';
+import { toCreatePayload, toFormState, toUpdatePayload } from './form_utils';
 import type { ExternalSourceFormValues } from './types';
 import { useExternalSourceForm } from './use_external_source_form';
 
@@ -51,11 +51,23 @@ export const ExternalSourceFlyout = ({ source, onClose, onDone }: ExternalSource
 
   const save = useCallback(
     async (values: ExternalSourceFormValues) => {
-      const request = source
-        ? updateExternalSource({ id: source.id, data: toUpdatePayload(values) })
-        : createExternalSource(toCreatePayload(values));
-      const saved = await request.catch(() => undefined);
-      if (!saved) {
+      if (!source) {
+        const created = await createExternalSource(toCreatePayload(values)).catch(() => undefined);
+        if (!created) {
+          return;
+        }
+        onDone();
+        return;
+      }
+
+      // Undefined when the only edits were whitespace that trimming removes.
+      const data = toUpdatePayload(values, toFormState(source));
+      if (!data) {
+        onDone();
+        return;
+      }
+      const updated = await updateExternalSource({ id: source.id, data }).catch(() => undefined);
+      if (!updated) {
         return;
       }
       onDone();
