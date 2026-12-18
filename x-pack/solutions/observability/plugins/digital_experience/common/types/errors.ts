@@ -37,6 +37,8 @@ export interface JsErrorOccurrence {
   version: string | null;
   sessionId: string | null;
   tabId?: string | null;
+  /** The remote cluster the occurrence was read from, whose indices its trace is looked for in; unset for this cluster's. */
+  cluster?: string;
   backendSpanCount?: number;
   openableInApm?: boolean;
   traceIndices?: string | null;

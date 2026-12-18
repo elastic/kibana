@@ -15,6 +15,7 @@ import {
   toApplicationSearch,
 } from '../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import { onCluster } from '../network/otel/with_backend_spans';
 import { getErrorOccurrence, isValidCursor } from './get_error_occurrence';
 
 export const APPLICATION_ERROR_OCCURRENCE_ENDPOINT =
@@ -55,17 +56,21 @@ export const errorOccurrenceRouteRepository = createDigitalExperienceServerRoute
     );
     const { occurrence } = result;
     if (!occurrence?.traceId) return result;
-    const { traceId, timestamp } = occurrence;
+    const { traceId, timestamp, cluster } = occurrence;
     const traces = await getBackendTracesOfRequests({
       esClient: search.esClient,
       logger: resources.logger,
-      getBackendIndices: async () =>
-        getBackendTraceIndices(
+      getBackendIndices: async () => {
+        const indices = await getBackendTraceIndices(
           resources.plugins.apmDataAccess,
           (await resources.context.core).savedObjects.client
-        ),
+        );
+        // An occurrence read from a remote cluster was traced there, so its spans are too.
+        return cluster ? onCluster(indices, cluster) : indices;
+      },
       requests: [{ traceId, startTime: timestamp, durationMs: 0 }],
       description: 'the error trace',
+      cluster,
     });
     const backend = traces?.get(traceId);
     return backend

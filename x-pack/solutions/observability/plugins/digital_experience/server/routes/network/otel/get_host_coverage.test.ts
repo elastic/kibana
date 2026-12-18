@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { LOCAL_INDICES } from '../../../../common/indices';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { createTracedEsClientMock } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getHostCoverage } from './get_host_coverage';
 
@@ -41,5 +41,26 @@ describe('getHostCoverage', () => {
     await expect(getHostCoverage({ esClient, ...params }, 'traces-*')).rejects.toThrow(
       'Incomplete browser trace search'
     );
+  });
+  it('looks for the traces of every remote cluster in their own backend indices', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    const buckets = [{ key: { trace: 'a', url: 'https://shop.example/cart' }, doc_count: 1 }];
+    client.search.mockResolvedValue({
+      aggregations: {
+        pairs: { buckets },
+        traces: { buckets: [{ key: 'a', doc_count: 2, transactions: { doc_count: 1 } }] },
+      },
+    } as never);
+    await getHostCoverage(
+      { esClient, ...params, indices: resolveIndices(['*']) },
+      'traces-apm*,eu-west:custom-traces-*'
+    );
+    // This cluster's browser and backend searches come first, then those of the remote clusters.
+    expect(client.search.mock.calls.map(([request]) => request?.index)).toEqual([
+      'traces-*.otel-*',
+      'traces-apm*,eu-west:custom-traces-*',
+      '*:traces-*.otel-*',
+      '*:traces-apm*,eu-west:custom-traces-*',
+    ]);
   });
 });
