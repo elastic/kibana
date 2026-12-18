@@ -7,12 +7,14 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { translateKuery } from '../../../../common/kuery';
 import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import {
   buildListMobileSessionsRequest,
   buildMobileSessionsHistogramRequest,
   listMobileSessions,
   toMobileSessionSummary,
+  withFreeTextTerms,
   type ListMobileSessionsParams,
 } from './list_mobile_sessions';
 
@@ -80,21 +82,38 @@ describe('buildListMobileSessionsRequest', () => {
     });
   });
 
-  it('searches across both search and app.installation_id wildcards and applies mobile filters', () => {
+  it('applies the KQL query, with its field-less terms searched across the identifying values, and the mobile filters', () => {
+    const translation = translateKuery('Inst-42 and crash_count >= 1');
+    if ('issue' in translation) {
+      throw new Error(translation.issue);
+    }
     const req = buildListMobileSessionsRequest({
       ...BASE_PARAMS,
-      search: 'Inst-42',
+      kuery: translation.query,
       filters: { release: [{ value: '2.3.0', exclude: false }] },
     });
 
     const filters = (req.query as { bool: { filter: unknown[] } }).bool.filter;
     expect(filters).toContainEqual({
       bool: {
-        should: [
-          { wildcard: { search: { value: '*inst-42*' } } },
-          { wildcard: { 'app.installation_id': { value: '*inst-42*', case_insensitive: true } } },
+        filter: [
+          {
+            bool: {
+              should: [
+                { wildcard: { search: { value: '*inst-42*' } } },
+                {
+                  wildcard: {
+                    'app.installation_id': { value: '*inst-42*', case_insensitive: true },
+                  },
+                },
+              ],
+              minimum_should_match: 1,
+            },
+          },
+          {
+            bool: { should: [{ range: { crash_count: { gte: '1' } } }], minimum_should_match: 1 },
+          },
         ],
-        minimum_should_match: 1,
       },
     });
     expect(filters).toContainEqual({ terms: { 'app.version': ['2.3.0'] } });
@@ -221,5 +240,65 @@ describe('listMobileSessions', () => {
       sessionsWithErrors: 2,
       sessionsWithFailedRequests: 2,
     });
+  });
+});
+
+describe('withFreeTextTerms', () => {
+  const translate = (kuery: string) => {
+    const translation = translateKuery(kuery);
+    if ('issue' in translation) {
+      throw new Error(translation.issue);
+    }
+    return translation.query;
+  };
+
+  const searching = (value: string) => ({
+    bool: {
+      should: [
+        { wildcard: { search: { value } } },
+        { wildcard: { 'app.installation_id': { value, case_insensitive: true } } },
+      ],
+      minimum_should_match: 1,
+    },
+  });
+
+  it.each([
+    ['a part of a value', 'maya', '*maya*'],
+    ['any case', 'MAYA', '*maya*'],
+    ['a whole address', 'maya.chen@example.com', '*maya.chen@example.com*'],
+    ['a quoted phrase', '"iPhone 15"', '*iphone 15*'],
+  ])('searches a term with no field for %s', (_, kuery, pattern) => {
+    expect(withFreeTextTerms(translate(kuery))).toEqual(searching(pattern));
+  });
+
+  it('escapes the wildcard characters of a term', () => {
+    expect(withFreeTextTerms(translate('"a*b"'))).toEqual(searching('*a\\*b*'));
+  });
+
+  it('searches the terms with no field inside and and not', () => {
+    expect(withFreeTextTerms(translate('maya and os.name : iOS'))).toEqual({
+      bool: {
+        filter: [
+          searching('*maya*'),
+          { bool: { should: [{ match: { 'os.name': 'iOS' } }], minimum_should_match: 1 } },
+        ],
+      },
+    });
+    expect(withFreeTextTerms(translate('not iphone'))).toEqual({
+      bool: { must_not: searching('*iphone*') },
+    });
+  });
+
+  it('leaves a term that names a field, a wildcard and a range as translated', () => {
+    for (const kuery of [
+      'user.key : maya',
+      'user.key : *maya*',
+      'search : *maya*',
+      'maya*',
+      'crash_count > 1',
+      'not user.key : *',
+    ]) {
+      expect(withFreeTextTerms(translate(kuery))).toEqual(translate(kuery));
+    }
   });
 });

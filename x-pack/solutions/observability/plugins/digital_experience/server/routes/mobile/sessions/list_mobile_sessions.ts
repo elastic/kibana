@@ -51,7 +51,6 @@ export interface ListMobileSessionsParams {
   environment?: string;
   filters?: MobileFilters;
   kuery?: estypes.QueryDslQueryContainer;
-  search?: string;
   issueFilters?: MobileSessionListIssueFilters;
   sortField: MobileSessionSortField;
   sortDirection: 'asc' | 'desc';
@@ -94,22 +93,51 @@ const NOT_BACKGROUND_ONLY: estypes.QueryDslQueryContainer = {
 
 const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
 
-/** Matches free-text terms across `search` and `app.installation_id` (for pre-existing summaries). */
-const searchFilter = (search: string | undefined): estypes.QueryDslQueryContainer[] => {
-  const term = search?.trim().toLowerCase();
-  if (!term) return [];
-  const pattern = `*${escapeWildcard(term)}*`;
-  return [
-    {
-      bool: {
-        should: [
-          { wildcard: { search: { value: pattern } } },
-          { wildcard: { 'app.installation_id': { value: pattern, case_insensitive: true } } },
-        ],
-        minimum_should_match: 1,
-      },
+/** Matches a term anywhere in `search` and `app.installation_id` (for pre-existing summaries). */
+const searchClause = (term: string): estypes.QueryDslQueryContainer => {
+  const pattern = `*${escapeWildcard(term.trim().toLowerCase())}*`;
+  return {
+    bool: {
+      should: [
+        { wildcard: { search: { value: pattern } } },
+        { wildcard: { 'app.installation_id': { value: pattern, case_insensitive: true } } },
+      ],
+      minimum_should_match: 1,
     },
-  ];
+  };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * A KQL term with no field, e.g. `maya`, translates to a `multi_match` that reads every field, so
+ * it only finds a whole value. The sessions are looked up by part of an ID, an address or a device
+ * name, so each such term searches like the lookup of the session list does instead: anywhere in
+ * the session's identifying values, whatever the case. Terms that name a field are left alone.
+ */
+export const withFreeTextTerms = (
+  query: estypes.QueryDslQueryContainer
+): estypes.QueryDslQueryContainer => {
+  const rewrite = (node: unknown): unknown => {
+    if (Array.isArray(node)) {
+      return node.map(rewrite);
+    }
+    if (!isRecord(node)) {
+      return node;
+    }
+    const { multi_match: multiMatch } = node;
+    if (
+      isRecord(multiMatch) &&
+      !('fields' in multiMatch) &&
+      typeof multiMatch.query === 'string' &&
+      multiMatch.query.trim() !== ''
+    ) {
+      return searchClause(multiMatch.query);
+    }
+    return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, rewrite(value)]));
+  };
+  return rewrite(query) as estypes.QueryDslQueryContainer;
 };
 
 const issueClauses = (
@@ -149,10 +177,9 @@ const mobileSessionScopeFilters = ({
   environment,
   filters,
   kuery,
-  search,
 }: Pick<
   ListMobileSessionsParams,
-  'serviceName' | 'start' | 'end' | 'environment' | 'filters' | 'kuery' | 'search'
+  'serviceName' | 'start' | 'end' | 'environment' | 'filters' | 'kuery'
 >): estypes.QueryDslQueryContainer[] => [
   { term: { 'service.name': serviceName } },
   ...sessionOverlapFilters({
@@ -160,8 +187,7 @@ const mobileSessionScopeFilters = ({
     end: new Date(end).toISOString(),
   }),
   ...mobileFilterClauses(filters),
-  ...(kuery ? [kuery] : []),
-  ...searchFilter(search),
+  ...(kuery ? [withFreeTextTerms(kuery)] : []),
   environmentFilter([ENVIRONMENT_FIELD], environment),
 ];
 

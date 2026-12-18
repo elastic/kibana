@@ -11,7 +11,6 @@ import {
   EuiBadge,
   EuiButton,
   EuiEmptyPrompt,
-  EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIconTip,
@@ -74,7 +73,6 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
   const { sessionHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   const {
     state,
-    setSearch,
     setDuration,
     toggleIssue,
     clearIssues,
@@ -106,11 +104,6 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
       resetPage();
     }
   }, [filtersKey, state.page, history, resetPage]);
-
-  const [searchInput, setSearchInput] = useState(state.search);
-  useEffect(() => {
-    setSearchInput(state.search);
-  }, [state.search]);
 
   const [chartCollapsed, setChartCollapsed] = useState(readChartCollapsed);
   const toggleChart = useCallback(() => {
@@ -175,28 +168,6 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
       <EuiSpacer size="s" />
 
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive wrap>
-        <EuiFlexItem grow={false} css={{ inlineSize: 280 }}>
-          <EuiFieldSearch
-            compressed
-            fullWidth
-            placeholder={i18n.translate(
-              'xpack.digitalExperience.mobileSessions.searchPlaceholder',
-              {
-                defaultMessage: 'Search session ID, user, install ID, device…',
-              }
-            )}
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            onSearch={setSearch}
-            onBlur={() => {
-              if (searchInput !== state.search) {
-                setSearch(searchInput);
-              }
-            }}
-            isClearable
-            data-test-subj="digitalExperienceMobileSessionsSearch"
-          />
-        </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiSelect
             compressed

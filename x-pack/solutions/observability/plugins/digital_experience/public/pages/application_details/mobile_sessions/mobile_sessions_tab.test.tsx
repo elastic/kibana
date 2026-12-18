@@ -47,7 +47,6 @@ jest.mock('./hooks/use_mobile_sessions_query', () => ({
 }));
 
 const BASE_STATE: MobileSessionsListState = {
-  search: '',
   duration: undefined,
   minDurationMs: undefined,
   maxDurationMs: undefined,
@@ -167,7 +166,6 @@ describe('MobileSessionsTab', () => {
     } as unknown as ReturnType<typeof useApplicationLinks>);
     jest.mocked(useMobileSessionsQuery).mockReturnValue({
       state: BASE_STATE,
-      setSearch: jest.fn(),
       setDuration: jest.fn(),
       toggleIssue,
       clearIssues: jest.fn(),
@@ -239,7 +237,6 @@ describe('MobileSessionsTab', () => {
         selectedIssues: ['crashes'],
         hasActiveListFilters: true,
       },
-      setSearch: jest.fn(),
       setDuration: jest.fn(),
       toggleIssue,
       clearIssues: jest.fn(),
@@ -267,7 +264,6 @@ describe('MobileSessionsTab', () => {
   it('navigates in-app via application.navigateToUrl on row click and resets page on scope change', () => {
     jest.mocked(useMobileSessionsQuery).mockReturnValue({
       state: { ...BASE_STATE, page: 2 },
-      setSearch: jest.fn(),
       setDuration: jest.fn(),
       toggleIssue,
       clearIssues: jest.fn(),
