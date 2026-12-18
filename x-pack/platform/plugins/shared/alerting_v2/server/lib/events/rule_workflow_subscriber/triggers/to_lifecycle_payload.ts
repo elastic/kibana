@@ -23,6 +23,7 @@ export const toLifecycleWorkflowPayload = (event: RuleEvent): RuleLifecycleEvent
     rule: {
       ruleId,
       spaceId,
+      version: rule?.version ?? null,
       tags: [...(rule?.metadata.tags ?? [])],
     },
   };

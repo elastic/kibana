@@ -9,10 +9,10 @@
 
 import { errors } from '@elastic/elasticsearch';
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { IRouter, RequestHandler, RequestHandlerContext, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
+import type { z } from '@kbn/zod';
 
 import { routeDefinitionParamsMock } from './index.mock';
 import { definePingRoute } from './ping';
@@ -54,17 +54,22 @@ describe('Configure routes', () => {
         })
       );
 
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
-      expect(() => bodySchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-        `"[host]: expected value of type [string] but got [undefined]."`
-      );
-      expect(() => bodySchema.validate({ host: '' })).toThrowErrorMatchingInlineSnapshot(
-        `"[host]: \\"host\\" is not allowed to be empty"`
-      );
-      expect(() =>
-        bodySchema.validate({ host: 'localhost:9200' })
-      ).toThrowErrorMatchingInlineSnapshot(`"[host]: expected URI with scheme [http|https]."`);
-      expect(() => bodySchema.validate({ host: 'http://localhost:9200' })).not.toThrow();
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
+      for (const body of [
+        {},
+        { host: '' },
+        { host: 'localhost:9200' },
+        { host: 'ftp://localhost:9200' },
+        { host: 'http://localhost:9200', extra: true },
+      ]) {
+        expect(bodySchema.safeParse(body).success).toBe(false);
+      }
+      expect(bodySchema.parse({ host: 'http://localhost:9200' })).toEqual({
+        host: 'http://localhost:9200',
+      });
+      expect(bodySchema.parse({ host: 'https://localhost:9200' })).toEqual({
+        host: 'https://localhost:9200',
+      });
     });
 
     it('fails if setup is not on hold.', async () => {

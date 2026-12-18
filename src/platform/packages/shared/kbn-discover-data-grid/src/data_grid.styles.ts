@@ -20,6 +20,9 @@ export const DEFAULT_DATA_GRID_ROW_HEIGHT = 34;
 
 export const CELL_PADDING_PROPERTY = '--kbn-data-grid-cell-padding';
 const LINE_HEIGHT_PROPERTY = '--kbn-data-grid-line-height';
+const REVEAL_PROPERTY = '--kbn-data-grid-reveal';
+/** A CSS value that is 1 inside a hovered row or a cell with focus within, and 0 elsewhere. */
+export const DATA_GRID_REVEAL = `var(${REVEAL_PROPERTY})`;
 
 export const getDataGridStyles = (themeContext: UseEuiTheme) => {
   const { euiTheme } = themeContext;
@@ -31,6 +34,40 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     fontSize: euiFontSize(themeContext, 's').fontSize,
     lineHeight: euiFontSize(themeContext, 'm').lineHeight,
   };
+
+  const cell = css({
+    position: 'relative',
+    boxSizing: 'border-box',
+    minInlineSize: 0,
+    minBlockSize: `calc(var(${LINE_HEIGHT_PROPERTY}) + ${cellPadding} * 2)`,
+    padding: cellPadding,
+    overflowWrap: 'break-word',
+    whiteSpace: 'pre-wrap',
+    '&:focus': {
+      outline: 'none',
+    },
+    '&:focus-within': {
+      [REVEAL_PROPERTY]: '1',
+    },
+    '&:focus::after': {
+      content: '""',
+      position: 'absolute',
+      zIndex: 3,
+      pointerEvents: 'none',
+      inset: 0,
+      border: `${euiTheme.border.width.thick} solid ${euiTheme.components.dataGridRowBorderActive}`,
+      borderRadius: cellOutlineBorderRadius,
+    },
+    '&:hover:not(:focus)::after': {
+      content: '""',
+      position: 'absolute',
+      zIndex: 2,
+      pointerEvents: 'none',
+      inset: 0,
+      border: `${euiTheme.border.width.thick} solid ${euiTheme.components.dataGridRowBorderHover}`,
+      borderRadius: cellOutlineBorderRadius,
+    },
+  });
 
   return {
     tabGuard: css(euiScreenReaderOnly()),
@@ -138,6 +175,10 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       boxSizing: 'border-box',
       inlineSize: '100%',
       backgroundColor: euiTheme.components.dataGridRowBackground,
+      [REVEAL_PROPERTY]: '0',
+      '&:hover': {
+        [REVEAL_PROPERTY]: '1',
+      },
     }),
     // Lines separate rows, so none is drawn above the first row or below the last one.
     rowBorder: css({
@@ -163,33 +204,16 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
         backgroundImage: 'none',
       },
     }),
-    cell: css({
-      position: 'relative',
-      boxSizing: 'border-box',
-      minInlineSize: 0,
-      minBlockSize: `calc(var(${LINE_HEIGHT_PROPERTY}) + ${cellPadding} * 2)`,
-      padding: cellPadding,
-      overflowWrap: 'break-word',
-      whiteSpace: 'pre-wrap',
-      outline: 'none',
-      '&:focus::after': {
-        content: '""',
-        position: 'absolute',
-        zIndex: 3,
-        pointerEvents: 'none',
-        inset: 0,
-        border: `${euiTheme.border.width.thick} solid ${euiTheme.components.dataGridRowBorderActive}`,
-        borderRadius: cellOutlineBorderRadius,
-      },
-      '&:hover:not(:focus)::after': {
-        content: '""',
-        position: 'absolute',
-        zIndex: 2,
-        pointerEvents: 'none',
-        inset: 0,
-        border: `${euiTheme.border.width.thick} solid ${euiTheme.components.dataGridRowBorderHover}`,
-        borderRadius: cellOutlineBorderRadius,
-      },
+    cell,
+    // A control column is as wide as its controls need, so its cells center them without padding.
+    // A control is centered in the height of one padded line at the top of the cell, so it lines up
+    // with the row's first line and does not make a one-line row taller.
+    controlCell: css(cell, {
+      display: 'grid',
+      gridTemplateRows: `minmax(calc(var(${LINE_HEIGHT_PROPERTY}) + ${cellPadding} * 2), auto)`,
+      alignContent: 'start',
+      placeItems: 'center',
+      padding: 0,
     }),
   };
 };

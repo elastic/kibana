@@ -5,10 +5,12 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import { parse } from 'yaml';
 import { z } from '@kbn/zod/v4';
 import { buildFieldsZodValidator, ExecutionStatus } from '@kbn/workflows';
 import type { WorkflowYaml } from '@kbn/workflows/spec/schema';
+import { executionIoId } from '@kbn/workflows/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import { WorkflowRunFixture } from '@kbn/workflows-execution-engine/test_helpers';
 import {
@@ -135,23 +137,379 @@ const cases = [
       { idOrName: paddedIdentifier, changes: boundaryChanges },
     ],
   },
-  {
-    workflowId: ENDPOINT_POLICY_MANAGEMENT_APPLY_WORKFLOW_ID,
-    stepDefinition: applyEndpointPolicyChangeStepCommonDefinition,
-    samples: [
-      {
-        idOrName: 'policy-one',
-        changes: [{ op: 'set_field', path: 'mac.malware.mode', value: 'prevent' }],
-        expectedVersion: 'opaque-version',
-      },
-      {
-        idOrName: paddedIdentifier,
-        changes: boundaryChanges,
-        expectedVersion: 'v'.repeat(POLICY_IDENTIFIER_MAX_LENGTH),
-      },
-    ],
-  },
 ];
+
+const applyInputs = {
+  idOrName: 'policy-one',
+  changes: [{ op: 'set_field', path: 'mac.malware.mode', value: 'prevent' }],
+};
+const assessedPolicy = {
+  id: 'resolved-policy-id',
+  name: 'Resolved policy',
+  revision: 3,
+  version: 'opaque-assessed-version',
+};
+const enrollment = {
+  population: 'enrolled_agents',
+  source: 'fleet_status_aggregation',
+  status: { online: 1 },
+};
+const readyAssessment = {
+  status: 'success',
+  result: {
+    policy: assessedPolicy,
+    spaceId: 'policy-management',
+    requestedOperations: [],
+    requestedImpact: [],
+    expandedChanges: [],
+    normalizedDiff: [],
+    sideEffects: [],
+    globalBlockers: [],
+    advisories: [],
+    blastRadius: enrollment,
+    approvable: true,
+    approvedProposalDigest: 'a'.repeat(64),
+    confirmationMarkdown: '# Change table\n| Setting | From | To | Origin |',
+  },
+};
+const appliedResult = {
+  before: assessedPolicy,
+  after: { ...assessedPolicy, version: 'new-version' },
+  requestedChanges: [],
+  sideEffects: [],
+  residual: [],
+  enrollment,
+};
+
+const createApplyFixture = (
+  assessOutput: object = readyAssessment,
+  applyOutput: object = {
+    status: 'success',
+    result: appliedResult,
+  }
+) => {
+  const definition = getManagedWorkflowDefinition(ENDPOINT_POLICY_MANAGEMENT_APPLY_WORKFLOW_ID);
+  if (!definition?.yaml) throw new Error('Missing managed apply YAML');
+  const fixture = new WorkflowRunFixture({ spaceId: 'policy-management' });
+  const assessHandler = jest.fn(async (_context: StepHandlerContext) => ({ output: assessOutput }));
+  const applyHandler = jest.fn(async (_context: StepHandlerContext) => ({ output: applyOutput }));
+  fixture.dependencies.workflowsExtensions.getStepDefinition.mockImplementation((id) => {
+    if (id === assessEndpointPolicyChangeStepCommonDefinition.id) {
+      return { ...assessEndpointPolicyChangeStepCommonDefinition, handler: assessHandler };
+    }
+    if (id === applyEndpointPolicyChangeStepCommonDefinition.id) {
+      return { ...applyEndpointPolicyChangeStepCommonDefinition, handler: applyHandler };
+    }
+    return undefined;
+  });
+  fixture.dependencies.workflowsExtensions.hasStepDefinition.mockImplementation(
+    (id) =>
+      id === assessEndpointPolicyChangeStepCommonDefinition.id ||
+      id === applyEndpointPolicyChangeStepCommonDefinition.id
+  );
+  const execution = () => {
+    const value = fixture.workflowExecutionRepositoryMock.workflowExecutions.get(
+      'fake_workflow_execution_id'
+    );
+    if (!value) throw new Error('Missing execution');
+    return value;
+  };
+  const waitStep = () =>
+    Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
+      (step) => step.stepId === 'await_approval'
+    );
+  const run = (inputs: { idOrName: string; changes: object[] } = applyInputs) =>
+    fixture.runWorkflow({
+      workflowYaml: definition.yaml,
+      workflowId: definition.id,
+      inputs,
+      triggeredBy: 'manual',
+    });
+  const resume = async (approved: boolean) => {
+    const value = execution();
+    value.context = { ...value.context, resumeInput: { approved } };
+    await fixture.resumeWorkflow();
+  };
+  const output = (): object => JSON.parse(JSON.stringify(execution().context?.output));
+  return { fixture, assessHandler, applyHandler, execution, output, waitStep, run, resume };
+};
+
+describe('policy management apply approval gate', () => {
+  it.each([applyInputs, { idOrName: paddedIdentifier, changes: boundaryChanges }])(
+    'validates trigger inputs, pauses with server content, and binds the approved write to resolved identity',
+    async (inputs) => {
+      const { run, execution, output, waitStep, assessHandler, applyHandler, resume } =
+        createApplyFixture();
+      const definition = getManagedWorkflowDefinition(ENDPOINT_POLICY_MANAGEMENT_APPLY_WORKFLOW_ID);
+      const workflow = parse(definition?.yaml ?? '') as WorkflowYaml;
+      const trigger = workflow.triggers.find((candidate) => candidate.type === 'manual');
+      if (
+        !trigger ||
+        !('inputs' in trigger) ||
+        trigger.inputs === undefined ||
+        Array.isArray(trigger.inputs)
+      ) {
+        throw new Error('Missing manual trigger inputs');
+      }
+      const stepInputSchema = z.toJSONSchema(
+        assessEndpointPolicyChangeStepCommonDefinition.inputSchema,
+        {
+          target: 'draft-7',
+          io: 'input',
+        }
+      );
+      expect(collectSchemaEnums(trigger.inputs)).toEqual(collectSchemaEnums(stepInputSchema));
+      const validator = buildFieldsZodValidator(trigger.inputs);
+      await run(inputs);
+      expect(execution().status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
+      expect(() => validator.parse(execution().context?.inputs)).not.toThrow();
+      expect(assessHandler).toHaveBeenCalledTimes(1);
+      const expectedAssessment = assessEndpointPolicyChangeStepCommonDefinition.inputSchema.parse({
+        ...inputs,
+        includeApprovalContent: true,
+      });
+      expect(
+        assessEndpointPolicyChangeStepCommonDefinition.inputSchema.parse(
+          assessHandler.mock.calls[0][0].input
+        )
+      ).toEqual(expectedAssessment);
+      expect(waitStep()?.input).toMatchObject({
+        message: readyAssessment.result.confirmationMarkdown,
+      });
+      expect(applyHandler).not.toHaveBeenCalled();
+      await resume(true);
+      expect(applyHandler).toHaveBeenCalledTimes(1);
+      expect(
+        applyEndpointPolicyChangeStepCommonDefinition.inputSchema.parse(
+          applyHandler.mock.calls[0][0].input
+        )
+      ).toEqual(
+        applyEndpointPolicyChangeStepCommonDefinition.inputSchema.parse({
+          idOrName: assessedPolicy.id,
+          expectedVersion: assessedPolicy.version,
+          expectedProposalDigest: readyAssessment.result.approvedProposalDigest,
+          changes: inputs.changes,
+        })
+      );
+      expect(execution().status).toBe(ExecutionStatus.COMPLETED);
+      expect(output()).toStrictEqual({
+        outcome: 'applied',
+        result: appliedResult,
+      });
+      expect(assessHandler).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('rejects a declined approval without a write', async () => {
+    const { run, resume, execution, output, applyHandler } = createApplyFixture();
+    await run();
+    await resume(false);
+    expect(execution().status).toBe(ExecutionStatus.COMPLETED);
+    expect(output()).toStrictEqual({ outcome: 'rejected' });
+    expect(applyHandler).not.toHaveBeenCalled();
+  });
+
+  it('routes the real approval deadline TimeoutError to outcome-only expiry', async () => {
+    const { run, fixture, execution, output, waitStep, applyHandler } = createApplyFixture();
+    await run();
+    const deadline = new Date(new Date(waitStep()?.startedAt ?? '').getTime() + 15 * 60 * 1000);
+    expect(await fixture.resumeWorkflow()).toEqual({ retryAt: deadline });
+    jest.useFakeTimers({ now: deadline });
+    try {
+      await fixture.resumeWorkflow();
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(waitStep()?.error?.type).toBe('TimeoutError');
+    expect(waitStep()?.output).toStrictEqual({
+      respondedBy: 'system',
+      channel: 'timeout',
+      respondedAt: deadline.toISOString(),
+    });
+    expect(execution().status).toBe(ExecutionStatus.COMPLETED);
+    expect(output()).toStrictEqual({ outcome: 'expired' });
+    expect(applyHandler).not.toHaveBeenCalled();
+  });
+
+  it('routes a saved-input transport TimeoutError before the approval deadline to unknown_error without a write', async () => {
+    const { run, fixture, resume, execution, output, waitStep, applyHandler } =
+      createApplyFixture();
+    await run();
+    expect(execution().status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
+    const wait = waitStep();
+    if (!wait?.startedAt) throw new Error('Missing started approval wait');
+    const inputId = executionIoId('input', wait.id);
+    const getByIds = fixture.executionsIoClient.getByIds.bind(fixture.executionsIoClient);
+    const transportError = new errors.TimeoutError('Request timed out');
+    let injected = 0;
+    const inputRead = jest
+      .spyOn(fixture.executionsIoClient, 'getByIds')
+      .mockImplementation(async (ids, options) => {
+        if (injected === 0 && ids.length === 1 && ids[0] === inputId) {
+          injected += 1;
+          throw transportError;
+        }
+        return getByIds(ids, options);
+      });
+    const beforeDeadline = new Date(new Date(wait.startedAt).getTime() + 60 * 1000);
+    jest.useFakeTimers({ now: beforeDeadline });
+    try {
+      await resume(true);
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(injected).toBe(1);
+    expect(
+      inputRead.mock.calls.filter(([ids]) => ids.length === 1 && ids[0] === inputId)
+    ).toHaveLength(1);
+    expect(waitStep()?.error).toMatchObject({
+      type: 'TimeoutError',
+      message: 'Request timed out',
+    });
+    expect(waitStep()?.output).toBeNull();
+    expect(execution().status).toBe(ExecutionStatus.COMPLETED);
+    expect(output()).toStrictEqual({ outcome: 'error', error: 'unknown_error' });
+    expect(applyHandler).not.toHaveBeenCalled();
+  });
+
+  const assessmentFailure = {
+    status: 'error',
+    error: 'ambiguous_name',
+    message: 'Choose a policy',
+    candidates: [assessedPolicy],
+    candidates_total: 2,
+    candidates_truncated: true,
+  };
+  const blockedProjections = [
+    {
+      name: 'trimmed blockers with no changed settings',
+      evidence: {
+        globalBlockers: [],
+        global_blockers_value_total: 1,
+        global_blockers_value_truncated: true,
+        expandedChanges: [],
+      },
+    },
+    {
+      name: 'trimmed ineligible changes with no blockers',
+      evidence: {
+        globalBlockers: [],
+        expandedChanges: [],
+        expanded_changes_value_total: 2,
+        expanded_changes_value_truncated: true,
+      },
+    },
+  ];
+  it.each([
+    {
+      name: 'failed assessment',
+      assessment: assessmentFailure,
+      output: { outcome: 'error', ...assessmentFailure },
+    },
+    {
+      name: 'missing successful result',
+      assessment: { status: 'success' },
+      output: { outcome: 'error', error: 'unknown_error' },
+    },
+    {
+      name: 'missing readiness',
+      assessment: { status: 'success', result: { policy: assessedPolicy } },
+      output: { outcome: 'error', error: 'unknown_error' },
+    },
+    {
+      name: 'missing proposal digest',
+      assessment: {
+        ...readyAssessment,
+        result: { ...readyAssessment.result, approvedProposalDigest: undefined },
+      },
+      output: { outcome: 'error', error: 'unknown_error' },
+    },
+    {
+      name: 'normalized no-op assessment',
+      assessment: { status: 'error', error: 'no_change', message: 'No effective changes' },
+      output: { outcome: 'error', error: 'no_change' },
+    },
+    ...blockedProjections.map(({ name, evidence }) => ({
+      name,
+      assessment: {
+        ...readyAssessment,
+        result: { ...readyAssessment.result, approvable: false, ...evidence },
+      },
+      output: {
+        outcome: 'error',
+        error: 'blocked_change',
+        ...evidence,
+      },
+    })),
+    ...[
+      { id: '', version: assessedPolicy.version },
+      { id: assessedPolicy.id, version: ' ' },
+      { ...assessedPolicy, id_string_truncated: true },
+      { ...assessedPolicy, version_string_truncated: true },
+    ].map((policy) => ({
+      name: 'unusable or truncated identity',
+      assessment: { status: 'success', result: { policy, approvable: false } },
+      output: { outcome: 'error', error: 'unknown_error' },
+    })),
+  ])('does not pause or write for $name', async ({ assessment, output: expectedOutput }) => {
+    const { run, execution, output, waitStep, assessHandler, applyHandler } =
+      createApplyFixture(assessment);
+    await run();
+    const { status, ...expected } = expectedOutput as typeof expectedOutput & { status?: string };
+    expect(execution().status).toBe(ExecutionStatus.COMPLETED);
+    expect(output()).toStrictEqual(expected);
+    expect(waitStep()).toBeUndefined();
+    expect(assessHandler).toHaveBeenCalledTimes(1);
+    expect(applyHandler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      status: 'error',
+      error: 'version_conflict',
+      message: '',
+      rejections: [],
+      rejections_total: 0,
+      rejections_truncated: false,
+    },
+    {
+      status: 'error',
+      error: 'write_unverified',
+      before: assessedPolicy,
+      observation: 'available',
+      observed: { ...assessedPolicy, version: 'observed-version' },
+    },
+    {
+      status: 'error',
+      error: 'write_unverified',
+      before: assessedPolicy,
+      observation: 'unavailable',
+    },
+    { status: 'success' },
+    {
+      status: 'error',
+      error: 'changed_since_approval',
+      message:
+        'Proposed policy changes differ from the approved changes; request a new assessment and approval',
+    },
+  ])('preserves apply failure metadata with no result or retry', async (failure) => {
+    const { run, resume, execution, output, assessHandler, applyHandler } = createApplyFixture(
+      readyAssessment,
+      failure
+    );
+    await run();
+    await resume(true);
+    const { status, ...metadata } = failure;
+    expect(execution().status).toBe(ExecutionStatus.COMPLETED);
+    expect(output()).toStrictEqual({
+      outcome: 'error',
+      error: 'unknown_error',
+      ...metadata,
+    });
+    expect(applyHandler).toHaveBeenCalledTimes(1);
+    expect(assessHandler).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('policy management workflow inputs', () => {
   it.each(cases)(
