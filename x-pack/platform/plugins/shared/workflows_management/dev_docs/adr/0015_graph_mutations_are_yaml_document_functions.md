@@ -1,8 +1,6 @@
 # ADR-0015 — Graph mutations are pure functions over the YAML Document
 
 **Status:** Accepted
-**Status of implementation:** the canvas mutations write the whole document back (see
-[Consequences](#consequences)); writing back only the changed text lands in #310247.
 **Date:** 2026-12-10
 **Deciders:** @elastic/workflows-eng
 
@@ -35,11 +33,14 @@ pure function that takes the full workflow YAML and returns the new YAML:
 - It parses with `parseDocument` and uses the AST to find and build nodes. The AST is how a step
   is addressed (ADR-0003, ADR-0007) and how a fragment is checked, which is why `steps: []`, a
   missing `steps:` and a step inside a branch need no special cases.
-- **The target is to write back only the text the mutation changed**, by splicing the new node into
-  the node's source range, as `yaml_edit_utils` does for the Agent Builder tools. A mutation must
-  not rewrite lines it did not touch, since the user sees every such line as a change in the editor
-  and in the version history. Where there is no range to splice into (`steps: []`, a missing
-  `steps:`, a flow-style list, the first trigger), the document is written back whole.
+- **A mutation writes back only the text it changed**, by splicing the new node into the source
+  range of the list it joins or leaves, as `yaml_edit_utils` does for the Agent Builder tools. A
+  mutation must not rewrite lines it did not touch, since the user sees every such line as a change
+  in the editor and in the version history. A rename writes each value that mentions the step where
+  it stands. Where there is no range to splice into (`steps: []`, a missing `steps:`, a flow-style
+  list, the last item of a list), or the edited text does not parse to the mutated document, the
+  document is written back whole, in the list indentation, flow spacing and line endings the file
+  was written in.
 - It returns a `MutationResult`: either `{ success: true, yaml }` or
   `{ success: false, yaml, error }`, where `error` carries a machine-readable `code` and the data
   needed to build a message. The caller translates it; the module contains no user-facing text.
@@ -61,20 +62,25 @@ was never written.
 **`@kbn/workflows-yaml` `yaml_edit` primitives (`insertStep`, `deleteStep`, `modifyStep`).** Not
 taken, for the reason ADR-0006 gave: they have no production call sites.
 
-**Serialise the whole document after every mutation.** This is what the first implementation does.
-It is simple, and it keeps comments and unknown keys, but it rewrites the whole file: folded (`>`)
-text is joined onto one line, and any other detail the library does not carry over changes with
-it. Reading the list indentation, flow-collection spacing and line endings from the source and
-writing them back removes the common cases of that; it does not remove the cause.
+**Serialise the whole document after every mutation.** This was the first implementation. It is
+simple, and it keeps comments and unknown keys, but it rewrites the whole file: folded (`>`) text
+is joined onto one line, and any other detail the library does not carry over changes with it.
+Reading the list indentation, flow-collection spacing and line endings from the source and writing
+them back removes the common cases of that; it does not remove the cause. It stays as the fallback
+for the changes that have no range to splice into.
 
 ## Consequences
 
 - Mutations are unit-tested with plain YAML strings, no Monaco model: `yaml_mutations.test.ts`
   covers success paths, every error code, flow-style and block-style steps, and fallback slots.
-- **Until the changed-text write-back lands**, a canvas edit rewrites the whole file in the list
-  indentation, flow spacing and line endings the file was written in. Comments and unknown keys
-  survive; folded text is joined onto one line. The step panel's YAML tab writes a fragment back
-  through the same path.
+- A canvas edit changes the lines of the step or trigger it touches and no others. The step
+  panel's YAML tab writes a fragment back through the same path, so the step being edited is the
+  one that is written again. The comment lines above a step, and the blank line above them, go
+  with the step when it is replaced or deleted, as the `yaml` library attaches them to it; the
+  comment above the first step belongs to the list and stays.
+- An edit is checked before it is used: the edited text must parse to the same content as the
+  mutated document, otherwise the whole document is written instead. A bug in the splice then costs
+  formatting, never the user's workflow.
 - Graph mutations and editor-menu insertions are two implementations, which is the duplication
   ADR-0006 set out to avoid. A fix in `insertStepSnippet` does not reach the graph path, and the
   reverse. Splicing text into a node's range is also what `yaml_edit_utils` does, so the two can

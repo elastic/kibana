@@ -65,6 +65,7 @@ import { ATTACHMENT_KINDS } from './message_editor/attachment_placeholder';
 import { getFileMimeType, getFilePickerAccept } from './file_type';
 import { reportFileRejected } from './file_events';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useModelSupportsImages } from '../../../hooks/chat/use_model_supports_images';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -223,6 +224,15 @@ const filePasteWhileRunningMessage = i18n.translate(
       "Files can't be sent to a running agent. Wait for it to finish, then attach the file again.",
   }
 );
+
+const imagesRemovedToast = {
+  title: i18n.translate('xpack.agentBuilder.conversationInput.imagesRemoved.title', {
+    defaultMessage: "The selected model doesn't support images",
+  }),
+  text: i18n.translate('xpack.agentBuilder.conversationInput.imagesRemoved.text', {
+    defaultMessage: 'The attached images were removed.',
+  }),
+};
 
 const disabledPlaceholder = (agentId?: string) =>
   i18n.translate('xpack.agentBuilder.conversationInput.textArea.disabledPlaceholder', {
@@ -392,6 +402,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   // Never mode posts to the team instead of steering, attachments included. Files cannot reach a
   // running agent, so they are refused from the moment of send, before the run can be steered.
   const shouldRefuseFiles = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
+  // No model runs a post to the team, so it can carry images whatever model is selected.
+  const modelSupportsImages = useModelSupportsImages() || triggerMode === ChatTriggerMode.Never;
 
   const {
     uploadingPreviews,
@@ -406,11 +418,20 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     handleRemoveLoadingFile,
     handleRemoveUploadingImage,
     adoptAttachments,
+    removeAllImages,
   } = useAttachmentUploads({
     addErrorToast,
     messageEditorController,
+    modelSupportsImages,
     inFlightAttachments,
   });
+
+  // Images added before the user switched to a model that cannot read them. During a run they are
+  // the sent ones, and a steer carries text only.
+  useEffect(() => {
+    if (modelSupportsImages || isResponseLoading) return;
+    if (removeAllImages()) addErrorToast(imagesRemovedToast);
+  }, [modelSupportsImages, isResponseLoading, attachments, removeAllImages, addErrorToast]);
   const refuseFilePaste = (file: File): undefined => {
     addErrorToast(filePasteWhileRunningMessage);
     reportFileRejected(services.analytics.reportEvent, {

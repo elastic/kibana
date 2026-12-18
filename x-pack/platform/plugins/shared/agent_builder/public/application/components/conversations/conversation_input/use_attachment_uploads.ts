@@ -35,6 +35,7 @@ import { useSupportedBinaryTypes } from '../../../hooks/use_supported_binary_typ
 export interface UseAttachmentUploadsParams {
   addErrorToast: (input: ToastInput) => void;
   messageEditorController: MessageEditorController;
+  modelSupportsImages: boolean;
   inFlightAttachments: readonly ConversationAttachment[];
 }
 
@@ -55,6 +56,7 @@ const getAddedFileNames = (attachments: readonly ConversationAttachment[] = []):
 export const useAttachmentUploads = ({
   addErrorToast,
   messageEditorController,
+  modelSupportsImages,
   inFlightAttachments,
 }: UseAttachmentUploadsParams) => {
   const { attachments, removeAttachments } = useConversationContext();
@@ -67,9 +69,11 @@ export const useAttachmentUploads = ({
     handleAfterInput: handleAfterImageInput,
     handleRemoveUploadingImage,
     handleRemoveAttachment: handleRemoveImageAttachment,
+    removeAllImages,
   } = useImageUpload({
     addErrorToast,
     messageEditorController,
+    modelSupportsImages,
     inFlightAttachments,
   });
 
@@ -237,5 +241,6 @@ export const useAttachmentUploads = ({
     handleRemoveLoadingFile,
     handleRemoveUploadingImage,
     adoptAttachments,
+    removeAllImages,
   };
 };

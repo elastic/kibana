@@ -7,11 +7,11 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { spaceTest as test } from '../../fixtures';
 import { cleanupWorkflowsAndRules } from '../../fixtures/cleanup';
 import { getListTestWorkflowYaml } from '../../fixtures/workflows';
 
-const EXPERIMENTAL_FEATURES_SETTING = 'workflows:experimentalFeatures';
 const WORKFLOW_NAME = 'Actions Menu Executions Tab';
 
 test.describe(
@@ -26,7 +26,7 @@ test.describe(
   () => {
     test.beforeAll(async ({ scoutSpace }) => {
       await scoutSpace.uiSettings.set({
-        [EXPERIMENTAL_FEATURES_SETTING]: true,
+        [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: true,
       });
     });
 
@@ -35,7 +35,7 @@ test.describe(
     });
 
     test.afterAll(async ({ scoutSpace, apiServices }) => {
-      await scoutSpace.uiSettings.unset(EXPERIMENTAL_FEATURES_SETTING);
+      await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
       await cleanupWorkflowsAndRules({ scoutSpace, apiServices });
     });
 

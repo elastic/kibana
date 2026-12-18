@@ -5,26 +5,21 @@
  * 2.0.
  */
 
-import { BasicPrettyPrinter, type ESQLAstExpression } from '@elastic/esql';
+import { BasicPrettyPrinter, esql, type ESQLAstExpression } from '@elastic/esql';
 import {
   DURATION,
   HTTP_RESPONSE_STATUS_CODE,
   KIND,
   OTEL_EVENT_NAME,
   TELEMETRY_SDK_LANGUAGE,
-  TELEMETRY_SDK_NAME,
 } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { uniq } from 'lodash';
 import {
-  BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
   DATA_STREAM_TYPE,
-  ELASTIC_DISTRO,
   EVENT_WIDGET_CLICK,
   LOGS_DATA_STREAM_TYPE,
-  MOBILE_OS_NAMES,
-  MOBILE_SDK_NAMES,
   OS_NAME,
   OTEL_SCOPE_NAME,
   OTEL_LOGS_INDEX,
@@ -42,6 +37,7 @@ import {
   START_TYPE_LIST,
 } from '../../../common/mobile/app_starts';
 import { CRASH_TIME, SENT_LATE } from '../../../common/mobile/crash_time';
+import { mobileSelector } from '../../../common/mobile/selector';
 import {
   JAVASCRIPT_EXCEPTION_SOURCE,
   JAVASCRIPT_EXCEPTION_SUFFIX,
@@ -59,6 +55,7 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import {
+  CLEANED_PREFIX,
   ESQL_MAX_ROWS,
   HTTP_REQUEST_EVALS,
   RAW_PREFIX,
@@ -114,6 +111,7 @@ const ATTRIBUTE_RANK = `attribute_rank = CASE(is_crash, @timestamp - 100 years, 
 const {
   seenEvals: SEEN_EVALS,
   stats: ATTRIBUTE_STATS,
+  cleanedEvals: CLEANED_EVALS,
   evals: ATTRIBUTE_EVALS,
 } = attributeQueryParts(
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
@@ -133,15 +131,14 @@ const LATE_CRASH = `COALESCE(${OTEL_EVENT_NAME} IN (${texts(
   CRASH_EVENTS
 )}) AND ${SENT_LATE}, false)`;
 
-const SDK_LANGUAGE = resourceAttributeField(TELEMETRY_SDK_LANGUAGE);
-
-// EDOT Browser is the Elastic distro too, and its resource could be enriched with the OS.
-const MOBILE_SDK = `(${resourceAttributeField(TELEMETRY_SDK_NAME)} IN (${texts(MOBILE_SDK_NAMES)})
-    OR (${resourceAttributeField(TELEMETRY_DISTRO_NAME)} == ${escapeStringValue(ELASTIC_DISTRO)}
-      AND ${resourceAttributeField(OS_NAME)} IN (${texts(Object.values(MOBILE_OS_NAMES).flat())})
-      AND (${SDK_LANGUAGE} IS NULL OR ${SDK_LANGUAGE} != ${escapeStringValue(
-        BROWSER_SDK_LANGUAGE
-      )})))`;
+// The events of the indices' own resource attributes, which is where the sessions are read from.
+const MOBILE_SDK = BasicPrettyPrinter.print(
+  mobileSelector({
+    distroName: esql.col(resourceAttributeField(TELEMETRY_DISTRO_NAME)),
+    osName: esql.col(resourceAttributeField(OS_NAME)),
+    sdkLanguage: esql.col(resourceAttributeField(TELEMETRY_SDK_LANGUAGE)),
+  })
+);
 
 /** The EDOT Android and EDOT iOS events with a session and an application, but late crashes. */
 const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
@@ -235,8 +232,8 @@ const MOBILE_SESSION_STATS: Stat[] = [
     [`start_${type}_count`, `COUNT(start_${type}_ms)`],
   ]),
   ['screen_view_count', 'COUNT(*) WHERE is_screen_view'],
-  // Older EDOT Android sends no `os.name`, only its SDK name.
-  ['sdk_name', `LAST(${resourceAttributeField(TELEMETRY_SDK_NAME)}, @timestamp)`],
+  // The screens the session showed, as the events name them, for the Overview's screen filter.
+  ['screen_names', `VALUES(${MOBILE_FIELDS.screenName})`],
   ['tap_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_WIDGET_CLICK)}`],
   // EDOT Android and EDOT iOS export from a disk buffer at least once, so a retried export can
   // store the same span twice.
@@ -302,8 +299,9 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
 | EVAL event_time = CASE(is_crash, ${CRASH_TIME}, @timestamp)
 | STATS ${renderStats(MOBILE_SESSION_STATS, '        ')}
   BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD})
+| EVAL ${CLEANED_EVALS.join(',\n       ')}
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
-| DROP ${RAW_PREFIX}*
+| DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
 });

@@ -106,7 +106,8 @@ export type FlakyTestLatestRun = z.infer<typeof FlakyTestLatestRunSchema>;
 
 /**
  * Build counts of one test on one branch, breakages included; the entry-level counts are the sum
- * over branches less the builds of its breakages.
+ * over branches less the builds of its breakages. A build where the test failed on infrastructure
+ * only counts as a build, not as a failed build, here as in the entry-level counts.
  */
 export const FlakyTestBranchStatsSchema = lazySchema(() =>
   z.object({
