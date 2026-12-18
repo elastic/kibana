@@ -17,6 +17,7 @@ import { updateWiredIngest, updateClassicIngest } from '../../../lib/streams/hel
 const readIngestRoute = createServerRoute({
   endpoint: 'GET /api/streams/{name}/_ingest 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     summary: 'Get ingest stream settings',
     description: 'Fetches the ingest settings of an ingest stream definition',

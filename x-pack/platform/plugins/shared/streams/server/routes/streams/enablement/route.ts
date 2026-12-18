@@ -16,6 +16,7 @@ export const enableStreamsRoute = createServerRoute({
   endpoint: 'POST /api/streams/_enable 2023-10-31',
   params: z.object({}),
   options: {
+    spaceIsolated: false,
     access: 'public',
     summary: 'Enable streams',
     description: 'Enables wired streams',
@@ -66,6 +67,7 @@ export const disableStreamsRoute = createServerRoute({
   endpoint: 'POST /api/streams/_disable 2023-10-31',
   params: z.object({}),
   options: {
+    spaceIsolated: false,
     access: 'public',
     summary: 'Disable streams',
     description:
