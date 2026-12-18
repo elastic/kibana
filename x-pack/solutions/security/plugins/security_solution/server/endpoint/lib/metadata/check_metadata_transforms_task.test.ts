@@ -420,6 +420,7 @@ describe('check metadata transforms task', () => {
     });
 
     describe('transforms reinstall', () => {
+      const transformPath = `endpoint-${PACKAGE_VERSION}/elasticsearch/transform/metadata_current/default.json`;
       let getPackageSpy: jest.SpyInstance;
       let reinstallEsAssetsSpy: jest.SpyInstance;
       let mockPackageClient: jest.Mocked<PackageClient>;
@@ -454,7 +455,7 @@ describe('check metadata transforms task', () => {
       it('should reinstall if missing transforms', async () => {
         const expectedArgs = {
           packageInfo: { name: 'package name' },
-          paths: ['some/test/transform/path'],
+          paths: [transformPath],
         };
         getPackageSpy.mockResolvedValue(expectedArgs);
         reinstallEsAssetsSpy.mockResolvedValue([{}]);
@@ -483,7 +484,7 @@ describe('check metadata transforms task', () => {
       it('should return correct runAt', async () => {
         getPackageSpy.mockResolvedValue({
           packageInfo: { name: 'package name' },
-          paths: ['some/test/transform/path'],
+          paths: [transformPath],
         });
         reinstallEsAssetsSpy
           .mockRejectedValueOnce([])
@@ -643,7 +644,7 @@ describe('check metadata transforms task', () => {
         esClient.transform.getTransformStats.mockResponse(mixedTransformStatsResponseMock.body);
         getPackageSpy.mockResolvedValue({
           packageInfo: { name: 'package name' },
-          paths: ['some/test/transform/path'],
+          paths: [transformPath],
         });
         reinstallEsAssetsSpy.mockResolvedValue([{}]);
 
@@ -680,10 +681,30 @@ describe('check metadata transforms task', () => {
         expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
       });
 
+      it.each([
+        {
+          // the bundled package Fleet falls back on when the registry is unreachable
+          name: 'transform paths of another package version',
+          paths: ['endpoint-99.0.0/elasticsearch/transform/metadata_current/default.json'],
+        },
+        { name: 'no transform paths', paths: [] },
+      ])('should not reinstall from $name and back off', async ({ paths }) => {
+        getPackageSpy.mockResolvedValue({ packageInfo: { name: 'endpoint' }, paths });
+
+        const taskResponse = (await runTask()) as RunResult;
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(taskResponse?.state.reinstallAttempts).toEqual(1);
+        expect(taskResponse?.runAt).toBeDefined();
+        expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).error).toContainEqual([
+          expect.stringContaining(`[endpoint-${PACKAGE_VERSION}] are unavailable`),
+        ]);
+      });
+
       it('should return to the regular interval after a successful reinstall', async () => {
         getPackageSpy.mockResolvedValue({
           packageInfo: { name: 'package name' },
-          paths: ['some/test/transform/path'],
+          paths: [transformPath],
         });
         reinstallEsAssetsSpy.mockRejectedValueOnce({}).mockResolvedValueOnce([{}]);
 
@@ -763,6 +784,28 @@ describe('check metadata transforms task', () => {
         expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).info).toContainEqual([
           expect.stringContaining('reads remote clusters but no Elastic Defend policy'),
         ]);
+      });
+
+      it('should keep healthy drifted transforms when the package paths belong to another version', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        esClient.transform.getTransformStats.mockResponse(buildHealthyStatsResponse().body);
+        // the bundled package Fleet falls back on when the registry is unreachable
+        jest
+          .mocked(mockEndpointAppContext.service.getInternalFleetServices().packages.getPackage)
+          .mockResolvedValue({
+            packageInfo,
+            paths: transformPaths.map((path) => path.replace(PACKAGE_VERSION, '99.0.0')),
+          } as unknown as Awaited<ReturnType<PackageClient['getPackage']>>);
+
+        const taskResponse = (await runTask()) as RunResult;
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(taskResponse?.state.driftReinstallAttempts).toEqual(1);
+        expect(taskResponse?.state.driftReinstallRunAt).toBeDefined();
       });
 
       it('should start the restart attempts over once a drift reinstall recreated the transforms', async () => {

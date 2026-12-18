@@ -590,6 +590,20 @@ export class CheckMetadataTransformsTask {
         pkgVersion
       );
       const transformPaths = paths.filter(this.isTransformPath);
+      // Fleet falls back to the bundled package when the registry is unreachable, whatever its
+      // version, while the reinstall reads the archive of the installed version. It deletes the
+      // transforms and their destination indices before it finds paths of another version missing
+      // from that archive, so only the installed version's transforms are reinstalled
+      const installedPackagePrefix = `${FLEET_ENDPOINT_PACKAGE}-${pkgVersion}/`;
+      if (
+        !transformPaths.length ||
+        transformPaths.some((path) => !path.startsWith(installedPackagePrefix))
+      ) {
+        throw new Error(
+          `the transforms of the installed package [${FLEET_ENDPOINT_PACKAGE}-${pkgVersion}] are unavailable, the package registry may be unreachable`
+        );
+      }
+
       const reinstalledTransforms = await packageClient.reinstallEsAssets(
         packageInfo,
         transformPaths
