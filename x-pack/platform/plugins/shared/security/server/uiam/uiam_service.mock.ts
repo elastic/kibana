@@ -18,6 +18,7 @@ export const uiamServiceMock = {
     })),
     getClientAuthentication: jest.fn(),
     getApiKeyCreator: jest.fn().mockResolvedValue(undefined),
+    isReferentialApiKey: jest.fn().mockResolvedValue(false),
     getInternalCallerAttestationHeaders: jest.fn().mockReturnValue({
       [UIAM_INTERNAL_CALLER_ATTESTATION_HEADER]: 'some-internal-caller-attestation',
     }),

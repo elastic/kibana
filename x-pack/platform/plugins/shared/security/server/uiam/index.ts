@@ -53,4 +53,5 @@ export {
   type OAuthConnectionsResponse,
   type OAuthClientLogo,
   type OAuthClientType,
+  type ReferentialApiKeyOption,
 } from './uiam_service';

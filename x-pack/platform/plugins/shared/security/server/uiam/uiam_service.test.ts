@@ -1164,6 +1164,32 @@ describe('UiamService', () => {
       });
     });
 
+    it('leaves out the role assignments of a referential API key, which cannot be limited', async () => {
+      const mockResponse: GrantUiamApiKeyResponse = {
+        id: 'api-key-id',
+        key: 'encoded-key-value',
+        description: 'my-api-key',
+      };
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => mockResponse });
+
+      await expect(
+        uiamService.grantApiKey(new HTTPAuthorizationHeader('Bearer', 'access-token'), {
+          name: 'my-api-key',
+          referential: true,
+        })
+      ).resolves.toEqual(mockResponse);
+
+      const expectedRequestBody: GrantUiamApiKeyRequestBody = {
+        description: 'my-api-key',
+        internal: true,
+      };
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://uiam.service/uiam/api/v1/api-keys/_grant',
+        expect.objectContaining({ body: JSON.stringify(expectedRequestBody) })
+      );
+    });
+
     it('properly calls UIAM service to grant an API key with ApiKey scheme and name', async () => {
       const mockResponse: GrantUiamApiKeyResponse = {
         id: 'api-key-id',
@@ -1574,6 +1600,33 @@ describe('UiamService', () => {
         }),
         dispatcher: AGENT_MOCK,
       });
+    });
+
+    it('leaves out the role assignments when the key to clone is referential, and reads the clone that has none', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'clone-id',
+          key: 'essu_clone_key',
+          description: 'my-clone',
+          organization_id: 'org-id',
+          internal: true,
+          principal: { type: 'organization-service-account', id: 'service-account-id' },
+          creation_date: '2026-11-13T00:00:00Z',
+        }),
+      });
+
+      await expect(
+        uiamService.cloneApiKey(source, 'my-clone', { referential: true })
+      ).resolves.toEqual({ id: 'clone-id', key: 'essu_clone_key', description: 'my-clone' });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://uiam.service/uiam/api/v1/api-keys/_clone',
+        expect.objectContaining({
+          body: JSON.stringify({ api_key: 'essu_source_key', description: 'my-clone' }),
+        })
+      );
     });
 
     it.each([
@@ -2025,6 +2078,89 @@ describe('UiamService', () => {
       await expect(getCreator().catch(getErrorStatusCode)).resolves.toBe(401);
       // Callers log the failure with their own context, and decide whether it's an error.
       expect(uiamServiceLogger.error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('#isReferentialApiKey', () => {
+    const authorization = new HTTPAuthorizationHeader('ApiKey', 'essu_api_key');
+    const createRequest = (credential: HTTPAuthorizationHeader = authorization) =>
+      httpServerMock.createFakeKibanaRequest({ headers: { authorization: credential.toString() } });
+    const respondWith = (body: Record<string, unknown>) =>
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => body });
+
+    // A referential key authenticates as the service account it refers to.
+    const referentialKey = {
+      type: 'organization-service-account',
+      organization_service_account_id: 'service-account-id',
+      credentials: { id: 'api-key-id', type: 'api-key', creator: { type: 'user', user_id: 12345 } },
+    };
+    const staticKey = {
+      type: 'api-key',
+      api_key_id: 'api-key-id',
+      credentials: { id: 'api-key-id', type: 'api-key', creator: { type: 'user', user_id: 12345 } },
+    };
+
+    it('returns true for a key that UIAM authenticates as a service account', async () => {
+      respondWith(referentialKey);
+
+      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(true);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://uiam.service/uiam/api/v1/authentication/_authenticate',
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: 'ApiKey essu_api_key' }),
+        })
+      );
+    });
+
+    it('returns false for a key that holds its own role assignments', async () => {
+      respondWith(staticKey);
+
+      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(false);
+    });
+
+    it('does not need a supported creator to tell that a key is referential', async () => {
+      respondWith({ ...referentialKey, credentials: { id: 'api-key-id', type: 'api-key' } });
+
+      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(true);
+    });
+
+    it.each([
+      ['an Elasticsearch API key', new HTTPAuthorizationHeader('ApiKey', 'some-es-api-key')],
+      ['a UIAM bearer token', new HTTPAuthorizationHeader('Bearer', 'essu_access_token')],
+    ])('returns false without asking UIAM for %s', async (_, credential) => {
+      await expect(uiamService.isReferentialApiKey(createRequest(credential))).resolves.toBe(false);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('shares one lookup with the creator of the key', async () => {
+      respondWith(referentialKey);
+
+      await expect(uiamService.getApiKeyCreator(createRequest())).resolves.toEqual({
+        type: 'user',
+        user_id: 12345,
+      });
+      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(true);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws when UIAM rejects the key, and does not keep the failure', async () => {
+      fetchSpy.mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        headers: new Headers(),
+        json: async () => ({ error: { message: 'Authentication failed', code: '0x8560B2' } }),
+      });
+
+      await expect(
+        uiamService.isReferentialApiKey(createRequest()).catch(getErrorStatusCode)
+      ).resolves.toBe(401);
+
+      respondWith(referentialKey);
+      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
   });
 
