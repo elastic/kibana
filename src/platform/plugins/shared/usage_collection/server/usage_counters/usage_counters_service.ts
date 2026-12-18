@@ -17,10 +17,10 @@ import type {
 } from '@kbn/core/server';
 import type { Logger, LogMeta } from '@kbn/core/server';
 
-import { type IUsageCounter, UsageCounter } from './usage_counter';
+import { type IUsageCounter, UsageCounter, toCounterMetric } from './usage_counter';
 import type { UsageCounters } from '../../common';
 import type {
-  UsageCountersServiceSetup,
+  InternalUsageCountersServiceSetup,
   UsageCountersServiceStart,
   UsageCountersSearchParams,
   UsageCountersSearchResult,
@@ -76,7 +76,9 @@ export class UsageCountersService {
     this.bufferDurationMs = bufferDurationMs;
   }
 
-  public setup = ({ savedObjects }: UsageCountersServiceSetupDeps): UsageCountersServiceSetup => {
+  public setup = ({
+    savedObjects,
+  }: UsageCountersServiceSetupDeps): InternalUsageCountersServiceSetup => {
     const cache$ = new Rx.ReplaySubject<UsageCounters.v1.CounterMetric>();
     const storingCache$ = new Rx.BehaviorSubject<boolean>(false);
     // flush cache data from cache -> source
@@ -108,6 +110,7 @@ export class UsageCountersService {
     return {
       createUsageCounter: this.createUsageCounter,
       getUsageCounterByDomainId: this.getUsageCounterByDomainId,
+      incrementCounter: this.incrementCounter,
     };
   };
 
@@ -205,6 +208,13 @@ export class UsageCountersService {
 
   private getUsageCounterByDomainId = (domainId: string): IUsageCounter | undefined => {
     return this.counterSets.get(domainId);
+  };
+
+  private incrementCounter = (
+    domainId: string,
+    params: UsageCounters.v1.IncrementCounterParams
+  ): void => {
+    this.source$.next(toCounterMetric(domainId, params));
   };
 
   private mergeCounters = (

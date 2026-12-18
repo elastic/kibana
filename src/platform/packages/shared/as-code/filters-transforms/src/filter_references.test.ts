@@ -16,6 +16,12 @@ const conditionFilter: AsCodeFilter = {
   condition: { field: 'status', operator: 'is', value: 'active' },
 };
 
+const esqlConditionFilter: AsCodeFilter = {
+  type: 'esql_condition',
+  data_view_id: 'esql-dataset-id',
+  condition: { field: 'size_class', operator: 'is', value: 'big' },
+};
+
 const dslFilter: AsCodeFilter = {
   type: 'dsl',
   dsl: { match_all: {} },
@@ -33,6 +39,18 @@ const groupFilter: AsCodeFilter = {
     ],
   },
 };
+
+describe('references of an ES|QL condition filter', () => {
+  it('extracts and injects the data view like the other filters', () => {
+    const { filters, references } = extractFilterReferences([esqlConditionFilter]);
+
+    expect(references).toEqual([
+      { name: 'filters[0].data_view_id', type: 'index-pattern', id: 'esql-dataset-id' },
+    ]);
+    expect(filters?.[0]).not.toHaveProperty('data_view_id');
+    expect(injectFilterReferences(filters, references)).toEqual([esqlConditionFilter]);
+  });
+});
 
 describe('extractFilterReferences', () => {
   it('returns undefined filters and no references when filters are undefined', () => {

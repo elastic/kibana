@@ -5,15 +5,11 @@
  * 2.0.
  */
 import { TableId } from '@kbn/securitysolution-data-table';
-import { getEcsField } from '../components/table_field_name_cell';
 import {
-  HOST_ENTITY_ID_FIELD_NAME,
-  HOST_NAME_FIELD_NAME,
-  USER_NAME_FIELD_NAME,
+  LEGACY_SIGNAL_RULE_NAME_FIELD_NAME,
   SIGNAL_RULE_NAME_FIELD_NAME,
-  IP_FIELD_TYPE,
 } from '../../../timelines/components/timeline/body/renderers/constants';
-import { EVENT_SOURCE_FIELD_DESCRIPTOR } from '../../../common/components/event_details/translations';
+import { getFlyoutTypeForField } from './build_flyout_content';
 
 // Helper function to check if the field has a flyout link
 export const isFlyoutLink = ({
@@ -26,16 +22,14 @@ export const isFlyoutLink = ({
   scopeId: string;
 }) => {
   // don't show link for rule name if rule id is not provided or if isRulePreview is true
-  if (field === SIGNAL_RULE_NAME_FIELD_NAME) {
+  if (field === SIGNAL_RULE_NAME_FIELD_NAME || field === LEGACY_SIGNAL_RULE_NAME_FIELD_NAME) {
     return !!ruleId && scopeId !== TableId.rulePreview;
   }
-  return FLYOUT_FIELDS.includes(field) || getEcsField(field)?.type === IP_FIELD_TYPE;
+  return isFlyoutLinkField(field);
 };
 
-const FLYOUT_FIELDS = [
-  HOST_NAME_FIELD_NAME,
-  HOST_ENTITY_ID_FIELD_NAME,
-  USER_NAME_FIELD_NAME,
-  SIGNAL_RULE_NAME_FIELD_NAME,
-  EVENT_SOURCE_FIELD_DESCRIPTOR,
-];
+/**
+ * Returns true when the field can open a flyout, regardless of the rule id or scope.
+ */
+export const isFlyoutLinkField = (field: string): boolean =>
+  getFlyoutTypeForField(field) !== undefined;

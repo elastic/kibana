@@ -19,6 +19,7 @@ describe('dataRegexExtractStepDefinition', () => {
       pattern: string;
       fields: Record<string, string>;
       flags?: string;
+      all?: boolean;
     }
   ): StepHandlerContext<any, any> => ({
     config,
@@ -499,6 +500,96 @@ describe('dataRegexExtractStepDefinition', () => {
       expect(output[1]).toEqual({ letters: 'def', digits: '456' });
       expect(output[2]).toEqual({ letters: 'ghi', digits: '789' });
       expect(output[3]).toEqual({ letters: 'jkl', digits: '012' });
+    });
+  });
+
+  describe('all matches', () => {
+    it('returns every match from a string when all is true', async () => {
+      const context = createMockContext(
+        { source: 'ID: 10, ID: 20' },
+        {
+          pattern: 'ID: (\\d+)',
+          fields: { id: '$1' },
+          all: true,
+        }
+      );
+
+      const result = await dataRegexExtractStepDefinition.handler(context);
+
+      expect(result.output).toEqual([{ id: '10' }, { id: '20' }]);
+    });
+
+    it('returns only the first match when all is omitted, even with the global flag', async () => {
+      const context = createMockContext(
+        { source: 'ID: 10, ID: 20' },
+        {
+          pattern: 'ID: (\\d+)',
+          fields: { id: '$1' },
+          flags: 'g',
+        }
+      );
+
+      const result = await dataRegexExtractStepDefinition.handler(context);
+
+      expect(result.output).toEqual({ id: '10' });
+    });
+
+    it('returns an array of match lists for an array source', async () => {
+      const context = createMockContext(
+        { source: ['ID: 10 ID: 11', 'ID: 20'] },
+        {
+          pattern: 'ID: (\\d+)',
+          fields: { id: '$1' },
+          all: true,
+          flags: 'i',
+        }
+      );
+
+      const result = await dataRegexExtractStepDefinition.handler(context);
+
+      expect(result.output).toEqual([[{ id: '10' }, { id: '11' }], [{ id: '20' }]]);
+    });
+
+    it('returns an empty list when nothing matches and errorIfNoMatch is false', async () => {
+      const context = createMockContext(
+        { source: 'no ids here' },
+        {
+          pattern: 'ID: (\\d+)',
+          fields: { id: '$1' },
+          all: true,
+        }
+      );
+
+      const result = await dataRegexExtractStepDefinition.handler(context);
+
+      expect(result.output).toEqual([]);
+    });
+
+    it('errors when nothing matches and errorIfNoMatch is true', async () => {
+      const context = createMockContext(
+        { source: 'no ids here', errorIfNoMatch: true },
+        {
+          pattern: 'ID: (\\d+)',
+          fields: { id: '$1' },
+          all: true,
+        }
+      );
+
+      const result = await dataRegexExtractStepDefinition.handler(context);
+
+      expect(result.error).toBeInstanceOf(Error);
+      expect((result.error as Error).message).toContain('did not match');
+    });
+
+    it('errors when the matches across all items exceed the limit', async () => {
+      const context = createMockContext(
+        { source: ['a'.repeat(6000), 'a'.repeat(6000)] },
+        { pattern: '(a)', fields: { letter: '$1' }, all: true }
+      );
+
+      const result = await dataRegexExtractStepDefinition.handler(context);
+
+      expect((result.error as Error).message).toBe('Pattern matched more than 10000 times');
     });
   });
 

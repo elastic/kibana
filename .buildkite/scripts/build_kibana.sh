@@ -12,6 +12,14 @@ echo "--- Clean up cached images to free up space (running in background)"
 clean_cached_images >/dev/null 2>&1 &
 cleanup_pid=$!
 
+# Pre-warm the GCS artifact service account token while Kibana builds so
+# post_build_kibana.sh can reuse it immediately when uploading kibana-default.tar.zst.
+gcs_auth_pid=""
+if [[ -x "${SCRIPTS_COMMON_DIR}/activate_service_account.sh" ]]; then
+  "${SCRIPTS_COMMON_DIR}/activate_service_account.sh" "kibana-ci-artifacts-${GCS_CI_ARTIFACT_REGIONS[0]}" >/dev/null 2>&1 &
+  gcs_auth_pid=$!
+fi
+
 export KBN_NP_PLUGINS_BUILT=true
 
 echo "--- Build Kibana Distribution"
@@ -46,11 +54,20 @@ fi
 echo "> node scripts/build" "${BUILD_ARGS[@]}"
 node scripts/build "${BUILD_ARGS[@]}"
 
-# Ensure docker cleanup finished before archiving
+# Ensure background cleanup and GCS auth pre-warm finish before archiving/uploading
 wait $cleanup_pid || true
+if [[ -n "$gcs_auth_pid" ]]; then
+  wait "$gcs_auth_pid" || true
+fi
 
 echo "--- Archive Kibana Distribution"
 version="$(jq -r '.version' package.json)"
-linuxBuild="$KIBANA_DIR/target/kibana-$version-SNAPSHOT-linux-x86_64.tar.zst"
-mkdir -p "$KIBANA_BUILD_LOCATION"
-tar -xf "$linuxBuild" -I zstd -C "$KIBANA_BUILD_LOCATION" --strip=1
+linuxBuildDir="$KIBANA_DIR/build/default/kibana-$version-SNAPSHOT-linux-x86_64"
+if [[ -d "$linuxBuildDir" ]]; then
+  rm -rf "$KIBANA_BUILD_LOCATION"
+  mv "$linuxBuildDir" "$KIBANA_BUILD_LOCATION"
+else
+  linuxBuild="$KIBANA_DIR/target/kibana-$version-SNAPSHOT-linux-x86_64.tar.zst"
+  mkdir -p "$KIBANA_BUILD_LOCATION"
+  tar -xf "$linuxBuild" -I zstd -C "$KIBANA_BUILD_LOCATION" --strip=1
+fi

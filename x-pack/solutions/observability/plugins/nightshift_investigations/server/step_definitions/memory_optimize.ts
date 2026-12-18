@@ -9,6 +9,7 @@ import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { CoreStart, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
 import { usesKnowledge } from '../agents/agent_policy';
 import type { InvestigationToolCall } from '../decision_trees/accessed_trees';
 import { withToolResults } from '../investigation_round';
@@ -24,6 +25,7 @@ const OPTIMIZE_TIMEOUT_MS = 120_000;
 export const memoryOptimizeStepDefinition = ({
   getAgentBuilder,
   getInference,
+  getSearchInferenceEndpoints,
   getSavedObjects,
   getUiSettings,
   logger,
@@ -32,6 +34,7 @@ export const memoryOptimizeStepDefinition = ({
 }: {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints?: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   logger: Logger;
@@ -124,6 +127,7 @@ export const memoryOptimizeStepDefinition = ({
                       logger,
                       getAgentBuilder,
                       getInference,
+                      getSearchInferenceEndpoints,
                       getSavedObjects,
                       getUiSettings,
                       requestedConnectorId: context.input.connector_id,

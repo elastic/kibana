@@ -9,14 +9,7 @@ import React, { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { omit } from 'lodash';
 import { css } from '@emotion/react';
-import {
-  EuiBadge,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiHighlight,
-  EuiInMemoryTable,
-  EuiLink,
-} from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiHighlight, EuiInMemoryTable, EuiLink } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
@@ -26,6 +19,9 @@ import type {
   ComparedValue,
   MobileApplicationSummary,
 } from '../../../../common/types/applications';
+import { ExperienceScoreExplanation } from '../../../components/experience_info';
+import { ExperienceScore } from '../../../components/apdex_score';
+import { experienceSessions } from '../../../../common/experience_score';
 import { PlatformBadges } from '../../../components/platform_badges';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
 import { APPLICATIONS_LIST_EBT_ELEMENTS } from '../../../ebt_constants';
@@ -49,7 +45,8 @@ import {
   metricColumnPreset,
   timeColumnPreset,
 } from '../../../utils/column_presets';
-import { renderLastSeen } from '../components/render_last_seen';
+import { ApplicationAlerts } from '../components/application_alerts';
+import { renderLastSeen } from '../../../utils/render_last_seen';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
 
@@ -65,6 +62,9 @@ const columnNames = {
   }),
   crashFree: i18n.translate('xpack.digitalExperience.applications.mobile.crashFreeColumn', {
     defaultMessage: 'Crash-free sessions',
+  }),
+  sessionApdex: i18n.translate('xpack.digitalExperience.applications.mobile.sessionApdexColumn', {
+    defaultMessage: 'Session Apdex',
   }),
   errorRate: i18n.translate('xpack.digitalExperience.applications.mobile.errorRateColumn', {
     defaultMessage: 'Error rate',
@@ -88,6 +88,28 @@ const renderCrashFree = (formatters: Formatters) => (compared: ComparedValue) =>
     </span>
   );
 };
+
+const renderExperienceScore =
+  (formatters: Formatters) =>
+  (compared: ComparedValue, { experienceCounts }: MobileApplicationSummary) => {
+    const { value } = compared;
+    if (value === null) {
+      return (
+        <span data-test-subj="digitalExperienceMobileExperienceScore">{NOT_ENOUGH_DATA_LABEL}</span>
+      );
+    }
+    const change = formatChange(compared, 'score', formatters);
+    return (
+      <span data-test-subj="digitalExperienceMobileExperienceScore">
+        <ExperienceScore
+          score={value}
+          samples={experienceSessions(experienceCounts)}
+          data-test-subj="digitalExperienceMobileExperienceScoreValue"
+        />
+        {change && ` (${change.label})`}
+      </span>
+    );
+  };
 
 /** The mobile applications, with the columns that suit them; sorted by ingest. */
 export function MobileApplicationsTable({
@@ -154,30 +176,12 @@ export function MobileApplicationsTable({
                 platforms={platforms}
               />
             </EuiFlexItem>
-            {(activeAlertCounts?.[serviceName] ?? 0) > 0 && (
-              <EuiFlexItem grow={false}>
-                <EuiBadge
-                  data-test-subj="digitalExperienceApplicationActiveAlerts"
-                  color="danger"
-                  iconType="bell"
-                  href={application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, {
-                    path: router.link('/{serviceName}/alerts', {
-                      path: { serviceName },
-                      query: {
-                        ...listQuery,
-                        source: APPLICATION_SOURCE.otel,
-                        applicationType: APPLICATION_TYPE.mobile,
-                      },
-                    }),
-                  })}
-                >
-                  {i18n.translate('xpack.digitalExperience.applications.mobile.activeAlertsBadge', {
-                    defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
-                    values: { count: activeAlertCounts?.[serviceName] ?? 0 },
-                  })}
-                </EuiBadge>
-              </EuiFlexItem>
-            )}
+            <ApplicationAlerts
+              serviceName={serviceName}
+              platforms={platforms}
+              listQuery={listQuery}
+              activeAlertCount={activeAlertCounts?.[serviceName]}
+            />
           </EuiFlexGroup>
         ),
       },
@@ -220,6 +224,15 @@ export function MobileApplicationsTable({
         sortable: ({ crashFreeSessions }: MobileApplicationSummary) => crashFreeSessions.value,
         ...metricColumnPreset<MobileApplicationSummary>(),
         render: renderCrashFree(formatters),
+      },
+      {
+        field: 'experienceScore',
+        name: columnNames.sessionApdex,
+        nameTooltip: { content: <ExperienceScoreExplanation applicationType="mobile" /> },
+        // `null` sorts last in both directions.
+        sortable: ({ experienceScore }: MobileApplicationSummary) => experienceScore.value,
+        ...metricColumnPreset<MobileApplicationSummary>(),
+        render: renderExperienceScore(formatters),
       },
       {
         field: 'errorRate',

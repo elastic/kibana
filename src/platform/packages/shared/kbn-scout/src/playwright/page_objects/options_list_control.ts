@@ -23,6 +23,8 @@ interface SelectOptionOptions extends OptionsListInteractionOptions {
   search?: boolean;
 }
 
+const OPTION_SUBJ_PREFIX = 'optionsList-control-selection-';
+
 /**
  * Interactions with the options-list control popover. Consumed as `controls.optionsList`.
  *
@@ -36,9 +38,20 @@ interface SelectOptionOptions extends OptionsListInteractionOptions {
 export class OptionsListControl {
   /** Visible when the popover is open and options have loaded. */
   private readonly availableOptions: Locator;
+  /**
+   * Label of an open popover that tells how many options the field has in total, for example
+   * `5 options`. Unlike the rendered list, it is not capped by the page size.
+   */
+  readonly cardinalityLabel: Locator;
+  /** The popover panel, matched only once the focus trap around it is turned on. */
+  private readonly openPopoverPanel: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.availableOptions = this.page.testSubj.locator('optionsList-control-available-options');
+    this.openPopoverPanel = this.page
+      .locator('[data-focus-lock-disabled="false"] > [role="dialog"]')
+      .filter({ has: this.availableOptions });
+    this.cardinalityLabel = this.page.testSubj.locator('optionsList-cardinality-label');
   }
 
   /**
@@ -54,6 +67,9 @@ export class OptionsListControl {
    */
   async ensurePopoverIsClosed(options?: OptionsListInteractionOptions): Promise<void> {
     if (await this.availableOptions.isVisible()) {
+      // The popover handles Escape through its focus trap, which only turns on once the open
+      // transition has finished; an Escape pressed before that is ignored
+      await this.openPopoverPanel.waitFor({ state: 'visible' });
       await this.page.keyboard.press('Escape');
       await this.availableOptions.waitFor({ state: 'hidden', timeout: options?.timeout });
     }
@@ -88,6 +104,39 @@ export class OptionsListControl {
    */
   async getAvailableOptionsCount(): Promise<number> {
     return Number((await this.availableOptions.getAttribute('data-option-count')) ?? '0');
+  }
+
+  /**
+   * Returns the suggestions of an open popover with their document counts, in display order.
+   * The "Exists" option is left out. The list is virtualized, so the rows that are not rendered at
+   * first are brought into view by moving through the options with the arrow keys.
+   */
+  async getAvailableOptions(): Promise<Record<string, number>> {
+    const readRenderedOptions = () =>
+      this.availableOptions.locator(`[data-test-subj^="${OPTION_SUBJ_PREFIX}"]`).evaluateAll(
+        (rows, subjPrefix) =>
+          rows.reduce<Record<string, number>>((options, row) => {
+            const value = (row.getAttribute('data-test-subj') ?? '').slice(subjPrefix.length);
+            if (value === 'exists') {
+              return options;
+            }
+            const badge = row.querySelector('[data-test-subj="optionsList-document-count-badge"]');
+            return { ...options, [value]: Number((badge?.textContent ?? '').replace(/\D/g, '')) };
+          }, {}),
+        OPTION_SUBJ_PREFIX
+      );
+
+    let options = await readRenderedOptions();
+    // The list is not searchable, so it is focusable itself and handles the arrow keys. The search
+    // input of the popover is not part of it. The invalid selections have a list of their own.
+    await this.page.testSubj.locator('optionsList--scrollListener').getByRole('listbox').focus();
+    // One more key press than there are options, in case the count leaves out the "Exists" option
+    const keyPresses = (await this.getAvailableOptionsCount()) + 1;
+    for (let press = 0; press < keyPresses; press++) {
+      await this.page.keyboard.press('ArrowDown');
+      options = { ...options, ...(await readRenderedOptions()) };
+    }
+    return options;
   }
 
   /**

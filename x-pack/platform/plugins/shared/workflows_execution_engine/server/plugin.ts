@@ -54,8 +54,8 @@ import {
   resumeWorkflow,
   runWorkflow,
 } from './execution_functions';
-import { completeIdentityFailureCleanup } from './execution_functions/complete_identity_failure_cleanup';
-import { finalizeWorkflowIdentityFailure } from './execution_functions/finalize_workflow_identity_failure';
+import { completeStartFailureCleanup } from './execution_functions/complete_start_failure_cleanup';
+import { finalizeWorkflowStartFailure } from './execution_functions/finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './execution_functions/handle_post_execution_loop';
 import { resumeWaitingWorkflowExecution } from './execution_functions/resume_waiting_workflow_execution';
 import { isExecutionStorageSource, WORKFLOWS_EXECUTION_STORAGE_SOURCE_FLAG } from './feature_flags';
@@ -393,7 +393,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               // Without a request the runner can't start, so fail the execution here rather than
               // leave it waiting for a task that can't mint either.
               const [, pluginsStart] = await core.getStartServices();
-              const failedExecution = await finalizeWorkflowIdentityFailure({
+              const failedExecution = await finalizeWorkflowStartFailure({
                 workflowRunId,
                 spaceId,
                 error: {
@@ -410,7 +410,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   spaceId
                 ));
               if (current) {
-                await completeIdentityFailureCleanup(current, {
+                await completeStartFailureCleanup(current, {
                   workflowRunId,
                   spaceId,
                   logger: this.logger,
@@ -563,6 +563,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
                 workflowsExtensions: pluginsStart.workflowsExtensions,
+                secretsStart: pluginsStart.secrets,
                 config,
               };
 
@@ -790,6 +791,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
                 workflowsExtensions: pluginsStart.workflowsExtensions,
+                secretsStart: pluginsStart.secrets,
                 config,
               };
 
@@ -1109,6 +1111,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
                 workflowsExtensions: pluginsStart.workflowsExtensions,
+                secretsStart: pluginsStart.secrets,
                 config,
               };
               const esClient = coreStart.elasticsearch.client.asInternalUser;
@@ -1552,6 +1555,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       actions: plugins.actions,
       taskManager: plugins.taskManager,
       workflowsExtensions: plugins.workflowsExtensions,
+      secretsStart: plugins.secrets,
       config: this.config,
     };
 

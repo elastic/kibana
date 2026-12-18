@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EventTypeOpts, RootSchema } from '@kbn/core/server';
+import type { EventTypeOpts, RootSchema, SchemaObject } from '@kbn/core/server';
 
 const TELEMETRY_PREFIX = 'context_engine';
 
@@ -20,6 +20,7 @@ export const CONTEXT_ENGINE_EVENT_TYPES = {
   Forget: `${TELEMETRY_PREFIX}_forget`,
   ListMemories: `${TELEMETRY_PREFIX}_list_memories`,
   AiIndexExport: `${TELEMETRY_PREFIX}_ai_index_export`,
+  Recall: `${TELEMETRY_PREFIX}_recall`,
 } as const;
 
 export type ContextEngineOutcome = 'success' | 'failure' | 'aborted';
@@ -409,7 +410,84 @@ const AI_INDEX_EXPORT_EVENT: EventTypeOpts<ReportAiIndexExportEventParams> = {
   schema: aiIndexExportEventSchema,
 };
 
-export const contextEngineServerEbtEvents: Array<EventTypeOpts<Record<string, unknown>>> = [
+export interface RecallStoreCountPayload {
+  total: number;
+}
+
+export interface RecallStoreCountsPayload {
+  total: number;
+  session_events: RecallStoreCountPayload;
+  session_memory: RecallStoreCountPayload;
+  ai_index: RecallStoreCountPayload;
+}
+
+export interface ReportRecallEventParams extends MemoryCallEventParams {
+  tokens_returned?: number;
+  candidates_reranked?: RecallStoreCountsPayload;
+  results_returned?: RecallStoreCountsPayload;
+}
+
+const recallStoreCountSchema = (description: string): SchemaObject<RecallStoreCountPayload> => ({
+  properties: {
+    total: {
+      type: 'long',
+      _meta: {
+        description,
+        optional: false,
+      },
+    },
+  },
+  _meta: {
+    description,
+    optional: false,
+  },
+});
+
+const recallStoreCountsSchema = (
+  description: string
+): SchemaObject<RecallStoreCountsPayload | undefined> => ({
+  properties: {
+    total: {
+      type: 'long',
+      _meta: {
+        description: 'Total count across all stores.',
+        optional: false,
+      },
+    },
+    session_events: recallStoreCountSchema('Count from session_events.'),
+    session_memory: recallStoreCountSchema('Count from session_memory.'),
+    ai_index: recallStoreCountSchema('Count across all AI indices combined.'),
+  },
+  _meta: {
+    description,
+    optional: true,
+  },
+});
+
+const recallEventSchema: RootSchema<ReportRecallEventParams> = {
+  ...memoryCallEventSchema,
+  tokens_returned: {
+    type: 'long',
+    _meta: {
+      description:
+        'Estimated tokens in the packed recall response (0 when empty). Present on success.',
+      optional: true,
+    },
+  },
+  candidates_reranked: recallStoreCountsSchema(
+    'Number of candidates passed to the reranker, total and by store. Present on success.'
+  ),
+  results_returned: recallStoreCountsSchema(
+    'Number of results returned after token-budget packing, total and by store. Present on success.'
+  ),
+};
+
+const RECALL_EVENT: EventTypeOpts<ReportRecallEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.Recall,
+  schema: recallEventSchema,
+};
+
+export const contextEngineServerEbtEvents: Array<EventTypeOpts<object>> = [
   KI_CREATE_EVENT,
   KI_UPDATE_EVENT,
   KI_DELETE_EVENT,
@@ -420,4 +498,5 @@ export const contextEngineServerEbtEvents: Array<EventTypeOpts<Record<string, un
   FORGET_EVENT,
   LIST_MEMORIES_EVENT,
   AI_INDEX_EXPORT_EVENT,
+  RECALL_EVENT,
 ];
