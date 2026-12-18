@@ -9,16 +9,13 @@
 
 import type { z } from '@kbn/zod/v4';
 import { JsonModelRootShapeSchema } from './json_model_shape_schema';
-import { mergeSchemas } from '../../lib/conditional_inputs';
+import { isRecord, mergeSchemas } from '../../lib/conditional_inputs';
 import { isValidJsonSchema } from '../../lib/validate_json_schema';
 
 // Root-level JSON Schema model for workflow inputs/outputs and wait-for-input step schema.
 // Uses the narrower JsonModelRootShapeSchema so that only object-level keywords
 // (properties, required, definitions, etc.) are suggested at the root.
 // Each property definition must match JsonModelShapeSchema (see isValidJsonSchema).
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 interface FieldsBlock {
   properties?: Record<string, unknown>;
   required?: string[];

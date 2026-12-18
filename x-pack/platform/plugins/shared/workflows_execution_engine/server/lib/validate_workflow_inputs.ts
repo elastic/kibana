@@ -32,6 +32,9 @@ import {
 } from '../workflow_context_manager/build_workflow_context';
 import type { ContextDependencies } from '../workflow_context_manager/types';
 
+const toErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 const hasInputChanges = (
   currentInputs: Record<string, unknown> | undefined,
   nextInputs: Record<string, unknown> | undefined
@@ -173,7 +176,7 @@ export const validateWorkflowInputs = async (
       applyRenderedDefaults
     ));
   } catch (error) {
-    return failValidation(error instanceof Error ? error.message : String(error));
+    return failValidation(toErrorMessage(error));
   }
   const result = validator.safeParse(inputsWithDefaults ?? {});
   if (!result.success) {
@@ -189,7 +192,7 @@ export const validateWorkflowInputs = async (
       try {
         inputsWithDefaults = applyRenderedDefaults(finalSchema);
       } catch (error) {
-        return failValidation(error instanceof Error ? error.message : String(error));
+        return failValidation(toErrorMessage(error));
       }
     }
     inputsWithDefaults = dropInactiveFields(inputsWithDefaults, finalSchema);

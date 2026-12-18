@@ -40,7 +40,7 @@ export interface ConditionalIssue {
 
 const CONDITIONAL_KEYS = ['if', 'then', 'else', 'allOf'] as const;
 
-const isRecord = (value: unknown): value is SchemaRecord =>
+export const isRecord = (value: unknown): value is SchemaRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isRule = (value: unknown): value is ConditionalRule =>

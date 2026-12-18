@@ -16,7 +16,7 @@ import {
 } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
-import { isDynamicValue, isReferenceValue } from '@kbn/workflows-yaml';
+import { isDynamicValue, isRecord, isReferenceValue } from '@kbn/workflows-yaml';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
 import { isTextTemplate } from '../../../../common/lib/workflow_dependents/find_call_sites';
 import { typesOverlap } from '../../../../common/lib/workflow_dependents/workflow_contract';
@@ -219,15 +219,12 @@ function validateInputValueType(
   return null;
 }
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 // A text with a template, such as `report-{{ inputs.kind }}`, is known only at run time too.
 const hasReferenceValue = (value: unknown): boolean =>
   isReferenceValue(value) ||
   isTextTemplate(value) ||
   (Array.isArray(value) && value.some(hasReferenceValue)) ||
-  (isPlainObject(value) && Object.values(value).some(hasReferenceValue));
+  (isRecord(value) && Object.values(value).some(hasReferenceValue));
 
 // These keys would reach the prototype of the containers, so a path with one is not kept.
 const UNSAFE_PATH_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
@@ -239,7 +236,7 @@ const setAtPath = (target: Record<string, unknown>, path: string[], value: unkno
   let node = target;
   for (const key of path.slice(0, -1)) {
     const child = Object.hasOwn(node, key) ? node[key] : undefined;
-    if (!isPlainObject(child)) {
+    if (!isRecord(child)) {
       node[key] = Object.create(null);
     }
     node = node[key] as Record<string, unknown>;
@@ -248,7 +245,7 @@ const setAtPath = (target: Record<string, unknown>, path: string[], value: unkno
   const current = Object.hasOwn(node, last) ? node[last] : undefined;
   // A map value can come before the entries of its own keys: keep what they set.
   node[last] =
-    isPlainObject(current) && isPlainObject(value)
+    isRecord(current) && isRecord(value)
       ? Object.assign(Object.create(null), value, current)
       : value;
 };
