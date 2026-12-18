@@ -30,6 +30,7 @@ dependsOn:
   - '@kbn/occ'
   - '@kbn/es-errors'
   - '@kbn/evals-common'
+  - '@kbn/eis-model-pricing'
   - '@kbn/zod-helpers'
   - '@kbn/data-streams'
   - '@kbn/core-data-streams-server'

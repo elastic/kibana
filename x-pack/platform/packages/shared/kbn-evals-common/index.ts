@@ -62,3 +62,18 @@ export {
   DEFAULT_JUDGE_SCORE_DIRECTION,
   getJudgeScoreDirection,
 } from './impl/judge_score_direction';
+export {
+  buildEstimatedCostQuery,
+  describeEstimatedCostPriceSource,
+  getEstimatedCostColumns,
+  parseEstimatedCostUsage,
+  summarizeEstimatedCost,
+} from './impl/estimated_cost';
+export type {
+  EstimatedCostCacheColumns,
+  EstimatedCostColumns,
+  EstimatedCostFieldCapsClient,
+  EstimatedCostEsqlTable,
+  EstimatedCostModelUsage,
+  EstimatedCostSummary,
+} from './impl/estimated_cost';

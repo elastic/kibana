@@ -11,6 +11,7 @@ import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { Logger } from '@kbn/logging';
 import type { z } from '@kbn/zod/v4';
 import type { EvidenceRound } from './evidence/types';
+import type { AchievedTraceReadiness, TraceReadinessShortfall } from './trace_readiness';
 
 export interface TraceAccessor {
   traceId: string;
@@ -20,6 +21,13 @@ export interface TraceAccessor {
 export interface EvaluatorContext<ReferenceData = Record<string, unknown>> {
   /** Absent when the round was passed in memory rather than read from a trace. */
   trace?: TraceAccessor;
+  /**
+   * How far the trace got before grading. `best_effort` means the wait for a complete trace ran
+   * out, so spans may still be missing. Absent for a round passed in memory.
+   */
+  traceReadiness?: AchievedTraceReadiness;
+  /** Why the wait ran out, when `traceReadiness` is `best_effort`. */
+  traceShortfall?: TraceReadinessShortfall;
   round: EvidenceRound;
   referenceData?: ReferenceData;
   inferenceClient?: BoundInferenceClient;

@@ -416,6 +416,22 @@ describe('createEstimatedCostEvaluator', () => {
     expect(mockLog.error).not.toHaveBeenCalled();
   });
 
+  it('reports no score without retrying when a span has usage but no input tokens', async () => {
+    queryMock().mockResolvedValue({
+      columns: [...COLUMNS, { name: 'spans_without_input', type: 'long' }],
+      values: [[...chat(SOL, { input: 1_000_000, output: 100_000 }), 1]],
+    });
+
+    const result = await evaluate();
+
+    expect(result.score).toBeNull();
+    expect(result.label).toBe('unavailable');
+    expect(result.explanation).toContain(
+      `Could not price ${SOL} (1 span reports token usage without input tokens)`
+    );
+    expect(queryMock()).toHaveBeenCalledTimes(1);
+  });
+
   it('reports spans without a model as unpriced', async () => {
     mockResponse([chat(null, { input: 5_000, output: 500 })]);
 
