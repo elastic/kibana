@@ -52,9 +52,13 @@ const ESQL_UNIT_TO_DATEMATH = {
   day: 'd',
   week: 'w',
   month: 'M',
+  quarter: 'M',
   year: 'y',
 } as const satisfies Record<string, Unit>;
 type ESQLUnit = keyof typeof ESQL_UNIT_TO_DATEMATH;
+
+// Datemath has no quarter, so a quarter is written as three months.
+const ESQL_UNIT_MULTIPLIER: Partial<Record<ESQLUnit, number>> = { quarter: 3 };
 
 const isESQLUnit = (s: string): s is ESQLUnit => s in ESQL_UNIT_TO_DATEMATH;
 
@@ -80,9 +84,11 @@ const getEsqlBucket = (column: DatatableColumn): ESQLBucketMeta | undefined => {
 
 // Convert the raw ES|QL bucket into a datemath interval string, e.g. 30 + "minute" -> "30m"
 const formatEsqlBucketAsDateMathInterval = (bucket: ESQLBucketMeta): string => {
-  const unitDateMath =
-    bucket.unit && isESQLUnit(bucket.unit) ? ESQL_UNIT_TO_DATEMATH[bucket.unit] : undefined;
-  return unitDateMath ? `${bucket.interval}${unitDateMath}` : `${bucket.interval}`;
+  if (!bucket.unit || !isESQLUnit(bucket.unit)) {
+    return `${bucket.interval}`;
+  }
+  const multiplier = ESQL_UNIT_MULTIPLIER[bucket.unit] ?? 1;
+  return `${bucket.interval * multiplier}${ESQL_UNIT_TO_DATEMATH[bucket.unit]}`;
 };
 
 const getDropPartials = (params: unknown): boolean | undefined => {

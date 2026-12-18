@@ -72,6 +72,7 @@ import {
 } from '@kbn/custom-content-common';
 import {
   CustomContentComponent,
+  type CustomContentInteraction,
   type CustomContentRendererServices,
 } from '@kbn/custom-content-renderer';
 import { EsqlSource } from '@kbn/data-source';
@@ -80,6 +81,7 @@ import { getSourceCommandQueryFromESQLQuery } from '@kbn/esql-utils';
 import { getEsqlDiscoverParams } from '@kbn/esql-controls-utils';
 import { css } from '@emotion/react';
 import { compact, uniqBy } from 'lodash';
+import { runInteraction } from './run_interaction';
 import { getServices } from './services';
 import { readContextQueries } from '../common/panel_context_queries';
 import { getTelemetry } from './telemetry';
@@ -95,9 +97,6 @@ import {
 import { registerPanelPreviewHandler } from './utils/panel_preview_registry';
 import type { CustomContentEmbeddableState } from '../server';
 
-// One source per dataset, whose identity is the whole dataset (index pattern, project routing and time
-// field), not just the index. Two queries on one index can resolve different time fields, and the one
-// that has a time field is what makes the dashboard offer its time picker.
 /** The range a panel shows: the dashboard's time slice when one is set, as the other panels do. */
 const toPanelTimeRange = ({
   timeRange,
@@ -111,26 +110,27 @@ const toPanelTimeRange = ({
       }
     : timeRange;
 
+/** The dataset that each query reads, by query. */
 const resolveEsqlSources = async (
   queries: readonly string[],
   http: HttpStart,
   projectRouting: string | undefined
-): Promise<FilterableSource[]> => {
+): Promise<ReadonlyMap<string, FilterableSource>> => {
   const sources = await Promise.all(
-    queries.map(async (query) => {
+    queries.map(async (query): Promise<[string, FilterableSource] | undefined> => {
       // One query that cannot be resolved must not hide the sources of the others, or end the
       // subscription.
       try {
         // A query without a source command (e.g. `ROW`) reads no dataset, so there is nothing to publish.
         if (!getSourceCommandQueryFromESQLQuery(query)) return undefined;
         const source = await EsqlSource.forDataset({ query, http, projectRouting });
-        return await source.toFilterableSource(http);
+        return [query, await source.toFilterableSource(http)];
       } catch {
         return undefined;
       }
     })
   );
-  return uniqBy(compact(sources), 'id');
+  return new Map(compact(sources));
 };
 
 const isToolCallForPanel = (event: BrowserChatEvent, panelId: string): boolean => {
@@ -173,10 +173,9 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
 > = {
   type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   buildEmbeddable: async ({ initialState, finalizeApi, parentApi, uuid }) => {
-    const { core, search, nowProvider, agentBuilder } = getServices();
+    const { core, search, nowProvider, agentBuilder, uiActions, filterManager } = getServices();
     const rendererServices: CustomContentRendererServices = {
       http: core.http,
-      uiSettings: core.uiSettings,
       search,
       getNow: () => nowProvider.get(),
     };
@@ -255,6 +254,10 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           : undefined)
     );
     const dataSources$ = new BehaviorSubject<FilterableSource[] | undefined>(undefined);
+    // What a click on a column filters on depends on the query that returned the column.
+    const querySources$ = new BehaviorSubject<ReadonlyMap<string, FilterableSource> | undefined>(
+      undefined
+    );
     // Starts true so the panel is not reported as render-complete before its first fetch resolves;
     // screenshotting would otherwise capture an empty panel.
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
@@ -470,10 +473,19 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           (a, b) => a.routingValue === b.routingValue && a.queries === b.queries
         ),
         switchMap(({ queries, routingValue }) =>
-          queries.length === 0 ? of([]) : from(resolveEsqlSources(queries, core.http, routingValue))
+          queries.length === 0
+            ? of(new Map<string, FilterableSource>())
+            : from(resolveEsqlSources(queries, core.http, routingValue))
         )
       )
-      .subscribe((sources) => dataSources$.next(sources.length ? sources : undefined));
+      .subscribe((sources) => {
+        querySources$.next(sources);
+        // One source per dataset, whose identity is the whole dataset (index pattern, project routing
+        // and time field), not just the index. Two queries on one index can resolve different time
+        // fields, and the one that has a time field is what makes the dashboard offer its time picker.
+        const datasets = uniqBy([...sources.values()], 'id');
+        dataSources$.next(datasets.length ? datasets : undefined);
+      });
 
     const fetchSubscription = fetch$(api).subscribe((ctx) => {
       isApproximate$.next(ctx.isApproximate);
@@ -601,6 +613,16 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           return () => sub.unsubscribe();
         }, []);
 
+        // What a click on the panel's content may do is a closed list (see `run_interaction.ts`).
+        const handleInteraction = useCallback((interaction: CustomContentInteraction) => {
+          runInteraction(interaction, {
+            querySources: querySources$.getValue(),
+            filterManager,
+            uiActions,
+            embeddable: api,
+          });
+        }, []);
+
         const handleLoadingChange = useCallback((isLoading: boolean) => {
           isComponentLoading$.next(isLoading);
         }, []);
@@ -662,6 +684,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               isInteractive={viewMode !== 'non-interactive'}
               minHeight={0}
               requestAdapter={requestAdapter}
+              onInteraction={handleInteraction}
               onLoadingChange={handleLoadingChange}
               setApproximationApplied={setApproximationApplied}
               onGenerateWithChat={handleGenerateWithChat}

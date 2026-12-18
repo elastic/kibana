@@ -7,10 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JsonObject } from '../json_pointer';
-import { isJsonObject, resolveLocalObject } from '../json_pointer';
-import { pathItemOf } from '../openapi_paths';
-import type { ManifestPagination } from '../manifest';
+import type { JsonObject } from '../spec/json_pointer';
+import { resolveLocalObject } from '../spec/json_pointer';
+import { isSuccessStatus, pathItemOf } from '../spec/openapi_paths';
+import type { ManifestPagination } from '../common/manifest';
+import { isRecord } from '../../../lib/is_record';
 
 export interface PaginationProposal {
   readonly pagination: ManifestPagination;
@@ -91,7 +92,7 @@ const fromJsonPath = (jsonPath: string): string =>
 
 /** A schema's properties, including those of its `allOf` members. */
 const propertiesOf = (document: JsonObject, schema: JsonObject, depth = 0): JsonObject => {
-  const own = isJsonObject(schema.properties) ? schema.properties : {};
+  const own = isRecord(schema.properties) ? schema.properties : {};
   if (!Array.isArray(schema.allOf) || depth > MAX_REF_DEPTH) {
     return own;
   }
@@ -146,16 +147,14 @@ const isUrlField = ({ schema, parentKey }: Field): boolean =>
   schema.format === 'uri' || normalize(parentKey) === 'links';
 
 const jsonSchemaOf = (document: JsonObject, content: unknown): JsonObject | undefined => {
-  if (!isJsonObject(content)) {
+  if (!isRecord(content)) {
     return undefined;
   }
   const type =
     Object.keys(content).find((mediaType) => /json/i.test(mediaType)) ??
     Object.keys(content).find((mediaType) => mediaType === 'application/x-www-form-urlencoded');
   const media = type ? resolveLocalObject(document, content[type]) : undefined;
-  return media && isJsonObject(media.schema)
-    ? resolveLocalObject(document, media.schema)
-    : undefined;
+  return media && isRecord(media.schema) ? resolveLocalObject(document, media.schema) : undefined;
 };
 
 const parametersOf = (document: JsonObject, pathItem: JsonObject, operation: JsonObject) => {
@@ -181,7 +180,7 @@ const parametersOf = (document: JsonObject, pathItem: JsonObject, operation: Jso
   const body = jsonSchemaOf(document, resolveLocalObject(document, operation.requestBody).content);
   const bodyFields = body
     ? fieldsOf(document, body)
-        .filter(({ schema }) => !isJsonObject(schema.properties))
+        .filter(({ schema }) => !isRecord(schema.properties))
         .map(({ path, schema }) => ({ name: path, in: 'body' as const, schema }))
     : [];
   return [...effective, ...bodyFields];
@@ -193,13 +192,13 @@ interface SuccessResponse {
 }
 
 const successResponseOf = (document: JsonObject, operation: JsonObject): SuccessResponse => {
-  const responses = isJsonObject(operation.responses) ? operation.responses : {};
-  const status = Object.keys(responses).find((code) => /^2/.test(code));
+  const responses = isRecord(operation.responses) ? operation.responses : {};
+  const status = Object.keys(responses).find(isSuccessStatus);
   if (!status) {
     return { linkHeader: false };
   }
   const response = resolveLocalObject(document, responses[status]);
-  const headers = isJsonObject(response.headers) ? Object.keys(response.headers) : [];
+  const headers = isRecord(response.headers) ? Object.keys(response.headers) : [];
   return {
     schema: jsonSchemaOf(document, response.content),
     linkHeader: headers.some((header) => header.toLowerCase() === 'link'),
@@ -276,8 +275,8 @@ const fromSpeakeasy = (
   parameters: readonly Parameter[],
   fallbackItemsPath: string | undefined
 ): ManifestPagination | undefined => {
-  const outputs = isJsonObject(extension.outputs) ? extension.outputs : {};
-  const inputs = (Array.isArray(extension.inputs) ? extension.inputs : []).filter(isJsonObject);
+  const outputs = isRecord(extension.outputs) ? extension.outputs : {};
+  const inputs = (Array.isArray(extension.inputs) ? extension.inputs : []).filter(isRecord);
   const inputOf = (type: string): Parameter | undefined => {
     const input = inputs.find((candidate) => candidate.type === type);
     if (typeof input?.name !== 'string') {
@@ -445,7 +444,7 @@ export const assessPagination = (
   const itemsPath = itemsPathOf(document, response.schema);
 
   const speakeasy = operation['x-speakeasy-pagination'];
-  if (isJsonObject(speakeasy)) {
+  if (isRecord(speakeasy)) {
     const pagination = fromSpeakeasy(speakeasy, parameters, itemsPath);
     return {
       listLike: true,
@@ -454,7 +453,7 @@ export const assessPagination = (
     };
   }
   const msPageable = operation['x-ms-pageable'];
-  if (isJsonObject(msPageable)) {
+  if (isRecord(msPageable)) {
     const pagination = fromMsPageable(msPageable, parameters);
     return {
       listLike: true,

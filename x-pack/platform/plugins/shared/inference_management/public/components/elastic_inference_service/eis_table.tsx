@@ -10,11 +10,10 @@ import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiLink, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ContentListTable, type ContentListItem } from '@kbn/content-list';
-import { SERVICE_PROVIDERS } from '@kbn/inference-endpoint-ui-common';
+import { SERVICE_PROVIDERS, getProviderKeyForCreator } from '@kbn/inference-endpoint-ui-common';
 import {
   getModelEOLDate,
   getModelReleaseDate,
-  getProviderKeyForCreator,
   getTaskTypeCategoryLabel,
 } from '../../utils/eis_utils';
 import {

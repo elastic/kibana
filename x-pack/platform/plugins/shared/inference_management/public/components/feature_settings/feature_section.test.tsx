@@ -154,35 +154,35 @@ describe('FeatureSection — collapsible', () => {
     />
   );
 
-  it('starts expanded and collapses when the toggle is clicked', () => {
+  it('starts collapsed and expands when the toggle is clicked', () => {
     render(<Wrapper>{renderSection('Parent')}</Wrapper>);
 
     const toggle = screen.getByTestId('featureSectionToggle-Parent');
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('collapses again when the toggle is clicked a second time', () => {
+    render(<Wrapper>{renderSection('Parent')}</Wrapper>);
+
+    const toggle = screen.getByTestId('featureSectionToggle-Parent');
+    fireEvent.click(toggle);
     fireEvent.click(toggle);
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('expands again when the toggle is clicked a second time', () => {
-    render(<Wrapper>{renderSection('Parent')}</Wrapper>);
-
-    const toggle = screen.getByTestId('featureSectionToggle-Parent');
-    fireEvent.click(toggle);
-    fireEvent.click(toggle);
-
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it('collapses when the header area is clicked', () => {
+  it('expands when the header area is clicked', () => {
     render(<Wrapper>{renderSection('Parent')}</Wrapper>);
 
     fireEvent.click(screen.getByTestId('featureSectionHeader-Parent'));
 
     expect(screen.getByTestId('featureSectionToggle-Parent')).toHaveAttribute(
       'aria-expanded',
-      'false'
+      'true'
     );
   });
 
@@ -194,12 +194,16 @@ describe('FeatureSection — collapsible', () => {
     );
   });
 
-  it('shows only the title in the header and the description in the collapsible body', () => {
+  it('shows the title and the description in the header while collapsed', () => {
     render(<Wrapper>{renderSection('Parent')}</Wrapper>);
 
     const header = screen.getByTestId('featureSectionHeader-Parent');
+    expect(screen.getByTestId('featureSectionToggle-Parent')).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
     expect(header).toHaveTextContent('Parent');
-    expect(header).not.toHaveTextContent('Parent description');
+    expect(header).toContainElement(screen.getByTestId('featureSectionDescription-Parent'));
     expect(screen.getByTestId('featureSectionDescription-Parent')).toHaveTextContent(
       'Parent description'
     );
@@ -208,12 +212,10 @@ describe('FeatureSection — collapsible', () => {
   it('keeps sub-feature cards in the DOM when collapsed', () => {
     render(<Wrapper>{renderSection('Parent')}</Wrapper>);
 
-    fireEvent.click(screen.getByTestId('featureSectionToggle-Parent'));
-
     expect(screen.getByTestId('subFeatureCard-regular_feature')).toBeInTheDocument();
   });
 
-  it('collapses one section without changing the others', () => {
+  it('expands one section without changing the others', () => {
     render(
       <Wrapper>
         {renderSection('First')}
@@ -225,11 +227,11 @@ describe('FeatureSection — collapsible', () => {
 
     expect(screen.getByTestId('featureSectionToggle-First')).toHaveAttribute(
       'aria-expanded',
-      'false'
+      'true'
     );
     expect(screen.getByTestId('featureSectionToggle-Second')).toHaveAttribute(
       'aria-expanded',
-      'true'
+      'false'
     );
   });
 });

@@ -5,13 +5,12 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo } from 'react';
 import { EuiLoadingChart, useEuiTheme } from '@elastic/eui';
-import type { DashboardApi, DashboardCreationOptions } from '@kbn/dashboard-plugin/public';
-import { DashboardRenderer } from '@kbn/dashboard-plugin/public';
+import type { DashboardApi } from '@kbn/dashboard-plugin/public';
 import { i18n } from '@kbn/i18n';
-import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
+import { PortableDashboard } from '../../../components/portable_dashboard';
 import { useIndices } from '../../../hooks/use_indices';
 import type { TimeRange } from '../../../hooks/use_time_range';
 import { FRUSTRATION_DESCRIPTION } from '../frustration_description';
@@ -84,7 +83,7 @@ export function FrustrationDashboard({
   serviceName,
   environment,
   sessionSource,
-  timeRange: { rangeFrom, rangeTo },
+  timeRange,
   refreshCount,
   onApiChange,
 }: {
@@ -99,11 +98,6 @@ export function FrustrationDashboard({
   onApiChange?: (api: DashboardApi | undefined) => void;
 }) {
   const { euiTheme } = useEuiTheme();
-  const [dashboard, setDashboard] = useState<DashboardApi | undefined>();
-  const handledRefreshCount = useRef(refreshCount);
-  // The dashboard the published API belongs to: a late cleanup of a replaced one must not clear it.
-  const publishedForRef = useRef<string | undefined>();
-
   const { danger, warning, accent } = euiTheme.colors;
   const { indices, isLoading: isIndicesLoading } = useIndices();
   const result = usePanels(serviceName, environment ?? '', sessionSource, indices, {
@@ -111,8 +105,6 @@ export function FrustrationDashboard({
     dead: warning,
     error: accent,
   });
-  const panels = 'panels' in result ? result.panels : undefined;
-  const buildError = 'error' in result ? result.error : undefined;
   const dashboardKey = [
     serviceName,
     environment ?? '',
@@ -124,73 +116,24 @@ export function FrustrationDashboard({
     accent,
   ].join('|');
 
-  useEffect(() => {
-    dashboard?.setTimeRange({ from: rangeFrom, to: rangeTo });
-  }, [dashboard, rangeFrom, rangeTo]);
-
-  useEffect(() => {
-    if (!dashboard || handledRefreshCount.current === refreshCount) {
-      return;
-    }
-    handledRefreshCount.current = refreshCount;
-    dashboard.forceRefresh();
-  }, [dashboard, refreshCount]);
-
-  const onApiAvailable = useCallback(
-    (api: DashboardApi) => {
-      // A dashboard without a saved object starts in edit mode whatever its initial input says.
-      api.setViewMode('view');
-      publishedForRef.current = dashboardKey;
-      setDashboard(api);
-      onApiChange?.(api);
-    },
-    [dashboardKey, onApiChange]
-  );
-
-  const onApiCleanup = useCallback(() => {
-    if (publishedForRef.current === dashboardKey) {
-      setDashboard(undefined);
-      onApiChange?.(undefined);
-    }
-  }, [dashboardKey, onApiChange]);
-
-  const getCreationOptions = useCallback(
-    async (): Promise<DashboardCreationOptions> => ({
-      useControlsIntegration: false,
-      getInitialInput: () => ({
-        panels,
-        time_range: { from: rangeFrom, to: rangeTo },
-        // The defaults of the save modal, which saves the panels as a dashboard.
-        title: savedTitleOf(serviceName, environment),
-        description: SAVED_DESCRIPTIONS[sessionSource],
-      }),
-    }),
-    [panels, rangeFrom, rangeTo, serviceName, environment, sessionSource]
-  );
-
   // The panels' queries embed the indices, so the dashboard waits for them instead of being
   // mounted on this cluster's alone and again once the remote clusters arrive.
   if (isIndicesLoading) {
     return <EuiLoadingChart size="l" />;
   }
 
-  if (buildError || !panels) {
-    return (
-      <KbnDangerCallout
-        announceOnMount
-        title={LOAD_FAILURE_TITLE}
-        text={buildError?.message}
-        data-test-subj="digitalExperienceFrustrationDashboardError"
-      />
-    );
-  }
-
   return (
-    <DashboardRenderer
-      key={dashboardKey}
-      getCreationOptions={getCreationOptions}
-      onApiAvailable={onApiAvailable}
-      onApiCleanup={onApiCleanup}
+    <PortableDashboard
+      dashboardKey={dashboardKey}
+      panels={'panels' in result ? result.panels : undefined}
+      buildError={'error' in result ? result.error : undefined}
+      title={savedTitleOf(serviceName, environment)}
+      description={SAVED_DESCRIPTIONS[sessionSource]}
+      timeRange={timeRange}
+      refreshCount={refreshCount}
+      onApiChange={onApiChange}
+      errorTitle={LOAD_FAILURE_TITLE}
+      errorTestSubj="digitalExperienceFrustrationDashboardError"
     />
   );
 }

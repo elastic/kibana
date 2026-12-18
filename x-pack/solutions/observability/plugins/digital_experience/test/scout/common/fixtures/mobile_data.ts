@@ -23,6 +23,7 @@ import {
   SESSIONS_TASK_ID,
   type SessionsStatusResponse,
 } from '../../../../common/sessions';
+import { MOBILE_VIEWS_MIN_LOADS } from '../../../../common/mobile/views';
 import { deleteSessionsIndices, deleteSessionsTemplate, removeSessionsTask } from './sessions_data';
 
 const LOGS_INDEX = 'logs-generic.otel-default';
@@ -48,14 +49,15 @@ export const BOUNDARY_TIMESTAMPS = {
 /**
  * Mobile applications as EDOT Android and iOS send them, in miniature: the Elastic distribution
  * (`telemetry.distro.name: elastic`) on a mobile `os.name`, with the upstream `telemetry.sdk.*`.
- * A React Native app on Android, iOS and iPadOS, an Android app, an Android app on an SDK that
- * still sends `telemetry.sdk.name: android` without the distribution, an Android app with sessions
+ * A React Native app on Android, iOS and iPadOS, an Android app, an Android app with sessions
  * on the edges of the periods, an Android app without numeric releases, one whose releases all
  * showed up at once, an iOS app on two-part releases, an Android app with enough sessions in one
  * minute for the release health's error rates, an Android app whose releases beyond the top five
- * have enough sessions together for theirs, a React Native app with ANRs and hangs, and two
- * services that must never show up as mobile: a backend Java service, and EDOT Browser on an
- * iPhone, which is the Elastic distribution on `os.name: iOS` too.
+ * have enough sessions together for theirs, a React Native app with ANRs and hangs, and three
+ * services that must never show up as mobile: a backend Java service, an Android app on an SDK that
+ * still sends `telemetry.sdk.name: android` without the distribution, which nothing selects by its
+ * SDK name any more, and EDOT Browser on an iPhone, which is the Elastic distribution on
+ * `os.name: iOS` too.
  */
 export const MOBILE_APPS = {
   reactNative: 'scout-shop-mobile',
@@ -605,6 +607,396 @@ export const ingestMobileData = async (esClient: EsClient): Promise<void> => {
   }
 };
 
+/** The Scout configs that write the requests below, each its own apps and data stream. */
+export type NetworkFixtureConfig = 'api' | 'ui';
+
+/**
+ * The app of each config's HTTP client spans, which no other suite uses: the configs can share a
+ * cluster, where the same app would read the other's requests too.
+ */
+export const MOBILE_NETWORK_APPS = {
+  api: 'scout-network-mobile-api',
+  ui: 'scout-network-mobile-ui',
+} as const satisfies Record<NetworkFixtureConfig, string>;
+
+/** The host every request of `MOBILE_NETWORK_APPS` goes to. */
+export const MOBILE_NETWORK_HOST = 'api.example.com';
+
+/**
+ * The first hex digit of each config's trace ids: the backend spans of a request are its trace's
+ * spans of other services, so two configs sharing a trace id would count each other's requests.
+ */
+const NETWORK_TRACE_DIGITS = {
+  api: '1',
+  ui: '2',
+} as const satisfies Record<NetworkFixtureConfig, string>;
+
+const configTraceId = (config: NetworkFixtureConfig, traceId: string): string =>
+  `${NETWORK_TRACE_DIGITS[config]}${traceId.slice(1)}`;
+
+/** The trace of the slowest request of the orders endpoint, before its config's digit. */
+const SLOWEST_TRACE_ID = 'a'.repeat(32);
+
+/** The trace of the slowest request of the orders endpoint, in `config`'s requests. */
+export const mobileNetworkSlowestTraceId = (config: NetworkFixtureConfig): string =>
+  configTraceId(config, SLOWEST_TRACE_ID);
+
+/**
+ * When the requests of `MOBILE_NETWORK_APPS` happen after the start of `ingestMobileNetworkData`, and
+ * the slowest one of the orders endpoint a few minutes after them.
+ */
+const MOBILE_NETWORK_OFFSET_MS = 5 * 60_000;
+const MOBILE_NETWORK_SLOWEST_OFFSET_MS = 3 * 60_000;
+
+/** When the slowest request of the orders endpoint started, for a fixture that started at `startMs`. */
+export const mobileNetworkSlowestStart = (startMs: number): string =>
+  new Date(startMs + MOBILE_NETWORK_OFFSET_MS + MOBILE_NETWORK_SLOWEST_OFFSET_MS).toISOString();
+
+/**
+ * What the Network route answers for `MOBILE_NETWORK_APPS` around the requests
+ * `ingestMobileNetworkData` writes. The search endpoint has the most requests and the orders one
+ * has the failures; the reports one has the fewest requests but the slowest, so it ranks first by
+ * p95 and the search endpoint first by time spent.
+ */
+export const MOBILE_NETWORK_EXPECTED = {
+  search: {
+    endpoint: '/api/search',
+    count: 100,
+    iosCount: 50,
+    durationMs: 100,
+    timeSpentMs: 10_000,
+  },
+  reports: { endpoint: '/api/reports', count: 4, durationMs: 2000, timeSpentMs: 8000 },
+  orders: {
+    endpoint: '/api/orders/{id}/items',
+    count: 11,
+    /** One request has the status 0 and no error: a request, but not in the failure rate. */
+    withOutcome: 10,
+    clientErrors: 1,
+    serverErrors: 1,
+    networkFailures: 1,
+    failureRate: 0.3,
+    slowestDurationMs: 300,
+    /** The requests on iOS: a UUID, a token and the 404. */
+    iosCount: 3,
+    iosClientErrors: 1,
+    iosFailureRate: 1 / 3,
+  },
+  /**
+   * The requests by connection type and carrier, by count. Wifi has no carrier, though the search
+   * requests on it report the SIM's, and has the orders' 404 and the request without an outcome;
+   * the orders' 503 and transport error are on the first carrier; the reports report no connection
+   * at all.
+   */
+  connections: [
+    { connectionType: 'wifi', carrier: null, count: 69, p95Ms: 100, failureRate: 1 / 68 },
+    { connectionType: 'cell', carrier: 'Orange', count: 22, p95Ms: 100, failureRate: 2 / 22 },
+    { connectionType: 'cell', carrier: 'Vodafone', count: 20, p95Ms: 100, failureRate: 0 },
+    { connectionType: null, carrier: null, count: 4, p95Ms: 2000, failureRate: 0 },
+  ],
+} as const;
+
+/** The ids of every kind the normalization replaces, in the paths of the orders endpoint. */
+const ORDER_IDS = [
+  '12345',
+  '3f2a9c1e-8b7d-4e2f-9a6b-1c2d3e4f5a6b',
+  '9f86d081884c7d659a2feaa0c55ad015',
+  'AbC123xYz456QwE789rTy012',
+  '678',
+  '9',
+  '1011',
+  '1213',
+  '1415',
+  '1617',
+];
+
+interface NetworkRequest {
+  os: 'Android' | 'iOS';
+  path: string;
+  /** Android sends only `url.full`, with a query; iOS sends `url.path` and the server. */
+  query?: string;
+  status?: number;
+  /** A span the SDK marked as failed. */
+  isError?: boolean;
+  durationMs: number;
+  /** After the other requests, which all start together. */
+  offsetMs?: number;
+  traceId?: string;
+  /** What the SDK reports of the network, `network.connection.type` as OpenTelemetry names it. */
+  connectionType?: 'wifi' | 'cell';
+  carrier?: string;
+}
+
+/**
+ * The search requests on wifi, with the SIM's carrier that the route leaves out there, and on each
+ * of the two carriers after them.
+ */
+const SEARCH_WIFI_COUNT = 60;
+const SEARCH_CARRIER_COUNT = 20;
+
+const searchConnection = (index: number): Pick<NetworkRequest, 'connectionType' | 'carrier'> => {
+  if (index < SEARCH_WIFI_COUNT) {
+    return { connectionType: 'wifi', carrier: 'Orange' };
+  }
+  return {
+    connectionType: 'cell',
+    carrier: index < SEARCH_WIFI_COUNT + SEARCH_CARRIER_COUNT ? 'Orange' : 'Vodafone',
+  };
+};
+
+const NETWORK_REQUESTS: NetworkRequest[] = [
+  ...Array.from({ length: MOBILE_NETWORK_EXPECTED.search.count }, (_, index): NetworkRequest => ({
+    os: index % 2 === 0 ? 'Android' : 'iOS',
+    path: '/api/search',
+    query: `?q=boots-${index}`,
+    status: 200,
+    durationMs: MOBILE_NETWORK_EXPECTED.search.durationMs,
+    ...searchConnection(index),
+  })),
+  ...Array.from({ length: MOBILE_NETWORK_EXPECTED.reports.count }, (): NetworkRequest => ({
+    os: 'Android',
+    path: '/api/reports',
+    status: 200,
+    durationMs: MOBILE_NETWORK_EXPECTED.reports.durationMs,
+  })),
+  ...ORDER_IDS.map((id, index): NetworkRequest => {
+    const base: NetworkRequest = {
+      // A UUID, a token and the 404 are on iOS; the other requests on Android.
+      os: [1, 3, 7].includes(index) ? 'iOS' : 'Android',
+      path: `/api/orders/${id}/items`,
+      durationMs: 50,
+      // The 503 and the transport error are on cell, the rest on wifi.
+      ...(index >= 8
+        ? { connectionType: 'cell' as const, carrier: 'Orange' }
+        : { connectionType: 'wifi' as const }),
+    };
+    // The 404, the 503, and a transport error that never got a status.
+    if (index === 7) {
+      return { ...base, status: 404 };
+    }
+    if (index === 8) {
+      return { ...base, status: 503 };
+    }
+    if (index === 9) {
+      return { ...base, isError: true };
+    }
+    return {
+      ...base,
+      status: 200,
+      ...(index === 2
+        ? {
+            durationMs: MOBILE_NETWORK_EXPECTED.orders.slowestDurationMs,
+            offsetMs: MOBILE_NETWORK_SLOWEST_OFFSET_MS,
+            traceId: SLOWEST_TRACE_ID,
+          }
+        : {}),
+    };
+  }),
+  // A request that got no response, with the status 0, which the SDK didn't mark as failed.
+  {
+    os: 'Android',
+    path: '/api/orders/1819/items',
+    status: 0,
+    durationMs: 50,
+    connectionType: 'wifi',
+  },
+];
+
+/** HTTP client spans, as the EDOT SDKs export them: `url.full` on Android, `url.path` on iOS. */
+const networkSpans = (startMs: number, config: NetworkFixtureConfig) =>
+  NETWORK_REQUESTS.map((request, index) => {
+    const isIos = request.os === 'iOS';
+    const spanNumber = 0x10000 + index;
+    return {
+      '@timestamp': new Date(
+        startMs + MOBILE_NETWORK_OFFSET_MS + (request.offsetMs ?? 0)
+      ).toISOString(),
+      trace_id: configTraceId(config, request.traceId ?? spanNumber.toString(16).padStart(32, 'b')),
+      span_id: spanNumber.toString(16).padStart(16, '0'),
+      kind: 'Client',
+      name: 'GET',
+      duration: request.durationMs * 1_000_000,
+      ...(request.isError ? { status: { code: 'Error' } } : {}),
+      resource: {
+        attributes: {
+          'service.name': MOBILE_NETWORK_APPS[config],
+          'service.version': EDOT_MOBILE.version,
+          'telemetry.distro.name': EDOT_MOBILE.distroName,
+          'telemetry.sdk.name': 'opentelemetry',
+          'telemetry.sdk.language': isIos ? 'swift' : 'java',
+          'os.name': request.os,
+          'app.installation.id': `installation-network-${request.os}`,
+        },
+      },
+      attributes: {
+        'session.id': `network-${request.os}`,
+        'http.request.method': 'GET',
+        ...(isIos
+          ? { 'url.path': request.path, 'server.address': MOBILE_NETWORK_HOST }
+          : { 'url.full': `https://${MOBILE_NETWORK_HOST}${request.path}${request.query ?? ''}` }),
+        ...(request.connectionType ? { 'network.connection.type': request.connectionType } : {}),
+        ...(request.carrier ? { 'network.carrier.name': request.carrier } : {}),
+        ...(request.status === undefined ? {} : { 'http.response.status_code': request.status }),
+        ...(request.isError ? { 'error.type': 'java.net.SocketTimeoutException' } : {}),
+      },
+    };
+  });
+
+/** The app of each config's requests that send only `url.full`, which no other suite uses. */
+export const MOBILE_NETWORK_URLS_APPS = {
+  api: 'scout-network-urls-mobile-api',
+  ui: 'scout-network-urls-mobile-ui',
+} as const satisfies Record<NetworkFixtureConfig, string>;
+
+/** The `url.full` of requests without `url.path` or `server.address`, and their host and endpoint. */
+export const MOBILE_NETWORK_URL_CASES = [
+  {
+    url: 'https://api.example.com/v1/orders/12345?page=2#items',
+    host: 'api.example.com',
+    endpoint: '/v1/orders/{id}',
+  },
+  {
+    url: 'https://user:secret@api.example.com:8443/v1/users/3f2a9c1e-8b7d-4e2f-9a6b-1c2d3e4f5a6b',
+    host: 'api.example.com',
+    endpoint: '/v1/users/{id}',
+  },
+  {
+    url: 'https://[2001:db8::1]:8443/v1/blobs/9f86d081884c7d659a2feaa0c55ad015',
+    host: '[2001:db8::1]',
+    endpoint: '/v1/blobs/{id}',
+  },
+  {
+    url: 'https://api.example.com/v1/sessions/AbC123xYz456QwE789rTy012/refresh',
+    host: 'api.example.com',
+    endpoint: '/v1/sessions/{id}/refresh',
+  },
+  {
+    url: 'https://api.example.com/v1/items/abc123',
+    host: 'api.example.com',
+    endpoint: '/v1/items/abc123',
+  },
+  { url: 'https://api.example.com', host: 'api.example.com', endpoint: '/' },
+  // `URI_PARTS` can't parse it: no host and no endpoint, rather than the root's row.
+  { url: 'not a valid uri', host: null, endpoint: null },
+] as const;
+
+/** An EDOT Android client span per `MOBILE_NETWORK_URL_CASES` entry, with only its `url.full`. */
+const urlSpans = (startMs: number, config: NetworkFixtureConfig) =>
+  MOBILE_NETWORK_URL_CASES.map(({ url }, index) => {
+    const id = (0xf000 + index).toString(16).padStart(16, '0');
+    return {
+      '@timestamp': new Date(startMs + MOBILE_NETWORK_OFFSET_MS + index * 1000).toISOString(),
+      trace_id: configTraceId(config, `${id}${id}`),
+      span_id: id,
+      kind: 'Client',
+      name: 'GET',
+      duration: 10_000_000,
+      resource: {
+        attributes: {
+          'service.name': MOBILE_NETWORK_URLS_APPS[config],
+          'service.version': EDOT_MOBILE.version,
+          'telemetry.distro.name': EDOT_MOBILE.distroName,
+          'telemetry.sdk.name': 'opentelemetry',
+          'telemetry.sdk.language': 'java',
+          'os.name': 'Android',
+        },
+      },
+      attributes: {
+        'http.request.method': 'GET',
+        'url.full': url,
+        'http.response.status_code': 200,
+      },
+    };
+  });
+
+/** How long before now `ingestMobileNetworkData` starts the requests. */
+const MOBILE_NETWORK_AGE_MS = 60 * 60_000;
+
+/**
+ * Spans of `MOBILE_NETWORK_APPS` the route must not count, so the expected totals stay as they are: a
+ * second export of the first search request, the same request without a span id, and a client span
+ * without an HTTP method.
+ */
+const ignoredNetworkSpans = (startMs: number, config: NetworkFixtureConfig) => {
+  const [first] = networkSpans(startMs, config);
+  return [
+    { id: `dx-mobile-network-${config}-retry-${first.span_id}`, document: first },
+    { id: `dx-mobile-network-${config}-no-span-id`, document: { ...first, span_id: undefined } },
+    {
+      id: `dx-mobile-network-${config}-no-method`,
+      document: {
+        ...first,
+        span_id: 'f'.repeat(16),
+        attributes: { ...first.attributes, 'http.request.method': undefined },
+      },
+    },
+  ];
+};
+
+/**
+ * The namespace of each Scout config's own requests data stream, so one config's teardown never
+ * deletes the requests of another running on the same cluster.
+ */
+const NETWORK_DATA_NAMESPACES = {
+  api: 'scoutnetworkapi',
+  ui: 'scoutnetworkui',
+} as const satisfies Record<NetworkFixtureConfig, string>;
+
+const networkDataStream = (config: NetworkFixtureConfig): string =>
+  `traces-generic.otel-${NETWORK_DATA_NAMESPACES[config]}`;
+
+/** The requests of `config`'s apps, each document with an id of its own. */
+const configDocuments = (startMs: number, config: NetworkFixtureConfig) => [
+  ...[...networkSpans(startMs, config), ...urlSpans(startMs, config)].map((document) => ({
+    id: `dx-mobile-network-${config}-${document.span_id}`,
+    document,
+  })),
+  ...ignoredNetworkSpans(startMs, config),
+];
+
+/**
+ * The documents `ingestMobileNetworkData` writes: every config's requests, each config's apps
+ * reading only their own, so a run always reads its requests beside another config's, as on a
+ * shared cluster.
+ */
+const networkDocuments = (startMs: number) =>
+  (Object.keys(NETWORK_TRACE_DIGITS) as NetworkFixtureConfig[]).flatMap((config) =>
+    configDocuments(startMs, config)
+  );
+
+/** Deletes the config's requests data stream, so an interrupted run leaves nothing behind. */
+export const deleteMobileNetworkData = async (
+  esClient: EsClient,
+  config: NetworkFixtureConfig
+): Promise<void> => {
+  await esClient.indices.deleteDataStream({ name: networkDataStream(config) }, { ignore: [404] });
+};
+
+/**
+ * Writes the requests of `MOBILE_NETWORK_APPS` and `MOBILE_NETWORK_URLS_APPS` an hour back, every
+ * config's, in `config`'s own data stream, which the Network route reads from the spans, resolving to the
+ * start they are offset from.
+ */
+export const ingestMobileNetworkData = async (
+  esClient: EsClient,
+  config: NetworkFixtureConfig
+): Promise<number> => {
+  const startMs = Date.now() - MOBILE_NETWORK_AGE_MS;
+  // Data streams only accept `create`, which would keep a leftover document's old body.
+  await deleteMobileNetworkData(esClient, config);
+  const { errors, items } = await esClient.bulk({
+    refresh: 'wait_for',
+    operations: networkDocuments(startMs).flatMap(({ id, document }) => [
+      { create: { _index: networkDataStream(config), _id: id } },
+      document,
+    ]),
+  });
+  if (errors) {
+    throw new Error(`Could not ingest the mobile requests: ${JSON.stringify(items)}`);
+  }
+  return startMs;
+};
+
 /** The application and environment of `indexMobileSummariesFixture`, which no other suite uses. */
 export const SUMMARIES_APP = 'dx-mobile-summaries-app';
 export const SUMMARIES_ENVIRONMENT = 'dx-mobile-summaries-env';
@@ -694,6 +1086,8 @@ export const SUMMARIES_EXPECTED = {
       { key: 'cell', count: 1 },
     ],
     country: [{ key: SUMMARIES_COUNTRY, count: 1 }],
+    // Only the views app sends screens
+    screen: [],
   },
   /** Two Android users, one with an ANR; two iOS users and sessions, one hang of 3 s at 250 ms. */
   freezeRates: {
@@ -738,8 +1132,9 @@ const summariesResource = (
     'service.name': service,
     'service.version': release,
     'app.installation.id': installation,
-    'telemetry.sdk.name': platform === 'ios' ? 'iOS' : 'android',
+    'telemetry.sdk.name': 'opentelemetry',
     'telemetry.sdk.language': platform === 'ios' ? 'swift' : 'java',
+    'telemetry.distro.name': EDOT_MOBILE.distroName,
     'deployment.environment.name': SUMMARIES_ENVIRONMENT,
     'os.name': platform === 'ios' ? 'iOS' : 'Android',
     'os.version': platform === 'ios' ? SUMMARIES_IOS_OS_VERSION : '15',
@@ -1037,12 +1432,92 @@ const summariesSpans = (startMs: number) => [
   },
 ];
 
+export const SUMMARIES_VIEWS_APP = 'dx-mobile-summaries-views-app';
+export const SUMMARIES_VIEWS_SCREEN = 'Checkout';
+/** The loads of the busy screen, above the minimum a screen needs to be ranked as slow. */
+export const SUMMARIES_VIEWS_CHECKOUT_LOADS = MOBILE_VIEWS_MIN_LOADS + 5;
+/** The loads of the other screen, below that minimum. */
+export const SUMMARIES_VIEWS_CART_LOADS = MOBILE_VIEWS_MIN_LOADS - 1;
+const SUMMARIES_VIEWS_SESSIONS = {
+  checkout: 'dx-summaries-views-checkout',
+  cart: 'dx-summaries-views-cart',
+};
+
+const viewsResource = (installation: string) =>
+  summariesResource('android', '2.0.0', installation, SUMMARIES_VIEWS_APP);
+
+/**
+ * An app with screens: one session shows Checkout, loads it often and slowly, throws on it,
+ * crashes on it and sends frame data; another shows only Cart.
+ */
+const viewsEvents = (startMs: number) => {
+  const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
+  const resource = viewsResource('dx-summaries-views-install-checkout');
+  const log = (offsetMs: number, eventName: string, attributes: Record<string, unknown>) => ({
+    '@timestamp': at(offsetMs),
+    event_name: eventName,
+    resource,
+    attributes: {
+      'session.id': SUMMARIES_VIEWS_SESSIONS.checkout,
+      'app.screen.name': SUMMARIES_VIEWS_SCREEN,
+      ...attributes,
+    },
+  });
+  return [
+    log(2 * MINUTE_MS, 'exception', { 'exception.type': 'java.io.IOException' }),
+    log(2 * MINUTE_MS + SECOND_MS, 'exception', { 'exception.type': 'java.io.IOException' }),
+    log(3 * MINUTE_MS, 'app.crash', { 'exception.type': 'java.lang.IllegalStateException' }),
+    // At one time, so the three visits fall in one bucket of the rendering charts
+    ...[0, 1, 2].map((i) =>
+      log(4 * MINUTE_MS, 'elastic.app.screen.rendering', {
+        'elastic.app.screen.frame.count': 600,
+        'elastic.app.screen.frame.slow.count': 30,
+        'elastic.app.screen.frame.frozen.count': i === 0 ? 2 : 0,
+      })
+    ),
+  ];
+};
+
+const viewsSpans = (startMs: number) => {
+  const load = (
+    sessionId: string,
+    installation: string,
+    screenName: string,
+    index: number,
+    durationMs: number
+  ) => ({
+    '@timestamp': new Date(startMs + MINUTE_MS + index * SECOND_MS).toISOString(),
+    name: 'elastic.app.screen.load',
+    kind: 'Internal',
+    trace_id: `${index}`.padStart(32, screenName === 'Cart' ? 'c' : 'a'),
+    span_id: `${index}`.padStart(16, screenName === 'Cart' ? 'c' : 'a'),
+    duration: durationMs * 1_000_000,
+    resource: viewsResource(installation),
+    attributes: { 'session.id': sessionId, 'app.screen.name': screenName },
+  });
+  return [
+    ...Array.from({ length: SUMMARIES_VIEWS_CHECKOUT_LOADS }, (_, i) =>
+      load(
+        SUMMARIES_VIEWS_SESSIONS.checkout,
+        'dx-summaries-views-install-checkout',
+        SUMMARIES_VIEWS_SCREEN,
+        i,
+        1500
+      )
+    ),
+    ...Array.from({ length: SUMMARIES_VIEWS_CART_LOADS }, (_, i) =>
+      load(SUMMARIES_VIEWS_SESSIONS.cart, 'dx-summaries-views-install-cart', 'Cart', i, 300)
+    ),
+  ];
+};
+
 /** Every application of `indexMobileSummariesFixture`. */
 export const SUMMARIES_SERVICES = [
   SUMMARIES_APP,
   SUMMARIES_BUSY_APP,
   SUMMARIES_FINGERPRINTS_APP,
   SUMMARIES_FILTERS_APP,
+  SUMMARIES_VIEWS_APP,
 ];
 
 /** Removes the raw events `indexMobileSummariesFixture` writes. */
@@ -1105,11 +1580,11 @@ export const indexMobileSummariesFixture = async (
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
     operations: [
-      ...summariesEvents(startMs).flatMap((document) => [
+      ...[...summariesEvents(startMs), ...viewsEvents(startMs)].flatMap((document) => [
         { create: { _index: LOGS_INDEX } },
         document,
       ]),
-      ...summariesSpans(startMs).flatMap((document) => [
+      ...[...summariesSpans(startMs), ...viewsSpans(startMs)].flatMap((document) => [
         { create: { _index: TRACES_INDEX } },
         document,
       ]),
