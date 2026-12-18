@@ -165,84 +165,7 @@ describe('ReasonField', () => {
     expect(mockDecorations.clear).toHaveBeenCalled();
   });
 
-  describe('syntax markers', () => {
-    it('underlines the part of the template that does not parse', () => {
-      const model = createModel('hello {{ data.x');
-      mockEditor.getModel.mockReturnValue(model);
-      render(<ReasonField />, { wrapper: createFormWrapper() });
-
-      expect(setModelMarkers).toHaveBeenCalledWith(model, 'alertingV2ReasonTemplate', [
-        expect.objectContaining({
-          severity: monaco.MarkerSeverity.Error,
-          message: expect.stringContaining('not closed'),
-          startLineNumber: 1,
-          startColumn: 7,
-          endLineNumber: 1,
-          endColumn: 16,
-        }),
-      ]);
-    });
-
-    it('clears the markers when the template is valid or empty', () => {
-      const model = createModel('CPU on {{ data.host.name }}');
-      mockEditor.getModel.mockReturnValue(model);
-      render(<ReasonField />, { wrapper: createFormWrapper() });
-      expect(setModelMarkers).toHaveBeenLastCalledWith(model, 'alertingV2ReasonTemplate', []);
-
-      const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
-        () => void,
-      ];
-      jest.useFakeTimers();
-      model.value = '   ';
-      onChange();
-      jest.advanceTimersByTime(300);
-
-      expect(setModelMarkers).toHaveBeenLastCalledWith(model, 'alertingV2ReasonTemplate', []);
-    });
-
-    it('updates the markers after the user stops typing', () => {
-      const model = createModel('CPU on {{ data.host.name }}');
-      mockEditor.getModel.mockReturnValue(model);
-      render(<ReasonField />, { wrapper: createFormWrapper() });
-      setModelMarkers.mockClear();
-
-      const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
-        () => void,
-      ];
-      jest.useFakeTimers();
-      model.value = 'CPU on {{ data.host.name';
-      onChange();
-      jest.advanceTimersByTime(299);
-      expect(setModelMarkers).not.toHaveBeenCalled();
-
-      jest.advanceTimersByTime(1);
-      expect(setModelMarkers).toHaveBeenCalledWith(model, 'alertingV2ReasonTemplate', [
-        expect.objectContaining({ message: expect.stringContaining('not closed') }),
-      ]);
-    });
-
-    it('stops listening and cancels a pending update when the editor is disposed', () => {
-      const model = createModel('CPU on {{ data.host.name }}');
-      mockEditor.getModel.mockReturnValue(model);
-      render(<ReasonField />, { wrapper: createFormWrapper() });
-      setModelMarkers.mockClear();
-
-      const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
-        () => void,
-      ];
-      jest.useFakeTimers();
-      model.value = '{{ data.x';
-      onChange();
-      const [onDispose] = mockEditor.onDidDispose.mock.calls[0];
-      onDispose();
-      jest.advanceTimersByTime(1000);
-
-      expect(mockContentListener.dispose).toHaveBeenCalledTimes(1);
-      expect(setModelMarkers).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('variables that will render empty', () => {
+  describe('markers', () => {
     const OWNER = 'alertingV2ReasonTemplate';
     const mockColumns = (names: string[]) =>
       mockUseQueryColumns.mockReturnValue({
@@ -258,64 +181,16 @@ describe('ReasonField', () => {
       return { model, ...view };
     };
 
-    it('underlines a variable that is not a column as a warning, where it is', () => {
-      mockColumns(['host.name']);
-      const { model } = renderWithTemplate('Delay: {{ data.p95 }} on {{ data.host.name }}');
+    it('attaches the markers to the editor and detaches them when it is disposed', () => {
+      renderWithTemplate('CPU on {{ data.host.name }}');
 
-      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, [
-        expect.objectContaining({
-          severity: monaco.MarkerSeverity.Warning,
-          message: expect.stringContaining('data.p95'),
-          startLineNumber: 1,
-          startColumn: 11,
-          endLineNumber: 1,
-          endColumn: 19,
-        }),
-      ]);
-    });
+      expect(mockEditor.createDecorationsCollection).toHaveBeenCalledTimes(1);
+      expect(mockEditor.onDidChangeModelContent).toHaveBeenCalledTimes(1);
 
-    it('highlights the variable that will be empty, without repeating the message', () => {
-      mockColumns(['host.name']);
-      renderWithTemplate('Delay: {{ data.p95 }} on {{ data.host.name }}');
+      const [onDispose] = mockEditor.onDidDispose.mock.calls[0];
+      onDispose();
 
-      expect(mockDecorations.set).toHaveBeenLastCalledWith([
-        {
-          range: { startLineNumber: 1, startColumn: 11, endLineNumber: 1, endColumn: 19 },
-          options: expect.objectContaining({ inlineClassName: 'alertingV2ReasonUnknownVariable' }),
-        },
-      ]);
-      const [[decorations]] = mockDecorations.set.mock.calls.slice(-1);
-      expect(decorations[0].options).not.toHaveProperty('hoverMessage');
-    });
-
-    it('highlights nothing when every variable is a column', () => {
-      mockColumns(['host.name']);
-      renderWithTemplate('{{ data.host.name }}');
-
-      expect(mockDecorations.set).toHaveBeenLastCalledWith([]);
-    });
-
-    it('removes the highlight when the template does not parse', () => {
-      mockColumns(['host.name']);
-      renderWithTemplate('{{ data.p95 }} {{ data.x');
-
-      expect(mockDecorations.clear).toHaveBeenCalled();
-      expect(mockDecorations.set).not.toHaveBeenCalled();
-    });
-
-    it('refreshes the highlight when the columns of the query change', () => {
-      mockColumns([]);
-      const { rerender } = renderWithTemplate('{{ data.p95 }}');
-      expect(mockDecorations.set).toHaveBeenLastCalledWith([]);
-
-      mockColumns(['host.name']);
-      rerender(<ReasonField />);
-
-      expect(mockDecorations.set).toHaveBeenLastCalledWith([
-        expect.objectContaining({
-          options: expect.objectContaining({ inlineClassName: 'alertingV2ReasonUnknownVariable' }),
-        }),
-      ]);
+      expect(mockContentListener.dispose).toHaveBeenCalledTimes(1);
     });
 
     it('does not make the field invalid', () => {
@@ -323,41 +198,6 @@ describe('ReasonField', () => {
       renderWithTemplate('{{ data.p95 }}');
 
       expect(screen.getByTestId('ruleReasonInput')).not.toHaveAttribute('aria-invalid', 'true');
-    });
-
-    it('underlines a variable outside the data and rule namespaces', () => {
-      mockColumns(['host.name']);
-      const { model } = renderWithTemplate('{{ flight.delay }}');
-
-      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, [
-        expect.objectContaining({
-          severity: monaco.MarkerSeverity.Warning,
-          message: expect.stringContaining('flight.delay'),
-        }),
-      ]);
-    });
-
-    it('sets no markers when every variable is a column', () => {
-      mockColumns(['host.name', 'p95']);
-      const { model } = renderWithTemplate('{{ data.host.name }} {{ data.p95 }}');
-
-      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, []);
-    });
-
-    it('does not check the data variables while the columns are not known', () => {
-      mockColumns([]);
-      const { model } = renderWithTemplate('{{ data.p95 }}');
-
-      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, []);
-    });
-
-    it('shows the syntax error and no warnings when the template does not parse', () => {
-      mockColumns(['host.name']);
-      const { model } = renderWithTemplate('{{ data.p95 }} {{ data.x');
-
-      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, [
-        expect.objectContaining({ severity: monaco.MarkerSeverity.Error }),
-      ]);
     });
 
     it('refreshes the markers when the columns of the query change', () => {

@@ -5,13 +5,12 @@
  * 2.0.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import { EuiFormRow, transparentize, useEuiTheme } from '@elastic/eui';
 import { CodeEditor, monaco } from '@kbn/code-editor';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
-import { useDebounceFn } from '@kbn/react-hooks';
 import { MAX_REASON_TEMPLATE_LENGTH } from '@kbn/alerting-v2-schemas';
 import type { FormValues } from '../types';
 import { useRuleFormServices } from '../contexts';
@@ -19,11 +18,10 @@ import { useQueryColumns } from '../hooks/use_query_columns';
 import { getBreachQuery } from '../utils/query_helpers';
 import { OPTIONAL_LABEL } from '../optional_field_label';
 import { createReasonCompletionProvider } from './reason_completion_provider';
-import type { UnknownVariable } from './find_unknown_variables';
-import { findUnknownVariables } from './find_unknown_variables';
 import { formatReasonTemplateError, parseReasonTemplate } from './parse_reason_template';
 import type { ReasonTemplateVariable } from './reason_template_variables';
 import { buildReasonTemplateVariables } from './reason_template_variables';
+import { UNKNOWN_VARIABLE_CLASS_NAME, useReasonEditorMarkers } from './use_reason_editor_markers';
 
 const REASON_ROW_ID = 'ruleV2FormReasonField';
 const LIQUID_LANGUAGE_ID = 'liquid';
@@ -66,94 +64,6 @@ export const validateReasonTemplate = (value: string | undefined): string | true
   return true;
 };
 
-const MARKERS_OWNER = 'alertingV2ReasonTemplate';
-const UNKNOWN_VARIABLE_CLASS_NAME = 'alertingV2ReasonUnknownVariable';
-// Module-level so the object identity is stable across renders: `useDebounceFn` re-creates the
-// debounced function whenever its options reference changes.
-const MARKERS_DEBOUNCE_OPTIONS = { wait: 300 };
-
-const getUnknownVariableMessage = ({ name, kind }: UnknownVariable): string => {
-  switch (kind) {
-    case 'column':
-      return i18n.translate('xpack.alertingV2.ruleForm.reasonUnknownColumnWarning', {
-        defaultMessage: 'The query does not return a column for {name}, so it will be empty.',
-        values: { name },
-      });
-    case 'ruleField':
-      return i18n.translate('xpack.alertingV2.ruleForm.reasonUnknownRuleFieldWarning', {
-        defaultMessage: '{name} is not a rule field, so it will be empty.',
-        values: { name },
-      });
-    case 'namespace':
-      return i18n.translate('xpack.alertingV2.ruleForm.reasonUnknownNamespaceWarning', {
-        defaultMessage:
-          '{name} will be empty. Read query columns as {dataExample} and rule fields as {ruleExample}.',
-        values: { name, dataExample: 'data.<column>', ruleExample: 'rule.name' },
-      });
-  }
-};
-
-/**
- * Marks in the editor what is wrong with the template: the part the engine fails to parse, as an
- * error, or else the variables that will render empty, as warnings that do not block saving. A
- * warning is underlined, with the message in the marker, and the variable is also highlighted so
- * that it stands out.
- */
-const setMarkers = (
-  model: monaco.editor.ITextModel,
-  decorations: monaco.editor.IEditorDecorationsCollection,
-  columnNames: readonly string[]
-): void => {
-  const template = model.getValue();
-  const parsed = template.trim() === '' ? undefined : parseReasonTemplate(template);
-  if (!parsed || !parsed.valid) {
-    decorations.clear();
-  }
-  if (!parsed) {
-    monaco.editor.setModelMarkers(model, MARKERS_OWNER, []);
-    return;
-  }
-
-  if (parsed.valid) {
-    const unknownVariables = findUnknownVariables(template, columnNames);
-    monaco.editor.setModelMarkers(
-      model,
-      MARKERS_OWNER,
-      unknownVariables.map((variable) => ({
-        severity: monaco.MarkerSeverity.Warning,
-        message: getUnknownVariableMessage(variable),
-        ...variable.range,
-      }))
-    );
-    
-    decorations.set(
-      unknownVariables.map(({ range }) => ({
-        range,
-        options: {
-          inlineClassName: UNKNOWN_VARIABLE_CLASS_NAME,
-          stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-        },
-      }))
-    );
-    return;
-  }
-
-  // Without a range from the engine, the whole template is marked.
-  const { begin, end } = parsed.range ?? { begin: 0, end: template.length };
-  const start = model.getPositionAt(begin);
-  const finish = model.getPositionAt(end);
-  monaco.editor.setModelMarkers(model, MARKERS_OWNER, [
-    {
-      severity: monaco.MarkerSeverity.Error,
-      message: parsed.message,
-      startLineNumber: start.lineNumber,
-      startColumn: start.column,
-      endLineNumber: finish.lineNumber,
-      endColumn: finish.column,
-    },
-  ]);
-};
-
 export const ReasonField = () => {
   const { control } = useFormContext<FormValues>();
   const { data } = useRuleFormServices();
@@ -165,31 +75,12 @@ export const ReasonField = () => {
     dropNullColumns: false,
   });
 
-  // The markers are computed from the model and the columns of the query as they are now, so they
-  // are refreshed when either changes. The editor callbacks read the columns through this ref.
-  const columnNames = columns.map(({ name }) => name);
-  const columnNamesRef = useRef<string[]>([]);
-  columnNamesRef.current = columnNames;
-  const modelRef = useRef<monaco.editor.ITextModel | null>(null);
-  const decorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
+  const attachMarkers = useReasonEditorMarkers(columns.map(({ name }) => name));
 
   // The completion provider is registered once per editor and reads this ref on every request, so
   // it always offers the columns of the query as it is now.
   const variablesRef = useRef<ReasonTemplateVariable[]>([]);
   variablesRef.current = buildReasonTemplateVariables(columns);
-
-  const { run: updateMarkers, cancel: cancelMarkers } = useDebounceFn(
-    (model: monaco.editor.ITextModel, decorations: monaco.editor.IEditorDecorationsCollection) =>
-      setMarkers(model, decorations, columnNamesRef.current),
-    MARKERS_DEBOUNCE_OPTIONS
-  );
-
-  const columnsKey = columnNames.join('\n');
-  useEffect(() => {
-    if (modelRef.current && decorationsRef.current) {
-      setMarkers(modelRef.current, decorationsRef.current, columnNamesRef.current);
-    }
-  }, [columnsKey]);
 
   const handleEditorDidMount = (editor: monaco.editor.IStandaloneCodeEditor) => {
     // `liquid` is shared by every editor of that language, so the provider is scoped to this
@@ -201,27 +92,12 @@ export const ReasonField = () => {
         getModel: () => editor.getModel(),
       })
     );
-    // Syntax errors and unknown variables are underlined while the user types. The markers are
-    // computed from the model, so they also follow changes made from outside the editor, like
-    // loading a rule.
-    const model = editor.getModel();
-    const decorations = editor.createDecorationsCollection([]);
-    modelRef.current = model;
-    decorationsRef.current = decorations;
-    const contentListener = model
-      ? editor.onDidChangeModelContent(() => updateMarkers(model, decorations))
-      : undefined;
-    if (model) {
-      setMarkers(model, decorations, columnNamesRef.current);
-    }
+    // Syntax errors and unknown variables are marked while the user types.
+    const detachMarkers = attachMarkers(editor);
 
     editor.onDidDispose(() => {
       provider.dispose();
-      contentListener?.dispose();
-      cancelMarkers();
-      decorations.clear();
-      modelRef.current = null;
-      decorationsRef.current = null;
+      detachMarkers();
     });
   };
 
