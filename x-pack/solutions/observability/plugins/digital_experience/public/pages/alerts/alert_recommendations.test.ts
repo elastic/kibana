@@ -58,6 +58,16 @@ describe('alert recommendations', () => {
     expect(getRuleCoverage({ ...scope, environment: 'test' }, [rule]).missing).toHaveLength(4);
   });
 
+  it.each(['inp', 'js_error_rate'] as const)(
+    'keeps release regressions for %s separate from fixed-threshold coverage',
+    (metric) => {
+      const query = getBreachEsqlQuery(
+        buildAlertRuleData({ ...scope, templateId: 'release_regression', metric }).query
+      );
+      expect(getRuleCoverage(scope, [{ ...rule, query }])).toEqual(getRuleCoverage(scope, []));
+    }
+  );
+
   it('counts each disabled signal once, even with several matching rules', () => {
     const disabled = { ...rule, enabled: false };
     const coverage = getRuleCoverage(scope, [disabled, { ...disabled, id: 'other' }]);

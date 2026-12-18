@@ -1369,8 +1369,8 @@ x-pack/platform/plugins/shared/usage_api @elastic/kibana-core
 x-pack/platform/plugins/shared/web_crawler @elastic/search-ml-ux
 x-pack/platform/plugins/shared/workflows_execution_engine @elastic/workflows-eng
 x-pack/platform/plugins/shared/workflows_extensions @elastic/workflows-eng
+x-pack/platform/plugins/shared/workflows_forms @elastic/workflows-eng
 x-pack/platform/plugins/shared/workflows_management @elastic/workflows-eng
-x-pack/platform/plugins/shared/workflows_pages @elastic/workflows-eng
 x-pack/platform/test
 x-pack/platform/test_plugins/agent_builder_sml_test_types @elastic/workchat-eng
 x-pack/platform/test_plugins/cloud_integration/saml_provider @elastic/kibana-core
@@ -1503,6 +1503,7 @@ x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery @elastic/sie
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-agent-builder @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-fp-tp @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-worker @elastic/security-generative-ai
+x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-coverage @elastic/security-detection-engineering
 x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-creation @elastic/security-detection-engineering
 x-pack/solutions/security/packages/kbn-evals-suite-endpoint @elastic/security-defend-workflows
 x-pack/solutions/security/packages/kbn-evals-suite-entity-analytics @elastic/security-entity-analytics
@@ -2059,7 +2060,6 @@ x-pack/solutions/observability/plugins/significant_events/test/scout/api/tests/s
 /x-pack/platform/test/functional/services/monitoring @elastic/stack-monitoring
 /x-pack/platform/test/functional/apps/monitoring @elastic/stack-monitoring
 /x-pack/platform/test/api_integration/apis/monitoring @elastic/stack-monitoring
-/x-pack/platform/test/api_integration/apis/monitoring_collection @elastic/stack-monitoring
 /x-pack/platform/test/accessibility/apps/group3/stack_monitoring.ts @elastic/stack-monitoring
 
 # Fleet
@@ -2477,7 +2477,6 @@ x-pack/platform/test/plugin_api_integration/test_suites/platform/ @elastic/kiban
 /packages/kbn-eslint-plugin-imports/src/helpers/core_private_importers.ts @elastic/kibana-core
 /src/platform/packages/shared/kbn-jest/src/setup/mocks.vega.js @elastic/kibana-dashboards
 /src/platform/packages/shared/kbn-jest/src/setup/mocks.pdfmake.js @elastic/kibana-reporting-services
-/x-pack/platform/test/saved_objects_field_count/ @elastic/kibana-core
 /x-pack/platform/test/serverless/**/test_suites/saved_objects_management/ @elastic/kibana-core
 /x-pack/platform/test/serverless/api_integration/test_suites/telemetry/ @elastic/kibana-core
 /src/platform/plugins/shared/files/server @elastic/kibana-core
@@ -2547,6 +2546,7 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /.github/workflows/codeql-pr.yml @elastic/kibana-security
 /.github/workflows/evaluate-dependency-health.yml @elastic/kibana-security
 /.github/workflows/index-dependency-usage.yml @elastic/kibana-security
+/.oxlint/security_imports.mts @elastic/kibana-security
 /src/dev/oxlint/security_lint_rule_tests.ts @elastic/kibana-security
 /src/core/packages/core/server/integration_tests/config/check_dynamic_config.test.ts @elastic/kibana-security
 /src/core/packages/core/server/integration_tests/exposed_config_keys/ @elastic/kibana-security
@@ -2682,11 +2682,13 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/none.* @elastic/
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_authorization_code.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/pfx.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/translations.ts @elastic/response-ops
 
 ## Workchat auth
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_query* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_credential_helpers* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_crypto_helpers* @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_iam_role* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/azure_shared_key* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_client_credentials_private_key_jwt* @elastic/workchat-eng
 x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/oauth_client_credentials_private_key_jwt_strategy* @elastic/workchat-eng
@@ -2695,9 +2697,11 @@ x-pack/platform/plugins/shared/actions/server/lib/build_client_assertion* @elast
 ## Workflows auth
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_header_with_tls* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_credentials* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_sigv4_interceptor* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_header_token* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_token* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_with_tls* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/cortex_xdr_advanced_key* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/duo_hmac* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_jwt_helpers* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_service_account* @elastic/workflows-eng
@@ -2779,6 +2783,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_fmc/** @elastic
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_ftd/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_ise/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_secure_access/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/cloudflare/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/crowdstrike2/** @elastic/security-defend-workflows
 src/platform/packages/shared/kbn-connector-specs/src/specs/cortex_xdr/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/databricks/** @elastic/workchat-eng
@@ -2936,6 +2941,8 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 
 ## Kibana Cases
 
+/src/platform/packages/shared/kbn-scout/src/playwright/page_objects/cases.ts @elastic/security-investigations @elastic/appex-qa
+
 /x-pack/platform/plugins/shared/stack_connectors/public/connector_types/thehive @elastic/security-investigations
 /x-pack/platform/plugins/shared/stack_connectors/server/connector_types/thehive @elastic/security-investigations
 /src/platform/packages/shared/kbn-connector-schemas/thehive @elastic/security-investigations
@@ -3029,6 +3036,8 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 /x-pack/solutions/security/plugins/discoveries @elastic/siem-beacon
 /x-pack/solutions/security/plugins/security_solution/public/attack_discovery @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/server/lib/attack_discovery_inference_feature @elastic/siem-beacon
+/x-pack/solutions/security/plugins/elastic_assistant/server/lib/attack_discovery @elastic/siem-beacon
+/x-pack/solutions/security/plugins/elastic_assistant/server/routes/attack_discovery @elastic/siem-beacon
 /x-pack/solutions/security/test/security_solution_cypress/cypress/e2e/ai_assistant @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution_ess/public/upselling/pages/attack_discovery @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/configurations @elastic/security-investigations
@@ -3232,6 +3241,7 @@ x-pack/platform/plugins/shared/entity_store/common/domain/definitions/dynamic @e
 /x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout/onboarding/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout/overview/ @elastic/security-investigations
+/x-pack/solutions/security/plugins/security_solution/test/scout/threat_intelligence/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout/timelines/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout/workflows/ @elastic/security-investigations
 
@@ -3662,6 +3672,8 @@ x-pack/platform/plugins/shared/actions/server/lib/token_tracking @elastic/securi
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_* @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/review_harness @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/rule_coverage @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_* @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_gaps @elastic/security-detection-engineering
@@ -3842,6 +3854,7 @@ x-pack/solutions/security/test/security_solution_cypress/cypress/tasks/entity_an
 
 ## Security Solution sub teams - GenAI
 x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/genai @elastic/security-investigations
+x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/genai/attack_discovery @elastic/siem-beacon
 
 ## Security Solution sub teams - Automatic Import
 x-pack/platform/test/automatic_import_api_integration @elastic/siem-conduit
@@ -4113,6 +4126,7 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.github/workflows/flaky-test-fixer.* @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/evals-gate.yml @elastic/kibana-operations @elastic/nightshift-context-and-research-team
 /.github/workflows/flaky-fix-verifier.* @elastic/kibana-operations @elastic/appex-qa
+/.github/workflows/trigger-flaky.yml @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/flaky-fix-curator.* @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/flaky-fix-retrospective.* @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/backlog-groom.* @elastic/kibana-operations @elastic/appex-qa

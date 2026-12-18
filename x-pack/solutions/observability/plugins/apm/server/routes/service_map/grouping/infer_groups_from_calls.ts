@@ -11,7 +11,6 @@ import {
   MAX_GROUP_SIZE,
   MAX_SPLIT_DEPTH,
   MAX_TINY_PART_SHARE,
-  READABLE_MAX_GROUPS,
   READABLE_MAX_LARGEST_GROUP_SHARE,
   SELF_CONTAINED_CALL_SHARE,
   SELF_CONTAINED_GROUP_SHARE,
@@ -21,7 +20,7 @@ import {
 } from './constants';
 import { detectCommunities } from './detect_communities';
 import type { WeightedEdge } from './types';
-import { edgesBetween, groupSizes } from './utils';
+import { computeGroupingModularity, edgesBetween, groupSizes } from './utils';
 
 interface Run {
   groups: Map<string, number>;
@@ -46,7 +45,8 @@ interface Run {
  * large are then split on their own calls.
  *
  * A readable run's largest group is measured against every service on the map, since the shared
- * and not connected groups show on it too. The other checks only look at the services given.
+ * and not connected groups show on it too, and it has at most `maxGroupCount` groups. The other
+ * checks only look at the services given.
  *
  * The same calls always give the same groups, but a small change in the calls can move services
  * between groups, or change which resolution is picked. Keeping groups steady as calls change is
@@ -56,17 +56,21 @@ export function inferGroupsFromCalls({
   services,
   edges,
   mapServiceCount,
+  maxGroupCount,
 }: {
   services: readonly string[];
   edges: readonly WeightedEdge[];
   /** Every service on the map, shared and not connected included. */
   mapServiceCount: number;
+  /** The most groups a readable run has, less any drawn next to them, such as the shared group. */
+  maxGroupCount: number;
 }): Map<string, number> {
   if (services.length === 0) {
     return new Map();
   }
   const picked = pickRun({
     mapServiceCount,
+    maxGroupCount,
     runAt: (resolution) =>
       measureRun({
         groups: absorbTinyGroups({
@@ -94,15 +98,17 @@ export function inferGroupsFromCalls({
  */
 function pickRun({
   mapServiceCount,
+  maxGroupCount,
   runAt,
 }: {
   mapServiceCount: number;
+  maxGroupCount: number;
   runAt: (resolution: number) => Run;
 }): Run {
   const finestFirst: Run[] = [];
   for (const resolution of INFERENCE_RESOLUTIONS) {
     const run = runAt(resolution);
-    if (isReadable({ run, mapServiceCount }) && isSelfContained(run)) {
+    if (isReadable({ run, mapServiceCount, maxGroupCount }) && isSelfContained(run)) {
       return run;
     }
     const withinLimitBefore = finestFirst.some(
@@ -126,7 +132,7 @@ function pickRun({
   // The readable run the calls fit best. Self-containment would favour the coarsest run, since
   // larger groups keep more calls inside almost by default; modularity discounts what chance gives.
   const [bestReadable] = eligible
-    .filter((run) => isReadable({ run, mapServiceCount }))
+    .filter((run) => isReadable({ run, mapServiceCount, maxGroupCount }))
     .sort(byModularity);
   if (bestReadable) {
     return bestReadable;
@@ -152,11 +158,19 @@ function isEligible({ inTinyParts }: Run): boolean {
   return inTinyParts <= MAX_TINY_PART_SHARE;
 }
 
-function isReadable({ run, mapServiceCount }: { run: Run; mapServiceCount: number }): boolean {
+function isReadable({
+  run,
+  mapServiceCount,
+  maxGroupCount,
+}: {
+  run: Run;
+  mapServiceCount: number;
+  maxGroupCount: number;
+}): boolean {
   const { groupCount, largest } = run;
   return (
     isEligible(run) &&
-    groupCount <= READABLE_MAX_GROUPS &&
+    groupCount <= maxGroupCount &&
     largest <= MAX_GROUP_SIZE &&
     largest <= READABLE_MAX_LARGEST_GROUP_SHARE * mapServiceCount
   );
@@ -178,7 +192,7 @@ function measureRun({
     groups,
     groupCount: sizes.size,
     largest: maxOf(sizes.values()),
-    modularity: modularityOf({ groups, edges }),
+    modularity: computeGroupingModularity({ groups, edges }),
     selfContained: selfContainedShare({ groups, edges }),
     inTinyParts: tinyPartShare(groups),
   };
@@ -215,40 +229,6 @@ function tinyPartShare(groups: ReadonlyMap<string, number>): number {
     }
   }
   return inTiny / groups.size;
-}
-
-/** Newman modularity at resolution 1: how much more weight stays inside groups than chance gives. */
-function modularityOf({
-  groups,
-  edges,
-}: {
-  groups: ReadonlyMap<string, number>;
-  edges: readonly WeightedEdge[];
-}): number {
-  let total = 0;
-  let inside = 0;
-  const groupDegree = new Map<number, number>();
-  for (const { source, target, weight } of edges) {
-    const a = groups.get(source);
-    const b = groups.get(target);
-    if (a === undefined || b === undefined) {
-      continue;
-    }
-    total += weight;
-    if (a === b) {
-      inside += weight;
-    }
-    groupDegree.set(a, (groupDegree.get(a) ?? 0) + weight);
-    groupDegree.set(b, (groupDegree.get(b) ?? 0) + weight);
-  }
-  if (total === 0) {
-    return 0;
-  }
-  let expected = 0;
-  for (const degree of groupDegree.values()) {
-    expected += (degree / (2 * total)) ** 2;
-  }
-  return inside / total - expected;
 }
 
 /** Share of groups of 3 or more whose calls mostly stay inside them. */

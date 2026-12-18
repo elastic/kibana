@@ -15,6 +15,7 @@ import type {
   ApplicationOverviewResponse,
   ApplicationTrendSourceResponse,
 } from '../../../common/types/overview';
+import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { getSummariesReach } from '../../services/sessions/summaries_reach';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
@@ -25,6 +26,9 @@ import {
   overviewRouteRepository,
 } from './route';
 
+jest.mock('../../lib/apdex/apdex_thresholds', () => ({
+  getApdexThreshold: jest.fn().mockResolvedValue({ thresholdMs: 3000, isDefault: true }),
+}));
 jest.mock('./otel/get_otel_overview');
 jest.mock('./otel/get_otel_overview_kpis');
 jest.mock('../../services/sessions/summaries_reach');
@@ -40,6 +44,7 @@ const RESPONSE = {
 } as unknown as ApplicationOverviewResponse;
 
 const esClient = { search: jest.fn() };
+const SO_CLIENT = { get: jest.fn() };
 
 const REACH = {
   until: Date.parse(END),
@@ -77,6 +82,7 @@ const runHandler = ({
   query = { start: START, end: END },
   core = {
     elasticsearch: { client: { asCurrentUser: esClient } },
+    savedObjects: { client: SO_CLIENT },
     featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
   },
   sessionsServices = { getSessionsServices: async () => ({ taskManager: undefined }) },
@@ -141,6 +147,16 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     expect(mockedOtel).toHaveBeenCalledWith(
       expect.objectContaining({ serviceName: 'shop', esClient })
     );
+  });
+
+  it('computes the trend with the target read on this request', async () => {
+    const saved = { thresholdMs: 2000, isDefault: false };
+    jest.mocked(getApdexThreshold).mockResolvedValueOnce(saved);
+
+    await runHandler();
+
+    expect(getApdexThreshold).toHaveBeenCalledWith(SO_CLIENT, 'shop');
+    expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ apdexThreshold: saved }));
   });
 
   it('reads the events alone when Task Manager is not there to tell how far the summaries reach', async () => {
@@ -555,6 +571,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
         core: Promise.resolve({
           elasticsearch: { client: { asCurrentUser: esClient } },
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+          savedObjects: { client: SO_CLIENT },
         }),
       },
       request: { events: { aborted$: NEVER } },
@@ -581,7 +598,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
   const runKpis = (core: object, getSessionsServices: () => Promise<{ taskManager: unknown }>) =>
     (route.handler as unknown as (resources: unknown) => Promise<unknown>)({
       params: { path: { serviceName: 'shop' }, query: { start: START, end: END } },
-      context: { core: Promise.resolve(core) },
+      context: { core: Promise.resolve({ savedObjects: { client: SO_CLIENT }, ...core }) },
       request: { events: { aborted$: NEVER } },
       logger: loggingSystemMock.createLogger(),
       isCrossProjectSearch: () => false,

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { ALERT_ANALYSIS_FIELDS } from './alert_analysis_caller_fields';
+import { ALERT_ANALYSIS_FIELDS, ESQL_COLUMNS_FIELD } from './alert_analysis_caller_fields';
 import FLOOR_ALERT_ANALYSIS_YAML from './floor_alert_analysis.yaml';
 
 // Ends on a word character so the full stop of a comment sentence is not read as part of a path.
@@ -60,9 +60,14 @@ describe('ALERT_ANALYSIS_FIELDS', () => {
   });
 
   it('lists every field the Alert Triage classification workflow reads off a caller alert', () => {
-    const missing = [...read].filter(
-      (path) => !(ALERT_ANALYSIS_FIELDS as readonly string[]).includes(path)
-    );
+    const isListed = (path: string): boolean =>
+      [...ALERT_ANALYSIS_FIELDS, ESQL_COLUMNS_FIELD].some(
+        (field) =>
+          field === path ||
+          (field.endsWith('.*') &&
+            (path === field.slice(0, -2) || path.startsWith(field.slice(0, -1))))
+      );
+    const missing = [...read].filter((path) => !isListed(path));
 
     // Add the field to ALERT_ANALYSIS_FIELDS in alert_analysis_caller_fields.ts, or the Worker
     // loads alerts without it and the prompt silently loses it.
