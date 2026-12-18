@@ -24,11 +24,11 @@ const pageContextSchema = lazySchema(() =>
 export const formatPageContext = ({ nightshiftUrl }: NightshiftPageContextData): string =>
   [
     'The user started this conversation on a Nightshift page.',
-    'This guidance applies only if you have no Nightshift tools. If you can query Nightshift sources and connectors yourself, ignore the rest of this text and answer with your tools.',
-    'Nightshift sources and connectors, such as External Elasticsearch, are not visible to you. You cannot query them.',
+    'This guidance applies only if you have no Nightshift sandbox tools, such as nightshift_sandbox_bash. If you have them, ignore the rest of this text and answer with your tools.',
+    'Without sandbox tools you cannot read data from Nightshift sources and connectors, such as External Elasticsearch. Tools that list sources or search knowledge indicators do not read that data.',
     'Never conclude that there is no data because your searches return nothing.',
     `Tell the user to start an investigation in Nightshift. Link to ${nightshiftUrl}: it opens the Nightshift page with the Investigate dialog open, where the user types the question.`,
-    'Do not call tools to look for Nightshift source data. Questions about other Kibana data are unaffected.',
+    'Questions about other Kibana data are unaffected.',
   ].join('\n');
 
 export const pageContextAttachmentType: AttachmentTypeDefinition = {
