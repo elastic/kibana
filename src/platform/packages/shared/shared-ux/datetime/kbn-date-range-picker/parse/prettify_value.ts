@@ -11,8 +11,8 @@ import { i18n } from '@kbn/i18n';
 import moment from 'moment';
 
 import { DATE_RANGE_INPUT_DELIMITER, DEFAULT_DATE_FORMAT } from '../constants';
-import type { TimePrecision, TimeRangeBoundsOption } from '../types';
-import { applyTimePrecision } from '../format';
+import type { TimeRangeBoundsOption } from '../types';
+import { resolveDateFormat } from '../format/resolve_date_format';
 import { buildDelimiterPattern, getCompiledGrammar, normalizeDigits } from './locale_grammar';
 import { getPresetLabel } from './preset_label';
 
@@ -55,14 +55,14 @@ const getDelimiterPatterns = (
 };
 
 /**
- * Formats an ISO 8601 date string into a human-readable display format at the
- * requested sub-minute precision. Returns `null` if the string is not a valid
- * ISO date.
+ * Formats an ISO 8601 date string into a human-readable format at millisecond
+ * precision, in the custom `dateFormat` when one is used. Returns `null` if the
+ * string is not a valid ISO date.
  */
-const prettifyAbsoluteDate = (bound: string, precision: TimePrecision = 'ms'): string | null => {
+const prettifyAbsoluteDate = (bound: string, dateFormat?: string): string | null => {
   const parsed = moment(bound, moment.ISO_8601, true);
   return parsed.isValid()
-    ? parsed.format(applyTimePrecision(DEFAULT_DATE_FORMAT, precision))
+    ? parsed.format(resolveDateFormat(dateFormat)?.input ?? DEFAULT_DATE_FORMAT)
     : null;
 };
 
@@ -88,6 +88,8 @@ export interface PrettifyValueOptions {
   presets?: TimeRangeBoundsOption[];
   /** Locale used to recognise the value's delimiter. @default `i18n.getLocale()` */
   locale?: string;
+  /** Custom format absolute dates are written in, instead of the picker's own. */
+  dateFormat?: string;
 }
 
 /**
@@ -116,7 +118,7 @@ export const prettifyValue = (value: string, options?: PrettifyValueOptions): st
   const trimmed = normalizeDigits(value.trim());
   if (!trimmed) return value;
 
-  const { extraDelimiter, presets = [], locale } = options ?? {};
+  const { extraDelimiter, presets = [], locale, dateFormat } = options ?? {};
   const patterns = getDelimiterPatterns(extraDelimiter, locale);
 
   // Try splitting on delimiters
@@ -138,8 +140,8 @@ export const prettifyValue = (value: string, options?: PrettifyValueOptions): st
 
       // Both bounds are "now" (with or without rounding) — format any absolute dates
       if (!prettyStart && !prettyEnd) {
-        const absStart = prettifyAbsoluteDate(start);
-        const absEnd = prettifyAbsoluteDate(end);
+        const absStart = prettifyAbsoluteDate(start, dateFormat);
+        const absEnd = prettifyAbsoluteDate(end, dateFormat);
         if (!absStart && !absEnd) return trimmed;
         const delim = DATE_RANGE_INPUT_DELIMITER;
         return `${absStart ?? start} ${delim} ${absEnd ?? end}`;
@@ -155,8 +157,8 @@ export const prettifyValue = (value: string, options?: PrettifyValueOptions): st
       if (prettyStart && prettyEnd) return `${prettyStart} ${delim} ${prettyEnd}`;
 
       // One side is a relative offset, other is absolute/now-rounding → prettify what we can
-      return `${prettyStart ?? prettifyAbsoluteDate(start) ?? start} ${delim} ${
-        prettyEnd ?? prettifyAbsoluteDate(end) ?? end
+      return `${prettyStart ?? prettifyAbsoluteDate(start, dateFormat) ?? start} ${delim} ${
+        prettyEnd ?? prettifyAbsoluteDate(end, dateFormat) ?? end
       }`;
     }
   }
@@ -167,7 +169,7 @@ export const prettifyValue = (value: string, options?: PrettifyValueOptions): st
   if (prettySingle) return prettySingle;
 
   // Try formatting as an absolute ISO date
-  const prettyAbsolute = prettifyAbsoluteDate(trimmed);
+  const prettyAbsolute = prettifyAbsoluteDate(trimmed, dateFormat);
   if (prettyAbsolute) return prettyAbsolute;
 
   // Natural language or anything else — pass through unchanged

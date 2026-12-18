@@ -24,7 +24,12 @@ import type {
 import { DATE_RANGE_INPUT_DELIMITER, DEFAULT_DATE_FORMAT, UNIT_DISPLAY_ABBREV } from './constants';
 import { textToTimeRange, getNamedRangeAlias, getPresetLabel } from './parse';
 import type { RangePart } from './parse/parse_range_parts';
-import { dateMathToRelativeParts, timeRangeToDisplayText, applyTimePrecision } from './format';
+import {
+  dateMathToRelativeParts,
+  timeRangeToDisplayText,
+  applyTimePrecision,
+  resolveDateFormat,
+} from './format';
 import { MS_PER } from './format/format_duration';
 
 /**
@@ -157,6 +162,14 @@ export function formatAbsoluteDate(d: Date, precision: TimePrecision = 's'): str
 }
 
 /**
+ * Formats a Date as re-parseable input text at full millisecond precision,
+ * in the custom `dateFormat` when one is used.
+ */
+export function formatInputDate(d: Date, dateFormat?: string): string {
+  return moment(d).format(resolveDateFormat(dateFormat)?.input ?? DEFAULT_DATE_FORMAT);
+}
+
+/**
  * Formats a Date as a local ISO-8601 string with full precision but no UTC offset ("Z").
  * e.g. a local 14:12:59.531 → "2026-03-04T14:12:59.531"
  *
@@ -284,7 +297,7 @@ function resolveOptionLabel(
  */
 export function getOptionDisplayLabel(
   option: TimeRangeBoundsOption,
-  options?: Pick<TimeRangeTransformOptions, 'timePrecision' | 'presets' | 'locale'>
+  options?: Pick<TimeRangeTransformOptions, 'timePrecision' | 'presets' | 'locale' | 'dateFormat'>
 ): string {
   const label = resolveOptionLabel(option, options);
   if (label) return label;
@@ -341,13 +354,13 @@ export function getOptionShorthand(option: TimeRangeBoundsOption): string | null
  */
 export function getOptionInputText(
   option: TimeRangeBoundsOption,
-  options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale'>
+  options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale' | 'dateFormat'>
 ): string {
   const label = resolveOptionLabel(option, options);
   if (label) return label;
 
-  const startFragment = boundToInputFragment(option.start);
-  const endFragment = boundToInputFragment(option.end);
+  const startFragment = boundToInputFragment(option.start, options?.dateFormat);
+  const endFragment = boundToInputFragment(option.end, options?.dateFormat);
 
   if (startFragment.isNow && endFragment.isNow) return 'now';
   if (startFragment.isNow) return endFragment.text;
@@ -403,8 +416,11 @@ export function formatDateRange(start: Date, end: Date, precision: TimePrecision
  * truncated to the display `timePrecision`: e.g. a calendar day selection must
  * round-trip as `23:59:59.999`, not `23:59:59` or `23:59`.
  */
-export function formatInputDateRange(start: Date, end: Date): string {
-  return formatDateRange(start, end, 'ms');
+export function formatInputDateRange(start: Date, end: Date, dateFormat?: string): string {
+  return `${formatInputDate(start, dateFormat)} ${DATE_RANGE_INPUT_DELIMITER} ${formatInputDate(
+    end,
+    dateFormat
+  )}`;
 }
 
 /**
@@ -439,14 +455,17 @@ function boundToRelativeShorthand(bound: string): string | 'now' | null {
  *   unchanged instead of leaking the raw ISO string into the input.
  * - Rounding-only datemath (e.g. `now/d`) and anything unrecognised pass through as-is.
  */
-function boundToInputFragment(bound: string): { text: string; isNow: boolean } {
+function boundToInputFragment(
+  bound: string,
+  dateFormat?: string
+): { text: string; isNow: boolean } {
   const shorthand = boundToRelativeShorthand(bound);
   if (shorthand === 'now') return { text: '', isNow: true };
   if (shorthand !== null) return { text: shorthand, isNow: false };
 
   const parsed = moment(bound, moment.ISO_8601, true);
   if (parsed.isValid()) {
-    return { text: formatAbsoluteDate(parsed.toDate(), 'ms'), isNow: false };
+    return { text: formatInputDate(parsed.toDate(), dateFormat), isNow: false };
   }
 
   return { text: bound, isNow: false };

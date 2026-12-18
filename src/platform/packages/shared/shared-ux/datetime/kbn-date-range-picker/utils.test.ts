@@ -20,6 +20,7 @@ import {
   getOptionShorthand,
   getOptionInputText,
   formatDateRange,
+  formatInputDateRange,
   msToAutoRefreshInterval,
   autoRefreshIntervalToMs,
   formatAutoRefreshCountdown,
@@ -321,6 +322,37 @@ describe('getOptionInputText', () => {
 
   it('returns now when both bounds are now', () => {
     expect(getOptionInputText({ start: 'now', end: 'now' })).toBe('now');
+  });
+});
+
+describe('custom dateFormat', () => {
+  const option = {
+    start: new Date(2020, 9, 19).toISOString(),
+    end: new Date(2020, 9, 19, 23, 59, 59, 999).toISOString(),
+  };
+  const dateFormat = 'DD.MM.YYYY';
+
+  it('labels an option with the format as written', () => {
+    expect(getOptionDisplayLabel(option, { dateFormat })).toBe('19.10.2020 → 19.10.2020');
+  });
+
+  it('writes input text that parses back to the exact bounds', () => {
+    const text = getOptionInputText(option, { dateFormat });
+    const range = textToTimeRange(text, { dateFormat });
+
+    expect(text).toBe('19.10.2020 00:00:00.000 to 19.10.2020 23:59:59.999');
+    expect(range.start).toBe(option.start);
+    expect(range.end).toBe(option.end);
+  });
+
+  it('formats an input date range with full precision', () => {
+    expect(
+      formatInputDateRange(
+        new Date(2020, 9, 19),
+        new Date(2020, 9, 19, 23, 59, 59, 999),
+        dateFormat
+      )
+    ).toBe('19.10.2020 00:00:00.000 to 19.10.2020 23:59:59.999');
   });
 });
 

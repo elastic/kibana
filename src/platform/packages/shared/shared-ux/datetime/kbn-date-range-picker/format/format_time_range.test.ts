@@ -304,3 +304,36 @@ describe('timeRangeToFullFormattedText', () => {
     );
   });
 });
+
+describe('custom dateFormat', () => {
+  const dateFormat = 'DD.MM.YYYY HH:mm';
+  const sameDayRange = textToTimeRange('2020-10-19T14:30:15.123 to 2020-10-19T16:05:07.456');
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('shows absolute dates as written, without abbreviating or trimming them', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2020, 11, 1));
+
+    expect(timeRangeToDisplayText(sameDayRange, { dateFormat, timePrecision: 'ms' })).toBe(
+      '19.10.2020 14:30 → 19.10.2020 16:05'
+    );
+  });
+
+  it('leaves relative ranges alone', () => {
+    expect(timeRangeToDisplayText(textToTimeRange('-15m'), { dateFormat })).toBe('Last 15 minutes');
+  });
+
+  it('shows full precision in the fully formatted text', () => {
+    expect(timeRangeToFullFormattedText(sameDayRange, { dateFormat })).toBe(
+      '19.10.2020 14:30:15.123 → 19.10.2020 16:05:07.456'
+    );
+  });
+
+  it('keeps the picker format when the custom one cannot carry a date exactly', () => {
+    expect(timeRangeToDisplayText(sameDayRange, { dateFormat: 'MMM D HH:mm' })).toBe(
+      'Oct 19, 2020, 14:30:15 → 16:05:07'
+    );
+  });
+});
