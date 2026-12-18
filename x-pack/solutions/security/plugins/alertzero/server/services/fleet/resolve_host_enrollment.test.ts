@@ -123,6 +123,44 @@ describe('makeResolveHostEnrollment', () => {
     await expect(resolve('host-a')).resolves.toEqual({ enrolled: false });
   });
 
+  describe("with onLookupFailure: 'throw'", () => {
+    const throwing = (listAgents: jest.Mock) =>
+      makeResolveHostEnrollment({ listAgents } as unknown as AgentClient, undefined, undefined, {
+        onLookupFailure: 'throw',
+      });
+
+    // The endpoint target check drops a target whose host has no agent, so "Fleet could not
+    // answer" must not look like "no agent".
+    it('throws when the Fleet lookup fails', async () => {
+      const resolve = throwing(jest.fn().mockRejectedValue(new Error('Fleet unavailable')));
+
+      await expect(resolve('host-a')).rejects.toThrow(
+        'Fleet agent lookup failed for "host-a": Fleet unavailable'
+      );
+    });
+
+    // No client to ask is the same "could not check" as a failed request.
+    it('throws when there is no Fleet client', async () => {
+      const resolve = makeResolveHostEnrollment(undefined, undefined, undefined, {
+        onLookupFailure: 'throw',
+      });
+
+      await expect(resolve('host-a')).rejects.toThrow(
+        'Fleet agent lookup failed for "host-a": Fleet is not available'
+      );
+    });
+
+    it('still reports an unknown or ambiguous host as unenrolled', async () => {
+      const unknown = throwing(jest.fn().mockResolvedValue({ agents: [], total: 0 }));
+      const ambiguous = throwing(
+        jest.fn().mockResolvedValue({ agents: [{ id: 'agent-1' }, { id: 'agent-2' }], total: 2 })
+      );
+
+      await expect(unknown('host-a')).resolves.toEqual({ enrolled: false });
+      await expect(ambiguous('host-a')).resolves.toEqual({ enrolled: false });
+    });
+  });
+
   it('escapes quotes and backslashes in the host name before building the kuery', async () => {
     const listAgents = jest.fn().mockResolvedValue({ agents: [], total: 0 });
     const resolve = makeResolveHostEnrollment({ listAgents } as unknown as AgentClient);
@@ -400,6 +438,30 @@ describe('makeScopedResolveHostEnrollment', () => {
       capabilities: ['isolation'],
     });
     expect(esClient.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the lookup-failure option through to the resolver', async () => {
+    const { service } = agentService(jest.fn().mockRejectedValue(new Error('Fleet unavailable')));
+
+    const swallowing = makeScopedResolveHostEnrollment(() => service)('space-a');
+    const throwing = makeScopedResolveHostEnrollment(() => service, undefined, {
+      onLookupFailure: 'throw',
+    })('space-a');
+
+    await expect(swallowing('host-a')).resolves.toEqual({ enrolled: false });
+    await expect(throwing('host-a')).rejects.toThrow('Fleet unavailable');
+  });
+
+  it('throws for a missing Fleet service or an empty space when asked to', async () => {
+    const { service, asInternalScopedUser } = agentService();
+    const options = { onLookupFailure: 'throw' } as const;
+
+    const noFleet = makeScopedResolveHostEnrollment(() => undefined, undefined, options)('space-a');
+    const noSpace = makeScopedResolveHostEnrollment(() => service, undefined, options)('');
+
+    await expect(noFleet('host-a')).rejects.toThrow('Fleet is not available');
+    await expect(noSpace('host-a')).rejects.toThrow('Fleet is not available');
+    expect(asInternalScopedUser).not.toHaveBeenCalled();
   });
 
   it('treats every host as unenrolled when Fleet is absent', async () => {

@@ -264,6 +264,7 @@ describe('Endpoint Analysis outcome reports', () => {
       actions = 0,
       agentFailed = false,
       attached = true,
+      autoApproveDispatched,
       dispatched = 0,
       dispatchFailed = 0,
       host = 'host-1',
@@ -277,6 +278,8 @@ describe('Endpoint Analysis outcome reports', () => {
       actions?: number;
       agentFailed?: boolean;
       attached?: boolean;
+      /** Started gates whose proposal is on the analyzed host. Defaults to every started gate. */
+      autoApproveDispatched?: number;
       dispatched?: number;
       dispatchFailed?: number;
       host?: string;
@@ -305,7 +308,12 @@ describe('Endpoint Analysis outcome reports', () => {
         resolve_host: { output: { host_name: host } },
         resolve_prior_assessment: { output: { count: priorCount } },
         resolve_proposal_counts: { output: { new_count: dispatched + dispatchFailed } },
-        resolve_proposal_dispatch: { output: { failed: dispatchFailed } },
+        resolve_proposal_dispatch: {
+          output: {
+            auto_approve_dispatched: autoApproveDispatched ?? dispatched,
+            failed: dispatchFailed,
+          },
+        },
         resolve_proposals: { output: { proposals_lost: dispatchFailed > 0 } },
         resolve_request: { output: { has_request: request } },
         resolve_run_outcome: {
@@ -343,6 +351,67 @@ describe('Endpoint Analysis outcome reports', () => {
           findings_attached: true,
           iocs_found: true,
           proposals_dispatched: 2,
+          timeline_found: true,
+        },
+      ],
+      // Proposals on other hosts in the blast radius always wait for an analyst.
+      [
+        'a supervised run whose proposals all wait for an analyst, so no gate was asked to auto-approve',
+        { actions: 2, autoApproveDispatched: 0, dispatched: 2, supervised: true },
+        {
+          ...NOTHING,
+          actions_recommended: 2,
+          analysis_outcome: 'processed',
+          findings_attached: true,
+          iocs_found: true,
+          proposals_dispatched: 2,
+          timeline_found: true,
+        },
+      ],
+      [
+        'a supervised run with one proposal on the analyzed host and one that waits',
+        { actions: 2, autoApproveDispatched: 1, dispatched: 2, supervised: true },
+        {
+          ...NOTHING,
+          actions_recommended: 2,
+          analysis_outcome: 'processed',
+          auto_approve_requested: true,
+          findings_attached: true,
+          iocs_found: true,
+          proposals_dispatched: 2,
+          timeline_found: true,
+        },
+      ],
+      [
+        'a supervised run whose only proposal on the analyzed host failed to launch',
+        {
+          actions: 2,
+          autoApproveDispatched: 0,
+          dispatchFailed: 1,
+          dispatched: 1,
+          supervised: true,
+        },
+        {
+          ...NOTHING,
+          actions_recommended: 2,
+          analysis_outcome: 'proposals_lost',
+          findings_attached: true,
+          iocs_found: true,
+          proposals_dispatch_failed: 1,
+          proposals_dispatched: 1,
+          timeline_found: true,
+        },
+      ],
+      [
+        'a manual run with a proposal on the analyzed host',
+        { actions: 1, dispatched: 1 },
+        {
+          ...NOTHING,
+          actions_recommended: 1,
+          analysis_outcome: 'processed',
+          findings_attached: true,
+          iocs_found: true,
+          proposals_dispatched: 1,
           timeline_found: true,
         },
       ],

@@ -65,4 +65,4 @@ Emitted by one Endpoint Analysis run for one indicator, once it has reached its 
 | `actions_recommended` | long | yes | Containment actions the analysis recommended |
 | `proposals_dispatched` | long | yes | Containment proposals dispatched to the queue |
 | `proposals_dispatch_failed` | long | yes | Containment proposals that did not reach the queue |
-| `auto_approve_requested` | boolean | yes | Whether the proposals ask the gate to auto-approve (supervised autonomy) |
+| `auto_approve_requested` | boolean | yes | Whether any containment proposal asked the gate to auto-approve (supervised autonomy, on the analyzed host) |

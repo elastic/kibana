@@ -31,6 +31,14 @@ export type HostEnrollment =
  */
 export type ResolveHostEnrollment = (hostName: string) => Promise<HostEnrollment>;
 
+export interface ResolveHostEnrollmentOptions {
+  /**
+   * When a lookup fails, whether to throw or resolve as unenrolled. Lookups can
+   * fail when Fleet is absent, the request fails.
+   */
+  onLookupFailure?: 'unenrolled' | 'throw';
+}
+
 /**
  * Where Elastic Defend reports `Endpoint.capabilities`, keyed by `agent.id`. Mirrors
  * `metadataCurrentIndexPattern` in `security_solution/common/endpoint/constants.ts`, which
@@ -166,14 +174,24 @@ const canReadWholeEndpointMetadataPattern = async (
  * leave two active agents answering to the same name. Two matches resolve to unenrolled rather
  * than to whichever Fleet returned first, because the action this feeds isolates or kills on the
  * agent id -- picking arbitrarily would act on a machine nobody named.
+ *
+ * A failed Fleet lookup, or having no Fleet client at all, also resolves to unenrolled unless
+ * `onLookupFailure` is `'throw'`. An ambiguous or unknown host is an answer from Fleet and never
+ * throws.
  */
 export const makeResolveHostEnrollment = (
   agentClient: AgentClient | undefined,
   esClient?: ElasticsearchClient,
-  logger?: Logger
+  logger?: Logger,
+  { onLookupFailure = 'unenrolled' }: ResolveHostEnrollmentOptions = {}
 ): ResolveHostEnrollment => {
   if (!agentClient) {
-    return async () => ({ enrolled: false });
+    return async (hostName) => {
+      if (onLookupFailure === 'throw') {
+        throw new Error(`Fleet agent lookup failed for "${hostName}": Fleet is not available`);
+      }
+      return { enrolled: false };
+    };
   }
   // Probed on the first enrolled host and shared by every lookup this resolver makes, so one
   // packaging run costs one privilege check.
@@ -209,6 +227,13 @@ export const makeResolveHostEnrollment = (
       }
       agent = agents[0];
     } catch (err) {
+      if (onLookupFailure === 'throw') {
+        throw new Error(
+          `Fleet agent lookup failed for "${hostName}": ${
+            err instanceof Error ? err.message : String(err)
+          }`
+        );
+      }
       // A Fleet outage must not sink packaging. The hunt writes its evidence before packaging
       // runs, so the report is no longer swept automatically, and failing here would strand a
       // confirmed hit outside the Proposal queue until someone reran it by hand. An unknown host
@@ -239,13 +264,18 @@ export const makeResolveHostEnrollment = (
  * privilege self-check on that read is what makes a gap visible, because the search itself comes
  * back empty rather than denied. Without a space there is no correct lookup to make, so every
  * host reports unenrolled -- a recommendation instead of an action, rather than acting on
- * whichever space's host matched first.
+ * whichever space's host matched first -- or throws when `onLookupFailure` is `'throw'`.
  */
 export const makeScopedResolveHostEnrollment =
-  (getAgentService: () => AgentService | undefined, logger?: Logger) =>
+  (
+    getAgentService: () => AgentService | undefined,
+    logger?: Logger,
+    options?: ResolveHostEnrollmentOptions
+  ) =>
   (spaceId: string, esClient?: ElasticsearchClient): ResolveHostEnrollment =>
     makeResolveHostEnrollment(
       spaceId ? getAgentService()?.asInternalScopedUser(spaceId) : undefined,
       esClient,
-      logger
+      logger,
+      options
     );

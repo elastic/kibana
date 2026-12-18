@@ -9,7 +9,7 @@ import { i18n } from '@kbn/i18n';
 import { MAX_COMMENT_LENGTH, MAX_TITLE_LENGTH } from '@kbn/proposals-common';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 
 export const RESOLVE_PROPOSALS_STEP_ID = 'alertzero.resolveProposals' as const;
 
@@ -58,16 +58,23 @@ export const mintSuppressionSchema = z.enum(['none', 'check_failed']);
 export type MintSuppression = z.infer<typeof mintSuppressionSchema>;
 
 /** What a worker wants to propose: a catalog action and the input it would run with. */
-export const candidateProposalSchema = z.object({
-  actionWorkflowId: boundedId.describe('Catalog action workflow id.'),
-  actionInput: z
-    .record(z.string(), z.unknown())
-    .optional()
-    .describe('Action input; its target fields decide which live Proposals count as the same.'),
-  title: z.string().max(MAX_TITLE_LENGTH).optional(),
-  comment: z.string().max(MAX_COMMENT_LENGTH).optional(),
-  confidence: z.enum(['low', 'medium', 'high']).optional(),
-});
+export const candidateProposalSchema = lazySchema(() =>
+  z.object({
+    actionWorkflowId: boundedId.describe('Catalog action workflow id.'),
+    actionInput: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe('Action input; its target fields decide which live Proposals count as the same.'),
+    title: z.string().max(MAX_TITLE_LENGTH).optional(),
+    comment: z.string().max(MAX_COMMENT_LENGTH).optional(),
+    confidence: z.enum(['low', 'medium', 'high']).optional(),
+    /**
+     * Whether the caller's own target check allows this proposal to be approved without a human.
+     * Returned unchanged on the proposal: the dedup pass does not read it.
+     */
+    autoApproveEligible: z.boolean().optional(),
+  })
+);
 
 export type CandidateProposal = z.infer<typeof candidateProposalSchema>;
 

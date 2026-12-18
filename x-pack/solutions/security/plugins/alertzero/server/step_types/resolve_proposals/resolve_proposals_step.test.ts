@@ -100,6 +100,27 @@ describe('keyCandidateProposals', () => {
     expect(repeats).toHaveLength(1);
   });
 
+  // The caller's target check sets the flag per target. The split must not lose it.
+  it("carries the caller's auto-approve flag onto every part of a split proposal", () => {
+    const { candidates } = keyCandidateProposals(
+      [
+        { ...isolate('a'), autoApproveEligible: true },
+        {
+          actionWorkflowId: ISOLATE,
+          actionInput: { endpoint_ids: ['b', 'c'] },
+          autoApproveEligible: false,
+        },
+      ],
+      'conv-1'
+    );
+
+    expect(candidates.map(({ autoApproveEligible }) => autoApproveEligible)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it('keeps a kill by pid apart from a kill by entity id on the same host', () => {
     const { candidates: keyed } = keyCandidateProposals(
       [
@@ -274,6 +295,26 @@ describe(`${RESOLVE_PROPOSALS_STEP_ID} step wiring`, () => {
     expect(privileges.assertCanRead).toHaveBeenCalledWith(request);
     expect(resolveProposalsMock).not.toHaveBeenCalled();
     expect(createExistingProposalsCounterMock).not.toHaveBeenCalled();
+  });
+
+  it("hands the caller's auto-approve flag to the dedup pass, which returns it on the proposal", async () => {
+    resolveProposalsMock.mockResolvedValue({
+      proposals: [],
+      converged: [],
+      alreadyOpenCount: 0,
+      existingProposalCount: 0,
+      expectedProposalCount: 0,
+      mintSuppression: 'none',
+    });
+
+    await run({
+      investigationConversationId: 'conv-1',
+      proposals: [{ ...isolate('agent-a'), autoApproveEligible: true }],
+    });
+
+    expect(resolveProposalsMock.mock.calls[0][0].candidates).toEqual([
+      expect.objectContaining({ autoApproveEligible: true }),
+    ]);
   });
 
   it('rejects input that is not what the schema says', async () => {
