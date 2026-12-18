@@ -32,7 +32,10 @@ const systemError = (code: string, syscall?: string) =>
 
 const okResponse = { status: 200, text: 'ok', headers: {}, body: {} } as supertest.Response;
 
-interface FakeRequest { abort: jest.Mock; then: (onOk: any, onErr: any) => Promise<any> }
+interface FakeRequest {
+  abort: jest.Mock;
+  then: (onOk: any, onErr: any) => Promise<any>;
+}
 
 const fakeRequest = (outcome: supertest.Response | Error): FakeRequest => {
   const settled =
