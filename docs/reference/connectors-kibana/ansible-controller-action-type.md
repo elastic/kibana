@@ -39,7 +39,7 @@ Token
 :   A long-lived personal access token (PAT) or OAuth2 application token. The connector sends it in the `Authorization: Bearer <token>` header. Do **not** paste short-lived session cookies.
 
 Server CA certificate (PEM)
-:   Optional. The CA certificate in PEM format that the connector uses to verify the server certificate.
+:   Optional. The CA certificate that the connector uses to verify the server certificate.
 
     :::{include} _snippets/upload-ca-certificate.md
     :::

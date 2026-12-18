@@ -33,7 +33,7 @@ API server URL
 The connector supports four authentication methods. All of them share two optional TLS settings:
 
 Cluster CA certificate (PEM)
-:   Optional. The connector uses the cluster's certificate authority (CA) certificate in PEM format to verify the API server certificate. Leave this field empty if you use the system trust store or turn off verification.
+:   Optional. The connector uses the cluster's certificate authority (CA) certificate to verify the API server certificate. Leave this field empty if you use the system trust store or turn off verification.
 
     :::{include} _snippets/upload-ca-certificate.md
     :::

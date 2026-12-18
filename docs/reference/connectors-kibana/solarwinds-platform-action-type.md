@@ -26,7 +26,7 @@ Username and password
 :   A SolarWinds Platform account, for example a local Orion account or `DOMAIN\user`. The connector sends them with HTTP Basic authentication.
 
 CA certificate (PEM)
-:   SWIS uses a self-signed certificate by default. To verify it, provide the certificate itself in PEM format. If a private certificate authority (CA) signed the server certificate, provide the CA certificate instead.
+:   SWIS uses a self-signed certificate by default. In that case, this field takes the certificate itself. If a private certificate authority (CA) signed the server certificate, it takes the CA certificate instead.
 
     :::{include} _snippets/upload-ca-certificate.md
     :::

@@ -38,7 +38,7 @@ Token
 :   A long-lived Argo CD API token (local account token or project role token). The connector sends it in the `Authorization: Bearer <token>` header. Do **not** paste short-lived session JWTs from `POST /api/v1/session` — those expire quickly and force you to recreate or re-edit the connector.
 
 Server CA certificate (PEM)
-:   Optional. The connector uses this PEM-encoded CA certificate to verify the Argo CD server certificate. Leave this field empty if you use the system trust store or turn off verification.
+:   Optional. The connector uses this CA certificate to verify the Argo CD server certificate. Leave this field empty if you use the system trust store or turn off verification.
 
     :::{include} _snippets/upload-ca-certificate.md
     :::
