@@ -174,7 +174,23 @@ describe('generateValue', () => {
     expect(Object.keys(value as object).sort()).toEqual(['iocs', 'rationale_markdown', 'verdict']);
   });
 
-  it('fills every property of an object that lists no required ones, like the ai.prompt wrapper', () => {
+  it('treats every property of an object without `required` as optional', () => {
+    // The Attack Discovery gate shape: listing candidates in `remove_alert_ids` drops them.
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        remove_alert_ids: { type: 'array', items: { type: 'string' } },
+        added_alert_ids: { type: 'array', items: { type: 'string' } },
+        additional_context: { type: 'string' },
+      },
+    };
+
+    const value = generateValue(schema, { ids, random: createRandomSource(1) });
+
+    expect(Object.keys(value as object)).toEqual(['additional_context']);
+  });
+
+  it('always fills the `response` property of the ai.prompt wrapper', () => {
     const schema: JsonSchema = {
       type: 'object',
       properties: {

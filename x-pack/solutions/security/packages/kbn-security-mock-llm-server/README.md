@@ -163,10 +163,10 @@ The answer depends on the shape of the request, not on the prompt's meaning:
   picked at random, length and range bounds are kept, and `id` fields and id lists are filled
   with the alert ids found in the prompt. A Triage batch therefore gets one verdict per alert.
   Optional properties that hold ids are left out, because prompt alert ids are wrong there: FP/TP
-  analysis checks cited `claims` against raw evidence the mock never saw. Only an object that lists
-  `required` properties marks the others optional, so every property of an object without that
-  list, such as the `response` wrapper `ai.prompt` adds, is filled. So are optional properties
-  without ids.
+  analysis checks cited `claims` against raw evidence the mock never saw, and the Attack Discovery
+  gate drops every candidate listed in `remove_alert_ids`. Every property of an object without a
+  `required` list counts as optional, except the `response` wrapper `ai.prompt` adds, which is
+  always filled. Optional properties without ids are filled too.
 - **Optional tools** (`tool_choice` is `auto`): plain text, which ends an `ai.agent` research loop
   after one round.
 - **No tools, and the prompt mentions insights** (Attack Discovery): a fenced JSON block of
@@ -175,9 +175,10 @@ The answer depends on the shape of the request, not on the prompt's meaning:
 - **Anything else**: plain text.
 
 With `--seed`, each request draws its answer and delay from the seed and the request (the forced
-tool and the alert ids it cites, or the prompt when it cites none), so the same alerts get the
-same verdicts and delays in every run, whatever order requests arrive in. Injected errors are
-still random, so a retry can succeed.
+tool and the alert ids it cites, or the prompt when it cites none), so answers don't depend on
+the order requests arrive in. They repeat across runs only when the requests do: Geneve alerts
+get new ids each run, and a Triage batch is keyed as a whole. Injected errors are still random,
+so a retry can succeed.
 
 Every response includes `usage`, at about four characters per token. Streamed responses end with
 a usage chunk with empty `choices`, then `data: [DONE]`.

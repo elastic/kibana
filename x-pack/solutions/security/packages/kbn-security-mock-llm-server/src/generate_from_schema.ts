@@ -146,19 +146,26 @@ const citesIds = (schema: JsonSchema, key: string | undefined, depth: number): b
   );
 };
 
+/** `ai.prompt` wraps the caller's schema in a lone `response` property, without `required`. */
+const isPromptWrapper = ({ properties = {} }: JsonSchema): boolean => {
+  const names = Object.keys(properties);
+  return names.length === 1 && names[0] === 'response';
+};
+
 /**
  * Optional properties that hold ids are left out, because prompt alert ids are wrong there: FP/TP
- * analysis checks cited `claims` against evidence the mock never saw. Only an object that lists
- * `required` marks the others optional; `ai.prompt` wraps every schema in a `response` property
- * without one.
+ * analysis checks cited `claims` against evidence the mock never saw, and the Attack Discovery
+ * gate would drop every candidate listed in `remove_alert_ids`. The `ai.prompt` wrapper's
+ * `response` is always filled.
  */
 const generateObject = (schema: JsonSchema, ctx: GenerateContext, depth: number): JsonObject => {
-  const { required } = schema;
+  const { required = [] } = schema;
+  const keepAll = isPromptWrapper(schema);
   return Object.fromEntries(
     Object.entries(schema.properties ?? {})
       .filter(
         ([name, property]) =>
-          !required || required.includes(name) || !citesIds(property, name, depth + 1)
+          keepAll || required.includes(name) || !citesIds(property, name, depth + 1)
       )
       .map(([name, property]) => [name, generateValue(property, ctx, name, depth + 1)])
   );

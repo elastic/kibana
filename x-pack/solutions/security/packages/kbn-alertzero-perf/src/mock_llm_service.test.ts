@@ -5,7 +5,27 @@
  * 2.0.
  */
 
-import { buildDeployArgs, getMockLlmServiceName, toCloudRunSecretRef } from './mock_llm_service';
+import {
+  buildDeployArgs,
+  getMockLlmServiceName,
+  isServiceNotFound,
+  toCloudRunSecretRef,
+} from './mock_llm_service';
+
+describe('isServiceNotFound', () => {
+  it('recognizes the gcloud error for a service that does not exist', () => {
+    const error = Object.assign(new Error('Command failed with exit code 1: gcloud run'), {
+      stderr:
+        'ERROR: (gcloud.run.services.delete) Service [az-perf-1-mock-llm] could not be found.',
+    });
+    expect(isServiceNotFound(error)).toBe(true);
+  });
+
+  it('does not treat other failures as a missing service', () => {
+    expect(isServiceNotFound(new Error('PERMISSION_DENIED'))).toBe(false);
+    expect(isServiceNotFound('could not be found')).toBe(false);
+  });
+});
 
 describe('getMockLlmServiceName', () => {
   it('derives the service name from the run id', () => {

@@ -108,18 +108,31 @@ export const deployMockLlm = async (
   return url;
 };
 
+/** `up` records the service before deploying it, so a failed deploy leaves one that never existed. */
+export const isServiceNotFound = (error: unknown): boolean => {
+  if (!(error instanceof Error)) return false;
+  const stderr = 'stderr' in error && typeof error.stderr === 'string' ? error.stderr : '';
+  return /could not be found|NOT_FOUND/.test(`${error.message}\n${stderr}`);
+};
+
 export const deleteMockLlm = async (
   { name, gcpProject, region }: MockLlmServiceLocation,
   log: ToolingLog
 ): Promise<void> => {
-  await execa('gcloud', [
-    'run',
-    'services',
-    'delete',
-    name,
-    `--project=${gcpProject}`,
-    `--region=${region}`,
-    '--quiet',
-  ]);
+  try {
+    await execa('gcloud', [
+      'run',
+      'services',
+      'delete',
+      name,
+      `--project=${gcpProject}`,
+      `--region=${region}`,
+      '--quiet',
+    ]);
+  } catch (error) {
+    if (!isServiceNotFound(error)) throw error;
+    log.info(`Cloud Run service ${name} does not exist, nothing to delete`);
+    return;
+  }
   log.info(`Deleted Cloud Run service ${name}`);
 };
