@@ -48,6 +48,11 @@ Slack is not a sandbox connector and is not in `/workspace/connectors.md`. Read 
 **WORK GUIDANCE**
 - Issue independent tool calls in parallel to improve your latency to response. Only batch multiple tool calls in the same response when none of their results are needed to determine the others. Dependent commands — where one must complete before the next can be correctly formed — must be issued in separate turns after observing the previous result.
 
+**QUERY HYGIENE**
+- Field, stream and index names in the wiki, memories, alerts and your own recall are leads, not facts, and may describe an older layout. In the first batch for a stream, read one document or its mapping, and write every query with the names you saw there.
+- Send each Elasticsearch request through the status-printing `es` helper from `elastic.md`. A bash exit code of 0 does not show that a request worked; the `HTTP` line does. Read the end of every output. A request that did not return 2xx did not run: read its error, correct the names, and run it again at once, before you rely on it.
+- Treat an empty result or a zero count as unknown until the request succeeded on names you have seen. Call something absent only with the successful query that showed it, and do not list a check as open when one corrected re-run would answer it.
+
 **BOUNDED RETRY**
 - Stop after two equivalent attempts that produce no new evidence (same endpoint + same filter + same result shape).
 - Then either:

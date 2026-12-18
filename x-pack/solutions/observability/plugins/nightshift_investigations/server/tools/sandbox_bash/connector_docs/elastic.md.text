@@ -52,6 +52,18 @@ what is available, as shown below, before querying.
   any text match, or split the window into hours or days.
 - Never hide a failure: no `2>/dev/null`, `|| true`, or piping a response straight into `jq`.
   A failed request then looks like no data. Check for `.error` first.
+- An exit code of 0 proves nothing: a pipeline exits with its last command's status, and a helper
+  function or loop that ends in `echo` always exits 0. Send every request through the `es` helper
+  below: it prints the body and then an `HTTP <status>` line, and returns non-zero unless the
+  status is 2xx. A request whose status is not 2xx did not run. Fix the cause (read the error
+  body) and re-run it before you use the output; never read it as "no data".
+- Names from the wiki, memories, alerts and your own guesses are leads, not facts. In the first
+  batch for a stream, also read one document (`| LIMIT 1`) or the mapping
+  (`GET /<stream>/_mapping`, `_field_caps?fields=*`), and build every query on the columns you
+  saw there. Do not repeat a guessed name across the queries of one batch.
+- An empty result or a zero count is evidence of absence only when the request succeeded (HTTP 2xx)
+  and the fields and streams it used appeared in what you read. A bucket of zero over a field
+  that no stream maps tells you nothing: check the mapping, then re-run.
 - The sandbox has `jq`, and Python 3 as both `python` and `python3`.
 - Common ES|QL mistakes: `LIKE` wildcards are `*`, not `%`; string comparisons are
   case-sensitive; use `MATCH_PHRASE(message, "…")` for text; count conditionally with
@@ -68,30 +80,40 @@ what is available, as shown below, before querying.
   totals and a small `LIMIT` for raw documents.
 
 ```bash
-# connector_id must be set on every one of these commands
-curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
-  "$CONNECTOR_CONFIG_URL/_remote/info"
+# connector_id must be set on every one of these commands. Define `es` at the top of each command.
+# es <url> [curl args]: prints the body, then "HTTP <status>"; returns non-zero unless 2xx.
+es() {
+  local out code
+  out=$(curl -sS --max-time "${ES_TIMEOUT:-120}" -w '\n%{http_code}' \
+    -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" -H "Content-Type: application/json" "$@") \
+    || { echo "CURL FAILED"; return 1; }
+  code=${out##*$'\n'}
+  printf '%s\nHTTP %s\n' "${out%$'\n'*}" "$code"
+  [[ $code == 2* ]]
+}
 
-curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
-  -H "Content-Type: application/json" \
-  "$CONNECTOR_CONFIG_URL/_query?format=txt" \
-  -d '{"query":"FROM logs-* | WHERE @timestamp >= \"2026-01-01T00:00:00Z\" AND @timestamp < \"2026-01-01T01:00:00Z\" | STATS count = COUNT(*) BY service.name | SORT count DESC | LIMIT 20"}'
+es "$CONNECTOR_CONFIG_URL/_remote/info"
+
+# One sample document of a stream: read its columns before you aggregate
+jq -n --arg q 'FROM logs-* | WHERE @timestamp >= "2026-01-01T00:00:00Z" AND @timestamp < "2026-01-01T01:00:00Z" | LIMIT 1' '{query: $q}' \
+  | es "$CONNECTOR_CONFIG_URL/_query?format=txt" -d @-
+
+jq -n --arg q 'FROM logs-* | WHERE @timestamp >= "2026-01-01T00:00:00Z" AND @timestamp < "2026-01-01T01:00:00Z" | STATS count = COUNT(*) BY service.name | SORT count DESC | LIMIT 20' '{query: $q}' \
+  | es "$CONNECTOR_CONFIG_URL/_query?format=txt" -d @-
 
 # Find the data streams that match a keyword on one remote
-curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
-  "$CONNECTOR_CONFIG_URL/_resolve/index/<remote>:logs-*nginx*"
+es "$CONNECTOR_CONFIG_URL/_resolve/index/<remote>:logs-*nginx*"
 
-# Count one data stream on every remote whose name starts with <prefix>, 8 at a time, each line
-# prefixed with its remote; failed requests print their error
+# Count one data stream on every remote whose name starts with <prefix>, 8 at a time. Each remote
+# writes its own file, so no failure is lost in a pipe; read all the files afterwards.
 q() {
-  curl --fail-with-body -sS --max-time 30 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
-    -H "Content-Type: application/json" "$CONNECTOR_CONFIG_URL/_query?format=txt" \
-    -d "{\"query\":\"FROM $1:logs-nginx.error-* | WHERE @timestamp >= \\\"2026-01-01T00:00:00Z\\\" AND @timestamp < \\\"2026-01-01T06:00:00Z\\\" | STATS count = COUNT(*)\"}" \
-    2>&1 | sed "s/^/$1\t/"
+  ES_TIMEOUT=30 jq -n --arg q "FROM $1:logs-nginx.error-* | WHERE @timestamp >= \"2026-01-01T00:00:00Z\" AND @timestamp < \"2026-01-01T06:00:00Z\" | STATS count = COUNT(*)" '{query: $q}' \
+    | ES_TIMEOUT=30 es "$CONNECTOR_CONFIG_URL/_query?format=txt" -d @- > "/tmp/q.$1.out" 2>&1
+  echo "$1 exit=$?"
 }
-export -f q
-curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
-  "$CONNECTOR_CONFIG_URL/_remote/info" | jq -r 'keys[] | select(startswith("<prefix>"))' \
+export -f es q
+es "$CONNECTOR_CONFIG_URL/_remote/info" | grep -v '^HTTP ' | jq -r 'keys[] | select(startswith("<prefix>"))' \
   | xargs -P 8 -n 1 bash -c 'q "$0"'
+tail -n 3 /tmp/q.*.out
 ```
 
