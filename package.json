@@ -1673,7 +1673,7 @@
     "pdf-lib": "1.17.1",
     "pdfmake": "0.3.14",
     "pg": "8.23.1",
-    "piscina": "5.3.2",
+    "piscina": "5.4.0",
     "polished": "4.3.1",
     "pretty-ms": "6.0.0",
     "prop-types": "15.8.1",
