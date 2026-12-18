@@ -284,12 +284,50 @@ export interface JourneyNodeSignals extends JourneySignalShares {
   lcpSessions: number;
 }
 
+/** The nodes from the anchor a problem path is made of, the anchor's included. */
+export const JOURNEY_PATH_LENGTH = 3;
+/** The problem paths and slowest transitions a journey lists. */
+export const JOURNEY_PROBLEM_PATHS = 10;
+export const JOURNEY_SLOW_TRANSITIONS = 10;
+/** A path needs this many sessions read for a share of them to say anything. */
+export const JOURNEY_PATH_MIN_SESSIONS = 5;
+
+/** A way sessions went from the anchor, and how many of them ran into trouble on it. */
+export interface JourneyProblemPath {
+  /** In time order; a boundary node when its sessions ended or started on it. */
+  nodes: JourneyNodeRef[];
+  /** The sessions of the journey that went this way. */
+  sessions: number;
+  /** Those of them whose errors and frustration were read. */
+  sampledSessions: number;
+  /** Shares of the sessions read. */
+  jsErrors: number;
+  frustration: number;
+  /** The sessions that went this way and hit a JS error or frustration on it, estimated. */
+  troubledSessions: number;
+  /** The 75th percentile of the time from its first step to its last, `null` for one step. */
+  p75Ms: number | null;
+}
+
+/** How long sessions took from one node to the next. */
+export interface JourneyTransition {
+  source: JourneyNodeRef;
+  target: JourneyNodeRef;
+  sessions: number;
+  medianMs: number;
+  p75Ms: number;
+}
+
 export interface ApplicationJourneySignalsResponse {
   /** The sessions of the journey they were read from: at most `JOURNEY_EVIDENCE_SESSIONS`. */
   sessions: number;
   /** The shares of every step of the journey, weighed by its sessions. */
   baseline: JourneySignalShares;
   nodes: JourneyNodeSignals[];
+  /** The paths of the most troubled sessions first. */
+  problemPaths: JourneyProblemPath[];
+  /** The transitions of the slowest 75th percentile first, of enough sessions to say. */
+  slowTransitions: JourneyTransition[];
 }
 
 /** A node needs this many sessions read for a share of them to stand out. */

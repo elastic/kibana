@@ -296,7 +296,7 @@ export interface StepVisit {
   until?: number;
 }
 
-const visitOf = (session: string, { id, page, at, until }: PathStep): StepVisit => ({
+export const visitOf = (session: string, { id, page, at, until }: PathStep): StepVisit => ({
   session,
   step: id,
   page,
@@ -341,4 +341,89 @@ export const nodeVisits = (
     }),
     continued,
   };
+};
+
+/** The id of the node a step has in its column: its own, or the node of the other steps. */
+const shownIdOf = (model: JourneyModel, offset: number, step: string): string =>
+  model.columns.find((column) => column.offset === offset)?.shown.has(step)
+    ? step
+    : JOURNEY_OTHER_NODE_ID;
+
+/** The sessions that went the same way from the anchor, by the nodes they went through. */
+export interface PathGroup {
+  /** In time order, the boundary included when the sessions ended or started within them. */
+  nodes: JourneyNodeRef[];
+  paths: SessionPath[];
+}
+
+/**
+ * The sessions grouped by their first `length` nodes from the anchor, as the chart shows them:
+ * forward from it for a journey that starts with it, back from it for one that ends with it. A
+ * session that ended (or started) within them has its boundary as its last (or first) node.
+ */
+export const pathGroups = (model: JourneyModel, length: number): PathGroup[] => {
+  const forward = model.boundary === 'exit';
+  const isNear = (offset: number) => Math.abs(offset) < length;
+  const groups = new Map<string, PathGroup>();
+  for (const path of model.paths) {
+    const nodes: JourneyNodeRef[] = path.steps
+      .filter(({ offset }) => isNear(offset))
+      .map(({ offset, id }) => ({ offset, id: shownIdOf(model, offset, id) }));
+    if (path.boundaryOffset !== undefined && isNear(path.boundaryOffset)) {
+      const boundary = {
+        offset: path.boundaryOffset,
+        id: forward ? JOURNEY_EXIT_NODE_ID : JOURNEY_ENTRY_NODE_ID,
+      };
+      if (forward) {
+        nodes.push(boundary);
+      } else {
+        nodes.unshift(boundary);
+      }
+    }
+    const key = JSON.stringify(nodes.map(({ offset, id }) => [offset, id]));
+    const group = groups.get(key) ?? { nodes, paths: [] };
+    group.paths.push(path);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+};
+
+/** The time from each step of a session to its next one, by the nodes of the two. */
+export interface TransitionTimes {
+  source: JourneyNodeRef;
+  target: JourneyNodeRef;
+  /** In milliseconds, one per session that went from the one to the other. */
+  durations: number[];
+}
+
+/**
+ * How long the sessions took from each node to the next, as the links of the chart join them: from
+ * getting to a step to getting to the next. A boundary has no time.
+ */
+export const transitionTimes = (model: JourneyModel): TransitionTimes[] => {
+  const transitions = new Map<string, TransitionTimes>();
+  for (const { steps } of model.paths) {
+    steps.slice(1).forEach((step, index) => {
+      const previous = steps[index];
+      const source = {
+        offset: previous.offset,
+        id: shownIdOf(model, previous.offset, previous.id),
+      };
+      const target = { offset: step.offset, id: shownIdOf(model, step.offset, step.id) };
+      const key = JSON.stringify([source.offset, source.id, target.id]);
+      const transition = transitions.get(key) ?? { source, target, durations: [] };
+      transition.durations.push(step.at - previous.at);
+      transitions.set(key, transition);
+    });
+  }
+  return [...transitions.values()];
+};
+
+/** The value at `rank` (0 to 1) of `values`, nearest rank; `null` without values. */
+export const percentileOf = (values: readonly number[], rank: number): number | null => {
+  if (values.length === 0) {
+    return null;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * rank) - 1))];
 };

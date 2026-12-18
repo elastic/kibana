@@ -12,7 +12,15 @@ import {
   JOURNEY_MAX_SESSION_EVENTS,
   JOURNEY_OTHER_NODE_ID,
 } from '../../../common/journeys';
-import { buildJourney, modelJourney, nodeVisits, type BuildJourneyOptions } from './build_journey';
+import {
+  buildJourney,
+  modelJourney,
+  nodeVisits,
+  pathGroups,
+  percentileOf,
+  transitionTimes,
+  type BuildJourneyOptions,
+} from './build_journey';
 import type { JourneySessionRow } from './journey_queries';
 
 const page = (key: string) => `page:${key}`;
@@ -330,5 +338,43 @@ describe('nodeVisits', () => {
         },
       ],
     });
+  });
+});
+
+describe('pathGroups and transitionTimes', () => {
+  const model = modelJourney(
+    [
+      session([page('/cart'), page('/checkout'), page('/done'), page('/home')]),
+      session([page('/cart'), page('/checkout'), page('/done')]),
+      session([page('/cart'), page('/checkout')]),
+    ],
+    { ...STARTS_WITH_CART, steps: 4 }
+  );
+
+  it('groups the sessions by their first nodes from the anchor, an exit within them included', () => {
+    expect(
+      pathGroups(model, 3).map(({ nodes, paths }) => [
+        nodes.map(({ id }) => id).join(' > '),
+        paths.length,
+      ])
+    ).toEqual([
+      [[page('/cart'), page('/checkout'), page('/done')].join(' > '), 2],
+      [[page('/cart'), page('/checkout'), JOURNEY_EXIT_NODE_ID].join(' > '), 1],
+    ]);
+  });
+
+  it('times each transition from getting to a step to getting to the next', () => {
+    const [cartToCheckout] = transitionTimes(model);
+    expect(cartToCheckout).toEqual({
+      source: { offset: 0, id: page('/cart') },
+      target: { offset: 1, id: page('/checkout') },
+      durations: [60_000, 60_000, 60_000],
+    });
+  });
+
+  it('takes the nearest rank as a percentile', () => {
+    expect(percentileOf([4, 1, 3, 2], 0.5)).toBe(2);
+    expect(percentileOf([4, 1, 3, 2], 0.75)).toBe(3);
+    expect(percentileOf([], 0.75)).toBeNull();
   });
 });

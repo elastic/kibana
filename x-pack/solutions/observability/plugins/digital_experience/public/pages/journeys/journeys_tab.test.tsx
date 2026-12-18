@@ -147,6 +147,21 @@ const SIGNALS: ApplicationJourneySignalsResponse = {
       poorLcp: 0,
     },
   ],
+  problemPaths: [
+    {
+      nodes: [
+        { offset: 0, id: 'page:/cart' },
+        { offset: 1, id: 'page:/checkout' },
+      ],
+      sessions: 2,
+      sampledSessions: 2,
+      jsErrors: 0.5,
+      frustration: 0,
+      troubledSessions: 1,
+      p75Ms: 60_000,
+    },
+  ],
+  slowTransitions: [],
 };
 
 const respondWith = (journey: ApplicationJourneyResponse) =>
@@ -330,6 +345,22 @@ describe('JourneysTab', () => {
     ).toHaveTextContent('25%');
     expect(screen.getByTestId('digitalExperienceJourneysSummary')).toHaveTextContent(
       'Badges mark the steps'
+    );
+  });
+
+  it('lists the problem paths, and narrows the journey to one', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    const paths = await screen.findByTestId('digitalExperienceJourneysProblemPaths');
+    expect(paths).toHaveTextContent('/cart → /checkout');
+    expect(paths).toHaveTextContent('1 of 2');
+
+    fireEvent.click(within(paths).getByTestId('digitalExperienceJourneysProblemPathShow'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[0,"page:/cart"],[1,"page:/checkout"]]'
+      )
     );
   });
 

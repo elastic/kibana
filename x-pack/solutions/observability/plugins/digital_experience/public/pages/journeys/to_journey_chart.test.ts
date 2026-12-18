@@ -126,6 +126,8 @@ describe('toJourneyChart', () => {
             poorLcp: 0,
           },
         ],
+        problemPaths: [],
+        slowTransitions: [],
       },
       (share) => `${Math.round(share * 100)}%`
     );

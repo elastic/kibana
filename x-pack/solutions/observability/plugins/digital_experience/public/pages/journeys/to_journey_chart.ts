@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import {
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EXIT_NODE_ID,
+  JOURNEY_OTHER_NODE_ID,
   outstandingJourneySignals,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
@@ -260,6 +261,17 @@ export const journeyNodeBadges = (
       return [nodeKeyOf(node.offset, node.id), badges];
     })
   );
+
+/** A node's name, as its card says it; the node of the other steps by what it stands for. */
+export const journeyNodeName = (node: JourneyNodeData | undefined, id: string): string => {
+  if (node?.step) {
+    return journeyStepLabels(node.step, node.details).label;
+  }
+  if (node?.boundary) {
+    return JOURNEY_BOUNDARY_LABELS[node.boundary].label;
+  }
+  return id === JOURNEY_OTHER_NODE_ID ? OTHER_STEPS_KIND : id;
+};
 
 const columnIdOf = (index: number) => `column-${index}`;
 

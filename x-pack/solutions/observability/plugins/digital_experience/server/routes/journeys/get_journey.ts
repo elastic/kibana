@@ -12,10 +12,17 @@ import {
   JOURNEY_EVIDENCE_SESSIONS,
   JOURNEY_EXIT_NODE_ID,
   JOURNEY_FILTER_NAMES,
+  JOURNEY_PATH_LENGTH,
+  JOURNEY_PATH_MIN_SESSIONS,
+  JOURNEY_PROBLEM_PATHS,
+  JOURNEY_SIGNAL_MIN_SESSIONS,
+  JOURNEY_SLOW_TRANSITIONS,
   JOURNEY_WATCH_SESSIONS,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
   type JourneyNodeSignals,
+  type JourneyProblemPath,
+  type JourneyTransition,
   type JourneySignalKind,
   type JourneySignalShares,
   type ApplicationJourneyStepResponse,
@@ -30,7 +37,17 @@ import { sortEnvironments } from '../../lib/helpers/environment';
 import { pickerEnvironments } from '../../lib/otel/environments';
 import { toTabFilterOptions } from '../../lib/otel/tab_filters';
 import type { ApplicationSearch } from '../application_tab_route';
-import { buildJourney, modelJourney, nodeVisits, type BuildJourneyOptions } from './build_journey';
+import {
+  buildJourney,
+  modelJourney,
+  nodeVisits,
+  pathGroups,
+  percentileOf,
+  transitionTimes,
+  visitOf,
+  type BuildJourneyOptions,
+  type JourneyModel,
+} from './build_journey';
 import {
   journeyQuery,
   journeyStepsQuery,
@@ -254,6 +271,64 @@ export const getJourneySteps = async (
 const NO_SIGNALS: JourneySignalShares = { jsErrors: 0, frustration: 0, poorLcp: 0 };
 
 /**
+ * The ways sessions went from the anchor that the most of them ran into trouble on: the share of
+ * the sessions read that hit a JS error or frustration on the way's steps, times those that went
+ * that way.
+ */
+const problemPathsOf = (
+  model: JourneyModel,
+  sample: ReadonlySet<string>,
+  evidenceRows: readonly StepEvidenceRow[]
+): JourneyProblemPath[] =>
+  pathGroups(model, JOURNEY_PATH_LENGTH)
+    .flatMap(({ nodes, paths }): JourneyProblemPath[] => {
+      const offsets = new Set(nodes.map(({ offset }) => offset));
+      const sampled = paths.filter(({ session }) => sample.has(session));
+      if (sampled.length < JOURNEY_PATH_MIN_SESSIONS) {
+        return [];
+      }
+      const { evidence, troubledSessions } = toStepEvidence(
+        sampled.flatMap(({ session, steps }) =>
+          steps.filter(({ offset }) => offsets.has(offset)).map((step) => visitOf(session, step))
+        ),
+        evidenceRows
+      );
+      const troubled = Math.round((paths.length * troubledSessions.size) / evidence.sessions);
+      const durations = paths.flatMap(({ steps }) => {
+        const own = steps.filter(({ offset }) => offsets.has(offset));
+        return own.length > 1 ? [own[own.length - 1].at - own[0].at] : [];
+      });
+      return troubled > 0
+        ? [
+            {
+              nodes,
+              sessions: paths.length,
+              sampledSessions: evidence.sessions,
+              jsErrors: evidence.jsErrorSessions / evidence.sessions,
+              frustration: evidence.frustratedSessions / evidence.sessions,
+              troubledSessions: troubled,
+              p75Ms: percentileOf(durations, 0.75),
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => b.troubledSessions - a.troubledSessions || b.sessions - a.sessions)
+    .slice(0, JOURNEY_PROBLEM_PATHS);
+
+/** The transitions of the slowest 75th percentile, of enough sessions for it to say anything. */
+const slowTransitionsOf = (model: JourneyModel): JourneyTransition[] =>
+  transitionTimes(model)
+    .flatMap(({ source, target, durations }): JourneyTransition[] => {
+      const medianMs = percentileOf(durations, 0.5);
+      const p75Ms = percentileOf(durations, 0.75);
+      return durations.length >= JOURNEY_SIGNAL_MIN_SESSIONS && medianMs !== null && p75Ms !== null
+        ? [{ source, target, sessions: durations.length, medianMs, p75Ms }]
+        : [];
+    })
+    .sort((a, b) => b.p75Ms - a.p75Ms)
+    .slice(0, JOURNEY_SLOW_TRANSITIONS);
+
+/**
  * What the sessions of each node of a journey ran into on its step, as shares, and the shares of
  * every step of the journey, from a sample of its sessions: the first of the journey's own sample,
  * so the same data gives the same badges.
@@ -285,7 +360,7 @@ export const getJourneySignals = async ({
     model.paths.slice(0, JOURNEY_EVIDENCE_SESSIONS).map(({ session }) => session)
   );
   if (sample.size === 0) {
-    return { sessions: 0, baseline: NO_SIGNALS, nodes: [] };
+    return { sessions: 0, baseline: NO_SIGNALS, nodes: [], problemPaths: [], slowTransitions: [] };
   }
   const evidenceRows = await runEsql<StepEvidenceRow>(
     esClient,
@@ -337,5 +412,11 @@ export const getJourneySignals = async ({
     poorLcp: weighted('poorLcp'),
   };
 
-  return { sessions: sample.size, baseline, nodes };
+  return {
+    sessions: sample.size,
+    baseline,
+    nodes,
+    problemPaths: problemPathsOf(model, sample, evidenceRows),
+    slowTransitions: slowTransitionsOf(model),
+  };
 };

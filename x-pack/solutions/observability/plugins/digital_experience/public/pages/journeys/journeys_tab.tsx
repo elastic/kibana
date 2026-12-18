@@ -57,12 +57,12 @@ import {
 } from '../application_details/otel_overview/components/overview_filter_labels';
 import { OverviewSearchBar } from '../application_details/otel_overview/components/overview_search_bar';
 import { JourneyConfigBar } from './journey_config_bar';
+import { JourneyInsights } from './journey_insights';
 import { JourneyStepFlyout, type SelectedJourneyNode } from './journey_step_flyout';
 import {
   journeyColumnTitle,
   journeyNodeBadges,
-  journeyStepLabels,
-  JOURNEY_BOUNDARY_LABELS,
+  journeyNodeName,
   toJourneyChart,
 } from './to_journey_chart';
 import { useJourneySettings, type JourneySettings } from './use_journey_settings';
@@ -387,17 +387,29 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
     [chart, journey.response]
   );
   // A narrowed node is in every narrowed journey, so its label is there to read.
+  const nameOf = useCallback(
+    ({ offset, id }: JourneyNodeRef) =>
+      journeyNodeName(
+        journey.response?.columns
+          .find((column) => column.offset === offset)
+          ?.nodes.find((candidate) => candidate.id === id),
+        id
+      ),
+    [journey.response]
+  );
   const labelOf = useCallback(
-    ({ offset, id }: JourneyNodeRef) => {
-      const node = journey.response?.columns
-        .find((column) => column.offset === offset)
-        ?.nodes.find((candidate) => candidate.id === id);
-      const stepLabel = node?.step ? journeyStepLabels(node.step, node.details).label : undefined;
-      const label =
-        stepLabel ?? (node?.boundary ? JOURNEY_BOUNDARY_LABELS[node.boundary].label : id);
-      return `${columnTitleOf(offset)}: ${label}`;
+    (node: JourneyNodeRef) => `${columnTitleOf(node.offset)}: ${nameOf(node)}`,
+    [columnTitleOf, nameOf]
+  );
+  // A path or a step of the insights narrows the journey further, in place of what it had there.
+  const narrowTo = useCallback(
+    (nodes: JourneyNodeRef[]) => {
+      const offsets = new Set(nodes.map(({ offset }) => offset));
+      setSettings({
+        through: [...through.filter(({ offset }) => !offsets.has(offset)), ...nodes],
+      });
     },
-    [journey.response, columnTitleOf]
+    [through, setSettings]
   );
 
   const { refresh: refreshSteps } = stepOptions;
@@ -511,6 +523,21 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
         <EuiSpacer size="m" />
         {renderBody()}
       </EuiPanel>
+      {signals.response &&
+        journey.response &&
+        journey.response.sessions > 0 &&
+        (signals.response.problemPaths.length > 0 ||
+          signals.response.slowTransitions.length > 0) && (
+          <>
+            <EuiSpacer size="m" />
+            <JourneyInsights
+              problemPaths={signals.response.problemPaths}
+              slowTransitions={signals.response.slowTransitions}
+              nameOf={nameOf}
+              onNarrow={narrowTo}
+            />
+          </>
+        )}
       {selected && (
         <JourneyStepFlyout
           serviceName={serviceName}
