@@ -136,7 +136,7 @@ describe('createMaintainerTelemetryClient', () => {
         { id: 'okta', scanned: 40, qualified: 30, outcome: 'partial' },
       ],
       breakdown: [
-        { name: 'accesses_frequently', count: 40 },
+        { name: 'accesses_frequently', count: 40, links: 130, linksAdded: 12, linksRemoved: 4 },
         { name: 'accesses_infrequently', count: 25 },
       ],
     });
@@ -149,7 +149,10 @@ describe('createMaintainerTelemetryClient', () => {
     expect(payload.truncated).toBe(true);
     expect(payload.sources).toHaveLength(2);
     expect(payload.sources[0].id).toBe('aws_cloudtrail');
-    expect(payload.breakdown).toHaveLength(2);
+    expect(payload.breakdown).toEqual([
+      { name: 'accesses_frequently', count: 40, links: 130, linksAdded: 12, linksRemoved: 4 },
+      { name: 'accesses_infrequently', count: 25 },
+    ]);
   });
 
   it('forwards stages[] entries from report to the emitted event', () => {

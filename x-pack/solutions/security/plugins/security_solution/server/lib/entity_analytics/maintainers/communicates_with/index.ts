@@ -8,6 +8,7 @@
 import type { RegisterEntityMaintainerConfig } from '@kbn/entity-store/server';
 
 import { runRelationshipMaintainer } from '../engine/run_relationship_maintainer';
+import { toRelationshipBreakdown } from '../relationship_breakdown';
 import type { RelationshipMaintainerTelemetryCollector } from '../types';
 import { COMMUNICATES_WITH_INTEGRATION_RELATIONSHIP_CONFIGS } from './configs';
 
@@ -34,6 +35,8 @@ export const communicatesWithMaintainer: RegisterEntityMaintainerConfig = {
     const collector: RelationshipMaintainerTelemetryCollector = {
       sources: [],
       relationshipTypeApplied: {},
+      relationshipTypeLinks: {},
+      relationshipTypeLinkChanges: {},
     };
 
     const result = await runRelationshipMaintainer({
@@ -65,7 +68,8 @@ export const communicatesWithMaintainer: RegisterEntityMaintainerConfig = {
         metadataDocsFailed: result.totalMetadataDocsFailed,
       },
       sources: collector.sources,
-      // no breakdown — communicates_with is a single relationship type
+      // A single relationship type, reported for the ids written, which the funnel does not carry.
+      ...toRelationshipBreakdown(collector),
     });
 
     logger.info(
