@@ -12,7 +12,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface FetchConnectorByIdApiLogicArgs {
   connectorId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 export interface FetchConnectorByIdApiLogicResponse {
   connector: Connector | undefined;
@@ -23,7 +23,7 @@ export const fetchConnectorById = async ({
   http,
 }: FetchConnectorByIdApiLogicArgs): Promise<FetchConnectorByIdApiLogicResponse | undefined> => {
   const route = `/internal/content_connectors/connectors/${encodeURIComponent(connectorId)}`;
-  const response = await http?.get<FetchConnectorByIdApiLogicResponse>(route);
+  const response = await http.get<FetchConnectorByIdApiLogicResponse>(route);
   return response;
 };
 

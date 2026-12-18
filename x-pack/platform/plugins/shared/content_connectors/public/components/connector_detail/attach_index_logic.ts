@@ -51,7 +51,7 @@ export interface AttachIndexValues {
 }
 
 export interface AttachIndexLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const AttachIndexLogic = kea<

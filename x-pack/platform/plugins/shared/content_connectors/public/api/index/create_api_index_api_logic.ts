@@ -17,7 +17,7 @@ export interface CreateApiIndexApiLogicArgs {
   deleteExistingConnector?: boolean;
   indexName: string;
   language: string | null;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface CreateApiIndexApiLogicResponse {
@@ -34,7 +34,7 @@ export const createApiIndex = async ({
     index_name: indexName,
     language,
   };
-  const result = await http?.post<CreateApiIndexValue>(route, {
+  const result = await http.post<CreateApiIndexValue>(route, {
     body: JSON.stringify(params),
   });
   return result

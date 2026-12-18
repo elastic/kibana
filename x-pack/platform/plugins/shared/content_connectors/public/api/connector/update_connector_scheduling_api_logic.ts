@@ -15,7 +15,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 export interface UpdateConnectorSchedulingArgs {
   connectorId: string;
   scheduling: SchedulingConfiguraton;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const updateConnectorScheduling = async ({
@@ -27,7 +27,7 @@ export const updateConnectorScheduling = async ({
     connectorId
   )}/scheduling`;
 
-  await http?.post<undefined>(route, {
+  await http.post<undefined>(route, {
     body: JSON.stringify(scheduling),
   });
   return scheduling;

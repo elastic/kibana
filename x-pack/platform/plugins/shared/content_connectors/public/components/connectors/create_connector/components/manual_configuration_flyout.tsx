@@ -34,7 +34,7 @@ import { i18n } from '@kbn/i18n';
 
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../../utils/use_kibana';
 import { CREATE_CONNECTOR_PLUGIN } from '../../../../../common/constants';
 import { NewConnectorLogic } from '../../../new_index/method_connector/new_connector_logic';
 
@@ -69,7 +69,7 @@ export const ManualConfigurationFlyout: React.FC<ManualConfigurationFlyoutProps>
   });
   const {
     services: { http, application },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
 
   const { connectorName } = useValues(
     NewConnectorLogic({ http, navigateToApp: application?.navigateToApp })

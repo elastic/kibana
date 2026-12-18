@@ -13,14 +13,14 @@ import { EuiConfirmModal, EuiText, useGeneratedHtmlId } from '@elastic/eui';
 
 import { i18n } from '@kbn/i18n';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 import { ConvertConnectorLogic } from '../../search_index/connector/native_connector_configuration/convert_connector_logic';
 import { CANCEL_BUTTON_LABEL } from '../../connectors/translations';
 
 export const ConvertConnectorModal: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { convertConnector, hideModal } = useActions(ConvertConnectorLogic({ http }));
   const { isLoading } = useValues(ConvertConnectorLogic({ http }));
 

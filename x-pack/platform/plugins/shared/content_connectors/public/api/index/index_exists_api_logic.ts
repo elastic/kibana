@@ -11,7 +11,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface IndexExistsApiParams {
   indexName: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface IndexExistsApiResponse {
@@ -22,13 +22,11 @@ export interface IndexExistsApiResponse {
 export const fetchIndexExists = async ({
   indexName,
   http,
-}: IndexExistsApiParams): Promise<IndexExistsApiResponse | undefined> => {
+}: IndexExistsApiParams): Promise<IndexExistsApiResponse> => {
   const route = `/internal/content_connectors/indices/${encodeURIComponent(indexName)}/exists`;
 
-  if (http) {
-    const { exists } = await http.get<{ exists: boolean }>(route);
-    return { exists, indexName };
-  }
+  const { exists } = await http.get<{ exists: boolean }>(route);
+  return { exists, indexName };
 };
 
 export const IndexExistsApiLogic = createApiLogic(['index_exists_api_logic'], fetchIndexExists);

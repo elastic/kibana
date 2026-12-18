@@ -28,7 +28,7 @@ import { i18n } from '@kbn/i18n';
 
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { ConnectorsLogic } from './connectors_logic';
 
 export interface DeleteConnectorModalProps {
@@ -41,7 +41,7 @@ export const DeleteConnectorModal: React.FC<DeleteConnectorModalProps> = ({ isCr
   >('search:connector-ui-options', {});
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { closeDeleteModal, deleteConnector } = useActions(ConnectorsLogic({ http }));
 
   const {

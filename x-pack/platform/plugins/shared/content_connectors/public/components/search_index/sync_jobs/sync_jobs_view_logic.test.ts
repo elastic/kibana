@@ -195,7 +195,7 @@ describe('SyncJobsViewLogic', () => {
 
   describe('listeners', () => {
     it('calls clearFlashMessages on fetchSyncJobs', async () => {
-      resultSyncJobsViewLogic.actions.fetchSyncJobs({ connectorId: 'connectorId' });
+      resultSyncJobsViewLogic.actions.fetchSyncJobs({ connectorId: 'connectorId', http });
       await nextTick();
       expect(mockFlashMessageHelpers.clearFlashMessages).toHaveBeenCalledTimes(1);
     });

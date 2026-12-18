@@ -25,7 +25,7 @@ import { i18n } from '@kbn/i18n';
 import { ConnectorStatus } from '@kbn/search-connectors';
 import { ConnectorConfigurationComponent } from '@kbn/search-connectors/components';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { hasNonEmptyAdvancedSnippet } from '../../utils/connector_helpers';
 
 import { ConnectorFilteringLogic } from '../search_index/connector/sync_rules/connector_filtering_logic';
@@ -46,7 +46,7 @@ import { docLinks } from '../shared/doc_links';
 export const ConnectorConfiguration: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { connector, updateConnectorConfigurationStatus } = useValues(ConnectorViewLogic({ http }));
   const { connectorTypes: connectors, hasPlatinumLicense } = useAppContext();
   const { isSyncing, isWaitingForSync } = useValues(IndexViewLogic({ http }));

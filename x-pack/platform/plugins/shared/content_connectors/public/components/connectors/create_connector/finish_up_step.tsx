@@ -28,9 +28,8 @@ import {
 
 import { i18n } from '@kbn/i18n';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
-
 import { MANAGEMENT_APP_ID } from '@kbn/deeplinks-management/constants';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 
 import { DEV_TOOLS_CONSOLE_PATH, CONNECTOR_DETAIL_TAB_PATH } from '../../routes';
 
@@ -48,7 +47,7 @@ interface FinishUpStepProps {
 }
 
 export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
-  const { http, application } = useKibana().services;
+  const { http, application } = useKibanaContextForPlugin().services;
   const { euiTheme } = useEuiTheme();
 
   const [showNext, setShowNext] = useState(false);

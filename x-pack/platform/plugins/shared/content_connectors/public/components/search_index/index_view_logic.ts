@@ -109,7 +109,7 @@ export interface IndexViewValues {
 }
 
 export interface IndexViewLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const IndexViewLogic = kea<

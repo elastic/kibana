@@ -12,7 +12,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface CancelSyncApiArgs {
   syncJobId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface CancelSyncApiResponse {
@@ -23,7 +23,7 @@ export const cancelSync = async ({ syncJobId, http }: CancelSyncApiArgs) => {
   const route = `/internal/content_connectors/connectors/${encodeURIComponent(
     syncJobId
   )}/cancel_sync`;
-  return await http?.put(route);
+  return await http.put(route);
 };
 
 export const CancelSyncApiLogic = createApiLogic(['cancel_sync_api_logic'], cancelSync, {

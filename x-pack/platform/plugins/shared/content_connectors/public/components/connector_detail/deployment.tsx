@@ -28,7 +28,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import { ConnectorStatus } from '@kbn/search-connectors';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { GetApiKeyByIdLogic } from '../../api/api_key/get_api_key_by_id_api_logic';
 
 import { GenerateConnectorApiKeyApiLogic } from '../../api/connector/generate_connector_api_key_api_logic';
@@ -52,7 +52,7 @@ export const ConnectorDeployment: React.FC = () => {
   const { kibanaVersion } = useAppContext();
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { generatedData, isGenerateLoading } = useValues(DeploymentLogic);
   const { index, isLoading, connector, connectorId } = useValues(ConnectorViewLogic({ http }));
   const { fetchConnector } = useActions(ConnectorViewLogic({ http }));
@@ -175,7 +175,9 @@ export const ConnectorDeployment: React.FC = () => {
                       ) : (
                         <GenerateConfigButton
                           connectorId={connector.id}
-                          generateConfiguration={generateConfiguration}
+                          generateConfiguration={(params) =>
+                            generateConfiguration({ ...params, http })
+                          }
                           isGenerateLoading={isGenerateLoading}
                         />
                       )}

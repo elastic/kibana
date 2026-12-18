@@ -12,7 +12,6 @@ import { useActions, useValues } from 'kea';
 import { i18n } from '@kbn/i18n';
 import { AppHeader, type AppHeaderTab, type AppHeaderTitle } from '@kbn/app-header';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { EuiButton, EuiPageTemplate } from '@elastic/eui';
 import type { ChromeBreadcrumb } from '@kbn/core/public';
 import { CONNECTOR_DETAIL_TAB_PATH, CONNECTORS_PATH } from '../routes';
@@ -62,7 +61,7 @@ export const ConnectorDetail: React.FC = () => {
   useBreadcrumbs(detailsConnectorBreadcrumbs, appParams, chrome);
   const {
     services: { application, http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { hasFilteringFeature, index, connector, isLoading } = useValues(
     ConnectorViewLogic({ http })
   );

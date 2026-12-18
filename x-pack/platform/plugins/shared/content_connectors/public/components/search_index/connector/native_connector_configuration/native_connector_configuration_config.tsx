@@ -18,7 +18,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { Connector, ConnectorDefinition, ConnectorStatus } from '@kbn/search-connectors';
 import { ConnectorConfigurationComponent } from '@kbn/search-connectors/components';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../../utils/use_kibana';
 import { Status } from '../../../../../common/types/api';
 import { ConnectorConfigurationApiLogic } from '../../../../api/connector/update_connector_configuration_api_logic';
 import { isAdvancedSyncRuleSnippetEmpty } from '../../../../utils/sync_rules_helpers';
@@ -39,7 +39,7 @@ export const NativeConnectorConfigurationConfig: React.FC<
   const { hasPlatinumLicense } = useAppContext();
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { status: updateStatus } = useValues(ConnectorConfigurationApiLogic);
   const { makeRequest } = useActions(ConnectorConfigurationApiLogic);
   const { hasAdvancedFilteringFeature } = useValues(ConnectorViewLogic({ http }));

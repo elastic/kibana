@@ -27,7 +27,7 @@ import {
   FilteringRuleRuleValues,
 } from '@kbn/search-connectors';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../../utils/use_kibana';
 import {
   BASIC_TABLE_FIELD_TITLE,
   BASIC_TABLE_POLICY_TITLE,
@@ -72,7 +72,7 @@ function validateItem(filteringRule: FilteringRule): FormErrors {
 export const SyncRulesTable: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { editableFilteringRules } = useValues(ConnectorFilteringLogic({ http }));
   const { indexName } = useValues(IndexViewLogic({ http }));
   const { addFilteringRule, deleteFilteringRule, reorderFilteringRules, updateFilteringRule } =

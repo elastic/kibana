@@ -38,7 +38,7 @@ interface ConnectorNameAndDescriptionValues {
 }
 
 export interface ConnectorNameAndDescriptionLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const ConnectorNameAndDescriptionLogic = kea<

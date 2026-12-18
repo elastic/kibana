@@ -42,7 +42,7 @@ type ConvertConnectorActions = Pick<
 };
 
 export interface ConvertConnectorLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const ConvertConnectorLogic = kea<

@@ -13,11 +13,11 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 export type FetchDefaultPipelineResponse = IngestPipelineParams;
 
 export const getDefaultPipeline = async (
-  http?: HttpSetup
+  http: HttpSetup
 ): Promise<FetchDefaultPipelineResponse | undefined> => {
   const route = '/internal/content_connectors/connectors/default_pipeline';
 
-  return await http?.get(route);
+  return await http.get(route);
 };
 
 export const FetchDefaultPipelineApiLogic = createApiLogic(
