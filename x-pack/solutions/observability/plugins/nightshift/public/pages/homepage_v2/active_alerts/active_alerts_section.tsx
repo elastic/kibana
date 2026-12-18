@@ -8,13 +8,13 @@
 import React from 'react';
 import moment from 'moment';
 import {
-  EuiBadge,
   EuiButton,
   EuiButtonEmpty,
   EuiCallOut,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIconTip,
   EuiLoadingSpinner,
   EuiPanel,
   EuiSpacer,
@@ -72,6 +72,16 @@ const EMPTY_BODY = i18n.translate('xpack.nightshift.homepageV2.activeAlerts.empt
   defaultMessage: 'Nothing is firing right now. New alerts show up here as soon as they start.',
 });
 
+const severityLabel = (severity?: string) =>
+  severity
+    ? i18n.translate('xpack.nightshift.homepageV2.activeAlerts.severity', {
+        defaultMessage: 'Severity: {severity}',
+        values: { severity },
+      })
+    : i18n.translate('xpack.nightshift.homepageV2.activeAlerts.noSeverity', {
+        defaultMessage: 'No severity',
+      });
+
 const startedLabel = (startedAt: string) =>
   i18n.translate('xpack.nightshift.homepageV2.activeAlerts.startedAt', {
     defaultMessage: 'Started {relativeTime}',
@@ -98,9 +108,14 @@ const AlertRow = ({
   <EuiPanel hasBorder paddingSize="m" data-test-subj="nightshiftHomepageV2ActiveAlert">
     <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
       <EuiFlexItem grow={false}>
-        <EuiBadge color={(severity && SEVERITY_COLORS[severity]) || 'hollow'}>
-          {severity ?? '—'}
-        </EuiBadge>
+        <EuiIconTip
+          type="bell"
+          size="l"
+          color={(severity && SEVERITY_COLORS[severity]) || 'subdued'}
+          content={severityLabel(severity)}
+          aria-label={severityLabel(severity)}
+          iconProps={{ 'data-test-subj': 'nightshiftHomepageV2AlertSeverityIcon' }}
+        />
       </EuiFlexItem>
       <EuiFlexItem css={{ minWidth: 0 }}>
         <EuiText size="s">
