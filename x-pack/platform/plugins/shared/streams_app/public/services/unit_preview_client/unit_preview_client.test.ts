@@ -4,11 +4,17 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type { UnitPreviewSampleRequest } from '@kbn/streams-plugin/common';
-import { unitPreviewSampleRequestSchema } from '@kbn/streams-plugin/common/unit_preview';
+import type {
+  UnitPreviewSampleRequest,
+  UnitPreviewSimulateRequest,
+} from '@kbn/streams-plugin/common';
+import {
+  unitPreviewSampleRequestSchema,
+  unitPreviewSimulateRequestSchema,
+} from '@kbn/streams-plugin/common/unit_preview';
 import { canSampleUnit } from './can_sample';
 import { createFixtureUnitPreviewClient } from './fixture_unit_preview_client';
-import { toSampleFailure } from './sample_failure';
+import { toPreviewFailure } from './preview_failure';
 import { createUnitPreviewClient } from './unit_preview_client';
 
 const REQUEST: UnitPreviewSampleRequest = {
@@ -37,17 +43,54 @@ describe('createUnitPreviewClient', () => {
     expect(unitPreviewSampleRequestSchema.safeParse(REQUEST).success).toBe(true);
   });
 
-  it('rejects with the error of the route', async () => {
-    const error = new Error('Bad Gateway');
+  it('posts the request to the simulate route of the unit, with the records as given', async () => {
+    const response = {
+      problems: [],
+      steps: [],
+      detected_fields: [],
+      records: [],
+      truncated: false,
+    };
+    const fetch = jest.fn().mockResolvedValue(response);
     const client = createUnitPreviewClient({
-      streamsRepositoryClient: { fetch: jest.fn().mockRejectedValue(error) } as never,
+      streamsRepositoryClient: { fetch } as never,
       unitId: 'unit-under-test',
     });
+    const { signal } = new AbortController();
+    const request: UnitPreviewSimulateRequest = {
+      ...REQUEST,
+      records: [{ id: '0-1-0', otlp: { resourceLogs: [] }, kept: 'as it came' }],
+      output_at: { step: 1 },
+    };
 
-    await expect(client.sample(REQUEST, { signal: new AbortController().signal })).rejects.toBe(
-      error
-    );
+    await expect(client.simulate(request, { signal })).resolves.toBe(response);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith('POST /internal/streams/unit/{id}/_simulate', {
+      params: { path: { id: 'unit-under-test' }, body: request },
+      signal,
+    });
+    expect(fetch.mock.calls[0][1].params.body.records).toBe(request.records);
+    expect(unitPreviewSimulateRequestSchema.safeParse(request).success).toBe(true);
   });
+
+  it.each(['sample', 'simulate'] as const)(
+    'rejects %s with the error of the route',
+    async (call) => {
+      const error = new Error('Bad Gateway');
+      const client = createUnitPreviewClient({
+        streamsRepositoryClient: { fetch: jest.fn().mockRejectedValue(error) } as never,
+        unitId: 'unit-under-test',
+      });
+      const { signal } = new AbortController();
+
+      await expect(
+        call === 'sample'
+          ? client.sample(REQUEST, { signal })
+          : client.simulate({ ...REQUEST, records: [] }, { signal })
+      ).rejects.toBe(error);
+    }
+  );
 });
 
 describe('createFixtureUnitPreviewClient', () => {
@@ -78,11 +121,11 @@ describe('createFixtureUnitPreviewClient', () => {
     expect((await sample(client, 'logs')).reason).toBe('limit');
   });
 
-  it('raises errors that toSampleFailure reads as the failure of the scenario', async () => {
+  it('raises errors that toPreviewFailure reads as the failure of the scenario', async () => {
     const failureOf = async (scenario: Parameters<typeof createFixtureUnitPreviewClient>[0]) =>
       sample(createFixtureUnitPreviewClient(scenario)).then(
         () => undefined,
-        (error) => toSampleFailure(error).kind
+        (error) => toPreviewFailure(error).kind
       );
 
     await expect(failureOf({ scenario: 'rejectedDraftInNode' })).resolves.toBe('rejectedDraft');
@@ -99,7 +142,7 @@ describe('createFixtureUnitPreviewClient', () => {
   it('is busy on the first call for a signal only', async () => {
     const client = createFixtureUnitPreviewClient({ scenario: 'busy' });
 
-    await expect(sample(client).catch((error) => toSampleFailure(error).kind)).resolves.toBe(
+    await expect(sample(client).catch((error) => toPreviewFailure(error).kind)).resolves.toBe(
       'busy'
     );
     expect((await sample(client)).reason).toBe('limit');
@@ -112,7 +155,7 @@ describe('createFixtureUnitPreviewClient', () => {
     const pending = sample(client, 'logs', controller.signal);
     controller.abort();
 
-    await expect(pending.catch((error) => toSampleFailure(error).kind)).resolves.toBe('aborted');
+    await expect(pending.catch((error) => toPreviewFailure(error).kind)).resolves.toBe('aborted');
   });
 });
 

@@ -25,14 +25,15 @@ import type { FlattenableSignal } from '../../../../services/unit_preview/flatte
 import type { PreviewRequestTarget } from '../../../../services/unit_preview/preview_node';
 import type { UnitSignal } from '../../../../services/unit_pipeline';
 import {
-  SAMPLE_FAILURE_KIND,
+  PREVIEW_FAILURE_KIND,
   isSessionStopping,
-  toSampleFailure,
-  type SampleFailure,
-} from '../../../../services/unit_preview_client/sample_failure';
+  toPreviewFailure,
+  type PreviewFailure,
+} from '../../../../services/unit_preview_client/preview_failure';
 import type { UnitPreviewClient } from '../../../../services/unit_preview_client/types';
+import { PREVIEW_CALL, type UnitPreviewSession } from './unit_preview_session';
 
-// The sampled records of one open processing node, one set per signal. The preview pane owns the
+// The sampled records of one open processing node, one set per signal. The flyout owns the
 // machine: it starts when the flyout opens and stops when it closes, which aborts what is still
 // loading and drops the records.
 
@@ -87,16 +88,7 @@ export type SignalSampleState =
       elsewhere: UnitPreviewSampleElsewhere[];
       problems: UnitPreviewSampleProblem[];
     }
-  | { status: typeof SAMPLE_STATUS.failed; failure: SampleFailure };
-
-/**
- * What outlives the pane: whether a call told that asking again is pointless, so that the next
- * flyout does not ask either.
- */
-export interface UnitPreviewSession {
-  getStopped: () => SampleFailure | undefined;
-  stop: (failure: SampleFailure) => void;
-}
+  | { status: typeof SAMPLE_STATUS.failed; failure: PreviewFailure };
 
 export interface UnitSampleInput {
   client: UnitPreviewClient;
@@ -122,7 +114,7 @@ export interface UnitSampleContext {
   selectedSignal: UnitSignal | undefined;
   bySignal: Partial<Record<UnitSignal, SignalSampleState>>;
   /** Set by a 501 or a 503. Nothing is called after it, and a refresh does nothing. */
-  sessionStopped: SampleFailure | undefined;
+  sessionStopped: PreviewFailure | undefined;
   /** The call in flight for a signal. */
   refs: Partial<Record<UnitSignal, SampleActorRef>>;
   /** Counts the calls for a signal, so the answer of a call that a refresh replaced is ignored. */
@@ -130,10 +122,12 @@ export interface UnitSampleContext {
 }
 
 export type UnitSampleEvent =
+  /** What is sampled changed: the calls in flight stop, and the sample starts over. */
+  | { type: 'input.changed'; input: UnitSampleInput }
   | { type: 'signal.select'; signal: UnitSignal }
   | { type: 'signal.refresh'; signal: UnitSignal }
   | { type: 'sample.done'; signal: UnitSignal; token: number; response: UnitPreviewSampleResponse }
-  | { type: 'sample.failed'; signal: UnitSignal; token: number; failure: SampleFailure };
+  | { type: 'sample.failed'; signal: UnitSignal; token: number; failure: PreviewFailure };
 
 const DEFAULT_BUSY_RETRY_DELAY_MS = 1000;
 
@@ -177,7 +171,7 @@ const sampleSignal = fromPromise<void, SampleSignalInput>(
 
     try {
       const response = await sample().catch(async (error) => {
-        if (toSampleFailure(error).kind !== SAMPLE_FAILURE_KIND.busy) {
+        if (toPreviewFailure(error).kind !== PREVIEW_FAILURE_KIND.busy) {
           throw error;
         }
         await waitOrAbort(busyRetryDelayMs, abortSignal);
@@ -187,8 +181,8 @@ const sampleSignal = fromPromise<void, SampleSignalInput>(
         parent.send({ type: 'sample.done', signal, token, response } satisfies UnitSampleEvent);
       }
     } catch (error) {
-      const failure = toSampleFailure(error);
-      if (!abortSignal.aborted && failure.kind !== SAMPLE_FAILURE_KIND.aborted) {
+      const failure = toPreviewFailure(error);
+      if (!abortSignal.aborted && failure.kind !== PREVIEW_FAILURE_KIND.aborted) {
         parent.send({ type: 'sample.failed', signal, token, failure } satisfies UnitSampleEvent);
       }
     }
@@ -266,6 +260,43 @@ const withoutRef = (
   return rest;
 };
 
+/**
+ * The context of a sample that has not started. The calls are counted across the inputs of the
+ * machine, so the answer of a call for an earlier input is never taken for one of this input.
+ */
+const toContext = (
+  input: UnitSampleInput,
+  tokens: UnitSampleContext['tokens'] = {}
+): UnitSampleContext => {
+  const sessionStopped = input.session.getStopped(PREVIEW_CALL.sample);
+  const canCall = input.canSample && input.target !== undefined;
+  return {
+    client: input.client,
+    target: input.target,
+    canSample: input.canSample,
+    session: input.session,
+    busyRetryDelayMs: input.busyRetryDelayMs ?? DEFAULT_BUSY_RETRY_DELAY_MS,
+    signals: input.signals,
+    selectedSignal: input.signals.find(isSampledSignal) ?? input.signals[0],
+    bySignal: Object.fromEntries(
+      input.signals.map((signal): [UnitSignal, SignalSampleState] => {
+        if (!isSampledSignal(signal)) {
+          return [signal, { status: SAMPLE_STATUS.unsupported }];
+        }
+        return [
+          signal,
+          sessionStopped && canCall
+            ? { status: SAMPLE_STATUS.failed, failure: sessionStopped }
+            : { status: SAMPLE_STATUS.idle },
+        ];
+      })
+    ),
+    sessionStopped,
+    refs: {},
+    tokens,
+  };
+};
+
 export const unitSampleMachine = setup({
   types: {
     input: {} as UnitSampleInput,
@@ -274,6 +305,24 @@ export const unitSampleMachine = setup({
   },
   actors: { sampleSignal },
   actions: {
+    startOver: enqueueActions(({ context, event, enqueue }) => {
+      if (event.type !== 'input.changed') {
+        return;
+      }
+      Object.values(context.refs).forEach((ref) => enqueue.stopChild(ref));
+      const next = toContext(
+        {
+          ...event.input,
+          busyRetryDelayMs: event.input.busyRetryDelayMs ?? context.busyRetryDelayMs,
+        },
+        context.tokens
+      );
+      // The signal that was looked at stays selected when the node still has it.
+      const { selectedSignal } = context;
+      enqueue.assign(
+        selectedSignal && next.signals.includes(selectedSignal) ? { ...next, selectedSignal } : next
+      );
+    }),
     selectSignal: assign(({ context, event }) =>
       event.type === 'signal.select' && context.signals.includes(event.signal)
         ? { selectedSignal: event.signal }
@@ -335,7 +384,7 @@ export const unitSampleMachine = setup({
         return;
       }
       const { failure } = event;
-      context.session.stop(failure);
+      context.session.stop(PREVIEW_CALL.sample, failure);
       Object.values(context.refs).forEach((ref) => enqueue.stopChild(ref));
       enqueue.assign({
         sessionStopped: failure,
@@ -368,37 +417,10 @@ export const unitSampleMachine = setup({
   },
 }).createMachine({
   id: 'unitSample',
-  context: ({ input }) => {
-    const sessionStopped = input.session.getStopped();
-    const canCall = input.canSample && input.target !== undefined;
-    return {
-      client: input.client,
-      target: input.target,
-      canSample: input.canSample,
-      session: input.session,
-      busyRetryDelayMs: input.busyRetryDelayMs ?? DEFAULT_BUSY_RETRY_DELAY_MS,
-      signals: input.signals,
-      selectedSignal: input.signals.find(isSampledSignal) ?? input.signals[0],
-      bySignal: Object.fromEntries(
-        input.signals.map((signal): [UnitSignal, SignalSampleState] => {
-          if (!isSampledSignal(signal)) {
-            return [signal, { status: SAMPLE_STATUS.unsupported }];
-          }
-          return [
-            signal,
-            sessionStopped && canCall
-              ? { status: SAMPLE_STATUS.failed, failure: sessionStopped }
-              : { status: SAMPLE_STATUS.idle },
-          ];
-        })
-      ),
-      sessionStopped,
-      refs: {},
-      tokens: {},
-    };
-  },
+  context: ({ input }) => toContext(input),
   initial: 'deciding',
   on: {
+    'input.changed': { target: '.deciding', actions: 'startOver' },
     'signal.select': { actions: 'selectSignal' },
   },
   states: {

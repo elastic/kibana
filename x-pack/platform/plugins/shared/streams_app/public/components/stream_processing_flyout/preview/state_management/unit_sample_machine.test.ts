@@ -13,16 +13,12 @@ import type { UnitSignal } from '../../../../services/unit_pipeline';
 import type { PreviewRequestTarget } from '../../../../services/unit_preview/preview_node';
 import {
   createFixtureUnitPreviewClient,
-  createSampleRouteError,
+  createPreviewRouteError,
 } from '../../../../services/unit_preview_client/fixture_unit_preview_client';
 import { LOG_RECORDS } from '../../../../services/unit_preview_client/fixture_otlp_records';
-import type { SampleFailure } from '../../../../services/unit_preview_client/sample_failure';
 import type { UnitPreviewClient } from '../../../../services/unit_preview_client/types';
-import {
-  unitSampleMachine,
-  type UnitPreviewSession,
-  type UnitSampleInput,
-} from './unit_sample_machine';
+import { createUnitPreviewSession, type UnitPreviewSession } from './unit_preview_session';
+import { unitSampleMachine, type UnitSampleInput } from './unit_sample_machine';
 
 const TARGET: PreviewRequestTarget = {
   unit: {
@@ -63,6 +59,14 @@ interface PendingCall {
   reject: (error: unknown) => void;
 }
 
+const simulate: UnitPreviewClient['simulate'] = () =>
+  Promise.reject(new Error('The sample machine does not simulate'));
+
+const sampleWith = (sample: UnitPreviewClient['sample']): UnitPreviewClient => ({
+  sample,
+  simulate,
+});
+
 /** A client whose calls stay open until the test answers them, and reject when they are aborted. */
 const createControlledClient = () => {
   const calls: PendingCall[] = [];
@@ -74,18 +78,14 @@ const createControlledClient = () => {
           reject(new DOMException('The request was aborted', 'AbortError'))
         );
       }),
+    simulate,
   };
   return { client, calls, signalsCalled: () => calls.map(({ request }) => request.signal) };
 };
 
 const createSession = (): UnitPreviewSession & { stop: jest.Mock } => {
-  let stopped: SampleFailure | undefined;
-  return {
-    getStopped: () => stopped,
-    stop: jest.fn((failure: SampleFailure) => {
-      stopped = failure;
-    }),
-  };
+  const session = createUnitPreviewSession();
+  return { ...session, stop: jest.fn(session.stop) };
 };
 
 const start = (input: Partial<UnitSampleInput> & Pick<UnitSampleInput, 'client'>) => {
@@ -249,9 +249,9 @@ describe('unitSampleMachine', () => {
   it('retries a busy answer once, and shows the records of the retry', async () => {
     const sample = jest
       .fn()
-      .mockRejectedValueOnce(createSampleRouteError(429, 'busy'))
+      .mockRejectedValueOnce(createPreviewRouteError(429, 'busy'))
       .mockResolvedValue(response());
-    const { statusOf, settled } = start({ client: { sample }, signals: ['logs'] });
+    const { statusOf, settled } = start({ client: sampleWith(sample), signals: ['logs'] });
 
     await settled('logs');
 
@@ -260,8 +260,8 @@ describe('unitSampleMachine', () => {
   });
 
   it('fails as busy when the retry is busy too, and asks again on a refresh', async () => {
-    const sample = jest.fn().mockRejectedValue(createSampleRouteError(429, 'busy'));
-    const { actor, settled } = start({ client: { sample }, signals: ['logs'] });
+    const sample = jest.fn().mockRejectedValue(createPreviewRouteError(429, 'busy'));
+    const { actor, settled } = start({ client: sampleWith(sample), signals: ['logs'] });
 
     await settled('logs');
 
@@ -282,7 +282,7 @@ describe('unitSampleMachine', () => {
     const { client, calls, signalsCalled } = createControlledClient();
     const { actor, statusOf, settled } = start({ client });
 
-    calls[0].reject(createSampleRouteError(502, 'failed', { detail: 'timeout' }));
+    calls[0].reject(createPreviewRouteError(502, 'failed', { detail: 'timeout' }));
     await settled('logs');
 
     expect(actor.getSnapshot().context.bySignal.logs).toEqual({
@@ -301,7 +301,7 @@ describe('unitSampleMachine', () => {
     const session = createSession();
     const { actor, settled } = start({ client, session });
 
-    calls[0].reject(createSampleRouteError(status, 'message'));
+    calls[0].reject(createPreviewRouteError(status, 'message'));
     await settled('logs');
 
     const { context } = actor.getSnapshot();
@@ -312,7 +312,7 @@ describe('unitSampleMachine', () => {
       docs: { status: 'failed', failure: { kind } },
       traces: { status: 'failed', failure: { kind } },
     });
-    expect(session.stop).toHaveBeenCalledWith({ kind });
+    expect(session.stop).toHaveBeenCalledWith('sample', { kind });
 
     actor.send({ type: 'signal.refresh', signal: 'logs' });
     actor.send({ type: 'signal.refresh', signal: 'docs' });
@@ -326,7 +326,7 @@ describe('unitSampleMachine', () => {
     calls[0].resolve(response());
     await settled('logs');
 
-    calls[1].reject(createSampleRouteError(501, 'message'));
+    calls[1].reject(createPreviewRouteError(501, 'message'));
     await settled('docs');
 
     expect(calls[2].abortSignal.aborted).toBe(true);
@@ -341,7 +341,7 @@ describe('unitSampleMachine', () => {
   it('asks for nothing in a session that was stopped before', () => {
     const { client, calls } = createControlledClient();
     const session = createSession();
-    session.stop({ kind: 'notConfigured' });
+    session.stop('sample', { kind: 'notConfigured' });
 
     const { actor } = start({ client, session });
 
@@ -351,6 +351,17 @@ describe('unitSampleMachine', () => {
       status: 'failed',
       failure: { kind: 'notConfigured' },
     });
+  });
+
+  it('still samples in a session in which only simulate was stopped', () => {
+    const { client, signalsCalled } = createControlledClient();
+    const session = createSession();
+    session.stop('simulate', { kind: 'notAvailable' });
+
+    const { actor } = start({ client, session });
+
+    expect(signalsCalled()).toEqual(['logs']);
+    expect(actor.getSnapshot().value).toBe('active');
   });
 
   it('asks for nothing when the node is not in the unit as sent', () => {
@@ -372,6 +383,96 @@ describe('unitSampleMachine', () => {
 
     expect(calls).toHaveLength(0);
     expect(actor.getSnapshot().value).toBe('disabled');
+  });
+
+  describe('when what is sampled changes', () => {
+    const otherTarget: PreviewRequestTarget = { ...TARGET, node: { pipeline: 'main', route: 0 } };
+
+    it('stops the calls in flight and samples the new target', async () => {
+      const { client, calls } = createControlledClient();
+      const session = createSession();
+      const { actor, statusOf, settled } = start({ client, session });
+      calls[0].resolve(response());
+      await settled('logs');
+
+      actor.send({
+        type: 'input.changed',
+        input: {
+          client,
+          session,
+          target: otherTarget,
+          signals: ['logs', 'traces'],
+          canSample: true,
+        },
+      });
+
+      expect(calls[1].abortSignal.aborted).toBe(true);
+      expect(calls[2].abortSignal.aborted).toBe(true);
+      expect(calls).toHaveLength(4);
+      expect(calls[3].request.node).toEqual({ pipeline: 'main', route: 0 });
+      expect(actor.getSnapshot().context.signals).toEqual(['logs', 'traces']);
+      expect([statusOf('logs'), statusOf('docs'), statusOf('traces')]).toEqual([
+        'loading',
+        undefined,
+        'idle',
+      ]);
+    });
+
+    it('does not take the answer of a call for what was sampled before', async () => {
+      const { client, calls } = createControlledClient();
+      const session = createSession();
+      const { actor, statusOf, settled } = start({ client, session });
+
+      actor.send({
+        type: 'input.changed',
+        input: { client, session, target: otherTarget, signals: ['logs'], canSample: true },
+      });
+      calls[0].resolve(response({ records: [] }));
+      calls[1].resolve(response());
+      await settled('logs');
+
+      expect(statusOf('logs')).toBe('loaded');
+    });
+
+    it('keeps the selected signal when the node still has it', () => {
+      const { client } = createControlledClient();
+      const session = createSession();
+      const { actor } = start({ client, session });
+      actor.send({ type: 'signal.select', signal: 'traces' });
+
+      actor.send({
+        type: 'input.changed',
+        input: {
+          client,
+          session,
+          target: otherTarget,
+          signals: ['logs', 'traces'],
+          canSample: true,
+        },
+      });
+      expect(actor.getSnapshot().context.selectedSignal).toBe('traces');
+
+      actor.send({
+        type: 'input.changed',
+        input: { client, session, target: otherTarget, signals: ['logs'], canSample: true },
+      });
+      expect(actor.getSnapshot().context.selectedSignal).toBe('logs');
+    });
+
+    it('stops asking when the node is no longer in the unit as sent', () => {
+      const { client, calls } = createControlledClient();
+      const session = createSession();
+      const { actor } = start({ client, session });
+
+      actor.send({
+        type: 'input.changed',
+        input: { client, session, target: undefined, signals: [], canSample: true },
+      });
+
+      expect(calls[0].abortSignal.aborted).toBe(true);
+      expect(calls).toHaveLength(1);
+      expect(actor.getSnapshot().value).toBe('disabled');
+    });
   });
 
   it('aborts what is still loading when it stops', async () => {
