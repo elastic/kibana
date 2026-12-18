@@ -67945,6 +67945,7 @@ paths:
               properties:
                 allowed_namespace_prefixes:
                   items:
+                    maxLength: 100
                     type: string
                   maxItems: 10
                   type: array
