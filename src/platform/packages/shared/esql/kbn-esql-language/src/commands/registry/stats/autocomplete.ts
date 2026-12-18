@@ -250,7 +250,7 @@ export async function autocomplete(
         emptySuggestions: [
           (isTimeseriesSource
             ? getTimeseriesDateHistogramCompletionItem
-            : getDateHistogramCompletionItem)(context?.histogramBarTarget ?? 0),
+            : getDateHistogramCompletionItem)(context?.dateHistogramMaxBuckets ?? 0),
         ],
         afterCompleteSuggestions: getCommaAndPipe(innerText, expressionRoot, columnExists),
         addSpaceAfterFirstField: false,
@@ -286,7 +286,7 @@ export async function autocomplete(
           getNewUserDefinedColumnSuggestion(callbacks?.getSuggestedUserDefinedColumnName?.() || ''),
           (isTimeseriesSource
             ? getTimeseriesDateHistogramCompletionItem
-            : getDateHistogramCompletionItem)(context?.histogramBarTarget ?? 0),
+            : getDateHistogramCompletionItem)(context?.dateHistogramMaxBuckets ?? 0),
         ],
         afterCompleteSuggestions: getCommaAndPipe(innerText, expressionRoot, columnExists),
         addSpaceAfterFirstField: false,

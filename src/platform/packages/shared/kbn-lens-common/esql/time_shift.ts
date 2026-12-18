@@ -9,11 +9,11 @@
 
 import moment from 'moment';
 import {
-  calcAutoIntervalNear,
   isAbsoluteTimeShift,
   parseAbsoluteTimeShift,
   parseTimeShift,
 } from '@kbn/data-plugin/common';
+import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import type { DateRange } from '../types';
 
 export function parseTimeShiftWrapper(timeShiftString: string, dateRange: DateRange) {
@@ -33,35 +33,50 @@ function closestMultipleOfInterval(duration: number, interval: number) {
   return Math.ceil(duration / interval) * interval;
 }
 
-function roundAbsoluteInterval(timeShift: string, dateRange: DateRange, targetBars: number) {
-  // workout the interval (most probably matching the ES one)
-  const interval = calcAutoIntervalNear(
-    targetBars,
-    moment(dateRange.toDate).diff(moment(dateRange.fromDate))
-  );
+interface TimeShiftRounding {
+  /** Number of buckets the date histogram is picked for, a positive integer. */
+  targetBars: number;
+  /** Time zone the date histogram aligns its buckets in. */
+  timeZone: string | undefined;
+  hasDateHistogram?: boolean;
+}
+
+function roundAbsoluteInterval(
+  timeShift: string,
+  dateRange: DateRange,
+  { targetBars, timeZone }: TimeShiftRounding
+) {
+  const from = moment(dateRange.fromDate).valueOf();
+  const to = moment(dateRange.toDate).valueOf();
+  // An empty or invalid range has no buckets to line up with, so the shift is kept as is.
+  const intervalMs =
+    Number.isFinite(from) && Number.isFinite(to) && from < to
+      ? pickDateRounding(targetBars, { from, to, timeZone: ianaTimeZoneOrUtc(timeZone) }).nominalMs
+      : 1;
   const duration = parseTimeShiftWrapper(timeShift, dateRange);
   if (typeof duration !== 'string') {
-    const roundingOffset = timeShift.startsWith('end') ? interval.asMilliseconds() : 0;
+    const roundingOffset = timeShift.startsWith('end') ? intervalMs : 0;
     return `${
-      (closestMultipleOfInterval(duration.asMilliseconds(), interval.asMilliseconds()) -
-        roundingOffset) /
-      1000
+      (closestMultipleOfInterval(duration.asMilliseconds(), intervalMs) - roundingOffset) / 1000
     }s`;
   }
 }
 
+/**
+ * Turn an absolute time shift, or `previous` above a date histogram, into a relative shift that is a
+ * whole number of the histogram's buckets, so the shifted series lines up with the chart.
+ */
 export function resolveTimeShift(
   timeShift: string | undefined,
   dateRange: DateRange,
-  targetBars: number,
-  hasDateHistogram: boolean = false
+  rounding: TimeShiftRounding
 ) {
   if (timeShift && isAbsoluteTimeShift(timeShift)) {
-    return roundAbsoluteInterval(timeShift, dateRange, targetBars);
+    return roundAbsoluteInterval(timeShift, dateRange, rounding);
   }
   // Translate a relative "previous" shift into an absolute endAt(<current range start timestamp>)
-  if (timeShift && hasDateHistogram && timeShift === 'previous') {
-    return roundAbsoluteInterval(`endAt(${dateRange.fromDate})`, dateRange, targetBars);
+  if (timeShift && rounding.hasDateHistogram && timeShift === 'previous') {
+    return roundAbsoluteInterval(`endAt(${dateRange.fromDate})`, dateRange, rounding);
   }
   return timeShift;
 }

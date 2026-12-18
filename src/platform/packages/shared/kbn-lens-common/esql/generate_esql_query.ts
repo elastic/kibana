@@ -8,7 +8,8 @@
  */
 
 import { esql } from '@elastic/esql';
-import { UI_SETTINGS } from '@kbn/data-plugin/common';
+import { UI_SETTINGS, getDateHistogramMaxBuckets } from '@kbn/data-plugin/common';
+import { ianaTimeZoneOrUtc } from '@kbn/es-date-rounding';
 import { TIME_SYSTEM_PARAMS, escapeEsqlColumnName } from '@kbn/esql-language';
 import { partition } from 'lodash';
 import type { DateRange, IndexPattern, OriginalColumn } from '../types';
@@ -22,7 +23,7 @@ import {
   isColumnFormatted,
   isColumnOfType,
 } from '../datasources/form_based/helpers';
-import { DEFAULT_STATIC_VALUE } from './constants';
+import { DEFAULT_STATIC_VALUE, ESQL_MAX_RESULT_ROWS } from './constants';
 import { convertToAbsoluteDateRange } from './date_range';
 import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
 import { buildOuterTopNFilter } from './build_outer_top_n_filter';
@@ -220,7 +221,10 @@ export function generateEsqlQuery(
     queryParts.push(timeFilter);
   }
 
-  const histogramBarsTarget = uiSettings.get<number>(UI_SETTINGS.HISTOGRAM_BAR_TARGET);
+  // ES|QL BUCKET aligns in dateFormat:tz and picks for the same N as the form-based date histogram,
+  // so intervals and time shifts are picked the same way.
+  const timeZone = ianaTimeZoneOrUtc(uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ));
+  const autoMaxBuckets = getDateHistogramMaxBuckets((key) => uiSettings.get(key));
   const absDateRange = convertToAbsoluteDateRange(dateRange, nowInstant);
 
   const hasDateHistogram = esAggEntries.some(([, col]) => col.operationType === 'date_histogram');
@@ -231,7 +235,8 @@ export function generateEsqlQuery(
     uiSettings,
     dateRange,
     absDateRange,
-    histogramBarsTarget,
+    timeZone,
+    autoMaxBuckets,
     hasDateHistogram,
   };
 
@@ -426,6 +431,12 @@ export function generateEsqlQuery(
   // Add EVAL statements for static values after STATS/SORT
   if (staticValueEvals.length > 0) {
     queryParts.push(`EVAL ${staticValueEvals.join(', ')}`);
+  }
+
+  // Without a LIMIT, ES|QL returns at most 1,000 rows, so a date histogram split by another
+  // dimension could silently lose its last rows. The form-based chart returns them all.
+  if (hasDateHistogram && bucketFragments.length > 1) {
+    queryParts.push(`LIMIT ${ESQL_MAX_RESULT_ROWS}`);
   }
 
   const queryString = queryParts.join(' | ');

@@ -234,7 +234,7 @@ export interface ICommandContext {
   editorExtensions?: EditorExtensions;
   variables?: ESQLControlVariable[];
   supportsControls?: boolean;
-  histogramBarTarget?: number;
+  dateHistogramMaxBuckets?: number;
   activeProduct?: PricingProduct | undefined;
   isCursorInSubquery?: boolean;
   isFieldsBrowserEnabled?: boolean;

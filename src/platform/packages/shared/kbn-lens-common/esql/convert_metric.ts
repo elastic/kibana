@@ -40,7 +40,8 @@ export const convertMetric = (
     uiSettings,
     dateRange,
     absDateRange,
-    histogramBarsTarget,
+    timeZone,
+    autoMaxBuckets,
     hasDateHistogram,
   } = context;
   const { metricOutputNamesByColId, metricExpressionsByColId, esAggsIdMap } = state;
@@ -82,12 +83,11 @@ export const convertMetric = (
   const rawResult = toESQL(
     {
       ...col,
-      timeShift: resolveTimeShift(
-        col.timeShift,
-        absDateRange,
-        histogramBarsTarget,
-        hasDateHistogram
-      ),
+      timeShift: resolveTimeShift(col.timeShift, absDateRange, {
+        targetBars: autoMaxBuckets,
+        timeZone,
+        hasDateHistogram,
+      }),
     },
     wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
     indexPattern,

@@ -14,7 +14,7 @@ import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import type { IUiSettingsClient, HttpSetup } from '@kbn/core/public';
 import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { UI_SETTINGS } from '@kbn/data-plugin/public';
-import { dataPluginMock, getCalculateAutoTimeExpression } from '@kbn/data-plugin/public/mocks';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { createMockedIndexPattern } from '../../mocks';
 import { getFieldByNameFactory } from '../../pure_helpers';
 import type {
@@ -27,13 +27,6 @@ import { kqlPluginMock } from '@kbn/kql/public/mocks';
 const dataStart = dataPluginMock.createStartContract();
 const kqlStart = kqlPluginMock.createStartContract();
 const dataViewsStart = dataViewPluginMocks.createStartContract();
-dataStart.search.aggs.calculateAutoTimeExpression = getCalculateAutoTimeExpression(
-  (path: string) => {
-    if (path === UI_SETTINGS.HISTOGRAM_MAX_BARS) {
-      return 10;
-    }
-  }
-);
 
 const indexPattern1: IndexPattern = {
   id: '1',
@@ -95,7 +88,10 @@ const indexPattern2: IndexPattern = {
   spec: {},
 };
 
-const uiSettingsMock = {} as IUiSettingsClient;
+const uiSettingsMock = { get: jest.fn() } as unknown as IUiSettingsClient;
+
+const uiSettingsWith = (values: Record<string, unknown>) =>
+  ({ get: (key: string) => values[key] }) as unknown as IUiSettingsClient;
 
 const defaultOptions = {
   layerId: '1',
@@ -211,6 +207,40 @@ describe('date_histogram', () => {
           }),
         })
       );
+    });
+
+    it.each([
+      [undefined, 100],
+      [50, 100],
+      [150, 150],
+    ])(
+      'should pick an auto interval with at most max(100, histogram:barTarget %s) buckets',
+      (barTarget, maxBuckets) => {
+        const autoLayer = layerWithInterval('auto');
+        const esAggsFn = dateHistogramOperation.toEsAggsFn(
+          autoLayer.columns.col1 as DateHistogramIndexPatternColumn,
+          'col1',
+          indexPattern1,
+          autoLayer,
+          uiSettingsWith({ [UI_SETTINGS.HISTOGRAM_BAR_TARGET]: barTarget }),
+          []
+        );
+        expect(esAggsFn.arguments).toEqual(
+          expect.objectContaining({ interval: ['auto'], auto_max_buckets: [maxBuckets] })
+        );
+      }
+    );
+
+    it('should not pass a bucket cap for a manual interval', () => {
+      const esAggsFn = dateHistogramOperation.toEsAggsFn(
+        layer.columns.col1 as DateHistogramIndexPatternColumn,
+        'col1',
+        indexPattern1,
+        layer,
+        uiSettingsMock,
+        []
+      );
+      expect(esAggsFn.arguments).not.toHaveProperty('auto_max_buckets');
     });
 
     it('uses data view time field when column source field is empty', () => {
@@ -424,7 +454,7 @@ describe('date_histogram', () => {
           indexPattern={indexPattern1}
         />
       );
-      expect(getIntervalInput()).toHaveValue('Auto (30d)');
+      expect(getIntervalInput()).toHaveValue('Auto (1w)');
     });
 
     it('should allow switching to manual interval', () => {
@@ -461,8 +491,38 @@ describe('date_histogram', () => {
       fireEvent.click(within(container).getByText('Bind to global time picker'));
       expect(updateLayerSpy).toHaveBeenCalled();
       const newLayer = updateLayerSpy.mock.calls[0][0](thirdLayer);
-      expect(newLayer).toHaveProperty('columns.col1.params.interval', '30d');
+      // At most 100 weekly buckets fit in the last year.
+      expect(newLayer).toHaveProperty('columns.col1.params.interval', '1w');
     });
+
+    it.each([
+      [50, 'Asia/Kolkata', 'Auto (3h)'],
+      [50, 'UTC', 'Auto (1h)'],
+      [200, 'Asia/Kolkata', 'Auto (30m)'],
+    ])(
+      'should label the auto interval with at most max(100, %s) buckets in %s',
+      (barTarget, timeZone, label) => {
+        const autoLayer = layerWithInterval('auto');
+        // 100 hours from a UTC hour: 100 hourly buckets in UTC, 101 in Asia/Kolkata.
+        renderWithProviders(
+          <InlineOptions
+            {...defaultOptions}
+            uiSettings={uiSettingsWith({
+              [UI_SETTINGS.HISTOGRAM_BAR_TARGET]: barTarget,
+              [UI_SETTINGS.DATEFORMAT_TZ]: timeZone,
+            })}
+            dateRange={{ fromDate: '2024-01-01T00:00:00.000Z', toDate: '2024-01-05T04:00:00.000Z' }}
+            layer={autoLayer}
+            paramEditorUpdater={jest.fn()}
+            columnId="col1"
+            currentColumn={autoLayer.columns.col1 as DateHistogramIndexPatternColumn}
+            indexPattern={indexPattern1}
+          />
+        );
+
+        expect(getIntervalInput()).toHaveValue(label);
+      }
+    );
 
     it('should allow turning off time range sync', () => {
       const thirdLayer: FormBasedLayer = {
@@ -534,7 +594,7 @@ describe('date_histogram', () => {
         />
       );
       fireEvent.click(getIntervalInput());
-      fireEvent.click(await screen.findByRole('option', { name: 'Auto (30d)' }));
+      fireEvent.click(await screen.findByRole('option', { name: 'Auto (1w)' }));
       expect(updateLayerSpy).toHaveBeenCalled();
       const newLayer = updateLayerSpy.mock.calls[0][0](thirdLayer);
       expect(newLayer).toHaveProperty('columns.col1.params.ignoreTimeRange', false);

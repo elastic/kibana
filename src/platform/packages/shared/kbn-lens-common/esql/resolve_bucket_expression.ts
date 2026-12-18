@@ -8,12 +8,11 @@
  */
 
 import { convertIntervalToEsInterval } from '@kbn/data-plugin/common';
-import { calculateAuto } from '@kbn/calculate-auto';
+import { pickDateRounding } from '@kbn/es-date-rounding';
 import moment from 'moment';
 import type { DateHistogramIndexPatternColumn } from '../datasources/operations';
 import type { GenericIndexPatternColumn } from '../datasources/types';
 import { isColumnFormatted, isColumnOfType } from '../datasources/form_based/helpers';
-import { AUTO_TARGET_NUMBER_OF_BUCKETS } from './constants';
 import { resolveTimeShift } from './time_shift';
 import { createEsAggsIdMapEntry } from './create_es_aggs_id_map_entry';
 import { getToEsqlFn, getEsqlOperationMeta } from './operations/registry';
@@ -53,7 +52,8 @@ export const resolveBucketExpression = (
     uiSettings,
     dateRange,
     absDateRange,
-    histogramBarsTarget,
+    timeZone,
+    autoMaxBuckets,
     hasDateHistogram,
   } = context;
   const { resolvedBucketExprs, usedBucketAliases, bucketAliasesByExpression, esAggsIdMap } = state;
@@ -78,10 +78,16 @@ export const resolveBucketExpression = (
     if (interval === AUTO_INTERVAL) {
       if (hasDateRange(dateRange)) {
         const { toDate, fromDate } = absDateRange;
-        const absDate = new Date(toDate).getTime() - new Date(fromDate).getTime();
-        const rangeDuration = moment.duration(absDate, 'ms');
-        const intervalDuration = calculateAuto.near(AUTO_TARGET_NUMBER_OF_BUCKETS, rangeDuration);
-        intervalInMs = intervalDuration?.as('ms') ?? DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
+        const from = new Date(fromDate).getTime();
+        const to = new Date(toDate).getTime();
+        intervalInMs =
+          Number.isFinite(from) && Number.isFinite(to) && from < to
+            ? pickDateRounding(autoMaxBuckets, {
+                from,
+                to,
+                timeZone,
+              }).nominalMs
+            : DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
       } else {
         // Fall back to default 1h when date range is missing
         intervalInMs = DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
@@ -103,12 +109,11 @@ export const resolveBucketExpression = (
   const rawResult = toESQL(
     {
       ...col,
-      timeShift: resolveTimeShift(
-        col.timeShift,
-        absDateRange,
-        histogramBarsTarget,
-        hasDateHistogram
-      ),
+      timeShift: resolveTimeShift(col.timeShift, absDateRange, {
+        targetBars: autoMaxBuckets,
+        timeZone,
+        hasDateHistogram,
+      }),
     },
     wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
     indexPattern,

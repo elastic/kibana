@@ -1088,6 +1088,49 @@ describe('#toExpression', () => {
     expect(expression.chain[0].arguments.layers).toHaveLength(1);
   });
 
+  it('should group annotations with the bucket cap of the auto date histogram', () => {
+    const expression = xyVisualization.toExpression(
+      {
+        legend: { position: Position.Bottom, isVisible: true },
+        valueLabels: 'show',
+        preferredSeriesType: 'bar',
+        layers: [
+          {
+            layerId: 'first',
+            layerType: LayerTypes.DATA,
+            seriesType: 'area',
+            xAccessor: 'a',
+            accessors: ['b'],
+          },
+          {
+            layerId: 'annotations',
+            layerType: LayerTypes.ANNOTATIONS,
+            annotations: [
+              {
+                id: 'event',
+                type: 'manual',
+                key: { type: 'point_in_time', timestamp: '2024-01-01T00:00:00.000Z' },
+                label: 'Event',
+              },
+            ],
+            indexPatternId: 'my-indexPattern',
+            ignoreGlobalFilters: true,
+          },
+        ],
+      },
+      frame.datasourceLayers,
+      undefined,
+      datasourceExpressionsByLayers
+    ) as Ast;
+
+    const [annotationsResult] = expression.chain[0].arguments.annotations as Ast[];
+    const [fetchExpression] = annotationsResult.chain[0].arguments.datatable as Ast[];
+    const fetchFn = fetchExpression.chain.find(
+      ({ function: name }) => name === 'fetch_event_annotations'
+    );
+    expect(fetchFn?.arguments.autoMaxBuckets).toEqual([100]);
+  });
+
   it('should ignore query annotations without a filter', () => {
     // Simulates a freshly switched query annotation whose filter has not been set yet
     const annotationWithoutFilter = {

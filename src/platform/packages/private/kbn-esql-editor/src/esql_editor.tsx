@@ -41,7 +41,7 @@ import React, {
 } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import { QuerySource } from '@kbn/esql-types';
-import { DEFAULT_HISTOGRAM_BAR_TARGET } from '@kbn/data-service';
+import { getDateHistogramMaxBuckets, DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS } from '@kbn/data-service';
 import { useLookupIndexCommand } from './lookup_join';
 import { useQueryHeat, useQueryHeatStyle } from './query_heat/use_query_heat';
 import { useFieldsBrowser } from './resource_browser/use_fields_browser';
@@ -198,7 +198,9 @@ const ESQLEditorInternal = function ESQLEditor({
   );
 
   const esqlService = kibana.services?.esql;
-  const histogramBarTarget = uiSettings?.get('histogram:barTarget') ?? DEFAULT_HISTOGRAM_BAR_TARGET;
+  const dateHistogramMaxBuckets = uiSettings
+    ? getDateHistogramMaxBuckets((key) => uiSettings.get(key))
+    : DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS;
   const [code, setCode] = useState<string>(fixedQuery ?? '');
 
   // To make server side errors less "sticky", register the query that last errored
@@ -390,7 +392,7 @@ const ESQLEditorInternal = function ESQLEditor({
     kql,
     fieldsMetadata,
     esqlService,
-    histogramBarTarget,
+    dateHistogramMaxBuckets,
     activeSolutionId,
     minimalQueryRef,
     caches,
