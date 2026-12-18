@@ -93334,6 +93334,7 @@ paths:
           schema:
             minLength: 1
             type: string
+            x-kibana-planned-max-length: 1024
       responses:
         '204':
           description: Indicates a successful call.
@@ -93354,6 +93355,7 @@ paths:
           schema:
             minLength: 1
             type: string
+            x-kibana-planned-max-length: 1024
         - description: If `true` and the response contains any privileges that are associated with deprecated features, they are omitted in favor of details about the appropriate replacement feature privileges.
           in: query
           name: replaceDeprecatedPrivileges
@@ -145079,7 +145081,7 @@ paths:
                   maxLength: 1000
                   type: string
                 include:
-                  $ref: '#/components/schemas/Kibana_HTTP_APIs__zod_v4_70___schema0'
+                  $ref: '#/components/schemas/Kibana_HTTP_APIs__zod_v4_77___schema0'
                 name:
                   maxLength: 256
                   type: string
@@ -164769,7 +164771,7 @@ components:
           type: boolean
       required:
         - data_view
-    Kibana_HTTP_APIs__zod_v4_70___schema0:
+    Kibana_HTTP_APIs__zod_v4_77___schema0:
       anyOf:
         - additionalProperties: false
           type: object
@@ -164798,7 +164800,7 @@ components:
                 routing:
                   items:
                     allOf:
-                      - $ref: '#/components/schemas/Kibana_HTTP_APIs__zod_v4_70___schema0'
+                      - $ref: '#/components/schemas/Kibana_HTTP_APIs__zod_v4_77___schema0'
                       - type: object
                         properties:
                           destination:
@@ -191103,6 +191105,7 @@ components:
     Kibana_HTTP_APIs_security_bulk_create_or_update_roles_response:
       additionalProperties: false
       description: The response payload for the bulk create-or-update roles API.
+      type: object
       properties:
         created:
           items:
@@ -191123,11 +191126,10 @@ components:
             description: The name of a role that was updated.
             type: string
           type: array
-      title: security_bulk_create_or_update_roles_response
-      type: object
     Kibana_HTTP_APIs_security_bulk_roles_error_detail:
       additionalProperties: false
       description: Error information for a single role in a bulk create-or-update request.
+      type: object
       properties:
         reason:
           description: A human readable error reason.
@@ -191138,11 +191140,10 @@ components:
       required:
         - type
         - reason
-      title: security_bulk_roles_error_detail
-      type: object
     Kibana_HTTP_APIs_security_query_roles_body:
       additionalProperties: false
       description: The request body for querying roles.
+      type: object
       properties:
         filters:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_security_query_roles_filters'
@@ -191150,23 +191151,22 @@ components:
           type: number
         query:
           type: string
+          x-kibana-planned-max-length: 10000
         size:
           type: number
         sort:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_security_query_roles_sort'
-      title: security_query_roles_body
-      type: object
     Kibana_HTTP_APIs_security_query_roles_filters:
       additionalProperties: false
       description: The filter criteria for the query.
+      type: object
       properties:
         showReservedRoles:
           type: boolean
-      title: security_query_roles_filters
-      type: object
     Kibana_HTTP_APIs_security_query_roles_response:
       additionalProperties: false
       description: The response payload for a roles query.
+      type: object
       properties:
         count:
           description: The number of roles returned in this response page.
@@ -191182,11 +191182,10 @@ components:
         - roles
         - count
         - total
-      title: security_query_roles_response
-      type: object
     Kibana_HTTP_APIs_security_query_roles_sort:
       additionalProperties: false
       description: The sort criteria for the query.
+      type: object
       properties:
         direction:
           enum:
@@ -191195,19 +191194,20 @@ components:
           type: string
         field:
           type: string
+          x-kibana-planned-max-length: 256
       required:
         - field
         - direction
-      title: security_query_roles_sort
-      type: object
     Kibana_HTTP_APIs_security_role_data_source_privileges:
       additionalProperties: false
       description: The data source privileges entry.
+      type: object
       properties:
         names:
           items:
             description: A list of data source names or wildcard patterns to which the permissions in this entry apply.
             maxLength: 1000
+            minLength: 0
             type: string
           maxItems: 1000
           minItems: 1
@@ -191228,16 +191228,16 @@ components:
       required:
         - names
         - privileges
-      title: security_role_data_source_privileges
-      type: object
     Kibana_HTTP_APIs_security_role_elasticsearch:
       additionalProperties: false
       description: The Elasticsearch cluster, index, and remote cluster security privileges for the role.
+      type: object
       properties:
         cluster:
           items:
             description: Cluster privileges that define the cluster level actions that users can perform.
             type: string
+            x-kibana-planned-max-length: 4096
           maxItems: 1000
           type: array
         global:
@@ -191261,13 +191261,13 @@ components:
           items:
             description: A username that members of this role can impersonate.
             type: string
+            x-kibana-planned-max-length: 4096
           maxItems: 1000
           type: array
-      title: security_role_elasticsearch
-      type: object
     Kibana_HTTP_APIs_security_role_global_privileges:
       additionalProperties: false
       description: Global privileges for the role.
+      type: object
       properties:
         application:
           additionalProperties: false
@@ -191281,6 +191281,7 @@ components:
                   items:
                     description: A list of application names that the role can manage at the global privilege scope.
                     maxLength: 100
+                    minLength: 0
                     type: string
                   maxItems: 1000
                   type: array
@@ -191303,21 +191304,21 @@ components:
                   items:
                     description: A list of application names whose user profile data the role can write at the global privilege scope.
                     maxLength: 100
+                    minLength: 0
                     type: string
                   maxItems: 1000
                   type: array
               required:
                 - applications
         role:
-          additionalProperties: true
+          additionalProperties: {}
           description: Global role privileges.
           type: object
           properties: {}
-      title: security_role_global_privileges
-      type: object
     Kibana_HTTP_APIs_security_role_indices_privileges:
       additionalProperties: false
       description: The indices privileges entry.
+      type: object
       properties:
         allow_restricted_indices:
           description: Restricted indices are a special category of indices that are used internally to store configuration data and should not be directly accessed. Only internal system roles should normally grant privileges over the restricted indices. Toggling this flag is very strongly discouraged because it could effectively grant unrestricted operations on critical data, making the entire system unstable or leaking sensitive information. If for administrative purposes you need to create a role with privileges covering restricted indices, however, you can set this property to true. In that case, the names field covers the restricted indices too.
@@ -191327,6 +191328,7 @@ components:
             items:
               description: The document fields that the role members have read access to.
               type: string
+              x-kibana-planned-max-length: 4096
             maxItems: 1000
             type: array
           type: object
@@ -191334,6 +191336,7 @@ components:
           items:
             description: The data streams, indices, and aliases to which the permissions in this entry apply. It supports wildcards (*).
             type: string
+            x-kibana-planned-max-length: 4096
           maxItems: 1000
           minItems: 1
           type: array
@@ -191341,20 +191344,21 @@ components:
           items:
             description: The index level privileges that the role members have for the data streams and indices.
             type: string
+            x-kibana-planned-max-length: 4096
           maxItems: 1000
           minItems: 1
           type: array
         query:
           description: A search query that defines the documents the role members have read access to. A document within the specified data streams and indices must match this query in order for it to be accessible by the role members.
           type: string
+          x-kibana-planned-max-length: 4096
       required:
         - names
         - privileges
-      title: security_role_indices_privileges
-      type: object
     Kibana_HTTP_APIs_security_role_kibana_application:
       additionalProperties: false
       description: A raw Elasticsearch application privilege entry tied to Kibana.
+      type: object
       properties:
         application:
           type: string
@@ -191370,37 +191374,32 @@ components:
         - application
         - privileges
         - resources
-      title: security_role_kibana_application
-      type: object
     Kibana_HTTP_APIs_security_role_kibana_privilege:
       additionalProperties: false
       description: The Kibana privilege entry for the role.
+      type: object
       properties:
         base:
           anyOf:
-            - items: {}
-              type: array
-            - type: boolean
-            - type: number
-            - type: object
-            - type: string
-          nullable: true
-          oneOf:
             - items:
                 description: A base privilege that grants applies to all spaces.
                 type: string
+                x-kibana-planned-max-length: 4096
               maxItems: 50
               type: array
             - items:
                 description: A base privilege that applies to specific spaces.
                 type: string
+                x-kibana-planned-max-length: 4096
               maxItems: 50
               type: array
         feature:
           additionalProperties:
             items:
               description: The privileges that the role member has for the feature.
+              pattern: ^[a-zA-Z0-9_-]+$
               type: string
+              x-kibana-planned-max-length: 4096
             maxItems: 1000
             type: array
           type: object
@@ -191415,18 +191414,18 @@ components:
               type: array
             - items:
                 description: A space that the privilege applies to.
+                pattern: ^[a-z0-9_-]+$
                 type: string
+                x-kibana-planned-max-length: 512
+                x-kibana-planned-min-length: 1
               maxItems: 1000
               type: array
           default:
             - '*'
-      required:
-        - base
-      title: security_role_kibana_privilege
-      type: object
     Kibana_HTTP_APIs_security_role_kibana_privilege_response:
       additionalProperties: false
       description: A Kibana privilege entry returned for a role.
+      type: object
       properties:
         _reserved:
           items:
@@ -191454,39 +191453,37 @@ components:
         - spaces
         - base
         - feature
-      title: security_role_kibana_privilege_response
-      type: object
     Kibana_HTTP_APIs_security_role_put_payload:
       additionalProperties: false
       description: The role definition to create or update.
+      type: object
       properties:
         description:
           description: A description for the role.
           maxLength: 2048
+          minLength: 0
           type: string
         elasticsearch:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_security_role_elasticsearch'
+          default: {}
         kibana:
           items:
             $ref: '#/components/schemas/Kibana_HTTP_APIs_security_role_kibana_privilege'
           maxItems: 1000
           type: array
         metadata:
-          additionalProperties:
-            nullable: true
+          additionalProperties: {}
           type: object
-      required:
-        - elasticsearch
-      title: security_role_put_payload
-      type: object
     Kibana_HTTP_APIs_security_role_remote_cluster_privileges:
       additionalProperties: false
       description: The remote cluster privileges entry.
+      type: object
       properties:
         clusters:
           items:
             description: A list of remote cluster aliases. It supports literal strings as well as wildcards and regular expressions.
             type: string
+            x-kibana-planned-max-length: 4096
           maxItems: 1000
           minItems: 1
           type: array
@@ -191494,17 +191491,17 @@ components:
           items:
             description: The cluster level privileges for the remote cluster. The allowed values are a subset of the cluster privileges.
             type: string
+            x-kibana-planned-max-length: 4096
           maxItems: 1000
           minItems: 1
           type: array
       required:
         - privileges
         - clusters
-      title: security_role_remote_cluster_privileges
-      type: object
     Kibana_HTTP_APIs_security_role_remote_indices_privileges:
       additionalProperties: false
       description: The remote indices privileges entry.
+      type: object
       properties:
         allow_restricted_indices:
           description: Restricted indices are a special category of indices that are used internally to store configuration data and should not be directly accessed. Only internal system roles should normally grant privileges over the restricted indices. Toggling this flag is very strongly discouraged because it could effectively grant unrestricted operations on critical data, making the entire system unstable or leaking sensitive information. If for administrative purposes you need to create a role with privileges covering restricted indices, however, you can set this property to true. In that case, the names field will cover the restricted indices too.
@@ -191513,6 +191510,7 @@ components:
           items:
             description: A list of remote cluster aliases. It supports literal strings as well as wildcards and regular expressions.
             type: string
+            x-kibana-planned-max-length: 4096
           maxItems: 1000
           minItems: 1
           type: array
@@ -191521,6 +191519,7 @@ components:
             items:
               description: The document fields that the role members have read access to.
               type: string
+              x-kibana-planned-max-length: 4096
             maxItems: 1000
             type: array
           type: object
@@ -191528,6 +191527,7 @@ components:
           items:
             description: A list of remote aliases, data streams, or indices to which the permissions apply. It supports wildcards (*).
             type: string
+            x-kibana-planned-max-length: 4096
           maxItems: 1000
           minItems: 1
           type: array
@@ -191535,21 +191535,22 @@ components:
           items:
             description: The index level privileges that role members have for the specified indices.
             type: string
+            x-kibana-planned-max-length: 4096
           maxItems: 1000
           minItems: 1
           type: array
         query:
           description: 'A search query that defines the documents the role members have read access to. A document within the specified data streams and indices must match this query in order for it to be accessible by the role members. '
           type: string
+          x-kibana-planned-max-length: 4096
       required:
         - clusters
         - names
         - privileges
-      title: security_role_remote_indices_privileges
-      type: object
     Kibana_HTTP_APIs_security_role_response:
       additionalProperties: false
       description: A Kibana role definition returned by the Roles API.
+      type: object
       properties:
         _transform_error:
           items:
@@ -191565,30 +191566,27 @@ components:
           type: string
         elasticsearch:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_security_role_elasticsearch'
+          default: {}
         kibana:
           items:
             $ref: '#/components/schemas/Kibana_HTTP_APIs_security_role_kibana_privilege_response'
           type: array
         metadata:
-          additionalProperties:
-            nullable: true
+          additionalProperties: {}
           type: object
         name:
           description: The role name.
           type: string
         transient_metadata:
-          additionalProperties:
-            nullable: true
+          additionalProperties: {}
           type: object
       required:
         - name
-        - elasticsearch
         - kibana
-      title: security_role_response
-      type: object
     Kibana_HTTP_APIs_security_role_transform_error:
       additionalProperties: false
       description: Diagnostic information about a role whose Kibana privileges could not be transformed.
+      type: object
       properties:
         reason:
           description: The reason the role could not be fully transformed.
@@ -191599,20 +191597,18 @@ components:
           type: array
       required:
         - reason
-      title: security_role_transform_error
-      type: object
     Kibana_HTTP_APIs_security_roles_bulk_create_or_update_payload:
       additionalProperties: false
       description: The request body for bulk creating or updating roles.
+      type: object
       properties:
         roles:
           additionalProperties:
             $ref: '#/components/schemas/Kibana_HTTP_APIs_security_role_put_payload'
+            default: {}
           type: object
       required:
         - roles
-      title: security_roles_bulk_create_or_update_payload
-      type: object
     Kibana_HTTP_APIs_simplified_create_package_policy_request:
       additionalProperties: false
       properties:
