@@ -82,7 +82,7 @@ Do **not** use this skill when:
 
 3. **Call ${platformCoreTools.createVisualization}**
    - Provide:
-     - \`query\` (required, specific and field-accurate). For a \`vis\` or \`vega\` chart, pass on limits, thresholds and styling requests in the user's own words. Do not prescribe additional styling in \`query\`.
+     - \`query\` (required, specific and field-accurate). For a \`vis\` or \`vega\` chart, pass on the user's limits, thresholds and styling requests verbatim, including on retries. A threshold alone is not a styling request. Do not prescribe additional styling in \`query\` or translate a threshold into a color or decoration.
      - \`index\` (strongly recommended — pass the grounded index; omitting it forces auto-discovery, which fails for ungrounded/invented fields)
      - \`target\` (required) — one of:
        - \`{ "type": "vis", "chartType": <required>, "esql"?: <ES|QL from generate_esql or the user> }\` for a standard chart

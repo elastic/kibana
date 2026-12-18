@@ -52,6 +52,7 @@ describe('registerSkills', () => {
   });
 
   it('limits styling instructions in panel requests without undoing chart defaults', () => {
+    expect(skill.content).toContain('A threshold alone is not a styling request');
     expect(skill.content).toContain('Do not prescribe additional styling in the panel request');
     expect(skill.content).toContain(
       "Keep the chart author's defaults unless they conflict with an explicit user request"

@@ -46,7 +46,9 @@ For an existing dashboard:
 
 Each visualization request is authored in a separate context. New-panel authors do not see the dashboard attachment or other panels, so for Lens and Vega panels pass the exact known \`index\` and describe the measure, fields, and filters in \`query\`; for custom content panels, set it on each \`dataQueries\` entry. Omit \`index\` only when the source is unknown and discovery is needed. Do not write the \`esql\` of a \`dataQueries\` entry yourself; set it only to a query the user supplied (see Custom Content Panels). Edits of existing panels receive the original configuration and queries automatically through the panel id.
 
-For Lens and Vega panels, pass on limits, thresholds and styling requests in the user's own words. Do not prescribe additional styling in the panel request. Keep the chart author's defaults unless they conflict with an explicit user request. Do not send a follow-up edit to remove colors or decorations just because the user did not ask for them.
+For Lens and Vega panels, pass on the user's limits, thresholds and styling requests verbatim, including on retries. A threshold alone is not a styling request. Do not prescribe additional styling in the panel request or translate a threshold into a color or decoration.
+
+Keep the chart author's defaults unless they conflict with an explicit user request. Do not send a follow-up edit to remove colors or decorations just because the user did not ask for them.
 
 - Lens, Vega, and custom content panels (\`type: "vis"\`, \`"vega"\` or \`"custom_content"\`) are generated server-side from a natural-language \`query\` — this is the only way to make a **new** generated panel.
 - Use \`type: "attachment"\` to place a visualization that \`${platformCoreTools.createVisualization}\` already returned, or a panel copy the user added to this conversation. The tool copies the panel verbatim. A generated panel would be a **new**, different panel instead.
