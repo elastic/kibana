@@ -84,39 +84,50 @@ describe('message actions', () => {
   });
 
   describe('next pages', () => {
-    const link = (path: string) => `https://graph.microsoft.com/v1.0${path}?$skiptoken=abc`;
+    const GRAPH = 'https://graph.microsoft.com/v1.0';
+    const link = (path: string, cursor = '$skip=10') => `${GRAPH}${path}?${cursor}`;
 
     it.each([
-      ['searchMessages', { query: 'invoice' }, '/users/u1/messages'],
-      ['listMessages', {}, "/users('u1')/mailFolders('inbox')/messages"],
-      ['listAttachments', { messageId: 'm1' }, '/users/u1/messages/m1/attachments'],
-    ] as const)('%s follows the nextLink of the previous page', async (name, input, path) => {
+      ['searchMessages', { query: 'invoice' }, `${USER}/messages`],
+      ['listMessages', { folderId: 'inbox' }, `${USER}/mailFolders/inbox/messages`],
+      ['listAttachments', { messageId: 'm1' }, `${USER}/messages/m1/attachments`],
+    ] as const)('%s asks its own collection for the next page', async (name, input, url) => {
       mockClient.get.mockResolvedValue({ data: { value: [] } });
       const action = messageActions[name];
       const parsed = action.input.parse({
         mailbox: 'analyst@contoso.com',
         ...input,
-        nextLink: link(path),
+        nextLink: link('/users/other/chats/c1/messages'),
       });
       await action.handler(ctx, parsed as never);
-      expect(mockClient.get.mock.calls[0][0]).toBe(link(path));
-      expect(mockClient.get.mock.calls[0][1]?.params).toBeUndefined();
+      expect(mockClient.get.mock.calls[0][0]).toBe(url);
+      expect(mockClient.get.mock.calls[0][1].params).toEqual(
+        expect.objectContaining({ $skip: '10' })
+      );
     });
 
-    it('refuses a nextLink of another host or collection without a request', async () => {
+    it('listMessages keeps its own projection when the link asks for more', async () => {
+      mockClient.get.mockResolvedValue({ data: { value: [] } });
+      await messageActions.listMessages.handler(ctx, {
+        mailbox: 'analyst@contoso.com',
+        top: 1,
+        nextLink: link('/users/analyst%40contoso.com/messages', '$skip=1&$select=id,body'),
+      });
+      const params = mockClient.get.mock.calls[0][1].params;
+      expect(params.$select).not.toMatch(/(^|,)body(,|$)/);
+      expect(params.$skip).toBe('1');
+    });
+
+    it('refuses a nextLink of another host or without a paging position, with no request', async () => {
       const base = { mailbox: 'analyst@contoso.com', messageId: 'm1', top: 10 };
-      await expect(
-        messageActions.listAttachments.handler(ctx, {
-          ...base,
-          nextLink: 'https://evil.example/v1.0/users/u1/messages/m1/attachments',
-        })
-      ).rejects.toThrow('nextLink must be');
-      await expect(
-        messageActions.listMessages.handler(ctx, {
-          ...base,
-          nextLink: 'https://graph.microsoft.com/v1.0/users/u1/mailFolders',
-        })
-      ).rejects.toThrow('nextLink must be');
+      for (const nextLink of [
+        'https://evil.example/v1.0/users/u1/messages/m1/attachments?$skip=1',
+        `${GRAPH}/users/u1/messages?$select=id,body`,
+      ]) {
+        await expect(
+          messageActions.listAttachments.handler(ctx, { ...base, nextLink })
+        ).rejects.toThrow('nextLink must be');
+      }
       expect(mockClient.get).not.toHaveBeenCalled();
     });
   });

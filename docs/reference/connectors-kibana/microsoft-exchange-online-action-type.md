@@ -211,7 +211,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
 
 ### Paging, errors, and limits [microsoft-exchange-online-limits]
 
-- List actions return one page and, when more items exist, `@odata.nextLink`. To get the next page, send that value as `nextLink` with the same other inputs. A `nextLink` is only accepted for the action that returned it. You can also narrow the result with `filter`, `folderId`, or a more specific query, or increase `top`. `searchMessages` returns at most 1,000 results in total.
+- List actions return one page and, when more items exist, `@odata.nextLink`. To get the next page, send that value as `nextLink` with the same other inputs, including `top`. The connector takes only the paging position from the link: the mailbox, folder, filter, and fields come from the inputs of the action. You can also narrow the result with `filter`, `folderId`, or a more specific query, or increase `top`. `searchMessages` returns at most 1,000 results in total.
 - When Microsoft Graph returns an error, the action fails with the HTTP status, the Microsoft Graph error code, and its message.
 - Microsoft Graph limits how many requests an application can send to one mailbox. A throttled action fails with `429`. Run it again after the time in the `Retry-After` header.
 - A response larger than `xpack.actions.maxResponseContentLength` (1 MB by default) fails. This can happen with `getMessageAsEml` and `getAttachment`. Check the size with `listAttachments` first, or increase the setting.

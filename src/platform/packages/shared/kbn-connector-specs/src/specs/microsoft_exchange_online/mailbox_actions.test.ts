@@ -48,41 +48,53 @@ describe('mailbox actions', () => {
   });
 
   describe('next pages', () => {
-    const link = (path: string) => `${GRAPH_BASE}${path}?$skiptoken=abc`;
+    const link = (path: string, cursor = '$skiptoken=abc') => `${GRAPH_BASE}${path}?${cursor}`;
 
     it.each([
-      ['listMailboxes', {}, '/users'],
-      ['listFolders', { mailbox: MAILBOX }, '/users/u1/mailFolders'],
-      ['listMailboxRules', { mailbox: MAILBOX }, '/users/u1/mailFolders/inbox/messageRules'],
-    ] as const)('%s follows the nextLink of the previous page', async (name, input, path) => {
+      ['listMailboxes', {}, `${GRAPH_BASE}/users`],
+      ['listFolders', { mailbox: MAILBOX }, `${USER}/mailFolders`],
+      ['listMailboxRules', { mailbox: MAILBOX }, `${USER}/mailFolders/inbox/messageRules`],
+    ] as const)('%s asks its own collection for the next page', async (name, input, url) => {
       mockClient.get.mockResolvedValue({ data: { value: [] } });
       const action = mailboxActions[name];
-      const parsed = action.input.parse({ ...input, nextLink: link(path) });
+      const parsed = action.input.parse({ ...input, nextLink: link('/users/other/x') });
       await action.handler(ctx, parsed as never);
-      expect(mockClient.get.mock.calls[0][0]).toBe(link(path));
-      expect(mockClient.get.mock.calls[0][1]?.params).toBeUndefined();
+      expect(mockClient.get.mock.calls[0][0]).toBe(url);
+      expect(mockClient.get.mock.calls[0][1].params).toEqual(
+        expect.objectContaining({ $skiptoken: 'abc' })
+      );
     });
 
-    it('listMailboxes keeps the ConsistencyLevel header on the next page', async () => {
+    it('listMailboxes keeps its own filter, projection and ConsistencyLevel header', async () => {
       mockClient.get.mockResolvedValue({ data: { value: [] } });
       await mailboxActions.listMailboxes.handler(ctx, {
         top: 100,
-        nextLink: link('/users'),
+        nextLink: link('/users', '$skiptoken=abc&$select=id,passwordProfile'),
       });
-      expect(mockClient.get.mock.calls[0][1]).toEqual({
-        headers: { ConsistencyLevel: 'eventual' },
-      });
+      const [, options] = mockClient.get.mock.calls[0];
+      expect(options.headers).toEqual({ ConsistencyLevel: 'eventual' });
+      expect(options.params).toEqual(
+        expect.objectContaining({
+          $select: 'id,displayName,mail,userPrincipalName,accountEnabled',
+          $skiptoken: 'abc',
+        })
+      );
     });
 
-    it('refuses a nextLink that is not a Graph link of the same collection', async () => {
-      await expect(
-        mailboxActions.listFolders.handler(ctx, {
-          mailbox: MAILBOX,
-          top: 10,
-          includeHidden: false,
-          nextLink: 'https://evil.example/v1.0/users/u1/mailFolders',
-        })
-      ).rejects.toThrow('nextLink must be');
+    it('refuses a nextLink that is not a Graph v1.0 link with a paging position', async () => {
+      for (const nextLink of [
+        'https://evil.example/v1.0/users/u1/mailFolders?$skip=1',
+        `${USER}/mailFolders?$select=id`,
+      ]) {
+        await expect(
+          mailboxActions.listFolders.handler(ctx, {
+            mailbox: MAILBOX,
+            top: 10,
+            includeHidden: false,
+            nextLink,
+          })
+        ).rejects.toThrow('nextLink must be');
+      }
       expect(mockClient.get).not.toHaveBeenCalled();
     });
   });

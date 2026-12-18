@@ -56,8 +56,7 @@ export const mailboxActions = {
             includeHiddenFolders: input.includeHidden ? 'true' : undefined,
           },
         },
-        input.nextLink,
-        /\/mailFolders$/
+        input.nextLink
       );
     },
   },
@@ -122,8 +121,7 @@ export const mailboxActions = {
             $select: 'id,displayName,mail,userPrincipalName,accountEnabled',
           },
         },
-        input.nextLink,
-        /\/users$/
+        input.nextLink
       );
     },
   },
@@ -137,7 +135,7 @@ export const mailboxActions = {
     input: ListMailboxRulesInputSchema,
     output: GraphCollectionOutputSchema,
     handler: async (ctx, input: ListMailboxRulesInput) => {
-      return getPage(ctx, rulesUrl(input.mailbox), {}, input.nextLink, /\/messageRules$/);
+      return getPage(ctx, rulesUrl(input.mailbox), {}, input.nextLink);
     },
   },
 

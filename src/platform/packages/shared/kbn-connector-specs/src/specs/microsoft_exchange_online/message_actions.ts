@@ -70,9 +70,6 @@ const summarize = ({
   internetMessageId,
 });
 
-const MESSAGES = /\/messages$/;
-const ATTACHMENTS = /\/attachments$/;
-
 const messageUrl = (mailbox: string, messageId: string): string =>
   `${userUrl(mailbox)}/messages/${encodeURIComponent(messageId)}`;
 
@@ -113,8 +110,7 @@ export const messageActions = {
             $select: LIST_SELECT,
           },
         },
-        input.nextLink,
-        MESSAGES
+        input.nextLink
       );
     },
   },
@@ -141,8 +137,7 @@ export const messageActions = {
             ...(orderby && { $orderby: orderby }),
           },
         },
-        input.nextLink,
-        MESSAGES
+        input.nextLink
       );
     },
   },
@@ -192,8 +187,7 @@ export const messageActions = {
         ctx,
         `${messageUrl(input.mailbox, input.messageId)}/attachments`,
         { params: { $select: 'id,name,contentType,size,isInline,lastModifiedDateTime' } },
-        input.nextLink,
-        ATTACHMENTS
+        input.nextLink
       );
     },
   },
