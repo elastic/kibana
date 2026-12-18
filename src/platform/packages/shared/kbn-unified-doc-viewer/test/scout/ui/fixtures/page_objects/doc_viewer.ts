@@ -448,6 +448,7 @@ export class DocViewer {
     await gridCell
       .locator('[data-test-subj="euiDataGridCellExpandButton"]')
       .or(gridCell.locator('[data-test-subj="discoverDataGridCellActionsTrigger"]'))
+      .or(gridCell.getByRole('button', { name: 'Expand cell' }))
       .click();
 
     await this.page.testSubj
