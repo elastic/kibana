@@ -520,6 +520,22 @@ export class EndpointAppContextService {
     this.requestMetadataTransformsCheck();
   }
 
+  /** A task that cannot be read is not held back: `runSoon` reads it again and reports its own failure */
+  private async isMetadataTransformsReinstallBackingOffBeforeV2(
+    taskManager: TaskManagerStartContract
+  ): Promise<boolean> {
+    try {
+      return isBackingOffReinstallBeforeV2(
+        await taskManager.get(CHECK_METADATA_TRANSFORMS_TASK_ID)
+      );
+    } catch (error) {
+      this.createLogger('requestMetadataTransformsCheck').debug(
+        `Unable to read task [${CHECK_METADATA_TRANSFORMS_TASK_ID}], requesting its run anyway: ${error.message}`
+      );
+      return false;
+    }
+  }
+
   private async runMetadataTransformsCheck(): Promise<void> {
     const taskManager = this.startDependencies?.taskManager;
 
@@ -527,16 +543,16 @@ export class EndpointAppContextService {
       return;
     }
 
-    try {
-      // every request goes through here (Kibana start and Fleet changes), so none of them retries
-      // a reinstall backoff that a task stored before task state v2 only keeps in its `runAt`
-      if (isBackingOffReinstallBeforeV2(await taskManager.get(CHECK_METADATA_TRANSFORMS_TASK_ID))) {
-        this.createLogger('requestMetadataTransformsCheck').debug(
-          `Task [${CHECK_METADATA_TRANSFORMS_TASK_ID}] backs off a missing transforms reinstall since before task state v2, it runs at its retry time`
-        );
-        return;
-      }
+    // every request goes through here (Kibana start and Fleet changes), so none of them retries
+    // a reinstall backoff that a task stored before task state v2 only keeps in its `runAt`
+    if (await this.isMetadataTransformsReinstallBackingOffBeforeV2(taskManager)) {
+      this.createLogger('requestMetadataTransformsCheck').debug(
+        `Task [${CHECK_METADATA_TRANSFORMS_TASK_ID}] backs off a missing transforms reinstall since before task state v2, it runs at its retry time`
+      );
+      return;
+    }
 
+    try {
       await taskManager.runSoon(CHECK_METADATA_TRANSFORMS_TASK_ID);
     } catch (error) {
       if (

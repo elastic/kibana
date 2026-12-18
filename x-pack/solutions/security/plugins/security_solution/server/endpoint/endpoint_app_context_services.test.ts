@@ -420,6 +420,17 @@ describe('test endpoint app context services', () => {
       expect(taskManager.runSoon).toHaveBeenCalledTimes(runs ? 1 : 0);
     });
 
+    it('should run the task when it cannot be read', async () => {
+      const taskManager = createTaskManager();
+      taskManager.get.mockRejectedValue(new Error('saved objects unavailable'));
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    });
+
     describe('pending checks of package policy updates', () => {
       it('requests the check only once the recorded update is saved', async () => {
         const taskManager = createTaskManager();
