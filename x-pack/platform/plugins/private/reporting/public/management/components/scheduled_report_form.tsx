@@ -24,6 +24,7 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
+import type { LocatorParams } from '@kbn/reporting-common/types';
 import { useKibana } from '@kbn/reporting-public';
 import { REPORTING_MANAGEMENT_SCHEDULES } from '@kbn/reporting-common';
 import type { FormSchema } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
@@ -50,6 +51,7 @@ import {
 import type { ActionVariable } from '@kbn/alerting-types';
 import { useGetUserProfileQuery } from '../hooks/use_get_user_profile_query';
 import { ResponsiveFormGroup } from './responsive_form_group';
+import { ScheduledReportQueryDetails } from './scheduled_report_query_details';
 import { getScheduledReportFormSchema } from '../schemas/scheduled_report_form_schema';
 import { useDefaultTimezone } from '../hooks/use_default_timezone';
 import { useGetReportingHealthQuery } from '../hooks/use_get_reporting_health_query';
@@ -96,6 +98,7 @@ export interface ScheduledReportFormProps {
   isSubmitLoading?: boolean;
   editMode?: boolean;
   readOnly?: boolean;
+  locatorParams?: LocatorParams[];
 }
 
 const CcBccFields = ({ readOnly }: { readOnly?: boolean }) => (
@@ -135,6 +138,7 @@ export const ScheduledReportForm = ({
   onClose,
   editMode,
   readOnly,
+  locatorParams,
 }: ScheduledReportFormProps) => {
   const {
     application: { capabilities },
@@ -362,6 +366,7 @@ export const ScheduledReportForm = ({
                 />
               )}
             </ResponsiveFormGroup>
+            <ScheduledReportQueryDetails locatorParams={locatorParams} />
             <ResponsiveFormGroup
               title={<h3>{i18n.SCHEDULED_REPORT_FORM_SCHEDULE_SECTION_TITLE}</h3>}
             >

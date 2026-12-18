@@ -10,7 +10,6 @@ import { EuiFlyout } from '@elastic/eui';
 import type { LocatorParams } from '@kbn/reporting-common/types';
 import type { ReportTypeData, ScheduledReport } from '../../types';
 import { ScheduledReportForm } from './scheduled_report_form';
-import { ScheduledReportQueryDetails } from './scheduled_report_query_details';
 
 export interface ScheduledReportFlyoutProps {
   scheduledReport: Partial<ScheduledReport>;
@@ -35,9 +34,9 @@ export const ViewScheduledReportFlyout = ({
       data-test-subj="viewScheduledReportFlyout"
       aria-label="viewScheduledReportFlyout"
     >
-      <ScheduledReportQueryDetails locatorParams={locatorParams} />
       <ScheduledReportForm
         scheduledReport={scheduledReport}
+        locatorParams={locatorParams}
         onClose={onClose}
         availableReportTypes={availableReportTypes}
         readOnly
