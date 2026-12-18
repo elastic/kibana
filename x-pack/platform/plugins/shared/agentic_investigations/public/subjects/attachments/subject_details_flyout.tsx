@@ -59,6 +59,7 @@ export const SubjectDetailsFlyout = ({
         alertId={alertId}
         snapshot={snapshot}
         detailsHref={detailsHref}
+        historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
         onClose={onClose}
       />
     );
