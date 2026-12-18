@@ -14,21 +14,8 @@ export const LABELED_PROFILE_NAME = {
   defaultDataStreams7d: '_data_streams_boost_1_7d',
 } as const;
 
-/**
- * TODO: remove once the Elasticsearch snapshots no longer serve the previous builtin profile names.
- * https://github.com/elastic/kibana/issues/312022
- */
-export const LEGACY_LABELED_PROFILE_NAME = {
-  defaultIndices: 'default_indices',
-  dataStreams1d: 'data_streams_1d',
-  dataStreams3d: 'data_streams_3d',
-  defaultDataStreams7d: 'default_data_streams_7d',
-} as const;
-
 /** An Elastic-managed profile with its own label and description. */
-export type LabeledProfileName =
-  | (typeof LABELED_PROFILE_NAME)[keyof typeof LABELED_PROFILE_NAME]
-  | (typeof LEGACY_LABELED_PROFILE_NAME)[keyof typeof LEGACY_LABELED_PROFILE_NAME];
+export type LabeledProfileName = (typeof LABELED_PROFILE_NAME)[keyof typeof LABELED_PROFILE_NAME];
 
 export const LABELED_PROFILE_NAMES: Readonly<
   Record<BoostProfileType, readonly LabeledProfileName[]>
@@ -52,10 +39,7 @@ export const DEFAULT_LABELED_PROFILE_NAMES: Readonly<
   data_streams: LABELED_PROFILE_NAME.defaultDataStreams7d,
 };
 
-const ALL_LABELED_PROFILE_NAMES: readonly string[] = [
-  ...Object.values(LABELED_PROFILE_NAME),
-  ...Object.values(LEGACY_LABELED_PROFILE_NAME),
-];
+const ALL_LABELED_PROFILE_NAMES: readonly string[] = Object.values(LABELED_PROFILE_NAME);
 
 export const isLabeledProfileName = (name: string): name is LabeledProfileName =>
   ALL_LABELED_PROFILE_NAMES.includes(name);
