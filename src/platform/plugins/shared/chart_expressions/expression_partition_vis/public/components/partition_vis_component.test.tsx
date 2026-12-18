@@ -9,16 +9,13 @@
 
 import React from 'react';
 import type { SeriesIdentifier, TooltipAction } from '@elastic/charts';
-import { Settings, TooltipType, Tooltip } from '@elastic/charts';
+import { Partition, Settings, TooltipType, Tooltip } from '@elastic/charts';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
-import { LegendToggle } from '@kbn/charts-plugin/public';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 import type { Datatable } from '@kbn/expressions-plugin/public';
-import { shallow } from 'enzyme';
-import { mountWithIntl } from '@kbn/test-jest-helpers';
-import { findTestSubject } from '@elastic/eui/es/test';
-import { act } from 'react-dom/test-utils';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import type { PartitionVisComponentProps } from './partition_vis_component';
 import PartitionVisComponent from './partition_vis_component';
 import {
@@ -32,16 +29,31 @@ import { ChartTypes } from '../../common/types';
 import { LegendSize } from '@kbn/chart-expressions-common';
 import { cloneDeep } from 'lodash';
 
-const actWithTimeout = (action: Function, timer: number = 1) =>
-  act(
-    () =>
-      new Promise((resolve) =>
-        setTimeout(async () => {
-          await action();
-          resolve(void 0);
-        }, timer)
-      )
-  );
+jest.mock('@elastic/charts', () => {
+  const actual = jest.requireActual<typeof import('@elastic/charts')>('@elastic/charts');
+  return {
+    ...actual,
+    Tooltip: jest.fn((props: React.ComponentProps<typeof actual.Tooltip>) => (
+      <actual.Tooltip {...props} />
+    )),
+    Settings: jest.fn((props: React.ComponentProps<typeof actual.Settings>) => (
+      <actual.Settings {...props} />
+    )),
+    Partition: jest.fn((props: React.ComponentProps<typeof actual.Partition>) => (
+      <actual.Partition {...props} />
+    )),
+  };
+});
+
+const getLastProps = <Props,>(component: React.ComponentType<Props>) =>
+  jest.mocked(component).mock.lastCall?.[0];
+
+const getDonutHoleSize = () => {
+  const theme = getLastProps(Settings)?.theme;
+  const themes = Array.isArray(theme) ? theme : [theme];
+  return themes.findLast((partialTheme) => partialTheme?.partition?.emptySizeRatio !== undefined)
+    ?.partition?.emptySizeRatio;
+};
 
 const chartsThemeService = chartPluginMock.createSetupContract().theme;
 const palettesRegistry = chartPluginMock.createPaletteRegistry();
@@ -61,7 +73,7 @@ const uiState = {
 describe('PartitionVisComponent', function () {
   let wrapperProps: PartitionVisComponentProps;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     wrapperProps = {
       chartsThemeService,
       palettesRegistry,
@@ -81,6 +93,11 @@ describe('PartitionVisComponent', function () {
       },
       hasOpenedOnAggBasedEditor: false,
     };
+
+    // Load the lazy LegendToggle once so later renders do not suspend.
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
+    await screen.findByTestId('vislibToggleLegend');
+    cleanup();
   });
 
   afterEach(() => {
@@ -89,8 +106,12 @@ describe('PartitionVisComponent', function () {
   });
 
   it('should render correct structure for pie', function () {
-    const component = shallow(<PartitionVisComponent {...wrapperProps} />);
-    expect(component).toMatchSnapshot();
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
+    const partitionProps = getLastProps(Partition);
+    expect(partitionProps?.id).toEqual('pie');
+    expect(partitionProps?.layout).toEqual('sunburst');
+    expect(partitionProps?.layers).toHaveLength(2);
+    expect(getDonutHoleSize()).toEqual(0);
   });
 
   it('should render correct structure for multi-metric pie', function () {
@@ -100,13 +121,24 @@ describe('PartitionVisComponent', function () {
 
     localParams.metricsToLabels = { 'col-3-1': 'metric1 label', 'col-1-1': 'metric2 label' };
 
-    const component = shallow(<PartitionVisComponent {...wrapperProps} visParams={localParams} />);
-    expect(component).toMatchSnapshot();
+    renderWithKibanaRenderContext(
+      <PartitionVisComponent {...wrapperProps} visParams={localParams} />
+    );
+    const partitionProps = getLastProps(Partition);
+    expect(partitionProps?.id).toEqual('pie');
+    expect(partitionProps?.layout).toEqual('sunburst');
+    expect(partitionProps?.layers).toHaveLength(3);
+    expect(partitionProps?.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ 'metric-name': 'metric1 label' }),
+        expect.objectContaining({ 'metric-name': 'metric2 label' }),
+      ])
+    );
   });
 
   it('should render correct structure for donut', function () {
     const donutVisParams = createMockDonutParams();
-    const component = shallow(
+    renderWithKibanaRenderContext(
       <PartitionVisComponent
         {...{
           ...wrapperProps,
@@ -115,12 +147,16 @@ describe('PartitionVisComponent', function () {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
+    const partitionProps = getLastProps(Partition);
+    expect(partitionProps?.id).toEqual('donut');
+    expect(partitionProps?.layout).toEqual('sunburst');
+    expect(partitionProps?.layers).toHaveLength(2);
+    expect(getDonutHoleSize()).toEqual(0.3);
   });
 
   it('should render correct structure for treemap', function () {
     const treemapVisParams = createMockTreemapMosaicParams();
-    const component = shallow(
+    renderWithKibanaRenderContext(
       <PartitionVisComponent
         {...{
           ...wrapperProps,
@@ -129,12 +165,15 @@ describe('PartitionVisComponent', function () {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
+    const partitionProps = getLastProps(Partition);
+    expect(partitionProps?.id).toEqual('treemap');
+    expect(partitionProps?.layout).toEqual('treemap');
+    expect(partitionProps?.layers).toHaveLength(2);
   });
 
   it('should render correct structure for mosaic', function () {
     const mosaicVisParams = createMockTreemapMosaicParams();
-    const component = shallow(
+    renderWithKibanaRenderContext(
       <PartitionVisComponent
         {...{
           ...wrapperProps,
@@ -143,12 +182,15 @@ describe('PartitionVisComponent', function () {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
+    const partitionProps = getLastProps(Partition);
+    expect(partitionProps?.id).toEqual('mosaic');
+    expect(partitionProps?.layout).toEqual('mosaic');
+    expect(partitionProps?.layers).toHaveLength(2);
   });
 
   it('should render correct structure for waffle', function () {
     const waffleVisParams = createMockWaffleParams();
-    const component = shallow(
+    renderWithKibanaRenderContext(
       <PartitionVisComponent
         {...{
           ...wrapperProps,
@@ -157,79 +199,71 @@ describe('PartitionVisComponent', function () {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
+    const partitionProps = getLastProps(Partition);
+    expect(partitionProps?.id).toEqual('waffle');
+    expect(partitionProps?.layout).toEqual('waffle');
+    expect(partitionProps?.layers).toHaveLength(1);
   });
 
   it('renders the legend toggle component', async () => {
-    const component = mountWithIntl(<PartitionVisComponent {...wrapperProps} />);
-    await actWithTimeout(async () => {
-      await component.update();
-    });
-
-    await act(async () => {
-      expect(findTestSubject(component, 'vislibToggleLegend').length).toBe(1);
-    });
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
+    expect(await screen.findByTestId('vislibToggleLegend')).toBeInTheDocument();
   });
 
   it('should render legend actions when it is interactive', async () => {
-    const component = shallow(<PartitionVisComponent {...wrapperProps} interactive={true} />);
-    expect(component.find(Settings).prop('legendAction')).toBeDefined();
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} interactive={true} />);
+    expect(getLastProps(Settings)?.legendAction).toBeDefined();
   });
 
   it('should not render legend actions when it is not interactive', async () => {
-    const component = shallow(<PartitionVisComponent {...wrapperProps} interactive={false} />);
-    expect(component.find(Settings).prop('legendAction')).toBeUndefined();
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} interactive={false} />);
+    expect(getLastProps(Settings)?.legendAction).toBeUndefined();
   });
 
   it('should hide LegendToggle when not interactive', () => {
-    const component = shallow(<PartitionVisComponent {...wrapperProps} interactive={false} />);
-    expect(component.find(LegendToggle).length).toBe(0);
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} interactive={false} />);
+    expect(screen.queryByTestId('vislibToggleLegend')).not.toBeInTheDocument();
   });
 
   it('should show LegendToggle when interactive', () => {
-    const component = shallow(<PartitionVisComponent {...wrapperProps} interactive={true} />);
-    expect(component.find(LegendToggle).length).toBe(1);
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} interactive={true} />);
+    expect(screen.getByTestId('vislibToggleLegend')).toBeInTheDocument();
   });
 
   it('should not set legendColorPicker when not interactive even with uiState', () => {
-    const component = shallow(
+    renderWithKibanaRenderContext(
       <PartitionVisComponent {...wrapperProps} interactive={false} uiState={uiState} />
     );
-    expect(component.find(Settings).prop('legendColorPicker')).toBeUndefined();
+    expect(getLastProps(Settings)?.legendColorPicker).toBeUndefined();
   });
 
   it('should set legendColorPicker when interactive and uiState is provided', () => {
-    const component = shallow(
+    renderWithKibanaRenderContext(
       <PartitionVisComponent {...wrapperProps} interactive={true} uiState={uiState} />
     );
-    expect(component.find(Settings).prop('legendColorPicker')).toBeDefined();
+    expect(getLastProps(Settings)?.legendColorPicker).toBeDefined();
   });
 
   it('hides the legend if the legend toggle is clicked', async () => {
-    const component = mountWithIntl(<PartitionVisComponent {...wrapperProps} />);
-    await actWithTimeout(async () => {
-      await component.update();
-    });
-    findTestSubject(component, 'vislibToggleLegend').simulate('click');
-    await act(async () => {
-      expect(component.find(Settings).prop('showLegend')).toEqual(false);
-    });
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
+    fireEvent.click(await screen.findByTestId('vislibToggleLegend'));
+    expect(getLastProps(Settings)?.showLegend).toEqual(false);
   });
 
   it('defaults on showing the legend for the inner cicle', () => {
-    const component = shallow(<PartitionVisComponent {...wrapperProps} />);
-    expect(component.find(Settings).prop('legendMaxDepth')).toBe(1);
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
+    expect(getLastProps(Settings)?.legendMaxDepth).toBe(1);
   });
 
   it('shows the nested legend when the user requests it', () => {
     const newParams = { ...visParams, nestedLegend: true };
     const newProps = { ...wrapperProps, visParams: newParams };
-    const component = shallow(<PartitionVisComponent {...newProps} />);
-    expect(component.find(Settings).prop('legendMaxDepth')).toBeUndefined();
+    renderWithKibanaRenderContext(<PartitionVisComponent {...newProps} />);
+    expect(getLastProps(Settings)?.legendMaxDepth).toBeUndefined();
   });
 
   it('sets correct legend sizes', () => {
-    const component = shallow(
+    const { rerender } = renderWithKibanaRenderContext(
       <PartitionVisComponent
         {...wrapperProps}
         visParams={{
@@ -238,40 +272,46 @@ describe('PartitionVisComponent', function () {
         }}
       />
     );
-    expect(component.find(Settings).prop('legendSize')).toEqual(80);
+    expect(getLastProps(Settings)?.legendSize).toEqual(80);
 
-    component.setProps({
-      visParams: {
-        ...visParams,
-        legendSize: LegendSize.AUTO,
-      },
-    });
-    expect(component.find(Settings).prop('legendSize')).toBeUndefined();
+    rerender(
+      <PartitionVisComponent
+        {...wrapperProps}
+        visParams={{
+          ...visParams,
+          legendSize: LegendSize.AUTO,
+        }}
+      />
+    );
+    expect(getLastProps(Settings)?.legendSize).toBeUndefined();
 
-    component.setProps({
-      visParams: {
-        ...visParams,
-        legendSize: undefined,
-      },
-    });
-    expect(component.find(Settings).prop('legendSize')).toEqual(130);
+    rerender(
+      <PartitionVisComponent
+        {...wrapperProps}
+        visParams={{
+          ...visParams,
+          legendSize: undefined,
+        }}
+      />
+    );
+    expect(getLastProps(Settings)?.legendSize).toEqual(130);
   });
 
   it('defaults on displaying the tooltip', () => {
-    const component = shallow(<PartitionVisComponent {...wrapperProps} />);
-    expect(component.find(Tooltip).prop('type')).toBe(TooltipType.Follow);
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
+    expect(getLastProps(Tooltip)?.type).toBe(TooltipType.Follow);
   });
 
   it('doesnt show the tooltip when the user requests it', () => {
     const newParams = { ...visParams, addTooltip: false };
     const newProps = { ...wrapperProps, visParams: newParams };
-    const component = shallow(<PartitionVisComponent {...newProps} />);
-    expect(component.find(Tooltip).prop('type')).toBe(TooltipType.None);
+    renderWithKibanaRenderContext(<PartitionVisComponent {...newProps} />);
+    expect(getLastProps(Tooltip)?.type).toBe(TooltipType.None);
   });
 
   it('calls filter callback', () => {
-    const component = shallow(<PartitionVisComponent {...wrapperProps} />);
-    component.find(Settings).first().prop('onElementClick')!([
+    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
+    getLastProps(Settings)?.onElementClick?.([
       [
         [
           {
@@ -314,10 +354,8 @@ describe('PartitionVisComponent', function () {
       ],
     } as unknown as Datatable;
     const newProps = { ...wrapperProps, visData: newVisData };
-    const component = mountWithIntl(<PartitionVisComponent {...newProps} />);
-    expect(findTestSubject(component, 'partitionVisEmptyValues').text()).toEqual(
-      'No results found'
-    );
+    renderWithKibanaRenderContext(<PartitionVisComponent {...newProps} />);
+    expect(screen.getByTestId('partitionVisEmptyValues')).toHaveTextContent('No results found');
   });
 
   it('renders the no results component if there are negative values', () => {
@@ -345,32 +383,33 @@ describe('PartitionVisComponent', function () {
       ],
     } as unknown as Datatable;
     const newProps = { ...wrapperProps, visData: newVisData };
-    const component = mountWithIntl(<PartitionVisComponent {...newProps} />);
-    expect(findTestSubject(component, 'partitionVisNegativeValues').text()).toEqual(
+    renderWithKibanaRenderContext(<PartitionVisComponent {...newProps} />);
+    expect(screen.getByTestId('partitionVisNegativeValues')).toHaveTextContent(
       "Pie chart can't render with negative values."
     );
   });
 
   describe('overrides', () => {
     it('should apply overrides to the settings component', () => {
-      const component = shallow(
+      renderWithKibanaRenderContext(
         <PartitionVisComponent
           {...wrapperProps}
           overrides={{ settings: { onBrushEnd: 'ignore', ariaUseDefaultSummary: true } }}
         />
       );
 
-      const settingsComponent = component.find(Settings);
-      expect(settingsComponent.prop('onBrushEnd')).toBeUndefined();
-      expect(settingsComponent.prop('ariaUseDefaultSummary')).toEqual(true);
+      const settingsProps = getLastProps(Settings);
+      expect(settingsProps?.onBrushEnd).toBeUndefined();
+      expect(settingsProps?.ariaUseDefaultSummary).toEqual(true);
     });
   });
 
   describe('tooltip', () => {
     it('should not have actions if chart is not interactive', () => {
-      const component = shallow(<PartitionVisComponent {...wrapperProps} interactive={false} />);
-      const tooltip = component.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      renderWithKibanaRenderContext(
+        <PartitionVisComponent {...wrapperProps} interactive={false} />
+      );
+      const actions = getLastProps(Tooltip)?.actions;
       expect(actions).toBeUndefined();
     });
     it('should not have actions if chart has only metrics', () => {
@@ -382,15 +421,13 @@ describe('PartitionVisComponent', function () {
         },
       };
 
-      const component = shallow(<PartitionVisComponent {...noBucketParams} />);
-      const tooltip = component.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      renderWithKibanaRenderContext(<PartitionVisComponent {...noBucketParams} />);
+      const actions = getLastProps(Tooltip)?.actions;
       expect(actions).toBeUndefined();
     });
     it('should have tooltip actions when the chart is fully configured and interactive', () => {
-      const component = shallow(<PartitionVisComponent {...wrapperProps} />);
-      const tooltip = component.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
+      const actions = getLastProps(Tooltip)?.actions;
       expect(actions?.length).toBe(1);
       expect(actions).toEqual(
         expect.arrayContaining([
@@ -402,9 +439,8 @@ describe('PartitionVisComponent', function () {
       );
     });
     it('selecting correct actions calls a callback with correct filter data', () => {
-      const component = shallow(<PartitionVisComponent {...wrapperProps} />);
-      const tooltip = component.find(Tooltip);
-      const actions = tooltip.prop('actions') as TooltipAction[];
+      renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
+      const actions = getLastProps(Tooltip)?.actions as TooltipAction[];
       actions[0].onSelect!(
         [
           {
