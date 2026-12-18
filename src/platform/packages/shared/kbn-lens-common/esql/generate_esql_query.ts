@@ -185,7 +185,9 @@ export function generateEsqlQuery(
   uiSettings: UiSettingsReader,
   dateRange: DateRange,
   nowInstant: Date,
-  columnRoles?: ColumnRoles
+  columnRoles?: ColumnRoles,
+  /** ES|QL condition of the chart-scoped panel query, if any. */
+  panelQueryCondition?: string
 ): EsqlQueryResult {
   // esql mode variables
   const partialRows = true;
@@ -210,15 +212,19 @@ export function generateEsqlQuery(
   // indexPattern.title is the actual ES pattern
   // ES|QL Composer API docs: https://github.com/elastic/esql-js/blob/main/src/composer/README.md
   const source = `${esql.src(indexPattern.title)}`;
-  const queryParts: string[] = [`FROM ${source}`];
-
-  let timeFilter: string | undefined;
+  // Repeated by every `FROM` of the query, including the Top values subqueries
+  const sourceFilters: string[] = [];
+  if (panelQueryCondition) {
+    sourceFilters.push(`WHERE ${panelQueryCondition}`);
+  }
   if (indexPattern.timeFieldName) {
     const [ESQL_TIME_RANGE_START, ESQL_TIME_RANGE_END] = TIME_SYSTEM_PARAMS;
     const timeField = `${esql.col(indexPattern.timeFieldName)}`;
-    timeFilter = `WHERE ${timeField} >= ${ESQL_TIME_RANGE_START} AND ${timeField} <= ${ESQL_TIME_RANGE_END}`;
-    queryParts.push(timeFilter);
+    sourceFilters.push(
+      `WHERE ${timeField} >= ${ESQL_TIME_RANGE_START} AND ${timeField} <= ${ESQL_TIME_RANGE_END}`
+    );
   }
+  const queryParts: string[] = [`FROM ${source}`, ...sourceFilters];
 
   const histogramBarsTarget = uiSettings.get<number>(UI_SETTINGS.HISTOGRAM_BAR_TARGET);
   const absDateRange = convertToAbsoluteDateRange(dateRange, nowInstant);
@@ -411,7 +417,7 @@ export function generateEsqlQuery(
       metricFragments,
       innerTermsBucket,
       source,
-      timeFilter,
+      sourceFilters,
       hasTrailingBuckets,
       leadingBucketEntries,
       bucketEsAggsEntries,
@@ -449,7 +455,7 @@ interface BuildBucketPipelineInput {
   metricFragments: string[];
   innerTermsBucket: { col: TermsIndexPatternColumn; index: number } | undefined;
   source: string;
-  timeFilter: string | undefined;
+  sourceFilters: string[];
   hasTrailingBuckets: boolean;
   leadingBucketEntries: Array<readonly [string, GenericIndexPatternColumn]>;
   bucketEsAggsEntries: Array<readonly [string, GenericIndexPatternColumn]>;
@@ -463,7 +469,7 @@ const buildBucketPipeline = (
     metricFragments,
     innerTermsBucket,
     source,
-    timeFilter,
+    sourceFilters,
     hasTrailingBuckets,
     leadingBucketEntries,
     bucketEsAggsEntries,
@@ -574,7 +580,7 @@ const buildBucketPipeline = (
         `WHERE ${groupExpr} IS NOT NULL`,
         buildOuterTopNOtherRemap({
           source,
-          timeFilter,
+          sourceFilters,
           groupExpr,
           scoreFragment,
           sortClause: formatSortKeys([
@@ -692,7 +698,7 @@ const buildBucketPipeline = (
           queryParts.push(
             buildOuterTopNFilter({
               source,
-              timeFilter,
+              sourceFilters,
               groupExpr: fieldExpr,
               scoreFragment,
               sortClause: formatSortKeys(seriesSortKeys),
@@ -770,7 +776,7 @@ const buildBucketPipeline = (
           outerTopNFilters.push(
             buildOuterTopNFilter({
               source,
-              timeFilter,
+              sourceFilters,
               groupExpr: bucketExpr,
               scoreFragment,
               sortClause: formatSortKeys(outerBucketSortKeys),

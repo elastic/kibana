@@ -20,7 +20,7 @@ describe('buildOuterTopNOtherRemap', () => {
     expect(
       buildOuterTopNOtherRemap({
         source: 'kibana_sample_data_logs',
-        timeFilter: 'WHERE timestamp >= ?_tstart AND timestamp <= ?_tend',
+        sourceFilters: ['WHERE timestamp >= ?_tstart AND timestamp <= ?_tend'],
         groupExpr: 'host.keyword',
         scoreFragment: 'AVG(bytes)',
         sortClause: '`AVG(bytes)` DESC',
