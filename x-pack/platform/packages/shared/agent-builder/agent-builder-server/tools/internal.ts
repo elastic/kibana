@@ -48,6 +48,11 @@ export interface InternalToolDefinition<
    */
   getLlmDescription?: LlmDescriptionHandler<TConfig>;
   /**
+   * Optional per-tool replacement for the `agentBuilder:toolTimeout` limit. Only consulted while
+   * that limit is on; return undefined to keep the space default.
+   */
+  getTimeoutOverride?: ToolTimeoutOverrideHandler;
+  /**
    * Optional function to summarize a tool return for conversation history.
    * When provided, this function will be called when processing conversation history
    * to replace large tool results with compact summaries.
@@ -73,6 +78,16 @@ export interface InternalToolDefinition<
    */
   excludeFromMcp?: boolean;
 }
+
+/** A tool-specific execution time limit and a label that names where it came from. */
+export interface ToolTimeoutOverride {
+  timeoutMs: number;
+  label: string;
+}
+
+export type ToolTimeoutOverrideHandler = (context: {
+  defaultTimeoutMs: number;
+}) => MaybePromise<ToolTimeoutOverride | undefined>;
 
 export type InternalToolAvailabilityHandler = (
   context: ToolAvailabilityContext

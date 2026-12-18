@@ -569,6 +569,42 @@ describe('runTool', () => {
     expect(toolHandler.mock.calls[0][1].toolTimeoutMs).toBe(180_000);
   });
 
+  it('lets a tool replace the space limit and names that source when it times out', async () => {
+    toolHandler.mockReturnValue(new Promise(() => {}));
+    tool.getTimeoutOverride = jest
+      .fn()
+      .mockResolvedValue({ timeoutMs: 10, label: 'workflow settings.timeout (5m)' });
+    const managerWithTimeout = new RunnerManager({ ...runnerDeps, toolTimeoutMs: 180_000 });
+
+    const result = await runTool({
+      toolExecutionParams: { toolId: 'test-tool', toolParams: { foo: 'bar' } },
+      parentManager: managerWithTimeout,
+    });
+
+    expect(tool.getTimeoutOverride).toHaveBeenCalledWith({ defaultTimeoutMs: 180_000 });
+    expect(toolHandler.mock.calls[0][1].toolTimeoutMs).toBe(10);
+    expect(result.results).toEqual([
+      expect.objectContaining({
+        type: ToolResultType.error,
+        data: {
+          message: expect.stringContaining('(workflow settings.timeout (5m))'),
+          metadata: { timeout_ms: 10, timeout_source: 'workflow settings.timeout (5m)' },
+        },
+      }),
+    ]);
+  });
+
+  it('does not ask a tool for a timeout override while the limit is off', async () => {
+    tool.getTimeoutOverride = jest.fn();
+
+    await runTool({
+      toolExecutionParams: { toolId: 'test-tool', toolParams: { foo: 'bar' } },
+      parentManager: runnerManager,
+    });
+
+    expect(tool.getTimeoutOverride).not.toHaveBeenCalled();
+  });
+
   it('fails the call with an error naming the setting when the handler outlives the tool timeout', async () => {
     toolHandler.mockReturnValue(new Promise(() => {}));
     const managerWithTimeout = new RunnerManager({ ...runnerDeps, toolTimeoutMs: 10 });
@@ -583,7 +619,7 @@ describe('runTool', () => {
         type: ToolResultType.error,
         data: {
           message: expect.stringContaining('timed out after 0.01s (agentBuilder:toolTimeout)'),
-          metadata: { timeout_ms: 10, timeout_setting: 'agentBuilder:toolTimeout' },
+          metadata: { timeout_ms: 10, timeout_source: 'agentBuilder:toolTimeout' },
         },
       }),
     ]);

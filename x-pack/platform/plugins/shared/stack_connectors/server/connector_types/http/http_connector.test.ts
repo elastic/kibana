@@ -2412,6 +2412,31 @@ describe('execute()', () => {
     expect(requestMock.mock.calls[0][0].keepAlive).toBe(true);
   });
 
+  test('passes fetcher.timeout to the request as its timeout', async () => {
+    const config: ConnectorTypeConfigType = {
+      ...emptyConfig,
+      url: 'https://abc.def',
+    };
+    await connectorType.executor?.({
+      actionId: 'some-id',
+      services,
+      config,
+      secrets: { ...emptySecrets, user: 'abc', password: '123' },
+      params: {
+        method: 'POST',
+        path: '/my-endpoint',
+        fetcher: {
+          timeout: 300_000,
+        },
+      },
+      configurationUtilities,
+      logger: mockedLogger,
+      connectorUsageCollector,
+    });
+
+    expect(requestMock.mock.calls[0][0].timeout).toBe(300_000);
+  });
+
   test('execute passes signal to the request call', async () => {
     const controller = new AbortController();
     const config: ConnectorTypeConfigType = {

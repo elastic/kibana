@@ -115,6 +115,13 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
 
   const interactivityDisabled = !manager.deps.interactivity.enabled;
 
+  const defaultTimeoutMs = manager.deps.toolTimeoutMs;
+  const timeoutOverride =
+    defaultTimeoutMs !== undefined && tool.getTimeoutOverride
+      ? await tool.getTimeoutOverride({ defaultTimeoutMs })
+      : undefined;
+  const timeoutLabel = timeoutOverride?.label ?? AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID;
+
   const toolHandlerExecutionParams: ToolHandlerExecutionParams<TParams> = {
     toolId: tool.id,
     toolCallId,
@@ -158,6 +165,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
           toolHandlerContext = await createToolHandlerContext({
             toolExecutionParams: toolHandlerExecutionParams,
             manager,
+            toolTimeoutOverrideMs: timeoutOverride?.timeoutMs,
           });
           definition = await tool.confirmation.getConfirmation({
             toolParams,
@@ -175,6 +183,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
   toolHandlerContext ??= await createToolHandlerContext({
     toolExecutionParams: toolHandlerExecutionParams,
     manager,
+    toolTimeoutOverrideMs: timeoutOverride?.timeoutMs,
   });
 
   const { toolTimeoutMs } = toolHandlerContext;
@@ -215,10 +224,10 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
           return {
             results: [
               createErrorResult({
-                message: `Tool ${tool.id} timed out after ${err.timeoutMs / 1000}s (${AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID}). Do not re-run the same call unchanged.`,
+                message: `Tool ${tool.id} timed out after ${err.timeoutMs / 1000}s (${timeoutLabel}). Do not re-run the same call unchanged.`,
                 metadata: {
                   timeout_ms: err.timeoutMs,
-                  timeout_setting: AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID,
+                  timeout_source: timeoutLabel,
                 },
               }),
             ],
@@ -304,9 +313,12 @@ type ToolHandlerExecutionParams<TParams = Record<string, unknown>> = Pick<
 export const createToolHandlerContext = async <TParams = Record<string, unknown>>({
   manager,
   toolExecutionParams,
+  toolTimeoutOverrideMs,
 }: {
   toolExecutionParams: ToolHandlerExecutionParams<TParams>;
   manager: RunnerManager;
+  /** Tool-specific time limit that replaces the space default for this call. */
+  toolTimeoutOverrideMs?: number;
 }): Promise<ToolHandlerContext> => {
   const { onEvent, toolId, toolCallId, toolParams, source } = toolExecutionParams;
   const {
@@ -325,9 +337,10 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     skillServiceStart,
     toolManager,
     experimentalFeatures,
-    toolTimeoutMs,
+    toolTimeoutMs: defaultToolTimeoutMs,
     projectRouting,
   } = manager.deps;
+  const toolTimeoutMs = toolTimeoutOverrideMs ?? defaultToolTimeoutMs;
   const spaceId = getCurrentSpaceId({ request });
   const savedObjectsClient = savedObjects.getScopedClient(request);
 
