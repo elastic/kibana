@@ -163,9 +163,18 @@ export class OptionsListControl {
   }
 
   /**
-   * Toggles the include/exclude mode for an open options-list popover.
+   * Switches an open options-list popover to include or exclude its selections.
+   */
+  async setIncludeSelections(include: boolean): Promise<void> {
+    await this.page.testSubj
+      .locator(include ? 'optionsList__includeResults' : 'optionsList__excludeResults')
+      .click();
+  }
+
+  /**
+   * Switches an open options-list popover to exclude its selections.
    */
   async toggleExclude(): Promise<void> {
-    await this.page.testSubj.locator('optionsList__excludeResults').click();
+    await this.setIncludeSelections(false);
   }
 }
