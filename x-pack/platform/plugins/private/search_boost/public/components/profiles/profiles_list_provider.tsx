@@ -17,7 +17,6 @@ import { createItemLookup, toItemsById } from '../item_lookup';
 import { matchesIncludeExclude, matchesSearch } from '../list_matchers';
 import { RowTypesProvider, TYPE_FIELD, TYPE_FIELD_DEFINITION } from '../type_filter';
 import {
-  MANAGED_EDIT_REASON,
   PROFILE_COLUMNS,
   PROFILE_NAME_LABEL,
   PROFILES_LIST_LABELS,
@@ -128,7 +127,6 @@ export const ProfilesListProvider = ({
     onEdit,
     onDuplicate,
     onDelete,
-    editRestriction: (item) => (getItem(item)?.isManaged ? MANAGED_EDIT_REASON : undefined),
     deleteRestriction: (item) => {
       const defaultRuleType = getItem(item)?.defaultRuleType;
       return defaultRuleType && USED_BY_DEFAULT_RULE_REASONS[defaultRuleType];

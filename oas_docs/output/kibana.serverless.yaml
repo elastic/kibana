@@ -72045,8 +72045,15 @@ paths:
                   value:
                     sliIndexRounding:
                       rounding: weekly
+                      schedule:
+                        - from: null
+                          rounding: legacy
+                        - from: '2027-01-01T00:00:00.000Z'
+                          rounding: monthly
+                        - from: '2027-01-22T00:00:00.000Z'
+                          rounding: weekly
                       source: settings
-                      updatedAt: '2026-11-21T10:00:00.000Z'
+                      updatedAt: '2027-01-21T10:00:00.000Z'
                     sliRetention:
                       effective:
                         enabled: true
@@ -72060,6 +72067,11 @@ paths:
                   value:
                     sliIndexRounding:
                       rounding: monthly
+                      schedule:
+                        - from: null
+                          rounding: legacy
+                        - from: '2027-01-01T00:00:00.000Z'
+                          rounding: monthly
                       source: default
                       updatedAt: null
                     sliRetention:
@@ -72150,7 +72162,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. To update `sliRetention`, you must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed. A saved `sliIndexRounding` is not applied to SLI data yet.<br/><br/>[Required authorization] Route required privileges: slo_write.
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. To update `sliRetention`, you must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed. A change of `sliIndexRounding` applies to SLI data from the next UTC day, or from the start of the pending segment of `sliIndexRounding.schedule` when there is one.<br/><br/>[Required authorization] Route required privileges: slo_write.
       operationId: updateSloGlobalSettingsOp
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -72171,7 +72183,7 @@ paths:
                     enabled: true
                     periodDays: 365
               setSliIndexRounding:
-                summary: Save weekly as the requested SLI index rounding
+                summary: Write SLI data to weekly indices from the next UTC day
                 value:
                   sliIndexRounding:
                     rounding: weekly
@@ -72181,7 +72193,7 @@ paths:
               properties:
                 sliIndexRounding:
                   additionalProperties: false
-                  description: The SLI index rounding settings. The request replaces the whole block. The saved rounding is not applied to SLI data yet.
+                  description: The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day, or from the start of the pending schedule segment when there is one.
                   type: object
                   properties:
                     rounding:
@@ -72219,6 +72231,9 @@ paths:
                   value:
                     sliIndexRounding:
                       rounding: monthly
+                      schedule:
+                        - from: null
+                          rounding: monthly
                       source: default
                       updatedAt: null
                     sliRetention:
@@ -189827,6 +189842,30 @@ components:
                 - weekly
                 - daily
               type: string
+            schedule:
+              description: 'The rounding schedule applied to the SLI data of every SLO, oldest segment first, or null when it was not created yet. A segment in effect never changes: a saved rounding applies from the next UTC day, or replaces the rounding of the pending segment when there is one.'
+              items:
+                type: object
+                properties:
+                  from:
+                    description: The first @timestamp routed with this rounding, or null for the first segment
+                    format: date-time
+                    maxLength: 128
+                    nullable: true
+                    type: string
+                  rounding:
+                    description: 'The period covered by each dated SLI index. `legacy` keeps the rounding each SLO resources version used before the schedule: monthly before 3.6, daily for 3.6, monthly after.'
+                    enum:
+                      - legacy
+                      - monthly
+                      - weekly
+                      - daily
+                    type: string
+                required:
+                  - from
+                  - rounding
+              nullable: true
+              type: array
             source:
               description: 'Where the rounding comes from: `default` is the value Elastic chooses when nothing is saved, and `settings` is the saved value'
               enum:
@@ -189843,6 +189882,7 @@ components:
             - rounding
             - source
             - updatedAt
+            - schedule
         sliRetention:
           additionalProperties: true
           description: '`enabled` and `periodDays` hold the saved values, or the defaults when nothing was saved.'

@@ -73,6 +73,7 @@ jest.mock('../../../hooks/use_application_links', () => {
           return '/sessions';
         },
         errorsHref: '/errors',
+        pageErrorsHref: () => '/page-errors-href',
         versionErrorsHref: (version: string) => `/errors?version=${version}`,
       };
     },
@@ -187,6 +188,9 @@ const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
     { page: '/', sessions: 30, bounceRate: 0.4 },
     { page: '/products', sessions: 10, bounceRate: 0.1 },
   ],
+  hasSummaries: true,
+  isComplete: true,
+  summariesWithoutRoutes: false,
 };
 
 const versionRow = (version: string, firstSeen: number, sessions: number): VersionRow => ({
@@ -227,17 +231,24 @@ const NO_VITAL = { p75Ms: null, sampleCount: 0, ratings: null };
 
 const USAGE_RESPONSE: ApplicationUsageResponse = {
   serviceName: 'shop',
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
   environments: [],
   summariesQuery: null,
   topPages: [
     {
       url: 'https://shop.example.com/',
       pageLoads: 9,
+      routeChanges: 0,
       loadTimeP75Ms: 1200,
       lcpP75Ms: null,
       inpP75Ms: null,
       clsP75: null,
+      lcpSamples: null,
+      inpSamples: null,
+      clsSamples: null,
       jsErrors: null,
+      apdex: null,
+      apdexSamples: 0,
     },
   ],
   breakdowns: {
@@ -272,7 +283,7 @@ const response = (pageLoads: number): ApplicationOverviewResponse => ({
       fcp: NO_VITAL,
       ttfb: NO_VITAL,
     },
-    trend: [{ timestamp: 1_000, pageLoads, loadTimePercentileMs: 2412.5 }],
+    trend: [{ timestamp: 1_000, pageLoads, loadTimePercentileMs: 2412.5, experienceScore: null }],
     trendHistogram: { interval: { value: 60, unit: 's' }, start: 0, end: 60_000 },
   },
   environments: ['production', 'staging'],
@@ -308,6 +319,8 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
   jsErrors: compared(3, 3),
   failedHttpRequests: compared(0.25, 0.25),
   requestLatency: compared(180, null),
+  experienceScore: compared(0.9, 0.85),
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
   discover: {
     sessions: 'sessions-query',
     errorFreeSessions: 'error-free-query',
@@ -320,6 +333,8 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
   counts: {
     sessionsWithErrors: 40,
     loadTimeSamples: pageLoads,
+    experience: { good: 90, tolerating: 0, frustrated: 10 },
+    experienceSamples: 100,
     httpRequests: 8,
     failedHttpRequests: 2,
   },
@@ -392,6 +407,8 @@ const mockSearch = ({
 const mockTimeZoneSetting = (timeZoneSetting: string) =>
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    // A reader: the Session Apdex KPI offers no edit of T.
+    application: { capabilities: {} },
     uiSettings: createUiSettingsMock({ 'dateFormat:tz': timeZoneSetting }),
   } as unknown as ReturnType<typeof useKibanaServices>);
 
@@ -415,6 +432,8 @@ beforeEach(() => {
   jest.mocked(useTimeRange).mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange });
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    // A reader: the Session Apdex KPI offers no edit of T.
+    application: { capabilities: {} },
     lens: { EmbeddableComponent: jest.fn() },
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -1488,19 +1507,21 @@ describe('OtelOverview', () => {
     expect(screen.queryByTestId('digitalExperienceOverviewUsageError')).not.toBeInTheDocument();
   });
 
-  it('lists the entry pages with their sessions and bounce rate, each opening its sessions', async () => {
+  it('shows the sessions that started on each top page and their bounce rate, opening its sessions', async () => {
     renderOverview();
 
-    const panel = await screen.findByTestId('digitalExperienceOverviewEntryPages');
-    expect(await within(panel).findByTitle('/products')).toBeInTheDocument();
-    expect(within(panel).getByText('30')).toBeInTheDocument();
-    expect(within(panel).getByText('40%')).toBeInTheDocument();
-    expect(
-      within(panel).getAllByTestId('digitalExperienceOverviewEntryPageSessionsLink')[0]
-    ).toHaveAttribute('href', '/sessions');
+    const panel = await screen.findByTestId('digitalExperienceOverviewTopPages');
+    // The page's URL is named by its path in the session summaries
+    const entries = await within(panel).findByTestId('digitalExperienceTopPageEntries');
+    expect(entries).toHaveTextContent('30');
+    expect(entries).toHaveAttribute('href', '/sessions');
+    expect(within(panel).getByTestId('digitalExperienceTopPageBounceRate')).toHaveTextContent(
+      '40%'
+    );
+    expect(screen.queryByTestId('digitalExperienceOverviewEntryPages')).not.toBeInTheDocument();
   });
 
-  it('narrows the entry pages by the Overview filters', async () => {
+  it('narrows the entries of the top pages by the Overview filters', async () => {
     mockFilters({ browser: include('Chrome') });
     renderOverview();
 
@@ -1516,29 +1537,23 @@ describe('OtelOverview', () => {
     );
   });
 
-  it('shows a retryable error instead of the entry pages only', async () => {
-    let entryPagesFail = true;
+  it('keeps the top pages when their entries fail to load, without the entries', async () => {
     fetch.mockImplementation(async (endpoint: string) => {
-      if (endpoint !== ENTRY_PAGES_ENDPOINT) {
-        return respond(endpoint);
-      }
-      if (entryPagesFail) {
+      if (endpoint === ENTRY_PAGES_ENDPOINT) {
         throw new Error('Could not load the entry pages.');
       }
-      return ENTRY_PAGES_RESPONSE;
+      return respond(endpoint);
     });
     renderOverview();
 
-    expect(
-      await screen.findByTestId('digitalExperienceOverviewEntryPagesError')
-    ).toBeInTheDocument();
-    await findPageLoads('1,533');
-    expect(screen.getByTestId('digitalExperienceOverviewTopPages')).toBeInTheDocument();
-
-    entryPagesFail = false;
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewEntryPagesRetry'));
-
-    expect(await screen.findByTitle('/products')).toBeInTheDocument();
+    const panel = await screen.findByTestId('digitalExperienceOverviewTopPages');
+    expect(await within(panel).findByTitle('https://shop.example.com/')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(panel).queryByTestId('digitalExperienceTopPageEntriesLoading')
+      ).not.toBeInTheDocument()
+    );
+    expect(within(panel).queryByTestId('digitalExperienceTopPageEntries')).not.toBeInTheDocument();
   });
 
   it('lists the versions with their sessions and opens the comparison of one', async () => {

@@ -6,7 +6,7 @@
  */
 
 import type { AppDeepLinkLocations, Capabilities } from '@kbn/core/public';
-import { OBSERVABILITY_ALERTING_IMPORTS_PATH } from '@kbn/deeplinks-observability';
+import { OBSERVABILITY_ALERTING_EXTERNAL_SOURCES_PATH } from '@kbn/deeplinks-observability';
 import {
   OBSERVABILITY_ALERTING_ACTION_POLICIES_DEEP_LINK_ID,
   OBSERVABILITY_ALERTING_ALERTS_DEEP_LINK_ID,
@@ -196,7 +196,7 @@ describe('getObservabilityAlertingDeepLinks', () => {
     });
   });
 
-  it('registers no deep link for the Import alerts page, so search and navigation cannot reach it', () => {
+  it('registers no deep link for the External Sources page, so search and navigation cannot reach it', () => {
     // A user who can open the page: Universal Alerts and connector read access.
     const everyCapabilitySet = capabilities({
       actions: { show: true },
@@ -209,7 +209,7 @@ describe('getObservabilityAlertingDeepLinks', () => {
     [undefined, everyCapabilitySet].forEach((caps) => {
       expect(
         getObservabilityAlertingDeepLinks(caps).filter(
-          ({ path }) => path === OBSERVABILITY_ALERTING_IMPORTS_PATH
+          ({ path }) => path === OBSERVABILITY_ALERTING_EXTERNAL_SOURCES_PATH
         )
       ).toEqual([]);
     });
