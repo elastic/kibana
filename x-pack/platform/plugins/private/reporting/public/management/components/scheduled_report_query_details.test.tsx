@@ -67,6 +67,18 @@ describe('ScheduledReportQueryDetails', () => {
     expect(screen.getByTestId('scheduledReportQuery')).toHaveTextContent('FROM logs-*');
   });
 
+  it('shows an Open in Discover button that calls openInApp', () => {
+    const openInApp = jest.fn();
+    render(
+      <ScheduledReportQueryDetails
+        locatorParams={locator({ query: { esql: 'FROM logs-*' } })}
+        openInApp={openInApp}
+      />
+    );
+    screen.getByTestId('scheduledReportOpenInDiscover').click();
+    expect(openInApp).toHaveBeenCalledTimes(1);
+  });
+
   describe('getFilterLabel', () => {
     it('uses the alias when set', () => {
       expect(getFilterLabel({ meta: { alias: 'My filter', key: 'a' } })).toBe('My filter');

@@ -23,6 +23,7 @@ export interface ScheduledReportFlyoutProps {
   scheduledReport: Partial<ScheduledReport>;
   availableReportTypes: ReportTypeData[];
   locatorParams?: LocatorParams[];
+  openInApp?: () => void;
   onClose: () => void;
 }
 
@@ -30,6 +31,7 @@ export const EditScheduledReportFlyout = ({
   scheduledReport,
   availableReportTypes,
   locatorParams,
+  openInApp,
   onClose,
 }: ScheduledReportFlyoutProps) => {
   const {
@@ -108,6 +110,7 @@ export const EditScheduledReportFlyout = ({
       <ScheduledReportForm
         scheduledReport={scheduledReport}
         locatorParams={locatorParams}
+        openInApp={openInApp}
         availableReportTypes={availableReportTypes}
         onClose={onClose}
         onSubmitForm={onSubmit}

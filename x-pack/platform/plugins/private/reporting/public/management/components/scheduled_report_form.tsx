@@ -99,6 +99,7 @@ export interface ScheduledReportFormProps {
   editMode?: boolean;
   readOnly?: boolean;
   locatorParams?: LocatorParams[];
+  openInApp?: () => void;
 }
 
 const CcBccFields = ({ readOnly }: { readOnly?: boolean }) => (
@@ -139,6 +140,7 @@ export const ScheduledReportForm = ({
   editMode,
   readOnly,
   locatorParams,
+  openInApp,
 }: ScheduledReportFormProps) => {
   const {
     application: { capabilities },
@@ -366,7 +368,7 @@ export const ScheduledReportForm = ({
                 />
               )}
             </ResponsiveFormGroup>
-            <ScheduledReportQueryDetails locatorParams={locatorParams} />
+            <ScheduledReportQueryDetails locatorParams={locatorParams} openInApp={openInApp} />
             <ResponsiveFormGroup
               title={<h3>{i18n.SCHEDULED_REPORT_FORM_SCHEDULE_SECTION_TITLE}</h3>}
             >
