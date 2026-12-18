@@ -37,14 +37,76 @@ The mock is strict. A request with no recorded answer fails with a message that 
 | `metrics/rebase_recorded_metrics.ts` | Shifts timestamps and stamps the unit id. |
 | `metrics/read_archive.ts`, `load_recorded_metrics.ts` | Read an archive and load it into the data stream. |
 | `metrics/save_archive.ts` | Writes an archive from a running stack. |
+| `metrics/stats_paths.ts` | Flattens stats to one line per value, moves series buckets in time, and reads series for checks. |
 | `recordings.ts` | Reads the files of a recording. |
+| `replay_metrics.ts` | One call that loads a recording's metrics into Elasticsearch and returns the unit id and the window. |
+| `unit_secrets.ts` | Dummy secret values for the credential names of a recorded unit. |
 | `cli/` | The `streams_fixtures` command. |
 
-## Run the tests
+## Use a recording in a test
+
+Every test type follows one pattern. The test loads a recording's metrics with `replayRecordedMetrics`, asks the real code for stats over the returned window, and compares the answer with `expectedStats`. It removes the metrics in `afterAll`.
+
+```ts
+const replayed = await replayRecordedMetrics({ esClient, recording: 'demo_run' });
+
+const stats = await statsClient.getStats({
+  unitId: replayed.unitId,
+  unit: replayed.unit,
+  request: { filter: { time_range: replayed.window } },
+});
+
+expect(flattenStats(stats.components)).toStrictEqual(
+  flattenStats(replayed.expectedStats.components)
+);
+// afterAll:
+await replayed.remove();
+```
+
+`expectedStats` includes the series. Replay rounds its time shift to the bucket width of the recorded series, so every document lands in the bucket where it was recorded, and `expectedStats` has its bucket starts moved by the same shift. Series compare bucket by bucket. Pass `exactShift: true` to put the newest document exactly on the anchor. The series buckets then differ from the recording, so only totals and rules apply.
+
+### What a failure looks like
+
+`flattenStats` writes one entry per value, so a failed comparison lists only the paths that differ:
+
+```
+- "destinations.es-dev.latency.average.value": 0.1754090732195122
++ "destinations.es-dev.latency.average.value": null
+- "destinations.es-prod.events.incoming.series.points.3.value": 150
++ "destinations.es-prod.events.incoming.series.points.3.value": 140
+```
+
+A recording holds what the real stack answered when it was recorded. A difference means one of two things. The stats code changed behaviour, or the recording is stale. If the change is wanted, record again (`record --force`), so the new answer still comes from the real stack and not from the code under test.
+
+### Three ways to check, from weakest to strongest
+
+1. **Against the recorded stats.** This catches regressions. It cannot tell if the recorded answer is right.
+2. **Against numbers checked by hand.** A person sums the raw documents once, and the test holds the result as static values. See `VERIFIED_DESTINATION_ITEMS` in `server/integration_tests/unit_all_component_stats.test.ts`.
+3. **Against rules that hold for any recording.** A destination that received items has a positive latency. Percentages stay between 0 and 100. The buckets of a series add up to its total. These need no recorded number, so they apply to every new recording.
+
+A test that stores the unit through Kibana also starts the mock with `startDistributorMock({ recording: loadDistributorRecording('demo_run') })` and sends `{ unit, secrets: dummySecretsFor(unit) }`. Name the recording once, in a constant, so a new recording is one change.
+
+### Jest unit tests
+
+These cover the helpers and the command. They need no stack.
 
 ```sh
 node scripts/jest x-pack/platform/plugins/shared/streams/test/fixtures_support
+```
 
+### Jest integration test
+
+This runs the real `UnitStatsClient` against a real Elasticsearch that the test starts. It needs no Kibana and no Docker. It runs once for every folder in `fixtures/recordings/`. The example is `server/integration_tests/unit_all_component_stats.test.ts`. Name a test file for the state it covers.
+
+```sh
+node scripts/jest_integration --config x-pack/platform/plugins/shared/streams/jest.integration.config.js
+```
+
+### Scout API test
+
+This runs the real routes in a Kibana with the mock distributor and a mock encryption key. The example is `test/scout_streams_v2/api/tests/unit_replay.spec.ts`. A Scout run stops local dev Elasticsearch containers with the same names (`es01`, `es02`, `uiam`, `uiam-cosmosdb`).
+
+```sh
 node scripts/scout run-tests --arch serverless --domain observability_complete \
   --config x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/playwright.config.ts
 ```

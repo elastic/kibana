@@ -97,21 +97,6 @@ export const alignWindow = ({
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Drops `series`, which depends on bucket alignment. */
-export const stripSeries = (value: unknown): unknown => {
-  if (Array.isArray(value)) {
-    return value.map(stripSeries);
-  }
-  if (!isRecord(value)) {
-    return value;
-  }
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => key !== 'series')
-      .map(([key, entry]) => [key, stripSeries(entry)])
-  );
-};
-
 /**
  * The unit as the distributor received it. The request holds `unit_yaml`, which has no secrets,
  * so the recording needs no second read of the unit from Kibana.
@@ -189,7 +174,7 @@ export const runRecord = async ({
   deps.writeJson(join(directory, 'distributor.json'), distributor);
   deps.writeJson(join(directory, 'unit.json'), unit);
   deps.writeJson(join(directory, 'expected_stats.json'), {
-    components: stripSeries(stats.components),
+    components: stats.components,
   });
   deps.writeJson(join(directory, 'manifest.json'), {
     description: `Recorded from a local Streams stack on ${new Date(endMs).toISOString().slice(0, 10)}.`,
@@ -197,7 +182,7 @@ export const runRecord = async ({
     window,
     metrics: { stream: UNIT_METRICS_STREAM, unitId, documents: count },
     distributor: { exchanges: distributor.exchanges.length },
-    expectedStats: 'The real _stats answer for the window, without series.',
+    expectedStats: 'The real _stats answer for the window, series included.',
   });
   deps.log(`Wrote ${directory} (${count} metric documents).`);
 };

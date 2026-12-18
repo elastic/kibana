@@ -30,22 +30,33 @@ const toEpochMs = (value: string, field: string, index: number): number => {
  * Moves all recorded metrics in time with one shift, so every document keeps its distance to the
  * others and to its own `start_timestamp`. A time-series data stream only accepts timestamps near
  * now, so the shift puts the newest document on `anchor`.
+ *
+ * With `roundShiftToMs`, the shift is rounded down to a multiple of it, so the newest document
+ * lands at most that long before `anchor`. Stats bucket time on a grid aligned to the epoch. A
+ * shift that is a multiple of the bucket width keeps every document in the bucket it was recorded
+ * in. Without it, the shift is exact.
  */
 export const rebaseRecordedMetrics = ({
   documents,
   anchor,
   unitId,
+  roundShiftToMs,
 }: {
   documents: readonly MetricsDocument[];
   anchor: Date;
   unitId: string;
+  roundShiftToMs?: number;
 }): { documents: MetricsDocument[]; shiftMs: number } => {
   const newestMs = documents.reduce(
     (newest, document, index) =>
       Math.max(newest, toEpochMs(document['@timestamp'], '@timestamp', index)),
     Number.NEGATIVE_INFINITY
   );
-  const shiftMs = documents.length === 0 ? 0 : anchor.getTime() - newestMs;
+  const exactShiftMs = documents.length === 0 ? 0 : anchor.getTime() - newestMs;
+  const shiftMs =
+    roundShiftToMs === undefined
+      ? exactShiftMs
+      : Math.floor(exactShiftMs / roundShiftToMs) * roundShiftToMs;
 
   const rebased = documents.map((document, index) => {
     const shifted = Object.fromEntries(
