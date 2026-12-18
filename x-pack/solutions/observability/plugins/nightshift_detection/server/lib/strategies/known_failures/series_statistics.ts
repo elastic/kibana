@@ -53,8 +53,9 @@ export function measureStoredSeries({
   const windowStart = end - windowMinutes * MINUTE_MS;
   // From the previous tick's window: that tick may have read the series before its rule run stored
   // the newest minutes, and this one after. A breach there may only be confirmed by one here, so the
-  // minutes a breach looks back on come too. At most an hour of newest minutes, so a tick that
-  // catches up still has its baseline in the window.
+  // minutes a breach looks back on come too. A tick that catches up is covered by its window, which
+  // starts where the previous tick stopped. The hour cap only keeps the baseline in the window if a
+  // window ever spans more than an hour.
   const newestStart = Math.max(
     Math.min(end - newestMinutes * MINUTE_MS, windowFrom - everyMinutes * MINUTE_MS) -
       (confirmationMinutes - 1) * MINUTE_MS,
