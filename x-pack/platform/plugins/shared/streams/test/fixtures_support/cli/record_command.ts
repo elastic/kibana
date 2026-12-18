@@ -11,8 +11,13 @@ import { join } from 'path';
 import { Client } from '@elastic/elasticsearch';
 import { parse } from 'yaml';
 import { RECORDINGS_DIR } from '../distributor/load_recording';
+import { redactRecording } from '../distributor/recording';
 import type { DistributorRecording } from '../distributor/recording';
-import { RECORD_START_PATH, RECORD_STOP_PATH } from '../distributor/recording_proxy';
+import {
+  RECORD_START_PATH,
+  RECORD_STOP_PATH,
+  RECORD_UNIT_PARAM,
+} from '../distributor/recording_proxy';
 import { saveArchive } from '../metrics/save_archive';
 import { UNIT_METRICS_STREAM } from '../metrics/load_recorded_metrics';
 import { DEFAULT_PROXY_PORT } from './proxy_command';
@@ -33,6 +38,8 @@ export interface RecordFlags {
   auth?: string;
   flushSeconds?: number;
   force?: boolean;
+  /** One sentence for the manifest that says what state the recording holds. */
+  description?: string;
 }
 
 export interface RecordOptions {
@@ -47,6 +54,7 @@ export interface RecordOptions {
   password: string;
   flushSeconds: number;
   force: boolean;
+  description?: string;
   directory: string;
 }
 
@@ -73,6 +81,7 @@ export const resolveRecordOptions = (flags: RecordFlags): RecordOptions => {
     password: passwordParts.join(':'),
     flushSeconds: flags.flushSeconds ?? 45,
     force: flags.force ?? false,
+    description: flags.description,
     directory: join(RECORDINGS_DIR, name),
   };
 };
@@ -126,7 +135,7 @@ export interface RecordDeps {
   now: () => number;
   sleep: (milliseconds: number) => Promise<void>;
   runShell: (command: string) => Promise<number>;
-  startCapture: () => Promise<void>;
+  startCapture: (unitId: string) => Promise<void>;
   stopCapture: () => Promise<DistributorRecording>;
   saveMetrics: (args: { window: TimeWindow; directory: string }) => Promise<{ count: number }>;
   fetchStats: (window: TimeWindow) => Promise<{ components: unknown }>;
@@ -143,13 +152,13 @@ export const runRecord = async ({
   options: RecordOptions;
   deps: RecordDeps;
 }): Promise<void> => {
-  const { name, run, unitId, flushSeconds, force, directory } = options;
+  const { name, run, unitId, flushSeconds, force, description, directory } = options;
 
   if (deps.exists(directory) && !force) {
     throw new Error(`Recording ${name} exists. Pass --force to replace it.`);
   }
 
-  await deps.startCapture();
+  await deps.startCapture(unitId);
   deps.log(`Recording started. Running: ${run}`);
   const startMs = deps.now();
   const exitCode = await deps.runShell(run);
@@ -171,13 +180,15 @@ export const runRecord = async ({
   }
   const stats = await deps.fetchStats(window);
 
-  deps.writeJson(join(directory, 'distributor.json'), distributor);
+  deps.writeJson(join(directory, 'distributor.json'), redactRecording(distributor));
   deps.writeJson(join(directory, 'unit.json'), unit);
   deps.writeJson(join(directory, 'expected_stats.json'), {
     components: stats.components,
   });
   deps.writeJson(join(directory, 'manifest.json'), {
-    description: `Recorded from a local Streams stack on ${new Date(endMs).toISOString().slice(0, 10)}.`,
+    description:
+      description ??
+      `Recorded from a local Streams stack on ${new Date(endMs).toISOString().slice(0, 10)}.`,
     run,
     window,
     metrics: { stream: UNIT_METRICS_STREAM, unitId, documents: count },
@@ -232,8 +243,9 @@ export const runRecordCommand = async (flags: RecordFlags): Promise<void> => {
       now: () => Date.now(),
       sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
       runShell: runShellCommand,
-      startCapture: async () => {
-        await post(`${proxyUrl}${RECORD_START_PATH}`, {});
+      startCapture: async (capturedUnitId) => {
+        const query = new URLSearchParams({ [RECORD_UNIT_PARAM]: capturedUnitId });
+        await post(`${proxyUrl}${RECORD_START_PATH}?${query}`, {});
       },
       stopCapture: async () => JSON.parse(await post(`${proxyUrl}${RECORD_STOP_PATH}`, {})),
       saveMetrics: ({ window, directory }) =>

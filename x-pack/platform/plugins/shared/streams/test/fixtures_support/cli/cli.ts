@@ -39,6 +39,7 @@ record options:
   --es-ca <path>        CA certificate of Elasticsearch.
   --auth <user:pass>    Credentials for Kibana and Elasticsearch (default elastic_serverless:changeme).
   --flush-seconds <n>   Wait after the run for the last metrics (default 45).
+  --description <text>  One sentence for the manifest that says what state the recording holds.
   --force               Replace an existing recording.
 `;
 
@@ -60,6 +61,7 @@ export const runStreamsFixturesCli = async (argv: string[]): Promise<number> => 
         auth: { type: 'string' },
         'flush-seconds': { type: 'string' },
         force: { type: 'boolean' },
+        description: { type: 'string' },
       },
     });
     const [name] = positionals;
@@ -80,6 +82,7 @@ export const runStreamsFixturesCli = async (argv: string[]): Promise<number> => 
       flushSeconds:
         values['flush-seconds'] === undefined ? undefined : Number(values['flush-seconds']),
       force: values.force,
+      description: values.description,
     });
     return 0;
   }

@@ -23,7 +23,7 @@ import { replayRecordedMetrics } from '../../../fixtures_support/replay_metrics'
 import type { ReplayedMetrics } from '../../../fixtures_support/replay_metrics';
 import { dummySecretsFor } from '../../../fixtures_support/unit_secrets';
 
-const RECORDING = 'demo_run';
+const RECORDING = 'all_components_successful_traffic';
 const { unit } = loadRecordingFiles(RECORDING);
 
 // The recording keeps credential names only. The mock ignores the sealed values.

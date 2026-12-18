@@ -1,0 +1,276 @@
+{
+  "components": {
+    "destinations": {
+      "es-prod": {
+        "latency": {
+          "average": {
+            "value": 0.05946164821739131,
+            "unit": "s"
+          }
+        },
+        "events": {
+          "incoming": {
+            "total": {
+              "value": 1185,
+              "unit": "{item}"
+            },
+            "rate": {
+              "value": 5.082325088672634,
+              "unit": "{item}",
+              "time_unit": "s"
+            },
+            "series": {
+              "bucket_ms": 10000,
+              "points": [
+                {
+                  "start": "2026-12-18T20:55:10.000Z",
+                  "value": 195
+                },
+                {
+                  "start": "2026-12-18T20:55:40.000Z",
+                  "value": 150
+                },
+                {
+                  "start": "2026-12-18T20:56:10.000Z",
+                  "value": 180
+                },
+                {
+                  "start": "2026-12-18T20:56:40.000Z",
+                  "value": 150
+                },
+                {
+                  "start": "2026-12-18T20:57:10.000Z",
+                  "value": 180
+                },
+                {
+                  "start": "2026-12-18T20:57:40.000Z",
+                  "value": 150
+                },
+                {
+                  "start": "2026-12-18T20:58:10.000Z",
+                  "value": 180
+                }
+              ]
+            }
+          },
+          "failed": {
+            "rate": {
+              "value": 3.345327906468063,
+              "unit": "{item}",
+              "time_unit": "s"
+            },
+            "percentage": {
+              "value": 65.82278481012659,
+              "unit": "%"
+            },
+            "authentication": {
+              "rate": {
+                "value": 3.345327906468063,
+                "unit": "{item}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 65.82278481012659,
+                "unit": "%"
+              }
+            },
+            "authorization": {
+              "rate": {
+                "value": 0,
+                "unit": "{item}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            }
+          }
+        }
+      },
+      "es-dev": {
+        "latency": {
+          "average": {
+            "value": 0.06066674192035399,
+            "unit": "s"
+          }
+        },
+        "events": {
+          "incoming": {
+            "total": {
+              "value": 1165,
+              "unit": "{item}"
+            },
+            "rate": {
+              "value": 4.996547450045248,
+              "unit": "{item}",
+              "time_unit": "s"
+            },
+            "series": {
+              "bucket_ms": 10000,
+              "points": [
+                {
+                  "start": "2026-12-18T20:55:10.000Z",
+                  "value": 195
+                },
+                {
+                  "start": "2026-12-18T20:55:40.000Z",
+                  "value": 150
+                },
+                {
+                  "start": "2026-12-18T20:56:10.000Z",
+                  "value": 180
+                },
+                {
+                  "start": "2026-12-18T20:56:40.000Z",
+                  "value": 150
+                },
+                {
+                  "start": "2026-12-18T20:57:10.000Z",
+                  "value": 180
+                },
+                {
+                  "start": "2026-12-18T20:57:40.000Z",
+                  "value": 150
+                },
+                {
+                  "start": "2026-12-18T20:58:10.000Z",
+                  "value": 160
+                }
+              ]
+            }
+          },
+          "failed": {
+            "rate": {
+              "value": 3.2595502678406767,
+              "unit": "{item}",
+              "time_unit": "s"
+            },
+            "percentage": {
+              "value": 65.23605150214593,
+              "unit": "%"
+            },
+            "authentication": {
+              "rate": {
+                "value": 3.2595502678406767,
+                "unit": "{item}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 65.23605150214593,
+                "unit": "%"
+              }
+            },
+            "authorization": {
+              "rate": {
+                "value": 0,
+                "unit": "{item}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            }
+          }
+        }
+      }
+    },
+    "processors": {
+      "uppercase-message": {
+        "instances": [
+          {
+            "pipeline_id": "main",
+            "route_index": 0,
+            "processing_duration": {
+              "average": {
+                "value": 7.380447257383966e-7,
+                "unit": "s"
+              }
+            },
+            "events": {
+              "incoming": {
+                "rate": {
+                  "value": 5.082325088672634,
+                  "unit": "{item}",
+                  "time_unit": "s"
+                }
+              },
+              "failed": {
+                "rate": {
+                  "value": null,
+                  "unit": "{item}",
+                  "time_unit": "s"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "sources": {
+      "input": {
+        "events": {
+          "accepted": {
+            "rate": {
+              "value": 10.973405628711593,
+              "unit": "{item}",
+              "time_unit": "s"
+            }
+          }
+        },
+        "requests": {
+          "rate": {
+            "value": 1.0629416371883258,
+            "unit": "{request}",
+            "time_unit": "s"
+          },
+          "failed": {
+            "rate": {
+              "value": 0,
+              "unit": "{request}",
+              "time_unit": "s"
+            },
+            "percentage": {
+              "value": 0,
+              "unit": "%"
+            },
+            "authentication": {
+              "rate": {
+                "value": 0,
+                "unit": "{request}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            },
+            "authorization": {
+              "rate": {
+                "value": 0,
+                "unit": "{request}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            },
+            "throttled": {
+              "rate": {
+                "value": 0,
+                "unit": "{request}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

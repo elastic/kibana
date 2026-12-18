@@ -19,6 +19,10 @@ import {
 
 export const RECORD_START_PATH = '/_record/start';
 export const RECORD_STOP_PATH = '/_record/stop';
+/** Query parameter of the start call: capture only the PUTs of this unit. */
+export const RECORD_UNIT_PARAM = 'unit';
+
+const UNIT_PATH_PATTERN = /^\/v1\/units\/([^/]+)$/;
 
 /** PEM contents of the client certificate the real distributor expects, when it uses mTLS. */
 export interface RecordingProxyTls {
@@ -88,6 +92,7 @@ export const startRecordingProxy = async ({
   const sendRequest = target.protocol === 'https:' ? httpsRequest : httpRequest;
 
   let isRecording = false;
+  let capturedUnitId: string | undefined;
   let exchanges: RecordedExchange[] = [];
 
   const forward = ({
@@ -149,6 +154,12 @@ export const startRecordingProxy = async ({
       return;
     }
 
+    // Kibana republishes every stored unit on a schedule. Those PUTs are not part of this run.
+    const putUnitId = method === 'PUT' ? UNIT_PATH_PATTERN.exec(path)?.[1] : undefined;
+    if (capturedUnitId !== undefined && putUnitId !== undefined && putUnitId !== capturedUnitId) {
+      return;
+    }
+
     const pathTemplate = toPathTemplate({ method, path });
     const requestKey = getRequestKey(body);
     const isRepeat = exchanges.some(
@@ -179,6 +190,7 @@ export const startRecordingProxy = async ({
 
     if (method === 'POST' && pathname === RECORD_START_PATH) {
       isRecording = true;
+      capturedUnitId = new URLSearchParams(search).get(RECORD_UNIT_PARAM) ?? undefined;
       exchanges = [];
       res.writeHead(204).end();
       return;

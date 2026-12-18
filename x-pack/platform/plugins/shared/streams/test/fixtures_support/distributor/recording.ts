@@ -33,6 +33,21 @@ export interface DistributorRecording {
  */
 const VOLATILE_REQUEST_FIELDS: readonly string[] = ['credentials', 'config_hash'];
 
+/** What replaces the sealed credential that the distributor writes into a compiled config. */
+export const SEALED_PLACEHOLDER = 'sealed: v1.REDACTED';
+
+const SEALED_VALUE_PATTERN = /sealed: v1\.[A-Za-z0-9._-]+/g;
+
+/** Replaces every sealed credential in a text. A replay never reads it, and it comes from a real key. */
+export const redactSealedValues = (text: string): string =>
+  text.replace(SEALED_VALUE_PATTERN, SEALED_PLACEHOLDER);
+
+/** The recording with its sealed credentials replaced. */
+export const redactRecording = (recording: DistributorRecording): DistributorRecording =>
+  JSON.parse(redactSealedValues(JSON.stringify(recording)));
+
+export const findSealedValues = (text: string): string[] => text.match(SEALED_VALUE_PATTERN) ?? [];
+
 const PATH_TEMPLATES: ReadonlyArray<{ method: string; pattern: RegExp; template: string }> = [
   { method: 'PUT', pattern: /^\/v1\/units\/[^/]+$/, template: '/v1/units/{id}' },
 ];
