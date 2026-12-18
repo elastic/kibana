@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
+import { apiTest } from '../../../scout/api/fixtures';
 import { createAccessToken } from '../../../scout/api/fixtures/access_token';
-import { authenticateWithBearer, INTERNAL_API_HEADERS } from '../fixtures/token_helpers';
+import { authenticateWithBearer } from '../fixtures/token_helpers';
 
 // The access token lifetime is 15s in the `token_http` server config set. A request that only carries
 // the token never refreshes it, so polling until the token is rejected cannot extend its life.
@@ -21,12 +21,11 @@ apiTest.describe(
   () => {
     apiTest(
       'rejects expired access token via authorization Bearer header',
-      async ({ apiClient, esClient, config }) => {
+      async ({ apiServices, esClient, config }) => {
         const { accessToken } = await createAccessToken(esClient, config);
-        const getCurrentUser = async () =>
-          apiClient.get('internal/security/me', {
-            headers: { ...INTERNAL_API_HEADERS, Authorization: `Bearer ${accessToken}` },
-            responseType: 'json',
+        const getCurrentUser = () =>
+          apiServices.security.getCurrentUser({
+            headers: { Authorization: `Bearer ${accessToken}` },
           });
 
         // The token works until its lifetime ends...

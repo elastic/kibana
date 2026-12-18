@@ -6,12 +6,10 @@
  */
 
 import type { EsClient, ScoutTestConfig } from '@kbn/scout';
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
+import { apiTest } from '../fixtures';
 import { createAccessToken } from '../fixtures/access_token';
-
-const API_HEADERS = { 'kbn-xsrf': 'scout', 'x-elastic-internal-origin': 'kibana' } as const;
 
 // Tokens minted by the tests below, invalidated in `afterAll` so none outlive the suite.
 const createdTokens: string[] = [];
@@ -41,12 +39,11 @@ apiTest.describe('Access token', { tag: ['@local-stateful-classic'] }, () => {
 
   apiTest(
     'accepts valid access token via authorization Bearer header',
-    async ({ apiClient, esClient, config }) => {
+    async ({ apiServices, esClient, config }) => {
       const { accessToken, expectedUser } = await createToken(esClient, config);
 
-      const response = await apiClient.get('internal/security/me', {
-        headers: { ...API_HEADERS, Authorization: `Bearer ${accessToken}` },
-        responseType: 'json',
+      const response = await apiServices.security.getCurrentUser({
+        headers: { Authorization: `Bearer ${accessToken}` },
       });
 
       expect(response).toHaveStatusCode(200);
@@ -59,46 +56,41 @@ apiTest.describe('Access token', { tag: ['@local-stateful-classic'] }, () => {
 
   apiTest(
     'accepts multiple requests for a single valid access token',
-    async ({ apiClient, esClient, config }) => {
+    async ({ apiServices, esClient, config }) => {
       const { accessToken, expectedUser } = await createToken(esClient, config);
-      const headers = { ...API_HEADERS, Authorization: `Bearer ${accessToken}` };
+      const credentials = { headers: { Authorization: `Bearer ${accessToken}` } };
 
       // try it once
-      const responseOne = await apiClient.get('internal/security/me', {
-        headers,
-        responseType: 'json',
-      });
+      const responseOne = await apiServices.security.getCurrentUser(credentials);
       expect(responseOne).toHaveStatusCode(200);
       expect(responseOne.body).toMatchObject(expectedUser);
 
       // try it again to verify it isn't invalidated after a single request
-      const responseTwo = await apiClient.get('internal/security/me', {
-        headers,
-        responseType: 'json',
-      });
+      const responseTwo = await apiServices.security.getCurrentUser(credentials);
       expect(responseTwo).toHaveStatusCode(200);
       expect(responseTwo.body).toMatchObject(expectedUser);
     }
   );
 
-  apiTest('rejects invalid access token via authorization Bearer header', async ({ apiClient }) => {
-    const response = await apiClient.get('internal/security/me', {
-      headers: { ...API_HEADERS, Authorization: 'Bearer notreal' },
-      responseType: 'json',
-    });
+  apiTest(
+    'rejects invalid access token via authorization Bearer header',
+    async ({ apiServices }) => {
+      const response = await apiServices.security.getCurrentUser({
+        headers: { Authorization: 'Bearer notreal' },
+      });
 
-    expect(response).toHaveStatusCode(401);
-  });
+      expect(response).toHaveStatusCode(401);
+    }
+  );
 
   apiTest(
     'rejects invalidated access token via authorization Bearer header',
-    async ({ apiClient, esClient, config }) => {
+    async ({ apiServices, esClient, config }) => {
       const { accessToken } = await createToken(esClient, config);
       await esClient.security.invalidateToken({ token: accessToken });
 
-      const response = await apiClient.get('internal/security/me', {
-        headers: { ...API_HEADERS, Authorization: `Bearer ${accessToken}` },
-        responseType: 'json',
+      const response = await apiServices.security.getCurrentUser({
+        headers: { Authorization: `Bearer ${accessToken}` },
       });
 
       expect(response).toHaveStatusCode(401);

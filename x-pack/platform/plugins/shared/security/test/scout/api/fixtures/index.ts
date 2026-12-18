@@ -12,7 +12,7 @@ import type { SecurityApiService } from './security_api_service';
 import { getSecurityApiService } from './security_api_service';
 
 export { INTERNAL_API_HEADERS, INTERNAL_ORIGIN_HEADER } from './security_api_service';
-export type { SecurityApiService } from './security_api_service';
+export type { SecurityApiCredentials, SecurityApiService } from './security_api_service';
 
 export interface SecurityApiServicesFixture extends ApiServicesFixture {
   security: SecurityApiService;

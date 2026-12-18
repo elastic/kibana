@@ -5,12 +5,10 @@
  * 2.0.
  */
 
-import type { ApiClientFixture } from '@kbn/scout';
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
+import { apiTest } from '../../../scout/api/fixtures';
 import { createAccessToken } from '../../../scout/api/fixtures/access_token';
-import { INTERNAL_ORIGIN_HEADER } from '../fixtures/token_helpers';
 
 // These tokens are signed with the key in `x-pack/platform/test_plugins/security_api_integration/packages/helpers/oidc/jwks.json`,
 // which is what the JWT realms of the `token_http` server config set trust. Real Cloud projects
@@ -34,19 +32,15 @@ function assertUser(user: BearerUser, username: string, realmType = 'jwt') {
   expect(user.authentication_realm.type).toBe(realmType);
 }
 
-const getCurrentUser = (apiClient: ApiClientFixture, headers: Record<string, string>) =>
-  apiClient.get('/internal/security/me', {
-    headers: { ...INTERNAL_ORIGIN_HEADER, ...headers },
-    responseType: 'json',
-  });
-
 apiTest.describe('JWT bearer authentication', { tag: ['@local-stateful-classic'] }, () => {
   apiTest(
     'accepts valid JWT (with secret) via authorization Bearer header',
-    async ({ apiClient }) => {
-      const response = await getCurrentUser(apiClient, {
-        Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
-        'ES-Client-Authentication': 'SharedSecret my_super_secret',
+    async ({ apiServices }) => {
+      const response = await apiServices.security.getCurrentUser({
+        headers: {
+          Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
+          'ES-Client-Authentication': 'SharedSecret my_super_secret',
+        },
       });
 
       expect(response).toHaveStatusCode(200);
@@ -56,9 +50,11 @@ apiTest.describe('JWT bearer authentication', { tag: ['@local-stateful-classic']
 
   apiTest(
     'accepts valid JWT (without secret) via authorization Bearer header',
-    async ({ apiClient }) => {
-      const response = await getCurrentUser(apiClient, {
-        Authorization: `Bearer ${jsonWebToken}`,
+    async ({ apiServices }) => {
+      const response = await apiServices.security.getCurrentUser({
+        headers: {
+          Authorization: `Bearer ${jsonWebToken}`,
+        },
       });
 
       expect(response).toHaveStatusCode(200);
@@ -68,19 +64,23 @@ apiTest.describe('JWT bearer authentication', { tag: ['@local-stateful-classic']
 
   apiTest(
     'accepts valid JWT and non-JWT tokens that do not require secret but the secret was supplied',
-    async ({ apiClient, esClient, config }) => {
-      const jwtResponse = await getCurrentUser(apiClient, {
-        Authorization: `Bearer ${jsonWebToken}`,
-        'ES-Client-Authentication': 'SharedSecret my_super_secret',
+    async ({ apiServices, esClient, config }) => {
+      const jwtResponse = await apiServices.security.getCurrentUser({
+        headers: {
+          Authorization: `Bearer ${jsonWebToken}`,
+          'ES-Client-Authentication': 'SharedSecret my_super_secret',
+        },
       });
       expect(jwtResponse).toHaveStatusCode(200);
       assertUser(jwtResponse.body, 'elastic-agent-no-secret');
 
       const { accessToken } = await createAccessToken(esClient, config);
       try {
-        const accessTokenResponse = await getCurrentUser(apiClient, {
-          Authorization: `Bearer ${accessToken}`,
-          'ES-Client-Authentication': 'SharedSecret my_super_secret',
+        const accessTokenResponse = await apiServices.security.getCurrentUser({
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'ES-Client-Authentication': 'SharedSecret my_super_secret',
+          },
         });
         expect(accessTokenResponse).toHaveStatusCode(200);
         assertUser(accessTokenResponse.body, config.auth.username, 'reserved');
@@ -90,47 +90,61 @@ apiTest.describe('JWT bearer authentication', { tag: ['@local-stateful-classic']
     }
   );
 
-  apiTest('rejects invalid JWT', async ({ apiClient }) => {
-    const corruptedWithSecret = await getCurrentUser(apiClient, {
-      Authorization: `Bearer _${jsonWebTokenRequiresSecret}`,
-      'ES-Client-Authentication': 'SharedSecret my_super_secret',
+  apiTest('rejects invalid JWT', async ({ apiServices }) => {
+    const corruptedWithSecret = await apiServices.security.getCurrentUser({
+      headers: {
+        Authorization: `Bearer _${jsonWebTokenRequiresSecret}`,
+        'ES-Client-Authentication': 'SharedSecret my_super_secret',
+      },
     });
     expect(corruptedWithSecret).toHaveStatusCode(401);
 
-    const corruptedWithoutSecret = await getCurrentUser(apiClient, {
-      Authorization: `Bearer _${jsonWebToken}`,
+    const corruptedWithoutSecret = await apiServices.security.getCurrentUser({
+      headers: {
+        Authorization: `Bearer _${jsonWebToken}`,
+      },
     });
     expect(corruptedWithoutSecret).toHaveStatusCode(401);
 
-    const invalidIssuer = await getCurrentUser(apiClient, {
-      Authorization: `Bearer ${jsonWebTokenInvalidIssuer}`,
+    const invalidIssuer = await apiServices.security.getCurrentUser({
+      headers: {
+        Authorization: `Bearer ${jsonWebTokenInvalidIssuer}`,
+      },
     });
     expect(invalidIssuer).toHaveStatusCode(401);
   });
 
-  apiTest('rejects invalid JWT secret', async ({ apiClient }) => {
-    const wrongSecret = await getCurrentUser(apiClient, {
-      Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
-      'ES-Client-Authentication': 'SharedSecret my_wrong_secret',
+  apiTest('rejects invalid JWT secret', async ({ apiServices }) => {
+    const wrongSecret = await apiServices.security.getCurrentUser({
+      headers: {
+        Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
+        'ES-Client-Authentication': 'SharedSecret my_wrong_secret',
+      },
     });
     expect(wrongSecret).toHaveStatusCode(401);
 
-    const wrongScheme = await getCurrentUser(apiClient, {
-      Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
-      'ES-Client-Authentication': 'PrivateSecret my_super_secret',
+    const wrongScheme = await apiServices.security.getCurrentUser({
+      headers: {
+        Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
+        'ES-Client-Authentication': 'PrivateSecret my_super_secret',
+      },
     });
     expect(wrongScheme).toHaveStatusCode(401);
 
-    const malformedSecret = await getCurrentUser(apiClient, {
-      Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
-      'ES-Client-Authentication': 'SharedSecret_my_super_secret',
+    const malformedSecret = await apiServices.security.getCurrentUser({
+      headers: {
+        Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
+        'ES-Client-Authentication': 'SharedSecret_my_super_secret',
+      },
     });
     expect(malformedSecret).toHaveStatusCode(401);
   });
 
-  apiTest('rejects JWT with required, but missing secret', async ({ apiClient }) => {
-    const response = await getCurrentUser(apiClient, {
-      Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
+  apiTest('rejects JWT with required, but missing secret', async ({ apiServices }) => {
+    const response = await apiServices.security.getCurrentUser({
+      headers: {
+        Authorization: `Bearer ${jsonWebTokenRequiresSecret}`,
+      },
     });
 
     expect(response).toHaveStatusCode(401);

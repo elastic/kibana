@@ -35,7 +35,8 @@ apiTest.describe(
 
         // Access token expiration is set to 15s for these tests.
         // Let's wait for 20s to make sure token expires.
-        const initialSessionInfo = await apiServices.security.getSessionInfo(sessionCookie);
+        const initialSession = await apiServices.security.getSessionInfo(sessionCookie);
+        expect(initialSession).toHaveStatusCode(200);
         await setTimeoutAsync(20000);
 
         // Access the minimal auth endpoint with the session cookie. The minimal route relies on
@@ -53,10 +54,10 @@ apiTest.describe(
         expect(minimalResponse.headers['set-cookie']).toBeDefined();
         const refreshedSessionCookie = requireSessionCookie(minimalResponse.headers['set-cookie']);
 
-        const refreshedSessionInfo =
-          await apiServices.security.getSessionInfo(refreshedSessionCookie);
-        expect(refreshedSessionInfo.expiresInMs).toBeLessThan(
-          initialSessionInfo.expiresInMs - 15000
+        const refreshedSession = await apiServices.security.getSessionInfo(refreshedSessionCookie);
+        expect(refreshedSession).toHaveStatusCode(200);
+        expect(refreshedSession.body.expiresInMs).toBeLessThan(
+          initialSession.body.expiresInMs - 15000
         );
 
         // Wait for the refreshed access token to expire. A second successful request with the
@@ -74,11 +75,12 @@ apiTest.describe(
         const secondRefreshedSessionCookie = requireSessionCookie(
           secondMinimalResponse.headers['set-cookie']
         );
-        const secondRefreshedSessionInfo = await apiServices.security.getSessionInfo(
+        const secondRefreshedSession = await apiServices.security.getSessionInfo(
           secondRefreshedSessionCookie
         );
-        expect(secondRefreshedSessionInfo.expiresInMs).toBeLessThan(
-          refreshedSessionInfo.expiresInMs - 15000
+        expect(secondRefreshedSession).toHaveStatusCode(200);
+        expect(secondRefreshedSession.body.expiresInMs).toBeLessThan(
+          refreshedSession.body.expiresInMs - 15000
         );
       }
     );
