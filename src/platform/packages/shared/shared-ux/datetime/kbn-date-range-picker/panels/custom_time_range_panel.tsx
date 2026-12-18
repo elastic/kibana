@@ -41,7 +41,7 @@ import {
   SubPanelHeading,
 } from '../date_range_picker_panel_ui';
 import { useDateRangePickerContext } from '../date_range_picker_context';
-import { dateMathToRelativeParts, applyTimePrecision } from '../format';
+import { dateMathToRelativeParts, applyTimePrecision, resolveDateFormat } from '../format';
 import type { DateString, DateType, DateOffset, TimeUnit } from '../types';
 import {
   DATE_TYPE_ABSOLUTE,
@@ -352,9 +352,11 @@ const isSameBounds = (a: SyncedBounds, b: SyncedBounds): boolean =>
  * Panel for specifying a custom absolute or relative time range.
  */
 export function CustomTimeRangePanel() {
-  const { timeRange, text, setText, applyRange, onPresetSave, settings } =
+  const { timeRange, text, setText, applyRange, onPresetSave, settings, transformOptions } =
     useDateRangePickerContext();
-  const absoluteFormat = applyTimePrecision(DEFAULT_DATE_FORMAT, settings.timePrecision ?? 's');
+  const absoluteFormat =
+    resolveDateFormat(transformOptions.dateFormat)?.input ??
+    applyTimePrecision(DEFAULT_DATE_FORMAT, settings.timePrecision ?? 's');
   const formId = useGeneratedHtmlId({ prefix: 'customTimeRangeForm' });
   const saveCheckboxId = useGeneratedHtmlId({ prefix: 'saveAsPreset' });
   const [saveAsPreset, setSaveAsPreset] = useState(false);

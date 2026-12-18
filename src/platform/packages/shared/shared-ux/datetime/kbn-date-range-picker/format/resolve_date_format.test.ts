@@ -1,0 +1,93 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import moment from 'moment';
+
+import { resolveDateFormat } from './resolve_date_format';
+
+describe('resolveDateFormat', () => {
+  it('returns undefined without a format', () => {
+    expect(resolveDateFormat()).toBeUndefined();
+    expect(resolveDateFormat('  ')).toBeUndefined();
+  });
+
+  it('keeps the format as written for display', () => {
+    expect(resolveDateFormat('DD.MM.YYYY HH:mm')?.display).toBe('DD.MM.YYYY HH:mm');
+    expect(resolveDateFormat('LLL')?.display).toBe('LLL');
+  });
+
+  it.each([
+    ['YYYY-MM-DD HH:mm:ss.SSS', 'YYYY-MM-DD HH:mm:ss.SSS'],
+    ['DD-MM-YYYY HH:mm:ss.SSS', 'DD-MM-YYYY HH:mm:ss.SSS'],
+    ['YYYY-MM-DD HH:mm:ss,SSS', 'YYYY-MM-DD HH:mm:ss,SSS'],
+    ['YYYY-MM-DD HH:mm:ss.SSSSSSSSS', 'YYYY-MM-DD HH:mm:ss.SSSSSSSSS'],
+    ['DD/MM/YYYY HH:mm:ss', 'DD/MM/YYYY HH:mm:ss.SSS'],
+    ['DD.MM.YYYY HH:mm', 'DD.MM.YYYY HH:mm:ss.SSS'],
+    ['DD.MM.YY HH:mm', 'DD.MM.YY HH:mm:ss.SSS'],
+    ['DD.MM.YYYY', 'DD.MM.YYYY HH:mm:ss.SSS'],
+    ['D/M/YYYY h:mm A', 'D/M/YYYY h:mm:ss.SSS A'],
+    ['YYYY-MM-DDTHH:mmZ', 'YYYY-MM-DDTHH:mm:ss.SSSZ'],
+    ['YYYYMMDD HHmmss', 'YYYYMMDD HHmmss.SSS'],
+    ['dddd, MMMM Do YYYY, HH:mm:ss', 'dddd, MMMM Do YYYY, HH:mm:ss.SSS'],
+    ['DD.MM.YYYY [um] HH:mm [Uhr]', 'DD.MM.YYYY [um] HH:mm:ss.SSS [Uhr]'],
+    ['LLL', 'MMMM D, YYYY h:mm:ss.SSS A'],
+    ['L', 'MM/DD/YYYY HH:mm:ss.SSS'],
+  ])('extends %s to %s for input', (dateFormat, input) => {
+    expect(resolveDateFormat(dateFormat)?.input).toBe(input);
+  });
+
+  it.each([
+    ['no year', 'MMM D HH:mm'],
+    ['12-hour clock without AM/PM', 'DD.MM.YYYY hh:mm'],
+    ['time only', 'HH:mm'],
+    ['hours without minutes', 'YYYY-MM-DD HH'],
+    ['quarter', 'YYYY-[Q]Q'],
+    ['no tokens', '[date]'],
+  ])('rejects a format that cannot carry a date exactly: %s', (_, dateFormat) => {
+    expect(resolveDateFormat(dateFormat)).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'DD-MM-YYYY HH:mm:ss.SSS',
+      ['DD-MM-YYYY HH:mm:ss.SSS', 'DD-MM-YYYY HH:mm:ss', 'DD-MM-YYYY HH:mm', 'DD-MM-YYYY'],
+    ],
+    [
+      'DD.MM.YYYY',
+      ['DD.MM.YYYY HH:mm:ss.SSS', 'DD.MM.YYYY HH:mm:ss', 'DD.MM.YYYY HH:mm', 'DD.MM.YYYY'],
+    ],
+    [
+      'D/M/YYYY h:mm A',
+      ['D/M/YYYY h:mm:ss.SSS A', 'D/M/YYYY h:mm:ss A', 'D/M/YYYY h:mm A', 'D/M/YYYY'],
+    ],
+    [
+      'YYYY-MM-DDTHH:mm:ss.SSSZ',
+      ['YYYY-MM-DDTHH:mm:ss.SSSZ', 'YYYY-MM-DDTHH:mm:ssZ', 'YYYY-MM-DDTHH:mmZ', 'YYYY-MM-DD'],
+    ],
+    [
+      'DD.MM.YYYY [um] HH:mm [Uhr]',
+      [
+        'DD.MM.YYYY [um] HH:mm:ss.SSS [Uhr]',
+        'DD.MM.YYYY [um] HH:mm:ss [Uhr]',
+        'DD.MM.YYYY [um] HH:mm [Uhr]',
+        'DD.MM.YYYY',
+      ],
+    ],
+    ['HH:mm DD.MM.YYYY', ['HH:mm:ss.SSS DD.MM.YYYY', 'HH:mm:ss DD.MM.YYYY', 'HH:mm DD.MM.YYYY']],
+  ])('accepts shorter versions of %s when parsing', (dateFormat, parseFormats) => {
+    expect(resolveDateFormat(dateFormat)?.parseFormats).toEqual(parseFormats);
+  });
+
+  it('writes input text that reads back to the same instant', () => {
+    const date = new Date(2026, 9, 19, 23, 59, 59, 999);
+    const input = resolveDateFormat('DD.MM.YYYY')?.input ?? '';
+
+    expect(moment(moment(date).format(input), input, true).valueOf()).toBe(date.getTime());
+  });
+});

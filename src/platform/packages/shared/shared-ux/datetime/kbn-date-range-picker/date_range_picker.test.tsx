@@ -211,4 +211,56 @@ describe('DateRangePicker', () => {
       );
     });
   });
+
+  describe('custom dateFormat', () => {
+    const start = new Date(2020, 9, 19, 14, 30, 15, 123).toISOString();
+    const end = new Date(2020, 9, 21, 9, 5, 7, 456).toISOString();
+    const renderWithDateFormat = () =>
+      renderWithEuiTheme(
+        <DateRangePicker
+          {...defaultProps}
+          defaultValue={`${start} to ${end}`}
+          dateFormat="DD.MM.YYYY HH:mm"
+        />
+      );
+
+    it('shows the format as written on the button and extends it in the inputs', async () => {
+      const user = userEvent.setup();
+      renderWithDateFormat();
+
+      expect(screen.getByTestId('dateRangePickerControlButton')).toHaveTextContent(
+        '19.10.2020 14:30 → 21.10.2020 09:05'
+      );
+
+      await openDialog(user);
+      expect(screen.getByTestId('dateRangePickerInput')).toHaveValue(
+        '19.10.2020 14:30:15.123 to 21.10.2020 09:05:07.456'
+      );
+
+      await user.click(getNavItemButton('dateRangePickerCustomRangeNavItem'));
+      expect(screen.getByTestId('dateRangePickerStartAbsoluteInput')).toHaveValue(
+        '19.10.2020 14:30:15.123'
+      );
+
+      await closeDialog(user);
+    });
+
+    it('keeps the exact range when it is applied again from the input', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderWithEuiTheme(
+        <DateRangePicker
+          {...defaultProps}
+          defaultValue={`${start} to ${end}`}
+          dateFormat="DD.MM.YYYY HH:mm"
+          onChange={onChange}
+        />
+      );
+
+      await openDialog(user);
+      await user.keyboard('{Enter}');
+
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ start, end }));
+    });
+  });
 });

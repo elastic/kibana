@@ -21,12 +21,14 @@ interface RenderOptions {
   timeZone?: string;
   settings?: DateRangePickerSettings;
   onSettingsChange?: (settings: DateRangePickerSettings) => void;
+  dateFormat?: string;
 }
 
 const renderSettingsPanel = ({
   timeZone,
   settings = { roundRelativeTime: false },
   onSettingsChange = () => {},
+  dateFormat,
 }: RenderOptions = {}) =>
   renderWithEuiTheme(
     <DateRangePickerProvider
@@ -35,6 +37,7 @@ const renderSettingsPanel = ({
       settings={settings}
       onSettingsChange={onSettingsChange}
       timeZone={timeZone}
+      dateFormat={dateFormat}
     >
       <DateRangePickerPanelNavigationProvider
         defaultPanelId={SettingsPanel.PANEL_ID}
@@ -100,6 +103,26 @@ describe('SettingsPanel', () => {
         roundRelativeTime: false,
         timePrecision: 's',
       });
+    });
+
+    it('cannot be changed while a custom date format is used', () => {
+      renderSettingsPanel({
+        settings: { roundRelativeTime: false, timePrecision: 'm' },
+        dateFormat: 'YYYY-MM-DD HH:mm:ss.SSS',
+      });
+
+      expect(screen.getByRole('button', { name: 'Seconds' })).toBeDisabled();
+      expect(screen.getByText(/custom date format/)).toBeInTheDocument();
+    });
+
+    it('stays editable when the custom date format is not used', () => {
+      renderSettingsPanel({
+        settings: { roundRelativeTime: false, timePrecision: 'm' },
+        dateFormat: 'MMM D HH:mm',
+      });
+
+      expect(screen.getByRole('button', { name: 'Seconds' })).toBeEnabled();
+      expect(screen.queryByText(/custom date format/)).not.toBeInTheDocument();
     });
   });
 });

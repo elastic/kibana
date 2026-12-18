@@ -44,6 +44,10 @@ const meta: Meta<DateRangePickerProps> = {
       options: ['en', 'de-DE', 'fr-FR', 'ja-JP', 'zh-CN', 'pt-BR'],
       description: 'English input always parses, whichever locale is active.',
     },
+    dateFormat: {
+      control: 'text',
+      description: "Moment format, e.g. `DD.MM.YYYY HH:mm`. Empty keeps the picker's own format.",
+    },
   },
 };
 

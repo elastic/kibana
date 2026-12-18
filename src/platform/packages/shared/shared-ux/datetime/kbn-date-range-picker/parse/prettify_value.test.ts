@@ -114,6 +114,16 @@ describe('prettifyValue', () => {
     });
   });
 
+  describe('custom dateFormat', () => {
+    it('formats absolute dates in the format, extended to full precision', () => {
+      const start = new Date(2020, 9, 19, 14, 30, 15, 123).toISOString();
+
+      expect(prettifyValue(`${start} to now`, { dateFormat: 'DD.MM.YYYY HH:mm' })).toBe(
+        '19.10.2020 14:30:15.123 to now'
+      );
+    });
+  });
+
   describe('natural language — pass through', () => {
     it('leaves "last 15 minutes" unchanged', () => {
       expect(prettifyValue('last 15 minutes')).toBe('last 15 minutes');

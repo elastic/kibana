@@ -719,6 +719,41 @@ describe('textToTimeRange', () => {
   });
 });
 
+describe('custom dateFormat', () => {
+  it.each([
+    ['19-10-2026 14:30:15.123', new Date(2026, 9, 19, 14, 30, 15, 123)],
+    ['19-10-2026 14:30:15', new Date(2026, 9, 19, 14, 30, 15)],
+    ['19-10-2026 14:30', new Date(2026, 9, 19, 14, 30)],
+    ['19-10-2026', new Date(2026, 9, 19)],
+  ])('parses "%s" typed at or below the precision of the format', (text, expected) => {
+    const range = textToTimeRange(text, { dateFormat: 'DD-MM-YYYY HH:mm:ss.SSS' });
+
+    expect(range.isInvalid).toBe(false);
+    expect(range.startDate).toEqual(expected);
+  });
+
+  it('parses a range written in the format', () => {
+    const range = textToTimeRange('19.10.2026 14:30 to 21.10.2026 09:05', {
+      dateFormat: 'DD.MM.YYYY HH:mm',
+    });
+
+    expect(range.startDate).toEqual(new Date(2026, 9, 19, 14, 30));
+    expect(range.endDate).toEqual(new Date(2026, 9, 21, 9, 5));
+  });
+
+  it('reads an ambiguous date in the format before the built-in month-first one', () => {
+    const range = textToTimeRange('05/06/2026 14:30', { dateFormat: 'DD/MM/YYYY HH:mm:ss' });
+
+    expect(range.startDate).toEqual(new Date(2026, 5, 5, 14, 30));
+  });
+
+  it('keeps parsing the built-in formats', () => {
+    const range = textToTimeRange('Oct 19, 2026, 14:30', { dateFormat: 'DD.MM.YYYY HH:mm' });
+
+    expect(range.startDate).toEqual(new Date(2026, 9, 19, 14, 30));
+  });
+});
+
 describe('"now" anchoring', () => {
   afterEach(() => {
     jest.useRealTimers();

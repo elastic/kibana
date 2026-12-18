@@ -39,6 +39,7 @@ export function CalendarPanel() {
   } = useDateRangePickerContext();
   const calendarTimeZone = timeZone === 'Browser' ? undefined : timeZone;
   const timePrecision = transformOptions.timePrecision ?? 's';
+  const { dateFormat } = transformOptions;
   const saveAsPresetCheckboxId = useGeneratedHtmlId({ prefix: 'saveAsPreset' });
 
   const [pendingFrom, setPendingFrom] = useState<Date | null>(null);
@@ -65,9 +66,15 @@ export function CalendarPanel() {
   // On mount: convert to absolute format so user sees resolved dates
   useEffect(() => {
     if (timeSourceRef.current.startDate && timeSourceRef.current.endDate) {
-      setText(formatInputDateRange(timeSourceRef.current.startDate, timeSourceRef.current.endDate));
+      setText(
+        formatInputDateRange(
+          timeSourceRef.current.startDate,
+          timeSourceRef.current.endDate,
+          dateFormat
+        )
+      );
     }
-  }, [setText]);
+  }, [setText, dateFormat]);
 
   const restoreOriginalText = useCallback(() => {
     setText(originalTextRef.current);
@@ -88,9 +95,9 @@ export function CalendarPanel() {
   const formatRangeText = useCallback(
     (from: Date, to: Date): string => {
       const { start, end } = getOrderedDates(from, to);
-      return formatInputDateRange(start, end);
+      return formatInputDateRange(start, end, dateFormat);
     },
-    [getOrderedDates]
+    [getOrderedDates, dateFormat]
   );
 
   const handleRangeChange = useCallback(
