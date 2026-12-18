@@ -66,6 +66,27 @@ describe('security rules', () => {
     });
   });
 
+  it('sends negation, profile group and schedule on a replaced rule', async () => {
+    mockClient.request.mockResolvedValue(ok({ id: OBJECT_ID }));
+    await run('updateSecurityRule', {
+      id: OBJECT_ID,
+      folder: 'Shared',
+      name: 'r',
+      action: 'allow',
+      source: ['a'],
+      negateSource: true,
+      negateDestination: false,
+      profileGroup: 'best-practice',
+      schedule: 'office-hours',
+    });
+    expect(sent().data).toMatchObject({
+      negate_source: true,
+      negate_destination: false,
+      profile_setting: { group: ['best-practice'] },
+      schedule: 'office-hours',
+    });
+  });
+
   it('replaces a rule by id without a position', async () => {
     mockClient.request.mockResolvedValue(ok({ id: OBJECT_ID }));
     await run('updateSecurityRule', {

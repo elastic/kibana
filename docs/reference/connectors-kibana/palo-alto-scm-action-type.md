@@ -93,7 +93,7 @@ Most actions take a `folder`, such as `Shared`, `Mobile Users`, `Remote Networks
 :   Lists configuration versions (pushed configurations) with their version number, date, and administrator.
 
 `rollbackRunningConfig`
-:   Pushes an earlier configuration `version` from `listConfigVersions` and returns the `job_id` of the push job. `containers` takes folder names and `devices` takes firewall serial numbers (14 or 15 digits). When you give neither, Strata Cloud Manager decides the target. Follow the job with `getConfigJob`. Not available to agents.
+:   Pushes an earlier configuration `version` from `listConfigVersions` and returns the `job_id` of the push job. `containers` takes folder names and `devices` takes firewall serial numbers (14 or 15 digits). When you give neither, Strata Cloud Manager decides the target. Follow the job with `getConfigJob` and check that `result_str` is `OK`. The rollback restores on-premises firewalls only: for a version that wasn't pushed to a device, or a tenant without on-premises firewalls, the job ends with `result_str` `FAIL` and a message that says so. Not available to agents.
 
 ### Addresses and address groups [palo-alto-scm-address-actions]
 
@@ -167,10 +167,10 @@ Most actions take a `folder`, such as `Shared`, `Mobile Users`, `Remote Networks
 :   Lists the security rules of a `folder` in the `pre` rulebase (default) or the `post` rulebase (`position`). `name` returns only the rule with that exact name.
 
 `createSecurityRule`
-:   Creates a security rule in a `folder` at the top of the `pre` (default) or `post` rulebase and returns it with its `id`. `name` is up to 256 characters. `action` is `allow`, `deny`, `drop`, `reset-client`, `reset-server`, or `reset-both`. The zone, address, user, application, service, and category lists (`from`, `to`, `source`, `destination`, `sourceUser`, `application`, `service`, and `category`) are sent as `["any"]` when you omit them, so a rule without them matches all traffic. `disabled: true` creates the rule disabled. `logEnd`, `tag`, and `description` (up to 1,024 characters) are optional. Not available to agents.
+:   Creates a security rule in a `folder` at the top of the `pre` (default) or `post` rulebase and returns it with its `id`. `name` is up to 256 characters. `action` is `allow`, `deny`, `drop`, `reset-client`, `reset-server`, or `reset-both`. The zone, address, user, application, service, and category lists (`from`, `to`, `source`, `destination`, `sourceUser`, `application`, `service`, and `category`) are sent as `["any"]` when you omit them, so a rule without them matches all traffic. `negateSource` and `negateDestination` match every address except the listed ones. `profileGroup` sets the security profile group, such as `best-practice`, and `schedule` the schedule name. `disabled: true` creates the rule disabled. `logEnd`, `tag`, and `description` (up to 1,024 characters) are optional. Not available to agents.
 
 `updateSecurityRule`
-:   Replaces a security rule by `id` with the rule you send, using the same inputs as `createSecurityRule` without `position`. Omitted lists become `["any"]` and other omitted fields are removed. Not available to agents.
+:   Replaces a security rule by `id` with the rule you send, using the same inputs as `createSecurityRule` without `position`. Omitted lists become `["any"]` and other omitted fields are removed, including `negateSource`, `negateDestination`, `profileGroup`, and `schedule`, so send them again to keep them. Individual security profiles, which `profileGroup` doesn't cover, are removed too. Not available to agents.
 
 `deleteSecurityRule`
 :   Deletes a security rule by `id`. Not available to agents.
@@ -202,7 +202,7 @@ Most actions take a `folder`, such as `Shared`, `Mobile Users`, `Remote Networks
 :   Removes a device from the quarantined devices list by `hostId`. A host that isn't quarantined fails with HTTP 404. Not available to agents.
 
 `getUser`
-:   Looks up a user in a Cloud Identity Engine directory `domain` by an attribute (`attrName`: `User Principal Name`, `Common-Name`, `Name`, `Distinguished Name`, `SAM Account Name`, or `Unique Identifier`) and a value (`attrValue`). `match` is `equal` (default) or `textSearch`. `attrs` limits the attributes returned. An unknown domain fails with HTTP 404.
+:   Looks up a user in a Cloud Identity Engine directory `domain` by an attribute (`attrName`: `User Principal Name`, `Common-Name`, `Name`, `Distinguished Name`, `SAM Account Name`, or `Unique Identifier`) and a value (`attrValue`). `match` is `equal` (default) or `textSearch`. `attrs` limits the attributes returned. `pageNum` (from 1) and `pageSz` (up to 1,000) select a page when a search matches many users. An unknown domain fails with HTTP 404.
 
 ## Behavior of the actions [palo-alto-scm-action-behavior]
 

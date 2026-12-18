@@ -36,7 +36,7 @@ export const ACTION_DESCRIPTIONS = {
   deleteExternalDynamicList: `Delete an external dynamic list by id. ${IN_USE} ${CANDIDATE}`,
   listSecurityRules: `List security rules of a folder in the pre or post rulebase; name returns that one object instead of a page (404 when none matches). ${PAGE}`,
   createSecurityRule: `Create a security rule at the top of the pre or post rulebase. Omitted zone, address, user, application, service and category lists become ["any"]. ${CANDIDATE}`,
-  updateSecurityRule: `Replace a security rule by id. ${PUT} Omitted zone, address, user, application, service and category lists become ["any"]. ${CANDIDATE}`,
+  updateSecurityRule: `Replace a security rule by id. ${PUT} Omitted zone, address, user, application, service and category lists become ["any"]. Send negateSource, negateDestination, profileGroup and schedule again, or the update removes them. ${CANDIDATE}`,
   deleteSecurityRule: `Delete a security rule by id. ${CANDIDATE}`,
   listCustomUrlCategories: `List custom URL categories of a folder with their entries; name returns that one object instead of a page (404 when none matches). ${PAGE}`,
   listUrlCategories:
@@ -57,5 +57,5 @@ export const ACTION_DESCRIPTIONS = {
   rollbackRunningConfig:
     'Push an earlier configuration version to the named folders or devices; starts a job, follow it with getConfigJob.',
   getUser:
-    'Look up a user in a Cloud Identity Engine directory domain by attribute (for example User Principal Name). Needs a directory connected to Cloud Identity Engine.',
+    'Look up a user in a Cloud Identity Engine directory domain by attribute (for example User Principal Name). Takes pageNum and pageSz when a search matches many users. Needs a directory connected to Cloud Identity Engine.',
 } as const;

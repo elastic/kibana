@@ -119,6 +119,8 @@ export const operationsActions: ConnectorSpec['actions'] = {
           domain: input.domain,
           name: { attrName: input.attrName, attrValue: input.attrValue, match: input.match },
           attrs: input.attrs,
+          pageNum: input.pageNum,
+          pageSz: input.pageSz,
         },
       }),
   },

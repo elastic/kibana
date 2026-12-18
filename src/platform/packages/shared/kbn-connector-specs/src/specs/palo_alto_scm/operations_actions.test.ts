@@ -103,6 +103,19 @@ describe('folders and users', () => {
     });
   });
 
+  it('sends the page of a directory search', async () => {
+    mockClient.request.mockResolvedValue(ok({ success: true, result: { domain: 'example.com' } }));
+    await run('getUser', {
+      domain: 'example.com',
+      attrName: 'Name',
+      attrValue: 'a',
+      match: 'textSearch',
+      pageNum: 2,
+      pageSz: 500,
+    });
+    expect(sent().data).toMatchObject({ pageNum: 2, pageSz: 500 });
+  });
+
   it('surfaces the directory error message of an unknown domain', async () => {
     mockClient.request.mockRejectedValue(
       httpError(404, { success: true, result: { error: { 'error-message': 'Domain not found' } } })

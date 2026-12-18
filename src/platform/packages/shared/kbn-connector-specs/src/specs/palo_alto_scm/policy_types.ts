@@ -71,6 +71,19 @@ const ruleFields = () => ({
   application: textList(`Applications;${ANY}`),
   service: textList(`Services;${ANY}`),
   category: textList(`URL categories;${ANY}`),
+  negateSource: z.boolean().optional().describe('Match every source except the listed ones.'),
+  negateDestination: z
+    .boolean()
+    .optional()
+    .describe('Match every destination except the listed ones.'),
+  profileGroup: z
+    .string()
+    .trim()
+    .min(1)
+    .max(TEXT_MAX)
+    .optional()
+    .describe('Security profile group of the rule, for example best-practice.'),
+  schedule: z.string().trim().min(1).max(TEXT_MAX).optional().describe('Schedule name.'),
   tag: textList('Tag names.'),
   disabled: z.boolean().optional().describe('true creates the rule disabled.'),
   logEnd: z.boolean().optional().describe('Log at session end.'),
@@ -240,6 +253,14 @@ export const GetUserInputSchema = lazySchema(() =>
       .default('equal')
       .describe('equal (exact, default) or textSearch.'),
     attrs: textList('Attributes to return; all when omitted.'),
+    pageNum: z
+      .number()
+      .int()
+      .min(1)
+      .max(Number.MAX_SAFE_INTEGER)
+      .optional()
+      .describe('Page number, from 1. The response says how many matches remain.'),
+    pageSz: z.number().int().min(1).max(1000).optional().describe('Users per page, up to 1000.'),
   })
 );
 export type GetUserInput = z.infer<typeof GetUserInputSchema>;
