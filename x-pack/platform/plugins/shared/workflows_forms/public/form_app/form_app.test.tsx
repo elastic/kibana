@@ -67,7 +67,7 @@ describe('FormApp', () => {
     expect(notice).toHaveTextContent(PHISHING_NOTICE_WARNING);
   });
 
-  it('shows the form title in the browser tab, and a generic title after the submit', async () => {
+  it('shows the form title in the browser tab, and keeps it after the submit', async () => {
     setup();
     expect(docTitle.reset).toHaveBeenCalled();
     expect(docTitle.change).not.toHaveBeenCalled();
@@ -79,7 +79,8 @@ describe('FormApp', () => {
     await userEvent.type(screen.getByLabelText(/Summary/), 'Broken');
     await userEvent.click(screen.getByTestId('workflowFormSubmit'));
     await screen.findByTestId('workflowFormSubmitted');
-    expect(docTitle.reset).toHaveBeenCalled();
+    expect(docTitle.reset).not.toHaveBeenCalled();
+    expect(docTitle.change).toHaveBeenLastCalledWith('Report a bug');
   });
 
   it('shows the not found prompt when the definition API returns 404', async () => {

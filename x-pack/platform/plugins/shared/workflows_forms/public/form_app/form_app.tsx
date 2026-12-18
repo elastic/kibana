@@ -140,8 +140,8 @@ export const FormApp = ({
   const validator = useMemo(() => new FormValidator(inputs), [inputs]);
   const uiSchema = useMemo(() => toFormUiSchema(inputs, definition?.ui), [inputs, definition?.ui]);
 
-  // The other states keep the generic title, so a stale form title does not stay in the tab.
-  const tabTitle = definition && !isSubmitted ? definition.title : undefined;
+  // The receipt belongs to the form, so the title stays after a submit.
+  const tabTitle = definition?.title;
   useEffect(() => {
     if (tabTitle) {
       docTitle.change(tabTitle);
