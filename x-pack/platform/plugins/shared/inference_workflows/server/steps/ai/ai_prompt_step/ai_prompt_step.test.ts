@@ -33,6 +33,7 @@ jest.mock('@kbn/workflows-extensions/server', () => ({
 }));
 
 import { AGGREGATE_BY_REQUIRES_PLUGIN_ID_MESSAGE } from '../../../../common/steps/ai';
+import { ExecutionError } from '@kbn/workflows/server';
 import { aiPromptStepDefinition } from './step';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 
@@ -323,6 +324,63 @@ describe('aiPromptStepDefinition', () => {
         });
 
         expect(mockChatModel.invoke).not.toHaveBeenCalled();
+      });
+
+      it('fails with bounded response details when the model returns no tool call', async () => {
+        const contextWithSchema = {
+          ...mockContext,
+          input: {
+            ...mockContext.input,
+            schema: { type: 'object', properties: { summary: { type: 'string' } } },
+          },
+        };
+        const content = 'a'.repeat(1000);
+        const responseMetadata = {
+          tokenUsage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+        };
+        mockRunnable.invoke.mockResolvedValue({
+          parsed: null,
+          raw: { content, response_metadata: responseMetadata },
+        });
+        const responseDetails = JSON.stringify({ content, responseMetadata });
+
+        const error = await handler(contextWithSchema).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ExecutionError);
+        expect(error).toMatchObject({
+          type: 'InvalidModelResponse',
+          message: `The model response did not match the schema. Response details: ${responseDetails.slice(
+            0,
+            500
+          )}... (truncated)`,
+          details: { modelResponse: null, metadata: responseMetadata },
+        });
+      });
+
+      it('includes the refusal when the model refuses', async () => {
+        const contextWithSchema = {
+          ...mockContext,
+          input: {
+            ...mockContext.input,
+            schema: { type: 'object', properties: { summary: { type: 'string' } } },
+          },
+        };
+        mockRunnable.invoke.mockResolvedValue({
+          parsed: null,
+          raw: {
+            content: '',
+            response_metadata: {},
+            additional_kwargs: { refusal: 'I cannot help with that.' },
+          },
+        });
+
+        const error = await handler(contextWithSchema).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ExecutionError);
+        expect(error).toMatchObject({
+          type: 'InvalidModelResponse',
+          message: expect.stringMatching(/"refusal":"I cannot help with that\."/),
+        });
       });
 
       it('should report the token usage and connector under metadata.usage', async () => {
