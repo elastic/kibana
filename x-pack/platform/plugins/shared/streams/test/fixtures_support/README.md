@@ -118,14 +118,23 @@ To add a state:
 node scripts/jest_integration --config x-pack/platform/plugins/shared/streams/jest.integration.config.js
 ```
 
-### Scout API test
+### Scout
 
-This runs the real routes in a Kibana with the mock distributor and a mock encryption key. The example is `test/scout_streams_v2/api/tests/unit_replay.spec.ts`. A Scout run stops local dev Elasticsearch containers with the same names (`es01`, `es02`, `uiam`, `uiam-cosmosdb`).
+There is no Scout API test on a recording. The FTR test covers the same route checks. Scout is for the UI, where a browser shows what an API test cannot: the numbers that a person sees on the Map.
+
+The node stats specs are in `streams_app/test/scout_streams_v2/ui/tests/`, one file per state:
+
+- `canvas_node_stats_successful_traffic.spec.ts` checks the rate, the latency and the missing failure badge.
+- `canvas_node_stats_destination_failures.spec.ts` checks the failure badge, and the failure cause and delivery chart in the flyout.
+- `canvas_node_stats_source_failures.spec.ts` checks the failed requests in the source flyout.
+
+The helper `ui/fixtures/unit_traffic.ts` starts the mock distributor, loads the recorded metrics and stores the recorded unit through the real route. The `streams_v2` Scout config set gives Kibana the mock distributor URL, the mock encryption key and the canvas flag. To run the specs:
 
 ```sh
-node scripts/scout run-tests --arch serverless --domain observability_complete \
-  --config x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/playwright.config.ts
+node scripts/scout run-tests --arch serverless --domain observability_complete --testFiles <spec path>
 ```
+
+A Scout run stops local dev Elasticsearch containers with the same names as FTR.
 
 ### FTR test
 
@@ -186,9 +195,9 @@ Check that the failure appears in `expected_stats.json` before you keep the reco
 - A recording that publishes a new unit through the real distributor creates that unit there. Recording a save of an existing unit updates it.
 - `es_archiver save` cannot read this data stream, because its template lists `metrics@custom`, which does not exist on serverless. `saveArchive` reads the documents itself.
 - A capture holds at most 10000 documents.
-- Only API specs use the `streams_v2` Scout config set, and it runs Kibana without the UI optimizer. There is no Scout UI spec on a recording yet.
+- The `streams_v2` Scout config set runs Kibana with `--no-optimizer`, so Kibana serves pre-built bundles. The UI specs pass with it locally. CI behavior is not verified.
 - The proxy filters the PUTs by unit id. A `validate` call has no unit id, so a validate for another unit during a run would still be captured.
-- The stats have a series for incoming items only. A test sees the final failure totals, and not when the failures started.
+- The stats have delivery and request series only when the request asks for them with the `include` options. A test sees when the failures started through those series.
 
 ## Names
 
