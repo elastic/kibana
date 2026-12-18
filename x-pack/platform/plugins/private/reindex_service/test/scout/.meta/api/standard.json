@@ -1,5 +1,5 @@
 {
-  "sha1": "92b3781f444f10876acf3b3183301ff12030d446",
+  "sha1": "b1c3312d75e42e689f06867ed82f28bc0d58e1bf",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,7 +14,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/reindex_service/test/scout/api/tests/reindex_batch_size.spec.ts",
-        "line": 122,
+        "line": 126,
         "column": 5
       }
     },
@@ -28,7 +28,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/reindex_service/test/scout/api/tests/reindex_batch_size.spec.ts",
-        "line": 166,
+        "line": 167,
         "column": 27
       }
     }
