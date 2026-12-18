@@ -38,7 +38,7 @@ export const DiscoveryGraphBody = ({
 
   const { kiNodes, isPending, notices: kiNotices } = useDiscoveryKiNodes(aiIndexId, layout, focus);
 
-  const { selectedKi, selectKi } = useSelectedKiNode(kiNodes, isPending);
+  const { selectedKi, selectKi, deselectKi } = useSelectedKiNode(kiNodes, isPending);
 
   const renderedNodes = useMemo(
     () => getRenderedNodes({ layout, kiNodes, focus, selectedKiId: selectedKi?.id }),
@@ -105,6 +105,7 @@ export const DiscoveryGraphBody = ({
         onFocusUp={focusUp}
         onUserMove={revealFromViewport}
         onKiSelect={selectKi}
+        onKiDeselect={deselectKi}
         onEdgeNavigate={handleEdgeNavigate}
         breadcrumbs={
           <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />

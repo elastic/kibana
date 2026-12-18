@@ -11,6 +11,7 @@ import type { KiNode } from '../types';
 interface UseSelectedKiNodeResult {
   selectedKi: KiNode | undefined;
   selectKi: (kiNodeId: string) => void;
+  deselectKi: () => void;
 }
 
 export const useSelectedKiNode = (
@@ -41,5 +42,9 @@ export const useSelectedKiNode = (
     setSelectedKiNodeId(kiNodeId);
   }, []);
 
-  return { selectedKi, selectKi };
+  const deselectKi = useCallback(() => {
+    setSelectedKiNodeId(undefined);
+  }, []);
+
+  return { selectedKi, selectKi, deselectKi };
 };

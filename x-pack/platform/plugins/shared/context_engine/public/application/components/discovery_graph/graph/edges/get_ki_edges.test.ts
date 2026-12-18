@@ -91,6 +91,7 @@ describe('getKiEdges', () => {
 
     expect(edges).toHaveLength(1);
     expect(edges[0]?.targetId).toBe(targetId);
+    expect(edges[0]?.targetGroupId).toBe('fact');
     expect(edges[0]?.label).toBe('Conn title');
     expect(edges[0]?.destination).toEqual({ typeId: factTypeId, kiNodeId: targetId });
   });
@@ -121,6 +122,7 @@ describe('getKiEdges', () => {
 
     expect(edges).toHaveLength(1);
     expect(edges[0]?.targetId).toBe(factPolicyTypeId);
+    expect(edges[0]?.targetGroupId).toBe('fact');
     expect(edges[0]?.destination.kiNodeId).toBe(
       getNodeId('ki', getKiKey({ index: 'idx', id: 'sibling-type' }))
     );
@@ -133,6 +135,7 @@ describe('getKiEdges', () => {
     });
 
     expect(edges[0]?.targetId).toBe(entityGroupId);
+    expect(edges[0]?.targetGroupId).toBe('entity');
     expect(edges[0]?.destination.typeId).toBe(entityTypeId);
   });
 

@@ -5,17 +5,20 @@
  * 2.0.
  */
 
-import { euiCanAnimate, useEuiTheme } from '@elastic/eui';
+import { transparentize, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import { getStraightPath, type EdgeProps } from '@xyflow/react';
 import React, { memo } from 'react';
 import { toScreenLength } from '../../../helpers';
-import { useCanvasColors } from '../use_canvas_colors';
+import { GROUP_COLORS } from '../../levels';
 import type { DiscoveryFlowEdge } from './to_flow_edge';
 
 const VISIBLE_PATH_CLASS = 'contextDiscoveryGraphKiEdgeVisible';
 const HIT_PATH_CLASS = 'contextDiscoveryGraphKiEdgeHit';
+
+const EDGE_STROKE_ALPHA = 0.85;
+const HIT_HOVER_STROKE_ALPHA = 0.18;
 
 const KiEdgeComponent = ({
   sourceX,
@@ -25,14 +28,15 @@ const KiEdgeComponent = ({
   data,
 }: EdgeProps<DiscoveryFlowEdge>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const { edge: edgeColor } = useCanvasColors();
   const {
-    edge: { label },
+    edge: { label, targetGroupId },
   } = data;
   const [path] = getStraightPath({ sourceX, sourceY, targetX, targetY });
-  const normalStrokeWidth = toScreenLength('2px');
-  const hoverStrokeWidth = toScreenLength('3px');
-  const hitStrokeWidth = toScreenLength('12px');
+  const groupColor = GROUP_COLORS[targetGroupId](euiTheme);
+  const visibleStroke = transparentize(groupColor, EDGE_STROKE_ALPHA);
+  const hitHoverStroke = transparentize(euiTheme.colors.primary, HIT_HOVER_STROKE_ALPHA);
+  const visibleStrokeWidth = toScreenLength('1.5px');
+  const hitStrokeWidth = toScreenLength('14px');
   const tooltip = i18n.translate('xpack.contextEngine.discoveryGraph.edgeGoToKiTitle', {
     defaultMessage: 'Go to {label}',
     values: { label },
@@ -40,16 +44,17 @@ const KiEdgeComponent = ({
 
   const groupCss = css({
     [`& .${VISIBLE_PATH_CLASS}`]: {
-      stroke: edgeColor,
-      strokeWidth: normalStrokeWidth,
-      [euiCanAnimate]: { transition: `stroke-width ${euiTheme.animation.fast} ease` },
-    },
-    [`&:hover .${VISIBLE_PATH_CLASS}`]: {
-      strokeWidth: hoverStrokeWidth,
+      stroke: visibleStroke,
+      strokeWidth: visibleStrokeWidth,
+      strokeLinecap: 'round',
     },
     [`& .${HIT_PATH_CLASS}`]: {
       cursor: 'pointer',
+      stroke: 'transparent',
       strokeWidth: hitStrokeWidth,
+    },
+    [`&:hover .${HIT_PATH_CLASS}`]: {
+      stroke: hitHoverStroke,
     },
   });
 
@@ -57,7 +62,7 @@ const KiEdgeComponent = ({
     <g css={groupCss}>
       <title>{tooltip}</title>
       <path className={VISIBLE_PATH_CLASS} d={path} fill="none" />
-      <path className={HIT_PATH_CLASS} d={path} fill="none" stroke="transparent" />
+      <path className={HIT_PATH_CLASS} d={path} fill="none" />
     </g>
   );
 };

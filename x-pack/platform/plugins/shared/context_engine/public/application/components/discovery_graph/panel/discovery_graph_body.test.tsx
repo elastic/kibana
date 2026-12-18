@@ -19,6 +19,7 @@ const mockGoToFocus = jest.fn();
 const mockFocusUp = jest.fn();
 const mockRevealFromViewport = jest.fn();
 const mockSelectKi = jest.fn();
+const mockDeselectKi = jest.fn();
 const mockUseDiscoveryFocus = jest.fn();
 const mockUseDiscoveryKiNodes = jest.fn();
 const mockUseSelectedKiNode = jest.fn();
@@ -200,6 +201,7 @@ const renderBody = (
 const defaultSelectionHook = () => ({
   selectedKi: undefined,
   selectKi: mockSelectKi,
+  deselectKi: mockDeselectKi,
 });
 
 describe('DiscoveryGraphBody', () => {
@@ -334,6 +336,8 @@ describe('DiscoveryGraphBody', () => {
         onUserMove: mockRevealFromViewport,
         onFocusChange: mockGoToFocus,
         onFocusUp: mockFocusUp,
+        onKiSelect: mockSelectKi,
+        onKiDeselect: mockDeselectKi,
       })
     );
   });
@@ -355,6 +359,7 @@ describe('DiscoveryGraphBody', () => {
       id: 'edge-1',
       sourceId: 'ki:source',
       targetId: 'ki:target',
+      targetGroupId: 'fact',
       label: 'Ref',
       destination: { typeId, kiNodeId },
     });

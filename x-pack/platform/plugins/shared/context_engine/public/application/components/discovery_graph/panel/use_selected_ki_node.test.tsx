@@ -84,6 +84,22 @@ describe('useSelectedKiNode', () => {
     expect(result.current.selectedKi).toBeUndefined();
   });
 
+  it('clears selection when deselectKi is called', () => {
+    const { result } = renderHook(() => useSelectedKiNode(kiNodes, false));
+
+    act(() => {
+      result.current.selectKi(firstKiId);
+    });
+
+    expect(result.current.selectedKi?.id).toBe(firstKiId);
+
+    act(() => {
+      result.current.deselectKi();
+    });
+
+    expect(result.current.selectedKi).toBeUndefined();
+  });
+
   it('replaces selection when selectKi is called again', () => {
     const { result } = renderHook(() => useSelectedKiNode(kiNodes, false));
 
