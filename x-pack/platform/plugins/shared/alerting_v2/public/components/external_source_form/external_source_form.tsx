@@ -106,7 +106,7 @@ export const ExternalSourceForm = ({
         name="name"
         control={control}
         rules={{
-          // Measured trimmed, because `toCreatePayload` sends the trimmed name.
+          // Measured trimmed, because the request payloads send the trimmed name.
           validate: (name) => {
             const nameLength = name.trim().length;
             if (nameLength === 0) {
@@ -156,7 +156,7 @@ export const ExternalSourceForm = ({
         name="description"
         control={control}
         rules={{
-          // Measured trimmed, because `toCreatePayload` sends the trimmed description.
+          // Measured trimmed, because the request payloads send the trimmed description.
           validate: (description) =>
             description.trim().length <= MAX_DESCRIPTION_LENGTH ||
             i18n.translate('xpack.alertingV2.externalSources.form.description.tooLong', {

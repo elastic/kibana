@@ -10,7 +10,10 @@ import type { CreateExternalSourceData, UpdateExternalSourceData } from '@kbn/al
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
 import type { ExternalSourceFormState, ExternalSourceFormValues } from './types';
 
-/** The form fields that make up the metadata of an external source. */
+/**
+ * The form fields a metadata payload is built from, plus the kind that decides whether routing
+ * tags are sent.
+ */
 type MetadataFields = Omit<ExternalSourceFormState, 'type'>;
 
 type UpdateMetadata = NonNullable<UpdateExternalSourceData['metadata']>;
