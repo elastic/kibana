@@ -807,7 +807,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       visibleColumns,
       dataSource,
       sort,
-      dataView,
+      fieldFormats,
       isSortEnabled: isSortEnabled && isInteractive,
       isInMemorySortEnabled,
       isSummaryOnlyColumn,
