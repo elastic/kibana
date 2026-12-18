@@ -14,10 +14,8 @@ import {
   EuiButtonEmpty,
   EuiPanel,
 } from '@elastic/eui';
-import {
-  MigrationsReadMore,
-  useMigrationDataInputContext,
-} from '../../../../../../../siem_migrations/common/components';
+import { MigrationsReadMore } from '../../../../../../../siem_migrations/common/components/migration_panels/read_more';
+import { useMigrationDataInputContext } from '../../../../../../../siem_migrations/common/components/migration_data_input_flyout_context';
 import { useUploadPanelStyles } from '../../../../../../../siem_migrations/common/styles/upload_panel.styles';
 import { START_MIGRATION_TITLE_CLASS_NAME } from '../../../../../../../siem_migrations/common/styles';
 import { useKibana } from '../../../../../../../common/lib/kibana/kibana_react';
@@ -31,10 +29,20 @@ export interface UploadRulesPanelProps {
 
 export interface UploadRulesSectionPanelProps extends UploadRulesPanelProps {
   onOpenFlyout?: React.MouseEventHandler;
+  /** Hides the upload button, for hosts that render the action themselves (Agent Builder card). */
+  hideButton?: boolean;
+  /** Replaces the default description, which refers to the upload button. */
+  description?: string;
 }
 
 export const UploadRulesSectionPanel = React.memo<UploadRulesSectionPanelProps>(
-  function UploadRulesSectionPanel({ isUploadMore = false, isDisabled = false, onOpenFlyout }) {
+  function UploadRulesSectionPanel({
+    isUploadMore = false,
+    isDisabled = false,
+    onOpenFlyout,
+    hideButton = false,
+    description = i18n.START_MIGRATION_CARD_UPLOAD_DESCRIPTION,
+  }) {
     const styles = useUploadPanelStyles(isUploadMore);
 
     return (
@@ -62,7 +70,7 @@ export const UploadRulesSectionPanel = React.memo<UploadRulesSectionPanelProps>(
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   <EuiText size="s">
-                    <p>{i18n.START_MIGRATION_CARD_UPLOAD_DESCRIPTION}</p>
+                    <p>{description}</p>
                   </EuiText>
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
@@ -71,29 +79,31 @@ export const UploadRulesSectionPanel = React.memo<UploadRulesSectionPanelProps>(
               </EuiFlexGroup>
             )}
           </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            {isUploadMore ? (
-              <EuiButtonEmpty
-                data-test-subj="startMigrationUploadMoreButton"
-                iconType="download"
-                iconSide="right"
-                onClick={onOpenFlyout}
-                isDisabled={isDisabled}
-              >
-                {i18n.START_MIGRATION_CARD_UPLOAD_MORE_BUTTON}
-              </EuiButtonEmpty>
-            ) : (
-              <EuiButton
-                data-test-subj="startMigrationUploadRulesButton"
-                iconType="download"
-                iconSide="right"
-                onClick={onOpenFlyout}
-                isDisabled={isDisabled}
-              >
-                {i18n.START_MIGRATION_CARD_UPLOAD_BUTTON}
-              </EuiButton>
-            )}
-          </EuiFlexItem>
+          {!hideButton && (
+            <EuiFlexItem grow={false}>
+              {isUploadMore ? (
+                <EuiButtonEmpty
+                  data-test-subj="startMigrationUploadMoreButton"
+                  iconType="download"
+                  iconSide="right"
+                  onClick={onOpenFlyout}
+                  isDisabled={isDisabled}
+                >
+                  {i18n.START_MIGRATION_CARD_UPLOAD_MORE_BUTTON}
+                </EuiButtonEmpty>
+              ) : (
+                <EuiButton
+                  data-test-subj="startMigrationUploadRulesButton"
+                  iconType="download"
+                  iconSide="right"
+                  onClick={onOpenFlyout}
+                  isDisabled={isDisabled}
+                >
+                  {i18n.START_MIGRATION_CARD_UPLOAD_BUTTON}
+                </EuiButton>
+              )}
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       </EuiPanel>
     );

@@ -50,3 +50,6 @@ export const SIEM_MIGRATION_UPDATE_TRANSLATED_RULE_TOOL_ID = securityTool(
 export const SIEM_MIGRATION_INSTALL_RULE_MIGRATION_TOOL_ID = securityTool(
   'siem_migration.install_migration_rules'
 );
+export const SIEM_MIGRATION_SHOW_CREATE_RULE_MIGRATION_CARD_TOOL_ID = securityTool(
+  'siem_migration.show_create_rule_migration_card'
+);

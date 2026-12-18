@@ -520,3 +520,4 @@ export const registerAttackDiscoveryVerdictAttachment = ({
     register({ attachments });
   });
 };
+export { registerCreateRuleMigrationAttachment } from './create_rule_migration';

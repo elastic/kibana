@@ -19,9 +19,14 @@ import {
   automaticMigrationRulesDeleteMigrationSkill,
   automaticMigrationRulesInstallRulesSkill,
   automaticMigrationRulesUpdateTranslatedRuleSkill,
+  automaticMigrationRulesCreateMigrationSkill,
 } from './siem_migration';
 import { RULE_MIGRATION_SKILLS } from './siem_migration/rules/skill_catalog';
-import { SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID } from '../tools/siem_migrations';
+import {
+  SIEM_MIGRATION_GET_MISSING_RULE_MIGRATION_RESOURCES_TOOL_ID,
+  SIEM_MIGRATION_SHOW_CREATE_RULE_MIGRATION_CARD_TOOL_ID,
+  SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID,
+} from '../tools/siem_migrations';
 import { createElasticDefendPolicyManagementSkill } from './elastic_defend_policy_management';
 
 const endpointAppContextService = createMockEndpointAppContext().service;
@@ -39,6 +44,7 @@ const ALL_SKILLS = [
   automaticMigrationRulesUpdateMigrationSkill,
   automaticMigrationRulesDeleteMigrationSkill,
   automaticMigrationRulesInstallRulesSkill,
+  automaticMigrationRulesCreateMigrationSkill,
   elasticDefendPolicyManagementSkill,
 ];
 
@@ -470,6 +476,32 @@ describe('Security Skills', () => {
     });
   });
 
+  describe('automatic-migration-rules-create-migration skill', () => {
+    it('should pass skill definition validation', async () => {
+      await expect(
+        validateSkillDefinition(automaticMigrationRulesCreateMigrationSkill)
+      ).resolves.toBeDefined();
+    });
+
+    it('should keep its description under 1024 characters', () => {
+      expect(automaticMigrationRulesCreateMigrationSkill.description.length).toBeLessThanOrEqual(
+        1024
+      );
+    });
+
+    it('should be able to show the create migration card', () => {
+      expect(automaticMigrationRulesCreateMigrationSkill.getRegistryTools!()).toContain(
+        SIEM_MIGRATION_SHOW_CREATE_RULE_MIGRATION_CARD_TOOL_ID
+      );
+    });
+
+    it('should be able to find the migration the user just created', () => {
+      expect(automaticMigrationRulesCreateMigrationSkill.getRegistryTools!()).toContain(
+        SIEM_MIGRATION_GET_ALL_RULE_MIGRATION_STATS_TOOL_ID
+      );
+    });
+  });
+
   describe('cross-skill validation', () => {
     it('has no duplicate skill IDs', () => {
       const ids = ALL_SKILLS.map((s) => s.id);
@@ -505,6 +537,7 @@ describe('Security Skills', () => {
         automaticMigrationRulesDeleteMigrationSkill,
         automaticMigrationRulesInstallRulesSkill,
         automaticMigrationRulesUpdateTranslatedRuleSkill,
+        automaticMigrationRulesCreateMigrationSkill,
       ];
       for (const skill of siblingSkills) {
         for (const { id, description } of Object.values(RULE_MIGRATION_SKILLS)) {
