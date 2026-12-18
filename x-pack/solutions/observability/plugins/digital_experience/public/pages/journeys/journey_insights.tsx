@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useState, type MouseEvent } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
@@ -37,6 +37,7 @@ import { getJourneyKindColor } from '../../components/journey_chart/journey_colo
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useFormatters } from '../../hooks/use_formatters';
 import { formatDurationMs } from '../../utils/format_duration';
+import { shouldSkipRowClick } from '../../utils/should_skip_row_click';
 import type { JourneyNodeDescription } from './to_journey_chart';
 
 const TITLE = i18n.translate('xpack.digitalExperience.journeys.insights.title', {
@@ -192,6 +193,23 @@ export function JourneyInsights({
     onClick: (item: T) => onNarrow(nodesOf(item)),
     'data-test-subj': dataTestSubj,
   });
+  // A row narrows the journey too, unless the click was on its own action, which does.
+  const narrowingRow =
+    <T extends object>(
+      nodesOf: (item: T) => JourneyNodeRef[],
+      element: string,
+      dataTestSubj: string
+    ) =>
+    (item: T) => ({
+      onClick: (event: MouseEvent<HTMLElement>) => {
+        if (!shouldSkipRowClick(event)) {
+          onNarrow(nodesOf(item));
+        }
+      },
+      css: { cursor: 'pointer' },
+      'data-test-subj': dataTestSubj,
+      ...getEbtProps({ action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER, element }),
+    });
 
   const pathColumns: Array<EuiBasicTableColumn<JourneyProblemPath>> = [
     {
@@ -362,11 +380,11 @@ export function JourneyInsights({
             {selected.id === 'problemPaths'
               ? i18n.translate('xpack.digitalExperience.journeys.problemPaths.description', {
                   defaultMessage:
-                    'The ways from the step that the most sessions hit JS errors or frustration on.',
+                    'The ways from the step that the most sessions hit JS errors or frustration on. Click one to show its sessions in the journey.',
                 })
               : i18n.translate('xpack.digitalExperience.journeys.slowSteps.description', {
                   defaultMessage:
-                    'How long sessions took from one step to the next, the slowest first.',
+                    'How long sessions took from one step to the next, the slowest first. Click one to show its sessions in the journey.',
                 })}
           </p>
         </EuiText>
@@ -376,6 +394,11 @@ export function JourneyInsights({
             tableCaption={PROBLEM_PATHS_TITLE}
             items={problemPaths}
             columns={pathColumns}
+            rowProps={narrowingRow<JourneyProblemPath>(
+              ({ nodes }) => nodes,
+              JOURNEYS_EBT_ELEMENTS.PROBLEM_PATH_ROW,
+              'digitalExperienceJourneysProblemPathRow'
+            )}
             tableLayout="fixed"
             noItemsMessage={i18n.translate('xpack.digitalExperience.journeys.problemPaths.empty', {
               defaultMessage: 'No path stands out with JS errors or frustration.',
@@ -387,6 +410,11 @@ export function JourneyInsights({
             tableCaption={SLOW_STEPS_TITLE}
             items={slowTransitions}
             columns={transitionColumns}
+            rowProps={narrowingRow<JourneyTransition>(
+              ({ source, target }) => [source, target],
+              JOURNEYS_EBT_ELEMENTS.SLOW_STEP_ROW,
+              'digitalExperienceJourneysSlowStepRow'
+            )}
             tableLayout="fixed"
             noItemsMessage={i18n.translate('xpack.digitalExperience.journeys.slowSteps.empty', {
               defaultMessage: 'Not enough sessions to time the steps.',

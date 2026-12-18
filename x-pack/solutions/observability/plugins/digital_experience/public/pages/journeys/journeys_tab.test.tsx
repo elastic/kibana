@@ -377,6 +377,19 @@ describe('JourneysTab', () => {
     );
   });
 
+  it('narrows the journey to the sessions of a problem path when its row is clicked', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    const [row] = await screen.findAllByTestId('digitalExperienceJourneysProblemPathRow');
+    fireEvent.click(within(row).getByText('1 of 2 (50%)'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[0,"page:/cart"],[1,"page:/checkout"]]'
+      )
+    );
+  });
+
   it('names a slow step the journey folds by where it happened, and narrows the journey to it', async () => {
     const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
 
