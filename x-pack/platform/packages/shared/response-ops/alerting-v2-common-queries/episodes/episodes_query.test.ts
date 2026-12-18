@@ -97,10 +97,10 @@ describe('buildEpisodesBaseQuery', () => {
     expect(esql.indexOf('WHERE (rule.id IN')).toBeLessThan(esql.indexOf('INLINE STATS'));
   });
 
-  it('applies an equality predicate when ruleIds has a single id', () => {
+  it('applies the ruleIds filter with IN for a single id', () => {
     const esql = buildEpisodesBaseQuery(SPACE_ID, { ruleIds: ['rule-1'] }).print('basic');
 
-    expect(esql).toContain('WHERE rule.id == "rule-1" OR rule_id == "rule-1"');
+    expect(esql).toContain('WHERE (rule.id IN ("rule-1")) OR (rule_id IN ("rule-1"))');
   });
 
   it('matches no rows when ruleIds is an empty array', () => {

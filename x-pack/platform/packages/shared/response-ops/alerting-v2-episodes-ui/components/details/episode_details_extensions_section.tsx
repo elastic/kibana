@@ -65,7 +65,7 @@ export const AlertEpisodeDetailsExtensionsSection = ({
   return (
     <>
       {candidates.map((extension) => (
-        <EuiErrorBoundary key={extension.id}>
+        <EuiErrorBoundary key={`${extension.id}:${episode['episode.id']}`}>
           <ExtensionItem
             extension={extension}
             episode={episode}

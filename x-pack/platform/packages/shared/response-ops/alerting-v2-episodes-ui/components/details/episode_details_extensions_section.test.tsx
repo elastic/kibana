@@ -95,23 +95,38 @@ describe('AlertEpisodeDetailsExtensionsSection', () => {
     expect(screen.queryByTestId('extPredicateFalse')).toBeNull();
   });
 
-  it('isolates a throwing extension in an error boundary', () => {
+  it('isolates a throwing extension and retries it on the next episode', () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const Throwing = () => {
-      throw new Error('boom');
-    };
+    cleanups.push(() => consoleError.mockRestore());
     cleanups.push(
-      registerEpisodeDetailsExtension({ id: 'ext-bad', render: Throwing }),
+      registerEpisodeDetailsExtension({
+        id: 'ext-recovering',
+        render: ({ episode }) => {
+          if (episode['episode.id'] === 'ep-1') {
+            throw new Error('boom');
+          }
+          return <div>{episode['episode.id']}</div>;
+        },
+      }),
       registerEpisodeDetailsExtension({
         id: 'ext-good',
         render: () => <div data-test-subj="extGood">ok</div>,
       })
     );
 
-    render(<AlertEpisodeDetailsExtensionsSection episode={baseEpisode} rule={baseRule} />);
+    const { rerender } = render(
+      <AlertEpisodeDetailsExtensionsSection episode={baseEpisode} rule={baseRule} />
+    );
 
     expect(screen.getByTestId('extGood')).toHaveTextContent('ok');
-    consoleError.mockRestore();
+
+    rerender(
+      <AlertEpisodeDetailsExtensionsSection
+        episode={{ ...baseEpisode, 'episode.id': 'ep-2' }}
+        rule={baseRule}
+      />
+    );
+    expect(screen.getByText('ep-2')).toBeInTheDocument();
   });
 
   it('isolates a throwing isApplicable predicate in an error boundary', () => {
