@@ -44,7 +44,13 @@ const createDependencies = () => {
     ready: jest.fn(async () => undefined),
     execute: jest.fn(),
     getWorkflowStatus: jest.fn(),
-    getInstalledWorkflowState: jest.fn(),
+    getInstalledWorkflowState: jest.fn(async (id: string, spaceId: string) => ({
+      workflowId: id,
+      spaceId,
+      definitionId: id,
+      templateValues: null,
+      documentVersion: 1,
+    })) as jest.Mock,
     listInstalledWorkflowStates: jest.fn().mockResolvedValue([]),
   };
   const workflowsExtensions = {
@@ -95,6 +101,40 @@ describe('initializeManagedWorkflows', () => {
     expect(logger.error).toHaveBeenCalledWith(
       `Failed to install managed AlertZero workflow "${ALERTZERO_RULE_WORKFLOW_IDS[0]}": rule workflow install failed`
     );
+    expect(client.ready).not.toHaveBeenCalled();
+  });
+
+  it('checks each hunt child is installed in the global space before reconciling', async () => {
+    const { client, workflowsExtensions, logger } = createDependencies();
+
+    await initializeManagedWorkflows({ workflowsExtensions, logger });
+
+    expect(client.getInstalledWorkflowState.mock.calls).toEqual(
+      ALERTZERO_HUNT_CHILD_WORKFLOW_IDS.map((id) => [id, GLOBAL_WORKFLOW_SPACE_ID])
+    );
+  });
+
+  it('does not reconcile when a hunt child is missing after install', async () => {
+    const { client, workflowsExtensions, logger } = createDependencies();
+    client.getInstalledWorkflowState.mockImplementation(async (id: string) =>
+      id === 'system-security-hunt-technology-gate' ? null : { workflowId: id }
+    );
+
+    await expect(initializeManagedWorkflows({ workflowsExtensions, logger })).resolves.toBe(client);
+
+    expect(logger.error).toHaveBeenCalledWith(
+      'Managed AlertZero hunt workflow "system-security-hunt-technology-gate" is not installed'
+    );
+    expect(client.ready).not.toHaveBeenCalled();
+  });
+
+  it('does not reconcile when the hunt child check itself fails', async () => {
+    const { client, workflowsExtensions, logger } = createDependencies();
+    client.getInstalledWorkflowState.mockRejectedValue(new Error('search failed'));
+
+    await expect(initializeManagedWorkflows({ workflowsExtensions, logger })).resolves.toBe(client);
+
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('search failed'));
     expect(client.ready).not.toHaveBeenCalled();
   });
 

@@ -126,6 +126,24 @@ steps:
     # on-failure and always resolves to `completed`, so these calls never abort
     # the branch.
     steps:
+      # Decides before any Investigation exists whether the environment has data for the
+      # report's technology. It always finishes `completed`: a route failure, a timeout or an
+      # empty body all come back as `outcome: unknown`, and the report hunts as before. Only
+      # `no_data` skips. A manual run naming reportIds is never skipped. The kill switch
+      # (`securitySolution:alertzeroHuntTechnologyGate`) is read inside the route.
+      - name: technology_gate
+        type: workflow.execute
+        with:
+          workflow-id: system-security-hunt-technology-gate
+          run-as-mode: inherit
+          inputs:
+            reportId: "{{ foreach.item }}"
+            trigger: "{{ steps.resolve_trigger_mode.output.trigger_mode }}"
+            tier2_when: "{{ consts.worker_settings.tier2When }}"
+
+      # A branch body cannot skip a step, so each stage below is still invoked for a skipped
+      # report and answers `not_applicable` without doing work: no Investigation, no hunt and
+      # no packaging. `skip` is false when the gate output is nil.
       - name: find_or_create_investigation
         type: workflow.execute
         with:
@@ -134,6 +152,7 @@ steps:
           inputs:
             reportId: "{{ foreach.item }}"
             runId: "{{ execution.id }}"
+            skip: "${{ steps.technology_gate.output.outcome == 'no_data' }}"
 
       - name: hunt
         type: workflow.execute
@@ -146,6 +165,7 @@ steps:
             runId: "{{ execution.id }}"
             trigger: "{{ steps.resolve_trigger_mode.output.trigger_mode }}"
             tier2_when: "{{ consts.worker_settings.tier2When }}"
+            skip: "${{ steps.technology_gate.output.outcome == 'no_data' }}"
 
       # Packaging follows the hunt directly: there is deliberately no
       # cross-report correlation stage between them yet.
@@ -180,8 +200,11 @@ steps:
             # writes the retired prose without a count.
             coverageGaps: "${{ steps.hunt.output.coverage_gaps | compact }}"
             tier2_invoked: "${{ steps.hunt.output.tier2_invoked == true }}"
+            skip: "${{ steps.technology_gate.output.outcome == 'no_data' }}"
 
-      # Outcome derivation: find_or_create failing means no Investigation ever
+      # Outcome derivation: a report the technology gate skipped is `not_applicable` (it is
+      # neither a failure nor a hunt that produced something, and the sweep counts it as finished).
+      # find_or_create failing means no Investigation ever
       # existed, so no conclusion is possible (handled by
       # write_run_conclusion below no-op'ing on an empty conversation id).
       # Otherwise: hunt not succeeding is `failed`; packaging returning
@@ -194,7 +217,9 @@ steps:
         type: data.set
         with:
           outcome: |-
-            {%- if steps.hunt.output.status == 'failed' -%}
+            {%- if steps.hunt.output.status == 'not_applicable' -%}
+            not_applicable
+            {%- elsif steps.hunt.output.status == 'failed' -%}
             failed
             {%- elsif steps.hunt.output.status == 'partial' or steps.package_report.output.status == 'run_incomplete' -%}
             partial
@@ -272,10 +297,16 @@ steps:
               - **Run:** `{{ execution.id }}` ([full per-stage detail]({{ execution.url }}))
 
       # Telemetry: the branch's last step, so the run report can count its outcome.
+      # A skipped report also names itself and why, so the sweep can list what it skipped.
       - name: record_report_outcome
         type: data.set
         with:
           outcome: "{{ steps.resolve_run_outcome.output.outcome }}"
+          report_id: "{{ foreach.item }}"
+          not_applicable_reason: |-
+            {%- if steps.resolve_run_outcome.output.outcome == 'not_applicable' -%}
+            {{ steps.technology_gate.output.why }}
+            {%- endif -%}
 
   # Telemetry: the sweep's outcome.
   - name: report_worker_run_completed
@@ -294,7 +325,9 @@ steps:
       degraded_reason: |-
         {%- assign reports = steps.report_fan_out.output.results | size -%}
         {%- assign completed = steps.report_fan_out.output.results | map: 'output' | where: 'outcome', 'completed' | size -%}
-        {%- assign finished = steps.report_fan_out.output.results | map: 'output' | where: 'outcome', 'partial' | size | plus: completed -%}
+        {%- assign not_applicable = steps.report_fan_out.output.results | map: 'output' | where: 'outcome', 'not_applicable' | size -%}
+        {%- assign finished = steps.report_fan_out.output.results | map: 'output' | where: 'outcome', 'partial' | size | plus: completed | plus: not_applicable -%}
+        {%- assign clean = completed | plus: not_applicable -%}
         {%- if steps.check_index_scope.output.status == 'blocked' -%}
         missing_data
         {%- elsif steps.resolve_index_scope_gate.output.index_scope_blocked == true -%}
@@ -303,7 +336,7 @@ steps:
         dependency_unavailable
         {%- elsif finished < reports -%}
         dependency_unavailable
-        {%- elsif completed < reports -%}
+        {%- elsif clean < reports -%}
         other
         {%- else -%}
         none
@@ -312,13 +345,15 @@ steps:
         {%- assign reports = steps.report_fan_out.output.results | size -%}
         {%- assign completed = steps.report_fan_out.output.results | map: 'output' | where: 'outcome', 'completed' | size -%}
         {%- assign partial = steps.report_fan_out.output.results | map: 'output' | where: 'outcome', 'partial' | size -%}
+        {%- assign not_applicable = steps.report_fan_out.output.results | map: 'output' | where: 'outcome', 'not_applicable' | size -%}
+        {%- assign remaining = reports | minus: not_applicable -%}
         {%- if steps.resolve_index_scope_gate.output.index_scope_blocked == true -%}
         blocked_precondition
         {%- elsif steps.select_candidate_reports.output.ids == nil -%}
         failed_source_unavailable
-        {%- elsif reports == 0 -%}
+        {%- elsif remaining == 0 -%}
         empty_nothing_pending
-        {%- elsif completed == reports -%}
+        {%- elsif completed == remaining -%}
         produced
         {%- elsif completed == 0 and partial == 0 -%}
         failed_all_items
