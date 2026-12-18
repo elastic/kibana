@@ -71884,13 +71884,13 @@ paths:
                 runtime_fields:
                   additionalProperties:
                     $ref: '#/components/schemas/Security_Timeline_API_RuntimeFieldType'
-                  description: Map of field name to runtime field type, read from `_source`, for fields that `query` references.
+                  description: Map of field name to runtime field type, for fields that `query` references. Kibana reads each value from the alert `_source`. Use `runtime_mappings` instead when a field needs a script. Combined with `runtime_mappings`, at most 100 unique field names.
                   maxProperties: 100
                   type: object
                 runtime_mappings:
                   additionalProperties:
                     $ref: '#/components/schemas/Security_Timeline_API_RuntimeFieldMapping'
-                  description: Runtime field mappings with scripts, for data view runtime fields that `query` references.
+                  description: Use this when `query` references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script. Unlike `runtime_fields`, Elasticsearch runs your script at query time instead of reading the value from `_source`. Combined with `runtime_fields`, at most 100 unique field names.
                   maxProperties: 100
                   type: object
         required: true

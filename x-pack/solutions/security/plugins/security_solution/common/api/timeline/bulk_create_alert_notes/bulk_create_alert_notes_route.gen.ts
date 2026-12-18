@@ -72,24 +72,24 @@ export const BulkCreateAlertNotesByQuery = lazySchema(() =>
         .catchall(z.unknown())
         .describe('Elasticsearch query that selects the alerts to add `note` to.'),
       /**
-       * Map of field name to runtime field type, read from `_source`, for fields that `query` references.
+       * Map of field name to runtime field type, for fields that `query` references. Kibana reads each value from the alert `_source`. Use `runtime_mappings` instead when a field needs a script. Combined with `runtime_mappings`, at most 100 unique field names.
        */
       runtime_fields: z
         .object({})
         .catchall(RuntimeFieldType)
         .optional()
         .describe(
-          'Map of field name to runtime field type, read from `_source`, for fields that `query` references.'
+          'Map of field name to runtime field type, for fields that `query` references. Kibana reads each value from the alert `_source`. Use `runtime_mappings` instead when a field needs a script. Combined with `runtime_mappings`, at most 100 unique field names.'
         ),
       /**
-       * Runtime field mappings with scripts, for data view runtime fields that `query` references.
+       * Use this when `query` references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script. Unlike `runtime_fields`, Elasticsearch runs your script at query time instead of reading the value from `_source`. Combined with `runtime_fields`, at most 100 unique field names.
        */
       runtime_mappings: z
         .object({})
         .catchall(RuntimeFieldMapping)
         .optional()
         .describe(
-          'Runtime field mappings with scripts, for data view runtime fields that `query` references.'
+          'Use this when `query` references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script. Unlike `runtime_fields`, Elasticsearch runs your script at query time instead of reading the value from `_source`. Combined with `runtime_fields`, at most 100 unique field names.'
         ),
       /**
        * The text of the note to add to every alert that `query` matches.
