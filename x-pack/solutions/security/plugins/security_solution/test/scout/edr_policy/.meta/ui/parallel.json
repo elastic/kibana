@@ -1,5 +1,5 @@
 {
-  "sha1": "d1c52e1ff4e6a41cd16203c49bc6a241a52ed584",
+  "sha1": "8a39e2a741d6a9abf7330c04a8e4888f0fe066bf",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -41,6 +41,34 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/agent_policy_tamper_protection_essentials.spec.ts",
         "line": 15,
         "column": 15
+      }
+    },
+    {
+      "id": "a432cd58307a10e-8d25558a19b6b43",
+      "title": "Policy details on Security Essentials with Endpoint Essentials shows the protection updates upsell instead of the tab content",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_endpoint_essentials.spec.ts",
+        "line": 28,
+        "column": 7
+      }
+    },
+    {
+      "id": "a432cd58307a10e-77b69d3e3aaeed3",
+      "title": "Policy details on Security Essentials with Endpoint Essentials shows the custom notification upsell instead of the message input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_endpoint_essentials.spec.ts",
+        "line": 34,
+        "column": 22
       }
     },
     {

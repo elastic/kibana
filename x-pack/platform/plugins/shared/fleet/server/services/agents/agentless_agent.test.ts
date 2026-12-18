@@ -2778,6 +2778,7 @@ describe('createRumClient', () => {
       rejectUnauthorized: true,
       cert: tls.certificate,
       key: tls.key,
+      allowPartialTrustChain: true,
     });
     expect(first).toMatchObject({ method: 'PUT', data: policy, maxRedirects: 0, timeout: 10_000 });
   });
