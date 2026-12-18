@@ -31,7 +31,7 @@ export function defineKeyRotationRoutes({
     {
       path: '/api/encrypted_saved_objects/_rotate_key',
       validate: {
-        query: z.object({
+        query: z.strictObject({
           batch_size: z.coerce
             .number()
             .min(1)

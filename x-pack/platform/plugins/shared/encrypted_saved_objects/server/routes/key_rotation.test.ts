@@ -79,6 +79,7 @@ describe('Key rotation routes', () => {
       expect(queryValidator.safeParse({ batch_size: 10001 }).success).toBe(false);
       expect(queryValidator.safeParse({ type: 100 }).success).toBe(false);
       expect(queryValidator.safeParse({ type: 'a'.repeat(257) }).success).toBe(false);
+      expect(queryValidator.safeParse({ unexpected: 'value' }).success).toBe(false);
     });
 
     it('defines route as internal when build flavor is serverless', () => {

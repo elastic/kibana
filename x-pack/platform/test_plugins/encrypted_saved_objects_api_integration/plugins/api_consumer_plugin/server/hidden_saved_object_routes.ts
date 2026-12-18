@@ -59,7 +59,7 @@ export function registerHiddenSORoutes(
           reason: 'This route is opted out from authorization',
         },
       },
-      validate: { query: z.object({ type: z.string() }) },
+      validate: { query: z.strictObject({ type: z.string() }) },
     },
     async (context, request, response) => {
       const [, { encryptedSavedObjects }] = await core.getStartServices();
@@ -104,9 +104,9 @@ export function registerHiddenSORoutes(
         },
       },
       validate: {
-        query: z.object({
-          per_page: z.coerce.number().min(0).default(20),
-          page: z.coerce.number().min(0).default(1),
+        query: z.strictObject({
+          per_page: z.coerce.number().min(0).max(Number.MAX_SAFE_INTEGER).default(20),
+          page: z.coerce.number().min(0).max(Number.MAX_SAFE_INTEGER).default(1),
           type: z.union([z.string(), z.array(z.string())]),
           search: z.string().optional(),
           default_search_operator: z.enum(['OR', 'AND']).default('OR'),
@@ -176,19 +176,19 @@ export function registerHiddenSORoutes(
         },
       },
       validate: {
-        params: z.object({
+        params: z.strictObject({
           type: z.string(),
           id: z.string().optional(),
         }),
-        query: z.object({
+        query: z.strictObject({
           overwrite: BooleanFromString.default(false),
         }),
-        body: z.object({
+        body: z.strictObject({
           attributes: z.record(z.string(), z.any()),
           migrationVersion: z.record(z.string(), z.string()).optional(),
           references: z
             .array(
-              z.object({
+              z.strictObject({
                 name: z.string(),
                 type: z.string(),
                 id: z.string(),
@@ -221,16 +221,16 @@ export function registerHiddenSORoutes(
         },
       },
       validate: {
-        params: z.object({
+        params: z.strictObject({
           type: z.string(),
           id: z.string(),
         }),
-        body: z.object({
+        body: z.strictObject({
           attributes: z.record(z.string(), z.any()),
           version: z.string().optional(),
           references: z
             .array(
-              z.object({
+              z.strictObject({
                 name: z.string(),
                 type: z.string(),
                 id: z.string(),
@@ -263,7 +263,7 @@ export function registerHiddenSORoutes(
       },
       validate: {
         body: z.array(
-          z.object({
+          z.strictObject({
             type: z.string(),
             id: z.string(),
             fields: z.array(z.string()).optional(),
@@ -291,7 +291,7 @@ export function registerHiddenSORoutes(
       },
       validate: {
         body: z.array(
-          z.object({
+          z.strictObject({
             type: z.string(),
             id: z.string().optional(),
             attributes: z.record(z.string(), z.any()),
@@ -299,7 +299,7 @@ export function registerHiddenSORoutes(
             migrationVersion: z.record(z.string(), z.string()).optional(),
             references: z
               .array(
-                z.object({
+                z.strictObject({
                   name: z.string(),
                   type: z.string(),
                   id: z.string(),
