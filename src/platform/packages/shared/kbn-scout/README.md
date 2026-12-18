@@ -1061,6 +1061,21 @@ On merge commits, Scout tests run in a non-blocking mode.
 | 2         | No tests in Playwright config                                                                                 |
 | 10        | Tests failed                                                                                                  |
 
+#### Test run timeouts
+
+Each Playwright config in a CI lane (`.buildkite/scripts/steps/test/scout/run_test_lane.sh`) is limited by four nested timeouts. The global timeout is the one a slow config should hit: it is the only one that stops a run before the report exists and still produces it.
+
+| Timeout                                                         | Default                          | What happens when it is reached                                                                                                                                                                                                  |
+| --------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Playwright `--global-timeout` (`PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS`) | 30 min                           | Playwright interrupts the running test, tears down and writes the reports. Failed specs, and specs that never ran, are re-run on a step retry. Playwright exits with code 1; the lane logs `Timed out for <config>`.                |
+| Watchdog (`run_playwright_with_watchdog.ts`)                    | 2 min after the report is written | Playwright wrote its report but did not exit. The watchdog dumps diagnostics and kills it (exit code 124). If all tests passed, the config counts as passed. It does nothing until a report exists.                                |
+| Hard cap (`timeout` in `run_test_lane.sh`)                      | global timeout + 10 min          | Playwright is killed without writing a report. It is a backstop for a hung run: after the global timeout Playwright can wait up to 5 min for a stuck worker, then the watchdog allows 2 min, and the cap has to clear both.        |
+| Buildkite step `timeout_in_minutes`                             | 60 min                           | Buildkite cancels the whole lane, including server startup and every config in it, with no lane summary.                                                                                                                          |
+
+The global timeout is set in `createPlaywrightConfig`, so every Scout config has it on CI (30 min unless `PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS` says otherwise, 0 turns it off), whichever script starts it. The flaky test runner raises it to 45 min because it repeats tests. The watchdog and the hard cap exist only in `run_test_lane.sh`. The global timeout and the hard cap apply to each config separately, while the step timeout covers the whole lane.
+
+Reports are written when Playwright finishes. A kill (hard cap), an out-of-memory kill or a lost agent still leaves no report.
+
 #### Finding flaky tests
 
 Test events from every framework (Jest, FTR, Cypress and Scout/Playwright) are shipped to the AppEx QA cluster. The `discover-flaky-tests` command aggregates them into a ranked list of flaky and consistently failing tests and stores it under `.scout/flaky_tests.json`:
