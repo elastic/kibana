@@ -146,6 +146,7 @@ toc:
           - file: connectors-kibana/jenkins-action-type.md
           - file: connectors-kibana/jina-action-type.md
           - file: connectors-kibana/jira-cloud-action-type.md
+          - file: connectors-kibana/juniper-srx-action-type.md
           - file: connectors-kibana/kubernetes-action-type.md
           - file: connectors-kibana/mattermost-action-type.md
           - file: connectors-kibana/microsoft-defender-xdr-action-type.md
