@@ -6,18 +6,20 @@
  */
 
 import type { IRouter, StartServicesAccessor } from '@kbn/core/server';
-import { boundedString, z } from '@kbn/zod';
+import { boundedString, lazySchema, z } from '@kbn/zod';
 import type { FeatureUsageTestStartDependencies, FeatureUsageTestPluginStart } from '../plugin';
 
-const numberSchema = z
-  .union([
-    z.number(),
-    boundedString
-      .warn({ maxLength: 256, label: 'feature_usage_test.hit.usedAt' })
-      .regex(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i)
-      .transform(Number),
-  ])
-  .pipe(z.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER));
+const numberSchema = lazySchema(() =>
+  z
+    .union([
+      z.number(),
+      boundedString
+        .warn({ maxLength: 256, label: 'feature_usage_test.hit.usedAt' })
+        .regex(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i)
+        .transform(Number),
+    ])
+    .pipe(z.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER))
+);
 
 export function registerFeatureHitRoute(
   router: IRouter,
