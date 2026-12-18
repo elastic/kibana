@@ -44,10 +44,19 @@ export const toOverview = (
   percentile: OverviewPercentile,
   trendHistogram: HistogramBuckets,
   logs?: OverviewLogsAggregations,
-  webVitals?: WebVitals,
-  sessions?: SessionsTrend,
-  apdexThreshold?: ApdexThreshold,
-  scoredSessions: SessionsTrend | undefined = sessions
+  {
+    webVitals,
+    sessions,
+    scoredSessions = sessions,
+    apdexThreshold,
+  }: {
+    webVitals?: WebVitals;
+    /** The summaries' trend, for the page loads. */
+    sessions?: SessionsTrend;
+    /** The summaries' trend, for the Session Apdex; `sessions` by default. */
+    scoredSessions?: SessionsTrend;
+    apdexThreshold?: ApdexThreshold;
+  } = {}
 ): ApplicationOverview => {
   const metrics = logs?.inEnvironment;
   const events = metrics?.pageLoads.trend.buckets ?? [];

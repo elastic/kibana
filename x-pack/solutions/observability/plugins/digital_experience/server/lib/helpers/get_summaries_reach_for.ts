@@ -46,7 +46,7 @@ export const getSummariesReachFor = async (
   searchesOtherSummaries(args.indices) ? null : getLocalSummariesReach(args);
 
 /** Both reaches with one read of the task: the view's (`getSummariesReachFor`) and the score's. */
-export const getSummariesReachesFor = async (
+export const getViewAndScoreReaches = async (
   args: SummariesReachArgs
 ): Promise<{ summaries: SummariesReach | null; scoredSummaries: SummariesReach | null }> => {
   const scoredSummaries = await getLocalSummariesReach(args);

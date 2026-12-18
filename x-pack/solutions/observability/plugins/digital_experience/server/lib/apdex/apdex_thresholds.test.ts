@@ -11,6 +11,7 @@ import { APPLICATION_SETTINGS_SO_TYPE, applicationSettingsId } from '../../saved
 import { getApdexThreshold, getApdexThresholds, saveApdexThreshold } from './apdex_thresholds';
 
 const DEFAULT = { thresholdMs: 3000, isDefault: true };
+const logger = loggingSystemMock.createLogger();
 
 /** A client of a space that keeps what is created, as saved objects do. */
 const createStoringClient = (
@@ -45,7 +46,7 @@ const createStoringClient = (
 
 describe('getApdexThreshold', () => {
   it('is the default, flagged as such, while nothing is saved', async () => {
-    expect(await getApdexThreshold(createStoringClient(), 'shop-web')).toEqual(DEFAULT);
+    expect(await getApdexThreshold(createStoringClient(), 'shop-web', logger)).toEqual(DEFAULT);
   });
 
   it('is the saved threshold after saving it, and the default again after a null', async () => {
@@ -55,21 +56,39 @@ describe('getApdexThreshold', () => {
       thresholdMs: 2000,
       isDefault: false,
     });
-    expect(await getApdexThreshold(client, 'shop-web')).toEqual({
+    expect(await getApdexThreshold(client, 'shop-web', logger)).toEqual({
       thresholdMs: 2000,
       isDefault: false,
     });
-    expect(await getApdexThreshold(client, 'other-app')).toEqual(DEFAULT);
+    expect(await getApdexThreshold(client, 'other-app', logger)).toEqual(DEFAULT);
 
     expect(await saveApdexThreshold(client, 'shop-web', null)).toEqual(DEFAULT);
-    expect(await getApdexThreshold(client, 'shop-web')).toEqual(DEFAULT);
+    expect(await getApdexThreshold(client, 'shop-web', logger)).toEqual(DEFAULT);
+  });
+
+  it('is the default, warned of once, when the saved object is invalid or forbidden', async () => {
+    jest.clearAllMocks();
+    const client = savedObjectsClientMock.create();
+    client.get.mockResolvedValue({
+      attributes: { serviceName: 'imported', apdexThresholdMs: 'fast' },
+    } as never);
+
+    expect(await getApdexThreshold(client, 'imported', logger)).toEqual(DEFAULT);
+    expect(await getApdexThreshold(client, 'imported', logger)).toEqual(DEFAULT);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+
+    client.get.mockRejectedValue(
+      SavedObjectsErrorHelpers.decorateForbiddenError(new Error('Unauthorized'))
+    );
+    expect(await getApdexThreshold(client, 'hidden', logger)).toEqual(DEFAULT);
+    expect(logger.warn).toHaveBeenCalledTimes(2);
   });
 
   it('rethrows errors other than a missing object', async () => {
     const client = savedObjectsClientMock.create();
     client.get.mockRejectedValue(new Error('boom'));
 
-    await expect(getApdexThreshold(client, 'shop-web')).rejects.toThrow('boom');
+    await expect(getApdexThreshold(client, 'shop-web', logger)).rejects.toThrow('boom');
   });
 });
 
@@ -95,11 +114,11 @@ describe('saveApdexThreshold', () => {
     await saveApdexThreshold(defaultSpace, 'checkout-web', 2000);
     await saveApdexThreshold(marketing, 'checkout-web', 4000);
 
-    expect(await getApdexThreshold(defaultSpace, 'checkout-web')).toEqual({
+    expect(await getApdexThreshold(defaultSpace, 'checkout-web', logger)).toEqual({
       thresholdMs: 2000,
       isDefault: false,
     });
-    expect(await getApdexThreshold(marketing, 'checkout-web')).toEqual({
+    expect(await getApdexThreshold(marketing, 'checkout-web', logger)).toEqual({
       thresholdMs: 4000,
       isDefault: false,
     });
@@ -118,8 +137,6 @@ describe('saveApdexThreshold', () => {
 });
 
 describe('getApdexThresholds', () => {
-  const logger = loggingSystemMock.createLogger();
-
   /** A client whose `bulkGet` answers each id with its entry of `objects`, or a 404. */
   const bulkGetClient = (objects: Record<string, unknown>) => {
     const client = savedObjectsClientMock.create();
@@ -190,6 +207,10 @@ describe('getApdexThresholds', () => {
     expect(thresholdOf('broken')).toEqual(DEFAULT);
     expect(thresholdOf('forbidden')).toEqual(DEFAULT);
     expect(thresholdOf('shop-web')).toEqual({ thresholdMs: 2000, isDefault: false });
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+
+    // Each bad object is logged once, not on every load of the list.
+    await getApdexThresholds(client, ['broken', 'forbidden', 'shop-web'], logger);
     expect(logger.warn).toHaveBeenCalledTimes(2);
   });
 });

@@ -116,10 +116,7 @@ const searchOtelOverview = async (
         end: searchParams.end,
       },
       logs,
-      webVitals,
-      sessions,
-      apdexThreshold,
-      scoredSessions
+      { webVitals, sessions, scoredSessions, apdexThreshold }
     ),
     environments: pickers?.environments ?? sortEnvironments(pickerEnvironments(logs)),
     filters: pickers ? { ...pickers.filters, pageUrl: eventOptions.pageUrl } : eventOptions,

@@ -12,7 +12,7 @@ import { getSummariesReach } from '../../services/sessions/summaries_reach';
 import {
   getLocalSummariesReach,
   getSummariesReachFor,
-  getSummariesReachesFor,
+  getViewAndScoreReaches,
 } from './get_summaries_reach_for';
 
 jest.mock('../../services/sessions/summaries_reach');
@@ -75,7 +75,7 @@ describe('getLocalSummariesReach', () => {
   });
 });
 
-describe('getSummariesReachesFor', () => {
+describe('getViewAndScoreReaches', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(getSummariesReach).mockResolvedValue(REACH);
@@ -85,7 +85,7 @@ describe('getSummariesReachesFor', () => {
     const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
 
     await expect(
-      getSummariesReachesFor({ indices: LOCAL_INDICES, getSessionsServices, logger })
+      getViewAndScoreReaches({ indices: LOCAL_INDICES, getSessionsServices, logger })
     ).resolves.toEqual({ summaries: REACH, scoredSummaries: REACH });
     expect(getSummariesReach).toHaveBeenCalledTimes(1);
   });
@@ -96,7 +96,7 @@ describe('getSummariesReachesFor', () => {
   ])('keeps the reach for a score under %s, and none for the view', async (_, indices) => {
     const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
 
-    await expect(getSummariesReachesFor({ indices, getSessionsServices, logger })).resolves.toEqual(
+    await expect(getViewAndScoreReaches({ indices, getSessionsServices, logger })).resolves.toEqual(
       { summaries: null, scoredSummaries: REACH }
     );
   });

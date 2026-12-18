@@ -32,7 +32,7 @@ import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../c
 import { kueryToQuery } from '../../lib/helpers/kuery';
 import {
   getSummariesReachFor,
-  getSummariesReachesFor,
+  getViewAndScoreReaches,
 } from '../../lib/helpers/get_summaries_reach_for';
 import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
@@ -146,8 +146,8 @@ const overviewRoute = createDigitalExperienceServerRoute({
     ]);
     // Read on every request, so a changed T applies to past data at once.
     const [{ summaries, scoredSummaries }, apdexThreshold] = await Promise.all([
-      getSummariesReachesFor({ indices, getSessionsServices, logger }),
-      getApdexThreshold(savedObjects.client, serviceName),
+      getViewAndScoreReaches({ indices, getSessionsServices, logger }),
+      getApdexThreshold(savedObjects.client, serviceName, logger),
     ]);
     const esClient = elasticsearch.client.asCurrentUser;
     const signal = getRequestAbortedSignal(request.events.aborted$);
@@ -220,8 +220,8 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
     const { savedObjects } = await context.core;
     // Read on every request, so a changed T applies to past data at once.
     const [{ summaries, scoredSummaries }, apdexThreshold] = await Promise.all([
-      getSummariesReachesFor({ indices: search.indices, getSessionsServices, logger }),
-      getApdexThreshold(savedObjects.client, params.path.serviceName),
+      getViewAndScoreReaches({ indices: search.indices, getSessionsServices, logger }),
+      getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
     ]);
     return getOtelOverviewKpis({
       ...search,

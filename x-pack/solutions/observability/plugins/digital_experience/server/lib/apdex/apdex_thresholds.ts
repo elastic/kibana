@@ -19,21 +19,66 @@ import {
 } from '../../saved_objects';
 import { describeError } from '../helpers/errors';
 
-/** The Apdex threshold of an application, the default while none is saved. */
-export const getApdexThreshold = async (
-  client: SavedObjectsClientContract,
-  serviceName: string
-): Promise<ApdexThreshold> => {
+/** The settings objects already warned of, so a bad one is logged once, not on every request. */
+const warnedSettings = new Set<string>();
+
+const warnOnce = (logger: Logger, id: string, message: string) => {
+  if (!warnedSettings.has(id)) {
+    warnedSettings.add(id);
+    logger.warn(message);
+  }
+};
+
+/**
+ * The threshold saved in the settings object `id`, or the default, with a warning, when it can't be
+ * read or doesn't validate: one bad object, e.g. from an import, never fails a page.
+ */
+const toThreshold = (
+  id: string,
+  serviceName: string,
+  { attributes, error }: { attributes?: unknown; error?: { statusCode: number; message: string } },
+  logger: Logger
+): ApdexThreshold => {
+  if (error) {
+    if (error.statusCode !== 404) {
+      warnOnce(
+        logger,
+        id,
+        `Could not read the Apdex threshold of ${serviceName}: ${error.message}`
+      );
+    }
+    return DEFAULT_APDEX_THRESHOLD;
+  }
   try {
-    const { attributes } = await client.get(
-      APPLICATION_SETTINGS_SO_TYPE,
-      applicationSettingsId(serviceName, client.getCurrentNamespace())
-    );
     const { apdexThresholdMs } = applicationSettingsAttributesSchema.validate(attributes);
     return { thresholdMs: apdexThresholdMs, isDefault: false };
+  } catch (validationError) {
+    warnOnce(
+      logger,
+      id,
+      `Ignoring the invalid Apdex threshold of ${serviceName}: ${describeError(validationError)}`
+    );
+    return DEFAULT_APDEX_THRESHOLD;
+  }
+};
+
+/** The Apdex threshold of an application, the default while none is saved or it is unreadable. */
+export const getApdexThreshold = async (
+  client: SavedObjectsClientContract,
+  serviceName: string,
+  logger: Logger
+): Promise<ApdexThreshold> => {
+  const id = applicationSettingsId(serviceName, client.getCurrentNamespace());
+  try {
+    const { attributes } = await client.get(APPLICATION_SETTINGS_SO_TYPE, id);
+    return toThreshold(id, serviceName, { attributes }, logger);
   } catch (error) {
     if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
       return DEFAULT_APDEX_THRESHOLD;
+    }
+    if (SavedObjectsErrorHelpers.isForbiddenError(error)) {
+      const message = describeError(error);
+      return toThreshold(id, serviceName, { error: { statusCode: 403, message } }, logger);
     }
     throw error;
   }
@@ -46,8 +91,8 @@ export type ApdexThresholdResolver = ((serviceName: string) => ApdexThreshold) &
 
 /**
  * The saved thresholds of `serviceNames`, read by id in one request, for a list of applications.
- * A setting that can't be read or doesn't validate leaves its application at the default, so one
- * bad object never fails the list.
+ * A setting that can't be read or doesn't validate leaves its application at the default, as
+ * `getApdexThreshold` does, so one bad object never fails the list.
  */
 export const getApdexThresholds = async (
   client: SavedObjectsClientContract,
@@ -57,28 +102,20 @@ export const getApdexThresholds = async (
   const thresholds = new Map<string, number>();
   if (serviceNames.length > 0) {
     const namespace = client.getCurrentNamespace();
+    const ids = serviceNames.map((serviceName) => applicationSettingsId(serviceName, namespace));
     const { saved_objects: savedObjects } = await client.bulkGet<ApplicationSettingsAttributes>(
-      serviceNames.map((serviceName) => ({
-        type: APPLICATION_SETTINGS_SO_TYPE,
-        id: applicationSettingsId(serviceName, namespace),
-      }))
+      ids.map((id) => ({ type: APPLICATION_SETTINGS_SO_TYPE, id }))
     );
     // `bulkGet` answers in the order of the request.
     serviceNames.forEach((serviceName, index) => {
-      const { attributes, error } = savedObjects[index] ?? {};
-      if (error) {
-        if (error.statusCode !== 404) {
-          logger.warn(`Could not read the Apdex threshold of ${serviceName}: ${error.message}`);
-        }
-        return;
-      }
-      try {
-        const { apdexThresholdMs } = applicationSettingsAttributesSchema.validate(attributes);
-        thresholds.set(serviceName, apdexThresholdMs);
-      } catch (validationError) {
-        logger.warn(
-          `Ignoring the invalid Apdex threshold of ${serviceName}: ${describeError(validationError)}`
-        );
+      const { thresholdMs, isDefault } = toThreshold(
+        ids[index],
+        serviceName,
+        savedObjects[index] ?? {},
+        logger
+      );
+      if (!isDefault) {
+        thresholds.set(serviceName, thresholdMs);
       }
     });
   }
