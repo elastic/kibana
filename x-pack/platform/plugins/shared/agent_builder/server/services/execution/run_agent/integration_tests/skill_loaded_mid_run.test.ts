@@ -250,3 +250,78 @@ describe('a skill loaded while an attachment provides a tool under the id of a l
     ]);
   });
 });
+
+const listDynamicToolsCall = {
+  toolCalls: [{ function: { name: 'list_dynamic_tools', arguments: {} } }],
+};
+
+const getDynamicToolSchemaCall = (toolId: string) => ({
+  toolCalls: [{ function: { name: 'get_dynamic_tool_schema', arguments: { tool_id: toolId } } }],
+});
+
+describe('listing the dynamic tools and getting a schema around a skill load', () => {
+  it('lists none before the load and the skill’s tools after it, with the native tool list unchanged', async () => {
+    const scenario = createScenario({
+      unselectedTools: [getAlertDetails],
+      skills: [alertTriage],
+    });
+
+    const { round, calls } = await scenario.turn('Triage alert a1', [
+      listDynamicToolsCall,
+      loadSkillCall,
+      listDynamicToolsCall,
+      getDynamicToolSchemaCall('get_alert_details'),
+      'The triage skill is loaded.',
+    ]);
+
+    const toolCalls = round.steps.filter(isToolCallStep);
+    expect(toolCalls.map((step) => step.tool_id)).toEqual([
+      'list_dynamic_tools',
+      'load_skill',
+      'list_dynamic_tools',
+      'get_dynamic_tool_schema',
+    ]);
+    const [beforeLoad, , afterLoad, schema] = toolCalls;
+    expect(beforeLoad.results).toEqual([
+      expect.objectContaining({
+        type: ToolResultType.other,
+        data: {
+          tools: [],
+          message:
+            'No dynamic tools are available. Dynamic tools become available when a skill is loaded or an attachment that provides tools is added.',
+        },
+      }),
+    ]);
+    expect(afterLoad.results).toEqual([
+      expect.objectContaining({
+        type: ToolResultType.other,
+        data: {
+          tools: [
+            { tool_id: 'get_alert_details', description: 'Fetches the details of an alert by id.' },
+          ],
+        },
+      }),
+    ]);
+    // the same definition the skill load's notice renders
+    expect(schema.results).toEqual([
+      expect.objectContaining({
+        type: ToolResultType.other,
+        data: {
+          tool_id: 'get_alert_details',
+          description: 'Fetches the details of an alert by id.',
+          parameters: {
+            type: 'object',
+            properties: { alert_id: { type: 'string' } },
+            required: ['alert_id'],
+          },
+        },
+      }),
+    ]);
+
+    expect(calls[0].tools).toHaveProperty('execute_dynamic_tool');
+    expect(calls[0].tools).toHaveProperty('list_dynamic_tools');
+    expect(calls[0].tools).toHaveProperty('get_dynamic_tool_schema');
+    expect(calls.map((call) => call.tools)).toEqual(calls.map(() => calls[0].tools));
+    expectAppendOnly(calls);
+  });
+});
