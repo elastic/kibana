@@ -13,6 +13,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { BrushEndListener, SettingsProps } from '@elastic/charts';
 import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import { getCoreVitalsComponent } from '@kbn/observability-plugin/public';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { encodeOverviewFilters } from '../../../../common/overview_filters_param';
 import type { FilterValue } from '../../../../common/filter_values';
 import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
@@ -22,8 +23,14 @@ import type {
   ApplicationOverviewKpisResponse,
   ApplicationOverviewResponse,
 } from '../../../../common/types/overview';
+import type {
+  VersionComparisonResponse,
+  VersionRow,
+  VersionsResponse,
+} from '../../../../common/types/versions';
 import type { ApplicationUsageResponse } from '../../../../common/types/usage';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useIndices } from '../../../hooks/use_indices';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../hooks/use_overview_filters';
 import { useQueryParam } from '../../../hooks/use_query_param';
@@ -35,6 +42,7 @@ import {
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { AudienceMapPanel } from './components/audience_map_panel';
+import { SessionsTrend } from './components/sessions_trend_chart';
 import { VitalsTrendPanel } from './components/vitals_trend_panel';
 import { OtelOverview } from './otel_overview';
 
@@ -65,6 +73,8 @@ jest.mock('../../../hooks/use_application_links', () => {
           return '/sessions';
         },
         errorsHref: '/errors',
+        pageErrorsHref: () => '/page-errors-href',
+        versionErrorsHref: (version: string) => `/errors?version=${version}`,
       };
     },
   };
@@ -74,10 +84,11 @@ jest.mock('../../../hooks/use_discover_href', () => ({
   useDiscoverHrefOf: () => (esql: string | undefined) => (esql ? `/discover/${esql}` : undefined),
 }));
 jest.mock('../../../hooks/use_environment');
+jest.mock('../../../hooks/use_indices');
 jest.mock('../../../hooks/use_overview_filters');
 jest.mock('../../../hooks/use_overview_search');
 jest.mock('../../../hooks/use_query_param');
-// Its own test covers the chart; here the Overview only has to reload it on Refresh.
+// The charts' own tests cover their Lens queries.
 jest.mock('./components/vitals_trend_panel', () => ({
   VitalsTrendPanel: jest.fn(() => null),
 }));
@@ -106,11 +117,20 @@ jest.mock('../../../hooks/use_time_range', () => ({
 }));
 
 const OVERVIEW_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/overview';
+const TREND_SOURCE_ENDPOINT = `${OVERVIEW_ENDPOINT}/trend-source`;
 
 const KPIS_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/overview/kpis';
 
 const ENTRY_PAGES_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/entry-pages';
+
+const VERSIONS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions';
+
+const VERSION_COMPARISON_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/comparison';
+const VERSION_TRENDS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/trends';
 
 const USAGE_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/usage';
 
@@ -120,15 +140,18 @@ const ERRORS_RESPONSE: ApplicationErrorsResponse = {
   serviceName: 'shop',
   errors: [
     {
+      fingerprint: 'fingerprint-type-error',
       type: 'TypeError',
       stacktrace: 'TypeError: x is undefined\n    at app.js:1:1',
       message: 'x is undefined',
       count: 2,
       lastSeen: '2021-01-18T12:30:00.000Z',
+      histogram: [0, 2],
     },
   ],
   hasMoreErrors: false,
   environments: ['production'],
+  histogramRange: { start: '2021-01-18T12:00:00.000Z', end: '2021-01-18T13:00:00.000Z' },
 };
 
 /** The responses of every endpoint, the Overview's and its KPIs' with `pageLoads` page loads. */
@@ -142,6 +165,19 @@ const respondWith = (pageLoads: number) => async (endpoint: string) => {
   if (endpoint === ENTRY_PAGES_ENDPOINT) {
     return ENTRY_PAGES_RESPONSE;
   }
+  if (endpoint === VERSIONS_ENDPOINT) {
+    return VERSIONS_RESPONSE;
+  }
+  if (endpoint === VERSION_TRENDS_ENDPOINT) {
+    return {
+      histogram: { interval: { value: 600, unit: 's' }, start: 0, end: 3_600_000 },
+      lcp: [],
+      jsErrorsPerLoad: [],
+    };
+  }
+  if (endpoint === VERSION_COMPARISON_ENDPOINT) {
+    return VERSION_COMPARISON_RESPONSE;
+  }
   return endpoint === ERRORS_ENDPOINT ? ERRORS_RESPONSE : response(pageLoads);
 };
 
@@ -152,6 +188,43 @@ const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
     { page: '/', sessions: 30, bounceRate: 0.4 },
     { page: '/products', sessions: 10, bounceRate: 0.1 },
   ],
+  hasSummaries: true,
+  isComplete: true,
+  summariesWithoutRoutes: false,
+};
+
+const versionRow = (version: string, firstSeen: number, sessions: number): VersionRow => ({
+  version,
+  firstSeen,
+  lastSeen: firstSeen + 1000,
+  isBaseline: false,
+  sessions,
+  recordedSessions: sessions,
+  pageLoads: sessions * 2,
+  lcp: 2400,
+  inp: 180,
+  cls: 0.05,
+  jsErrors: 2,
+  httpRequests: 100,
+  failedHttpRequests: 1,
+});
+
+const VERSIONS_RESPONSE: VersionsResponse = {
+  serviceName: 'shop',
+  environments: ['production'],
+  versions: [versionRow('2.0.0', 2_000_000, 500), versionRow('1.9.0', 1_000_000, 900)],
+  totalVersions: 2,
+};
+
+const VERSION_COMPARISON_RESPONSE: VersionComparisonResponse = {
+  version: VERSIONS_RESPONSE.versions[0],
+  previous: VERSIONS_RESPONSE.versions[1],
+  earlierVersions: 1,
+  allPrevious: { versions: 1, metrics: VERSIONS_RESPONSE.versions[1] },
+  newErrorGroups: [
+    { fingerprint: 'new', type: 'RangeError', message: 'Invalid length', events: 4 },
+  ],
+  hasMoreNewErrorGroups: false,
 };
 
 const NO_VITAL = { p75Ms: null, sampleCount: 0, ratings: null };
@@ -164,10 +237,14 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
     {
       url: 'https://shop.example.com/',
       pageLoads: 9,
+      routeChanges: 0,
       loadTimeP75Ms: 1200,
       lcpP75Ms: null,
       inpP75Ms: null,
       clsP75: null,
+      lcpSamples: null,
+      inpSamples: null,
+      clsSamples: null,
       jsErrors: null,
     },
   ],
@@ -336,11 +413,17 @@ beforeEach(() => {
     .mockReturnValue({ fetch } as unknown as ReturnType<typeof createRepositoryClient>);
   jest.mocked(getCoreVitalsComponent).mockReturnValue(<div data-test-subj="coreVitals" />);
   jest.mocked(useEnvironment).mockReturnValue({ environment: undefined, setEnvironment });
+  jest.mocked(useIndices).mockReturnValue({
+    indices: LOCAL_INDICES,
+    isLoading: false,
+    isCrossProjectSearch: false,
+  });
   mockFilters({});
   mockSearch();
   jest.mocked(useTimeRange).mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange });
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    lens: { EmbeddableComponent: jest.fn() },
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
 });
@@ -368,6 +451,134 @@ const expectFetchedWith = (query: Record<string, string>, endpoint = OVERVIEW_EN
 };
 
 describe('OtelOverview', () => {
+  describe('Lens trend source', () => {
+    const wideRange = { ...timeRange, rangeFrom: '2020-10-20T13:00:00.000Z' };
+    const source = { summariesQuery: { term: { 'service.name': 'shop' } } };
+    const sessions = () => jest.mocked(SessionsTrend).mock.calls.at(-1)?.[0];
+    const vitals = () => jest.mocked(VitalsTrendPanel).mock.calls.at(-1)?.[0];
+    const checks = () =>
+      fetch.mock.calls.filter(([endpoint]) => endpoint === TREND_SOURCE_ENDPOINT);
+    beforeEach(() => {
+      jest
+        .mocked(useTimeRange)
+        .mockReturnValue({ timeRange: wideRange, isTimeRangeInUrl: true, setTimeRange });
+      fetch.mockImplementation(async (endpoint: string) =>
+        endpoint === TREND_SOURCE_ENDPOINT ? source : respond(endpoint)
+      );
+    });
+
+    it('starts both charts from one scoped check while the Overview is pending', async () => {
+      mockFilters({ browser: include('Chrome') });
+      jest.mocked(useEnvironment).mockReturnValue({ environment: 'staging', setEnvironment });
+      fetch.mockImplementation(async (endpoint: string) => {
+        if (endpoint === OVERVIEW_ENDPOINT) {
+          return new Promise(() => {});
+        }
+        return endpoint === TREND_SOURCE_ENDPOINT ? source : respond(endpoint);
+      });
+      renderOverview();
+      await waitFor(() => expect(vitals()?.source).toEqual(source));
+      expect(sessions()?.source).toEqual(source);
+      expect(checks()).toHaveLength(1);
+      expectFetchedWith(
+        {
+          start: wideRange.rangeFrom,
+          end: wideRange.rangeTo,
+          environment: 'staging',
+          ...filterParams,
+        },
+        TREND_SOURCE_ENDPOINT
+      );
+    });
+
+    it('keeps both sources mounted during refresh but not when the environment changes', async () => {
+      const { rerender } = renderOverview();
+      await waitFor(() => expect(vitals()?.source).toEqual(source));
+      mockSearch({ percentile: 95 });
+      rerender(<OtelOverview serviceName="shop" />);
+      expect(checks()).toHaveLength(1);
+      let resolveRefresh: (response: typeof source) => void = () => {};
+      const pending = new Promise<typeof source>((resolve) => {
+        resolveRefresh = resolve;
+      });
+      fetch.mockImplementation((endpoint: string) =>
+        endpoint === TREND_SOURCE_ENDPOINT ? pending : respond(endpoint)
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(checks()).toHaveLength(2));
+      expect(sessions()?.source).toEqual(source);
+      expect(vitals()?.source).toEqual(source);
+      expect(vitals()?.lastReloadRequestTime).toBeUndefined();
+      fetch.mockReturnValue(new Promise(() => {}));
+      jest.mocked(useEnvironment).mockReturnValue({ environment: 'staging', setEnvironment });
+      rerender(<OtelOverview serviceName="shop" />);
+      await act(async () => resolveRefresh(source));
+      expect(sessions()?.source).toBeUndefined();
+      expect(vitals()?.source).toBeUndefined();
+    });
+
+    it.each(['short', 'kuery', 'pageUrl', 'pageContains', 'remote'])(
+      'switches to events immediately without another check for %s',
+      async (mode) => {
+        const { rerender } = renderOverview();
+        await waitFor(() => expect(vitals()?.source).toEqual(source));
+        if (mode === 'short') {
+          jest
+            .mocked(useTimeRange)
+            .mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange });
+        } else if (mode === 'kuery') {
+          mockSearch({ kuery: 'user.id: test' });
+        } else if (mode === 'remote') {
+          jest.mocked(useIndices).mockReturnValue({
+            indices: resolveIndices(['eu-west']),
+            isLoading: false,
+            isCrossProjectSearch: false,
+          });
+        } else {
+          mockFilters({ [mode]: include('/cart') });
+        }
+        rerender(<OtelOverview serviceName="shop" />);
+        expect(sessions()?.source).toEqual({ summariesQuery: null });
+        expect(vitals()?.source).toEqual({ summariesQuery: null });
+        expect(checks()).toHaveLength(1);
+      }
+    );
+
+    it('keeps the summary scope when the Overview fails', async () => {
+      fetch.mockImplementation(async (endpoint: string) => {
+        if (endpoint === OVERVIEW_ENDPOINT) {
+          throw new Error('Overview failed');
+        }
+        return endpoint === TREND_SOURCE_ENDPOINT ? source : respond(endpoint);
+      });
+      renderOverview();
+      await screen.findByTestId('digitalExperienceOverviewError');
+      await waitFor(() => expect(vitals()?.source).toEqual(source));
+      expect(sessions()?.source).toEqual(source);
+    });
+
+    it('offers a retry instead of querying events on a source error', async () => {
+      let failed = true;
+      fetch.mockImplementation(async (endpoint: string) => {
+        if (endpoint === TREND_SOURCE_ENDPOINT) {
+          if (failed) {
+            throw new Error('Lookup failed');
+          }
+          return source;
+        }
+        return respond(endpoint);
+      });
+      renderOverview();
+      await screen.findByTestId('digitalExperienceOverviewTrendSourceError');
+      expect(sessions()?.source).toBeUndefined();
+      expect(vitals()?.source).toBeUndefined();
+      failed = false;
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewTrendSourceRetry'));
+      await waitFor(() => expect(vitals()?.source).toEqual(source));
+      expect(sessions()?.source).toEqual(source);
+    });
+  });
+
   it('shows the KPIs, the vitals and the trends of the application', async () => {
     renderOverview();
 
@@ -376,6 +587,26 @@ describe('OtelOverview', () => {
     expect(screen.getByTestId('coreVitals')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceOverviewPageLoadsTrend')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceOverviewLoadTimeTrend')).toBeInTheDocument();
+  });
+
+  it('says when the events of a query or page filter do not reach the time range', async () => {
+    fetch.mockImplementation(async (endpoint: string) =>
+      endpoint === KPIS_ENDPOINT
+        ? { ...kpisResponse(0), eventsCoverage: { from: Date.UTC(2021, 0, 10) } }
+        : respond(endpoint)
+    );
+    renderOverview();
+
+    expect(await screen.findByTestId('digitalExperienceOverviewEventsCoverage')).toHaveTextContent(
+      'Events only reach back to'
+    );
+  });
+
+  it('shows no coverage notice when the events cover the time range', async () => {
+    renderOverview();
+
+    await findPageLoads('1,533');
+    expect(screen.queryByTestId('digitalExperienceOverviewEventsCoverage')).not.toBeInTheDocument();
   });
 
   it('asks for the application and the time range, and for all environments by default', async () => {
@@ -559,15 +790,14 @@ describe('OtelOverview', () => {
     expect(within(pills).getByText('NOT OS: Linux')).toBeInTheDocument();
   });
 
-  it('shows the filters on their buttons by how many values they select', async () => {
+  it('previews the first selection and how many more are selected', async () => {
     mockFilters({ browser: include('Chrome', 'Firefox') });
     renderOverview();
     await findPageLoads('1,533');
 
-    expect(screen.getByTestId('digitalExperienceOverviewFilter-browser')).toHaveTextContent('2');
-    expect(screen.getByTestId('digitalExperienceOverviewFilter-browser')).not.toHaveTextContent(
-      'Chrome'
-    );
+    const button = screen.getByTestId('digitalExperienceOverviewFilter-browser');
+    expect(button).toHaveTextContent('Chrome');
+    expect(button).toHaveTextContent('+1');
   });
 
   it('removes the values of a pill, and keeps the other values of the filter', async () => {
@@ -612,7 +842,7 @@ describe('OtelOverview', () => {
     ).toBeChecked();
   });
 
-  it('hides the pinned filters nothing reports values for, and keeps device in All filters only', async () => {
+  it('hides pinned filters without values', async () => {
     renderOverview();
     await findPageLoads('1,533');
 
@@ -655,16 +885,18 @@ describe('OtelOverview', () => {
     expect(clearFilters).toHaveBeenCalledTimes(1);
   });
 
-  it('says what the Page filter leaves out in its popover, and not on the page', async () => {
+  it('keeps the selected page in a pill and its scope note in All filters', async () => {
     mockFilters({ pageUrl: include('https://shop.example.com/cart') });
     renderOverview();
     await findPageLoads('1,533');
     expect(screen.queryByTestId('digitalExperienceOverviewPageFilterNote')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-pageUrl'));
+    expect(screen.queryByTestId('digitalExperienceOverviewFilter-pageUrl')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewPill-pageUrl')).toHaveTextContent('cart');
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewAllFilters'));
 
     expect(
-      await screen.findByTestId('digitalExperienceOverviewFilter-pageUrlNote')
+      await screen.findByTestId('digitalExperienceOverviewFiltersFlyout-pageUrlNote')
     ).toHaveTextContent('Applies to every browser event but HTTP requests');
     expect(
       screen.queryByTestId('digitalExperienceOverviewFilter-browserNote')
@@ -672,6 +904,14 @@ describe('OtelOverview', () => {
   });
 
   describe('All filters', () => {
+    afterEach(() => {
+      window.sessionStorage.clear();
+      window.localStorage.removeItem('xpack.digitalExperience.overview.filtersFlyoutType');
+      window.localStorage.removeItem('xpack.digitalExperience.filtersAutoApply');
+      window.localStorage.removeItem('xpack.digitalExperience.filters.overview.collapsed');
+      window.localStorage.removeItem('xpack.digitalExperience.filters.sort.browser');
+    });
+
     const openFlyout = async () => {
       renderOverview();
       await findPageLoads('1,533');
@@ -679,7 +919,7 @@ describe('OtelOverview', () => {
       return screen.findByTestId('digitalExperienceOverviewFiltersFlyout');
     };
 
-    it('covers the page by default, and keeps the mode the user picks for the next visit', async () => {
+    it('defaults to Overlay on smaller screens and remembers an explicit mode', async () => {
       window.localStorage.clear();
       await openFlyout();
 
@@ -695,6 +935,136 @@ describe('OtelOverview', () => {
         window.localStorage.getItem('xpack.digitalExperience.overview.filtersFlyoutType')
       ).toBe('"push"');
       window.localStorage.clear();
+    });
+
+    it('auto-applies one batch 300 ms after the last Push selection, never in Overlay', async () => {
+      const prefix = 'digitalExperienceOverviewFilters';
+      await openFlyout();
+      expect(screen.queryByTestId(`${prefix}AutoApply`)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId(`${prefix}FlyoutPush`));
+      expect(screen.getByTestId(`${prefix}AutoApply`)).toBeChecked();
+      expect(screen.queryByTestId(`${prefix}Apply`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`${prefix}Cancel`)).not.toBeInTheDocument();
+      jest.useFakeTimers();
+      try {
+        fireEvent.click(flyoutOption('browser', 'Firefox'));
+        act(() => jest.advanceTimersByTime(200));
+        fireEvent.click(flyoutOption('os', 'macOS'));
+        act(() => jest.advanceTimersByTime(299));
+        expect(setFilters).not.toHaveBeenCalled();
+        act(() => jest.advanceTimersByTime(1));
+        expect(setFilters).toHaveBeenCalledTimes(1);
+        expect(setFilters).toHaveBeenCalledWith(
+          expect.objectContaining({ browser: include('Firefox'), os: include('macOS') })
+        );
+        fireEvent.click(flyoutOption('browser', 'Chrome'));
+        fireEvent.click(screen.getByTestId(`${prefix}FlyoutOverlay`));
+        act(() => jest.advanceTimersByTime(300));
+        expect(setFilters).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId(`${prefix}Apply`)).toBeEnabled();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('pauses a pending batch when Auto-apply is off and resumes it when switched back on', async () => {
+      const prefix = 'digitalExperienceOverviewFilters';
+      await openFlyout();
+      fireEvent.click(screen.getByTestId(`${prefix}FlyoutPush`));
+      jest.useFakeTimers();
+      try {
+        fireEvent.click(flyoutOption('browser', 'Firefox'));
+        fireEvent.click(screen.getByTestId(`${prefix}AutoApply`));
+        act(() => jest.advanceTimersByTime(300));
+        expect(setFilters).not.toHaveBeenCalled();
+        expect(screen.getByTestId(`${prefix}Apply`)).toBeEnabled();
+        fireEvent.click(screen.getByTestId(`${prefix}AutoApply`));
+        act(() => jest.advanceTimersByTime(300));
+        expect(setFilters).toHaveBeenCalledTimes(1);
+        expect(setFilters).toHaveBeenCalledWith(
+          expect.objectContaining({ browser: include('Firefox') })
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('applies a pending auto selection when the user closes Push immediately', async () => {
+      await openFlyout();
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewFiltersFlyoutPush'));
+      fireEvent.click(flyoutOption('browser', 'Firefox'));
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewFiltersFlyoutClose'));
+      expect(setFilters).toHaveBeenCalledWith(
+        expect.objectContaining({ browser: include('Firefox') })
+      );
+    });
+
+    it('restores the open push flyout and manual preference after a reload until explicitly closed', async () => {
+      const flyout = 'digitalExperienceOverviewFiltersFlyout';
+      const first = renderOverview();
+      await findPageLoads('1,533');
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewAllFilters'));
+      fireEvent.click(await screen.findByTestId(`${flyout}Push`));
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewFiltersAutoApply'));
+      fireEvent.click(screen.getByTestId(`${flyout}-browserOption-Firefox`));
+      first.unmount();
+
+      const second = renderOverview();
+      await findPageLoads('1,533');
+      expect(screen.getByTestId(flyout)).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewFiltersAutoApply')).not.toBeChecked();
+      expect(screen.getByTestId('digitalExperienceOverviewFiltersApply')).toBeDisabled();
+      expect(screen.getByTestId(`${flyout}-browserOption-Firefox`)).not.toBeChecked();
+      fireEvent.click(screen.getByTestId(`${flyout}Close`));
+      second.unmount();
+
+      renderOverview();
+      await findPageLoads('1,533');
+      expect(screen.queryByTestId(flyout)).not.toBeInTheDocument();
+    });
+
+    it('moves Environment and Views to Push and restores them on switching back to Overlay', async () => {
+      mockFilters({ browser: include('Chrome') });
+      const first = renderOverview();
+      await findPageLoads('1,533');
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewAllFilters'));
+      fireEvent.click(await screen.findByTestId('digitalExperienceOverviewFiltersFlyoutPush'));
+      expect(screen.queryByTestId('digitalExperienceOverviewAllFilters')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewFilter-browser')
+      ).not.toBeInTheDocument();
+      const flyout = screen.getByTestId('digitalExperienceOverviewFiltersFlyout');
+      const environment = screen.getByTestId('digitalExperienceEnvironmentFilter');
+      const views = screen.getByTestId('digitalExperienceOverviewSavedViews');
+      expect(flyout).toContainElement(environment);
+      expect(flyout).toContainElement(views);
+      expect(views).toAppearBefore(
+        screen.getByTestId('digitalExperienceOverviewFiltersFlyoutSearch')
+      );
+      expect(flyout).not.toContainElement(
+        screen.getByTestId('digitalExperienceOverviewPill-browser')
+      );
+      expect(flyout).not.toContainElement(
+        screen.getByTestId('digitalExperienceOverviewClearFilters')
+      );
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewFiltersFlyoutOverlay'));
+      const overlay = screen.getByTestId('digitalExperienceOverviewFiltersFlyout');
+      expect(overlay).not.toContainElement(
+        screen.getByTestId('digitalExperienceEnvironmentFilter')
+      );
+      expect(overlay).not.toContainElement(
+        screen.getByTestId('digitalExperienceOverviewSavedViews')
+      );
+      expect(screen.getByTestId('digitalExperienceOverviewPill-browser')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewAllFilters')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewFilter-browser')).toBeInTheDocument();
+      first.unmount();
+
+      renderOverview();
+      await findPageLoads('1,533');
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewFiltersFlyout')
+      ).not.toBeInTheDocument();
     });
 
     it('says what the Page and URL contains filters leave out, beside their values', async () => {
@@ -713,6 +1083,89 @@ describe('OtelOverview', () => {
 
     const flyoutOption = (name: string, value: string) =>
       screen.getByTestId(`digitalExperienceOverviewFiltersFlyout-${name}Option-${value}`);
+
+    it('opens the first two sections and active filters until a layout is saved', async () => {
+      mockFilters({ os: include('macOS') });
+      await openFlyout();
+      const toggle = (name: string) =>
+        within(screen.getByTestId(`digitalExperienceOverviewFiltersFlyout-${name}`)).getByRole(
+          'button',
+          { expanded: true }
+        );
+      expect(toggle('browser')).toBeInTheDocument();
+      expect(toggle('country')).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId('digitalExperienceOverviewFiltersFlyout-device')).getByRole(
+          'button',
+          { expanded: false }
+        )
+      ).toBeInTheDocument();
+      fireEvent.click(toggle('os'));
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewFiltersFlyoutClose'));
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewAllFilters'));
+      expect(
+        within(screen.getByTestId('digitalExperienceOverviewFiltersFlyout-os')).getByRole(
+          'button',
+          { name: /OS/, expanded: false }
+        )
+      ).toHaveTextContent('1');
+    });
+
+    it('remembers collapsed sections, temporarily opens search matches and keeps active counts', async () => {
+      mockFilters({ browser: include('Chrome') });
+      await openFlyout();
+      const prefix = 'digitalExperienceOverviewFiltersFlyout';
+      const browser = () =>
+        within(screen.getByTestId(`${prefix}-browser`)).getByRole('button', { name: /Browser/ });
+      fireEvent.click(browser());
+      expect(browser()).toHaveAttribute('aria-expanded', 'false');
+      expect(browser()).toHaveTextContent('1');
+      const search = screen.getByTestId(`${prefix}Search`);
+      fireEvent.change(search, { target: { value: 'Firefox' } });
+      expect(browser()).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.change(search, { target: { value: 'version' } });
+      fireEvent.change(search, { target: { value: '' } });
+      expect(browser()).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(screen.getByTestId(`${prefix}Close`));
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewAllFilters'));
+      expect(browser()).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(browser());
+      expect(browser()).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('shares a filter sort with quick controls without persisting Selected only', async () => {
+      mockFilters({ browser: include('Chrome') });
+      await openFlyout();
+      const prefix = 'digitalExperienceOverviewFiltersFlyout';
+      fireEvent.click(screen.getByTestId(`${prefix}-browserSort`));
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Z–A' }));
+      fireEvent.click(screen.getByTestId(`${prefix}-browserSelectedOnly`));
+      expect(screen.getByTestId(`${prefix}-osSort`)).toHaveAccessibleName(
+        'Sort options: Most frequent'
+      );
+      fireEvent.click(screen.getByTestId(`${prefix}Close`));
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewFilter-browser'));
+      expect(
+        await screen.findByTestId('digitalExperienceOverviewFilter-browserSort')
+      ).toHaveAccessibleName('Sort options: Z–A');
+      expect(
+        screen.getByTestId('digitalExperienceOverviewFilter-browserSelectedOnly')
+      ).not.toBeChecked();
+    });
+
+    it('finds fields and individual values without losing draft selections', async () => {
+      const flyout = await openFlyout();
+      const search = within(flyout).getByRole('searchbox', { name: 'Find a filter or value' });
+      fireEvent.change(search, { target: { value: 'fire' } });
+      expect(within(flyout).queryByText('Chrome')).not.toBeInTheDocument();
+      fireEvent.click(flyoutOption('browser', 'Firefox'));
+      fireEvent.change(search, { target: { value: 'version' } });
+      expect(flyoutOption('appVersion', '1.3.0')).toBeInTheDocument();
+      expect(within(flyout).queryByText('Firefox')).not.toBeInTheDocument();
+      fireEvent.change(search, { target: { value: '' } });
+      expect(flyoutOption('browser', 'Firefox')).toBeChecked();
+      expect(setFilters).not.toHaveBeenCalled();
+    });
 
     it('lists every filter, device included, with a note for one without values', async () => {
       const flyout = await openFlyout();
@@ -914,9 +1367,9 @@ describe('OtelOverview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
-    // The Overview, its KPIs, its usage, its entry pages and its top errors, on mount and on Refresh.
+    // The Overview, its KPIs, its usage, its entry pages, its versions and its top errors, on mount and on Refresh.
     await waitFor(() => {
-      return expect(fetch).toHaveBeenCalledTimes(10);
+      return expect(fetch).toHaveBeenCalledTimes(12);
     });
   });
 
@@ -1043,19 +1496,21 @@ describe('OtelOverview', () => {
     expect(screen.queryByTestId('digitalExperienceOverviewUsageError')).not.toBeInTheDocument();
   });
 
-  it('lists the entry pages with their sessions and bounce rate, each opening its sessions', async () => {
+  it('shows the sessions that started on each top page and their bounce rate, opening its sessions', async () => {
     renderOverview();
 
-    const panel = await screen.findByTestId('digitalExperienceOverviewEntryPages');
-    expect(await within(panel).findByTitle('/products')).toBeInTheDocument();
-    expect(within(panel).getByText('30')).toBeInTheDocument();
-    expect(within(panel).getByText('40%')).toBeInTheDocument();
-    expect(
-      within(panel).getAllByTestId('digitalExperienceOverviewEntryPageSessionsLink')[0]
-    ).toHaveAttribute('href', '/sessions');
+    const panel = await screen.findByTestId('digitalExperienceOverviewTopPages');
+    // The page's URL is named by its path in the session summaries
+    const entries = await within(panel).findByTestId('digitalExperienceTopPageEntries');
+    expect(entries).toHaveTextContent('30');
+    expect(entries).toHaveAttribute('href', '/sessions');
+    expect(within(panel).getByTestId('digitalExperienceTopPageBounceRate')).toHaveTextContent(
+      '40%'
+    );
+    expect(screen.queryByTestId('digitalExperienceOverviewEntryPages')).not.toBeInTheDocument();
   });
 
-  it('narrows the entry pages by the Overview filters', async () => {
+  it('narrows the entries of the top pages by the Overview filters', async () => {
     mockFilters({ browser: include('Chrome') });
     renderOverview();
 
@@ -1071,29 +1526,84 @@ describe('OtelOverview', () => {
     );
   });
 
-  it('shows a retryable error instead of the entry pages only', async () => {
-    let entryPagesFail = true;
+  it('keeps the top pages when their entries fail to load, without the entries', async () => {
     fetch.mockImplementation(async (endpoint: string) => {
-      if (endpoint !== ENTRY_PAGES_ENDPOINT) {
-        return respond(endpoint);
-      }
-      if (entryPagesFail) {
+      if (endpoint === ENTRY_PAGES_ENDPOINT) {
         throw new Error('Could not load the entry pages.');
       }
-      return ENTRY_PAGES_RESPONSE;
+      return respond(endpoint);
     });
     renderOverview();
 
-    expect(
-      await screen.findByTestId('digitalExperienceOverviewEntryPagesError')
-    ).toBeInTheDocument();
+    const panel = await screen.findByTestId('digitalExperienceOverviewTopPages');
+    expect(await within(panel).findByTitle('https://shop.example.com/')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(panel).queryByTestId('digitalExperienceTopPageEntriesLoading')
+      ).not.toBeInTheDocument()
+    );
+    expect(within(panel).queryByTestId('digitalExperienceTopPageEntries')).not.toBeInTheDocument();
+  });
+
+  it('lists the versions with their sessions and opens the comparison of one', async () => {
+    renderOverview();
+
+    const panel = await screen.findByTestId('digitalExperienceOverviewVersions');
+    const links = await within(panel).findAllByTestId('digitalExperienceOverviewVersionLink');
+    expect(links.map((link) => link.textContent)).toEqual(['2.0.0', '1.9.0']);
+    expect(within(panel).getByText('900')).toBeInTheDocument();
+
+    fireEvent.click(links[0]);
+
+    const flyout = await screen.findByTestId('digitalExperienceOverviewVersionComparison');
+    expect(await within(flyout).findByText('RangeError')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      VERSION_COMPARISON_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          query: expect.objectContaining({ version: '2.0.0' }),
+        }),
+      })
+    );
+  });
+
+  it('narrows the versions by the Overview filters', async () => {
+    mockFilters({ browser: include('Chrome') });
+    renderOverview();
+
+    await waitFor(() =>
+      expectFetchedWith(
+        {
+          start: timeRange.rangeFrom,
+          end: timeRange.rangeTo,
+          filters: encodeOverviewFilters({ browser: include('Chrome') }) ?? '',
+        },
+        VERSIONS_ENDPOINT
+      )
+    );
+  });
+
+  it('shows a retryable error instead of the versions only', async () => {
+    let versionsFail = true;
+    fetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint !== VERSIONS_ENDPOINT) {
+        return respond(endpoint);
+      }
+      if (versionsFail) {
+        throw new Error('Could not load the versions.');
+      }
+      return VERSIONS_RESPONSE;
+    });
+    renderOverview();
+
+    expect(await screen.findByTestId('digitalExperienceOverviewVersionsError')).toBeInTheDocument();
     await findPageLoads('1,533');
     expect(screen.getByTestId('digitalExperienceOverviewTopPages')).toBeInTheDocument();
 
-    entryPagesFail = false;
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewEntryPagesRetry'));
+    versionsFail = false;
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVersionsRetry'));
 
-    expect(await screen.findByTitle('/products')).toBeInTheDocument();
+    expect(await screen.findByText('1.9.0')).toBeInTheDocument();
   });
 
   it('opens each tile and trend in Discover with the query of the KPI response', async () => {

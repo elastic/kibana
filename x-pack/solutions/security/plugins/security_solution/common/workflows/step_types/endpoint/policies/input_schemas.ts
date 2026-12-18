@@ -18,6 +18,13 @@ export const policyPathInputSchema = lazySchema(() =>
   z.string().trim().min(1).max(POLICY_PATH_MAX_LENGTH)
 );
 
+export const proposalDigestInputSchema = lazySchema(() =>
+  z
+    .string()
+    .length(64)
+    .regex(/^[0-9a-f]{64}$/)
+);
+
 export const expectedVersionInputSchema = lazySchema(() =>
   z.string().min(1).max(POLICY_IDENTIFIER_MAX_LENGTH)
 );

@@ -9,19 +9,31 @@
 
 import React from 'react';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
+import type { DateRangePickerSettings } from '../types';
 import { DateRangePickerProvider } from '../date_range_picker_context';
 import { DateRangePickerPanelNavigationProvider } from '../date_range_picker_panel_navigation';
 import { SettingsPanel } from './settings_panel';
 
-const renderSettingsPanel = (timeZone?: string) =>
+interface RenderOptions {
+  timeZone?: string;
+  settings?: DateRangePickerSettings;
+  onSettingsChange?: (settings: DateRangePickerSettings) => void;
+}
+
+const renderSettingsPanel = ({
+  timeZone,
+  settings = { roundRelativeTime: false },
+  onSettingsChange = () => {},
+}: RenderOptions = {}) =>
   renderWithEuiTheme(
     <DateRangePickerProvider
       defaultValue="-15m"
       onChange={() => {}}
-      settings={{ roundRelativeTime: false }}
-      onSettingsChange={() => {}}
+      settings={settings}
+      onSettingsChange={onSettingsChange}
       timeZone={timeZone}
     >
       <DateRangePickerPanelNavigationProvider
@@ -40,7 +52,7 @@ describe('SettingsPanel', () => {
 
   describe('time zone description', () => {
     it('names the configured time zone', () => {
-      renderSettingsPanel('Europe/Amsterdam');
+      renderSettingsPanel({ timeZone: 'Europe/Amsterdam' });
 
       expect(
         screen.getByText(/Time zone is set to Europe\/Amsterdam \(GMT[+-]\d{2}:\d{2}\)/)
@@ -68,6 +80,26 @@ describe('SettingsPanel', () => {
       expect(
         screen.getByText("Time zone is unset. Your browser's default is used.")
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('time precision', () => {
+    it('marks the current precision as selected and reports the one the user picks', async () => {
+      const user = userEvent.setup();
+      const onSettingsChange = jest.fn();
+      renderSettingsPanel({
+        settings: { roundRelativeTime: false, timePrecision: 'm' },
+        onSettingsChange,
+      });
+
+      expect(screen.getByRole('button', { name: 'Minutes', pressed: true })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Seconds' }));
+
+      expect(onSettingsChange).toHaveBeenCalledWith({
+        roundRelativeTime: false,
+        timePrecision: 's',
+      });
     });
   });
 });

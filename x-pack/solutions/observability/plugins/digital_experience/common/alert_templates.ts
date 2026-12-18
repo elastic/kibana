@@ -5,52 +5,60 @@
  * 2.0.
  */
 
+import { BasicPrettyPrinter, esql } from '@elastic/esql';
+import type { ESQLAstExpression } from '@elastic/esql/types';
+import { omit } from 'lodash';
 import qs from 'query-string';
 import {
   MAX_DESCRIPTION_LENGTH,
+  MAX_ESQL_QUERY_LENGTH,
   MAX_NAME_LENGTH,
   noDataStrategy,
   recoveryStrategy,
   type CreateRuleData,
   type RuleResponse,
 } from '@kbn/alerting-v2-schemas';
-import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
+import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
-import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { encode } from '@kbn/rison';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
-import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
+import { APP_VERSION_ESQL, cleanedValue, esqlEnvironmentCondition } from './esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
+import { codePointLength, MAX_RELEASE_LENGTH } from './filter_lengths';
+import {
+  JS_ERROR_STACK_COLUMNS,
+  jsErrorFingerprint,
+  jsErrorGroupingInputs,
+  jsErrorOutlineFrames,
+  jsErrorStackOutline,
+} from './js_error_fingerprint';
 import { buildDigitalExperienceAppPath } from './locator';
 import { ANR_RATE_THRESHOLD, MIN_RANGE_USERS } from './mobile/freezes';
 import {
-  FREEZE_KINDS,
-  MOBILE_FIELDS,
-  MOBILE_OS_NAMES,
-  OS_NAMES_BY_PLATFORM,
-} from './mobile/fields';
+  MOBILE_FILTERS_URL_PARAM,
+  mobileFiltersParam,
+  type MobileFilters,
+} from './mobile/mobile_filters';
+import { FREEZE_KINDS, MOBILE_FIELDS, OS_NAMES_BY_PLATFORM } from './mobile/fields';
+import { isMobileDocument } from './mobile/selector';
 import {
   JAVASCRIPT_EXCEPTION_SOURCE,
   JAVASCRIPT_EXCEPTION_SUFFIX,
 } from './mobile/crash_fingerprint';
 import {
-  BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
-  ELASTIC_DISTRO_NAME,
   ENVIRONMENT_FIELDS,
   EVENT_EXCEPTION,
   EVENT_NAVIGATION,
   EVENT_NAVIGATION_TIMING,
-  MOBILE_SDK_NAMES,
-  MOBILE_SDK_NAME_BY_PLATFORM,
   OTEL_LOGS_INDEX,
   OTEL_TELEMETRY_LOGS_INDEX,
   OTEL_TRACES_INDEX,
 } from './otel_data';
 import {
   NULLIFY_UNMAPPED_FIELDS,
-  SOURCE_APP_VERSION_FIELDS,
   SOURCE_EVENT_NAME_FIELD,
   SOURCE_EXCEPTION_MESSAGE_FIELD,
   SOURCE_EXCEPTION_TYPE_FIELD,
@@ -66,6 +74,11 @@ import {
   esqlPageLoadConditions,
 } from './overview_filters_esql';
 import { encodeOverviewFilters, readOverviewFilters } from './overview_filters_param';
+import {
+  RELEASE_REGRESSION_DEFAULTS,
+  releaseMetricLabel,
+  releaseRegressionQuery,
+} from './release_regression';
 import {
   ALERT_GROUP_BY_FIELDS,
   ALERT_TEMPLATE_IDS,
@@ -108,6 +121,8 @@ export const getAlertTemplateDefaults = (
   options?: { vital?: AlertWebVital; freezeKind?: MobileFreezeKind }
 ): AlertTemplateDefaults => {
   switch (templateId) {
+    case 'release_regression':
+      return RELEASE_REGRESSION_DEFAULTS;
     case 'web_vital': {
       const vital = options?.vital ?? 'lcp';
       return {
@@ -196,8 +211,7 @@ const browserPageExpr = (): string => {
 const environmentExpr = (): string =>
   `COALESCE(${ENVIRONMENT_FIELDS.map(cleanedValue).join(', ')})`;
 
-const browserVersionExpr = (): string =>
-  `COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})`;
+const browserVersionExpr = (): string => APP_VERSION_ESQL;
 
 const browserGroupExpr = (field: AlertGroupByField): string => {
   switch (field) {
@@ -224,11 +238,65 @@ const mobileGroupExpr = (field: AlertGroupByField): string => {
 const esqlStringList = (values: readonly string[]): string =>
   values.map(escapeStringValue).join(', ');
 
-/** The `error_group` the ES|QL computes: the hex SHA-256 of `<type>|<stack trace>`. */
-export const getErrorGroupId = (errorType: string, errorStacktrace: string): string =>
-  new Sha256().update(`${errorType}|${errorStacktrace}`, 'utf8').digest('hex');
+const asString = (field: string) => esql.exp`TO_STRING(${esql.col(field)})`;
 
-const mobileDocumentConditions = ({
+const printed = (expression: ESQLAstExpression): string =>
+  BasicPrettyPrinter.expression(expression);
+
+/**
+ * The `error_group` of each error, as the ES|QL lines that compute it: the fingerprint the Errors
+ * tab groups JS errors by, from the fields the rule queries by their stored names. As the Errors tab
+ * does, the rules read each distinct stack trace, then each distinct outline, not every error: the
+ * errors are counted by them and `countsBy` (`counts`), and the counts are summed (`sums`) by the
+ * outlines and `group`, the columns `countsBy` names.
+ */
+const errorGroupLines = ({
+  countsBy,
+  group,
+  counts,
+  sums,
+}: {
+  countsBy: string;
+  group: readonly string[];
+  counts: string;
+  sums: string;
+}): string[] => {
+  const { storedFingerprint, stackBody, stackOutline, stackFrames, noFramesMessage } =
+    JS_ERROR_STACK_COLUMNS;
+  const inputs = jsErrorGroupingInputs(
+    asString(EXCEPTION_STACKTRACE_FIELD),
+    asString(SOURCE_EXCEPTION_MESSAGE_FIELD)
+  );
+  return [
+    `| EVAL ${storedFingerprint} = ${printed(inputs.storedFingerprint)}`,
+    `| EVAL ${stackBody} = ${printed(inputs.stackBody)}`,
+    `| EVAL ${noFramesMessage} = ${printed(inputs.noFramesMessage)}`,
+    `| STATS ${counts} BY ${[countsBy, storedFingerprint, stackBody, noFramesMessage].join(', ')}`,
+    `| EVAL ${stackOutline} = ${printed(jsErrorStackOutline(esql.col(stackBody)))}`,
+    `| STATS ${sums} BY ${[...group, storedFingerprint, stackOutline, noFramesMessage].join(', ')}`,
+    `| EVAL ${stackFrames} = ${printed(jsErrorOutlineFrames(esql.col(stackOutline)))}`,
+    // The rule editor recognizes this template by `error_group = SHA256(...)`.
+    `| EVAL error_group = ${printed(
+      jsErrorFingerprint(
+        esql.col(stackFrames),
+        esql.col(noFramesMessage),
+        esql.col('exception_type')
+      )
+    )}`,
+    `| EVAL error_group = COALESCE(${storedFingerprint}, error_group)`,
+  ];
+};
+
+export const jsErrorStats = (): string =>
+  `errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+    EVENT_EXCEPTION
+  )}, nav_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+    EVENT_NAVIGATION
+  )}, load_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+    EVENT_NAVIGATION_TIMING
+  )}`;
+
+export const mobileDocumentConditions = ({
   serviceName,
   environment,
   osName,
@@ -239,17 +307,8 @@ const mobileDocumentConditions = ({
   osName?: string;
   release?: string;
 }): string[] => {
-  const hasMobileSdk = `${MOBILE_FIELDS.sdkName} IN (${esqlStringList(MOBILE_SDK_NAMES)})`;
-  const isElasticMobile = `(${MOBILE_FIELDS.distroName} == ${escapeStringValue(
-    ELASTIC_DISTRO_NAME
-  )} AND ${MOBILE_FIELDS.osName} IN (${esqlStringList(MOBILE_OS_NAMES)}))`;
-  const isNotBrowser = `COALESCE(${TELEMETRY_SDK_LANGUAGE}, "") != ${escapeStringValue(
-    BROWSER_SDK_LANGUAGE
-  )}`;
-
   const conditions: string[] = [
-    `(${hasMobileSdk} OR ${isElasticMobile})`,
-    isNotBrowser,
+    printed(isMobileDocument()),
     `${MOBILE_FIELDS.serviceName} == ${escapeStringValue(serviceName)}`,
   ];
   const envCondition = esqlEnvironmentCondition(environment, ENVIRONMENT_FIELDS);
@@ -265,13 +324,33 @@ const mobileDocumentConditions = ({
   return conditions;
 };
 
-const mobileAndroidCondition = (): string =>
-  `(${MOBILE_FIELDS.osName} IN (${esqlStringList(
-    OS_NAMES_BY_PLATFORM.android
-  )}) OR ${MOBILE_FIELDS.sdkName} == ${escapeStringValue(MOBILE_SDK_NAME_BY_PLATFORM.android)})`;
+export const mobileAndroidCondition = (): string =>
+  `(${MOBILE_FIELDS.osName} IN (${esqlStringList(OS_NAMES_BY_PLATFORM.android)}))`;
 
-const mobileNormalizedSessionExpr = (): string =>
+export const mobileNormalizedSessionExpr = (): string =>
   `TO_LOWER(CASE(${MOBILE_FIELDS.sessionId} != "", ${MOBILE_FIELDS.sessionId}, null))`;
+
+export const mobileEntityExpr = (): string => {
+  const installationExpr = `CASE(${MOBILE_FIELDS.installationId} != "", ${MOBILE_FIELDS.installationId}, null)`;
+  return `COALESCE(${installationExpr}, ${mobileNormalizedSessionExpr()})`;
+};
+
+// Native crashes only; fatal React Native JS errors are excluded per elastic/rum-dev#64.
+export const nativeCrashCondition = (): string =>
+  `${MOBILE_FIELDS.eventName} IN (${esqlStringList(
+    CRASH_EVENTS
+  )}) AND NOT COALESCE(${MOBILE_FIELDS.exceptionType} LIKE ${escapeStringValue(
+    `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
+  )} OR ${MOBILE_FIELDS.exceptionSource} == ${escapeStringValue(
+    JAVASCRIPT_EXCEPTION_SOURCE
+  )}, false)`;
+
+export const mobileFreezeCondition = (kind: MobileFreezeKind): string =>
+  kind === FREEZE_KINDS.anr
+    ? `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(
+        FREEZE_KINDS.anr
+      )} AND COALESCE(TO_BOOLEAN(${MOBILE_FIELDS.errorUserPerceived}), true)`
+    : `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(FREEZE_KINDS.hang)}`;
 
 export const isMobileAlertTemplate = (templateId: AlertTemplateId): boolean =>
   templateId === 'mobile_crash_free_sessions' || templateId === 'mobile_freeze_rate';
@@ -282,6 +361,19 @@ export interface AlertViewUrlOptions {
   publicBaseUrl?: string;
 }
 
+/** The mobile page's filters of a release, a single included value. */
+const releaseFilter = (release: string): MobileFilters['release'] => [
+  { value: release, exclude: false },
+];
+
+const withSelectableRelease = (
+  filters: MobileFilters,
+  release: string | undefined
+): MobileFilters =>
+  release && codePointLength(release) <= MAX_RELEASE_LENGTH
+    ? { ...filters, release: releaseFilter(release) }
+    : filters;
+
 /** Builds the space-aware link to the Digital Experience view for an alert's context. */
 export const buildAlertViewUrl = (
   input: CreateAlertRuleInput,
@@ -290,6 +382,11 @@ export const buildAlertViewUrl = (
   const isMobile = isMobileAlertTemplate(input.templateId);
   const encodedFilters =
     'filters' in input && input.filters ? encodeOverviewFilters(input.filters) : undefined;
+  const kuery = 'kuery' in input ? input.kuery?.trim() : undefined;
+  const mobileFilters = mobileFiltersParam.encode({
+    ...('osName' in input && input.osName ? { os: [{ value: input.osName, exclude: false }] } : {}),
+    ...('release' in input && input.release ? { release: releaseFilter(input.release) } : {}),
+  });
   const appPath = buildDigitalExperienceAppPath({
     serviceName: input.serviceName,
     source: 'otel',
@@ -298,9 +395,9 @@ export const buildAlertViewUrl = (
     ...(input.environment && input.environment !== ENVIRONMENT_ALL_VALUE
       ? { environment: input.environment }
       : {}),
-    ...('osName' in input && input.osName ? { osName: input.osName } : {}),
-    ...('release' in input && input.release ? { release: input.release } : {}),
+    ...(mobileFilters ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
+    ...(kuery ? { kuery } : {}),
   });
   return addSpaceIdToPath(options?.publicBaseUrl ?? '', options?.spaceId, appPath);
 };
@@ -342,13 +439,19 @@ export const buildAlertGroupViewUrl = ({
     mergedFilters.appVersion = [{ value: groupValues.version, exclude: false }];
   }
   const encodedFilters = isMobile ? undefined : encodeOverviewFilters(mergedFilters);
+  const kuery = !isMobile && typeof parsedQuery.kuery === 'string' ? parsedQuery.kuery : undefined;
   const environment =
     groupValues?.environment ||
     (typeof parsedQuery.environment === 'string' ? parsedQuery.environment : undefined);
-  const osName = typeof parsedQuery.osName === 'string' ? parsedQuery.osName : undefined;
-  const release =
-    (isMobile ? groupValues?.version : undefined) ||
-    (typeof parsedQuery.release === 'string' ? parsedQuery.release : undefined);
+  const baseMobileFilters = mobileFiltersParam.read(
+    typeof parsedQuery[MOBILE_FILTERS_URL_PARAM] === 'string'
+      ? parsedQuery[MOBILE_FILTERS_URL_PARAM]
+      : undefined
+  );
+  const groupRelease = isMobile ? groupValues?.version : undefined;
+  const mobileFilters = isMobile
+    ? mobileFiltersParam.encode(withSelectableRelease(baseMobileFilters, groupRelease))
+    : undefined;
 
   const appPath = buildDigitalExperienceAppPath({
     serviceName,
@@ -356,9 +459,9 @@ export const buildAlertGroupViewUrl = ({
     tab: templateId === 'error_group_spike' ? 'errors' : 'overview',
     ...(isMobile ? { applicationType: 'mobile' } : {}),
     ...(environment && environment !== ENVIRONMENT_ALL_VALUE ? { environment } : {}),
-    ...(osName ? { osName } : {}),
-    ...(release ? { release } : {}),
+    ...(mobileFilters ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
+    ...(kuery ? { kuery } : {}),
     ...(rangeFrom ? { rangeFrom } : {}),
     ...(rangeTo ? { rangeTo } : {}),
   });
@@ -396,43 +499,72 @@ export const buildAlertSessionUrl = ({
   return addSpaceIdToPath('', spaceId, appPath);
 };
 
-// ES|QL has no URL encoding, so escape what would break a query param value; `%` goes first.
-const URL_ESCAPES: ReadonlyArray<[pattern: string, replacement: string]> = [
-  ['%', '%25'],
-  ['&', '%26'],
-  ['#', '%23'],
-  ['\\+', '%2B'],
-  ['\\?', '%3F'],
-  ['=', '%3D'],
-  [' ', '%20'],
-];
+const esqlUrlEncode = (expr: string): string => `URL_ENCODE_COMPONENT(${expr})`;
 
-const esqlUrlEncode = (expr: string): string =>
-  URL_ESCAPES.reduce(
-    (encoded, [pattern, replacement]) =>
-      `REPLACE(${encoded}, ${escapeStringValue(pattern)}, ${escapeStringValue(replacement)})`,
-    expr
+// A valid rison id, so it is written unquoted and found again in the encoded filters.
+const GROUP_RELEASE_PLACEHOLDER = 'group_release';
+
+/**
+ * The mobile filters param of `filters` and the group's release, as the parts of an ES|QL
+ * `CONCAT`. The release is a rison string, quoted, with `!` and `'` escaped by `!`.
+ */
+const mobileFiltersWithGroupReleaseExpr = (filters: MobileFilters): string => {
+  // Longer until the other filters' values don't hold it, so it splits the param in two only.
+  const partsAround = (placeholder: string): string[] => {
+    const parts = qs
+      .stringify({
+        [MOBILE_FILTERS_URL_PARAM]: encode(
+          mobileFiltersParam.toKibanaFilters({ ...filters, release: releaseFilter(placeholder) })
+        ),
+      })
+      .split(placeholder);
+    return parts.length === 2 ? parts : partsAround(`${placeholder}_`);
+  };
+  const [before, after] = partsAround(GROUP_RELEASE_PLACEHOLDER);
+  const risonRelease = `CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'")`;
+  const withRelease = `CONCAT(${[
+    escapeStringValue(`&${before}`),
+    esqlUrlEncode(risonRelease),
+    escapeStringValue(after),
+  ].join(', ')})`;
+  const staticFilters = mobileFiltersParam.encode(filters);
+  const withoutRelease = escapeStringValue(
+    staticFilters ? `&${qs.stringify({ [MOBILE_FILTERS_URL_PARAM]: staticFilters })}` : ''
   );
+  return `CASE(LENGTH(version) <= ${MAX_RELEASE_LENGTH}, ${withRelease}, ${withoutRelease})`;
+};
 
 const buildViewUrlEsqlExpr = (
   baseViewUrl: string,
   groupBy: readonly AlertGroupByField[],
-  isMobile: boolean
+  isMobile: boolean,
+  rangeStart = '?_tstart'
 ): string => {
   const queryIndex = baseViewUrl.indexOf('?');
   const baseQuery = queryIndex === -1 ? {} : qs.parse(baseViewUrl.slice(queryIndex + 1));
+  const rawMobileFilters = baseQuery[MOBILE_FILTERS_URL_PARAM];
+  const mobileFilters = mobileFiltersParam.read(
+    typeof rawMobileFilters === 'string' ? rawMobileFilters : undefined
+  );
+  // A rule scoped to an environment or release only produces that group value, already in the URL.
+  const withGroupRelease = isMobile && groupBy.includes('version') && !mobileFilters.release;
+  // The group's release joins the rule's other filters in the one param.
+  const viewUrl = withGroupRelease
+    ? `${baseViewUrl.slice(0, queryIndex === -1 ? undefined : queryIndex)}?${qs.stringify(
+        omit(baseQuery, MOBILE_FILTERS_URL_PARAM)
+      )}`
+    : baseViewUrl;
   const parts: string[] = [
-    escapeStringValue(`${baseViewUrl}${queryIndex === -1 ? '?' : '&'}rangeFrom=`),
-    'TO_STRING(?_tstart)',
+    escapeStringValue(`${viewUrl}${viewUrl.includes('?') ? '&' : '?'}rangeFrom=`),
+    `TO_STRING(${rangeStart})`,
     escapeStringValue('&rangeTo='),
     'TO_STRING(?_tend)',
   ];
-  // A rule scoped to an environment or release only produces that group value, already in the URL.
   if (groupBy.includes('environment') && !baseQuery.environment) {
     parts.push(escapeStringValue('&environment='), esqlUrlEncode('environment'));
   }
-  if (isMobile && groupBy.includes('version') && !baseQuery.release) {
-    parts.push(escapeStringValue('&release='), esqlUrlEncode('version'));
+  if (withGroupRelease) {
+    parts.push(mobileFiltersWithGroupReleaseExpr(mobileFilters));
   }
   return `CONCAT(${parts.join(', ')})`;
 };
@@ -459,6 +591,8 @@ const defaultRuleName = (
   resolved: { vital?: AlertWebVital; metric?: TrafficDropMetric; freezeKind?: MobileFreezeKind }
 ): string => {
   switch (input.templateId) {
+    case 'release_regression':
+      return `${releaseMetricLabel(input.metric)} release regression — ${input.serviceName}`;
     case 'web_vital':
       return `${(resolved.vital ?? 'lcp').toUpperCase()} p75 — ${input.serviceName}`;
     case 'js_error_rate':
@@ -480,6 +614,10 @@ const defaultRuleName = (
 
 const truncate = (value: string, maxLength: number): string =>
   value.length <= maxLength ? value : value.slice(0, maxLength);
+
+/** The `WHERE KQL(...)` line of a view's KQL query, right after the rule's base conditions. */
+const kqlLines = (kuery?: string): string[] =>
+  kuery?.trim() ? [`| WHERE KQL(${escapeStringValue(kuery)})`] : [];
 
 const appendGroupEvalAndWhere = (
   lines: string[],
@@ -537,8 +675,9 @@ export const buildAlertRuleData = (
       ? input.threshold
       : defaults.threshold;
   const minSamples = normalizeMinSamples(input.minSamples, defaults.minSamples);
-  const every = input.every ?? defaults.every;
-  const lookback = input.lookback ?? defaults.lookback;
+  const isRegression = input.templateId === 'release_regression';
+  const every = isRegression ? defaults.every : (input.every ?? defaults.every);
+  const lookback = isRegression ? defaults.lookback : (input.lookback ?? defaults.lookback);
   const groupBy = normalizeGroupBy(input.groupBy);
   const maxGroups = clampMaxGroups(input.maxGroups);
   const viewUrl = buildAlertViewUrl(input, options);
@@ -566,7 +705,27 @@ export const buildAlertRuleData = (
 
   const groupSuffix = formatGroupSuffix(groupBy, input.templateId === 'error_group_spike');
 
-  if (input.templateId === 'web_vital') {
+  if (isRegression) {
+    const label = releaseMetricLabel(input.metric);
+    baseQuery = releaseRegressionQuery(input, {
+      threshold,
+      version: browserVersionExpr(),
+      environment: environmentExpr(),
+      viewUrl: buildViewUrlEsqlExpr(
+        viewUrl,
+        ['environment'],
+        false,
+        'TO_DATETIME(?_tend) - 24 hours'
+      ),
+    });
+    groupingFields = ['application', 'environment', 'current_version', 'previous_version'];
+    breachSegment = `WHERE value >= threshold | SORT value DESC | LIMIT ${DEFAULT_ALERT_MAX_GROUPS}`;
+    noData = { strategy: noDataStrategy.keep_last };
+    description = `${label} increased by at least ${Number((threshold * 100).toFixed(6))}% compared with the previous release (min ${defaults.minSamples} recorded sessions per version)`;
+    const unit = input.metric === 'lcp' || input.metric === 'inp' ? ' ms' : '';
+    const precision = unit ? 1 : 6;
+    reasonTemplate = `${label} on {{data.application}} ({{data.environment}}) rose {{data.change_pct}}% from {{data.previous_value | round: ${precision}}}${unit} ({{data.previous_version}}, {{data.previous_sessions}} sessions) to {{data.current_value | round: ${precision}}}${unit} ({{data.current_version}}, {{data.current_sessions}} sessions) — {{data.view_url}}`;
+  } else if (input.templateId === 'web_vital') {
     const resolvedVital = vital ?? 'lcp';
     const filters = input.filters ?? {};
     const lines = [
@@ -576,6 +735,7 @@ export const buildAlertRuleData = (
         serviceName: input.serviceName,
         environment: input.environment,
       }).join(' AND ')}`,
+      ...kqlLines(input.kuery),
     ];
     appendGroupEvalAndWhere(
       lines,
@@ -610,6 +770,7 @@ export const buildAlertRuleData = (
       NULLIFY_UNMAPPED_FIELDS,
       `FROM ${OTEL_TELEMETRY_LOGS_INDEX}`,
       `| WHERE ${[...appConditions, eventFilter].join(' AND ')}`,
+      ...kqlLines(input.kuery),
     ];
     appendGroupEvalAndWhere(
       lines,
@@ -619,13 +780,7 @@ export const buildAlertRuleData = (
       [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)]
     );
     lines.push(
-      `| STATS errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_EXCEPTION
-      )}, nav_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_NAVIGATION
-      )}, load_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_NAVIGATION_TIMING
-      )}, sample_sessions = VALUES(session_id) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+      `| STATS ${jsErrorStats()}, sample_sessions = VALUES(session_id) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
         EVENT_EXCEPTION
       )} BY ${formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy)}`,
       `| EVAL samples = CASE(nav_views > 0, nav_views, load_views)`,
@@ -649,12 +804,12 @@ export const buildAlertRuleData = (
         ...appConditions,
         `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_EXCEPTION)}`,
       ].join(' AND ')}`,
+      ...kqlLines(input.kuery),
     ];
-    // Matches the Errors tab identity (elastic/rum-dev#49): missing and empty stack traces share one group per type.
+    // Matches the Errors tab identity (elastic/rum-dev#51): the fingerprint of the type and the frames of the stack trace.
     const errorEvals = [
       `session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`,
       `exception_type = COALESCE(TO_STRING(${SOURCE_EXCEPTION_TYPE_FIELD}), "")`,
-      `exception_stacktrace = COALESCE(TO_STRING(${EXCEPTION_STACKTRACE_FIELD}), "")`,
       ...esqlFilterEvals(filters),
     ];
     const errorConditions = [
@@ -662,23 +817,43 @@ export const buildAlertRuleData = (
         ? [`exception_type == ${escapeStringValue(input.errorType)}`]
         : []),
       ...esqlDocumentConditions(filters),
-      ...esqlLogConditions(filters),
     ];
-    appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, errorEvals, errorConditions);
-    lines.push(
-      `| EVAL error_group = SHA256(CONCAT(exception_type, "|", exception_stacktrace))`,
-      // Matching the hash keeps long stack traces out of the query, which has a length limit.
+    const group = ['application', ...groupBy, 'exception_type'];
+    const sums =
+      'events = SUM(events), last_seen = MAX(last_seen), exception_message = LAST(exception_message, last_seen), sample_sessions = VALUES(sample_sessions)';
+    const aggregations = [
+      ...errorGroupLines({
+        countsBy: formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy, ['exception_type']),
+        group,
+        counts: `events = COUNT(*), last_seen = MAX(@timestamp), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id)`,
+        sums,
+      }),
+      // Matching the fingerprint keeps long stack traces out of the query, which has a length limit.
       ...(input.errorGroupId !== undefined
         ? [`| WHERE error_group == ${escapeStringValue(input.errorGroupId)}`]
         : []),
-      `| STATS value = COUNT(*), samples = COUNT(*), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id) BY ${formatByClause(
-        SOURCE_SERVICE_NAME_FIELD,
-        groupBy,
-        ['error_group', 'exception_type']
-      )}`,
-      contextEval
-    );
-    baseQuery = lines.join('\n');
+      `| STATS value = SUM(events), samples = SUM(events), exception_message = LAST(exception_message, last_seen), sample_sessions = VALUES(sample_sessions) BY ${[
+        'application',
+        ...groupBy,
+        'error_group',
+        'exception_type',
+      ].join(', ')}`,
+      contextEval,
+    ];
+    const queryWithPages = (pageConditions: string[]) => {
+      const query = [...lines];
+      appendGroupEvalAndWhere(query, groupBy, browserGroupExpr, errorEvals, [
+        ...errorConditions,
+        ...pageConditions,
+      ]);
+      return [...query, ...aggregations].join('\n');
+    };
+    baseQuery = queryWithPages(esqlLogConditions(filters));
+    // Keep the original pages in view_url for links and editing. Hash only the duplicate WHERE
+    // values when the literal query won't fit, avoiding a per-event hash on ordinary rules.
+    if (baseQuery.length > MAX_ESQL_QUERY_LENGTH && filters.pageUrl?.length) {
+      baseQuery = queryWithPages(esqlLogConditions(filters, { hashPageUrls: true }));
+    }
     breachSegment = `WHERE value > ${threshold} | SORT value DESC | LIMIT ${maxGroups}`;
     groupingFields = ['application', ...groupBy, 'error_group'];
     description = input.errorType
@@ -710,7 +885,12 @@ export const buildAlertRuleData = (
               `COALESCE(${SOURCE_EVENT_NAME_FIELD} != "browser.resource_timing", true)`,
             ]
           : appConditions;
-    const lines = [NULLIFY_UNMAPPED_FIELDS, `FROM ${source}`, `| WHERE ${baseWhere.join(' AND ')}`];
+    const lines = [
+      NULLIFY_UNMAPPED_FIELDS,
+      `FROM ${source}`,
+      `| WHERE ${baseWhere.join(' AND ')}`,
+      ...kqlLines(input.kuery),
+    ];
     // Split the lookback window in half: prior half = baseline ("normal traffic"), current half = live traffic.
     const isCurrentHalfExpr =
       'DATE_DIFF("millisecond", TO_DATETIME(?_tstart), @timestamp) * 2 >= DATE_DIFF("millisecond", TO_DATETIME(?_tstart), TO_DATETIME(?_tend))';
@@ -758,17 +938,9 @@ export const buildAlertRuleData = (
         release: input.release,
       }).join(' AND ')}`,
     ];
-    // Native crashes only; fatal React Native JS errors are excluded per elastic/rum-dev#64.
-    const isNativeCrash = `${MOBILE_FIELDS.eventName} IN (${esqlStringList(
-      CRASH_EVENTS
-    )}) AND NOT COALESCE(${MOBILE_FIELDS.exceptionType} LIKE ${escapeStringValue(
-      `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
-    )} OR ${MOBILE_FIELDS.exceptionSource} == ${escapeStringValue(
-      JAVASCRIPT_EXCEPTION_SOURCE
-    )}, false)`;
     appendGroupEvalAndWhere(lines, groupBy, mobileGroupExpr, [
       `session_id = ${mobileNormalizedSessionExpr()}`,
-      `is_native_crash = ${isNativeCrash}`,
+      `is_native_crash = ${nativeCrashCondition()}`,
     ]);
     lines.push(
       `| STATS samples = COUNT_DISTINCT(session_id), crashed_sessions = COUNT_DISTINCT(session_id) WHERE is_native_crash, sample_sessions = VALUES(session_id) WHERE is_native_crash BY ${formatByClause(
@@ -800,17 +972,10 @@ export const buildAlertRuleData = (
         platformCondition,
       ].join(' AND ')}`,
     ];
-    const isFreezeExpr =
-      resolvedKind === FREEZE_KINDS.anr
-        ? `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(
-            FREEZE_KINDS.anr
-          )} AND COALESCE(TO_BOOLEAN(${MOBILE_FIELDS.errorUserPerceived}), true)`
-        : `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(FREEZE_KINDS.hang)}`;
-    const installationExpr = `CASE(${MOBILE_FIELDS.installationId} != "", ${MOBILE_FIELDS.installationId}, null)`;
     appendGroupEvalAndWhere(lines, groupBy, mobileGroupExpr, [
       `session_id = ${mobileNormalizedSessionExpr()}`,
-      `entity_id = COALESCE(${installationExpr}, ${mobileNormalizedSessionExpr()})`,
-      `is_freeze = ${isFreezeExpr}`,
+      `entity_id = ${mobileEntityExpr()}`,
+      `is_freeze = ${mobileFreezeCondition(resolvedKind)}`,
     ]);
     lines.push(
       `| STATS samples = COUNT_DISTINCT(entity_id), affected = COUNT_DISTINCT(entity_id) WHERE is_freeze, sample_sessions = VALUES(session_id) WHERE is_freeze BY ${formatByClause(

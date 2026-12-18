@@ -188,6 +188,7 @@ dependsOn:
   - '@kbn/core-user-storage-common'
   - '@kbn/core-http-server-utils'
   - '@kbn/ols'
+  - '@kbn/ci-stats-reporter'
 tags:
   - core
   - package

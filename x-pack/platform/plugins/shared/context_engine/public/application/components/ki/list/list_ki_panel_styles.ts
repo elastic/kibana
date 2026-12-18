@@ -13,8 +13,9 @@ import { useMemo } from 'react';
 const KNOWLEDGE_DOCUMENTS_NARROW_BREAKPOINT = '1100px';
 const narrowMedia = `@media (max-width: ${KNOWLEDGE_DOCUMENTS_NARROW_BREAKPOINT})`;
 
-/** Space the list keeps for the page header, tabs and filters above it. */
-const LIST_MAX_HEIGHT = 'calc(100vh - 300px)';
+/** The tree column; the filters row uses it too, so the search box is as wide as the tree. */
+export const KNOWLEDGE_DOCUMENTS_LIST_COLUMN = 'minmax(300px, 380px)';
+export const KNOWLEDGE_DOCUMENTS_NARROW_MEDIA = narrowMedia;
 
 export const useListKiPanelStyles = () => {
   const { euiTheme } = useEuiTheme();
@@ -26,7 +27,7 @@ export const useListKiPanelStyles = () => {
       }),
       split: css({
         display: 'grid',
-        gridTemplateColumns: 'minmax(300px, 380px) minmax(0, 1fr)',
+        gridTemplateColumns: `${KNOWLEDGE_DOCUMENTS_LIST_COLUMN} minmax(0, 1fr)`,
         gap: euiTheme.size.base,
         alignItems: 'start',
         marginTop: euiTheme.size.base,
@@ -35,18 +36,17 @@ export const useListKiPanelStyles = () => {
         },
       }),
       list: css({
-        // Rows measure their offset from the list (scroll the selected row into view).
-        position: 'relative',
+        // The tree grows with its content and the page scrolls; the viewer beside it is sticky.
         display: 'flex',
         flexDirection: 'column',
         backgroundColor: euiTheme.colors.backgroundBasePlain,
         border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`,
         borderRadius: euiTheme.border.radius.panel,
-        overflowY: 'auto',
-        maxHeight: LIST_MAX_HEIGHT,
-        [narrowMedia]: {
-          maxHeight: 'none',
-        },
+        // Clips the edge-to-edge row backgrounds to the rounded corners.
+        overflow: 'hidden',
+      }),
+      listNote: css({
+        padding: `0 ${euiTheme.size.m} ${euiTheme.size.s}`,
       }),
       viewerColumn: css({
         position: 'sticky',
@@ -56,6 +56,12 @@ export const useListKiPanelStyles = () => {
           position: 'static',
           // One column: the open document comes first, the list below it.
           order: -1,
+        },
+      }),
+      // Nothing open: in one column the tree comes first, without an empty viewer above it.
+      viewerColumnEmpty: css({
+        [narrowMedia]: {
+          display: 'none',
         },
       }),
     }),
