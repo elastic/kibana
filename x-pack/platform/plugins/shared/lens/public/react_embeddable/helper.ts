@@ -246,7 +246,7 @@ function transformFromApiConfig(
 
   const { attributes: apiAttributes } = state;
   const attributes = withLensTransformErrorReporting(
-    { builder, direction: 'from_api', source: 'embeddable', chartType },
+    { builder, direction: 'from_api', source: 'embeddable', config: apiAttributes },
     () => builder.fromAPIFormat(apiAttributes)
   );
 
@@ -286,13 +286,13 @@ export function transformToApiConfig(state: StrippedLensState): LensSerializedAP
     throw new Error('attributes are missing');
   }
 
+  const lensAttributes = {
+    ...attributes,
+    visualizationType: attributes.visualizationType ?? LENS_UNKNOWN_VIS,
+  };
   const apiConfigAttributes = withLensTransformErrorReporting(
-    { builder, direction: 'to_api', source: 'embeddable', chartType },
-    () =>
-      builder.toAPIFormat({
-        ...attributes,
-        visualizationType: attributes.visualizationType ?? LENS_UNKNOWN_VIS,
-      })
+    { builder, direction: 'to_api', source: 'embeddable', config: lensAttributes },
+    () => builder.toAPIFormat(lensAttributes)
   );
 
   return {

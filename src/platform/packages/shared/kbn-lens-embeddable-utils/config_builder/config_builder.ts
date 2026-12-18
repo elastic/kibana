@@ -111,16 +111,6 @@ type ChartTypeLike =
 
 const partitionSubTypes = ['pie', 'donut', 'treemap', 'mosaic', 'waffle'] as const;
 
-/**
- * Reverse of `compatibilityMap`. Every partition API type maps back to `lnsPie`.
- */
-const visualizationTypeByApiType: ReadonlyMap<string, string> = new Map([
-  ...Object.entries(compatibilityMap).map(
-    ([visualizationType, apiType]) => [apiType, visualizationType] as const
-  ),
-  ...partitionSubTypes.map((apiType) => [apiType, 'lnsPie'] as const),
-]);
-
 function addPartitionChartConverters() {
   return Object.fromEntries(
     partitionSubTypes.map((chartType) => {
@@ -210,16 +200,6 @@ export class LensConfigBuilder {
     if (!chartType) return false;
     const type = compatibilityMap[chartType] ?? chartType;
     return type in this.apiConvertersByChart;
-  }
-
-  /**
-   * Resolve the Lens `visualizationType` of a chart type given in the API format (`xy`) or as a
-   * Lens `visualizationType` (`lnsXY`). Every partition type resolves to `lnsPie`, and an unknown
-   * type is returned as is.
-   */
-  getVisualizationType(chartType?: string | null): string | undefined {
-    if (!chartType) return undefined;
-    return visualizationTypeByApiType.get(chartType) ?? chartType;
   }
 
   /**

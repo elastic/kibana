@@ -6,6 +6,7 @@
  */
 
 import { apm } from '@elastic/apm-rum';
+import type { LensApiConfig } from '@kbn/lens-embeddable-utils';
 import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import { LensPanelTransformError } from '../common/transforms/transform_error';
 import { LensTransformError, withLensTransformErrorReporting } from './lens_transform_error';
@@ -36,7 +37,7 @@ describe('withLensTransformErrorReporting', () => {
           builder: enabledBuilder,
           direction: 'from_api',
           source: 'embeddable',
-          chartType: 'lnsXY',
+          config: { type: 'xy' } as LensApiConfig,
         },
         () => {
           throw cause;
@@ -49,7 +50,7 @@ describe('withLensTransformErrorReporting', () => {
       labels: {
         error_type: 'LensTransformFromApiFailure',
         source: 'embeddable',
-        chart_type: 'lnsXY',
+        chart_type: 'xy',
       },
     });
   });
@@ -73,30 +74,6 @@ describe('withLensTransformErrorReporting', () => {
     });
   });
 
-  it('labels an API chart type with its Lens visualization type', () => {
-    const cause = new Error('boom');
-    expect(() =>
-      withLensTransformErrorReporting(
-        {
-          builder: enabledBuilder,
-          direction: 'from_api',
-          source: 'lens_client_get',
-          chartType: 'treemap',
-        },
-        () => {
-          throw cause;
-        }
-      )
-    ).toThrow(LensTransformError);
-    expect(captureError).toHaveBeenCalledWith(cause, {
-      labels: {
-        error_type: 'LensTransformFromApiFailure',
-        source: 'lens_client_get',
-        chart_type: 'lnsPie',
-      },
-    });
-  });
-
   it('reports the cause of a LensPanelTransformError, labelled with its chart type', () => {
     const cause = new Error('boom');
     expect(() =>
@@ -111,7 +88,7 @@ describe('withLensTransformErrorReporting', () => {
       labels: {
         error_type: 'LensTransformToApiFailure',
         source: 'legacy_url_transform',
-        chart_type: 'lnsXY',
+        chart_type: 'xy',
       },
     });
   });

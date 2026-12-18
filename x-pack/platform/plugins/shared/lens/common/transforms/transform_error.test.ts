@@ -5,7 +5,38 @@
  * 2.0.
  */
 
-import { LensPanelTransformError, withLensPanelTransformContext } from './transform_error';
+import type { LensApiConfig, LensAttributes } from '@kbn/lens-embeddable-utils';
+import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
+import {
+  getApiChartType,
+  LensPanelTransformError,
+  withLensPanelTransformContext,
+} from './transform_error';
+
+describe('getApiChartType', () => {
+  const builder = new LensConfigBuilder();
+  const lensAttributes = (attributes: Record<string, unknown>) => attributes as LensAttributes;
+  const partition = (shape: string) =>
+    lensAttributes({ visualizationType: 'lnsPie', state: { visualization: { shape } } });
+
+  it('maps Lens attributes to their API chart type', () => {
+    expect(
+      getApiChartType(builder, lensAttributes({ visualizationType: 'lnsXY', state: {} }))
+    ).toBe('xy');
+  });
+
+  it('maps a partition chart by its shape', () => {
+    expect(getApiChartType(builder, partition('treemap'))).toBe('treemap');
+  });
+
+  it('keeps the type of an API config', () => {
+    expect(getApiChartType(builder, { type: 'xy' } as LensApiConfig)).toBe('xy');
+  });
+
+  it('does not throw for a partition chart with an unknown shape', () => {
+    expect(getApiChartType(builder, partition('other'))).toBe('lnsPie');
+  });
+});
 
 describe('withLensPanelTransformContext', () => {
   it('returns the transform result', () => {

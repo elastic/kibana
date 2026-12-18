@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { LensApiConfig, LensAttributes, LensConfigBuilder } from '@kbn/lens-embeddable-utils';
+
 /** `from_api` converts the API format to Lens state, `to_api` converts Lens state to the API format. */
 export type LensTransformDirection = 'from_api' | 'to_api';
 
@@ -33,6 +35,27 @@ export class LensPanelTransformError extends Error {
     this.cause = cause;
   }
 }
+
+/**
+ * Resolves the API chart type (`xy`, `treemap`) of Lens attributes or an API config, to name a failed
+ * transform. Never throws: a chart it cannot resolve keeps the name its own format gives it.
+ */
+export const getApiChartType = (
+  builder: Pick<LensConfigBuilder, 'getType' | 'getCompatibleType'>,
+  config: LensAttributes | LensApiConfig
+): string | undefined => {
+  const type = builder.getType(config) ?? undefined;
+  if (!('visualizationType' in config)) {
+    // an API config already carries its API type
+    return type;
+  }
+  try {
+    return builder.getCompatibleType(config);
+  } catch {
+    // unknown visualization type or partition shape
+    return type;
+  }
+};
 
 /** Runs a builder transform and rethrows any failure as a LensPanelTransformError with its context. */
 export const withLensPanelTransformContext = <T>(

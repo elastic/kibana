@@ -6,8 +6,9 @@
  */
 
 import { apm } from '@elastic/apm-rum';
-import type { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
+import type { LensApiConfig, LensAttributes, LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import {
+  getApiChartType,
   LensPanelTransformError,
   type LensTransformDirection,
 } from '../common/transforms/transform_error';
@@ -53,12 +54,13 @@ export const withLensTransformErrorReporting = <T>(
     builder,
     direction,
     source,
-    chartType,
+    config,
   }: {
-    builder: Pick<LensConfigBuilder, 'isEnabled' | 'getVisualizationType'>;
+    builder: Pick<LensConfigBuilder, 'isEnabled' | 'getType' | 'getCompatibleType'>;
     direction: LensTransformDirection;
     source: string;
-    chartType?: string | null;
+    /** What is being transformed; labels the failure with its API chart type. */
+    config?: LensAttributes | LensApiConfig;
   },
   transform: () => T
 ): T => {
@@ -71,8 +73,9 @@ export const withLensTransformErrorReporting = <T>(
     }
 
     const panelError = error instanceof LensPanelTransformError ? error : undefined;
-    // label every path with the Lens visualizationType (lnsXY), whatever format it started from
-    const resolvedChartType = builder.getVisualizationType(chartType ?? panelError?.chartType);
+    // label every path with the API chart type (xy, treemap), whatever format it started from
+    const resolvedChartType =
+      (config ? getApiChartType(builder, config) : undefined) ?? panelError?.chartType;
     const transformError = new LensTransformError({
       direction,
       source,
