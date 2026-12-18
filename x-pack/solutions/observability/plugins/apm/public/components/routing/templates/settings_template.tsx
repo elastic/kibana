@@ -16,7 +16,10 @@ import { useDefaultEnvironment } from '../../../hooks/use_default_environment';
 import type { ApmRouter } from '../apm_route_config';
 import { ApmMainTemplate } from './apm_main_template';
 import { useApmFeatureFlag } from '../../../hooks/use_apm_feature_flag';
-import { ApmFeatureFlagName, APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY } from '../../../../common/apm_feature_flags';
+import {
+  ApmFeatureFlagName,
+  APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY,
+} from '../../../../common/apm_feature_flags';
 
 type Tab = AppHeaderTab & {
   key:

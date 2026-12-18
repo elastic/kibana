@@ -6,11 +6,24 @@
  */
 
 import React from 'react';
-import { EuiEmptyPrompt, EuiPanel, EuiSpacer, EuiText } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiEmptyPrompt,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiPanel,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { SamplingDiagram } from './sampling_diagram';
 
-export function TailBasedSamplingEmptyState() {
+interface Props {
+  onUseRecommended: () => void;
+  onAddCustomPolicy: () => void;
+}
+
+export function TailBasedSamplingEmptyState({ onUseRecommended, onAddCustomPolicy }: Props) {
   return (
     <EuiEmptyPrompt
       data-test-subj="apmTailBasedSamplingEmptyState"
@@ -37,6 +50,42 @@ export function TailBasedSamplingEmptyState() {
             <SamplingDiagram />
           </EuiPanel>
         </>
+      }
+      actions={
+        <EuiFlexGroup justifyContent="center" gutterSize="s" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiButton
+              data-test-subj="apmTailBasedSamplingUseRecommendedButton"
+              fill
+              iconType="plusCircle"
+              onClick={onUseRecommended}
+            >
+              {i18n.translate('xpack.apm.tailBasedSampling.emptyState.useRecommended', {
+                defaultMessage: 'Use recommended policies',
+              })}
+            </EuiButton>
+            <EuiSpacer size="s" />
+            <EuiText size="xs" color="subdued" textAlign="center">
+              <p>
+                {i18n.translate('xpack.apm.tailBasedSampling.emptyState.useRecommendedHelp', {
+                  defaultMessage:
+                    'Keeps traces with error or over 1s, and a random 10% of the rest.',
+                })}
+              </p>
+            </EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButton
+              data-test-subj="apmTailBasedSamplingAddCustomPolicyButton"
+              iconType="plusCircle"
+              onClick={onAddCustomPolicy}
+            >
+              {i18n.translate('xpack.apm.tailBasedSampling.emptyState.addCustomPolicy', {
+                defaultMessage: 'Add custom policy',
+              })}
+            </EuiButton>
+          </EuiFlexItem>
+        </EuiFlexGroup>
       }
     />
   );
