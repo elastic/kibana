@@ -150,7 +150,7 @@ The SLI rollup data of every SLO is written to dated SLI indices (`.slo-observab
 
 ### Setting the rounding
 
-`PUT /api/observability/slo_settings/global` with `{ "sliIndexRounding": { "rounding": "weekly" } }`, one of `monthly`, `weekly` or `daily`. With no saved value, the default rounding applies; a saved value can be changed but not removed. Requires SLO `All` on all spaces (the `delete_index` privilege is only needed to change the SLI retention). There is no `kibana.yml` override.
+The **Global** tab of the SLO settings page, or `PUT /api/observability/slo_settings/global` with `{ "sliIndexRounding": { "rounding": "weekly" } }`, one of `monthly`, `weekly` or `daily`. The Global tab also shows the rounding schedule. With no saved value, the default rounding applies; a saved value can be changed but not removed. Requires SLO `All` on all spaces (the `delete_index` privilege is only needed to change the SLI retention). There is no `kibana.yml` override.
 
 The default rounding is measured once, when the rounding schedule is created, stored in the global settings saved object as `internal.defaultRounding`, and not measured again: the documents written per day over the latest 7 complete UTC days, summed across the dated SLI indices of every `v3.x` version. Below 6M documents per day it is monthly, below 27M weekly, and daily above. When the volume cannot be measured, it is monthly.
 
@@ -186,7 +186,7 @@ The `slo:resources-reconcile-task` task migrates the existing per-SLO SLI pipeli
 
 ### Release note
 
-SLI rollup data is now written to monthly indices by default instead of daily ones (since 9.3.0), which cuts the number of SLO shards. Existing daily indices keep being used until the first UTC month start at least 7 days after the upgrade. SLO global admins can choose a monthly, weekly or daily rounding with the global SLO settings API; a change applies from the next UTC day to every SLO, without a reset.
+SLI rollup data is now written to monthly indices by default instead of daily ones (since 9.3.0), which cuts the number of SLO shards. Existing daily indices keep being used until the first UTC month start at least 7 days after the upgrade. SLO global admins can choose a monthly, weekly or daily rounding on the Global tab of the SLO settings page or with the global SLO settings API; a change applies from the next UTC day to every SLO, without a reset.
 
 ## SLI retention
 
