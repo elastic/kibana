@@ -40,7 +40,7 @@ export const UploadDropzone: FC<PropsWithChildren<Props>> = ({
   };
   return (
     // `disabled` would set aria-disabled on the root, which wraps the workpad list
-    <Dropzone onDrop={dropFn} noDrag={disabled} noClick noPaste>
+    <Dropzone onDrop={dropFn} noDrag={disabled} noClick noKeyboard noPaste>
       {({ getRootProps, isDragActive }) => (
         <div
           {...getRootProps({

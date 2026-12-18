@@ -15,7 +15,7 @@
  */
 
 import React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { FileDropzone } from './file_drop_zone';
 import { useFileUploadContext, STATUS } from '@kbn/file-upload';
@@ -181,6 +181,20 @@ describe('FileDropzone', () => {
         expect(mockGetOverrideConfirmation).toHaveBeenCalled();
       });
       expect(mockIndexUpdateService.discardUnsavedChanges).not.toHaveBeenCalled();
+      expect(mockFileUploadManager.addFiles).not.toHaveBeenCalled();
+    });
+
+    it('ignores pasted files', async () => {
+      const { container } = renderWithI18n(<TestComponent />);
+      const dropzone = container.firstChild as HTMLElement;
+
+      await act(async () => {
+        fireEvent.paste(dropzone, {
+          clipboardData: { files: [file], items: dataTransfer.items, types: ['Files'] },
+        });
+      });
+
+      expect(mockGetOverrideConfirmation).not.toHaveBeenCalled();
       expect(mockFileUploadManager.addFiles).not.toHaveBeenCalled();
     });
   });
