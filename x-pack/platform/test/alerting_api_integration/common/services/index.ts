@@ -5,8 +5,15 @@
  * 2.0.
  */
 
+import type { FtrProviderContext } from '@kbn/ftr-common-functional-services';
+import { withInternalOrigin } from '@kbn/ftr-common-functional-services';
+
 import { services as xpackApiIntegrationServices } from '../../../api_integration/services';
 
 export const services = {
   ...xpackApiIntegrationServices,
+  supertest: (context: FtrProviderContext) =>
+    withInternalOrigin(xpackApiIntegrationServices.supertest(context)),
+  supertestWithoutAuth: (context: FtrProviderContext) =>
+    withInternalOrigin(xpackApiIntegrationServices.supertestWithoutAuth(context)),
 };

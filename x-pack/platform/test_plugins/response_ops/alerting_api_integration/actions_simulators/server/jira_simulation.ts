@@ -22,6 +22,10 @@ export function initPlugin(router: IRouter, path: string) {
   router.post(
     {
       path: `${path}/rest/api/2/issue`,
+      // Stands in for a third party service, so Kibana's connector reaches it the way it
+      // reaches the real one, without an internal origin header. Undeclared access is
+      // internal, which `server.restrictInternalApis` rejects with a 400.
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
@@ -65,6 +69,7 @@ export function initPlugin(router: IRouter, path: string) {
   router.put(
     {
       path: `${path}/rest/api/2/issue/{id}`,
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
@@ -90,6 +95,7 @@ export function initPlugin(router: IRouter, path: string) {
   router.get(
     {
       path: `${path}/rest/api/2/issue/{id}`,
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
@@ -124,6 +130,7 @@ export function initPlugin(router: IRouter, path: string) {
   router.post(
     {
       path: `${path}/rest/api/2/issue/{id}/comment`,
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
@@ -153,6 +160,7 @@ export function initPlugin(router: IRouter, path: string) {
   router.get(
     {
       path: `${path}/rest/api/2/issue/createmeta/{projectId}/issuetypes`,
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
