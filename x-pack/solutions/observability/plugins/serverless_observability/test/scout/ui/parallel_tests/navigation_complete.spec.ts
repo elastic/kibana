@@ -10,8 +10,7 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
 
 // Suite fails on MKI: https://github.com/elastic/kibana/issues/267191
-// Failing: See https://github.com/elastic/kibana/issues/311816
-test.describe.skip(
+test.describe(
   'Serverless Observability Navigation - Complete tier body',
   { tag: ['@local-serverless-observability_complete'] },
   () => {
@@ -252,12 +251,13 @@ test.describe.skip(
         });
       });
 
-      await test.step('Logo returns to observability landing', async () => {
+      await test.step('Logo returns to observability landing, which redirects', async () => {
         await chrome.clickLogo();
-        await nav.waitForLoad();
-        await expect(nav.navItemInPrimaryByDeepLinkId('discover')).toBeVisible({
+        // The landing page only redirects (to logs, APM or onboarding) once its data checks finish.
+        await expect(page).not.toHaveURL(/\/app\/(management|observability\/landing)/, {
           timeout: OBSERVABILITY_SPA_SHELL_TIMEOUT_MS,
         });
+        await nav.waitForLoad();
       });
 
       await test.step('Agents via More', async () => {
