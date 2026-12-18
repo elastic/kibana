@@ -29,6 +29,7 @@ const MISSING_DATA_VIEW = 'export-refs-dv-missing';
 const LEGACY_VIS = 'export-refs-dv-legacy-visualization';
 const GRAPH_WORKSPACE = 'export-refs-dv-graph';
 const CONTROL_DATA_VIEW = 'export-refs-dv-control';
+const ROLLUP_DATA_VIEW = 'export-refs-dv-rollup';
 
 const LOGS_FIRST = 'export-refs-dv-logs-first';
 const LOGS_SECOND = 'export-refs-dv-logs-second';
@@ -38,6 +39,7 @@ const WITH_LEGACY_VIS = 'export-refs-dv-with-legacy-vis';
 const WITH_MISSING = 'export-refs-dv-with-missing';
 const WITH_GRAPH = 'export-refs-dv-with-graph';
 const WITH_CONTROL = 'export-refs-dv-with-control';
+const WITH_ROLLUP = 'export-refs-dv-with-rollup';
 
 // Dashboard read covers data views, but not graph workspaces.
 const DASHBOARD_READ_ROLE: KibanaRole = {
@@ -199,6 +201,25 @@ apiTest.describe(
         storedDashboardWithFilter('With graph', LOGS_DATA_VIEW, {
           references: [{ type: 'graph-workspace', id: GRAPH_WORKSPACE, name: 'graph' }],
         })
+      );
+      // The data views API can't create rollup data views, so this one is stored directly.
+      await createInSource(kbnClient, 'index-pattern', ROLLUP_DATA_VIEW, {
+        attributes: {
+          title: 'rollup-logs',
+          name: 'Rollup logs',
+          timeFieldName: '@timestamp',
+          type: 'rollup',
+          typeMeta: JSON.stringify({
+            params: { rollup_index: 'rollup-logs' },
+            aggs: { date_histogram: { '@timestamp': { agg: 'date_histogram' } } },
+          }),
+        },
+      });
+      await createInSource(
+        kbnClient,
+        'dashboard',
+        WITH_ROLLUP,
+        storedDashboardWithFilter('With rollup data view', ROLLUP_DATA_VIEW)
       );
       await createInSource(kbnClient, 'index-pattern', CONTROL_DATA_VIEW, {
         attributes: { title: 'control-*', name: 'Control' },
@@ -514,6 +535,29 @@ apiTest.describe(
             reason: 'not_found',
             message: expect.stringContaining(MISSING_DATA_VIEW),
             roots: [WITH_MISSING],
+          },
+        ]);
+      }
+    );
+
+    apiTest(
+      'exports a rollup data view as a regular one, and explains what that means after import',
+      async ({ apiClient }) => {
+        const response = await exportDashboards(apiClient, [WITH_ROLLUP]);
+
+        expect(response).toHaveStatusCode(200);
+        expect((response.body.objects as ExportedObject[]).map(toTypeAndId)).toStrictEqual([
+          { type: 'index-pattern', id: ROLLUP_DATA_VIEW },
+          { type: 'dashboard', id: WITH_ROLLUP },
+        ]);
+        expect(response.body.problems).toStrictEqual([
+          {
+            type: 'index-pattern',
+            id: ROLLUP_DATA_VIEW,
+            reason: 'dropped_content',
+            message:
+              "Exported as a regular data view. Its rollup settings aren't supported by the data views API, so rollup searches won't work after import.",
+            roots: [WITH_ROLLUP],
           },
         ]);
       }

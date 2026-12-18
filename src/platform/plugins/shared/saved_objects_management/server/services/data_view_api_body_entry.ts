@@ -8,6 +8,7 @@
  */
 
 import { omit } from 'lodash';
+import { i18n } from '@kbn/i18n';
 import { savedDataViewSpecSchema, type AsCodeSavedDataView } from '@kbn/as-code-data-views-schema';
 import {
   fromStoredDataViewToAsCodeSavedSchema,
@@ -55,8 +56,29 @@ const getDroppedContent = ({
   typeMeta,
   allowNoIndex,
 }: DataViewAttributes): ApiBodyWarning[] => [
-  ...(type || typeMeta ? [{ message: "The data view's rollup settings can't be exported." }] : []),
-  ...(allowNoIndex ? [{ message: "The data view's allowNoIndex setting can't be exported." }] : []),
+  ...(type || typeMeta
+    ? [
+        {
+          message: i18n.translate(
+            'savedObjectsManagement.referencedObjects.export.rollupDataViewWarning',
+            {
+              defaultMessage:
+                "Exported as a regular data view. Its rollup settings aren't supported by the data views API, so rollup searches won't work after import.",
+            }
+          ),
+        },
+      ]
+    : []),
+  ...(allowNoIndex
+    ? [
+        {
+          message: i18n.translate(
+            'savedObjectsManagement.referencedObjects.export.allowNoIndexDataViewWarning',
+            { defaultMessage: "The data view's allowNoIndex setting can't be exported." }
+          ),
+        },
+      ]
+    : []),
 ];
 
 /** Creates the `index-pattern` registry entry from the as-code data views transforms, since data views can't depend on this plugin. */

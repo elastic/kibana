@@ -83,7 +83,7 @@ describe('index-pattern API body entry', () => {
     expect(JSON.stringify(error?.issues)).toContain('scripted_fields');
   });
 
-  it('reports the rollup settings and allowNoIndex it drops', () => {
+  it('reports the rollup settings, as a regular data view, and allowNoIndex it drops', () => {
     const { warnings } = entry.toApi(
       storedDataView({
         type: 'rollup',
@@ -93,7 +93,10 @@ describe('index-pattern API body entry', () => {
     );
 
     expect(warnings).toEqual([
-      { message: expect.stringContaining('rollup') },
+      {
+        message:
+          "Exported as a regular data view. Its rollup settings aren't supported by the data views API, so rollup searches won't work after import.",
+      },
       { message: expect.stringContaining('allowNoIndex') },
     ]);
   });
