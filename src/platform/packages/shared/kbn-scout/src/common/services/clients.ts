@@ -10,6 +10,7 @@
 import { readFileSync } from 'fs';
 import { CA_CERT_PATH } from '@kbn/dev-utils';
 import { KbnClient } from '@kbn/kbn-client';
+import { withEsCompatibilityHeaders } from '@kbn/es';
 import { createEsClientForTesting } from '@kbn/test-es-server';
 import type { ScoutLogger } from './logger';
 import type { ScoutTestConfig, EsClient } from '../../types';
@@ -55,6 +56,19 @@ export function getEsClient(config: ScoutTestConfig, log: ScoutLogger) {
 
   return esClientInstance;
 }
+
+let versionCompatibleEsClient: Promise<EsClient> | null = null;
+
+/**
+ * Returns the Elasticsearch client, with compatibility headers when the cluster is one major behind the bundled client.
+ */
+export const getVersionCompatibleEsClient = (
+  config: ScoutTestConfig,
+  log: ScoutLogger
+): Promise<EsClient> => {
+  versionCompatibleEsClient ??= withEsCompatibilityHeaders(getEsClient(config, log));
+  return versionCompatibleEsClient;
+};
 
 let linkedEsClientInstance: EsClient | null = null;
 

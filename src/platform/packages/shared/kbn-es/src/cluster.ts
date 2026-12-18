@@ -45,6 +45,7 @@ import type {
   InstallSourceOptions,
 } from './install/types';
 import { waitUntilClusterReady } from './utils/wait_until_cluster_ready';
+import { withEsCompatibilityHeaders } from './utils/es_compatibility_headers';
 
 type EsStdoutLogLevel = NonNullable<EsClusterExecOptions['esStdoutLogLevel']>;
 
@@ -498,17 +499,19 @@ export class Cluster {
 
       // once the cluster is ready setup the realm
       if (!skipSecuritySetup) {
+        // The setup below writes, which a node of an older major only accepts with compatibility headers.
+        const setupClient = await withEsCompatibilityHeaders(client);
         const nativeRealm = new NativeRealm({
           log: this.log,
           elasticPassword: options.password ?? 'changeme',
-          client,
+          client: setupClient,
         });
 
         await nativeRealm.setPasswords(options as Record<string, unknown>);
 
         const samlRealmConfigPrefix = `authc.realms.saml.${MOCK_IDP_REALM_NAME}.`;
         if (args.some((arg) => arg.includes(samlRealmConfigPrefix))) {
-          await ensureSAMLRoleMapping(client);
+          await ensureSAMLRoleMapping(setupClient);
         }
       }
       this.log.success('kbn/es setup complete');

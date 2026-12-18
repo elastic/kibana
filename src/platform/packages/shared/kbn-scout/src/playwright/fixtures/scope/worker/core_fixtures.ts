@@ -13,7 +13,7 @@ import type { Client } from '@elastic/elasticsearch';
 import type { KibanaUrl } from '../../../../common/services';
 import {
   createKbnUrl,
-  getEsClient,
+  getVersionCompatibleEsClient,
   getKbnClient,
   createScoutConfig,
   ScoutLogger,
@@ -132,8 +132,8 @@ export const coreWorkerFixtures = base.extend<{}, BaseWorkerFixtures>({
    * Instantiates an Elasticsearch client, enabling API-level interactions with ES.
    */
   esClient: [
-    ({ config, log }, use) => {
-      use(getEsClient(config, log));
+    async ({ config, log }, use) => {
+      await use(await getVersionCompatibleEsClient(config, log));
     },
     { scope: 'worker' },
   ],

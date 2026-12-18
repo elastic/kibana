@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { KbnClient } from '@kbn/kbn-client';
+import { kibanaPackageJson } from '@kbn/repo-info';
 import type { SamlSessionManager } from '@kbn/test-saml-auth';
 import { createSamlSessionManager } from '../../../../../common/services';
 import type { ElasticsearchRoleDescriptor, KibanaRole } from '../../../../../common/services';
@@ -50,6 +52,19 @@ function isGlobalUiSettingOverrideConflict(err: unknown): boolean {
     (text.includes('hideAnnouncements') && text.includes('overridden'))
   );
 }
+
+const toMajorMinor = (version: string): [number, number] => {
+  const [major, minor] = version.split('.').map((part) => Number.parseInt(part, 10));
+  return [major, minor];
+};
+
+// A released Kibana from an older branch (for example the start version of an upgrade test) may not
+// have every global setting this branch has, and answers such a write with a generic 500.
+const isOlderKibana = async (kbnClient: KbnClient): Promise<boolean> => {
+  const [serverMajor, serverMinor] = toMajorMinor(await kbnClient.version.get());
+  const [scoutMajor, scoutMinor] = toMajorMinor(kibanaPackageJson.version);
+  return serverMajor < scoutMajor || (serverMajor === scoutMajor && serverMinor < scoutMinor);
+};
 
 export interface SamlAuth {
   session: SamlSessionManager;
@@ -157,6 +172,10 @@ export const samlAuthFixture = coreWorkerFixtures.extend<{}, { samlAuth: SamlAut
           const detail = formatUnknownError(err);
           log.debug(
             `Skipping hideAnnouncements update — already enforced by server-level override: ${detail}`
+          );
+        } else if (await isOlderKibana(kbnClient)) {
+          log.debug(
+            `Skipping hideAnnouncements update — rejected by a Kibana older than this branch: ${formatUnknownError(err)}`
           );
         } else {
           throw err;
