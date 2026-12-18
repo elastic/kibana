@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { EVENTS_INDEX, type EventDocument } from './events_index';
 
@@ -71,7 +72,7 @@ export interface EventReader {
 
 const isPosition = (value: number): boolean => Number.isSafeInteger(value) && value >= -1;
 
-const assertRequest = ({ after, upTo, size }: Required<ReadEventsRequest>): void => {
+const assertRequest = ({ after, upTo, size }: Required<Omit<ReadEventsRequest, 'topic'>>): void => {
   if (!Number.isInteger(size) || size < 1 || size > MAX_READ_PAGE_SIZE) {
     throw new Error(
       `Page size must be an integer between 1 and ${MAX_READ_PAGE_SIZE}, got ${size}.`
@@ -84,6 +85,25 @@ const assertRequest = ({ after, upTo, size }: Required<ReadEventsRequest>): void
   }
 };
 
+const toStoredEvent = ({
+  _id: id,
+  _seq_no: seqNo,
+  _source: source,
+}: estypes.SearchHit<EventDocument>): StoredEvent => {
+  // Skipping the hit would let a consumer move past an event it never saw.
+  if (source === undefined || seqNo == null) {
+    throw new Error(`Event document "${id}" in ${EVENTS_INDEX} has no source or sequence number.`);
+  }
+  return {
+    seqNo,
+    id: source.event_id,
+    topic: source.topic,
+    publisher: source.publisher,
+    acceptedAt: source.accepted_at,
+    serializedData: source.data,
+  };
+};
+
 export const createEventReader = (client: ElasticsearchClient): EventReader => {
   const read = async ({
     topic,
@@ -91,7 +111,7 @@ export const createEventReader = (client: ElasticsearchClient): EventReader => {
     upTo,
     size = DEFAULT_READ_PAGE_SIZE,
   }: ReadEventsRequest): Promise<ReadEventsResult> => {
-    assertRequest({ topic, after, upTo, size });
+    assertRequest({ after, upTo, size });
     if (after > upTo) {
       return { type: 'position_ahead_of_checkpoint', position: after, checkpoint: upTo };
     }
@@ -117,22 +137,7 @@ export const createEventReader = (client: ElasticsearchClient): EventReader => {
       track_total_hits: false,
     });
 
-    const events = hits.hits.map(({ _id: id, _seq_no: seqNo, _source: source }): StoredEvent => {
-      // Skipping the hit would let a consumer move past an event it never saw.
-      if (source === undefined || seqNo === undefined || seqNo === null) {
-        throw new Error(
-          `Event document "${id}" in ${EVENTS_INDEX} has no source or sequence number.`
-        );
-      }
-      return {
-        seqNo,
-        id: source.event_id,
-        topic: source.topic,
-        publisher: source.publisher,
-        acceptedAt: source.accepted_at,
-        serializedData: source.data,
-      };
-    });
+    const events = hits.hits.map(toStoredEvent);
     // A partial page has every event of the topic up to `upTo`; a full one may stop before it.
     const nextAfter = events.length < size ? upTo : events[events.length - 1].seqNo;
     return { type: 'events', events, nextAfter };
