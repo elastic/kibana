@@ -28,9 +28,73 @@ Enterprise license.
 Server code is grouped by what it does, so a new feature adds a folder instead of growing a shared one:
 
 - `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` runs a signal's evidence queries and builds the case the judge reads, within a size budget. A query that returned rows is a pointer, its `id` and `query`, which the judge reads by id. The case never holds row values or column names.
+- `server/agents/<agent>/` and `server/tools/<tool>/`: the Agent Builder agents and the tools they call, laid out as in `nightshift_investigations`.
 - `server/utils/`: small helpers that more than one domain uses, one function per file, as in other Kibana plugins. A helper only one domain uses stays in that domain's folder.
 - `server/routes/<feature>/`: one folder of routes per feature, built on `BaseEngineRoute`.
 - `server/setup/bind_<feature>.ts`: the DI bindings of one feature, loaded from `server/index.ts`.
+
+## Detection triager
+
+The Nightshift Detection Triager (`nightshift.detection-triager`) reads one detection case and
+answers it: a verdict per evidence item, whether the signal joins a candidate event, the severity,
+and the title, summary, hypothesis, confidence and impact. It is registered at setup and installed
+in the default space at start, only when the plugin is enabled (`xpack.nightshiftDetection.enabled`),
+so it never exists by default. An install does not overwrite a user's edits to the profile.
+
+It is a plain Agent Builder agent: its input is a `platform.nightshift_detection_case` attachment
+on the conversation, and its answer is one JSON object that matches
+`common/detection_triager_answer.ts`. It writes nothing.
+
+### The detection case attachment
+
+A caller attaches a detection by reference: the attachment's `origin` is a significant-events
+detection as stored in `.significant_events-detections`, the input Discovery reads, as JSON. The
+attachment type builds the case when the message is sent:
+
+- The caller needs the Nightshift manage privilege in the space, and the space must
+  be set up with its detection service account.
+- The detection becomes a signal on the rule-backed query its `rule_uuid` names: the query's lines
+  in the change-point bucket (1 minute for a critical rule, else 5) are its evidence, the query's one
+  linked service (else the source) its entity, and the p-value its value. A detection with no such
+  query, no change-point bucket or a query that is not filter-only fails the message with the reason.
+- Knowledge indicators and the dependency map are read as the space's detection service account,
+  as the engine reads them. Evidence queries run as the caller, so a case never holds rows the
+  caller can't read.
+- The case is a `new_event` case: outside the engine there are no open events to join.
+- The rows of every `found` evidence item are read then and kept on the attachment, so the tools
+  never run an evidence query.
+
+```json
+POST /api/agent_builder/converse
+{
+  "agent_id": "nightshift.detection-triager",
+  "connector_id": "my-connector",
+  "input": "Triage the attached detection case.",
+  "attachments": [{ "type": "platform.nightshift_detection_case", "origin": "<detection as JSON>" }]
+}
+```
+
+nightshift-evals sends each detection this way, maps the answer to an event and scores it with the
+evaluators Discovery uses, so the two are compared on the same detections.
+
+### Tools and validation
+
+The two tools are read-only and read the conversation's case:
+
+- `platform.nightshift.detection_read_case_evidence`: the rows of a `found` evidence item, each with a `row_ref` such as `E1#3`.
+- `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology. It runs as the detection service account, under the same privilege check as the case.
+
+`createDetectionTriagerRunner` runs the agent for the engine: an unstored conversation with the
+case attached and the answer schema as structured output. It validates the answer
+(`validate_answer.ts`) against the case and the tool results of the run: a citation of an evidence
+id, candidate or row the run never returned makes the answer `invalid`; a refutation that cites no
+row of its own evidence item, a verdict on evidence without rows, and a severity below `medium` or
+`critical` with no cited row are corrected, and each correction is returned with the answer.
+`in_topology` is written by code from the lookups, never by the model. Nothing in the engine calls
+the runner yet. A `/converse` caller gets the answer as the reply's JSON, without this validation.
+
+The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
+Bump `DETECTION_TRIAGER_INSTRUCTIONS_VERSION` when they change: it is stored with each answer.
 
 ## Managed workflows
 

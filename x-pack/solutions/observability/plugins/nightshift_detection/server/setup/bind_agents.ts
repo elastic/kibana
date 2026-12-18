@@ -1,0 +1,85 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ContainerModuleLoadOptions } from 'inversify';
+import type { AgentBuilderPluginSetup, AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import { Logger, OnSetup, OnStart, PluginSetup, PluginStart } from '@kbn/core-di';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { registerDetectionTriagerAgentType } from '../agents/detection_triager';
+import { createDetectionCaseAttachmentType } from '../agents/detection_triager/detection_case_attachment';
+import { installDetectionTriagerAgent } from '../agents/detection_triager/install_detection_triager_agent';
+import { AvailabilityService } from '../lib/availability/availability_service';
+import { DetectionCaseBuilder } from '../lib/judge_case/detection_case_builder';
+import { DetectionCaseBuilderRef } from '../lib/judge_case/detection_case_builder_ref';
+import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
+import { createDetectionReadCaseEvidenceTool } from '../tools/detection_read_case_evidence/tool';
+import { createLookupServiceTopologyTool } from '../tools/lookup_service_topology/tool';
+import { createToolAvailability } from '../tools/tool_availability';
+
+/**
+ * The triager agent, its case attachment type and its tools. The plugin only loads when
+ * `xpack.nightshiftDetection.enabled` is true (the same gate as the engine inspector page), so none
+ * of them is registered by default.
+ */
+export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
+  bind(DetectionCaseBuilder).toSelf().inSingletonScope();
+  bind(DetectionCaseBuilderRef).toSelf().inSingletonScope();
+
+  bind(OnSetup).toResolvedValue(
+    (agentBuilder, builderRef, logger) => (container) => {
+      const getBuilder = () => builderRef.get();
+      // The service needs start contracts, so it resolves when the first check runs.
+      const availability = createToolAvailability({
+        getAvailability: () => container.get(AvailabilityService),
+        spaceGate: () => container.get(NightshiftSpaceGate),
+        logger,
+      });
+      registerDetectionTriagerAgentType(agentBuilder);
+      // Widened to the registry's `string, unknown` definition, as other attachment types are.
+      agentBuilder.attachments.registerType(
+        createDetectionCaseAttachmentType({ getBuilder }) as Parameters<
+          typeof agentBuilder.attachments.registerType
+        >[0]
+      );
+      agentBuilder.tools.register(createDetectionReadCaseEvidenceTool({ availability }));
+      agentBuilder.tools.register(createLookupServiceTopologyTool({ getBuilder, availability }));
+    },
+    [PluginSetup<AgentBuilderPluginSetup>('agentBuilder'), DetectionCaseBuilderRef, Logger]
+  );
+
+  // `OnStart` is not awaited: a failed install is logged and the next start retries it.
+  bind(OnStart).toResolvedValue(
+    (agentBuilder, spaceGate, availabilityService, logger, builder, builderRef) => () => {
+      builderRef.set(builder);
+      const availability = createToolAvailability({
+        getAvailability: () => availabilityService,
+        spaceGate: () => spaceGate,
+        logger,
+      });
+      installDetectionTriagerAgent({
+        agentBuilder,
+        spaceId: DEFAULT_SPACE_ID,
+        spaceGate,
+        availability,
+      }).catch((error) => {
+        logger.error(
+          `Could not install the detection triager agent: ${
+            error instanceof Error ? (error.stack ?? error.message) : String(error)
+          }`
+        );
+      });
+    },
+    [
+      PluginStart<AgentBuilderPluginStart>('agentBuilder'),
+      NightshiftSpaceGate,
+      AvailabilityService,
+      Logger,
+      DetectionCaseBuilder,
+      DetectionCaseBuilderRef,
+    ]
+  );
+}
