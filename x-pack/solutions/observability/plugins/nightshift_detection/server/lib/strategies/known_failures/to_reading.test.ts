@@ -19,7 +19,6 @@ const KNOWLEDGE_INDICATOR: QueryLink = {
     description: 'Checkout calls time out',
     esql: { query: 'FROM logs | WHERE message : "timeout" | KEEP message' },
     severity_score: 70,
-    type: 'match',
     features: [{ id: 'checkout' }],
   },
   source_id: 'source-1',

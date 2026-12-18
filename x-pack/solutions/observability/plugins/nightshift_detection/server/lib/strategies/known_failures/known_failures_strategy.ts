@@ -34,9 +34,8 @@ export class KnownFailuresStrategy implements DetectionStrategy {
   public readonly generator = new KnownFailuresGenerator();
 
   /**
-   * One rule per countable match knowledge indicator, on while its source is enabled. A STATS
-   * indicator, or one that is more than `FROM` and `WHERE` (`KEEP`, `DROP` and `SORT` aside), is only
-   * noted: skipping its source
+   * One rule per countable knowledge indicator, on while its source is enabled. An indicator that is
+   * more than `FROM` and `WHERE` (`KEEP`, `DROP` and `SORT` aside) is only noted: skipping its source
    * would freeze the source's other rules, so an edited indicator's old rule would never go.
    */
   public async resources({
