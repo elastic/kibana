@@ -164,4 +164,37 @@ describe('generateSchema', () => {
       enum: ['active', 'inactive'],
     });
   });
+
+  it('lists the fields of if/then/else branches as optional parameters', () => {
+    const workflow = buildWorkflow({
+      definition: {
+        name: 'Test',
+        version: '1',
+        enabled: true,
+        steps: [],
+        triggers: [
+          {
+            type: 'manual',
+            inputs: {
+              properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
+              required: ['kind'],
+              if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+              then: {
+                properties: { steps: { type: 'string', description: 'How to reproduce' } },
+                required: ['steps'],
+              },
+            },
+          },
+        ],
+      } as WorkflowDetailDto['definition'],
+    });
+
+    const jsonSchema = z.toJSONSchema(generateSchema({ workflow }), { io: 'input' });
+
+    expect(jsonSchema.properties?.steps).toMatchObject({
+      type: 'string',
+      description: 'How to reproduce',
+    });
+    expect(jsonSchema.required).toEqual(['kind']);
+  });
 });

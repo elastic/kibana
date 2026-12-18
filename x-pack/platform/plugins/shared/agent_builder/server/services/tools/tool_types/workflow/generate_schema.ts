@@ -7,6 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import type { WorkflowDetailDto } from '@kbn/workflows/types/v1';
+import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { extractNormalizedInputsFromYaml } from '@kbn/workflows/spec/lib/field_conversion';
 import type { JSONSchema7 } from 'json-schema';
 
@@ -63,13 +64,15 @@ export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z
     | JSONSchema7
     | undefined;
 
-  if (!normalizedInputs?.properties) {
+  // The fields of every `if`/`then`/`else` branch too, as optional: the run checks the rules.
+  const properties = getAllConditionalFields(normalizedInputs)?.properties;
+  if (!normalizedInputs || !properties) {
     return z.object({});
   }
 
   const schemaFields: Record<string, z.ZodTypeAny> = {};
 
-  for (const [propertyName, propertySchema] of Object.entries(normalizedInputs.properties)) {
+  for (const [propertyName, propertySchema] of Object.entries(properties)) {
     const jsonSchema = propertySchema as JSONSchema7;
 
     // Convert JSON Schema to Zod schema
