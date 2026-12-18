@@ -430,6 +430,47 @@ describe('KnownFailuresGenerator', () => {
     }
   });
 
+  // A count of the whole window can outlast the budget on a big index: started again from scratch
+  // each tick, the series would never fill, and four such series would hold every slot.
+  it('stores the newest pieces it counted when the budget runs out, for the next tick to go on from', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const countMinutes = jest
+        .fn()
+        .mockResolvedValueOnce({ columns: COUNT_COLUMNS, values: [[2, toIso(4)]] })
+        .mockImplementationOnce(
+          (_request: { query: string }, { signal }: { signal: AbortSignal }) =>
+            new Promise<never>((_resolve, reject) =>
+              signal.addEventListener('abort', () => reject(new Error('aborted')))
+            )
+        );
+      const write = jest.fn();
+      const generated = new KnownFailuresGenerator().generate(
+        createContext({ series: [], countMinutes, write })
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(countMinutes).toHaveBeenCalledTimes(2);
+      jest.advanceTimersByTime(30_000);
+
+      expect((await generated).notes).toEqual([
+        expect.stringMatching(/1 knowledge indicator\(s\) warming up/),
+        expect.stringMatching(/ran out of the 30 s .* with 1 Known failures series left/),
+      ]);
+      expect(countMinutes.mock.calls[0][0].query).toContain(
+        `WHERE @timestamp >= "${toIso(-55)}" AND @timestamp < "${toIso(5)}"`
+      );
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          timestamp: toIso(5),
+          data: { series: SERIES, newest_minute_counts: [`${toIso(4)}=2`] },
+        })
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   // Read as a failed backfill, a cancelled tick would be reported as a run that finished.
   it('fails the window when the tick is cancelled while counting missing minutes', async () => {
     const tick = new AbortController();
@@ -637,13 +678,16 @@ describe('KnownFailuresGenerator', () => {
 
   // A new series is judged from the next tick, on the counts stored, never on what this one holds.
   it('counts the whole window of a new series and stores it, without judging it', async () => {
-    const countMinutes = jest.fn().mockResolvedValue({
-      columns: COUNT_COLUMNS,
-      values: [
-        [40, toIso(4)],
-        [2, toIso(3)],
-      ],
-    });
+    const countMinutes = jest
+      .fn()
+      .mockResolvedValue({ columns: COUNT_COLUMNS, values: [] })
+      .mockResolvedValueOnce({
+        columns: COUNT_COLUMNS,
+        values: [
+          [40, toIso(4)],
+          [2, toIso(3)],
+        ],
+      });
     const write = jest.fn();
 
     const result = await new KnownFailuresGenerator().generate(
@@ -652,9 +696,14 @@ describe('KnownFailuresGenerator', () => {
 
     expect(result.readings).toEqual([]);
     expect(result.notes).toEqual([expect.stringMatching(/1 knowledge indicator\(s\) warming up/)]);
-    expect(countMinutes.mock.calls[0][0].query).toContain(
-      `WHERE @timestamp >= "${new Date(START).toISOString()}" AND @timestamp < "${toIso(5)}"`
+    // Six pieces of an hour, newest first, down to the window's start.
+    const pieceStarts = countMinutes.mock.calls.map(
+      ([{ query }]) => /@timestamp >= "([^"]+)"/.exec(query)?.[1]
     );
+    expect(pieceStarts).toEqual([
+      ...[-55, -115, -175, -235, -295].map(toIso),
+      new Date(START).toISOString(),
+    ]);
     expect(write).toHaveBeenCalledWith(
       expect.objectContaining({
         timestamp: toIso(5),

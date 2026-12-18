@@ -18,6 +18,11 @@ import { MINUTE_MS } from '../../../../common/time';
 const BACKFILL_BUDGET_MS = 30_000;
 /** Count queries at once, so a wave of new series does not crowd the cluster. */
 const BACKFILL_CONCURRENCY = 4;
+/**
+ * Most minutes one count query reads. Each piece is stored once counted, so a series whose whole
+ * window does not fit in the budget goes on from there at the next tick instead of starting over.
+ */
+const BACKFILL_PIECE_MINUTES = 60;
 
 /** A series and the minutes of it to count. */
 export interface SeriesToFill {
@@ -63,10 +68,10 @@ export function findMissingRange({
 }
 
 /**
- * Counts the missing minutes of each series with one scan of its filter, as the detection account,
- * and stores them in `.rule-events` beside its rule's counts, for the next tick's read. Series are
- * filled in the order given, within a time budget; what fails or is left is noted and logged, never
- * thrown, so a backfill never costs the tick its readings. A cancelled tick still fails.
+ * Counts the missing minutes of each series, as the detection account, and stores them in
+ * `.rule-events` beside its rule's counts, for the next tick's read. Series are filled in the order
+ * given, within a time budget; what fails or is left is noted and logged, never thrown, so a
+ * backfill never costs the tick its readings. A cancelled tick still fails.
  */
 export async function fillSeries({
   context,
@@ -141,13 +146,44 @@ export async function fillSeries({
   }
 }
 
+/**
+ * Counts a series' missing minutes in pieces of {@link BACKFILL_PIECE_MINUTES}, newest first, and
+ * stores each piece once counted. Newest first, so a series cut short still starts after its window
+ * does and stays warming up: oldest first would leave a hole in the middle that the next tick judges
+ * around. A piece that fails stops the series, so its older pieces are never stored past a hole.
+ */
 async function fillOne({
-  context: { esClient, ruleEvents, cpsEnabled },
+  context,
   one: { series, esql, from, to },
   signal,
 }: {
   context: GeneratorContext;
   one: SeriesToFill;
+  signal: AbortSignal;
+}): Promise<void> {
+  for (let pieceTo = to; pieceTo > from; pieceTo -= BACKFILL_PIECE_MINUTES * MINUTE_MS) {
+    // The budget may run out between two pieces, when no query is waiting to be aborted.
+    signal.throwIfAborted();
+    await fillPiece({
+      context,
+      piece: {
+        series,
+        esql,
+        from: Math.max(from, pieceTo - BACKFILL_PIECE_MINUTES * MINUTE_MS),
+        to: pieceTo,
+      },
+      signal,
+    });
+  }
+}
+
+async function fillPiece({
+  context: { esClient, ruleEvents, cpsEnabled },
+  piece: { series, esql, from, to },
+  signal,
+}: {
+  context: GeneratorContext;
+  piece: SeriesToFill;
   signal: AbortSignal;
 }): Promise<void> {
   // Whole or not at all: a shard missing from a count would store too low a minute, and the MAX
