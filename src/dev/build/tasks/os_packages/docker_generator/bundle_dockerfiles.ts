@@ -35,6 +35,8 @@ export async function bundleDockerFiles(config: Config, log: ToolingLog, scope: 
     resolve(dockerFilesBuildDir, dockerfileTemplate.name),
     dockerfileTemplate.generator({
       ...scope,
+      // The published build context is built for its own platform, not cross compiled
+      dockerCrossCompile: false,
       usePublicArtifact:
         dockerContextUseLocalArtifact !== null ? !dockerContextUseLocalArtifact : true,
     })
