@@ -57,11 +57,13 @@ export {
 export {
   apiPublishesFilters,
   apiPublishesPartialUnifiedSearch,
+  apiPublishesResolvedTimeRange,
   apiPublishesTimeRange,
   apiPublishesTimeslice,
   apiPublishesUnifiedSearch,
   useSearchApi,
   type PublishesFilters,
+  type PublishesResolvedTimeRange,
   type PublishesTimeRange,
   type PublishesTimeslice,
   type PublishesUnifiedSearch,

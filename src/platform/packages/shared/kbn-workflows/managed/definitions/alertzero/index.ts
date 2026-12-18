@@ -33,6 +33,7 @@ import { ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID } from './create_proposal';
 import {
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
+  ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
   ALERTZERO_RULE_CREATION_WORKFLOW_ID,
   ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
   ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID,
@@ -40,9 +41,10 @@ import {
   ALERTZERO_WORKER_DETECTION_RULE_COVERAGE_WORKFLOW_ID,
   ALERTZERO_WORKER_DETECTION_RULE_TUNING_WORKFLOW_ID,
 } from './detection';
+import { ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID } from './floor_alert_analysis';
 import { ALERTZERO_WORKER_FLOOR_ALERT_TRIAGE_WORKFLOW_ID } from './floor_alert_triage';
 import { ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID } from './floor_alert_triage_batch';
-export { ALERT_ANALYSIS_FIELDS } from './alert_analysis_caller_fields';
+export { ALERT_ANALYSIS_FIELDS, ESQL_COLUMNS_FIELD } from './alert_analysis_caller_fields';
 import { ALERTZERO_FLOOR_ALERT_TRIAGE_REVIEW_WORKFLOW_ID } from './floor_alert_triage_review';
 import { ALERTZERO_FLOOR_ALERT_TRIAGE_REVOKE_DECISION_WORKFLOW_ID } from './floor_alert_triage_revoke_decision';
 import { ALERTZERO_WORKER_FLOOR_ATTACK_DISCOVERY_WORKFLOW_ID } from './floor_attack_discovery';
@@ -65,6 +67,8 @@ export {
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
+  ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW,
+  ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
   ALERTZERO_RULE_CREATION_WORKFLOW,
   ALERTZERO_RULE_CREATION_WORKFLOW_ID,
   ALERTZERO_RULE_PREVIEW_WORKFLOW,
@@ -164,6 +168,10 @@ export {
   ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
 } from './create_proposal';
 export {
+  ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW,
+  ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID,
+} from './floor_alert_analysis';
+export {
   ALERTZERO_WORKER_FLOOR_ALERT_TRIAGE_WORKFLOW,
   ALERTZERO_WORKER_FLOOR_ALERT_TRIAGE_WORKFLOW_ID,
 } from './floor_alert_triage';
@@ -216,6 +224,7 @@ export const ALERTZERO_RULE_WORKFLOW_IDS = [
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
   ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID,
+  ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
 ] as const;
 
 /**
@@ -251,11 +260,12 @@ export const ALERTZERO_FORENSICS_WORKFLOW_IDS = [
 ] as const;
 
 /**
- * The batch and the closure review the per-space Alert Triage sweep starts, and the revoke workflow
- * that takes back a decision. Installed globally so
+ * The classification workflow and the batch the per-space Alert Triage sweep starts, the closure
+ * review, and the revoke workflow that takes back a decision. Installed globally so
  * every space's sweep shares one copy; each inherits the starting workflow's space at run time.
  */
 export const ALERTZERO_ALERT_TRIAGE_WORKFLOW_IDS = [
+  ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID,
   ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
   ALERTZERO_FLOOR_ALERT_TRIAGE_REVIEW_WORKFLOW_ID,
   ALERTZERO_FLOOR_ALERT_TRIAGE_REVOKE_DECISION_WORKFLOW_ID,

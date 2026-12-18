@@ -20,3 +20,10 @@ export const WORKFLOWS_SURFACE_RADIUS = 12;
  * settings launcher / config panels).
  */
 export const WORKFLOWS_CANVAS_CHROME_INSET = 16;
+
+/**
+ * Height of the expanded bottom bar (its 42px control row plus 8px of padding above and below),
+ * measured in the live editor. Content that floats over the canvas bottom-centre keeps this much
+ * clear, or it ends up under the bar.
+ */
+export const WORKFLOWS_BOTTOM_BAR_HEIGHT = 58;

@@ -302,7 +302,7 @@ describe('RulesTab', () => {
       expect(onDuplicate).toHaveBeenCalledWith(mockRules.find(({ name }) => name === 'catalog'));
     });
 
-    it('offers duplicate and delete on custom rules only', async () => {
+    it('offers edit, duplicate and delete on custom rules only', async () => {
       const user = userEvent.setup();
       const onDelete = jest.fn();
       renderRulesTab({

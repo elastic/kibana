@@ -10,6 +10,7 @@ import { JOB_STATUS } from '@kbn/reporting-common';
 
 import type { SavedObject } from '@kbn/core/server';
 import type { BasePayload } from '@kbn/reporting-common/types';
+import { getReportOwnership } from '../report_ownership';
 import { Report } from './report';
 import type { ScheduledReportType } from '../../types';
 
@@ -52,6 +53,11 @@ export class ScheduledReport extends Report {
         jobtype: scheduledReport.attributes.jobType,
         created_at: runAt.toISOString(),
         created_by: scheduledReport.attributes.createdBy as string | false,
+        // Schedules created before ownership IDs were recorded produce username-owned reports.
+        ...getReportOwnership({
+          ids: scheduledReport.attributes.createdById ?? [],
+          apiKeyId: scheduledReport.attributes.createdByApiKeyId,
+        }),
         payload,
         meta: scheduledReport.attributes.meta,
         status: JOB_STATUS.PROCESSING,

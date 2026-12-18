@@ -164,8 +164,14 @@ export class TimePickerPageObject extends FtrService {
    */
   async setCommonlyUsedTime(option: CommonlyUsed | string) {
     if (await this.isNewDateRangePicker()) {
-      await this.testSubjects.click('dateRangePickerControlButton');
-      await this.testSubjects.existOrFail('dateRangePickerMainPanel', { timeout: 5000 });
+      await this.openNewPickerMainPanel();
+      // The main panel reopens on the tab it was last closed on
+      if (
+        (await this.testSubjects.getAttribute('dateRangePickerPresetsTab', 'aria-selected')) !==
+        'true'
+      ) {
+        await this.testSubjects.click('dateRangePickerPresetsTab');
+      }
       // The component's toTestSubj replaces all whitespace with underscores
       const presetTestSubj = `dateRangePickerPresetItem-${option.replace(/\s+/g, '_')}`;
       await this.testSubjects.existOrFail(presetTestSubj, { timeout: 5000 });
@@ -516,6 +522,19 @@ export class TimePickerPageObject extends FtrService {
     };
   }
 
+  /** Opens the DateRangePicker and goes back to the main panel if a subpanel was restored. */
+  public async openNewPickerMainPanel(): Promise<void> {
+    await this.testSubjects.click('dateRangePickerControlButton');
+    const shown = await this.testSubjects.waitForFirst(
+      ['dateRangePickerMainPanel', 'dateRangePickerSubPanelBackButton'],
+      { timeout: 5000 }
+    );
+    if (shown === 'dateRangePickerSubPanelBackButton') {
+      await this.testSubjects.click('dateRangePickerSubPanelBackButton');
+    }
+    await this.testSubjects.existOrFail('dateRangePickerMainPanel', { timeout: 5000 });
+  }
+
   /**
    * Opens the DateRangePicker Auto-refresh sub-panel by clicking the control
    * button, then the Auto-refresh nav item in the main panel.
@@ -523,8 +542,7 @@ export class TimePickerPageObject extends FtrService {
   private async openNewPickerAutoRefreshPanel() {
     if (await this.testSubjects.exists('dateRangePickerAutoRefreshPanel')) return;
 
-    await this.testSubjects.click('dateRangePickerControlButton');
-    await this.testSubjects.existOrFail('dateRangePickerMainPanel', { timeout: 5000 });
+    await this.openNewPickerMainPanel();
     await this.testSubjects.click('dateRangePickerAutoRefreshNavItem');
     await this.testSubjects.existOrFail('dateRangePickerAutoRefreshPanel', { timeout: 5000 });
   }

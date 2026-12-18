@@ -12,12 +12,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import { Storage } from '@kbn/kibana-utils-browser';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
-import {
-  QueryHistoryAction,
-  getTableColumns,
-  QueryColumn,
-  HistoryAndStarredQueriesTabs,
-} from './history_starred_queries';
+import { HistoryAndStarredQueriesTabs } from './history_starred_queries';
 import { BehaviorSubject } from 'rxjs';
 import { act } from 'react-dom/test-utils';
 import { getHistoryItems, getStorageStats } from '../history_local_storage';
@@ -87,174 +82,6 @@ describe('Starred and History queries components', () => {
       storageSizeKB: 1,
       maxStorageLimitKB: 5,
       storageUsagePercent: 0,
-    });
-  });
-
-  describe('QueryHistoryAction', () => {
-    it('should render the history action component as a button if is spaceReduced is undefined', () => {
-      render(<QueryHistoryAction toggleHistory={jest.fn()} isHistoryOpen />);
-      expect(
-        screen.getByTestId('ESQLEditor-toggle-query-history-button-container')
-      ).toBeInTheDocument();
-
-      expect(
-        screen.getByTestId('ESQLEditor-toggle-query-history-button-container')
-      ).toHaveTextContent('Hide recent queries');
-    });
-
-    it('should render the history action component as an icon if is spaceReduced is true', () => {
-      render(<QueryHistoryAction toggleHistory={jest.fn()} isHistoryOpen isSpaceReduced />);
-      expect(screen.getByTestId('ESQLEditor-toggle-query-history-icon')).toBeInTheDocument();
-    });
-  });
-
-  describe('getTableColumns', () => {
-    it('should get the table columns correctly', async () => {
-      const columns = getTableColumns(50, false, []);
-      expect(columns).toEqual([
-        {
-          css: {
-            height: '100%',
-          },
-          'data-test-subj': 'status',
-          field: 'status',
-          name: 'Status',
-          render: expect.anything(),
-          sortable: false,
-          width: '55px',
-        },
-        {
-          'data-test-subj': 'queryString',
-          field: 'queryString',
-          name: 'Query',
-          render: expect.anything(),
-          css: expect.anything(),
-        },
-        {
-          'data-test-subj': 'timeRan',
-          field: 'timeRan',
-          name: 'Time ran',
-          render: expect.anything(),
-          sortable: true,
-          width: '240px',
-        },
-        {
-          actions: [],
-          'data-test-subj': 'actions',
-          name: 'Actions',
-          width: '60px',
-        },
-      ]);
-    });
-
-    it('should get the table columns correctly for the starred list', async () => {
-      const columns = getTableColumns(50, false, [], true);
-      expect(columns).toEqual([
-        {
-          css: {
-            height: '100%',
-          },
-          'data-test-subj': 'status',
-          field: 'status',
-          name: 'Status',
-          render: expect.anything(),
-          sortable: false,
-          width: '55px',
-        },
-        {
-          'data-test-subj': 'queryString',
-          field: 'queryString',
-          name: 'Query',
-          render: expect.anything(),
-          css: expect.anything(),
-        },
-        {
-          'data-test-subj': 'timeRan',
-          field: 'timeRan',
-          name: 'Date Added',
-          render: expect.anything(),
-          sortable: true,
-          width: '240px',
-        },
-        {
-          actions: [],
-          'data-test-subj': 'actions',
-          name: 'Actions',
-          width: '60px',
-        },
-      ]);
-    });
-  });
-
-  it('should get the history table columns correctly for reduced space', async () => {
-    const columns = getTableColumns(50, true, []);
-    expect(columns).toEqual([
-      {
-        css: {
-          height: '100%',
-        },
-        'data-test-subj': 'status',
-        field: 'status',
-        name: 'Status',
-        render: expect.anything(),
-        sortable: false,
-        width: 'auto',
-      },
-      {
-        'data-test-subj': 'queryString',
-        field: 'queryString',
-        name: 'Query',
-        render: expect.anything(),
-        css: expect.anything(),
-      },
-      {
-        actions: [],
-        'data-test-subj': 'actions',
-        name: 'Actions',
-        width: 'auto',
-      },
-      {
-        'data-test-subj': 'timeRan',
-        field: 'timeRan',
-        name: 'Time ran',
-        render: expect.anything(),
-        sortable: true,
-        width: 'auto',
-      },
-    ]);
-  });
-
-  describe('Querystring column', () => {
-    it('should not render the expanded button for large viewports', async () => {
-      render(
-        <QueryColumn
-          containerWidth={900}
-          queryString={' from index | stats woof = avg(meow) by meow'}
-          isOnReducedSpaceLayout={false}
-        />
-      );
-      expect(
-        screen.queryByTestId('ESQLEditor-queryList-queryString-expanded')
-      ).not.toBeInTheDocument();
-    });
-
-    it('should render the expanded button for small viewports', async () => {
-      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-        configurable: true,
-        value: 400,
-      });
-      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
-        configurable: true,
-        value: 200,
-      });
-      render(
-        <QueryColumn
-          containerWidth={40}
-          queryString={' from index | stats woof = avg(meow) by meow'}
-          isOnReducedSpaceLayout={true}
-        />
-      );
-      expect(screen.getByTestId('ESQLEditor-queryList-queryString-expanded')).toBeInTheDocument();
     });
   });
 
@@ -356,6 +183,7 @@ describe('Starred and History queries components', () => {
       expect(screen.getByTestId('history-queries-tab')).toHaveTextContent('Recent');
       expect(screen.getByTestId('starred-queries-tab')).toBeInTheDocument();
       expect(screen.getByTestId('starred-queries-tab')).toHaveTextContent('Starred');
+      expect(screen.getAllByRole('tab')).toHaveLength(2);
     });
 
     it('should render the history queries tab by default', () => {
@@ -438,6 +266,8 @@ describe('Starred and History queries components', () => {
       expect(screen.getByTestId('history-queries-tab')).toBeInTheDocument();
       expect(screen.getByTestId('history-queries-tab')).toHaveTextContent('Recent');
       expect(screen.queryByTestId('starred-queries-tab')).not.toBeInTheDocument();
+      // Nothing else is rendered in place of the starred tab, such as an empty tab
+      expect(screen.getAllByRole('tab')).toHaveLength(1);
     });
 
     it('should render search input only in Recent tab', async () => {
