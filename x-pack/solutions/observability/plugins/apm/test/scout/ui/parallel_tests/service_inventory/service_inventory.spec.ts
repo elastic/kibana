@@ -13,8 +13,8 @@ test.describe(
   'Service inventory',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
-    // Keep #app-main-container at `xl` (>= 1200px) with the 240px nav open so the Environment column renders.
-    test.use({ viewport: { width: 1500, height: 900 } });
+    // Keep #app-main-container at `xl` (>= 1200px) even with the serverless two-column nav (~348px) so the Environment column renders.
+    test.use({ viewport: { width: 1600, height: 900 } });
 
     test.beforeEach(async ({ browserAuth, pageObjects: { serviceInventoryPage } }) => {
       await browserAuth.loginAsViewer();
