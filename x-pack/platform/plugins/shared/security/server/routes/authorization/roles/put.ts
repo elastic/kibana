@@ -15,7 +15,7 @@ import { API_VERSIONS, MAX_NAME_LENGTH } from '../../../../common/constants';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { validateKibanaPrivileges } from '../../../lib';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
-import { booleanSchema } from '../schemas';
+import { booleanSchema } from '../../schemas';
 
 export function definePutRolesRoutes({
   router,

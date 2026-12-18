@@ -10,7 +10,7 @@ import { boundedString, z } from '@kbn/zod';
 
 import { createOlsHandler, OLS_ROUTE_SECURITY, typeParamsSchema } from './common';
 import type { RouteDefinitionParams } from '../..';
-import { numberSchema } from '../schemas';
+import { numberSchema } from '../../schemas';
 
 // A shorter name matches too many profiles, so one request could list them in bulk.
 const MIN_NAME_LENGTH = 3;

@@ -15,7 +15,7 @@ import { API_VERSIONS } from '../../../../common/constants';
 import { transformElasticsearchRoleToRole } from '../../../authorization';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
-import { booleanSchema } from '../schemas';
+import { booleanSchema } from '../../schemas';
 
 export function defineGetRolesRoutes({
   router,

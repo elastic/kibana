@@ -15,7 +15,7 @@ import { API_VERSIONS } from '../../../../common/constants';
 import { transformElasticsearchRoleToRole } from '../../../authorization';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
-import { booleanSchema, numberSchema } from '../schemas';
+import { booleanSchema, numberSchema } from '../../schemas';
 
 interface QueryClause {
   [key: string]: any;

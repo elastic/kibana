@@ -23,3 +23,16 @@ export const numberSchema = (min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAF
     ])
     .pipe(z.coerce.number<string | number>().min(min).max(max))
     .meta({ type: 'number', anyOf: undefined });
+
+export const jsonFromString = <Schema extends z.ZodType>(schema: Schema) =>
+  z.preprocess((value) => {
+    if (typeof value !== 'string') {
+      return value;
+    }
+
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  }, schema);
