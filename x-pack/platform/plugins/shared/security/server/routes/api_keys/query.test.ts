@@ -12,6 +12,7 @@ import type { CustomRequestHandlerMock, ScopedClusterClientMock } from '@kbn/cor
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
+import type { ZodType } from '@kbn/zod/v4';
 
 import { defineQueryApiKeysAndAggregationsRoute } from './query';
 import type { InternalAuthenticationServiceStart } from '../../authentication';
@@ -23,13 +24,16 @@ describe('Query API Keys route', () => {
   let authc: DeeplyMockedKeys<InternalAuthenticationServiceStart>;
   let esClientMock: ScopedClusterClientMock;
   let mockContext: CustomRequestHandlerMock<unknown>;
+  let requestBodySchema: ZodType;
 
   beforeEach(async () => {
     const mockRouteDefinitionParams = routeDefinitionParamsMock.create();
     authc = authenticationServiceMock.createStart();
     mockRouteDefinitionParams.getAuthenticationService.mockReturnValue(authc);
     defineQueryApiKeysAndAggregationsRoute(mockRouteDefinitionParams);
-    [[, routeHandler]] = mockRouteDefinitionParams.router.post.mock.calls;
+    const [[{ validate }, handler]] = mockRouteDefinitionParams.router.post.mock.calls;
+    routeHandler = handler;
+    requestBodySchema = (validate as { body: ZodType }).body;
     mockContext = coreMock.createCustomRequestHandlerContext({
       core: coreMock.createRequestHandlerContext(),
       licensing: licensingMock.createRequestHandlerContext(),
@@ -60,6 +64,55 @@ describe('Query API Keys route', () => {
       aggregationsTotal: 2,
       aggregations: {},
     }));
+  });
+
+  describe('request validation', () => {
+    it('accepts query DSL keys while rejecting unknown keys in other objects', () => {
+      expect(requestBodySchema.parse(undefined)).toEqual({});
+      expect(requestBodySchema.parse({ query: { term: { name: 'key' } } })).toEqual({
+        query: { term: { name: 'key' } },
+      });
+      expect(requestBodySchema.safeParse({ unexpected: true }).success).toBe(false);
+      expect(
+        requestBodySchema.safeParse({ sort: { field: 'name', direction: 'asc', extra: true } })
+          .success
+      ).toBe(false);
+      expect(requestBodySchema.safeParse({ filters: { unexpected: true } }).success).toBe(false);
+    });
+
+    it('preserves array limits and safe number validation', () => {
+      expect(
+        requestBodySchema.safeParse({
+          filters: { usernames: Array.from({ length: 101 }, () => 'user') },
+        }).success
+      ).toBe(false);
+      expect(
+        requestBodySchema.safeParse({ searchAfter: Array.from({ length: 11 }, () => 'cursor') })
+          .success
+      ).toBe(false);
+      expect(requestBodySchema.safeParse({ size: 9007199254740992 }).success).toBe(false);
+      expect(requestBodySchema.safeParse({ searchAfter: [9007199254740992] }).success).toBe(false);
+    });
+
+    it('keeps numeric, boolean, object, and array string coercion', () => {
+      expect(
+        requestBodySchema.parse({
+          query: '{"term":{"name":"key"}}',
+          size: '25',
+          filters: '{"expired":"FALSE","usernames":"[\\"user\\"]"}',
+          searchAfter: '[null,"cursor",42]',
+        })
+      ).toEqual({
+        query: { term: { name: 'key' } },
+        size: 25,
+        filters: { expired: false, usernames: ['user'] },
+        searchAfter: [null, 'cursor', 42],
+      });
+      expect(requestBodySchema.safeParse({ size: null }).success).toBe(false);
+      expect(
+        requestBodySchema.parse({ sort: { field: 'f'.repeat(257), direction: 'asc' } })
+      ).toEqual({ sort: { field: 'f'.repeat(257), direction: 'asc' } });
+    });
   });
 
   it('should return `404` if API keys are disabled', async () => {

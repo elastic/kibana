@@ -7,9 +7,10 @@
 
 import type { SecurityApiKey } from '@elastic/elasticsearch/lib/api/types';
 
-import { schema } from '@kbn/config-schema';
 import type { QueryApiKeyResult } from '@kbn/security-plugin-types-common';
+import { boundedString, z } from '@kbn/zod/v4';
 
+import { booleanFromStringSchema, parseJsonString, safeNumberSchema } from './validation_helpers';
 import type { RouteDefinitionParams } from '..';
 import { wrapIntoCustomErrorResponse } from '../../errors';
 import { createLicensedRouteHandler } from '../licensed_route_handler';
@@ -46,34 +47,67 @@ export function defineQueryApiKeysAndAggregationsRoute({
         },
       },
       validate: {
-        body: schema.object({
-          query: schema.maybe(schema.object({}, { unknowns: 'allow' })),
-          size: schema.maybe(schema.number()),
-          sort: schema.maybe(
-            schema.object({
-              field: schema.string(),
-              direction: schema.oneOf([schema.literal('asc'), schema.literal('desc')]),
+        body: z.preprocess(
+          parseJsonString,
+          z
+            .strictObject({
+              query: z.preprocess(parseJsonString, z.looseObject({})).optional(),
+              size: safeNumberSchema.optional(),
+              sort: z
+                .preprocess(
+                  parseJsonString,
+                  z.strictObject({
+                    field: boundedString.warn({
+                      maxLength: 256,
+                      label: 'security.api_key.query.sort.field',
+                    }),
+                    direction: z.enum(['asc', 'desc']),
+                  })
+                )
+                .optional(),
+              filters: z
+                .preprocess(
+                  parseJsonString,
+                  z.strictObject({
+                    usernames: z
+                      .preprocess(
+                        parseJsonString,
+                        z
+                          .array(
+                            boundedString.warn({
+                              maxLength: 256,
+                              label: 'security.api_key.query.filters.usernames',
+                            })
+                          )
+                          .max(100)
+                      )
+                      .optional(),
+                    type: z.enum(['rest', 'cross_cluster', 'managed']).optional(),
+                    expired: booleanFromStringSchema.optional(),
+                  })
+                )
+                .optional(),
+              searchAfter: z
+                .preprocess(
+                  parseJsonString,
+                  z
+                    .array(
+                      z
+                        .union([
+                          boundedString.warn({
+                            maxLength: 1024,
+                            label: 'security.api_key.query.searchAfter',
+                          }),
+                          safeNumberSchema,
+                        ])
+                        .nullable()
+                    )
+                    .max(10)
+                )
+                .optional(),
             })
-          ),
-          filters: schema.maybe(
-            schema.object({
-              usernames: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 100 })),
-              type: schema.maybe(
-                schema.oneOf([
-                  schema.literal('rest'),
-                  schema.literal('cross_cluster'),
-                  schema.literal('managed'),
-                ])
-              ),
-              expired: schema.maybe(schema.boolean()),
-            })
-          ),
-          searchAfter: schema.maybe(
-            schema.arrayOf(schema.nullable(schema.oneOf([schema.string(), schema.number()])), {
-              maxSize: 10,
-            })
-          ),
-        }),
+            .default({})
+        ),
       },
       options: {
         access: 'internal',
