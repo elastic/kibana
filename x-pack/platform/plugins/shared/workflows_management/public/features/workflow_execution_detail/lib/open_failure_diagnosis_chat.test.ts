@@ -11,6 +11,10 @@ import { ChatEventType } from '@kbn/agent-builder-common/chat/events';
 import type { HttpSetup } from '@kbn/core-http-browser';
 import type { DiagnosisContextPackage } from './build_diagnosis_context_package';
 import { openFailureDiagnosisChat } from './open_failure_diagnosis_chat';
+import {
+  clearActiveEditorChat,
+  setActiveEditorChat,
+} from '../../ai_integration/active_editor_chat';
 
 const contextPackage: DiagnosisContextPackage = {
   error: { type: 'Error', message: 'ECONNREFUSED' },
@@ -57,6 +61,41 @@ describe('openFailureDiagnosisChat', () => {
     expect(args.attachments).toHaveLength(1);
     expect(args.attachments[0].type).toBe('group');
     expect(args.attachments[0].items.length).toBeGreaterThanOrEqual(4);
+  });
+
+  describe('when the workflow editor is mounted', () => {
+    const openEditorChat = jest.fn();
+
+    afterEach(() => {
+      clearActiveEditorChat(openEditorChat);
+      openEditorChat.mockReset();
+    });
+
+    it('opens the chat in the editor session for the same workflow', () => {
+      setActiveEditorChat({ workflowId: 'wf-1', openChat: openEditorChat });
+
+      openFailureDiagnosisChat({ agentBuilder, http, contextPackage, workflowName: 'Demo' });
+
+      expect(openChat).not.toHaveBeenCalled();
+      expect(openEditorChat).toHaveBeenCalledTimes(1);
+      const args = openEditorChat.mock.calls[0][0];
+      expect(args.newConversation).toBe(true);
+      expect(args.autoSendInitialMessage).toBe(true);
+      expect(args.initialMessage).toContain('triage_overview');
+      expect(args.attachments).toHaveLength(1);
+      expect(args.attachments[0].type).toBe('group');
+      expect(args).not.toHaveProperty('sessionTag');
+    });
+
+    it('keeps its own session when the editor shows another workflow', () => {
+      setActiveEditorChat({ workflowId: 'wf-other', openChat: openEditorChat });
+
+      openFailureDiagnosisChat({ agentBuilder, http, contextPackage, workflowName: 'Demo' });
+
+      expect(openEditorChat).not.toHaveBeenCalled();
+      expect(openChat).toHaveBeenCalledTimes(1);
+      expect(openChat.mock.calls[0][0].sessionTag).toContain('workflow-execution-diagnose:');
+    });
   });
 
   it('renames the conversation after conversation id is set', async () => {
