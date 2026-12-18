@@ -75,6 +75,7 @@ const alertReq = (alertId: string | string[]) =>
 
 export default ({ getService }: FtrProviderContext): void => {
   const supertest = getService('supertest');
+  const supertestWithoutInternalOrigin = getService('supertestWithoutInternalOrigin');
   const es = getService('es');
 
   describe('attachments_crud', () => {
@@ -398,13 +399,15 @@ export default ({ getService }: FtrProviderContext): void => {
     describe('action source', () => {
       it('records the api source for requests without the internal origin header', async () => {
         const postedCase = await createCase(supertest, postCaseReq);
+        // `/api/cases/{id}/attachments` is public, so it can still be called without the header
+        // that the suite's default agent now sends.
         const created = await addAttachmentV2({
-          supertest,
+          supertest: supertestWithoutInternalOrigin,
           caseId: postedCase.id,
           params: unifiedCommentReq,
         });
         await updateAttachmentV2({
-          supertest,
+          supertest: supertestWithoutInternalOrigin,
           caseId: postedCase.id,
           attachmentId: created.id,
           req: { ...unifiedCommentReq, data: { content: 'updated' }, version: created.version },
