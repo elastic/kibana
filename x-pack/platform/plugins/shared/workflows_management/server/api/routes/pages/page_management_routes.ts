@@ -7,7 +7,11 @@
 
 import { schema } from '@kbn/config-schema';
 import type { KibanaResponseFactory } from '@kbn/core/server';
-import { workflowPageAccessSchema } from '../../../pages/page_saved_object';
+import {
+  getWorkflowPageSavedObjectId,
+  workflowPageAccessSchema,
+} from '../../../pages/page_saved_object';
+import { encodePageLinkId } from '../../../pages/page_secret';
 import { WorkflowPageNotFoundError } from '../../../pages/workflow_page_not_found_error';
 import { WorkflowPagesUnavailableError } from '../../../pages/workflow_pages_unavailable_error';
 import type { RouteDependencies } from '../types';
@@ -25,7 +29,10 @@ const pageParamsSchema = schema.object({
 
 // The request base path carries the server base path and the `/s/{space}` prefix.
 const buildPageUrl = (basePath: string, workflowId: string, pageId: string, secret: string) =>
-  `${basePath}/pages/${encodeURIComponent(workflowId)}/${encodeURIComponent(pageId)}/k/${secret}`;
+  `${basePath}/pages/${encodePageLinkId({
+    pageObjectId: getWorkflowPageSavedObjectId({ workflowId, pageId }),
+    secret,
+  })}`;
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 

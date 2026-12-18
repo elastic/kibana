@@ -82,7 +82,7 @@ The one thing the enum cannot catch is a valid member used by the wrong producer
 
 #### Producers may front the gate with a bridge
 
-AlertZero's Workers do not call `system-create-proposal`. They call `system-create-alertzero-proposal`, a managed workflow that forwards every input and supplies `origin: alertzero` as a literal. The bridge declares no `origin` input at all, so there is nothing for a call site to get wrong.
+AlertZero's Workers do not call `system-create-proposal`. They call `system-create-alertzero-proposal`, a managed workflow that forwards every input and supplies `origin: alertzero` as a literal. The bridge declares no `origin` input at all, so there is nothing for a call site to get wrong. It forwards with `run-as-mode: inherit` when it runs as a Worker's service account, and as its caller otherwise, which is how a user's workflow reaches it.
 
 Two properties make this safe to copy for another producer:
 
@@ -371,7 +371,7 @@ The gate sits inside a `while` loop, because releasing a gate is not the same th
    3. records the decision together with the status it implies — never on its own, because `approved` + `pending` is not a legal pair;
    4. runs the action, with the same identity split, and reports `settled` or `action_failed`.
 5. **Recover a failed child**, which reports nothing, by reading the live head as the gate's own identity. Undecided means the answer never landed: the proposal waits for a human, even when the attempt ran under autonomy. An approval caught at `executing` is recorded as `failed` and re-offered, with an error saying the action may have run, since nothing recorded its outcome. The child keeps that case rare: once the action has run, its success write retries and never fails the child, so a lost write cannot turn a successful action into a re-offer. Anything already settled completes the loop.
-6. On `action_failed`, **clone** the proposal in the gate, adopt the new id, and loop; the clone inherits the deadline so a chain of retries cannot outlive it, and the gate's execution id, so approving it resumes this run. Cloning here rather than in the child keeps the window in which the clone is pending but the gate not yet waiting to a single step. Cloning a proposal that already carries `supersededBy` is refused, because overwriting the pointer would orphan the first clone.
+6. On `action_failed`, **clone** the proposal in the gate, adopt the new id, and loop; the clone inherits the deadline so a chain of retries cannot outlive it, and the gate's execution id, so approving it resumes this run. Cloning here rather than in the child keeps the window in which the clone is pending but the gate not yet waiting to a single step. Cloning a proposal that already carries `supersededBy` is refused, because overwriting the pointer would orphan the first clone. The clone is also refused once the proposal's conversation has been deleted; the gate then ends `failed` through the workflow-level handler, and the original action error stays on the record.
 7. On `refused`, or a failure that decided nothing, **park again** on the same proposal, for a human.
 
 The child reads the chain explicitly once per answer. Incomplete settles — gate expiry, attempt-budget exhaustion, and the workflow-level failure handler — adopt inside `proposals.settleIncompleteProposal` instead.
@@ -454,7 +454,7 @@ An action declaring `always-gate` therefore overrides any autonomy the caller re
 
 **An auto-approved action runs as the caller's service account.** With no approver to run as, the gate resolves the approval with `run-as-mode: inherit`, and the child runs the action the same way (`execute_as_worker`, restricted to workflows tagged `action`). `autoApprove: true` therefore needs a caller that is itself running as a service account: otherwise the resolution fails before deciding anything, and the proposal waits for a human.
 
-**The calling workflow must itself be managed.** An unmanaged parent can neither execute a managed child nor see globally-installed definitions, so a Worker registered outside `@kbn/workflows/managed` cannot reach the gate.
+**The calling workflow must itself be managed, unless it goes through a bridge that opts in.** An unmanaged parent can only execute a managed workflow whose definition sets `callableFromUnmanaged`, and the gate does not, so a caller cannot choose its own `origin`. `system-create-alertzero-proposal` does: a user's workflow can raise an AlertZero proposal through it. That run executes as the user who ran the workflow, so they need the privilege to manage proposals, and `autoApprove: true` always waits for a human: there is no service account to inherit, so the bridge forwards `autoApprove: false` on that path. Call it with `workflow.executeAsync`: a synchronous `workflow.execute` keeps the caller waiting until the analyst decides, and the caller's default 6h timeout cancels the gate.
 
 Omitting an optional input is safe. A Liquid template for an absent input still renders — as `''` — so every optional step input is declared with `optionalStepInput`, which treats `''` and `null` as absent. Without it, `actionInput: '${{ inputs.actionInput }}'` on a non-action proposal would fail schema validation before the handler ran.
 

@@ -114,6 +114,66 @@ export interface MobileCrashRateResponse {
   points: MobileCrashRatePoint[];
 }
 
+export interface MobileViewUsage {
+  screen: string;
+  loads: number;
+  users: number;
+}
+
+export interface MobileViewErrors {
+  screen: string;
+  errors: number;
+  loads: number;
+  /** Errors ÷ loads of the screen; `null` when the screen has no loads. */
+  errorRate: number | null;
+}
+
+export interface MobileViewLoadTime {
+  screen: string;
+  loads: number;
+  averageLoadTimeMs: number;
+}
+
+export interface MobileViewCrashes {
+  screen: string;
+  crashes: number;
+}
+
+/** The tables of the Views section, each its top screens. */
+/** A table of the Views section, by its key in `MobileViewsResponse`. */
+export type MobileViewsTable = 'byUsage' | 'byErrors' | 'slowest' | 'crashes';
+
+export interface MobileViewsResponse {
+  byUsage: MobileViewUsage[];
+  byErrors: MobileViewErrors[];
+  slowest: MobileViewLoadTime[];
+  crashes: MobileViewCrashes[];
+  /** The tables whose query failed, empty above; the section fails only when all four do. */
+  failedTables: MobileViewsTable[];
+  /** Whether the user can read only some of the OTel logs and traces indices the tables read. */
+  isPartial: boolean;
+}
+
+export interface MobileRenderingPoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  /** Screen visits that sent frame data. */
+  visits: number;
+  /** Share of those visits with a frozen frame, 0 to 1; `null` without visits. */
+  frozenVisitRate: number | null;
+  /** Share of their frames that were slow, 0 to 1; `null` without frames. */
+  slowFrameRate: number | null;
+}
+
+/** The rendering quality of screen visits over the time range. */
+export interface MobileRenderingResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, with `null` rates where the bucket has no frame data. */
+  points: MobileRenderingPoint[];
+  /** Whether the user can read only some of the OTel logs indices the rendering events are in. */
+  isPartial: boolean;
+}
+
 /** The freezes of one bucket, by kind: ANRs come from EDOT Android, hangs from EDOT iOS. */
 export interface MobileFreezesPoint {
   /** Start of the bucket, in epoch milliseconds. */

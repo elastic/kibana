@@ -192,6 +192,7 @@ const createSecuritySolutionRequestContextMock = (
     getLogger: jest.fn(() => clients.logger),
     getDataViewsService: jest.fn(),
     getInternalDataViewsService: jest.fn(async () => dataViewsService),
+    getInternalUiSettingsClient: jest.fn(() => core.uiSettings.client),
     getPrivilegedUserMonitoringApiKeyManager: jest.fn(),
     getEntityStoreUpdateClient: jest.fn(),
     getPrivilegeMonitoringDataClient: jest.fn(() => clients.privilegeMonitorDataClient),

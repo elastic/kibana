@@ -480,6 +480,7 @@ const sessionFilterFields = () => ({
   browser: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
   os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
   country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
+  appVersion: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion),
   entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
   facets: z.string().max(SESSION_FACETS_PARAM_MAX_LENGTH).optional(),
   // All environments when left out, as in the applications list.
@@ -527,6 +528,7 @@ const filterParamsOf = ({
   browser,
   os,
   country,
+  appVersion,
   entryPage,
   facets,
   withJsErrors,
@@ -547,6 +549,7 @@ const filterParamsOf = ({
       browsers: browser ?? complex.browser,
       os: os ?? complex.os,
       countries: country ?? complex.country,
+      appVersions: appVersion ?? complex.appVersion,
       entryPages: entryPage ?? complex.entryPage,
     },
     filters: {

@@ -6,7 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { toComparedValue } from '../../../../common/mobile/kpis';
+import { toComparedValue } from '../../../../common/compared_value';
 import type { ScorecardMeasure } from '../../../../common/types/scorecard';
 import type { Formatters } from '../../../hooks/use_formatters';
 import { formatChange } from '../../../utils/compared_value';

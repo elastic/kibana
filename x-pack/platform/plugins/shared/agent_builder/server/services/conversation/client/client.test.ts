@@ -790,6 +790,12 @@ describe('ConversationClient', () => {
         expect.objectContaining({
           id: 'thread-1',
           title: 'Side question',
+          permissions: {
+            rename: true,
+            delete: false,
+            update_access_control: false,
+            feedback: true,
+          },
           user_message: expect.objectContaining({ id: 'r2::user_message' }),
           message_count: 2,
           participant_count: 1,
@@ -1346,11 +1352,18 @@ describe('ConversationClient', () => {
       expect(Object.keys(results[0].threads?.results[0] ?? {}).sort()).toEqual([
         'created_at',
         'id',
+        'permissions',
         'read',
         'title',
         'updated_at',
         'user',
       ]);
+      expect(results[0].threads?.results[0].permissions).toEqual({
+        rename: true,
+        delete: false,
+        update_access_control: false,
+        feedback: false,
+      });
       expect(results[0].threads?.total).toBe(2);
     });
 
@@ -7724,7 +7737,6 @@ describe('ConversationClient', () => {
           ...document._source,
           state: {
             prompt: { responses: {} },
-            dynamic_tool_ids: [],
             background_executions: Object.fromEntries(
               childIds.map((id) => [id, { execution_id: id, status: ExecutionStatus.running }])
             ),

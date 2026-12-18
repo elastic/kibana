@@ -18,6 +18,7 @@ export {
 export * from './github/index.ts';
 export * from './merge_queue_changes.ts';
 export * from './on-merge/index.ts';
+export * from './pr_skip_rules.ts';
 export * as TestFailures from './test-failures/index.ts';
 export * from './utils.ts';
 export * from './pr_labels.ts';
