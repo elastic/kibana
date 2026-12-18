@@ -299,7 +299,7 @@ describe('UserActions (redesign)', () => {
 
       renderWithTestingProviders(<UserActions {...defaultProps} userActionsStats={bigCaseStats} />);
 
-      expect(await screen.findByText('Load 30 more activities')).toBeInTheDocument();
+      expect(await screen.findByText('Show 30 more activities')).toBeInTheDocument();
     });
 
     it('still excludes the last page when one of its actions renders no row', async () => {
@@ -312,7 +312,7 @@ describe('UserActions (redesign)', () => {
 
       renderWithTestingProviders(<UserActions {...defaultProps} userActionsStats={bigCaseStats} />);
 
-      expect(await screen.findByText('Load 30 more activities')).toBeInTheDocument();
+      expect(await screen.findByText('Show 30 more activities')).toBeInTheDocument();
     });
 
     it('subtracts nothing when a filter makes the infinite query load the last page too', async () => {
@@ -326,7 +326,7 @@ describe('UserActions (redesign)', () => {
         />
       );
 
-      expect(await screen.findByText('Load 35 more activities')).toBeInTheDocument();
+      expect(await screen.findByText('Show 35 more activities')).toBeInTheDocument();
     });
 
     it('loads every hidden activity instead of the next page when clicked', async () => {
@@ -350,7 +350,7 @@ describe('UserActions (redesign)', () => {
     });
 
     it.each([
-      ['"Load N more"', 'cases-show-more-user-actions'],
+      ['"Show N more"', 'cases-show-more-user-actions'],
       ['"Expand all"', 'case-user-actions-expand-all'],
     ])('retries the failed page when %s is clicked while show all is on', async (_, control) => {
       const fetchNextPage = jest.fn();
@@ -385,7 +385,7 @@ describe('UserActions (redesign)', () => {
       expect(onShowAllActivities).not.toHaveBeenCalled();
     });
 
-    it('does not retry from "Load N more" while show all is on and no page has failed', async () => {
+    it('does not retry from "Show N more" while show all is on and no page has failed', async () => {
       const fetchNextPage = jest.fn();
       const onShowAllActivities = jest.fn();
       mockInfinitePages(buildTitleActions('infinite', PER_PAGE), true, fetchNextPage);
@@ -509,7 +509,7 @@ describe('UserActions (redesign)', () => {
       showAll: true,
     };
 
-    // The feed before the click: page 1 above the "Load N more" row, the last page below it.
+    // The feed before the click: page 1 above the "Show N more" row, the last page below it.
     const mockPagedFeed = () => {
       useFindCaseUserActionsMock.mockReturnValue({ data: buildPage([latest]), isLoading: false });
       useInfiniteFindCaseUserActionsMock.mockReturnValue({
@@ -602,7 +602,7 @@ describe('UserActions (redesign)', () => {
         );
       };
 
-      // Show all from elsewhere, such as Expand all or a deep link, without clicking "Load N more".
+      // Show all from elsewhere, such as Expand all or a deep link, without clicking "Show N more".
       const showAllWithoutClick = () => {
         mockShowAllLoading();
         rerender(
@@ -634,7 +634,7 @@ describe('UserActions (redesign)', () => {
       expect(screen.queryByTestId('cases-show-more-user-actions')).not.toBeInTheDocument();
     });
 
-    it('keeps activities collapsed, their row elements and focus when "Load N more" shows all', async () => {
+    it('keeps activities collapsed, their row elements and focus when "Show N more" shows all', async () => {
       mockPagedFeed();
       const { showAll, finishLoading } = renderFeed();
 
@@ -661,7 +661,7 @@ describe('UserActions (redesign)', () => {
       expect(getToggle('Third old comment')).toHaveAttribute('aria-expanded', 'true');
     });
 
-    it('moves focus to the first activity that "Load N more" revealed', async () => {
+    it('moves focus to the first activity that "Show N more" revealed', async () => {
       mockPagedFeed();
       const { showAll, finishLoading } = renderFeed();
       await screen.findByText('First old comment');
@@ -673,7 +673,7 @@ describe('UserActions (redesign)', () => {
       await waitFor(() => expect(getRow('Second old comment')).toHaveFocus());
     });
 
-    it('leaves focus alone when show all starts without "Load N more"', async () => {
+    it('leaves focus alone when show all starts without "Show N more"', async () => {
       mockPagedFeed();
       const { showAllWithoutClick, finishLoading } = renderFeed();
       await screen.findByText('First old comment');

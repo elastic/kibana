@@ -353,7 +353,7 @@ export const UserActionsList = React.memo(
       if (focusIndex < 0 || focusCommentId == null) {
         return;
       }
-      // Focus is still on "Load N more", or on the page because that row went away or was disabled.
+      // Focus is still on "Show N more", or on the page because that row went away or was disabled.
       const { activeElement } = document;
       const isFocusFree =
         activeElement == null ||

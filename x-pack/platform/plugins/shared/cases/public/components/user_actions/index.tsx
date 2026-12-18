@@ -79,7 +79,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     caseId: caseData.id,
   });
 
-  // While show all loads its first page, the feed keeps its old rows and its "Load N more" row.
+  // While show all loads its first page, the feed keeps its old rows and its "Show N more" row.
   const hasNextPage = Boolean(hasNextInfinitePage) || isLoadingShowAll;
   const isFetchingNextPage = isFetchingNextInfinitePage || isLoadingShowAll;
 
@@ -192,7 +192,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     total: totalFilteredUserActions,
   });
 
-  // The last row above "Load N more" when it was clicked: focus moves to the row after it.
+  // The last row above "Show N more" when it was clicked: focus moves to the row after it.
   const [lastRowBeforeLoad, setLastRowBeforeLoad] = useState<string | null>(null);
   const handleLoadMore = useCallback(() => {
     setLastRowBeforeLoad(builtInfiniteActions.at(-1)?.actionId ?? null);
