@@ -297,6 +297,13 @@ export const settingsPanelTexts = {
     'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionPrompt',
     { defaultMessage: 'Show timestamps with precision of:' }
   ),
+  timePrecisionCustomDateFormat: i18n.translate(
+    'sharedUXPackages.dateRangePicker.settingsPanel.timePrecisionCustomDateFormat',
+    {
+      defaultMessage:
+        'Timestamps follow the custom date format set by your administrator, so the precision cannot be changed here.',
+    }
+  ),
   advancedSettingsLink: i18n.translate(
     'sharedUXPackages.dateRangePicker.settingsPanel.advancedSettingsLink',
     { defaultMessage: 'Advanced settings' }

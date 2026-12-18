@@ -24,8 +24,10 @@ import {
 import { useDateRangePickerContext } from '../date_range_picker_context';
 import { settingsPanelTexts } from '../translations';
 import { useTimeZoneDisplay } from '../hooks/use_time_zone_display';
+import { resolveDateFormat } from '../format';
 
 const ADVANCED_SETTINGS_URL_TIME_ZONE = '/app/management/kibana/settings?query=dateFormat:tz';
+const ADVANCED_SETTINGS_URL_DATE_FORMAT = '/app/management/kibana/settings?query=dateFormat';
 
 const getTimeZoneDescription = (timeZone: string | undefined, offset: string | null): string => {
   if (timeZone === 'Browser') {
@@ -50,8 +52,16 @@ const getTimeZoneDescription = (timeZone: string | undefined, offset: string | n
  * Settings panel for the date range picker, accessible from the main panel gear button.
  */
 export function SettingsPanel() {
-  const { settings, onSettingsChange, timeZone, prependBasePath, canAccessAdvancedSettings } =
-    useDateRangePickerContext();
+  const {
+    settings,
+    onSettingsChange,
+    timeZone,
+    prependBasePath,
+    canAccessAdvancedSettings,
+    transformOptions,
+  } = useDateRangePickerContext();
+  const hasCustomDateFormat = resolveDateFormat(transformOptions.dateFormat) !== undefined;
+  const showDateFormatLink = hasCustomDateFormat && canAccessAdvancedSettings;
 
   const handleRoundRelativeTimeChange = useCallback(() => {
     onSettingsChange({ ...settings, roundRelativeTime: !settings.roundRelativeTime });
@@ -104,7 +114,18 @@ export function SettingsPanel() {
               />
             </PanelBodySectionInfo>
             {timePrecision !== undefined ? (
-              <PanelBodySectionInfo heading={settingsPanelTexts.absoluteTimeRangeHeading}>
+              <PanelBodySectionInfo
+                heading={settingsPanelTexts.absoluteTimeRangeHeading}
+                markdown={
+                  hasCustomDateFormat ? settingsPanelTexts.timePrecisionCustomDateFormat : undefined
+                }
+                linkLabel={showDateFormatLink ? settingsPanelTexts.advancedSettingsLink : undefined}
+                linkHref={
+                  showDateFormatLink
+                    ? prependBasePath(ADVANCED_SETTINGS_URL_DATE_FORMAT)
+                    : undefined
+                }
+              >
                 <EuiText size="s" component="p">
                   {settingsPanelTexts.timePrecisionPrompt}
                 </EuiText>
@@ -113,6 +134,7 @@ export function SettingsPanel() {
                   options={timePrecisionOptions}
                   idSelected={timePrecision}
                   onChange={handleTimePrecisionChange}
+                  isDisabled={hasCustomDateFormat}
                   buttonSize="compressed"
                   isFullWidth
                   data-test-subj="dateRangePickerSettingTimePrecision"
