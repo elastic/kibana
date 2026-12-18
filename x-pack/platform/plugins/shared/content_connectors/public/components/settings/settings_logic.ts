@@ -28,9 +28,9 @@ type PipelinesActions = Pick<
   Actions<PostDefaultPipelineArgs, PostDefaultPipelineResponse>,
   'apiError' | 'apiSuccess' | 'makeRequest'
 > & {
-  fetchDefaultPipeline: Actions<undefined, FetchDefaultPipelineResponse>['makeRequest'];
-  fetchDefaultPipelineError: Actions<undefined, FetchDefaultPipelineResponse>['apiError'];
-  fetchDefaultPipelineSuccess: Actions<undefined, FetchDefaultPipelineResponse>['apiSuccess'];
+  fetchDefaultPipeline: Actions<HttpSetup, FetchDefaultPipelineResponse>['makeRequest'];
+  fetchDefaultPipelineError: Actions<HttpSetup, FetchDefaultPipelineResponse>['apiError'];
+  fetchDefaultPipelineSuccess: Actions<HttpSetup, FetchDefaultPipelineResponse>['apiSuccess'];
   setPipeline(pipeline: IngestPipelineParams): {
     pipeline: IngestPipelineParams;
   };
@@ -41,15 +41,17 @@ interface PipelinesValues {
   fetchStatus: Status;
   hasNoChanges: boolean;
   isLoading: boolean;
-  pipelineState: IngestPipelineParams & { http?: HttpSetup };
+  pipelineState: IngestPipelineParams;
   status: Status;
 }
 
 export interface NewConnectorLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
-export const SettingsLogic = kea<MakeLogicType<PipelinesValues, PipelinesActions>>({
+export const SettingsLogic = kea<
+  MakeLogicType<PipelinesValues, PipelinesActions, NewConnectorLogicProps>
+>({
   key: (props) => props.http,
   actions: {
     setPipeline: (pipeline: IngestPipelineParams) => ({ pipeline }),

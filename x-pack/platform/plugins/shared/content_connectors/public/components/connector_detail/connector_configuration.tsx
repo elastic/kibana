@@ -144,7 +144,7 @@ export const ConnectorConfiguration: React.FC = () => {
                         })
                       }
                       subscriptionLink={docLinks.licenseManagement}
-                      stackManagementLink={http?.basePath.prepend(
+                      stackManagementLink={http.basePath.prepend(
                         '/app/management/stack/license_management'
                       )}
                     >

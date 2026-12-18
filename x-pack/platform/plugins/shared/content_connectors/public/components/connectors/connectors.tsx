@@ -21,7 +21,6 @@ import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { DefaultSettingsFlyout } from '../settings/default_settings_flyout';
 
 import { ConnectorStats } from './connector_stats';
@@ -66,7 +65,7 @@ export interface ConnectorsProps {
 const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged }) => {
   const {
     services: { application, http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
 
   const {
     services: { chrome, appParams },
@@ -88,7 +87,7 @@ const Connectors: React.FC<ConnectorsProps> = ({ isCrawler, isCrawlerSelfManaged
   }, [isCrawler]);
 
   useEffect(() => {
-    fetchConnectors({ ...searchParams, fetchCrawlersOnly: isCrawler, searchQuery, http });
+    fetchConnectors({ ...searchParams, fetchCrawlersOnly: isCrawler, searchQuery });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams.from, searchParams.size, searchQuery, isCrawler]);
 

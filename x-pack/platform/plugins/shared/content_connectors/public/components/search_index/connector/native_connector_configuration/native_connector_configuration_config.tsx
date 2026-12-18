@@ -59,7 +59,7 @@ export const NativeConnectorConfigurationConfig: React.FC<
         })
       }
       subscriptionLink={docLinks.licenseManagement}
-      stackManagementLink={http?.basePath.prepend('/app/management/stack/license_management')}
+      stackManagementLink={http.basePath.prepend('/app/management/stack/license_management')}
     >
       <EuiFlexGroup direction="row">
         {nativeConnector.externalAuthDocsUrl && (
