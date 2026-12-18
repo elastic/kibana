@@ -42,10 +42,14 @@ export type {
 
 export interface ExecuteWorkflowResponse {
   workflowExecutionId: string;
+  /** `failed` when the engine saved the run as failed before it started, for example on invalid inputs. */
+  status: 'scheduled' | 'failed';
 }
 
 export interface ExecuteWorkflowStepResponse {
   workflowExecutionId: string;
+  /** `failed` when the engine saved the run as failed before it started. */
+  status: 'scheduled' | 'failed';
 }
 
 /** Engine contract for `resumeWorkflowExecution` (same shape as `@kbn/workflows` `ResumeWorkflowExecutionResponseDto`). */

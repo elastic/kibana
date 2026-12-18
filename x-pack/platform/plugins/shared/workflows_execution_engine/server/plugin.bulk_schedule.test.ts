@@ -1056,7 +1056,7 @@ describe('bulkScheduleWorkflow', () => {
       request
     );
 
-    expect(result).toEqual({ workflowExecutionId: expect.any(String) });
+    expect(result).toEqual({ workflowExecutionId: expect.any(String), status: 'scheduled' });
     expect(mockIsWorkflowEnabled).not.toHaveBeenCalled();
     expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
       expect.objectContaining({ workflowId: 'wf-test', isTestRun: true, isEphemeral: false }),
@@ -1074,7 +1074,7 @@ describe('bulkScheduleWorkflow', () => {
       request
     );
 
-    expect(result).toEqual({ workflowExecutionId: expect.any(String) });
+    expect(result).toEqual({ workflowExecutionId: expect.any(String), status: 'scheduled' });
     expect(mockIsWorkflowEnabled).not.toHaveBeenCalled();
     expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
       expect.objectContaining({ workflowId: 'wf-ephemeral' }),
@@ -1097,7 +1097,7 @@ describe('bulkScheduleWorkflow', () => {
       request
     );
 
-    expect(result).toEqual({ workflowExecutionId: expect.any(String) });
+    expect(result).toEqual({ workflowExecutionId: expect.any(String), status: 'failed' });
     expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
       expect.objectContaining({
         workflowId: 'wf-no-identity',
@@ -1110,6 +1110,34 @@ describe('bulkScheduleWorkflow', () => {
       }),
       { refresh: false }
     );
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed status from scheduleWorkflow and executeWorkflowStep when no identity is attached', async () => {
+    (getAuthenticatedUser as jest.Mock)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined);
+
+    await expect(
+      pluginStart.scheduleWorkflow(createWorkflow('wf-alert'), { spaceId: 'default' }, request)
+    ).resolves.toEqual({ workflowExecutionId: expect.any(String), status: 'failed' });
+    await expect(
+      pluginStart.executeWorkflowStep(createWorkflow('wf-step'), 'step-1', undefined, {}, request)
+    ).resolves.toEqual({ workflowExecutionId: expect.any(String), status: 'failed' });
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+  });
+
+  it('reports a run that concurrency drops or queues as scheduled', async () => {
+    jest
+      .spyOn(
+        plugin as unknown as { checkConcurrencyIfNeeded: (e: unknown) => Promise<boolean> },
+        'checkConcurrencyIfNeeded'
+      )
+      .mockResolvedValueOnce(false);
+
+    await expect(
+      pluginStart.scheduleWorkflow(createWorkflow('wf-dropped'), { spaceId: 'default' }, request)
+    ).resolves.toEqual({ workflowExecutionId: expect.any(String), status: 'scheduled' });
     expect(taskManager.schedule).not.toHaveBeenCalled();
   });
 

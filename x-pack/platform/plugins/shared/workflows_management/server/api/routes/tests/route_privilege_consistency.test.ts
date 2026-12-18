@@ -603,14 +603,17 @@ describe('Route privilege/ES-operation consistency', () => {
 
     mockExecutionEngine.executeWorkflow.mockResolvedValue({
       workflowExecutionId: 'test-exec-id',
+      status: 'scheduled',
     });
     mockExecutionEngine.executeWorkflowStep.mockResolvedValue({
       workflowExecutionId: 'test-exec-id',
+      status: 'scheduled',
     });
     mockExecutionEngine.cancelWorkflowExecution.mockResolvedValue(undefined);
     mockExecutionEngine.resumeWorkflowExecution.mockResolvedValue({ resumedBy: 'user' });
     mockExecutionEngine.scheduleWorkflow.mockResolvedValue({
       workflowExecutionId: 'test-exec-id',
+      status: 'scheduled',
     });
 
     // ── WorkflowsService ──
