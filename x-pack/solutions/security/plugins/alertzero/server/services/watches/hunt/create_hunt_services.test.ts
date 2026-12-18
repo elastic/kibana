@@ -25,7 +25,7 @@ describe('createHuntServices', () => {
     const services = createHuntServices({
       getProposalsPlugin,
       getInference: () => undefined,
-      getSearchInferenceEndpoints: () => undefined,
+      getInferenceManagement: () => undefined,
       getMitreDataClient: () => mitre.client,
     });
 

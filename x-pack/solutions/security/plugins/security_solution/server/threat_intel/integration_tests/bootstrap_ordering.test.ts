@@ -140,7 +140,7 @@ describe('threat intel bootstrap ordering against Elasticsearch', () => {
         getBootstrapReady: () => Promise.reject(new Error(BOOTSTRAP_NOT_READY)),
         request: httpServerMock.createKibanaRequest(),
         getInference: () => undefined,
-        getSearchInferenceEndpoints: () => undefined,
+        getInferenceManagement: () => undefined,
       });
       expect(readiness.reasonCodes).toEqual(['bootstrap_incomplete', 'reports_index_unmanaged']);
     });

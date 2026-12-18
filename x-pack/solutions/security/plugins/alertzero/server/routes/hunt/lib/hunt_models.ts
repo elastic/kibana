@@ -11,7 +11,7 @@ import {
   ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
 } from '@kbn/alertzero-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { HuntModels, HuntModelTier } from '../../../services/watches/hunt/types';
 import {
   HUNT_MODEL_TIERS,
@@ -76,7 +76,7 @@ export const resolveHuntModels = async ({
   tiers = HUNT_MODEL_TIERS,
 }: {
   inference: InferenceServerStart | undefined;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   /** Token-usage `feature_id` for every model this call resolves, rolled up under `alertzero_parent`. */
   telemetryPluginId: string;
   request: KibanaRequest;

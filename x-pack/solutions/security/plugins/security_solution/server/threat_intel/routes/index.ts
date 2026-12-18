@@ -7,7 +7,7 @@
 
 import type { IRouter, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { SpacesServiceStart } from '@kbn/spaces-plugin/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { registerCreateThreatReportRoute } from './create_threat_report';
@@ -45,7 +45,7 @@ export interface RouteRegistrationDeps {
    * `searchInferenceEndpoints` plugin is optional; LLM-backed routes fall back
    * to `genAi:defaultAIConnector` when it is missing.
    */
-  getSearchInferenceEndpoints: () => SearchInferenceEndpointsPluginStart | undefined;
+  getInferenceManagement: () => InferenceManagementPluginStart | undefined;
   /**
    * Resolved during plugin start. Optional because the `taskManager` plugin
    * is optional.

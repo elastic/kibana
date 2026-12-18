@@ -7,7 +7,7 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { readHuntTier, walkHuntTierConnectors } from './hunt_tier_connectors';
 
 const request = {} as KibanaRequest;
@@ -17,7 +17,7 @@ const featureId = 'alertzero_frontier';
 const registryReturning = (result: unknown) =>
   ({
     endpoints: { getForFeature: jest.fn().mockResolvedValue(result) },
-  }) as unknown as SearchInferenceEndpointsPluginStart;
+  }) as unknown as InferenceManagementPluginStart;
 
 const deployment = ({
   genAiDefault,
@@ -58,7 +58,7 @@ describe('readHuntTier', () => {
   it('reads nothing, and warns, when the registry read fails', async () => {
     const searchInferenceEndpoints = {
       endpoints: { getForFeature: jest.fn().mockRejectedValue(new Error('so read failed')) },
-    } as unknown as SearchInferenceEndpointsPluginStart;
+    } as unknown as InferenceManagementPluginStart;
 
     expect(await readHuntTier({ searchInferenceEndpoints, featureId, request, logger })).toEqual({
       soEntryFound: false,
@@ -70,7 +70,7 @@ describe('readHuntTier', () => {
   it('words the failure for a readiness report differently from a hunt resolving a model', async () => {
     const searchInferenceEndpoints = {
       endpoints: { getForFeature: jest.fn().mockRejectedValue(new Error('so read failed')) },
-    } as unknown as SearchInferenceEndpointsPluginStart;
+    } as unknown as InferenceManagementPluginStart;
     const reportLogger = loggingSystemMock.createLogger();
 
     await readHuntTier({
@@ -94,7 +94,7 @@ describe('readHuntTier', () => {
 
 describe('walkHuntTierConnectors', () => {
   const walk = (
-    searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined,
+    searchInferenceEndpoints: InferenceManagementPluginStart | undefined,
     defaults: ReturnType<typeof deployment>,
     accept: (connector: { connectorId: string }) => Promise<string | undefined>
   ) =>

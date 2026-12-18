@@ -7,7 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/search-inference-endpoints/server';
 import {
   ALERTZERO_BALANCED_INFERENCE_FEATURE_ID,
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -30,7 +30,7 @@ import {
  * plugin config.
  */
 export const registerAlertZeroInferenceFeatures = (
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup | undefined,
+  searchInferenceEndpoints: InferenceManagementPluginSetup | undefined,
   logger: Logger
 ): void => {
   if (!searchInferenceEndpoints) {
