@@ -55,8 +55,10 @@ const GROUPING_COMBINATIONS: ReadonlyArray<readonly [readonly AlertGroupByField[
   [['page', 'version', 'environment']],
 ];
 
+const groupableTemplates = ALERT_TEMPLATE_IDS.filter((id) => id !== 'release_regression');
+
 const sampleInputFor = (
-  templateId: (typeof ALERT_TEMPLATE_IDS)[number],
+  templateId: (typeof groupableTemplates)[number],
   groupBy: readonly AlertGroupByField[] = []
 ): CreateAlertRuleInput => {
   const mutableGroupBy = [...groupBy];
@@ -100,12 +102,12 @@ describe('getAlertTemplateDefaults', () => {
     });
   });
 
-  it('defaults traffic_drop to a 30m lookback and others to 15m', () => {
+  it('defaults traffic_drop to a 30m lookback and other groupable rules to 15m', () => {
     expect(getAlertTemplateDefaults('traffic_drop')).toMatchObject({
       every: DEFAULT_ALERT_EVERY,
       lookback: TRAFFIC_DROP_DEFAULT_LOOKBACK,
     });
-    for (const id of ALERT_TEMPLATE_IDS.filter((templateId) => templateId !== 'traffic_drop')) {
+    for (const id of groupableTemplates.filter((templateId) => templateId !== 'traffic_drop')) {
       expect(getAlertTemplateDefaults(id)).toMatchObject({
         every: DEFAULT_ALERT_EVERY,
         lookback: DEFAULT_ALERT_LOOKBACK,
@@ -124,7 +126,90 @@ describe('getAlertTemplateDefaults', () => {
 });
 
 describe('buildAlertRuleData schema and ES|QL validation', () => {
-  describe.each(ALERT_TEMPLATE_IDS)('template %s', (templateId) => {
+  it.each(['lcp', 'inp', 'cls', 'js_error_rate'] as const)(
+    'compares consecutive releases for %s independently per environment',
+    (metric) => {
+      const input = { templateId: 'release_regression', serviceName: 'shop', metric } as const;
+      const rule = buildAlertRuleData(input);
+      expect(rule.schedule).toEqual({ every: '15m', lookback: '31d' });
+      expect(rule.grouping?.fields).toEqual([
+        'application',
+        'environment',
+        'current_version',
+        'previous_version',
+      ]);
+      const parsed = createRuleDataSchema.safeParse(rule);
+      expect(parsed.success ? true : parsed.error.issues).toBe(true);
+      const query = getBreachEsqlQuery(rule.query);
+      expect(validateEsqlQuery(query)).toBeUndefined();
+      expect(parseAlertRuleQuery(query)).toMatchObject({ ...input, threshold: 0.2 });
+      expect(query).toContain('MIN(@timestamp)');
+      expect(query).toContain('TO_DATETIME(?_tend) - 24 hours');
+      expect(query).toContain('samples >= 50');
+      expect(query).toContain('previous_value > 0');
+      expect(query).toContain('value >= threshold');
+      expect(rule.no_data?.strategy).toBe('keep_last');
+      for (const field of ['current_version', 'previous_version']) {
+        expect(rule.reason?.template).toContain(`{{data.${field}}}`);
+      }
+      for (const field of ['previous_value', 'current_value']) {
+        expect(rule.reason?.template).toContain(`{{data.${field} | round:`);
+      }
+    }
+  );
+
+  it.each(['lcp', 'inp', 'cls'] as const)(
+    'floors %s releases on the recorded sessions that reported it, not on the sessions sampling stands for',
+    (metric) => {
+      const query = getBreachEsqlQuery(
+        buildAlertRuleData({ templateId: 'release_regression', serviceName: 'shop', metric }).query
+      );
+      expect(query).toContain('sessions = COUNT_DISTINCT(session_id)');
+      expect(query).not.toContain('session_rate');
+    }
+  );
+
+  it('floors JS error releases on recorded sessions while the counts stay extrapolated', () => {
+    const query = getBreachEsqlQuery(
+      buildAlertRuleData({
+        templateId: 'release_regression',
+        serviceName: 'shop',
+        metric: 'js_error_rate',
+      }).query
+    );
+    expect(query).toContain('sessions = SUM(recorded)');
+    expect(query).not.toContain('SUM(recorded / session_rate)');
+    // Sessions that only sent spans, resource timings or web vitals measure neither count.
+    expect(query).toContain(
+      'AND (event_name == "exception" OR event_name == "browser.navigation_timing")'
+    );
+    expect(query).toContain('js_errors = ROUND(SUM(errors / session_rate))');
+    expect(query).toContain('page_loads = ROUND(SUM(loads / session_rate))');
+  });
+
+  it.each([
+    ['lcp', /event_name == "browser\.web_vital" AND .*?== "lcp"/],
+    ['inp', /event_name == "browser\.web_vital" AND .*?== "inp"/],
+    ['cls', /event_name == "browser\.web_vital" AND .*?== "cls"/],
+    ['js_error_rate', /event_name == "exception" OR event_name == "browser\.navigation_timing"/],
+  ] as const)(
+    'dates %s releases from the events it measures and ignores versions below the floor',
+    (metric, measured) => {
+      const query = getBreachEsqlQuery(
+        buildAlertRuleData({ templateId: 'release_regression', serviceName: 'shop', metric }).query
+      );
+      // The 31 day branch aggregates the measured events only, not every log and span.
+      const firstSighting = new RegExp(
+        `\\(WHERE ${measured.source}\\s*\\| STATS first_seen = MIN\\(@timestamp\\), seen = COUNT\\(\\*\\) BY application, environment, app_version\\)`
+      );
+      expect(query).toMatch(firstSighting);
+      // A version with fewer events than the floor is not a release, whether newest or predecessor.
+      expect(query).toContain('sightings = MAX(seen)');
+      expect(query).toMatch(/\| WHERE sightings >= 50 \| EVAL version_key/);
+    }
+  );
+
+  describe.each(groupableTemplates)('template %s', (templateId) => {
     it.each(GROUPING_COMBINATIONS)(
       'produces a valid CreateRuleData and ES|QL for grouping %j',
       (groupBy) => {
@@ -408,6 +493,24 @@ describe('template-specific ES|QL queries', () => {
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
   });
 
+  it.each(['mobile_crash_free_sessions', 'mobile_freeze_rate'] as const)(
+    'selects the documents of %s by the Elastic distro on a mobile OS, not by the SDK name',
+    (templateId) => {
+      const { base } = buildAlertRuleData({
+        templateId,
+        serviceName: 'shop-mobile',
+        freezeKind: 'anr',
+        groupBy: ['version'],
+      }).query;
+
+      // The whole condition, so the selector stays ANDed with the service
+      expect(base).toContain(
+        '| WHERE `resource.attributes.telemetry.distro.name` == "elastic" AND (`resource.attributes.os.name` IN ("Android", "iOS", "iPadOS")) AND COALESCE(`telemetry.sdk.language`, "") != "webjs" AND service.name == "shop-mobile"'
+      );
+      expect(base).not.toContain('telemetry.sdk.name');
+    }
+  );
+
   it('scopes mobile rules and their view to the selected release', () => {
     const rule = buildAlertRuleData({
       templateId: 'mobile_crash_free_sessions',
@@ -485,12 +588,13 @@ describe('template-specific ES|QL queries', () => {
 describe('the view KQL query', () => {
   const KUERY = 'user_agent.name : "Chrome" and not url.path : "C:\\temp"';
   const KQL_LINE = `| WHERE KQL(${escapeStringValue(KUERY)})`;
-  const WEB_TEMPLATES = ALERT_TEMPLATE_IDS.filter(
+  // A release rule follows every release of the application, so no view filter narrows it.
+  const WEB_TEMPLATES = groupableTemplates.filter(
     (templateId) => !templateId.startsWith('mobile_')
   );
 
   const withKuery = (
-    templateId: (typeof ALERT_TEMPLATE_IDS)[number],
+    templateId: (typeof groupableTemplates)[number],
     groupBy: readonly AlertGroupByField[] = []
   ): CreateAlertRuleInput => ({ ...sampleInputFor(templateId, groupBy), kuery: KUERY }) as never;
 
@@ -749,8 +853,8 @@ describe('grouping cap, view links, tags, and escaping', () => {
     expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
   });
 
-  it('includes up to 5 sample_sessions and time range params in every template query', () => {
-    for (const templateId of ALERT_TEMPLATE_IDS) {
+  it('includes up to 5 sample_sessions and time range params in every groupable template query', () => {
+    for (const templateId of groupableTemplates) {
       const rule = buildAlertRuleData(sampleInputFor(templateId));
       expect(rule.query.base).toContain('sample_sessions = VALUES(session_id)');
       expect(rule.query.base).toContain('MV_SLICE(sample_sessions, 0, 4)');

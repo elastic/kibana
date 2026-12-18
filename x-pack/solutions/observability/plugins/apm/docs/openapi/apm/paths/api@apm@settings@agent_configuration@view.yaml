@@ -1,4 +1,5 @@
 get:
+  x-space-isolated: false
   summary: Get single agent configuration
   description: >
     Retrieve a single agent configuration matching the given service name and environment.

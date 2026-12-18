@@ -419,6 +419,7 @@ export const oauthCallbackRoute = (
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         httpResponseLogRedact: true,
         availability: {
@@ -851,6 +852,7 @@ export const oauthCallbackScriptRoute = (router: IRouter<ActionsRequestHandlerCo
       path: OAUTH_CALLBACK_SCRIPT_PATH,
       security: DEFAULT_ACTION_ROUTE_SECURITY,
       options: {
+        spaceIsolated: false,
         access: 'public',
         httpResponseLogRedact: true,
         availability: {

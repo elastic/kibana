@@ -47,6 +47,13 @@ jest.mock('@kbn/esql-editor', () => {
       }),
   };
 });
+// The ES|QL query field validates with the workflow's callbacks; these tests are not about that.
+jest.mock('../../../hooks/use_kibana', () => ({ useKibana: () => ({ services: {} }) }));
+jest.mock(
+  '../../../widgets/workflow_yaml_editor/lib/esql_validation/use_workflow_esql_callbacks',
+  () => ({ useWorkflowEsqlCallbacks: () => ({}) })
+);
+
 jest.mock('@kbn/workflows-ui', () =>
   jest.requireActual('../test_utils/mock_workflows_ui').createWorkflowsUiModuleMock()
 );
@@ -176,6 +183,64 @@ describe('StepConfigPanel', () => {
     });
     expect(screen.getByTestId('workflowStepConfigPanelTitle')).toHaveTextContent('Slack Message');
     expect(screen.getByTestId('workflowStepConfigPanelTypeSubtitle')).toHaveTextContent(/^slack$/);
+  });
+
+  describe('a connector id with text around its reference', () => {
+    const MIXED = 'name: notify\ntype: slack\nconnector-id: "{{ a }} a"\nwith:\n  message: hi\n';
+    const isChosen = (testId: string) =>
+      screen.getByTestId(testId).getAttribute('aria-pressed') === 'true';
+
+    it('is on Data when the panel is opened, not on Fixed', () => {
+      renderPanel({ initialFragment: MIXED });
+      expect(isChosen('workflowStepConfigField-connector-id-source-data')).toBe(true);
+      expect(isChosen('workflowStepConfigField-connector-id-source-fixed')).toBe(false);
+      // The connector list is the Fixed side: it must not hold the text.
+      expect(
+        screen.queryByTestId('workflowStepConfigField-connector-id')?.querySelector('input')
+      ).toBeNull();
+      expect(screen.getByTestId('workflowStepConfigField-connector-id')).toHaveAttribute(
+        'data-mode',
+        'read'
+      );
+    });
+
+    it('stays on Data when the panel is closed and opened again', () => {
+      const first = renderPanel({ initialFragment: MIXED });
+      first.unmount();
+      renderPanel({ initialFragment: MIXED });
+      expect(isChosen('workflowStepConfigField-connector-id-source-data')).toBe(true);
+    });
+
+    it('is cleared when the field goes back to Fixed, as a whole reference is', () => {
+      const { onFragmentChange } = renderPanel({ initialFragment: MIXED });
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-connector-id-source-fixed'));
+      expect(onFragmentChange.mock.calls.pop()?.[0]).not.toMatch(/\{\{ a \}\}/);
+      expect(isChosen('workflowStepConfigField-connector-id-source-fixed')).toBe(true);
+    });
+  });
+
+  describe('empty required fields', () => {
+    const EMPTY_MESSAGE = 'name: notify\ntype: slack\nconnector-id: abc\nwith:\n  message: ""\n';
+
+    it('flags an empty required field as soon as an existing step is opened', () => {
+      renderPanel({ mode: 'edit', initialFragment: EMPTY_MESSAGE });
+      expect(screen.getByText('Message is required')).toBeInTheDocument();
+    });
+
+    it('leaves a step that was just inserted alone until its field is left', () => {
+      renderPanel({ mode: 'insert', initialFragment: EMPTY_MESSAGE });
+      expect(screen.queryByText('Message is required')).not.toBeInTheDocument();
+    });
+
+    it('does not flag it in a read-only panel', () => {
+      renderPanel({ mode: 'edit', readOnly: true, initialFragment: EMPTY_MESSAGE });
+      expect(screen.queryByText('Message is required')).not.toBeInTheDocument();
+    });
+
+    it('does not flag a required field that has a value', () => {
+      renderPanel({ mode: 'edit' });
+      expect(screen.queryByText(/is required/)).not.toBeInTheDocument();
+    });
   });
 
   describe('read-only', () => {
@@ -888,6 +953,82 @@ with:
     });
   });
 
+  describe('step max-step-size in Advanced', () => {
+    const baseFragment = 'name: n\ntype: slack\nconnector-id: a\nwith:\n  message: hi\n';
+    const lastFragment = (spy: jest.Mock) => spy.mock.calls[spy.mock.calls.length - 1][0] as string;
+
+    it('sits between the Timeout and Error handling, with a Size control', () => {
+      renderPanel({ initialFragment: baseFragment });
+      expandSettingsAccordion();
+      const timeout = screen.getByTestId('workflowStepConfigTimeoutSection');
+      const size = screen.getByTestId('workflowStepConfigMaxStepSizeSection');
+      const errorHandling = screen.getByTestId('workflowStepConfigErrorHandlingSection');
+      expect(within(size).getByRole('heading', { name: 'Maximum step size' })).toBeInTheDocument();
+      expect(within(size).getByTestId('workflowStepConfigField-max-step-size')).toBeInTheDocument();
+      expect(timeout.compareDocumentPosition(size)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(size.compareDocumentPosition(errorHandling)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('writes the size as the step-level `max-step-size`, and removes the key when cleared', () => {
+      const { onFragmentChange } = renderPanel({ initialFragment: baseFragment });
+      expandSettingsAccordion();
+      fireEvent.change(activateField('workflowStepConfigField-max-step-size'), {
+        target: { value: '10mb' },
+      });
+      const written = parseDocument(lastFragment(onFragmentChange));
+      expect(written.get('max-step-size')).toBe('10mb');
+      expect(written.getIn(['with', 'max-step-size'])).toBeUndefined();
+
+      fireEvent.change(activateField('workflowStepConfigField-max-step-size'), {
+        target: { value: '' },
+      });
+      expect(parseDocument(lastFragment(onFragmentChange)).has('max-step-size')).toBe(false);
+    });
+
+    it('reports a value that is not a size once the field is left', () => {
+      renderPanel({ initialFragment: baseFragment });
+      expandSettingsAccordion();
+      const input = activateField('workflowStepConfigField-max-step-size');
+      fireEvent.change(input, { target: { value: '10xx' } });
+      fireEvent.blur(input);
+      expect(screen.getByText('Must be a size, e.g. 10mb or 1gb')).toBeInTheDocument();
+    });
+
+    it('is offered by a step that takes no timeout', () => {
+      renderPanel({
+        stepType: 'wait',
+        connectors: [],
+        initialFragment: 'name: w\ntype: wait\nwith:\n  duration: 1s\n',
+      });
+      expandSettingsAccordion();
+      expect(screen.queryByTestId('workflowStepConfigTimeoutSection')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigMaxStepSizeSection')).toBeInTheDocument();
+    });
+
+    it('is still offered for a step inside a parallel branch, which takes no timeout or condition', () => {
+      const definition = {
+        version: '1',
+        name: 'demo',
+        enabled: true,
+        triggers: [{ type: 'manual' }],
+        steps: [
+          {
+            name: 'fan',
+            type: 'parallel',
+            branches: [
+              { name: 'a', steps: [{ name: 'n', type: 'slack', 'connector-id': 'a', with: {} }] },
+              { name: 'b', steps: [{ name: 'other', type: 'console', with: { message: 'x' } }] },
+            ],
+          },
+        ],
+      } as unknown as WorkflowYaml;
+      renderPanel({ initialFragment: baseFragment, workflowDefinition: definition });
+      expandSettingsAccordion();
+      expect(screen.queryByTestId('workflowStepConfigTimeoutSection')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigMaxStepSizeSection')).toBeInTheDocument();
+    });
+  });
+
   describe('error handling for loops', () => {
     const body = 'steps:\n  - name: a\n    type: console\n    with:\n      message: hi\n';
     const loopFragments = {
@@ -1037,7 +1178,10 @@ with:
   });
 
   it('validates on blur; incomplete/misconfigured edits still live-apply (no Done gate)', () => {
+    // A step just inserted waits for blur; an existing one is flagged on open (see
+    // 'empty required fields').
     const { onFragmentChange } = renderPanel({
+      mode: 'insert',
       initialFragment: 'name: n\ntype: slack\nconnector-id: abc\nwith: {}\n',
     });
     const messageField = () => screen.getByTestId('workflowStepConfigField-with.message');
@@ -1101,6 +1245,39 @@ with:
     expect(switchEl).toHaveAttribute('id');
     const label = row.querySelector(`label[for="${switchEl.getAttribute('id')}"]`);
     expect(label).not.toBeNull();
+  });
+
+  it('names the path and the kind of every field row, and the value a dropdown holds', () => {
+    renderPanel({
+      stepType: 'kinds',
+      connectors: [
+        {
+          type: 'kinds',
+          hasConnectorId: false,
+          paramsSchema: z.object({
+            message: z.string(),
+            count: z.number().optional(),
+            debug: z.boolean().optional(),
+            level: z.enum(['info', 'warn']).optional(),
+            labels: z.record(z.string(), z.string()).optional(),
+          }),
+          outputSchema: z.unknown(),
+          summary: 'Kinds',
+          description: null,
+        } as unknown as ConnectorContractUnion,
+      ],
+      initialFragment:
+        'name: k\ntype: kinds\nwith:\n  message: hi\n  count: 2\n  debug: true\n  level: warn\n  labels:\n    a: b\n',
+    });
+    const row = (path: string) => document.querySelector(`[data-field-path="${path}"]`);
+
+    expect(row('with.message')).toHaveAttribute('data-field-kind', 'text');
+    expect(row('with.count')).toHaveAttribute('data-field-kind', 'number');
+    expect(row('with.debug')).toHaveAttribute('data-field-kind', 'boolean');
+    expect(row('with.level')).toHaveAttribute('data-field-kind', 'select');
+    expect(row('with.labels')).toHaveAttribute('data-field-kind', 'key-value');
+    expect(row('with.level')).toHaveAttribute('data-field-value', 'warn');
+    expect(row('with.message')).not.toHaveAttribute('data-field-value');
   });
 
   it('removing an optional field does not throw when the step has no `with` map yet', () => {
@@ -1714,22 +1891,76 @@ with:
 
       fireEvent.click(screen.getByTestId('workflowStepConfigField-with.retries-source-data'));
       const box = screen.getByTestId('workflowStepConfigField-with.retries');
-      expect(box).toHaveTextContent('Select data from an earlier step');
+      // A number kept from Fixed is not text: the box starts empty.
+      expect(box).toHaveTextContent('Type { to insert data');
       // Switching alone never rewrites the YAML.
       expect(savedFragments(onFragmentChange).every((f) => /retries: 3/.test(f))).toBe(true);
 
-      fireEvent.focusIn(within(box).getByTestId('workflowStepConfigField-with.retries-pick'));
+      fireEvent.focusIn(screen.getByTestId('workflowStepConfigField-with.retries-pick'));
       act(() => {
         insertIntoActiveDataReferenceTarget('{{ consts.limit }}');
       });
       const picked = savedFragments(onFragmentChange).pop();
       expect(picked).toMatch(/retries: ["']?\$\{\{ consts\.limit \}\}["']?/);
-      expect(screen.getByTestId('workflowStepConfigField-with.retries-chip')).toHaveTextContent(
-        'consts.limit'
-      );
+      expect(
+        within(screen.getByTestId('workflowStepConfigField-with.retries')).getByTestId(
+          'workflowReferenceChip'
+        )
+      ).toHaveTextContent('consts.limit');
 
       fireEvent.click(screen.getByTestId('workflowStepConfigField-with.retries-source-fixed'));
       expect(savedFragments(onFragmentChange).pop()).not.toMatch(/retries/);
+    });
+
+    it('never writes typed text into a number on Data: it stays a draft, and Fixed keeps the number', () => {
+      const { onFragmentChange, onClose } = renderSwitchy(
+        'name: s\ntype: switchy\nwith:\n  retries: 3\n'
+      );
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.retries-source-data'));
+      const box = () => screen.getByTestId('workflowStepConfigField-with.retries');
+      fireEvent.focusIn(box());
+      fireEvent.change(box(), { target: { value: 'abc' } });
+      fireEvent.change(box(), { target: { value: '{{ consts.limit' } });
+      fireEvent.blur(box());
+
+      expect(savedFragments(onFragmentChange).every((f) => /retries: 3/.test(f))).toBe(true);
+      expect(screen.getByText('Must be a reference to data.')).toBeInTheDocument();
+
+      // The draft is not saved, so closing asks first.
+      fireEvent.click(screen.getByTestId('workflowStepConfigPanelClose'));
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Keep editing'));
+
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.retries-source-fixed'));
+      expect(screen.queryByText('Must be a reference to data.')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigField-with.retries')).toHaveValue(3);
+      expect(savedFragments(onFragmentChange).every((f) => /retries: 3/.test(f))).toBe(true);
+    });
+
+    it('never writes typed text into a yes/no on Data', () => {
+      const { onFragmentChange } = renderSwitchy('name: s\ntype: switchy\nwith:\n  debug: true\n');
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.debug-source-data'));
+      fireEvent.focusIn(screen.getByTestId('workflowStepConfigField-with.debug'));
+      fireEvent.change(screen.getByTestId('workflowStepConfigField-with.debug'), {
+        target: { value: 'abc' },
+      });
+
+      expect(savedFragments(onFragmentChange).some((f) => /abc/.test(f))).toBe(false);
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.debug-source-fixed'));
+      expect(screen.getByTestId('workflowStepConfigField-with.debug')).toHaveAttribute(
+        'aria-checked',
+        'true'
+      );
+    });
+
+    it('still takes any text in a dropdown on Data', () => {
+      const { onFragmentChange } = renderSwitchy('name: s\ntype: switchy\nwith:\n  method: GET\n');
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.method-source-data'));
+      fireEvent.focusIn(screen.getByTestId('workflowStepConfigField-with.method'));
+      fireEvent.change(screen.getByTestId('workflowStepConfigField-with.method'), {
+        target: { value: 'custom' },
+      });
+      expect(savedFragments(onFragmentChange).pop()).toMatch(/method: custom/);
     });
 
     it('never writes an empty string when a yes/no field switches to Data', () => {
@@ -1750,8 +1981,12 @@ with:
       const { onFragmentChange } = renderSwitchy(
         'name: s\ntype: switchy\nwith:\n  retries: "{{ consts.limit }}"\n'
       );
-      const chip = screen.getByTestId('workflowStepConfigField-with.retries-chip');
-      expect(chip).toHaveAttribute('data-tone', 'warning');
+      expect(
+        within(screen.getByTestId('workflowStepConfigField-with.retries')).getByTestId(
+          'workflowReferenceChip'
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigField-with.retries-keepTypeHint')).toBeVisible();
       // A reference is never a "Must be a number" error.
       expect(screen.queryByText('Must be a number')).not.toBeInTheDocument();
 
@@ -1764,6 +1999,8 @@ with:
     it('keeps a dropdown reference in the text form and offers no literal {{ }} option', () => {
       const { onFragmentChange } = renderSwitchy('name: s\ntype: switchy\nwith:\n  method: GET\n');
       fireEvent.click(screen.getByTestId('workflowStepConfigField-with.method-source-data'));
+      // The option kept from Fixed is shown, and a reference inserted goes where the caret is: start empty.
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.method-clear'));
       fireEvent.focusIn(screen.getByTestId('workflowStepConfigField-with.method-pick'));
       act(() => {
         insertIntoActiveDataReferenceTarget('{{ inputs.method }}');
@@ -1772,10 +2009,14 @@ with:
         /method: ["']?\{\{ inputs\.method \}\}["']?/
       );
       // A text-form reference in a text field is correct, so it is not flagged.
-      expect(screen.getByTestId('workflowStepConfigField-with.method-chip')).toHaveAttribute(
-        'data-tone',
-        'neutral'
-      );
+      expect(
+        within(screen.getByTestId('workflowStepConfigField-with.method')).getByTestId(
+          'workflowReferenceChip'
+        )
+      ).toHaveAttribute('data-tone', 'neutral');
+      expect(
+        screen.queryByTestId('workflowStepConfigField-with.method-keepTypeHint')
+      ).not.toBeInTheDocument();
     });
 
     describe('expanded editor from the Data side', () => {
@@ -1819,9 +2060,11 @@ with:
         );
 
         fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutBack'));
-        expect(screen.getByTestId('workflowStepConfigField-with.retries-chip')).toHaveTextContent(
-          'consts.other'
-        );
+        expect(
+          within(screen.getByTestId('workflowStepConfigField-with.retries')).getByTestId(
+            'workflowReferenceChip'
+          )
+        ).toHaveTextContent('consts.other');
       });
 
       it('starts empty when the typed value kept on Data is not a reference', () => {
@@ -1868,7 +2111,7 @@ with:
         expect(savedFragments(onFragmentChange).pop()).not.toMatch(/retries/);
         fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutBack'));
         expect(screen.getByTestId('workflowStepConfigField-with.retries')).toHaveTextContent(
-          'Select data from an earlier step'
+          'Type { to insert data'
         );
       });
 
@@ -2508,7 +2751,8 @@ with:
         steps: [{ name: 'l', type: 'lister', with: {} }],
       } as unknown as WorkflowYaml;
       // `tags` is array-only; `index` also accepts a single value.
-      const pickWhole = (withBlock: string, field: string, token: string) => {
+      // A text kept from Fixed is shown, and a reference inserted goes where the caret is: `startEmpty` clears it.
+      const pickWhole = (withBlock: string, field: string, token: string, startEmpty = false) => {
         const view = renderPanel({
           stepType: 'lister',
           connectors: listConnectors,
@@ -2517,6 +2761,7 @@ with:
         });
         const testId = `workflowStepConfigField-with.${field}`;
         fireEvent.click(screen.getByTestId(`${testId}-source-data`));
+        if (startEmpty) fireEvent.click(screen.getByTestId(`${testId}-clear`));
         fireEvent.focusIn(screen.getByTestId(`${testId}-pick`));
         act(() => {
           insertIntoActiveDataReferenceTarget(token);
@@ -2559,8 +2804,15 @@ with:
       });
 
       it('still writes a single value as the value when the field accepts one', () => {
-        const { onFragmentChange } = pickWhole('\n  index: logs-*', 'index', '{{ consts.owner }}');
-        expect(lastFragment(onFragmentChange)).toMatch(/index: \$\{\{ consts\.owner \}\}/);
+        const { onFragmentChange } = pickWhole(
+          '\n  index: logs-*',
+          'index',
+          '{{ consts.owner }}',
+          true
+        );
+        expect(lastFragment(onFragmentChange)).toMatch(
+          /index: ["']?\$\{\{ consts\.owner \}\}["']?/
+        );
       });
     });
 
@@ -2573,25 +2825,21 @@ with:
         consts: { name: 'logs-*', tags: ['a', 'b'] },
         steps: [{ name: 'l', type: 'lister', with: {} }],
       } as unknown as WorkflowYaml;
-      const chipTone = (ref: string) => {
+      const renderWithReference = (ref: string) =>
         renderPanel({
           stepType: 'lister',
           connectors: listConnectors,
           workflowDefinition: constsDefinition,
           initialFragment: `name: l\ntype: lister\nwith:\n  index: "${ref}"\n`,
         });
-        return screen
-          .getByTestId('workflowStepConfigField-with.index-chip')
-          .getAttribute('data-tone');
-      };
 
       it('is fine as one string for a field that accepts a single value', () => {
-        expect(chipTone('{{ consts.name }}')).toBe('neutral');
+        renderWithReference('{{ consts.name }}');
         expect(screen.queryByTestId('workflowStepConfigField-with.index-keepType')).toBeNull();
       });
 
       it('is flagged when the reference is known to be a list', () => {
-        expect(chipTone('{{ consts.tags }}')).toBe('warning');
+        renderWithReference('{{ consts.tags }}');
         expect(screen.getByTestId('workflowStepConfigField-with.index-keepType')).toBeVisible();
       });
     });
@@ -2813,6 +3061,24 @@ with:
         'data-language',
         'json'
       );
+    });
+
+    it('opens the expanded editor from Items on Data, which holds a Liquid block as it is', () => {
+      const { onFragmentChange } = renderMapper(
+        'name: mapper\ntype: data.map\nitems: |-\n  {% liquid\n    assign a = "x"\n  %}\nwith:\n  fields:\n    id: x\n'
+      );
+      expect(screen.getByTestId('workflowStepConfigField-items-source-data')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+
+      // The one-line input would flatten the lines: a click opens the expanded editor instead.
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-items'));
+      const textarea = screen.getByTestId(
+        'workflowFieldEditorSubFlyoutTextarea'
+      ) as HTMLTextAreaElement;
+      expect(textarea.value).toBe('{% liquid\n  assign a = "x"\n%}');
+      expect(lastFragment(onFragmentChange)).toContain('{% liquid\n    assign a = "x"\n  %}');
     });
 
     it('keeps a literal list of items in the JSON editor, with the switch to Data available', () => {
