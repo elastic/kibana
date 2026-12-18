@@ -52,18 +52,23 @@ const getRootsByKey = (
   return rootsByKey;
 };
 
-/** Exports roots and every object they reach as PUT bodies; throws core's export errors and 403s. */
+/**
+ * Exports roots and every object they reach as PUT bodies, leaving out the excluded objects;
+ * throws core's export errors and 403s.
+ */
 export const exportReferencedObjects = async ({
   exporter,
   registry,
   request,
   roots,
+  exclude = [],
   exportSizeLimit,
 }: {
   exporter: ISavedObjectsExporter;
   registry: ApiBodyRegistry;
   request: KibanaRequest;
   roots: SavedObjectTypeIdTuple[];
+  exclude?: SavedObjectTypeIdTuple[];
   exportSizeLimit: number;
 }): Promise<ExportReferencedObjectsResponse> => {
   const stream = await exporter.exportByObjects({
@@ -104,7 +109,11 @@ export const exportReferencedObjects = async ({
     )
   );
 
-  for (const { type, id, attributes, references } of savedObjects) {
+  // Excluded objects are dropped after the walk, so what they point to is still exported.
+  const excludedKeys = new Set(exclude.map(toKey));
+  const included = savedObjects.filter((savedObject) => !excludedKeys.has(toKey(savedObject)));
+
+  for (const { type, id, attributes, references } of included) {
     const entry = registry.get(type);
     if (!entry) {
       addProblem(

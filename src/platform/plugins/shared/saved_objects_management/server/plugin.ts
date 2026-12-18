@@ -59,12 +59,13 @@ export class SavedObjectsManagementPlugin implements Plugin<
 
     return {
       getApiBodyEntry: (type) => this.apiBodyRegistry.get(type),
-      exportReferencedObjects: ({ request, client, roots }) =>
+      exportReferencedObjects: ({ request, client, roots, exclude }) =>
         exportReferencedObjects({
           exporter: core.savedObjects.createExporter(client),
           registry: this.apiBodyRegistry,
           request,
           roots,
+          exclude,
           exportSizeLimit: this.context.config.legacy.get().savedObjects.maxImportExportSize,
         }),
       importReferencedObjects: ({ client, objects, mode, decisions }) =>

@@ -58,12 +58,14 @@ export interface SavedObjectsManagementPluginStart {
   getApiBodyEntry: (type: string) => ApiBodyEntry | undefined;
   /**
    * Exports root objects as the bodies their public APIs accept on PUT, with the caller's privileges.
+   * Reached objects listed in `exclude` are left out, but what they point to is still exported.
    * Throws core's export errors, such as `object-fetch-error` for a missing or unreadable root.
    */
   exportReferencedObjects: (options: {
     request: KibanaRequest;
     client: SavedObjectsClientContract;
     roots: SavedObjectTypeIdTuple[];
+    exclude?: SavedObjectTypeIdTuple[];
   }) => Promise<ExportReferencedObjectsResponse>;
   /** Imports exported API bodies through core's importer, with one result per object. */
   importReferencedObjects: (
