@@ -1,5 +1,5 @@
 {
-  "sha1": "a7214e54e39b821f62ca410b0fd6b4a480402ed9",
+  "sha1": "c430722ed76556b09d3fe3b8f0b678371bd91ff3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 52,
-        "column": 12
+        "line": 45,
+        "column": 25
       }
     },
     {
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 59,
-        "column": 12
+        "line": 49,
+        "column": 51
       }
     },
     {
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 64,
-        "column": 12
+        "line": 53,
+        "column": 86
       }
     },
     {
@@ -56,8 +56,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 76,
-        "column": 12
+        "line": 61,
+        "column": 19
       }
     },
     {
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 98,
-        "column": 12
+        "line": 90,
+        "column": 44
       }
     },
     {
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 110,
-        "column": 12
+        "line": 102,
+        "column": 50
       }
     },
     {
@@ -98,8 +98,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 126,
-        "column": 12
+        "line": 119,
+        "column": 19
       }
     },
     {
@@ -112,8 +112,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 145,
-        "column": 12
+        "line": 140,
+        "column": 29
       }
     },
     {
@@ -127,7 +127,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
         "line": 168,
-        "column": 12
+        "column": 52
       }
     },
     {
@@ -140,8 +140,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 193,
-        "column": 12
+        "line": 196,
+        "column": 29
       }
     },
     {
@@ -154,8 +154,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 212,
-        "column": 12
+        "line": 220,
+        "column": 14
       }
     },
     {
@@ -168,8 +168,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 231,
-        "column": 12
+        "line": 242,
+        "column": 18
       }
     },
     {
@@ -182,8 +182,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 250,
-        "column": 12
+        "line": 263,
+        "column": 23
       }
     },
     {
@@ -196,8 +196,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api_private_location.spec.ts",
-        "line": 269,
-        "column": 12
+        "line": 288,
+        "column": 2
       }
     },
     {
@@ -210,8 +210,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api.spec.ts",
-        "line": 49,
-        "column": 12
+        "line": 43,
+        "column": 7
       }
     },
     {
@@ -224,8 +224,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api.spec.ts",
-        "line": 65,
-        "column": 12
+        "line": 57,
+        "column": 19
       }
     },
     {
@@ -238,8 +238,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api.spec.ts",
-        "line": 84,
-        "column": 12
+        "line": 78,
+        "column": 17
       }
     },
     {
@@ -253,7 +253,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api.spec.ts",
         "line": 107,
-        "column": 12
+        "column": 13
       }
     },
     {
@@ -266,8 +266,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api.spec.ts",
-        "line": 132,
-        "column": 12
+        "line": 134,
+        "column": 20
       }
     },
     {
@@ -280,8 +280,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api.spec.ts",
-        "line": 151,
-        "column": 12
+        "line": 157,
+        "column": 25
       }
     },
     {
@@ -294,8 +294,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api.spec.ts",
-        "line": 170,
-        "column": 12
+        "line": 180,
+        "column": 29
       }
     },
     {
@@ -308,8 +308,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api.spec.ts",
-        "line": 189,
-        "column": 12
+        "line": 201,
+        "column": 21
       }
     },
     {
@@ -322,8 +322,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_monitor_public_api.spec.ts",
-        "line": 208,
-        "column": 12
+        "line": 225,
+        "column": 7
       }
     },
     {
@@ -336,8 +336,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 175,
-        "column": 12
+        "line": 222,
+        "column": 8
       }
     },
     {
@@ -350,8 +350,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 183,
-        "column": 12
+        "line": 230,
+        "column": 22
       }
     },
     {
@@ -364,8 +364,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 192,
-        "column": 12
+        "line": 249,
+        "column": 49
       }
     },
     {
@@ -378,8 +378,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 216,
-        "column": 12
+        "line": 266,
+        "column": 13
       }
     },
     {
@@ -392,8 +392,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 249,
-        "column": 12
+        "line": 296,
+        "column": 10
       }
     },
     {
@@ -406,8 +406,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 259,
-        "column": 12
+        "line": 306,
+        "column": 15
       }
     },
     {
@@ -420,8 +420,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 286,
-        "column": 12
+        "line": 335,
+        "column": 19
       }
     },
     {
@@ -434,8 +434,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 318,
-        "column": 12
+        "line": 363,
+        "column": 29
       }
     },
     {
@@ -448,8 +448,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 325,
-        "column": 12
+        "line": 370,
+        "column": 7
       }
     },
     {
@@ -462,8 +462,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 344,
-        "column": 12
+        "line": 393,
+        "column": 13
       }
     },
     {
@@ -476,8 +476,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 359,
-        "column": 12
+        "line": 409,
+        "column": 16
       }
     },
     {
@@ -490,8 +490,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 372,
-        "column": 12
+        "line": 423,
+        "column": 17
       }
     },
     {
@@ -504,8 +504,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 393,
-        "column": 12
+        "line": 446,
+        "column": 17
       }
     },
     {
@@ -518,8 +518,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 407,
-        "column": 12
+        "line": 472,
+        "column": 31
       }
     },
     {
@@ -532,8 +532,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 427,
-        "column": 12
+        "line": 489,
+        "column": 31
       }
     },
     {
@@ -546,8 +546,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 451,
-        "column": 12
+        "line": 507,
+        "column": 24
       }
     },
     {
@@ -560,8 +560,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 479,
-        "column": 12
+        "line": 521,
+        "column": 7
       }
     },
     {
@@ -574,8 +574,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 504,
-        "column": 12
+        "line": 595,
+        "column": 27
       }
     },
     {
@@ -588,8 +588,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 523,
-        "column": 12
+        "line": 550,
+        "column": 69
       }
     },
     {
@@ -602,8 +602,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 539,
-        "column": 13
+        "line": 564,
+        "column": 82
       }
     },
     {
@@ -616,8 +616,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/create_update_delete_params.spec.ts",
-        "line": 549,
-        "column": 12
+        "line": 651,
+        "column": 27
       }
     },
     {
@@ -630,8 +630,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
-        "line": 60,
-        "column": 12
+        "line": 53,
+        "column": 26
       }
     },
     {
@@ -644,8 +644,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
-        "line": 80,
-        "column": 12
+        "line": 73,
+        "column": 23
       }
     },
     {
@@ -659,7 +659,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
         "line": 91,
-        "column": 12
+        "column": 13
       }
     },
     {
@@ -672,8 +672,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
-        "line": 106,
-        "column": 12
+        "line": 101,
+        "column": 19
       }
     },
     {
@@ -686,8 +686,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
-        "line": 119,
-        "column": 12
+        "line": 112,
+        "column": 23
       }
     },
     {
@@ -700,8 +700,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
-        "line": 132,
-        "column": 12
+        "line": 125,
+        "column": 23
       }
     },
     {
@@ -715,7 +715,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
         "line": 156,
-        "column": 12
+        "column": 76
       }
     },
     {
@@ -729,7 +729,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
         "line": 167,
-        "column": 12
+        "column": 13
       }
     },
     {
@@ -742,8 +742,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
-        "line": 187,
-        "column": 12
+        "line": 184,
+        "column": 9
       }
     },
     {
@@ -757,7 +757,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
         "line": 205,
-        "column": 12
+        "column": 13
       }
     },
     {
@@ -770,8 +770,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
-        "line": 247,
-        "column": 12
+        "line": 248,
+        "column": 45
       }
     },
     {
@@ -784,8 +784,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
-        "line": 263,
-        "column": 12
+        "line": 271,
+        "column": 22
       }
     },
     {
@@ -798,8 +798,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api_private_location.spec.ts",
-        "line": 279,
-        "column": 12
+        "line": 274,
+        "column": 27
       }
     },
     {
@@ -812,8 +812,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api.spec.ts",
-        "line": 55,
-        "column": 12
+        "line": 48,
+        "column": 25
       }
     },
     {
@@ -826,8 +826,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api.spec.ts",
-        "line": 75,
-        "column": 12
+        "line": 68,
+        "column": 23
       }
     },
     {
@@ -840,8 +840,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api.spec.ts",
-        "line": 93,
-        "column": 12
+        "line": 88,
+        "column": 29
       }
     },
     {
@@ -855,7 +855,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api.spec.ts",
         "line": 135,
-        "column": 12
+        "column": 78
       }
     },
     {
@@ -868,8 +868,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/edit_monitor_public_api.spec.ts",
-        "line": 154,
-        "column": 12
+        "line": 158,
+        "column": 14
       }
     },
     {
@@ -882,8 +882,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/sync_global_params_for_filtered_monitors.spec.ts",
-        "line": 70,
-        "column": 12
+        "line": 71,
+        "column": 55
+      }
+    },
+    {
+      "id": "8046d7855afb1d3-6f0d66f752ecc49",
+      "title": "SyncGlobalParamsForFilteredMonitors keeps resolving the monitor's own params when a global param change re-syncs its policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/sync_global_params_for_filtered_monitors.spec.ts",
+        "line": 150,
+        "column": 16
       }
     },
     {
@@ -896,8 +910,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/sync_global_params_spaces.spec.ts",
-        "line": 78,
-        "column": 12
+        "line": 69,
+        "column": 20
       }
     },
     {
@@ -910,8 +924,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/sync_global_params.spec.ts",
-        "line": 76,
-        "column": 12
+        "line": 68,
+        "column": 55
       }
     },
     {
@@ -924,8 +938,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 110,
-        "column": 12
+        "line": 101,
+        "column": 25
       }
     },
     {
@@ -938,8 +952,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 130,
-        "column": 12
+        "line": 119,
+        "column": 80
       }
     },
     {
@@ -952,8 +966,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 150,
-        "column": 12
+        "line": 141,
+        "column": 18
       }
     },
     {
@@ -967,7 +981,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
         "line": 171,
-        "column": 12
+        "column": 13
       }
     },
     {
@@ -980,8 +994,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 199,
-        "column": 12
+        "line": 207,
+        "column": 1
       }
     },
     {
@@ -994,8 +1008,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 242,
-        "column": 12
+        "line": 253,
+        "column": 29
       }
     },
     {
@@ -1008,8 +1022,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 276,
-        "column": 12
+        "line": 295,
+        "column": 17
       }
     },
     {
@@ -1022,8 +1036,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 300,
-        "column": 12
+        "line": 290,
+        "column": 27
       }
     },
     {
@@ -1036,8 +1050,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 322,
-        "column": 12
+        "line": 340,
+        "column": 15
       }
     },
     {
@@ -1050,8 +1064,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 345,
-        "column": 12
+        "line": 355,
+        "column": 88
       }
     },
     {
@@ -1064,8 +1078,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 361,
-        "column": 12
+        "line": 370,
+        "column": 8
       }
     },
     {
@@ -1078,8 +1092,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 379,
-        "column": 12
+        "line": 400,
+        "column": 15
       }
     },
     {
@@ -1092,8 +1106,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/update_monitor_bulk.spec.ts",
-        "line": 407,
-        "column": 12
+        "line": 416,
+        "column": 69
       }
     }
   ]

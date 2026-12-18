@@ -1,5 +1,5 @@
 {
-  "sha1": "05730ed0907432037c62af59d9d530b314ef0a26",
+  "sha1": "7d884b59372bf0589039e89c5e161072ef6fa0dd",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_pki/ui/tests/pki_login.spec.ts",
-        "line": 31,
-        "column": 7
+        "line": 29,
+        "column": 5
       }
     },
     {
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_pki/ui/tests/pki_no_role_mapping.spec.ts",
-        "line": 18,
-        "column": 7
+        "line": 17,
+        "column": 93
       }
     }
   ]
