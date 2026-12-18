@@ -1215,6 +1215,12 @@ steps:
           or steps.run_previews.output.proposed_no_matching_indices == true }}
       current_limit_reached: "${{ steps.run_previews.output.alert_limit_reached == true }}"
       proposed_limit_reached: "${{ steps.run_previews.output.proposed_alert_limit_reached == true }}"
+      current_partial: "${{ steps.run_previews.output.partial_data == true }}"
+      proposed_partial: "${{ steps.run_previews.output.proposed_partial_data == true }}"
+      skipped_clusters: >-
+        {%- assign current = steps.run_previews.output.skipped_clusters | split: ', ' -%}
+        {%- assign proposed = steps.run_previews.output.proposed_skipped_clusters | split: ', ' -%}
+        {{ current | concat: proposed | uniq | join: ', ' }}
 
   # Diagnosis notes go to the investigation rather than into the proposal, which
   # keeps only what the decision needs. `ai.conversation.add_user_message` appends
@@ -1421,10 +1427,13 @@ steps:
         The backtest ends at the newest false positive, {{ inputs.last_fp_at | date: "%B %-d at %H:%M UTC", "UTC" }}.
         {%- endif %}
 
-        Alerts with the current rule: {% if outcome.current_succeeded and outcome.current_is_aborted == false %}{% if outcome.current_limit_reached == true %}at least {% endif %}{{ outcome.current_alert_count }}{% else %}inconclusive{% endif %}
-        Alerts with the proposed change: {% if outcome.proposed_succeeded and outcome.proposed_is_aborted == false %}{% if outcome.proposed_limit_reached == true %}at least {% endif %}{{ outcome.proposed_alert_count }}{% else %}inconclusive{% endif %}
+        Alerts with the current rule: {% if outcome.current_succeeded and outcome.current_is_aborted == false %}{% if outcome.current_limit_reached == true or outcome.current_partial == true %}at least {% endif %}{{ outcome.current_alert_count }}{% else %}inconclusive{% endif %}
+        Alerts with the proposed change: {% if outcome.proposed_succeeded and outcome.proposed_is_aborted == false %}{% if outcome.proposed_limit_reached == true or outcome.proposed_partial == true %}at least {% endif %}{{ outcome.proposed_alert_count }}{% else %}inconclusive{% endif %}
         {%- if outcome.current_limit_reached == true or outcome.proposed_limit_reached == true %}
         A count marked "at least" stopped at the rule's maximum alerts per execution ({{ rule.max_signals }}), so the real number is higher.
+        {%- endif %}
+        {%- if outcome.current_partial == true or outcome.proposed_partial == true %}
+        Some of the rule's data could not be searched{% if outcome.skipped_clusters != blank %} (skipped clusters: `{{ outcome.skipped_clusters }}`){% endif %}, so a count marked "at least" may be higher and the comparison is incomplete.
         {%- endif %}
         {%- if outcome.current_error_text != '' %}
         Current preview errors: {{ outcome.current_error_text }}
@@ -1972,8 +1981,8 @@ steps:
           and steps.propose_manual.output.decision != 'approved'
           and steps.resolve_applied.output.landed != true }}
       backtest_ran: "${{ steps.record_preview_outcome.output.current_succeeded == true and steps.record_preview_outcome.output.proposed_succeeded == true }}"
-      # A proposed count that stopped at max_signals is a floor, so it cannot show a reduction.
-      backtest_reduced_alerts: "${{ steps.record_preview_outcome.output.current_succeeded == true and steps.record_preview_outcome.output.proposed_succeeded == true and steps.record_preview_outcome.output.proposed_limit_reached != true and steps.record_preview_outcome.output.proposed_alert_count < steps.record_preview_outcome.output.current_alert_count }}"
+      # A proposed count that stopped at max_signals or missed data is a floor, so it cannot show a reduction.
+      backtest_reduced_alerts: "${{ steps.record_preview_outcome.output.current_succeeded == true and steps.record_preview_outcome.output.proposed_succeeded == true and steps.record_preview_outcome.output.proposed_limit_reached != true and steps.record_preview_outcome.output.proposed_partial != true and steps.record_preview_outcome.output.proposed_alert_count < steps.record_preview_outcome.output.current_alert_count }}"
       rule_unavailable: "${{ steps.fetch_rule.error != null or steps.fetch_rule.output.enabled != true }}"
       # The rule's own type; the step maps it to the event's vocabulary.
       rule_type: "{{ steps.fetch_rule.output.type }}"

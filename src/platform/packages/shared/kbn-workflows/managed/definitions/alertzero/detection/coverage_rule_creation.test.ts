@@ -277,61 +277,36 @@ describe('Detection Rule Creation worker', () => {
       expect(schema.safeParse(allEmpty).success).toBe(false);
     });
 
-    // The preview runs as the worker's service account, which reads only the default
-    // security index patterns. A draft over other indices previews as zero matches
-    // with only a warning, which the preview reports as no_matching_indices; the
-    // comment has to say so rather than present 0 as a result.
-    it('reports a draft whose indices the preview could not see instead of 0 matches', async () => {
-      const comment = String(inputsOf(stepByName('propose_creation')).comment);
-      const render = (preview: Record<string, unknown>) =>
-        createWorkflowLiquidEngine().parseAndRenderSync(comment, {
+    // The proposal says why a backtest did not run rather than show 0 matches, and marks a
+    // count that is only a floor as "at least".
+    it('describes the backtest result', () => {
+      const text = String(stepByName('describe_backtest')?.with?.text);
+      const render = (preview: Record<string, unknown>, posted: Record<string, unknown> = {}) =>
+        createWorkflowLiquidEngine().parseAndRenderSync(text, {
           inputs: { preview_invocation_count: 3 },
-          steps: {
-            draft_creation: { output: { structured_output: { rule: {} } } },
-            preview_creation: { output: preview },
-          },
+          steps: { preview_creation: { output: preview }, post_backtest_error: posted },
         });
+      const counted = { succeeded: true, is_aborted: false, alert_count: 5 };
+      const inconclusive =
+        'Inconclusive: the backtest could not run, so the rule might not work as drafted.';
 
-      const skipped = render({ succeeded: false, no_matching_indices: true, error_text: 'w' });
-      expect(skipped).toContain('no index the Rule Coverage worker can read matches');
-      expect(skipped).not.toContain('expected matches');
-      expect(skipped).not.toContain('Backtest errors');
-
-      const unreadable = render({ succeeded: false, unreadable_indices: 'custom-xdr-*' });
-      expect(unreadable).toContain('cannot read these drafted rule indices: `custom-xdr-*`');
-      expect(unreadable).not.toContain('expected matches');
-
-      const counted = render({ succeeded: true, is_aborted: false, alert_count: 4 });
-      expect(counted).toContain('4 expected matches over 3 simulated runs');
-
-      const capped = render({
-        succeeded: true,
-        is_aborted: false,
-        alert_count: 300,
-        alert_limit_reached: true,
-      });
-      expect(capped).toContain('At least 300 expected matches over 3 simulated runs');
-      expect(capped).toContain('maximum alerts per execution');
-    });
-
-    // A backtest that errored is inconclusive. The proposal says so and points to the
-    // investigation, where the error is posted, unless that post failed.
-    it('calls a backtest that errored inconclusive and points to the investigation', () => {
-      const comment = String(inputsOf(stepByName('propose_creation')).comment);
-      const render = (posted: Record<string, unknown>) =>
-        createWorkflowLiquidEngine().parseAndRenderSync(comment, {
-          steps: {
-            draft_creation: { output: { structured_output: { rule: {} } } },
-            preview_creation: { output: { succeeded: false, error_text: 'boom; ' } },
-            post_backtest_error: posted,
-          },
-        });
-
-      const errored = render({});
-      expect(errored).toContain('Inconclusive: the backtest could not run');
-      expect(errored).toContain('The error is in the investigation.');
-      expect(errored).not.toContain('boom');
-      expect(render({ error: { message: 'failed' } })).not.toContain('in the investigation');
+      expect(render({ no_matching_indices: true })).toMatch(
+        /^Not run: no index the Rule Coverage worker can read/
+      );
+      expect(render({ unreadable_indices: 'custom-xdr-*' })).toMatch(
+        /^Not run: .* cannot read these drafted rule indices: `custom-xdr-\*`/
+      );
+      expect(render(counted)).toBe('5 expected matches over 3 simulated runs.');
+      expect(render({ ...counted, alert_limit_reached: true })).toBe(
+        "At least 5 expected matches over 3 simulated runs. The preview stopped at the rule's maximum alerts per execution, so the real number is higher."
+      );
+      expect(render({ ...counted, partial_data: true, skipped_clusters: 'remote_lab' })).toBe(
+        "At least 5 expected matches over 3 simulated runs. Some of the rule's data could not be searched (skipped clusters: `remote_lab`), so the real number may be higher."
+      );
+      expect(render({ error_text: 'boom; ' })).toBe(
+        `${inconclusive} The error is in the investigation.`
+      );
+      expect(render({ error_text: 'boom; ' }, { error: { message: 'failed' } })).toBe(inconclusive);
     });
 
     // The error is posted to the investigation only when the proposal has no explanation
@@ -384,7 +359,7 @@ describe('Detection Rule Creation worker', () => {
     it('proposes the draft whatever the preview returned', () => {
       expect(stepByName('propose_creation')?.if).not.toContain('preview_creation');
       expect(String(inputsOf(stepByName('propose_creation')).comment)).toContain(
-        'steps.preview_creation.output.alert_count'
+        '{{ steps.describe_backtest.output.text | strip }}'
       );
     });
 
