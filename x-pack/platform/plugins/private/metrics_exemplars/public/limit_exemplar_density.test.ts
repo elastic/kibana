@@ -79,14 +79,14 @@ describe('limitExemplarDensity', () => {
 
   describe('threshold', () => {
     it('derives the threshold from the whole chart, not from each slice', () => {
-      const firstSlice = allInOneSliceDataset(100, 95, 90);
+      const firstSlice = allInOneSliceDataset(100, 97, 90);
       const outlier = generateExemplar({ slice: SLICE_COUNT - 1, value: 0 });
 
       const alone = limitExemplarDensity(firstSlice, RANGE);
       const withOutlier = limitExemplarDensity([...firstSlice, outlier], RANGE);
 
-      // Alone, the threshold is about 8, so 90 survives. The outlier in the last slice raises it
-      // to about 83, so only 100 does.
+      // Alone, the threshold is about 4, so 90 survives. The outlier in the last slice raises it
+      // to about 42, so only 100 does.
       expect(getExemplarValues(alone)).toEqual([100, 90]);
       expect(getExemplarValues(withOutlier)).toEqual([100, outlier.value]);
     });
