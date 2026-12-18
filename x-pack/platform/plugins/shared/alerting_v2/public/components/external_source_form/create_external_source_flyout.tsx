@@ -16,10 +16,13 @@ import {
   EuiFlyoutHeader,
   EuiTitle,
 } from '@elastic/eui';
+import type { ExternalSourceResponse } from '@kbn/alerting-v2-schemas';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { useCreateExternalSource } from '../../hooks/use_create_external_source';
+import { useRotateExternalSourceToken } from '../../hooks/use_rotate_external_source_token';
+import { ExternalSourceCredentials } from './external_source_credentials';
 import { ExternalSourceForm } from './external_source_form';
 import { toCreatePayload } from './form_utils';
 import type { ExternalSourceFormValues } from './types';
@@ -37,6 +40,19 @@ export const CreateExternalSourceFlyout = ({
   onDone,
 }: CreateExternalSourceFlyoutProps) => {
   const { mutateAsync: createExternalSource, isLoading: isCreating } = useCreateExternalSource();
+  const { mutateAsync: rotateToken, isLoading: isGeneratingToken } = useRotateExternalSourceToken();
+  const [created, setCreated] = useState<ExternalSourceResponse | undefined>();
+  const [ingestToken, setIngestToken] = useState<string | undefined>();
+
+  const generateToken = useCallback(
+    async (connectorId: string) => {
+      const result = await rotateToken(connectorId).catch(() => undefined);
+      if (result) {
+        setIngestToken(result.ingestToken);
+      }
+    },
+    [rotateToken]
+  );
 
   const connect = useCallback(
     async (values: ExternalSourceFormValues) => {
@@ -44,15 +60,21 @@ export const CreateExternalSourceFlyout = ({
       if (!source) {
         return;
       }
-      onDone();
+      setCreated(source);
+      await generateToken(source.connector_id);
     },
-    [createExternalSource, onDone]
+    [createExternalSource, generateToken]
   );
 
   const { methods, handleSubmit, canSubmit } = useExternalSourceForm({ onSubmit: connect });
+  const isBusy = isCreating || isGeneratingToken;
 
   const handleClose = () => {
-    if (isCreating) {
+    if (isBusy) {
+      return;
+    }
+    if (created) {
+      onDone();
       return;
     }
     onClose();
@@ -62,56 +84,91 @@ export const CreateExternalSourceFlyout = ({
     <EuiFlyout
       onClose={handleClose}
       aria-labelledby={FLYOUT_TITLE_ID}
-      size="s"
+      size="m"
       ownFocus
-      outsideClickCloses={isCreating ? false : undefined}
-      hideCloseButton={isCreating}
+      outsideClickCloses={isBusy ? false : undefined}
+      hideCloseButton={isBusy}
       data-test-subj="externalSourceFlyout"
     >
       <EuiFlyoutHeader hasBorder>
         <EuiTitle size="m" id={FLYOUT_TITLE_ID}>
           <h2 data-test-subj="externalSourceFlyoutTitle">
-            <FormattedMessage
-              id="xpack.alertingV2.externalSources.flyout.title"
-              defaultMessage="Connect source"
-            />
+            {created ? (
+              <FormattedMessage
+                id="xpack.alertingV2.externalSources.flyout.credentialsTitle"
+                defaultMessage="Connect your source"
+              />
+            ) : (
+              <FormattedMessage
+                id="xpack.alertingV2.externalSources.flyout.title"
+                defaultMessage="Connect source"
+              />
+            )}
           </h2>
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        <FormProvider {...methods}>
-          <ExternalSourceForm isDisabled={isCreating} />
-        </FormProvider>
+        {created ? (
+          <ExternalSourceCredentials
+            type={created.type}
+            connectorId={created.connector_id}
+            ingestToken={ingestToken}
+            isGeneratingToken={isGeneratingToken}
+            onGenerateToken={() => generateToken(created.connector_id)}
+          />
+        ) : (
+          <FormProvider {...methods}>
+            <ExternalSourceForm isDisabled={isCreating} />
+          </FormProvider>
+        )}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween">
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              onClick={handleClose}
-              isDisabled={isCreating}
-              data-test-subj="externalSourceCancelButton"
-            >
-              <FormattedMessage
-                id="xpack.alertingV2.externalSources.flyout.cancel"
-                defaultMessage="Cancel"
-              />
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              fill
-              onClick={handleSubmit}
-              isLoading={isCreating}
-              isDisabled={!canSubmit}
-              data-test-subj="externalSourceSubmitButton"
-            >
-              <FormattedMessage
-                id="xpack.alertingV2.externalSources.flyout.connect"
-                defaultMessage="Connect"
-              />
-            </EuiButton>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        {created ? (
+          <EuiFlexGroup justifyContent="flexEnd">
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                fill
+                onClick={handleClose}
+                isDisabled={isBusy}
+                data-test-subj="externalSourceDoneButton"
+              >
+                <FormattedMessage
+                  id="xpack.alertingV2.externalSources.flyout.done"
+                  defaultMessage="Done"
+                />
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ) : (
+          <EuiFlexGroup justifyContent="spaceBetween">
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                onClick={handleClose}
+                isDisabled={isCreating}
+                data-test-subj="externalSourceCancelButton"
+              >
+                <FormattedMessage
+                  id="xpack.alertingV2.externalSources.flyout.cancel"
+                  defaultMessage="Cancel"
+                />
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                fill
+                onClick={handleSubmit}
+                isLoading={isCreating}
+                isDisabled={!canSubmit}
+                data-test-subj="externalSourceSubmitButton"
+              >
+                <FormattedMessage
+                  id="xpack.alertingV2.externalSources.flyout.connect"
+                  defaultMessage="Connect"
+                />
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
       </EuiFlyoutFooter>
     </EuiFlyout>
   );

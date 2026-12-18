@@ -23,7 +23,7 @@ import { CoreStart, useService } from '@kbn/core-di-browser';
 import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS } from '../../../common/external_sources/external_source_connector_type_ids';
 import { useDeleteExternalSource } from '../../hooks/use_delete_external_source';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
-import { buildExternalSourceWebhookUrl } from '../../lib/external_sources/build_external_source_webhook_url';
+import { getExternalSourceWebhookUrl } from '../../lib/external_sources/get_external_source_webhook_url';
 import { UserCapabilities } from '../../services/user_capabilities';
 import { DeleteExternalSourceConfirmModal } from './delete_external_source_confirm_modal';
 import { ExternalSourceActionsMenu } from './external_source_actions_menu';
@@ -124,12 +124,7 @@ export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSource
     () =>
       getColumns({
         getWebhookUrl: ({ type, connectorId }) =>
-          buildExternalSourceWebhookUrl({
-            basePath,
-            origin: window.location.origin,
-            type,
-            connectorId,
-          }),
+          getExternalSourceWebhookUrl({ basePath, type, connectorId }).url,
         onDelete: canWriteAlerts ? setSourceToDelete : undefined,
       }),
     [basePath, canWriteAlerts]

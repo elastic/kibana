@@ -20,7 +20,9 @@ import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { createDiTestWrapper } from '../../test_utils/di_test_wrapper';
 import { CreateExternalSourceFlyout } from './create_external_source_flyout';
 
+const ROTATE_TOKEN_PATH = '/internal/actions/connector/connector-1/_rotate_event_token';
 const CREATED_SOURCE = { id: 'source-1', type: 'datadog', connector_id: 'connector-1' };
+const INGEST_TOKEN = { ingest_token: 'secret-token' };
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -225,11 +227,13 @@ describe('CreateExternalSourceFlyout', () => {
     const user = userEvent.setup({ delay: null });
     const { http, onClose, onDone } = renderFlyout();
     let resolveCreate: (source: typeof CREATED_SOURCE) => void = () => {};
-    http.post.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveCreate = resolve;
-      })
-    );
+    http.post
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        })
+      )
+      .mockResolvedValueOnce(INGEST_TOKEN);
 
     await fillForm(user, { name: 'Production Datadog' });
     await user.click(getSubmitButton());
@@ -243,14 +247,20 @@ describe('CreateExternalSourceFlyout', () => {
 
     resolveCreate(CREATED_SOURCE);
 
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId('externalSourceIngestToken')).toHaveValue('secret-token');
+    expect(onDone).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTestId('externalSourceDoneButton'));
+
+    expect(onDone).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
   }, 30_000);
 
-  it('creates the source and closes the flyout', async () => {
+  it('creates the source, mints the ingest token, and shows the credentials', async () => {
     const user = userEvent.setup({ delay: null });
     const { http, notifications, onClose, onDone } = renderFlyout();
-    http.post.mockResolvedValueOnce(CREATED_SOURCE);
+    http.post.mockResolvedValueOnce(CREATED_SOURCE).mockResolvedValueOnce(INGEST_TOKEN);
 
     await fillForm(user, { name: 'Production Datadog', description: 'Owned by SRE' });
     await user.click(screen.getByTestId('externalSourceKindInput-signal'));
@@ -258,35 +268,48 @@ describe('CreateExternalSourceFlyout', () => {
     await user.type(within(tagsInput).getByTestId('comboBoxSearchInput'), 'prod{Enter}');
     await user.click(screen.getByTestId('externalSourceSubmitButton'));
 
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId('externalSourceIngestToken')).toHaveValue('secret-token');
+    expect(screen.getByTestId('externalSourceFlyoutTitle')).toHaveTextContent(
+      'Connect your source'
+    );
+    expect(screen.getByTestId('externalSourceWebhookUrl')).toHaveValue(
+      '/api/actions/events/.datadog/connector-1'
+    );
+    expect(onDone).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-    expect(http.post).toHaveBeenCalledTimes(1);
-    expect(http.post).toHaveBeenCalledWith(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
+    expect(http.post).toHaveBeenCalledTimes(2);
+    expect(http.post).toHaveBeenNthCalledWith(1, ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
       body: JSON.stringify({
         type: 'datadog',
         kind: 'signal',
         metadata: { name: 'Production Datadog', description: 'Owned by SRE', tags: ['prod'] },
       }),
     });
+    expect(http.post).toHaveBeenNthCalledWith(2, ROTATE_TOKEN_PATH);
     expect(notifications.toasts.addError).not.toHaveBeenCalled();
     expect(notifications.toasts.addSuccess).toHaveBeenCalledWith(
       'Connected external source "Production Datadog"'
     );
-    expect(screen.queryByTestId('externalSourceCredentials')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('externalSourceDoneButton'));
+
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   }, 30_000);
 
   it('sends routing tags for an alert source', async () => {
     const user = userEvent.setup({ delay: null });
     const { http, onDone } = renderFlyout();
-    http.post.mockResolvedValueOnce(CREATED_SOURCE);
+    http.post.mockResolvedValueOnce(CREATED_SOURCE).mockResolvedValueOnce(INGEST_TOKEN);
 
     await fillForm(user, { name: 'Production Datadog' });
     const routingTagsInput = screen.getByTestId('externalSourceRoutingTagsInput');
     await user.type(within(routingTagsInput).getByTestId('comboBoxSearchInput'), 'sre{Enter}');
     await user.click(screen.getByTestId('externalSourceSubmitButton'));
 
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(http.post).toHaveBeenCalledWith(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
+    expect(await screen.findByTestId('externalSourceIngestToken')).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(http.post).toHaveBeenNthCalledWith(1, ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
       body: JSON.stringify({
         type: 'datadog',
         kind: 'alert',
@@ -298,7 +321,7 @@ describe('CreateExternalSourceFlyout', () => {
   it('drops routing tags entered before switching to a signal source', async () => {
     const user = userEvent.setup({ delay: null });
     const { http, onDone } = renderFlyout();
-    http.post.mockResolvedValueOnce(CREATED_SOURCE);
+    http.post.mockResolvedValueOnce(CREATED_SOURCE).mockResolvedValueOnce(INGEST_TOKEN);
 
     await fillForm(user, { name: 'Production Datadog' });
     const routingTagsInput = screen.getByTestId('externalSourceRoutingTagsInput');
@@ -306,8 +329,9 @@ describe('CreateExternalSourceFlyout', () => {
     await user.click(screen.getByTestId('externalSourceKindInput-signal'));
     await user.click(screen.getByTestId('externalSourceSubmitButton'));
 
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(http.post).toHaveBeenCalledWith(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
+    expect(await screen.findByTestId('externalSourceIngestToken')).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(http.post).toHaveBeenNthCalledWith(1, ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
       body: JSON.stringify({
         type: 'datadog',
         kind: 'signal',
@@ -346,6 +370,33 @@ describe('CreateExternalSourceFlyout', () => {
     expect(screen.getByTestId('externalSourceSubmitButton')).toBeEnabled();
     expect(onDone).not.toHaveBeenCalled();
   });
+
+  it('keeps the created source and lets the user retry when minting the token fails', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { http, notifications } = renderFlyout();
+    http.post
+      .mockResolvedValueOnce(CREATED_SOURCE)
+      .mockRejectedValueOnce(new Error('Rotation failed'))
+      .mockResolvedValueOnce({ ingest_token: 'second-token' });
+
+    await fillForm(user, { name: 'Production Datadog' });
+    await user.click(screen.getByTestId('externalSourceSubmitButton'));
+
+    expect(await screen.findByTestId('externalSourceTokenMissing')).toBeInTheDocument();
+    expect(notifications.toasts.addError).toHaveBeenCalledWith(expect.any(Error), {
+      title: 'Failed to generate the ingest token',
+    });
+    expect(notifications.toasts.addSuccess).toHaveBeenCalledWith(
+      'Connected external source "Production Datadog"'
+    );
+
+    await user.click(screen.getByTestId('externalSourceGenerateToken'));
+
+    expect(await screen.findByTestId('externalSourceIngestToken')).toHaveValue('second-token');
+    expect(screen.queryByTestId('externalSourceTokenMissing')).not.toBeInTheDocument();
+    expect(http.post).toHaveBeenCalledTimes(3);
+    expect(http.post).toHaveBeenNthCalledWith(3, ROTATE_TOKEN_PATH);
+  }, 30_000);
 
   it('closes without reporting a created source when cancelled', async () => {
     const user = userEvent.setup({ delay: null });
