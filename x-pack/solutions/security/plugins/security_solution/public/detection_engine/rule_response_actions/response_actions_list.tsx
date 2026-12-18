@@ -21,8 +21,6 @@ interface ResponseActionsListProps {
   removeItem: (id: number) => void;
 }
 
-const GhostFormField = () => <></>;
-
 export const ResponseActionsList = React.memo<ResponseActionsListProps>(({ items, removeItem }) => {
   const { detailName: ruleId } = useParams<{ detailName: string }>();
   const { data: rule } = useRule(ruleId);
@@ -46,9 +44,17 @@ export const ResponseActionsList = React.memo<ResponseActionsListProps>(({ items
         return (
           <div key={actionItem.id} data-test-subj={`response-actions-list-item-${index}`}>
             <EuiSpacer size="m" />
-            <ResponseActionTypeForm item={actionItem} onDeleteAction={removeItem} />
-
-            <UseField path={`${actionItem.path}.actionTypeId`} component={GhostFormField} />
+            {/* The type comes from the field's own state, which stays with the card when a card
+                above it is removed. The form data looked up by the new path is stale for a render. */}
+            <UseField<string> path={`${actionItem.path}.actionTypeId`}>
+              {({ value: actionTypeId }) => (
+                <ResponseActionTypeForm
+                  item={actionItem}
+                  actionTypeId={actionTypeId}
+                  onDeleteAction={removeItem}
+                />
+              )}
+            </UseField>
           </div>
         );
       })}

@@ -1,0 +1,218 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { render, act, screen, fireEvent } from '@testing-library/react';
+import type { FormHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
+import { Form, UseArray, useForm } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
+import { TestProviders } from '../../common/mock';
+import { ResponseActionsList } from './response_actions_list';
+
+// Osquery card bodies that were (re)mounted, to detect remounts of the cards that should survive
+const mockMountedOsqueryBodies: string[] = [];
+
+jest.mock('react-router-dom', () => ({
+  ...jest.requireActual('react-router-dom'),
+  useParams: () => ({}),
+}));
+jest.mock('../rule_management/logic', () => ({ useRule: () => ({}) }));
+jest.mock('../../common/components/user_privileges');
+jest.mock('../../common/hooks/use_experimental_features', () => ({
+  useIsExperimentalFeatureEnabled: () => true,
+}));
+jest.mock('../../common/lib/kibana', () => ({
+  ...jest.requireActual('../../common/lib/kibana'),
+  useKibana: () => ({
+    services: { docLinks: { links: { securitySolution: { responseActions: '' } } } },
+  }),
+}));
+
+// The real osquery inner form comes from the osquery plugin. Like it, this one binds to the form at
+// the card's path, reads the form default value only if the card is not new, and keeps its own
+// state initialized once when it mounts, so a remount would be visible.
+jest.mock('./osquery/osquery_response_action', () => {
+  const { useState, useEffect } = jest.requireActual('react');
+  const { UseField } = jest.requireActual('@kbn/es-ui-shared-plugin/static/forms/hook_form_lib');
+
+  interface QueryFieldProps {
+    field: { value?: { query: string }; setValue: (value: { query: string }) => void };
+  }
+  const QueryField = ({ field }: QueryFieldProps) => {
+    const [query, setQuery] = useState(field.value?.query ?? '');
+    useEffect(() => {
+      mockMountedOsqueryBodies.push('osquery');
+    }, []);
+    return (
+      <input
+        data-test-subj="query"
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          field.setValue({ query: event.target.value });
+        }}
+      />
+    );
+  };
+
+  return {
+    OsqueryResponseAction: ({ item }: { item: { path: string; isNew: boolean } }) => (
+      <UseField
+        path={`${item.path}.params`}
+        component={QueryField}
+        readDefaultValueOnForm={!item.isNew}
+      />
+    ),
+  };
+});
+
+const osquery = (query: string) => ({ actionTypeId: '.osquery', params: { query } });
+const isolate = { actionTypeId: '.endpoint', params: { command: 'isolate' } };
+const isolateWithComment = {
+  actionTypeId: '.endpoint',
+  params: { command: 'isolate', comment: 'Keep this isolation comment' },
+};
+const killProcess = {
+  actionTypeId: '.endpoint',
+  params: {
+    command: 'kill-process',
+    comment: 'Kill it',
+    config: { overwrite: false, field: 'process.entity_id', kill_descendants: true },
+  },
+};
+
+describe('ResponseActionsList: removing a card keeps the data of the cards below it', () => {
+  let form: FormHook;
+
+  const renderCards = (responseActions?: object[]) => {
+    const Cards = () => {
+      ({ form } = useForm({ defaultValue: { responseActions } }));
+      return (
+        <Form form={form}>
+          <UseArray path="responseActions" initialNumberOfItems={0}>
+            {({ items, addItem, removeItem }) => (
+              <>
+                <button type="button" data-test-subj="add" onClick={addItem} />
+                <ResponseActionsList items={items} removeItem={removeItem} />
+              </>
+            )}
+          </UseArray>
+        </Form>
+      );
+    };
+
+    render(
+      <TestProviders>
+        <Cards />
+      </TestProviders>
+    );
+  };
+
+  // Runs the action and lets the form settle: effects, and the form data update that the form
+  // sends on a resolved Promise.
+  const run = (action: () => void = () => {}) =>
+    act(async () => {
+      action();
+    });
+
+  const setValue = (path: string, value: unknown) => run(() => form.setFieldValue(path, value));
+
+  const addCard = async (index: number, actionTypeId: string) => {
+    await run(() => fireEvent.click(screen.getByTestId('add')));
+    await setValue(`responseActions[${index}].actionTypeId`, actionTypeId);
+  };
+
+  const addOsqueryCard = async (index: number, query: string) => {
+    await addCard(index, '.osquery');
+    const [newQueryInput] = screen.getAllByTestId('query').slice(-1);
+    await run(() => fireEvent.change(newQueryInput, { target: { value: query } }));
+  };
+
+  const addDefendCard = async (index: number, command: string) => {
+    await addCard(index, '.endpoint');
+    await setValue(`responseActions[${index}].params.command`, command);
+  };
+
+  // Set through the form: the EUI select and combo box are impractical to drive in jsdom
+  const configureKillProcess = async (index: number) => {
+    await setValue(`responseActions[${index}].params.config.overwrite`, false);
+    await setValue(`responseActions[${index}].params.config.field`, 'process.entity_id');
+    await setValue(`responseActions[${index}].params.config.kill_descendants`, true);
+    await setValue(`responseActions[${index}].params.comment`, 'Kill it');
+  };
+
+  const removeCard = async (index: number) => {
+    mockMountedOsqueryBodies.length = 0;
+    await run(() => fireEvent.click(screen.getAllByTestId('remove-response-action')[index]));
+  };
+
+  describe('saved rule', () => {
+    it.each([
+      ['Defend above Osquery', [isolateWithComment, osquery('A')], [osquery('A')]],
+      ['Osquery above Defend', [osquery('A'), isolateWithComment], [isolateWithComment]],
+      [
+        'Defend above two Osquery',
+        [isolateWithComment, osquery('A'), osquery('B')],
+        [osquery('A'), osquery('B')],
+      ],
+    ])('%s: removing the first card', async (_, saved, expected) => {
+      renderCards(saved);
+      await run();
+
+      await removeCard(0);
+
+      expect(mockMountedOsqueryBodies).toEqual([]);
+      expect(form.getFormData().responseActions).toEqual(expected);
+    });
+  });
+
+  describe('new cards', () => {
+    it('keeps the Defend action and comment when the Osquery card above it is removed', async () => {
+      renderCards();
+      await addOsqueryCard(0, 'A');
+      await addDefendCard(1, 'isolate');
+      await setValue('responseActions[1].params.comment', 'Keep this isolation comment');
+
+      await removeCard(0);
+
+      expect(form.getFormData().responseActions).toEqual([isolateWithComment]);
+    });
+
+    it('keeps the Osquery query when the Defend card above it is removed', async () => {
+      renderCards();
+      await addDefendCard(0, 'isolate');
+      await addOsqueryCard(1, 'A');
+
+      await removeCard(0);
+
+      expect(mockMountedOsqueryBodies).toEqual([]);
+      expect(form.getFormData().responseActions).toEqual([osquery('A')]);
+    });
+
+    it('keeps the kill process settings when the isolate card above it is removed', async () => {
+      renderCards();
+      await addDefendCard(0, 'isolate');
+      await addDefendCard(1, 'kill-process');
+      await configureKillProcess(1);
+
+      await removeCard(0);
+
+      expect(form.getFormData().responseActions).toEqual([killProcess]);
+    });
+
+    it('keeps the kill process settings when the middle card is removed', async () => {
+      renderCards();
+      await addDefendCard(0, 'isolate');
+      await addDefendCard(1, 'suspend-process');
+      await addDefendCard(2, 'kill-process');
+      await configureKillProcess(2);
+
+      await removeCard(1);
+
+      expect(form.getFormData().responseActions).toEqual([isolate, killProcess]);
+    });
+  });
+});

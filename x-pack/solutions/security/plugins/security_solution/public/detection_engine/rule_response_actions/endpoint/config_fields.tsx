@@ -17,16 +17,19 @@ import { KillDescendantsField } from './kill_descendants_field';
 
 interface AdditionalConfigFieldProps {
   basePath: string;
+  /** The selected command. Not read from the form data by path, see `ActionTypeField`. */
+  command: string;
   disabled: boolean;
   readDefaultValueOnForm: boolean;
 }
 
-export const ConfigFieldsComponent = (props: AdditionalConfigFieldProps) => {
+export const ConfigFieldsComponent = ({
+  command: currentCommand,
+  ...props
+}: AdditionalConfigFieldProps) => {
   const { basePath, disabled, readDefaultValueOnForm } = props;
-  const commandPath = `${basePath}.command`;
   const overWritePath = `${basePath}.config.overwrite`;
-  const [data] = useFormData({ watch: [commandPath, overWritePath] });
-  const currentCommand = get(data, commandPath);
+  const [data] = useFormData({ watch: [overWritePath] });
   const currentOverwrite = get(data, overWritePath);
   const isAutomatedRunScriptEnabled = useIsExperimentalFeatureEnabled(
     'responseActionsEndpointAutomatedRunScript'

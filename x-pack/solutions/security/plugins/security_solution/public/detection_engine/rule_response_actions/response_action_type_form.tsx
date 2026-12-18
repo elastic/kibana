@@ -30,6 +30,8 @@ import type { ArrayItem } from '../../shared_imports';
 
 interface ResponseActionTypeFormProps {
   item: ArrayItem;
+  /** Not read from the form data by path, see `ResponseActionsList`. */
+  actionTypeId: string;
   onDeleteAction: (id: number) => void;
 }
 
@@ -41,7 +43,11 @@ const StyledEuiAccordion = styled(EuiAccordion)`
   }
 `;
 
-const ResponseActionTypeFormComponent = ({ item, onDeleteAction }: ResponseActionTypeFormProps) => {
+const ResponseActionTypeFormComponent = ({
+  item,
+  actionTypeId,
+  onDeleteAction,
+}: ResponseActionTypeFormProps) => {
   const [_isOpen, setIsOpen] = useState(true);
 
   const [data] = useFormData();
@@ -49,22 +55,22 @@ const ResponseActionTypeFormComponent = ({ item, onDeleteAction }: ResponseActio
   const editDisabled = useCheckEndpointPermissions(action) ?? false;
 
   const getResponseActionTypeForm = useMemo(() => {
-    if (action?.actionTypeId === ResponseActionTypesEnum['.osquery']) {
+    if (actionTypeId === ResponseActionTypesEnum['.osquery']) {
       return <OsqueryResponseAction item={item} />;
     }
-    if (action?.actionTypeId === ResponseActionTypesEnum['.endpoint']) {
+    if (actionTypeId === ResponseActionTypesEnum['.endpoint']) {
       return <EndpointResponseAction item={item} editDisabled={editDisabled} />;
     }
     // Place for other ResponseActionTypes
     return null;
-  }, [action?.actionTypeId, editDisabled, item]);
+  }, [actionTypeId, editDisabled, item]);
 
   const handleDelete = useCallback(() => {
     onDeleteAction(item.id);
   }, [item, onDeleteAction]);
 
   const renderButtonContent = useMemo(() => {
-    const { logo, name } = getActionDetails(action?.actionTypeId);
+    const { logo, name } = getActionDetails(actionTypeId);
     return (
       <EuiFlexGroup gutterSize="s" alignItems="center">
         <EuiFlexItem grow={false}>
@@ -75,7 +81,7 @@ const ResponseActionTypeFormComponent = ({ item, onDeleteAction }: ResponseActio
         </EuiFlexItem>
       </EuiFlexGroup>
     );
-  }, [action?.actionTypeId]);
+  }, [actionTypeId]);
 
   const renderExtraContent = useMemo(() => {
     return (

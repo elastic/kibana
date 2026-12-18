@@ -28,12 +28,19 @@ interface ActionTypeFieldProps {
   basePath: string;
   disabled: boolean;
   readDefaultValueOnForm: boolean;
+  /**
+   * Renders content that depends on the selected command. The command comes from this field's own
+   * state rather than from a lookup by path in the form data, which is stale for a moment after a
+   * card above is removed and its path shifts.
+   */
+  children?: (command: string) => React.ReactNode;
 }
 
 const ActionTypeFieldComponent = ({
   basePath,
   disabled,
   readDefaultValueOnForm,
+  children,
 }: ActionTypeFieldProps) => {
   const { endpointPrivileges } = useUserPrivileges();
   const [data] = useFormData();
@@ -111,16 +118,22 @@ const ActionTypeFieldComponent = ({
           },
         ],
       }}
-      component={SuperSelectField}
-      isDisabled={disabled}
-      componentProps={{
-        euiFieldProps: {
-          options: fieldOptions,
-          placeholder: CHOOSE_FROM_THE_LIST,
-          'data-test-subj': 'commandTypeField',
-        },
-      }}
-    />
+    >
+      {(field) => (
+        <>
+          <SuperSelectField
+            field={field}
+            isDisabled={disabled}
+            euiFieldProps={{
+              options: fieldOptions,
+              placeholder: CHOOSE_FROM_THE_LIST,
+              'data-test-subj': 'commandTypeField',
+            }}
+          />
+          {children?.(typeof field.value === 'string' ? field.value : '')}
+        </>
+      )}
+    </UseField>
   );
 };
 
