@@ -46,6 +46,7 @@ import { useDataView } from '../../../../../data_view_manager/hooks/use_data_vie
 import { useUpsellingMessage } from '../../../../hooks/use_upselling';
 import { useAppToasts } from '../../../../hooks/use_app_toasts';
 import { useKibana } from '../../../../lib/kibana';
+import { AppEventTypes } from '../../../../lib/telemetry';
 import { useInsightQuery } from './use_insight_query';
 import { type Provider, useInsightDataProviders } from './use_insight_data_providers';
 import { AlertDataContext } from '../../../../../flyout_v2/document/tools/investigation_guide/components/investigation_guide_view';
@@ -198,6 +199,7 @@ const LicensedInsightComponent = ({
   }, [hit, relativeFrom, relativeTo]);
 
   const isInSecurityApp = useIsInSecurityApp();
+  const { telemetry } = useKibana().services;
   const { openAdHocTimelineInNewTab } = useOpenTimelineInNewTab();
   const { totalCount, isQueryLoading, oldestTimestamp, hasError } = useInsightQuery({
     dataProviders,
@@ -225,8 +227,11 @@ const LicensedInsightComponent = ({
     }
   }, [oldestTimestamp, relativeTimerange]);
   const onOpenInNewTab = useCallback(() => {
+    telemetry.reportEvent(AppEventTypes.InvestigateActionClicked, {
+      entryPoint: 'investigation_guide',
+    });
     openAdHocTimelineInNewTab({ dataProviders, filters, timeRange: timerange });
-  }, [openAdHocTimelineInNewTab, dataProviders, filters, timerange]);
+  }, [telemetry, openAdHocTimelineInNewTab, dataProviders, filters, timerange]);
 
   if (isQueryLoading) {
     return <EuiLoadingSpinner />;
@@ -244,6 +249,7 @@ const LicensedInsightComponent = ({
       {isInSecurityApp ? (
         <InvestigateInTimelineButton
           asEmptyButton={false}
+          entryPoint="investigation_guide"
           isDisabled={hasError}
           dataProviders={dataProviders}
           filters={filters}

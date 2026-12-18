@@ -28,7 +28,7 @@ export interface UseInvestigateAttackInTimelineResult {
  */
 export const useInvestigateAttackInTimeline = (): UseInvestigateAttackInTimelineResult => {
   const { telemetry } = useKibana().services;
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { investigateInTimeline } = useInvestigateInTimeline({ entryPoint: null });
   const {
     timelinePrivileges: { read: canInvestigateInTimeline },
   } = useUserPrivileges();

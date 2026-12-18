@@ -13,7 +13,7 @@ import {
   DEFAULT_APP_TIME_RANGE,
   DEFAULT_TO,
 } from '../../../../../../common/constants';
-import { KibanaServices } from '../../../../lib/kibana';
+import { KibanaServices, useKibana } from '../../../../lib/kibana';
 import type { DefaultTimeRangeSetting } from '../../../../utils/default_date_settings';
 import { plugin, renderer as Renderer } from '.';
 import type { InvestigateInTimelineButtonProps } from '../../../event_details/investigate_in_timeline_button';
@@ -128,6 +128,26 @@ describe('insight component renderer', () => {
       );
       fireEvent.click(screen.getByTestId('insight-investigate-in-timeline-button'));
       expect(openAdHocTimelineInNewTab).toHaveBeenCalledTimes(1);
+    });
+    it('reports the click once with its entry point', () => {
+      const { reportEvent } = (useKibana as jest.Mock)().services.telemetry;
+      reportEvent.mockClear();
+      render(
+        <TestProviders>
+          <Renderer
+            label={'test label'}
+            description={'test description'}
+            providers={
+              '[[{"field":"event.category","value":"network","queryType":"phrase", "excluded": "false"}]]'
+            }
+          />
+        </TestProviders>
+      );
+      fireEvent.click(screen.getByTestId('insight-investigate-in-timeline-button'));
+      expect(reportEvent).toHaveBeenCalledTimes(1);
+      expect(reportEvent).toHaveBeenCalledWith('Investigate Action Clicked', {
+        entryPoint: 'investigation_guide',
+      });
     });
   });
 

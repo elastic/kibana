@@ -20,6 +20,8 @@ import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
 import { isEmpty } from 'lodash';
 import { createHistoryEntry } from '../../../../common/utils/global_query_string/helpers';
 import { useKibana } from '../../../../common/lib/kibana';
+import { AppEventTypes } from '../../../../common/lib/telemetry';
+import type { InvestigateActionEntryPoint } from '../../../../common/lib/telemetry';
 import { TimelineId } from '../../../../../common/types/timeline';
 import { TimelineTypeEnum } from '../../../../../common/api/timeline';
 import { sendAlertToTimelineAction } from '../actions';
@@ -38,6 +40,10 @@ import { INVESTIGATE_IN_TIMELINE_ACTION_ID } from '../../../../common/constants/
 interface UseInvestigateInTimelineActionProps {
   ecsRowData?: Ecs | Ecs[] | null;
   onInvestigateInTimelineAlertClick?: () => void;
+  /** The button that uses this hook, reported in telemetry */
+  entryPoint: InvestigateActionEntryPoint;
+  /** Id of the table the button belongs to, reported in telemetry */
+  scopeId?: string;
 }
 
 export const detectionExceptionList = (ecsData: Ecs): ExceptionListId[] => {
@@ -99,10 +105,13 @@ export const detectionExceptionList = (ecsData: Ecs): ExceptionListId[] => {
 export const useInvestigateInTimeline = ({
   ecsRowData,
   onInvestigateInTimelineAlertClick,
+  entryPoint,
+  scopeId,
 }: UseInvestigateInTimelineActionProps) => {
   const { addError } = useAppToasts();
   const {
     data: { search: searchStrategyClient },
+    telemetry,
   } = useKibana().services;
   const { startTransaction } = useStartTransaction();
 
@@ -175,6 +184,7 @@ export const useInvestigateInTimeline = ({
   );
 
   const investigateInTimelineAlertClick = useCallback(async () => {
+    telemetry.reportEvent(AppEventTypes.InvestigateActionClicked, { entryPoint, scopeId });
     createHistoryEntry();
     startTransaction({ name: ALERTS_ACTIONS.INVESTIGATE_IN_TIMELINE });
     if (onInvestigateInTimelineAlertClick) {
@@ -189,6 +199,9 @@ export const useInvestigateInTimeline = ({
       });
     }
   }, [
+    telemetry,
+    entryPoint,
+    scopeId,
     startTransaction,
     createTimeline,
     ecsRowData,

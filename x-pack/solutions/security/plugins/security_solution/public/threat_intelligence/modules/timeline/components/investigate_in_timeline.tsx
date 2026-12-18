@@ -13,12 +13,17 @@ import type { Indicator } from '../../../../../common/threat_intelligence/types/
 import { BUTTON_ICON_LABEL } from './translations';
 import { useInvestigateInTimeline } from '../../../hooks/use_investigate_in_timeline';
 import { extractTimelineCapabilities } from '../../../../common/utils/timeline_capabilities';
+import type { InvestigateActionEntryPoint } from '../../../../common/lib/telemetry';
 
 export interface InvestigateInTimelineProps {
   /**
    * Value passed to the timeline. Used in combination with field if is type of {@link Indicator}.
    */
   data: Indicator;
+  /**
+   * The place that renders this button, reported in telemetry.
+   */
+  entryPoint: InvestigateActionEntryPoint;
   /**
    * Click event to close the popover in the parent component
    */
@@ -39,10 +44,11 @@ export interface InvestigateInTimelineProps {
  */
 export const InvestigateInTimelineContextMenu: VFC<InvestigateInTimelineProps> = ({
   data,
+  entryPoint,
   onClick,
   'data-test-subj': dataTestSub,
 }) => {
-  const { investigateInTimelineFn } = useInvestigateInTimeline({ indicator: data });
+  const { investigateInTimelineFn } = useInvestigateInTimeline({ indicator: data, entryPoint });
   const {
     application: { capabilities },
   } = useKibana().services;
@@ -78,9 +84,10 @@ export const InvestigateInTimelineContextMenu: VFC<InvestigateInTimelineProps> =
  */
 export const InvestigateInTimelineButtonIcon: VFC<InvestigateInTimelineProps> = ({
   data,
+  entryPoint,
   'data-test-subj': dataTestSub,
 }) => {
-  const { investigateInTimelineFn } = useInvestigateInTimeline({ indicator: data });
+  const { investigateInTimelineFn } = useInvestigateInTimeline({ indicator: data, entryPoint });
   const {
     application: { capabilities },
   } = useKibana().services;

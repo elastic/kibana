@@ -15,9 +15,14 @@ import type { DataProvider } from '../../../../common/types';
 import { ACTION_INVESTIGATE_IN_TIMELINE } from '../../../detections/components/alerts_table/translations';
 import { useUserPrivileges } from '../user_privileges';
 import { useInvestigateInTimeline } from '../../hooks/timeline/use_investigate_in_timeline';
+import type { InvestigateActionEntryPoint } from '../../lib/telemetry';
 
 export interface InvestigateInTimelineButtonProps {
   asEmptyButton: boolean;
+  /**
+   * The place that renders this button, reported in telemetry.
+   */
+  entryPoint: InvestigateActionEntryPoint;
   /**
    * The data providers to apply to the timeline.
    */
@@ -60,6 +65,7 @@ export const InvestigateInTimelineButton: FC<
   PropsWithChildren<InvestigateInTimelineButtonProps>
 > = ({
   asEmptyButton,
+  entryPoint,
   children,
   dataProviders,
   filters,
@@ -73,7 +79,7 @@ export const InvestigateInTimelineButton: FC<
   'data-test-subj': dataTestSubj,
   ...rest
 }) => {
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { investigateInTimeline } = useInvestigateInTimeline({ entryPoint });
   const openTimelineCallback = useCallback(() => {
     investigateInTimeline({
       dataProviders,

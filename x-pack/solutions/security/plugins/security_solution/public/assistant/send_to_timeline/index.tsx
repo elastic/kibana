@@ -35,6 +35,7 @@ import { useDiscoverInTimelineContext } from '../../common/components/discover_i
 import { useShowTimeline } from '../../common/utils/timeline/use_show_timeline';
 import { useDiscoverState } from '../../timelines/components/timeline/tabs/esql/use_discover_state';
 import { useKibana } from '../../common/lib/kibana';
+import { AppEventTypes } from '../../common/lib/telemetry';
 import { useDataView } from '../../data_view_manager/hooks/use_data_view';
 import { useSignalIndexName } from '../../data_view_manager/hooks/use_signal_index_name';
 import { useSecurityDefaultPatterns } from '../../data_view_manager/hooks/use_security_default_patterns';
@@ -69,6 +70,7 @@ export const SendToTimelineButton: FC<PropsWithChildren<SendToTimelineButtonProp
   const { setDiscoverAppState } = useDiscoverState();
   const {
     application: { capabilities },
+    telemetry,
   } = useKibana().services;
   const { read: hasAccessToTimeline } = extractTimelineCapabilities(capabilities);
   const signalIndexName = useSignalIndexName();
@@ -76,6 +78,9 @@ export const SendToTimelineButton: FC<PropsWithChildren<SendToTimelineButtonProp
   const setSelectedDataView = useSelectDataView();
 
   const configureAndOpenTimeline = useCallback(async () => {
+    telemetry.reportEvent(AppEventTypes.InvestigateActionClicked, {
+      entryPoint: 'ai_assistant_code_block',
+    });
     // Hide the assistant overlay so timeline can be seen (noop if using assistant in timeline)
     showAssistantOverlay({ showOverlay: false });
 
@@ -255,6 +260,7 @@ export const SendToTimelineButton: FC<PropsWithChildren<SendToTimelineButtonProp
     signalIndexName,
     setDiscoverAppState,
     defaultDiscoverAppState,
+    telemetry,
   ]);
 
   // As we work around timeline visibility issues, we will disable the button if timeline isn't available

@@ -162,6 +162,7 @@ export const TakeActionButton = memo(
     const { investigateInTimelineActionItems } = useInvestigateInTimeline({
       ecsRowData: ecsData,
       onInvestigateInTimelineAlertClick: closePopoverHandler,
+      entryPoint: 'document_flyout_take_action',
     });
 
     const noteItems = useMemo(

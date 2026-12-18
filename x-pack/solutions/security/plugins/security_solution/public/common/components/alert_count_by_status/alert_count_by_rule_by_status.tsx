@@ -111,7 +111,7 @@ export const AlertCountByRuleByStatus = React.memo(
 
     const queryId = `${ALERT_COUNT_BY_RULE_BY_STATUS}-by-${entityType}`;
     const { toggleStatus, setToggleStatus } = useQueryToggle(queryId);
-    const { investigateInTimeline } = useInvestigateInTimeline();
+    const { investigateInTimeline } = useInvestigateInTimeline({ entryPoint: 'alerts_by_rule' });
 
     const [selectedStatusesByField, setSelectedStatusesByField] = useLocalStorage<StatusSelection>({
       defaultValue: {

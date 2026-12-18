@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import React from 'react';
 import { renderHook } from '@testing-library/react';
 import { useAddBulkToTimelineAction } from './use_add_bulk_to_timeline';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { TableId } from '@kbn/securitysolution-data-table';
 import { PageScope } from '../../../../data_view_manager/constants';
 import { TestProviders } from '../../../../common/mock';
+import { createStartServicesMock } from '../../../../common/lib/kibana/kibana_react.mock';
 
 // Mock all dependencies
 jest.mock('../../../../common/components/user_privileges');
@@ -77,6 +79,32 @@ describe('useAddBulkToTimelineAction', () => {
         icon: 'timeline',
         groupId: 'timeline',
       });
+    });
+  });
+
+  it('should report the entry point and the table id once per click', () => {
+    mockUseUserPrivileges.mockReturnValue({
+      timelinePrivileges: { read: true },
+    });
+    const startServices = createStartServicesMock();
+    const { result } = renderHook(() => useAddBulkToTimelineAction(defaultProps), {
+      wrapper: ({ children }: React.PropsWithChildren) => (
+        <TestProviders startServices={startServices}>{children}</TestProviders>
+      ),
+    });
+
+    result.current[0].onClick(
+      [{ _id: 'alert-1', _index: 'index', data: [], ecs: { _id: 'alert-1' } }],
+      false,
+      jest.fn(),
+      jest.fn(),
+      jest.fn()
+    );
+
+    expect(startServices.telemetry.reportEvent).toHaveBeenCalledTimes(1);
+    expect(startServices.telemetry.reportEvent).toHaveBeenCalledWith('Investigate Action Clicked', {
+      entryPoint: 'bulk_action',
+      scopeId: TableId.alertsOnAlertsPage,
     });
   });
 

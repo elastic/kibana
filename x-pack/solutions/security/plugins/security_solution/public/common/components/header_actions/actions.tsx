@@ -202,6 +202,8 @@ const ActionsComponent: React.FC<ActionsComponentProps> = ({
             ariaLabel={i18n.SEND_ALERT_TO_TIMELINE_FOR_ROW({ ariaRowindex, columnValues })}
             key="investigate-in-timeline"
             ecsRowData={ecsData}
+            entryPoint="row_action"
+            scopeId={timelineId}
           />
         )}
         {!isEventViewer && showNotes && (

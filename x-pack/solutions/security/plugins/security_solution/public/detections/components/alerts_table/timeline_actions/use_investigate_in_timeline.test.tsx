@@ -223,7 +223,10 @@ const mockTimelineTemplateResponse = {
 const props = {
   ecsRowData,
   onInvestigateInTimelineAlertClick: jest.fn(),
+  entryPoint: 'row_action' as const,
 };
+
+const mockReportEvent = jest.fn();
 
 const addTimelineSpy = jest.spyOn(timelineActions, 'addTimeline');
 
@@ -323,6 +326,7 @@ describe('useInvestigateInTimeline', () => {
           search: mockSearchStrategyClient,
           query: jest.fn(),
         },
+        telemetry: { reportEvent: mockReportEvent },
       },
     });
     (useUserPrivileges as jest.Mock).mockReturnValue({
@@ -352,6 +356,23 @@ describe('useInvestigateInTimeline', () => {
         fireEvent.click(getByTestId('investigate-in-timeline-action-item'));
       });
       expect(mockSendAlertToTimeline).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('reports the entry point and the table id once on click', () => {
+    const { result } = renderHook(
+      () => useInvestigateInTimeline({ ...props, scopeId: 'alerts-page' }),
+      { wrapper: TestProviders }
+    );
+    const { getByTestId } = renderContextMenu(result.current.investigateInTimelineActionItems);
+    expect(mockReportEvent).not.toHaveBeenCalled();
+    act(() => {
+      fireEvent.click(getByTestId('investigate-in-timeline-action-item'));
+    });
+    expect(mockReportEvent).toHaveBeenCalledTimes(1);
+    expect(mockReportEvent).toHaveBeenCalledWith('Investigate Action Clicked', {
+      entryPoint: 'row_action',
+      scopeId: 'alerts-page',
     });
   });
 

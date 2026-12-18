@@ -144,6 +144,7 @@ export const alertCountColumn = (
     return (
       <InvestigateInTimelineButton
         asEmptyButton={true}
+        entryPoint="flyout_prevalence"
         dataProviders={dataProviders}
         filters={[]}
         timeRange={{ kind: 'absolute', from: data.from, to: data.to }}
@@ -214,6 +215,7 @@ export const documentCountColumn = (
     return (
       <InvestigateInTimelineButton
         asEmptyButton={true}
+        entryPoint="flyout_prevalence"
         dataProviders={dataProviders}
         filters={[]}
         timeRange={{ kind: 'absolute', from: data.from, to: data.to }}

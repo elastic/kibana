@@ -52,7 +52,9 @@ const InvestigateInTimelineRowControl = ({
   record,
   tableId,
 }: InvestigateInTimelineRowControlProps) => {
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { investigateInTimeline } = useInvestigateInTimeline({
+    entryPoint: 'entity_analytics_table_row',
+  });
   const euidApi = useEntityStoreEuidApi();
   const { entityType, entityName } = getEntityFields(record);
 

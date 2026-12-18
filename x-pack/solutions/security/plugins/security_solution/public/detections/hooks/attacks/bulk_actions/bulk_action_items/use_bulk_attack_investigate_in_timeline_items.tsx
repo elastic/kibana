@@ -34,7 +34,7 @@ export const useBulkAttackInvestigateInTimelineItems = ({
   closePopover,
   telemetrySource,
 }: UseBulkAttackInvestigateInTimelineItemsProps = {}): BulkAttackActionItems => {
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { investigateInTimeline } = useInvestigateInTimeline({ entryPoint: null });
   const {
     timelinePrivileges: { read: canUseTimeline },
   } = useUserPrivileges();

@@ -29,7 +29,11 @@ describe('InvestigateInTimelineButton', () => {
       );
       const { container } = render(
         <TestProviders>
-          <InvestigateInTimelineButton asEmptyButton={true} dataProviders={dataProviders} />
+          <InvestigateInTimelineButton
+            asEmptyButton={true}
+            entryPoint="investigation_guide"
+            dataProviders={dataProviders}
+          />
         </TestProviders>
       );
       expect(
@@ -49,7 +53,11 @@ describe('InvestigateInTimelineButton', () => {
       );
       const { container } = render(
         <TestProviders>
-          <InvestigateInTimelineButton asEmptyButton={true} dataProviders={dataProviders} />
+          <InvestigateInTimelineButton
+            asEmptyButton={true}
+            entryPoint="investigation_guide"
+            dataProviders={dataProviders}
+          />
         </TestProviders>
       );
       expect(
@@ -66,6 +74,7 @@ describe('InvestigateInTimelineButton', () => {
         <TestProviders>
           <InvestigateInTimelineButton
             asEmptyButton={true}
+            entryPoint="investigation_guide"
             dataProviders={dataProviders}
             size="xs"
           />
@@ -77,6 +86,7 @@ describe('InvestigateInTimelineButton', () => {
         <TestProviders>
           <InvestigateInTimelineButton
             asEmptyButton={true}
+            entryPoint="investigation_guide"
             dataProviders={dataProviders}
             size="m"
           />

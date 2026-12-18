@@ -39,6 +39,7 @@ export const ActionsRowCell = memo(({ indicator }: ActionRowCellProps) => (
     >
       <InvestigateInTimelineButtonIcon
         data={indicator}
+        entryPoint="threat_intelligence_indicator_table"
         data-test-subj={INVESTIGATE_IN_TIMELINE_TEST_ID}
       />
     </EuiFlexItem>

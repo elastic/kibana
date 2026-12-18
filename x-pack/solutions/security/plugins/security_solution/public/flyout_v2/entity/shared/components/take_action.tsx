@@ -48,7 +48,9 @@ export const TakeAction = ({ kqlQuery, isDisabled, additionalItems }: TakeAction
     to: new Date(Date.now()).toISOString(),
   });
 
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { investigateInTimeline } = useInvestigateInTimeline({
+    entryPoint: 'entity_flyout_take_action',
+  });
   const openTimelineCallback = useCallback(async () => {
     investigateInTimeline({
       timeRange: {

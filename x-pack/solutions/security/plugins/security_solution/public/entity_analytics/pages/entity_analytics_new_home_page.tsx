@@ -396,7 +396,9 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     openEntityAnomalyInsights,
     openEntityGraphView,
   } = useFlyoutApi();
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { investigateInTimeline } = useInvestigateInTimeline({
+    entryPoint: 'entity_analytics_grid_row',
+  });
   const euidApi = useEntityStoreEuidApi();
   const { agentBuilder, cases } = useKibana().services;
   const invalidateEntityGrid = useInvalidateEntityGrid();
