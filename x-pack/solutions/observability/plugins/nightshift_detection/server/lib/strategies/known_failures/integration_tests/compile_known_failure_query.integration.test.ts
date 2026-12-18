@@ -40,8 +40,7 @@ type Level = typeof BASE | typeof HIGH | number;
 
 /**
  * Per-minute shape of each scenario, by how many minutes ago the minute starts: 1 is the last
- * closed minute, left out by the end margin, so 2 is the newest minute the rule counts. `base` is
- * about 2 matches a minute, `high` about 25.
+ * closed minute, the newest one the rule counts. `base` is about 2 matches a minute, `high` about 25.
  */
 const SCENARIOS: Record<string, (minutesAgo: number) => Level> = {
   quiet: () => 0,
