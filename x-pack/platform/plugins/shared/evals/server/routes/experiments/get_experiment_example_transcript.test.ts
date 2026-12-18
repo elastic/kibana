@@ -143,7 +143,22 @@ describe('GET experiment example transcript', () => {
           evaluator: { name: 'groundedness (per turn)', score: 0.5, explanation: 'ok' },
         },
       ],
+      turn_scores_truncated: false,
     });
+  });
+
+  it('says when an example repetition has more turn scores than it returns', async () => {
+    const { handler, context, turnScoreService } = setup();
+    turnScoreService.search.mockResolvedValueOnce({
+      hits: { total: { value: 10_001, relation: 'gte' }, hits: [] },
+    });
+
+    const response = await handler(context, makeRequest(), kibanaResponseFactory);
+
+    expect(turnScoreService.search).toHaveBeenCalledWith(
+      expect.objectContaining({ size: 10_000, track_total_hits: 10_001 })
+    );
+    expect(response.payload).toMatchObject({ turn_scores_truncated: true });
   });
 
   it('omits the transcript for examples that have none', async () => {
@@ -152,7 +167,7 @@ describe('GET experiment example transcript', () => {
     const response = await handler(context, makeRequest(), kibanaResponseFactory);
 
     expect(response.status).toBe(200);
-    expect(response.payload).toEqual({ turn_scores: [] });
+    expect(response.payload).toEqual({ turn_scores: [], turn_scores_truncated: false });
   });
 
   it('returns 500 when the read fails', async () => {

@@ -13,6 +13,10 @@ import type {
   StartConversationParams,
 } from './types';
 
+/** A turn's reply, or the failure that left it without one. */
+export type CustomTurnResult = Partial<ConversationTurnResult> &
+  ({ reply: string } | { status: 'failed' | 'aborted'; error: string });
+
 export interface CustomTargetOptions {
   name: string;
   /** Defaults to `live`. In `fixed_history` mode, `sendTurn` must answer against the reference replies in `history`. */
@@ -21,7 +25,7 @@ export interface CustomTargetOptions {
   start?: (params: StartConversationParams) => Promise<{ targetConversationId?: string } | void>;
   sendTurn: (
     request: ConversationTurnRequest & StartConversationParams & { targetConversationId?: string }
-  ) => Promise<Partial<ConversationTurnResult> & Pick<ConversationTurnResult, 'reply'>>;
+  ) => Promise<CustomTurnResult>;
 }
 
 /** Wraps an external agent, or any system the built-in targets don't cover, as a target. */

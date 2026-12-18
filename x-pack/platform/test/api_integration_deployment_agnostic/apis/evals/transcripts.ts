@@ -189,7 +189,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
 
     it('returns no transcript for a repetition that has none', async () => {
       const { body } = await adminClient.get(transcriptPath(5)).expect(200);
-      expect(body).to.eql({ turn_scores: [] });
+      expect(body).to.eql({ turn_scores: [], turn_scores_truncated: false });
     });
 
     it('rejects turn scores and transcripts without manage_evals privileges', async () => {
@@ -246,7 +246,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
 
       it('keeps transcripts and turn scores ingested in the default space out of another space', async () => {
         const { body } = await adminClient.get(transcriptPath(0, spaceId)).expect(200);
-        expect(body).to.eql({ turn_scores: [] });
+        expect(body).to.eql({ turn_scores: [], turn_scores_truncated: false });
       });
     });
   });

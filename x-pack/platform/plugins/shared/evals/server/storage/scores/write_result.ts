@@ -20,7 +20,11 @@ export interface WriteResult {
   failed: IngestFailure[];
 }
 
-export const EMPTY_WRITE_RESULT: WriteResult = { ingested: 0, conflicted: 0, failed: [] };
+export const EMPTY_WRITE_RESULT: Readonly<WriteResult> = Object.freeze({
+  ingested: 0,
+  conflicted: 0,
+  failed: [],
+});
 
 type CreateResponse = Awaited<ReturnType<AnyIDataStreamClient['create']>>;
 

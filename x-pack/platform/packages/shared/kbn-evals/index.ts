@@ -101,6 +101,7 @@ export type {
   AgentBuilderTargetOptions,
   ModelConnectorTargetOptions,
   CustomTargetOptions,
+  CustomTurnResult,
   AgentPrompt,
   ConversationHistoryTurn,
   ConversationMode,

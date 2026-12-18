@@ -51,10 +51,9 @@ describe('TurnScoreService', () => {
     expect(result).toEqual({ ingested: 2, conflicted: 0, failed: [] });
     const [{ documents, refresh }] = create.mock.calls[0];
     expect(refresh).toBe(false);
-    expect(documents.map(({ _id }: { _id: string }) => _id)).toEqual([
-      'exp-1-suite-1-task-model-dataset-1-example-1-groundedness (per turn)-0-default-t1',
-      'exp-1-suite-1-task-model-dataset-1-example-1-groundedness (per turn)-0-default-t2',
-    ]);
+    const ids = documents.map(({ _id }: { _id: string }) => _id);
+    expect(ids).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/), expect.any(String)]);
+    expect(new Set(ids).size).toBe(2);
     expect(documents[1]).toMatchObject({
       conversation: { key: 'default' },
       turn: { id: 't2', index: 1 },
@@ -63,16 +62,36 @@ describe('TurnScoreService', () => {
     });
   });
 
-  it('escapes the separator the data stream reserves in id parts', async () => {
+  it('gives a retried write the same ids', async () => {
     const { service, create } = setup();
     create.mockResolvedValue({ items: [{ create: { status: 201 } }, { create: { status: 201 } }] });
 
-    await service.write({ ...buildRequest(), task_model: { id: 'conn::1' } }, ['default']);
+    await service.write(buildRequest(), ['default']);
+    await service.write(buildRequest(), ['default']);
+
+    const idsOf = (call: number) =>
+      create.mock.calls[call][0].documents.map(({ _id }: { _id: string }) => _id);
+    expect(idsOf(1)).toEqual(idsOf(0));
+  });
+
+  it('gives different turns different ids even when their parts join the same', async () => {
+    const { service, create } = setup();
+    create.mockResolvedValue({ items: [{ create: { status: 201 } }, { create: { status: 201 } }] });
+    const [template] = buildRequest().turn_scores ?? [];
+
+    await service.write(
+      {
+        ...buildRequest(),
+        turn_scores: [
+          { ...template, conversation: { key: 'c-a' }, turn: { ...template.turn, id: 'b' } },
+          { ...template, conversation: { key: 'c' }, turn: { ...template.turn, id: 'a-b' } },
+        ],
+      },
+      ['default']
+    );
 
     const [{ documents }] = create.mock.calls[0];
-    expect(documents[0]._id).toBe(
-      'exp-1-suite-1-conn%3A%3A1-dataset-1-example-1-groundedness (per turn)-0-default-t1'
-    );
+    expect(documents[0]._id).not.toBe(documents[1]._id);
   });
 
   it('skips the write when the request has no turn scores', async () => {

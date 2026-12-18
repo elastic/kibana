@@ -64,8 +64,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EvaluationTurnScore'
+        turn_scores_truncated:
+          type: boolean
+          description: >-
+            Whether the example repetition has more turn scores than the 10,000
+            returned, ordered by turn and then evaluator name.
       required:
         - turn_scores
+        - turn_scores_truncated
 
     EvaluationTurnScore:
       type: object

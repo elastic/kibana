@@ -27,7 +27,7 @@ export interface AgentBuilderTargetOptions {
   log?: ToolingLog;
   /** Where turns run. When omitted, Agent Builder decides; long turns run in the background. */
   executionMode?: 'local' | 'task_manager';
-  /** How many times to reconnect to a turn whose stream dropped. Defaults to 5. */
+  /** How many reconnects in a row may fail to make progress before a turn is given up. Defaults to 5. */
   maxReconnects?: number;
   /** Wait before each reconnect. Defaults to 1 second. */
   reconnectDelayMs?: number;
@@ -36,6 +36,7 @@ export interface AgentBuilderTargetOptions {
 }
 
 interface StoredRound {
+  id?: string;
   status?: string;
   steps?: Array<Record<string, unknown>>;
   response?: { message?: string };
@@ -50,14 +51,21 @@ interface StoredConversation {
 
 const DEFAULT_MAX_RECONNECTS = 5;
 const DEFAULT_RECONNECT_DELAY_MS = 1000;
+// A proxy can return these after Kibana has started the turn, so they don't prove it didn't start.
+const AMBIGUOUS_START_STATUSES = new Set([502, 503, 504]);
+const REQUEST_ABORTED_CODE = 'requestAborted';
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => {
-      clearTimeout(timer);
-      resolve();
-    });
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true }
+    );
   });
 
 const getErrorMessage = (error: unknown) =>
@@ -65,6 +73,42 @@ const getErrorMessage = (error: unknown) =>
 
 const toTraceIds = (traceId: StoredRound['trace_id']): string[] =>
   (Array.isArray(traceId) ? traceId : traceId ? [traceId] : []).filter(Boolean);
+
+const subtractUsage = (total?: number, earlier?: number): number | undefined =>
+  total === undefined ? undefined : Math.max(0, total - (earlier ?? 0));
+
+/**
+ * What a turn added to a round. A turn that answers a prompt resumes the round that asked,
+ * and Agent Builder merges both into it, so only what came after the earlier result is this
+ * turn's. The step that asked stays with the turn that reported it.
+ */
+const toTurnContent = (
+  round: StoredRound | undefined,
+  earlier: StoredRound | undefined
+): Omit<ConversationTurnResult, 'status'> => {
+  if (!round) return { steps: [], traceIds: [], prompts: [] };
+  const earlierTraceIds = new Set(toTraceIds(earlier?.trace_id));
+  const usage = round.model_usage;
+  const earlierUsage = earlier?.model_usage;
+  return {
+    reply: round.response?.message,
+    steps: (round.steps ?? []).slice(earlier?.steps?.length ?? 0),
+    traceIds: toTraceIds(round.trace_id).filter((traceId) => !earlierTraceIds.has(traceId)),
+    prompts: round.status === 'awaiting_prompt' ? (round.pending_prompts ?? []) : [],
+    ...(usage
+      ? {
+          usage: {
+            inputTokens: subtractUsage(usage.input_tokens, earlierUsage?.input_tokens),
+            outputTokens: subtractUsage(usage.output_tokens, earlierUsage?.output_tokens),
+            cachedInputTokens: subtractUsage(
+              usage.cached_input_tokens,
+              earlierUsage?.cached_input_tokens
+            ),
+          },
+        }
+      : {}),
+  };
+};
 
 /**
  * Runs conversations against an Agent Builder agent, one `converse/async` call per turn.
@@ -83,28 +127,34 @@ export const agentBuilderTarget = ({
   reconnectDelayMs = DEFAULT_RECONNECT_DELAY_MS,
   createExecutionId = uuidv4,
 }: AgentBuilderTargetOptions): ConversationTarget => {
-  const followUntilTerminal = async (
+  const isStored = ({ terminal, dropped }: AgentBuilderExecutionStream) =>
+    terminal !== undefined && !dropped;
+
+  // Follows until a stream closes cleanly, which Agent Builder does once the turn is stored.
+  // The budget counts reconnects in a row that add nothing, so a long turn can drop often.
+  const followUntilStored = async (
     executionId: string,
     initial: AgentBuilderExecutionStream,
     signal: AbortSignal
   ): Promise<AgentBuilderExecutionStream> => {
     let stream = initial;
-    for (let attempt = 1; !stream.terminal && attempt <= maxReconnects; attempt++) {
+    let eventsSeen = 0;
+    let fruitless = 0;
+    while (!isStored(stream) && fruitless < maxReconnects) {
       await sleep(reconnectDelayMs, signal);
       signal.throwIfAborted();
-      log?.debug(`[agentBuilderTarget] Following execution ${executionId} (attempt ${attempt})`);
+      log?.debug(`[agentBuilderTarget] Following execution ${executionId}`);
       try {
-        const followed = await client.followExecution({
-          executionId,
-          since: stream.eventCount,
-          signal,
-        });
+        const followed = await client.followExecution({ executionId, signal });
+        fruitless = followed.eventCount > eventsSeen ? 0 : fruitless + 1;
+        eventsSeen = Math.max(eventsSeen, followed.eventCount);
         stream = {
           ...followed,
           conversationId: followed.conversationId ?? stream.conversationId,
         };
       } catch (error) {
         if (signal.aborted) throw error;
+        fruitless += 1;
         log?.warning(
           `[agentBuilderTarget] Following execution ${executionId} failed: ${getErrorMessage(error)}`
         );
@@ -113,6 +163,15 @@ export const agentBuilderTarget = ({
     return stream;
   };
 
+  const abort = (executionId: string) =>
+    client.abortExecution(executionId).catch((abortError) => {
+      log?.warning(
+        `[agentBuilderTarget] Aborting execution ${executionId} failed: ${getErrorMessage(
+          abortError
+        )}`
+      );
+    });
+
   const readRound = async (
     conversationId: string | undefined
   ): Promise<StoredRound | undefined> => {
@@ -120,26 +179,6 @@ export const agentBuilderTarget = ({
     const conversation = await client.getConversation<StoredConversation>(conversationId);
     return conversation.rounds?.at(-1);
   };
-
-  const toResult = (
-    round: StoredRound | undefined,
-    overrides: Partial<ConversationTurnResult> & Pick<ConversationTurnResult, 'status'>
-  ): ConversationTurnResult => ({
-    reply: round?.response?.message,
-    steps: round?.steps ?? [],
-    traceIds: toTraceIds(round?.trace_id),
-    prompts: round?.status === 'awaiting_prompt' ? (round.pending_prompts ?? []) : [],
-    ...(round?.model_usage
-      ? {
-          usage: {
-            inputTokens: round.model_usage.input_tokens,
-            outputTokens: round.model_usage.output_tokens,
-            cachedInputTokens: round.model_usage.cached_input_tokens,
-          },
-        }
-      : {}),
-    ...overrides,
-  });
 
   const startConversation = async ({
     runKey,
@@ -150,6 +189,19 @@ export const agentBuilderTarget = ({
       title: `eval ${runKey.example_id} / ${conversationId} / rep ${runKey.repetition}`,
     });
     let targetConversationId = id;
+    // The last round a turn of this conversation reported.
+    let reportedRound: StoredRound | undefined;
+
+    // The conversation's last round is an earlier turn's unless this turn created it, or
+    // resumed it by answering its prompt.
+    const readTurnContent = async (resumesPrompt: boolean) => {
+      const round = await readRound(targetConversationId).catch(() => undefined);
+      const isReported = round?.id !== undefined && round.id === reportedRound?.id;
+      if (!round || (isReported && !resumesPrompt)) return toTurnContent(undefined, undefined);
+      const earlier = isReported ? reportedRound : undefined;
+      reportedRound = round;
+      return toTurnContent(round, earlier);
+    };
 
     const sendTurn = async ({
       message,
@@ -157,6 +209,7 @@ export const agentBuilderTarget = ({
       signal,
     }: ConversationTurnRequest): Promise<ConversationTurnResult> => {
       const executionId = createExecutionId();
+      const resumesPrompt = promptResponses !== undefined;
       let stream: AgentBuilderExecutionStream = { eventCount: 0 };
 
       try {
@@ -173,11 +226,19 @@ export const agentBuilderTarget = ({
         } catch (error) {
           if (signal.aborted) throw error;
           const { status } = error as { status?: number };
-          // An HTTP error other than "already exists" means the turn didn't start. Anything
-          // else, such as a dropped connection, may have started it, so follow it instead
-          // of sending it again.
-          if (status !== undefined && !isExecutionAlreadyExistsError(error)) {
-            return toResult(undefined, { status: 'failed', error: getErrorMessage(error) });
+          // Most HTTP errors mean the turn didn't start. A dropped connection, a repeated
+          // request or a gateway error may come after it started, so follow it instead of
+          // sending it again.
+          if (
+            status !== undefined &&
+            !isExecutionAlreadyExistsError(error) &&
+            !AMBIGUOUS_START_STATUSES.has(status)
+          ) {
+            return {
+              ...toTurnContent(undefined, undefined),
+              status: 'failed',
+              error: getErrorMessage(error),
+            };
           }
           log?.warning(
             `[agentBuilderTarget] Starting execution ${executionId} failed (${getErrorMessage(
@@ -186,40 +247,39 @@ export const agentBuilderTarget = ({
           );
         }
 
-        stream = await followUntilTerminal(executionId, stream, signal);
+        stream = await followUntilStored(executionId, stream, signal);
       } catch (error) {
         if (!signal.aborted) throw error;
         log?.warning(`[agentBuilderTarget] Turn ${executionId} passed its deadline; aborting`);
-        await client.abortExecution(executionId).catch((abortError) => {
-          log?.warning(
-            `[agentBuilderTarget] Aborting execution ${executionId} failed: ${getErrorMessage(
-              abortError
-            )}`
-          );
-        });
-        const round = await readRound(targetConversationId).catch(() => undefined);
-        return toResult(round, { status: 'aborted', error: 'The turn passed its deadline' });
+        await abort(executionId);
+        return {
+          ...(await readTurnContent(resumesPrompt)),
+          status: 'aborted',
+          error: 'The turn passed its deadline',
+        };
       }
 
       targetConversationId = stream.conversationId ?? targetConversationId;
-      const round = await readRound(targetConversationId);
 
-      if (!stream.terminal) {
-        return toResult(round, {
+      if (!isStored(stream)) {
+        await abort(executionId);
+        return {
+          ...(await readTurnContent(resumesPrompt)),
           status: 'failed',
-          error: `Lost the connection to execution ${executionId} after ${maxReconnects} reconnects`,
-        });
+          error: `Lost the connection to execution ${executionId} after ${maxReconnects} reconnects without progress`,
+        };
       }
+      const content = await readTurnContent(resumesPrompt);
       if (stream.terminal === 'error') {
-        return toResult(round, {
-          status: 'failed',
-          error: stream.error?.message ?? 'Agent Builder reported an error',
-        });
+        return stream.error?.code === REQUEST_ABORTED_CODE
+          ? { ...content, status: 'aborted', error: 'The turn was interrupted' }
+          : {
+              ...content,
+              status: 'failed',
+              error: stream.error?.message ?? 'Agent Builder reported an error',
+            };
       }
-      if (stream.terminal === 'round_interrupted') {
-        return toResult(round, { status: 'aborted', error: 'The turn was interrupted' });
-      }
-      return toResult(round, { status: 'completed' });
+      return { ...content, status: 'completed' };
     };
 
     return {

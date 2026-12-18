@@ -10,7 +10,7 @@ export type { AgentBuilderTargetOptions } from './agent_builder_target';
 export { modelConnectorTarget } from './model_connector_target';
 export type { ModelConnectorTargetOptions } from './model_connector_target';
 export { customTarget } from './custom_target';
-export type { CustomTargetOptions } from './custom_target';
+export type { CustomTargetOptions, CustomTurnResult } from './custom_target';
 export type {
   AgentPrompt,
   ConversationHistoryTurn,

@@ -45,6 +45,14 @@ export const EvaluationExperimentExampleTranscript = lazySchema(() =>
   z.object({
     transcript: Transcript.optional(),
     turn_scores: z.array(EvaluationTurnScore),
+    /**
+     * Whether the example repetition has more turn scores than the 10,000 returned, ordered by turn and then evaluator name.
+     */
+    turn_scores_truncated: z
+      .boolean()
+      .describe(
+        'Whether the example repetition has more turn scores than the 10,000 returned, ordered by turn and then evaluator name.'
+      ),
   })
 );
 export type EvaluationExperimentExampleTranscript = z.infer<

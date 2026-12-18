@@ -16,6 +16,7 @@ const httpError = (status: number, message: string) =>
   Object.assign(new Error(message), { status });
 
 const completedRound = {
+  id: 'round-1',
   status: 'completed',
   response: { message: 'Elastic.' },
   steps: [{ type: 'tool_call', tool_id: 'search' }],
@@ -98,14 +99,43 @@ describe('agentBuilderTarget', () => {
     const result = await sendTurn(session);
 
     expect(client.startTurn).toHaveBeenCalledTimes(1);
-    expect(client.followExecution).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ since: 3 })
-    );
-    expect(client.followExecution).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ since: 5 })
-    );
+    expect(client.followExecution).toHaveBeenCalledTimes(2);
+    expect(client.followExecution).toHaveBeenCalledWith({
+      executionId: 'exec-1',
+      signal: expect.anything(),
+    });
+    expect(result.status).toBe('completed');
+  });
+
+  it('follows a turn whose stream dropped after round_complete until it is stored', async () => {
+    const client = createClient({
+      startTurn: jest
+        .fn()
+        .mockResolvedValue({ terminal: 'round_complete', dropped: true, eventCount: 4 }),
+    });
+    const session = await startSession(client);
+
+    const result = await sendTurn(session);
+
+    expect(client.followExecution).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe('completed');
+  });
+
+  it('keeps following a long turn while each reconnect makes progress', async () => {
+    const client = createClient({
+      startTurn: jest.fn().mockResolvedValue({ dropped: true, eventCount: 1 }),
+      followExecution: jest
+        .fn()
+        .mockResolvedValueOnce({ dropped: true, eventCount: 2 })
+        .mockResolvedValueOnce({ dropped: true, eventCount: 3 })
+        .mockResolvedValueOnce({ dropped: true, eventCount: 4 })
+        .mockResolvedValueOnce({ terminal: 'round_complete', eventCount: 5 }),
+    });
+    const session = await startSession(client, { maxReconnects: 1 });
+
+    const result = await sendTurn(session);
+
+    expect(client.followExecution).toHaveBeenCalledTimes(4);
     expect(result.status).toBe('completed');
   });
 
@@ -119,7 +149,7 @@ describe('agentBuilderTarget', () => {
 
     expect(client.startTurn).toHaveBeenCalledTimes(1);
     expect(client.followExecution).toHaveBeenCalledWith(
-      expect.objectContaining({ executionId: 'exec-1', since: 0 })
+      expect.objectContaining({ executionId: 'exec-1' })
     );
     expect(result.status).toBe('completed');
   });
@@ -127,6 +157,19 @@ describe('agentBuilderTarget', () => {
   it('follows a turn whose request failed before a response arrived', async () => {
     const client = createClient({
       startTurn: jest.fn().mockRejectedValue(new Error('socket hang up')),
+    });
+    const session = await startSession(client);
+
+    const result = await sendTurn(session);
+
+    expect(client.startTurn).toHaveBeenCalledTimes(1);
+    expect(client.followExecution).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe('completed');
+  });
+
+  it('follows a turn whose start returned a gateway error', async () => {
+    const client = createClient({
+      startTurn: jest.fn().mockRejectedValue(httpError(502, 'Bad Gateway')),
     });
     const session = await startSession(client);
 
@@ -150,17 +193,19 @@ describe('agentBuilderTarget', () => {
     expect(result).toMatchObject({ status: 'failed', error: 'Forbidden', traceIds: [] });
   });
 
-  it('gives up after the reconnect limit', async () => {
+  it('gives up and aborts the turn after reconnects in a row make no progress', async () => {
     const client = createClient({
-      startTurn: jest.fn().mockResolvedValue({ eventCount: 1 }),
-      followExecution: jest.fn().mockResolvedValue({ eventCount: 1 }),
+      startTurn: jest.fn().mockResolvedValue({ dropped: true, eventCount: 1 }),
+      followExecution: jest.fn().mockResolvedValue({ dropped: true, eventCount: 1 }),
     });
     const session = await startSession(client, { maxReconnects: 2 });
 
     const result = await sendTurn(session);
 
-    expect(client.followExecution).toHaveBeenCalledTimes(2);
+    // The first reconnect makes progress; the next two don't.
+    expect(client.followExecution).toHaveBeenCalledTimes(3);
     expect(client.startTurn).toHaveBeenCalledTimes(1);
+    expect(client.abortExecution).toHaveBeenCalledWith('exec-1');
     expect(result).toMatchObject({
       status: 'failed',
       error: expect.stringContaining('Lost the connection'),
@@ -194,13 +239,11 @@ describe('agentBuilderTarget', () => {
 
   it('records Agent Builder errors and interruptions', async () => {
     const erroring = createClient({
-      startTurn: jest
-        .fn()
-        .mockResolvedValue({
-          terminal: 'error',
-          error: { message: 'model failed' },
-          eventCount: 2,
-        }),
+      startTurn: jest.fn().mockResolvedValue({
+        terminal: 'error',
+        error: { message: 'model failed' },
+        eventCount: 2,
+      }),
     });
     expect(await sendTurn(await startSession(erroring))).toMatchObject({
       status: 'failed',
@@ -208,16 +251,92 @@ describe('agentBuilderTarget', () => {
     });
 
     const interrupted = createClient({
-      startTurn: jest.fn().mockResolvedValue({ terminal: 'round_interrupted', eventCount: 2 }),
+      startTurn: jest.fn().mockResolvedValue({
+        terminal: 'error',
+        error: { code: 'requestAborted', message: 'request was aborted' },
+        eventCount: 2,
+      }),
     });
-    expect((await sendTurn(await startSession(interrupted))).status).toBe('aborted');
+    expect(await sendTurn(await startSession(interrupted))).toMatchObject({
+      status: 'aborted',
+      error: 'The turn was interrupted',
+    });
+  });
+
+  it("doesn't give a failed turn the previous turn's round", async () => {
+    const client = createClient({
+      getConversation: jest.fn().mockResolvedValue({ rounds: [completedRound] }),
+      startTurn: jest
+        .fn()
+        .mockResolvedValueOnce({ terminal: 'round_complete', eventCount: 4 })
+        .mockRejectedValueOnce(new Error('fetch failed')),
+      followExecution: jest.fn().mockRejectedValue(new Error('Execution exec-1 not found')),
+    });
+    const session = await startSession(client, { maxReconnects: 1 });
+
+    expect((await sendTurn(session)).traceIds).toEqual(completedRound.trace_id);
+    const failed = await sendTurn(session);
+
+    expect(failed).toEqual({
+      status: 'failed',
+      error: expect.stringContaining('Lost the connection'),
+      steps: [],
+      traceIds: [],
+      prompts: [],
+    });
+  });
+
+  it('reports only what a turn that answers a prompt added to the resumed round', async () => {
+    const paused = {
+      id: 'round-1',
+      status: 'awaiting_prompt',
+      pending_prompts: [{ id: 'p1', type: 'confirmation' }],
+      steps: [{ type: 'tool_call', tool_id: 'delete' }],
+      trace_id: 'trace-1',
+      model_usage: { input_tokens: 100, output_tokens: 10 },
+    };
+    const resumed = {
+      id: 'round-1',
+      status: 'completed',
+      response: { message: 'Deleted.' },
+      steps: [...paused.steps, { type: 'tool_call', tool_id: 'confirm' }],
+      trace_id: ['trace-1', 'trace-2'],
+      model_usage: { input_tokens: 250, output_tokens: 30 },
+    };
+    const client = createClient({
+      getConversation: jest
+        .fn()
+        .mockResolvedValueOnce({ rounds: [paused] })
+        .mockResolvedValueOnce({ rounds: [resumed] }),
+    });
+    const session = await startSession(client);
+
+    await sendTurn(session);
+    const answered = await session.sendTurn({
+      turnId: 't2',
+      message: '',
+      promptResponses: { p1: { allow: true } },
+      history: [],
+      signal: new AbortController().signal,
+    });
+
+    expect(answered).toEqual({
+      status: 'completed',
+      reply: 'Deleted.',
+      steps: [{ type: 'tool_call', tool_id: 'confirm' }],
+      traceIds: ['trace-2'],
+      prompts: [],
+      usage: { inputTokens: 150, outputTokens: 20, cachedInputTokens: undefined },
+    });
   });
 
   it('returns the prompts the agent is waiting on', async () => {
     const prompt = { id: 'p1', type: 'confirmation' };
     const client = createClient({
       getConversation: jest.fn().mockResolvedValue({
-        rounds: [{ status: 'awaiting_prompt', pending_prompts: [prompt], trace_id: 'abc' }],
+        rounds: [
+          { id: 'round-1', status: 'awaiting_prompt', pending_prompts: [prompt], trace_id: 'abc' },
+        ],
       }),
     });
     const session = await startSession(client);

@@ -250,7 +250,19 @@ describe('createAgentBuilderClient', () => {
 
       const result = await client.startTurn({ agentId: 'a', input: 'q', executionId: 'exec-1' });
 
-      expect(result).toEqual({ eventCount: 1 });
+      expect(result).toEqual({ eventCount: 1, dropped: true });
+    });
+
+    it('reports a stream that dropped after round_complete as dropped', async () => {
+      const dropped = async function* () {
+        yield new TextEncoder().encode('event: round_complete\ndata: {"data":{}}\n\n');
+        throw new Error('ECONNRESET');
+      };
+      http.fetch.mockResolvedValue(dropped() as never);
+
+      const result = await client.startTurn({ agentId: 'a', input: 'q', executionId: 'exec-1' });
+
+      expect(result).toEqual({ terminal: 'round_complete', dropped: true, eventCount: 1 });
     });
 
     it('records the error of a turn that failed on the server', async () => {
@@ -269,18 +281,19 @@ describe('createAgentBuilderClient', () => {
       });
     });
 
-    it('follows an execution from the events already read', async () => {
+    it('follows an execution from its first event', async () => {
       http.fetch.mockResolvedValue(
         sseStream('event: round_complete\ndata: {"data":{}}\n\n') as never
       );
 
-      const result = await client.followExecution({ executionId: 'exec-1', since: 4 });
+      const result = await client.followExecution({ executionId: 'exec-1' });
 
-      expect(http.fetch).toHaveBeenCalledWith(
-        '/internal/agent_builder/executions/exec-1/follow',
-        expect.objectContaining({ method: 'GET', query: { since: 4 }, rawResponse: true })
-      );
-      expect(result).toEqual({ terminal: 'round_complete', eventCount: 5 });
+      expect(http.fetch).toHaveBeenCalledWith('/internal/agent_builder/executions/exec-1/follow', {
+        method: 'GET',
+        rawResponse: true,
+        signal: undefined,
+      });
+      expect(result).toEqual({ terminal: 'round_complete', eventCount: 1 });
     });
 
     it('aborts an execution and waits for the interruption to be recorded', async () => {

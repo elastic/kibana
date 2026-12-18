@@ -133,15 +133,20 @@ const isConversationBusyError = (error: unknown): boolean => {
   return status === 409 && typeof message === 'string' && message.includes('conversationBusy');
 };
 
-/** The event that ended an Agent Builder turn. */
-export type AgentBuilderTurnTerminal = 'round_complete' | 'round_interrupted' | 'error';
+/** The event that ended an Agent Builder turn. An interrupted turn ends with an `error`. */
+export type AgentBuilderTurnTerminal = 'round_complete' | 'error';
 
 export interface AgentBuilderExecutionStream {
   /** The event that ended the turn; absent when the stream ended without one, such as a dropped connection. */
   terminal?: AgentBuilderTurnTerminal;
+  /**
+   * The stream broke before Agent Builder closed it. A turn is only stored once its stream
+   * closes cleanly, so a dropped stream needs following even when `terminal` arrived.
+   */
+  dropped?: boolean;
   error?: { code?: string; message: string };
   conversationId?: string;
-  /** Events read so far, so a follow can resume where the stream stopped. */
+  /** Events read in this stream. */
   eventCount: number;
 }
 
@@ -155,8 +160,6 @@ export interface AgentBuilderStartTurnParams extends AgentBuilderConverseParams 
 
 export interface AgentBuilderFollowParams {
   executionId: string;
-  /** Number of events already read; they are skipped. */
-  since?: number;
   signal?: AbortSignal;
 }
 
@@ -175,7 +178,10 @@ export interface AgentBuilderClient {
    * the execution to recover from a dropped connection.
    */
   startTurn(params: AgentBuilderStartTurnParams): Promise<AgentBuilderExecutionStream>;
-  /** Reconnects to a running or finished turn and reads its events until the stream ends. */
+  /**
+   * Reconnects to a running or finished turn and reads all its events, from the first, until
+   * the stream ends. Agent Builder ends it once the turn is stored.
+   */
   followExecution(params: AgentBuilderFollowParams): Promise<AgentBuilderExecutionStream>;
   /** Stops a running turn and waits until the interruption is recorded on the conversation. */
   abortExecution(executionId: string): Promise<void>;
@@ -196,18 +202,18 @@ const readStringField = (value: unknown, field: string): string | undefined => {
   return typeof fieldValue === 'string' ? fieldValue : undefined;
 };
 
-const TERMINAL_EVENTS = new Set<string>(['round_complete', 'round_interrupted', 'error']);
+const TERMINAL_EVENTS = new Set<string>(['round_complete', 'error']);
 const CONVERSATION_ID_EVENTS = new Set<string>(['conversation_id_set', 'conversation_created']);
 
 /**
  * Reads an execution's events until the stream ends. A read error after the request
- * succeeded is a dropped connection, reported by the missing `terminal`.
+ * succeeded is a dropped connection, reported as `dropped`.
  */
 const consumeExecutionStream = async (
   stream: AsyncIterable<Uint8Array | string>,
-  { since = 0, signal }: { since?: number; signal?: AbortSignal }
+  { signal }: { signal?: AbortSignal }
 ): Promise<AgentBuilderExecutionStream> => {
-  const result: AgentBuilderExecutionStream = { eventCount: since };
+  const result: AgentBuilderExecutionStream = { eventCount: 0 };
   try {
     for await (const { event, data } of readServerSentEvents(stream)) {
       result.eventCount += 1;
@@ -231,6 +237,7 @@ const consumeExecutionStream = async (
     if (signal?.aborted) {
       throw error;
     }
+    result.dropped = true;
   }
   return result;
 };
@@ -424,16 +431,17 @@ export function createAgentBuilderClient({
     return consumeExecutionStream(stream, { signal });
   };
 
+  // Replays from the first event: Agent Builder counts stored events, which merge text chunks,
+  // so a count of received events can skip past the end of the turn.
   const followExecution = async ({
     executionId,
-    since = 0,
     signal,
   }: AgentBuilderFollowParams): Promise<AgentBuilderExecutionStream> => {
     const stream = await fetch<AsyncIterable<Uint8Array>>(
       `/internal/agent_builder/executions/${encodeURIComponent(executionId)}/follow`,
-      { method: 'GET', query: { since }, rawResponse: true, signal }
+      { method: 'GET', rawResponse: true, signal }
     );
-    return consumeExecutionStream(stream, { since, signal });
+    return consumeExecutionStream(stream, { signal });
   };
 
   const abortExecution = async (executionId: string): Promise<void> => {

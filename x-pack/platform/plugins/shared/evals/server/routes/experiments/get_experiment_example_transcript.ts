@@ -23,8 +23,8 @@ import { EVALS_API_PRIVILEGES } from '../../../common';
 import type { RouteDependencies } from '../register_routes';
 import { handleMaximumResponseSizeExceededError } from '../utils/handle_response_size_error';
 
-/** Upper bound on the turn scores returned for one example repetition. */
-const MAX_TURN_SCORES = 2000;
+/** Upper bound on the turn scores returned for one example repetition: one page of search hits. */
+const MAX_TURN_SCORES = 10_000;
 
 interface TranscriptSource {
   transcript?: Transcript;
@@ -130,7 +130,7 @@ export const registerGetExperimentExampleTranscriptRoute = ({
               size: MAX_TURN_SCORES,
               sort: [{ 'turn.index': { order: 'asc' } }, { 'evaluator.name': { order: 'asc' } }],
               _source_includes: ['conversation', 'turn', 'evaluator'],
-              track_total_hits: false,
+              track_total_hits: MAX_TURN_SCORES + 1,
             }),
           ]);
 
@@ -142,9 +142,13 @@ export const registerGetExperimentExampleTranscriptRoute = ({
             return turnScore ? [turnScore] : [];
           });
 
+          const { total } = turnScoresResponse.hits ?? {};
+          const totalTurnScores = typeof total === 'number' ? total : (total?.value ?? 0);
+
           const body: GetEvaluationExperimentExampleTranscriptResponse = {
             ...(transcript ? { transcript } : {}),
             turn_scores: turnScores,
+            turn_scores_truncated: totalTurnScores > MAX_TURN_SCORES,
           };
 
           return response.ok({ body });
