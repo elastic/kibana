@@ -252,7 +252,11 @@ export class AgentBuilderPlugin implements Plugin<
 
       if (conversationId) {
         const { sessionTag, agentId } = this.conversationActiveConfig;
-        config = { conversationId, conversationStorageScope: { sessionTag, agentId } };
+        config = {
+          conversationId,
+          onClose: openOptions.onClose,
+          conversationStorageScope: { sessionTag, agentId },
+        };
       }
 
       // If already open, update props instead of creating new

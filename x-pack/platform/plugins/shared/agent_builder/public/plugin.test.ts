@@ -403,7 +403,32 @@ describe('AgentBuilderPlugin', () => {
     });
   });
 
-  describe('openChat when sidebar is already open', () => {
+  describe('openChat', () => {
+    const renderSidebar = (onClose: () => void) => {
+      jest
+        .mocked(createEmbeddableConversation)
+        .mockReturnValue(({ onClose: closeSidebar }) =>
+          createElement('button', { onClick: closeSidebar }, 'Close chat')
+        );
+      return render(createElement(SidebarConversation, { onClose }));
+    };
+
+    it('calls onClose when closing a sidebar opened with a conversation ID', () => {
+      const sidebarApp = createMockSidebarApp();
+      const plugin = new AgentBuilderPlugin(createMockInitializerContext());
+      plugin.setup(createMockCoreSetup(), createMockSetupDeps());
+      const start = plugin.start(createMockCoreStart(sidebarApp), createMockStartDeps());
+      const onClose = jest.fn();
+
+      start.openChat({ conversationId: 'conv-1', onClose });
+      renderSidebar(sidebarApp.close);
+
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Close chat' }));
+      expect(sidebarApp.close).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     it('should call updateProps with the new config when the sidebar is already open', () => {
       const sidebarApp = createMockSidebarApp();
       const plugin = new AgentBuilderPlugin(createMockInitializerContext());
@@ -433,12 +458,7 @@ describe('AgentBuilderPlugin', () => {
       start.setChatConfig(pageConfig);
       const onClose = jest.fn();
       const { mockUpdateProps } = openSidebarAndRegisterCallbacks(start, { onClose });
-      jest
-        .mocked(createEmbeddableConversation)
-        .mockReturnValue(({ onClose: closeSidebar }) =>
-          createElement('button', { onClick: closeSidebar }, 'Close chat')
-        );
-      const { unmount } = render(createElement(SidebarConversation, { onClose: sidebarApp.close }));
+      const { unmount } = renderSidebar(sidebarApp.close);
 
       act(() => {
         start.openChat({ conversationId: 'conv-2', agentId: 'agent-1' });
