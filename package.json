@@ -175,7 +175,7 @@
     "@elastic/opentelemetry-browser": "1.0.0",
     "@elastic/react-search-ui": "1.24.2",
     "@elastic/react-search-ui-views": "1.24.2",
-    "@elastic/request-converter": "9.6.0",
+    "@elastic/request-converter": "9.6.7",
     "@elastic/request-crypto": "2.0.4",
     "@elastic/schemas": "0.11.0",
     "@elastic/search-ui": "1.24.2",
