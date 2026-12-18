@@ -9,6 +9,7 @@ import React from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { EuiButton, EuiToolTip } from '@elastic/eui';
 import styled from 'styled-components';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 import type { GetInfoResponse } from '../../../../../../../common/types';
 import {
@@ -25,7 +26,7 @@ import {
 } from '../../../../../../../common/constants';
 import { getDashboardIdForSpace } from '../../services/dashboard_helpers';
 
-function isKibanaAssetsInstalledInSpace(spaceId: string | undefined, res?: GetInfoResponse) {
+export function isKibanaAssetsInstalledInSpace(spaceId: string | undefined, res?: GetInfoResponse) {
   if (res?.item?.status !== 'installed') {
     return false;
   }
@@ -35,9 +36,14 @@ function isKibanaAssetsInstalledInSpace(spaceId: string | undefined, res?: GetIn
   if (!installationInfo || installationInfo.install_status !== 'installed') {
     return false;
   }
+
+  // Packages installed before `installed_kibana_space_id` was recorded, or in a deployment without
+  // the spaces plugin, have no explicit space: those assets live in the default space.
+  const activeSpaceId = spaceId || DEFAULT_SPACE_ID;
+
   return (
-    installationInfo.installed_kibana_space_id === spaceId ||
-    (spaceId && installationInfo.additional_spaces_installed_kibana?.[spaceId])
+    (installationInfo.installed_kibana_space_id || DEFAULT_SPACE_ID) === activeSpaceId ||
+    !!installationInfo.additional_spaces_installed_kibana?.[activeSpaceId]
   );
 }
 function useAgentDashboardLink(agent: Agent, packageName: string) {
