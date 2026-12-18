@@ -7,10 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { metrics, resources } from '@elastic/opentelemetry-node/sdk';
 import type { KibanaResponseFactory } from '@kbn/core-http-server';
 import { PrometheusSerializer } from '@opentelemetry/exporter-prometheus';
-import { resourceFromAttributes } from '@opentelemetry/resources';
-import { MeterProvider } from '@opentelemetry/sdk-metrics';
 import { PrometheusExporter } from './prometheus_exporter';
 
 const createResponseFactory = () => {
@@ -23,7 +22,7 @@ const createResponseFactory = () => {
 };
 
 describe('PrometheusExporter', () => {
-  let meterProvider: MeterProvider | undefined;
+  let meterProvider: metrics.MeterProvider | undefined;
 
   afterEach(async () => {
     await meterProvider?.shutdown();
@@ -33,9 +32,9 @@ describe('PrometheusExporter', () => {
   });
 
   const createMeterProvider = (exporter: PrometheusExporter) => {
-    meterProvider = new MeterProvider({
+    meterProvider = new metrics.MeterProvider({
       readers: [exporter],
-      resource: resourceFromAttributes({ 'service.name': 'kibana-test' }),
+      resource: resources.resourceFromAttributes({ 'service.name': 'kibana-test' }),
     });
     return meterProvider;
   };
