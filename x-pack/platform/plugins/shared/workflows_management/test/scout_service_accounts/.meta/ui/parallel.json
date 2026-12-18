@@ -1,5 +1,5 @@
 {
-  "sha1": "13c74eece12f16948cec76ab5c4c0edf07e1559d",
+  "sha1": "231e799315fb997aa7d2cd01044d1bd3cb05b67b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -159,15 +159,15 @@
       }
     },
     {
-      "id": "cdecf0b8dfa8873-f07c721dc718650",
-      "title": "Workflow page form an anonymous visitor fills the form and submits it",
+      "id": "f74bff890d1ba9b-45e4f26a45fd439",
+      "title": "Workflow form an anonymous visitor fills the form and submits it",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/workflow_page_form.spec.ts",
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/workflow_form.spec.ts",
         "line": 41,
         "column": 14
       }

@@ -12,6 +12,7 @@ export {
   SavedObjectsClient,
   SavedObjectsClientProvider,
   PointInTimeFinder,
+  getUnsupportedFindAggsReason,
 } from './src';
 export type { ISavedObjectsClientProvider } from './src';
 export type {

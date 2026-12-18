@@ -5,5 +5,5 @@
  * 2.0.
  */
 
-export { mapAttributesSchema } from './map_attributes_schema';
+export { getMapAttributesSchema } from './map_attributes_schema';
 export type * from './types';

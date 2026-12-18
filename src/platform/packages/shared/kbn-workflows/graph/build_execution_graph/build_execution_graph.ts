@@ -10,6 +10,7 @@
 import { omit } from 'lodash';
 import { GraphBuildError } from './graph_build_error';
 import { isHitlWaitStepType } from '../../common/hitl';
+import { getIfGuardStepId } from '../../common/if_guard_step_id';
 import { DEFAULT_WAIT_FOR_APPROVAL_TIMEOUT } from '../../common/wait_for_approval';
 import { DEFAULT_LOOP_MAX_ITERATIONS } from '../../spec/schema';
 import type {
@@ -515,7 +516,7 @@ function createIfGraphForIfStepLevel(
   context: GraphBuildContext
 ) {
   const stepId = getStepId(stepWithIfCondition as BaseStep, context);
-  const generatedStepId = `if_${stepId}`;
+  const generatedStepId = getIfGuardStepId(stepId);
   const ifStep: IfStep = {
     name: generatedStepId,
     type: 'if',
