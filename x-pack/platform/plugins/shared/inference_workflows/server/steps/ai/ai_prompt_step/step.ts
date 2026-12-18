@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Validator } from '@cfworker/json-schema';
 import { OutputParserException } from '@langchain/core/output_parsers';
 import { isSpanContextValid, trace } from '@opentelemetry/api';
 import { ByteSizeValue } from '@kbn/config-schema';
@@ -121,9 +122,42 @@ export const parseMaxStepSize = (value: string | undefined): number | undefined 
   }
 };
 
+const MAX_TEMPLATE_SCHEMA_ERRORS = 5;
+
+/**
+ * Parses a template reply and checks it against the step's schema, as the messages path does
+ * through the structured-output tool. Errors name schema locations only, never the reply text.
+ */
+export const parseTemplateReply = (content: string, schema: unknown): unknown => {
+  let value: unknown;
+  try {
+    value = parseTemplateJson(content);
+  } catch {
+    throw new ExecutionError({
+      type: 'InvalidModelResponse',
+      message: `The template reply is not JSON (${content.length} characters).`,
+    });
+  }
+  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) {
+    return value;
+  }
+  const { valid, errors } = new Validator(schema, '2020-12', false).validate(value);
+  if (!valid) {
+    const details = errors
+      .slice(0, MAX_TEMPLATE_SCHEMA_ERRORS)
+      .map(({ instanceLocation, error }) => `${instanceLocation}: ${error}`);
+    throw new ExecutionError({
+      type: 'InvalidModelResponse',
+      message: `The template reply does not match the schema. ${details.join('; ')}`,
+    });
+  }
+  return value;
+};
+
 /**
  * When the connector requires an EIS template, call chat completion directly.
- * Returns undefined so the caller keeps the messages path.
+ * Returns undefined so the caller keeps the messages path. A reply that does not match the schema
+ * comes back as `error`, with the call's usage, so the engine still records what was billed.
  */
 const completePromptWithTemplate = async ({
   inference,
@@ -145,7 +179,9 @@ const completePromptWithTemplate = async ({
   schema: unknown;
   abortSignal?: AbortSignal;
   telemetryMetadata?: ConnectorTelemetryMetadata;
-}): Promise<{ content: unknown; metadata: Record<string, unknown> } | undefined> => {
+}): Promise<
+  { content: unknown; metadata: Record<string, unknown>; error?: ExecutionError } | undefined
+> => {
   if (!inference?.getClient) {
     if (templateId) {
       throw new Error('Inference is not available, so the prompt template cannot be sent');
@@ -190,21 +226,23 @@ const completePromptWithTemplate = async ({
     ...(telemetryMetadata ? { metadata: { connectorTelemetry: telemetryMetadata } } : {}),
   });
 
-  const promptTokens = response.tokens?.prompt ?? 0;
-  const completionTokens = response.tokens?.completion ?? 0;
-  const content = schema ? parseTemplateJson(response.content) : response.content;
-
-  return {
-    content,
-    metadata: {
-      usage: {
-        inputTokens: promptTokens,
-        outputTokens: completionTokens,
-        ...(response.tokens?.cached !== undefined ? { cachedTokens: response.tokens.cached } : {}),
-        connectorId,
-      },
+  const metadata = {
+    usage: {
+      inputTokens: response.tokens?.prompt ?? 0,
+      outputTokens: response.tokens?.completion ?? 0,
+      ...(response.tokens?.cached !== undefined ? { cachedTokens: response.tokens.cached } : {}),
+      connectorId,
     },
   };
+  if (!schema) {
+    return { content: response.content, metadata };
+  }
+  try {
+    return { content: parseTemplateReply(response.content, schema), metadata };
+  } catch (error) {
+    if (!(error instanceof ExecutionError)) throw error;
+    return { content: null, metadata, error };
+  }
 };
 
 /**
@@ -297,7 +335,8 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         telemetryMetadata,
       });
       if (templateResult) {
-        return { output: templateResult };
+        const { error, ...output } = templateResult;
+        return error ? { output, error } : { output };
       }
 
       const chatModel = await inference.getChatModel({
@@ -350,6 +389,20 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         // metadata shows that `usage` leaves out a billed attempt.
         let failedUsage: UsageMetadata | undefined;
         let attemptsWithoutUsage = 0;
+        // A failed step's partial output is where the engine reads usage, so billed attempts
+        // are returned with the error rather than lost to a throw.
+        const failWithUsage = (error: Error) => {
+          const metadata = buildMetadata({ usage_metadata: failedUsage }, resolvedConnectorId);
+          return {
+            output: {
+              content: null,
+              metadata: attemptsWithoutUsage
+                ? { ...metadata, structuredAttemptsWithoutUsage: attemptsWithoutUsage }
+                : metadata,
+            },
+            error,
+          };
+        };
         for (let attempt = 0; attempt <= STRUCTURED_REASK_RETRIES; attempt++) {
           let previousReply: string;
           let reason: string;
@@ -387,7 +440,8 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
             previousReply = typeof raw.content === 'string' ? raw.content : '';
           } catch (error) {
             if (!(error instanceof OutputParserException) || context.abortSignal?.aborted) {
-              throw error;
+              if (!failures.length || !(error instanceof Error)) throw error;
+              return failWithUsage(error);
             }
             attemptsWithoutUsage++;
             reason = describeParserFailure(error);
@@ -399,13 +453,15 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
             messages = [...modelInput, ...buildReaskMessages(previousReply, reason)];
           }
         }
-        throw new ExecutionError({
-          type: 'InvalidModelResponse',
-          message: [
-            `The model gave no usable structured response after ${failures.length} attempts.`,
-            ...failures.map((failure, i) => `Attempt ${i + 1}: ${failure.trim()}`),
-          ].join('\n'),
-        });
+        return failWithUsage(
+          new ExecutionError({
+            type: 'InvalidModelResponse',
+            message: [
+              `The model gave no usable structured response after ${failures.length} attempts.`,
+              ...failures.map((failure, i) => `Attempt ${i + 1}: ${failure.trim()}`),
+            ].join('\n'),
+          })
+        );
       }
 
       const invocationResult = await chatModel.invoke(modelInput, {

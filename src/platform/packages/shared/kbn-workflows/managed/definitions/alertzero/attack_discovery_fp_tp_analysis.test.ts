@@ -677,6 +677,12 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       });
     });
 
+    it('asks for the answer through the structured-response tool, the only tool it has', () => {
+      expect(String(analyze?.with?.prompt).replace(/\s+/g, ' ')).toContain(
+        'You have no search or lookup tools; use only the evidence below, and answer by calling the structured-response tool.'
+      );
+    });
+
     it('tells the model a truncated entity or event list cannot clear the attack', () => {
       expect(String(analyze?.with?.prompt)).toContain(
         'A truncated entity or raw-event list is missing evidence and cannot clear an attack.'

@@ -531,7 +531,9 @@ describe('aiPromptStepDefinition', () => {
             }),
           });
 
-          await expect(handler(contextWithSchema())).rejects.toThrow(
+          const { error } = await handler(contextWithSchema());
+
+          expect(error?.message).toContain(
             'it called other_tool instead of extract_structured_response'
           );
         });
@@ -542,13 +544,13 @@ describe('aiPromptStepDefinition', () => {
             new OutputParserException(`Failed to parse. Text: "${text}". Error: bad`, text)
           );
 
-          const error = await handler(contextWithSchema()).catch((e: Error) => e);
+          const { error } = await handler(contextWithSchema());
 
           expect(error).toBeInstanceOf(ExecutionError);
-          expect((error as Error).message).toContain(
+          expect(error?.message).toContain(
             `Failed to parse. Text: "<${text.length} characters of model output>". Error: bad`
           );
-          expect((error as Error).message).not.toContain('alert data');
+          expect(error?.message).not.toContain('alert data');
           const [assistant, user] = lastTwoMessages(1);
           expect(assistant.content).toBe(text);
           expect(user.content).not.toContain('alert data');
@@ -559,14 +561,54 @@ describe('aiPromptStepDefinition', () => {
             .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: 'first' }) })
             .mockRejectedValueOnce(new OutputParserException('second failure'));
 
-          const error = await handler(contextWithSchema()).catch((e: ExecutionError) => e);
+          const { error } = await handler(contextWithSchema());
 
           expect(error).toBeInstanceOf(ExecutionError);
-          expect(error.type).toBe('InvalidModelResponse');
-          expect(error.message).toMatch(
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toMatch(
             /after 2 attempts\.\nAttempt 1: .*replied with 5 characters of text\nAttempt 2: second failure/
           );
           expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
+        });
+
+        it('returns the failed attempts token usage with the error, for the engine to record', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              }),
+            })
+            .mockRejectedValueOnce(new OutputParserException('second failure'));
+
+          const { output, error } = await handler(contextWithSchema());
+
+          expect(error).toBeInstanceOf(ExecutionError);
+          expect(output).toEqual({
+            content: null,
+            metadata: {
+              usage: { inputTokens: 10, outputTokens: 5, connectorId: 'resolved-connector-id' },
+              structuredAttemptsWithoutUsage: 1,
+            },
+          });
+        });
+
+        it('returns the usage so far when the re-ask fails with another error', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              }),
+            })
+            .mockRejectedValueOnce(new Error('connector unavailable'));
+
+          const { output, error } = await handler(contextWithSchema());
+
+          expect(error?.message).toBe('connector unavailable');
+          expect(output.metadata.usage).toMatchObject({ inputTokens: 10, outputTokens: 5 });
         });
 
         it('adds the failed attempt token usage to the step usage', async () => {
@@ -1014,6 +1056,54 @@ describe('aiPromptStepDefinition', () => {
         );
         expect(mockInference.getChatModel).not.toHaveBeenCalled();
         expect(result.output.content).toEqual({ verdicts: [] });
+      });
+
+      describe('when the template reply does not fit the schema', () => {
+        const runTemplate = async (content: string) => {
+          (mockInference as any).getClient = jest.fn().mockReturnValue({
+            getConnectorById: jest.fn().mockResolvedValue({
+              metadata: { capabilities: { templates: { policy: 'required' } } },
+            }),
+            chatComplete: jest.fn().mockResolvedValue({
+              content,
+              tokens: { prompt: 3, completion: 4, total: 7 },
+            }),
+          });
+          mockContext.input = {
+            prompt: 'judge the attack',
+            schema: {
+              type: 'object',
+              properties: { verdict: { type: 'string' }, checks: { type: 'array' } },
+              required: ['verdict', 'checks'],
+            },
+            template_id: '.attack-discovery-fp-tp',
+            template_version: 1,
+            template_variables: {},
+          };
+          return handler(mockContext);
+        };
+
+        it('fails with InvalidModelResponse naming the schema error, not the reply', async () => {
+          const { output, error } = await runTemplate('{"verdict":"false_positive"}');
+
+          expect(error).toBeInstanceOf(ExecutionError);
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toContain('checks');
+          expect(error?.message).not.toContain('false_positive');
+          expect(output).toEqual({
+            content: null,
+            metadata: {
+              usage: { inputTokens: 3, outputTokens: 4, connectorId: 'resolved-connector-id' },
+            },
+          });
+        });
+
+        it('fails with InvalidModelResponse when the reply is not JSON', async () => {
+          const { error } = await runTemplate('not json');
+
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toBe('The template reply is not JSON (8 characters).');
+        });
       });
 
       it('forwards connector telemetry on the template path', async () => {
