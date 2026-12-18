@@ -350,9 +350,7 @@ export const EditPackagePolicyForm = memo<{
   const [acknowledgeAgentVersionIncompatibility, setAcknowledgeAgentVersionIncompatibility] =
     useState<boolean>(false);
   const canAcknowledgeAgentVersionIncompatibility =
-    requiresAgentVersionAcknowledgement &&
-    incompatibleAgentVersion.status !== 'NONE' &&
-    incompatibleAgentVersion.requiresAcknowledgement;
+    requiresAgentVersionAcknowledgement && incompatibleAgentVersion.status !== 'NONE';
   // Until the added agent policies are loaded, their agents can't be checked
   const isAgentVersionAcknowledgementMissing =
     (requiresAgentVersionAcknowledgement && isLoadingAddedAgentPolicies) ||
@@ -830,10 +828,7 @@ export const EditPackagePolicyForm = memo<{
                 <UpgradeStatusCallout
                   dryRunData={upgradeDryRunData}
                   newSecrets={newSecrets}
-                  hasAgentVersionIncompatibility={
-                    incompatibleAgentVersion.status !== 'NONE' &&
-                    incompatibleAgentVersion.requiresAcknowledgement
-                  }
+                  hasAgentVersionIncompatibility={incompatibleAgentVersion.status !== 'NONE'}
                 />
                 <EuiSpacer size="xxl" />
               </>

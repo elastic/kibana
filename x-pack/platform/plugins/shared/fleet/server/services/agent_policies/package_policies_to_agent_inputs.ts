@@ -446,11 +446,7 @@ export const storedPackagePoliciesToAgentInputs = async (
 
     let packagePolicyWithUpdatedInputs = packagePolicy;
     // recompile inputs to apply agent version conditions
-    if (
-      agentVersion &&
-      appContextService.getExperimentalFeatures().enableVersionSpecificPolicies &&
-      hasAgentVersionConditions
-    ) {
+    if (agentVersion && hasAgentVersionConditions) {
       const savedObjectType = await getPackagePolicySavedObjectType();
       const readSpan = apm.startSpan(
         `read packagePolicySO inputs_for_versions ${packageInfo!.name}-${
@@ -484,7 +480,7 @@ export const storedPackagePoliciesToAgentInputs = async (
         if (!versionInputs) {
           // Not backfilled yet, e.g. right after a Kibana upgrade widens the default version set
           // (see getAgentVersionsForVersionSpecificPolicies) before this package policy has been
-          // recompiled for it, or the package policy predates `enableVersionSpecificPolicies` and
+          // recompiled for it, or the package policy predates version specific policies and
           // has no `inputs_for_versions` at all. Compile on the fly so the read still succeeds.
           versionInputs = await backfillInputsForVersion({
             packageInfo: packageInfo!,

@@ -124,9 +124,7 @@ export const buildActiveAgentsOfPolicyFilter = (
 
 /** Whether the guard needs the agents of `item`'s agent policies to check it. */
 const needsAgentVersionCheck = ({ pkgInfo, agentPolicyIds }: AgentVersionGuardItem): boolean =>
-  !!appContextService.getExperimentalFeatures().enableVersionSpecificPolicies &&
-  !!pkgInfo.conditions?.agent?.version &&
-  agentPolicyIds.length > 0;
+  !!pkgInfo.conditions?.agent?.version && agentPolicyIds.length > 0;
 
 /**
  * The package policies, among `items`, whose package-level `conditions.agent.version` some active

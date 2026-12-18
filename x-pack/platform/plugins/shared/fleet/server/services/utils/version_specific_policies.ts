@@ -570,9 +570,6 @@ export function hasAgentVersionCondition(
   pkgInfo: PackageInfo,
   assetsMap: PackagePolicyAssetsMap
 ): boolean {
-  if (!appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-    return false;
-  }
   if (pkgInfo.conditions?.agent?.version) {
     return true;
   }

@@ -10,7 +10,6 @@ import { useMemo } from 'react';
 import { agentLosesPackageInputs, getAgentVersionBlockers } from '../../../../common/services';
 import type { AgentPolicy } from '../types';
 import type { AgentVersionBlock, PackageInfo } from '../../../../common/types';
-import { ExperimentalFeaturesService } from '../../../services';
 
 export type IncompatibleAgentVersionResult =
   | { status: 'NONE' }
@@ -25,12 +24,6 @@ export type IncompatibleAgentVersionResult =
       minVersion?: string;
       /** Number of agent policies that were checked. */
       agentPolicyCount: number;
-      /**
-       * Whether Fleet rejects the change until the incompatibility is acknowledged: only with
-       * version-specific policies, which drop the integration's inputs for those agents. When
-       * false, the agent counts are omitted, as those agents don't lose any data.
-       */
-      requiresAcknowledgement: boolean;
     };
 
 /**
@@ -77,15 +70,12 @@ export const getIncompatibleAgentVersionStatus = (
     return { status: 'NONE' };
   }
   const agentPolicyCount = agentPolicies?.length ?? 0;
-  const requiresAcknowledgement = ExperimentalFeaturesService.get().enableVersionSpecificPolicies;
 
   const agentVersionCounts = (agentPolicies ?? []).flatMap(
     ({ id, active_agents_per_version: activeAgentsPerVersion }) =>
       (activeAgentsPerVersion ?? []).map((versionCount) => ({
         ...versionCount,
-        // Without version-specific policies, every agent receives the inputs whatever the condition
         lacksInputsAlready:
-          requiresAcknowledgement &&
           !!currentCondition?.agentPolicyIds.includes(id) &&
           agentLosesPackageInputs(versionCount.version, currentCondition.versionCondition),
       }))
@@ -105,7 +95,6 @@ export const getIncompatibleAgentVersionStatus = (
             ? { minVersion: serverAgentVersionBlock.min_version }
             : {}),
           agentPolicyCount,
-          requiresAcknowledgement: true,
         }
       : { status: 'NONE' };
   }
@@ -114,16 +103,9 @@ export const getIncompatibleAgentVersionStatus = (
   return {
     status: blockedCount >= agentCount ? 'ALL' : 'SOME',
     versionCondition,
-    // Without version-specific policies, the agents keep the integration's inputs: there is no
-    // data loss to describe, only the incompatibility.
-    ...(requiresAcknowledgement
-      ? {
-          blockedCount,
-          observedVersions: blockingVersions,
-          ...(minVersion ? { minVersion } : {}),
-        }
-      : {}),
+    blockedCount,
+    observedVersions: blockingVersions,
+    ...(minVersion ? { minVersion } : {}),
     agentPolicyCount,
-    requiresAcknowledgement,
   };
 };

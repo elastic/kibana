@@ -70,9 +70,9 @@ const mockAgentVersions = (versionsByPolicy: Record<string, Record<string, numbe
 describe('agent_version_guard', () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    mockedAppContextService.getExperimentalFeatures.mockReturnValue({
-      enableVersionSpecificPolicies: true,
-    } as ReturnType<typeof appContextService.getExperimentalFeatures>);
+    mockedAppContextService.getExperimentalFeatures.mockReturnValue(
+      {} as ReturnType<typeof appContextService.getExperimentalFeatures>
+    );
     mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
     jest.mocked(getVariantPolicyIdsForParents).mockResolvedValue(new Map());
     mockedGetByIds.mockImplementation(
@@ -302,19 +302,6 @@ describe('agent_version_guard', () => {
 
     it('ignores agentless agent policies', async () => {
       mockedGetByIds.mockResolvedValue([{ id: 'policy-1', supports_agentless: true }] as never);
-
-      const blocks = await getAgentVersionBlocks([
-        { key: 'pp-1', pkgInfo: pkgInfo('^9.4.0'), agentPolicyIds: ['policy-1'] },
-      ]);
-
-      expect(blocks.size).toBe(0);
-      expect(esClient.search).not.toHaveBeenCalled();
-    });
-
-    it('does nothing when version-specific policies are disabled', async () => {
-      mockedAppContextService.getExperimentalFeatures.mockReturnValue({
-        enableVersionSpecificPolicies: false,
-      } as ReturnType<typeof appContextService.getExperimentalFeatures>);
 
       const blocks = await getAgentVersionBlocks([
         { key: 'pp-1', pkgInfo: pkgInfo('^9.4.0'), agentPolicyIds: ['policy-1'] },
