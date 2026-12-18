@@ -12,7 +12,6 @@ import {
   EuiFlexItem,
   EuiHorizontalRule,
   EuiPanel,
-  EuiSpacer,
   EuiText,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -76,22 +75,14 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
         buttonContent={
           <FeatureSectionHeader
             parentName={parentName}
+            parentDescription={parentDescription}
             isTechPreview={isTechPreview}
             isBeta={isBeta}
           />
         }
         buttonProps={{ 'data-test-subj': `featureSectionHeader-${parentName}` }}
         arrowProps={{ 'data-test-subj': `featureSectionToggle-${parentName}` }}
-        initialIsOpen
       >
-        <EuiSpacer size="s" />
-        <EuiText
-          size="s"
-          color="subdued"
-          data-test-subj={`featureSectionDescription-${parentName}`}
-        >
-          <p>{parentDescription}</p>
-        </EuiText>
         <EuiHorizontalRule margin="l" />
         {features.length === 0 ? (
           <EuiText size="s" color="subdued">

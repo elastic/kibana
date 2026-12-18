@@ -37,6 +37,7 @@ test.describe('Feature Settings reasoning effort', { tag: [...INFERENCE_LOCAL_TA
     await mockInferenceEndpoints(page, mockEndpointsData);
     await browserAuth.loginAsPrivilegedUser();
     await pageObjects.featureSettings.goto();
+    await pageObjects.featureSettings.expandFeatureSection('Test Inference');
   });
 
   test.afterEach(async ({ page, kbnClient }) => {
@@ -72,6 +73,7 @@ test.describe('Feature Settings reasoning effort', { tag: [...INFERENCE_LOCAL_TA
       await featureSettings.saveButton.click();
       await expect(featureSettings.toastList).toContainText('Changes saved');
       await featureSettings.goto();
+      await featureSettings.expandFeatureSection('Test Inference');
     });
 
     await test.step('the saved effort is shown', async () => {

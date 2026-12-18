@@ -195,6 +195,18 @@ export class FeatureSettingsPage {
 
   // --- Composite actions ---
 
+  /** Expands a collapsed feature section so its sub-feature cards can be used. */
+  public async expandFeatureSection(parentName: string): Promise<void> {
+    const toggleSelector = `[data-test-subj="featureSectionToggle-${parentName}"]`;
+    const toggle = this.page.locator(toggleSelector);
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+      await toggle.click();
+    }
+    await this.page
+      .locator(`${toggleSelector}[aria-expanded="true"]`)
+      .waitFor({ state: 'visible' });
+  }
+
   /**
    * Switches a sub-feature into custom mode by toggling "Use recommended defaults" off and
    * confirming the disable modal. Waits for the editable list to render before returning.

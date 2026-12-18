@@ -22,6 +22,7 @@ test.describe('deprecation surface', { tag: [...INFERENCE_LOCAL_TAGS] }, () => {
     await mockInferenceEndpoints(page, mockEndpointsData);
     await browserAuth.loginAsPrivilegedUser();
     await pageObjects.featureSettings.goto();
+    await pageObjects.featureSettings.expandFeatureSection('Test Inference');
   });
 
   test('renders no callouts when only GA models are assigned', async ({ pageObjects }) => {
