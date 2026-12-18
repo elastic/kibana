@@ -12,6 +12,7 @@ import type { CommandsByPlatform } from '../../applications/fleet/components/fle
 import { InstallationMessage } from '../agent_enrollment_flyout/installation_message';
 
 import type { K8sMode, CloudSecurityIntegration } from '../agent_enrollment_flyout/types';
+import type { PLATFORM_TYPE } from '../../hooks';
 import { PlatformSelector } from '../platform_selector';
 
 import { RootPrivilegesCallout } from './root_privileges_callout';
@@ -23,6 +24,7 @@ interface Props {
   installCommand: CommandsByPlatform;
   fipsInstallCommand?: CommandsByPlatform;
   defaultFipsEnabled?: boolean;
+  fipsSupportedPlatforms?: readonly PLATFORM_TYPE[];
   isK8s: K8sMode | undefined;
   cloudSecurityIntegration: CloudSecurityIntegration | undefined;
   enrollToken?: string;
@@ -38,6 +40,7 @@ export const InstallSection: React.FunctionComponent<Props> = ({
   installCommand,
   fipsInstallCommand,
   defaultFipsEnabled,
+  fipsSupportedPlatforms,
   isK8s,
   cloudSecurityIntegration,
   enrollToken,
@@ -60,6 +63,7 @@ export const InstallSection: React.FunctionComponent<Props> = ({
         installCommand={installCommand}
         fipsInstallCommand={fipsInstallCommand}
         defaultFipsEnabled={defaultFipsEnabled}
+        fipsSupportedPlatforms={fipsSupportedPlatforms}
         hasK8sIntegration={isK8s === 'IS_KUBERNETES' || isK8s === 'IS_KUBERNETES_MULTIPAGE'}
         cloudSecurityIntegration={cloudSecurityIntegration}
         hasK8sIntegrationMultiPage={isK8s === 'IS_KUBERNETES_MULTIPAGE'}

@@ -6,8 +6,9 @@
  */
 
 import type { AgentPolicy } from '../../../types';
+import { FIPS_SUPPORTED_PLATFORMS, FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS } from '../../../hooks';
 
-import { getDefaultFipsEnabled } from './get_default_fips_enabled';
+import { getDefaultFipsEnabled, getFipsSupportedPlatforms } from './fips_utils';
 
 const policyWithFipsAgents = (fipsAgents?: number) =>
   ({ id: 'policy-1', fips_agents: fipsAgents }) as AgentPolicy;
@@ -27,5 +28,16 @@ describe('getDefaultFipsEnabled', () => {
     expect(getDefaultFipsEnabled(false, undefined)).toBe(false);
     expect(getDefaultFipsEnabled(undefined, policyWithFipsAgents())).toBe(false);
     expect(getDefaultFipsEnabled(false, policyWithFipsAgents(0))).toBe(false);
+  });
+});
+
+describe('getFipsSupportedPlatforms', () => {
+  it('returns the Fleet Server FIPS platforms when the policy needs --install-servers', () => {
+    expect(getFipsSupportedPlatforms(true)).toBe(FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS);
+    expect(getFipsSupportedPlatforms(true)).not.toContain('mac_x86_64');
+  });
+
+  it('returns all FIPS platforms otherwise', () => {
+    expect(getFipsSupportedPlatforms(false)).toBe(FIPS_SUPPORTED_PLATFORMS);
   });
 });

@@ -28,7 +28,7 @@ import { useFetchFullPolicy } from '../hooks';
 import type { InstructionProps } from '../types';
 import { usePollingAgentCount } from '../confirm_agent_enrollment';
 
-import { getDefaultFipsEnabled } from './get_default_fips_enabled';
+import { getDefaultFipsEnabled, getFipsSupportedPlatforms } from './fips_utils';
 
 import {
   InstallCloudFormationManagedAgentStep,
@@ -296,6 +296,7 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
           installCommand: installManagedCommands,
           fipsInstallCommand: fipsInstallManagedCommands,
           defaultFipsEnabled: getDefaultFipsEnabled(isFipsEnabled, selectedPolicy),
+          fipsSupportedPlatforms: getFipsSupportedPlatforms(showInstallServers),
           apiKeyData,
           selectedApiKeyId,
           isK8s,
@@ -351,6 +352,7 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
     installManagedCommands,
     fipsInstallManagedCommands,
     isFipsEnabled,
+    showInstallServers,
     gcpProjectId,
     isK8s,
     onClickViewAgents,

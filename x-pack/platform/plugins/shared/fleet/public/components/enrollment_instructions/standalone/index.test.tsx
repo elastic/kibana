@@ -95,6 +95,16 @@ describe('StandaloneInstructions', () => {
       ]);
     });
 
+    it('should return instructions for windows_arm64', () => {
+      expect(result.windows_arm64.split('\n')).toEqual([
+        "$ProgressPreference = 'SilentlyContinue'",
+        'Invoke-WebRequest -Uri https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-9.0.0-windows-arm64.zip -OutFile elastic-agent-9.0.0-windows-arm64.zip ',
+        'Expand-Archive .\\elastic-agent-9.0.0-windows-arm64.zip -DestinationPath .',
+        'cd elastic-agent-9.0.0-windows-arm64',
+        '.\\elastic-agent.exe install',
+      ]);
+    });
+
     it('should return instructions for windows msi', () => {
       expect(result.windows_msi.split('\n')).toEqual([
         "$ProgressPreference = 'SilentlyContinue'",

@@ -293,8 +293,8 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
                   setPlatform(option.key);
                   setShowExtendedPlatforms(false);
                 }}
-                css={{ width: 260 }}
-                listProps={{ onFocusBadge: false }}
+                // Not virtualized, so the list sizes to its (possibly translated) labels.
+                listProps={{ onFocusBadge: false, isVirtualized: false }}
               >
                 {(list) => list}
               </EuiSelectable>
