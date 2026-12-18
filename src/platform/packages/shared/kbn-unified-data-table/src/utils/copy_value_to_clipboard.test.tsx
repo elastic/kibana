@@ -346,7 +346,7 @@ describe('copyValueToClipboard', () => {
         dataSource: new DataViewSource(dataTableContextComplexMock.dataView),
         options,
         copyValueConverters: {
-          derived_col: (row) =>
+          derived_col: ({ row }) =>
             row === dataTableContextComplexRowsMock[1] ? '=FORMULA(1)' : ['prod', 'ops'],
         },
       });

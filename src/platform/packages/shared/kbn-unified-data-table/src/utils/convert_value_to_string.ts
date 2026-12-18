@@ -18,11 +18,9 @@ import {
   serializeCell,
 } from '@kbn/discover-utils';
 import type { DataSource } from '@kbn/data-source';
-import type { CopyValueConverter, DocumentsDisplayMode } from '../types';
+import type { CopyValueConverters, DocumentsDisplayMode } from '../types';
 import { SOURCE_COLUMN } from './columns';
 import { sourceDocumentToJsonString } from './build_document_tree';
-
-type CopiedValue = ReturnType<CopyValueConverter>;
 
 interface ConvertedResult {
   formattedString: string;
@@ -50,8 +48,7 @@ export const convertValueToString = ({
   documentsDisplayMode?: DocumentsDisplayMode;
   shouldShowFieldHandler?: ShouldShowFieldInTableHandler;
   selectedColumns?: string[];
-  /** Converters for the columns that provide their own copied value, already bound to what they need. */
-  copyValueConverters?: Record<string, (row: DataTableRecord, columnId: string) => CopiedValue>;
+  copyValueConverters?: CopyValueConverters;
 }): ConvertedResult => {
   const row = rows[rowIndex];
   if (!row) {
@@ -77,7 +74,7 @@ export const convertValueToString = ({
       ? copyValueConverters[columnId]
       : undefined;
   if (copyValueConverter) {
-    const convertedValue = copyValueConverter(row, columnId);
+    const convertedValue = copyValueConverter({ row, columnId, fieldFormats, dataSource });
     const values: ReadonlyArray<string | null | undefined> =
       typeof convertedValue === 'string' || convertedValue == null
         ? [convertedValue]

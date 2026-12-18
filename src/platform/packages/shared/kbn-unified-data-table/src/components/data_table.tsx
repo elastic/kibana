@@ -842,19 +842,6 @@ const InternalUnifiedDataTable = React.forwardRef<
       return getShouldShowFieldHandler(dataViewFields, dataView, showMultiFields);
     }, [dataView, showMultiFields]);
 
-    const boundCopyValueConverters = useMemo(
-      () =>
-        copyValueConverters &&
-        Object.fromEntries(
-          Object.entries(copyValueConverters).map(([convertedColumnId, convert]) => [
-            convertedColumnId,
-            (row: DataTableRecord, columnId: string) =>
-              convert({ row, columnId, dataView, fieldFormats, dataSource }),
-          ])
-        ),
-      [copyValueConverters, dataView, fieldFormats, dataSource]
-    );
-
     const valueToStringConverter: ValueToStringConverter = useCallback(
       (rowIndex, columnId, options) => {
         return convertValueToString({
@@ -867,7 +854,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           documentsDisplayMode,
           shouldShowFieldHandler,
           selectedColumns: columns,
-          copyValueConverters: boundCopyValueConverters,
+          copyValueConverters,
         });
       },
       [
@@ -877,7 +864,7 @@ const InternalUnifiedDataTable = React.forwardRef<
         documentsDisplayMode,
         shouldShowFieldHandler,
         columns,
-        boundCopyValueConverters,
+        copyValueConverters,
       ]
     );
 

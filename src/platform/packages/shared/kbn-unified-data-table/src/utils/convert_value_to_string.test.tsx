@@ -667,10 +667,12 @@ describe('convertValueToString', () => {
       });
 
       expect(result).toEqual({ formattedString: 'Derived Label', withFormula: false });
-      expect(converter).toHaveBeenCalledWith(
-        dataTableContextComplexRowsMock[0],
-        'synthetic_column'
-      );
+      expect(converter).toHaveBeenCalledWith({
+        row: dataTableContextComplexRowsMock[0],
+        columnId: 'synthetic_column',
+        fieldFormats: servicesMock.fieldFormats,
+        dataSource: new DataViewSource(dataTableContextComplexMock.dataView),
+      });
     });
 
     it('should fall back to default conversion for columns without a converter', () => {

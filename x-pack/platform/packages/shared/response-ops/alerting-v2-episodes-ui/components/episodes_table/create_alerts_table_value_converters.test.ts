@@ -7,6 +7,7 @@
 
 import { QueryClient } from '@kbn/react-query';
 import type { DataView } from '@kbn/data-views-plugin/common';
+import { DataViewSource } from '@kbn/data-source';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { FindRulesResponse } from '@kbn/alerting-v2-schemas';
@@ -29,6 +30,7 @@ const makeRow = (flattened: Record<string, unknown>): DataTableRecord =>
 
 const makeDataView = (formattedDuration = '5 minutes'): DataView =>
   ({
+    id: 'episodes-data-view',
     getFieldByName: jest.fn((name: string) =>
       name === 'duration' ? { name: 'duration' } : undefined
     ),
@@ -89,7 +91,7 @@ describe('createAlertsTableValueConverters', () => {
         converters['episode.status']({
           row: makeRow({ 'episode.status': 'active' }),
           columnId: 'episode.status',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Active');
@@ -98,7 +100,7 @@ describe('createAlertsTableValueConverters', () => {
         converters['episode.status']({
           row: makeRow({ 'episode.status': 'inactive' }),
           columnId: 'episode.status',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Inactive');
@@ -112,7 +114,7 @@ describe('createAlertsTableValueConverters', () => {
         converters['episode.status']({
           row: makeRow({}),
           columnId: 'episode.status',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Unknown');
@@ -121,7 +123,7 @@ describe('createAlertsTableValueConverters', () => {
         converters['episode.status']({
           row: makeRow({ 'episode.status': 'unexpected-status' }),
           columnId: 'episode.status',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Unknown');
@@ -136,7 +138,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.alerting_source({
           row: makeRow({ source: 'zabbix', source_id: ALERTING_V2_EPISODE_SOURCE_ID }),
           columnId: 'alerting_source',
-          dataView: makeDataView(),
+          dataSource: new DataViewSource(makeDataView()),
           fieldFormats,
         })
       ).toBe('zabbix');
@@ -152,7 +154,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.alerting_source({
           row: makeRow({ source: 'internal', source_id: ALERTING_V2_EPISODE_SOURCE_ID }),
           columnId: 'alerting_source',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Universal');
@@ -161,7 +163,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.alerting_source({
           row: makeRow({ source_id: CLASSIC_EPISODE_SOURCE_ID }),
           columnId: 'alerting_source',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Classic');
@@ -170,7 +172,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.alerting_source({
           row: makeRow({ source_id: 'security' }),
           columnId: 'alerting_source',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Elastic Security');
@@ -186,7 +188,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.severity({
           row: makeRow({ severity: 'HIGH' }),
           columnId: 'severity',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('High');
@@ -195,7 +197,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.severity({
           row: makeRow({ severity: 'emergency' }),
           columnId: 'severity',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Emergency');
@@ -209,7 +211,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.severity({
           row: makeRow({}),
           columnId: 'severity',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
@@ -218,7 +220,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.severity({
           row: makeRow({ severity: 'nonexistent' }),
           columnId: 'severity',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
@@ -233,7 +235,7 @@ describe('createAlertsTableValueConverters', () => {
         converters['rule.id']({
           row: makeRow({ 'rule.id': 'rule-1' }),
           columnId: 'rule.id',
-          dataView: makeDataView(),
+          dataSource: new DataViewSource(makeDataView()),
           fieldFormats,
         })
       ).toBe('High CPU rule');
@@ -251,7 +253,7 @@ describe('createAlertsTableValueConverters', () => {
             episode_data: JSON.stringify({ rule_name: 'Alert data rule name' }),
           }),
           columnId: 'rule.id',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Alert data rule name');
@@ -263,7 +265,7 @@ describe('createAlertsTableValueConverters', () => {
             'rule.name': 'Event rule name',
           }),
           columnId: 'rule.id',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Event rule name');
@@ -272,7 +274,7 @@ describe('createAlertsTableValueConverters', () => {
         converters['rule.id']({
           row: makeRow({ 'rule.id': 'rule-deleted-123456' }),
           columnId: 'rule.id',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('rule-deleted-123456');
@@ -281,7 +283,7 @@ describe('createAlertsTableValueConverters', () => {
         converters['rule.id']({
           row: makeRow({}),
           columnId: 'rule.id',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
@@ -297,7 +299,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.duration({
           row: makeRow({ duration: 300_000 }),
           columnId: 'duration',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('5 minutes');
@@ -306,7 +308,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.duration({
           row: makeRow({ duration: 300_000, [DURATION_LOWER_BOUND_FIELD]: true }),
           columnId: 'duration',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('≥ 5 minutes');
@@ -315,7 +317,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.duration({
           row: makeRow({}),
           columnId: 'duration',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
@@ -331,7 +333,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.reason({
           row: makeRow({ reason: 'CPU exceeded 90%' }),
           columnId: 'reason',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('CPU exceeded 90%');
@@ -340,7 +342,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.reason({
           row: makeRow({ reason: '' }),
           columnId: 'reason',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
@@ -356,7 +358,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.tags({
           row: makeRow({ last_tags: ['prod', 'us-east'] }),
           columnId: 'tags',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toEqual(['prod', 'us-east']);
@@ -365,7 +367,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.tags({
           row: makeRow({ last_tags: [] }),
           columnId: 'tags',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
@@ -374,7 +376,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.rule_tags({
           row: makeRow({ 'rule.id': 'rule-1' }),
           columnId: 'rule_tags',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toEqual(['infra', 'cpu']);
@@ -383,7 +385,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.rule_tags({
           row: makeRow({ 'rule.id': 'unknown-rule' }),
           columnId: 'rule_tags',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
@@ -408,7 +410,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.assignees({
           row: makeRow({ last_assignee_uid: 'u_alice' }),
           columnId: 'assignees',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Alice Smith');
@@ -417,7 +419,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.assignees({
           row: makeRow({ last_assignee_uid: 'u_uncached' }),
           columnId: 'assignees',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('u_uncached');
@@ -426,7 +428,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.assignees({
           row: makeRow({}),
           columnId: 'assignees',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
@@ -442,7 +444,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.suppressed({
           row: makeRow({ maintenance_window_ids: ['mw-1'] }),
           columnId: 'suppressed',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBe('Suppressed by maintenance window');
@@ -451,7 +453,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.suppressed({
           row: makeRow({ maintenance_window_ids: [] }),
           columnId: 'suppressed',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
@@ -488,7 +490,7 @@ describe('createAlertsTableValueConverters', () => {
             }),
           }),
           columnId: 'grouping',
-          dataView: makeDataView(),
+          dataSource: new DataViewSource(makeDataView()),
           fieldFormats,
         })
       ).toEqual(['web-01', '250 ms']);
@@ -505,7 +507,7 @@ describe('createAlertsTableValueConverters', () => {
             source_grouping: { 'host.name': 'db-01', env: 'prod', empty: '' },
           }),
           columnId: 'grouping',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toEqual(['db-01', 'prod']);
@@ -514,7 +516,7 @@ describe('createAlertsTableValueConverters', () => {
         converters.grouping({
           row: makeRow({ 'rule.id': 'rule-1' }),
           columnId: 'grouping',
-          dataView,
+          dataSource: new DataViewSource(dataView),
           fieldFormats,
         })
       ).toBeUndefined();
