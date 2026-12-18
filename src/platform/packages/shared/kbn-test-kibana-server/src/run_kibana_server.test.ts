@@ -12,6 +12,7 @@ import { runKibanaServer } from './run_kibana_server';
 import type { KibanaTestServerLaunchConfig } from './kibana_test_server_launch_config';
 
 const CODE_GEN_FLAG = '--disallow-code-generation-from-strings';
+const DISABLE_PROTO_FLAG = '--disable-proto=delete';
 
 const createConfig = (
   env: Record<string, string | undefined> = {}
@@ -59,7 +60,7 @@ describe('runKibanaServer()', () => {
     }
   });
 
-  it('passes --disallow-code-generation-from-strings by default when running from source', async () => {
+  it('passes the Node hardening flags before the script when running from source', async () => {
     const procs = createProcs();
     delete process.env.KBN_DISALLOW_CODE_GEN_FROM_STRINGS;
 
@@ -67,16 +68,18 @@ describe('runKibanaServer()', () => {
 
     const args = getArgs(procs);
     expect(args[0]).toBe(CODE_GEN_FLAG);
-    expect(args[1]).toMatch(/scripts[\\/]kibana$/);
+    expect(args[1]).toBe(DISABLE_PROTO_FLAG);
+    expect(args[2]).toMatch(/scripts[\\/]kibana$/);
   });
 
-  it('omits the flag when opted out via the environment', async () => {
+  it('still disables __proto__ when the environment allows code generation', async () => {
     const procs = createProcs();
     process.env.KBN_DISALLOW_CODE_GEN_FROM_STRINGS = 'false';
 
     await runKibanaServer({ procs, config: createConfig() });
 
     expect(getArgs(procs)).not.toContain(CODE_GEN_FLAG);
+    expect(getArgs(procs)).toContain(DISABLE_PROTO_FLAG);
   });
 
   it('reads the opt-out from the config so a test config can disable it', async () => {
@@ -91,13 +94,30 @@ describe('runKibanaServer()', () => {
     expect(getArgs(procs)).not.toContain(CODE_GEN_FLAG);
   });
 
-  it('does not pass the flag when running from a build, where bin/kibana handles it', async () => {
+  it('leaves Node hardening flags to bin/kibana when running from a build', async () => {
     const procs = createProcs();
     delete process.env.KBN_DISALLOW_CODE_GEN_FROM_STRINGS;
 
-    await runKibanaServer({ procs, config: createConfig(), installDir: '/tmp/kibana-build' });
+    await runKibanaServer({
+      procs,
+      config: createConfig({ KBN_DISABLE_PROTO: undefined }),
+      installDir: '/tmp/kibana-build',
+    });
 
     expect(getArgs(procs)).not.toContain(CODE_GEN_FLAG);
+    expect(getArgs(procs)).not.toContain(DISABLE_PROTO_FLAG);
+    expect(getEnv(procs).KBN_DISABLE_PROTO).toBe('true');
+  });
+
+  it('allows a test config to opt out of __proto__ removal for a build', async () => {
+    const procs = createProcs();
+    await runKibanaServer({
+      procs,
+      config: createConfig({ KBN_DISABLE_PROTO: 'false' }),
+      installDir: '/tmp/kibana-build',
+    });
+
+    expect(getEnv(procs).KBN_DISABLE_PROTO).toBe('false');
   });
 
   it('disables Rspack HMR by default', async () => {

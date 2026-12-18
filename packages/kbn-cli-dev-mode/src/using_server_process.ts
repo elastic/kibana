@@ -37,6 +37,7 @@ export function usingServerProcess<T>(
           ...process.execArgv,
           ...(ACTIVE_INSPECT_FLAG ? [`${ACTIVE_INSPECT_FLAG}=${process.debugPort + 1}`] : []),
           '--disallow-code-generation-from-strings',
+          '--disable-proto=delete',
         ],
         env: {
           ...process.env,

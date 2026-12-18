@@ -29,6 +29,18 @@ export class HardeningPlugin implements Plugin {
 
     router.get(
       {
+        path: '/internal/hardening/_prototype',
+        validate: false,
+        security: {
+          authz: { enabled: false, reason: 'Reports prototype hardening in tests only.' },
+        },
+      },
+      async (context, request, response) =>
+        response.ok({ body: { hasProtoAccessor: Object.hasOwn(Object.prototype, '__proto__') } })
+    );
+
+    router.get(
+      {
         path: '/internal/hardening/_try_code_generation',
         validate: false,
         security: { authz: { enabled: false, reason: '' } },
