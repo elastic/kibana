@@ -375,6 +375,7 @@ describe('ConversationInput', () => {
       pendingMessage: undefined,
       isResuming: false,
       isResponseLoading: false,
+      inFlightAttachments: [],
     } as never);
     mockedUseAgentBuilderAgents.mockReturnValue({ isFetched: true } as never);
     mockedUseValidateAgentId.mockReturnValue(((agentId?: string): agentId is string =>
@@ -491,7 +492,7 @@ describe('ConversationInput', () => {
       steerable: true,
     });
     const { onUnsent } = mockSteerIfBusy.mock.calls[0][1];
-    onUnsent('hello agent');
+    act(() => onUnsent('hello agent'));
     expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
   });
 
@@ -545,7 +546,7 @@ describe('ConversationInput', () => {
       steerable: false,
     });
     const { onUnsent } = mockSteerIfBusy.mock.calls[0][1];
-    onUnsent('hello agent');
+    act(() => onUnsent('hello agent'));
     expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
   });
 
@@ -563,6 +564,7 @@ describe('ConversationInput', () => {
         pendingMessage: undefined,
         isResuming: false,
         isResponseLoading: false,
+        inFlightAttachments: [],
         unsentInput,
         setUnsentInput,
         clearUnsentInput,
@@ -581,10 +583,16 @@ describe('ConversationInput', () => {
 
     const sendAndGetRejectionHandler = () => {
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
-      return submitMessage.mock.calls[0][1].onRejected as (
-        error: Error,
-        sentTo: { conversationId: string }
-      ) => boolean;
+      const { onRejected } = submitMessage.mock.calls[0][1] as {
+        onRejected: (error: Error, sentTo: { conversationId: string }) => boolean;
+      };
+      return (error: Error, sentTo: { conversationId: string }): boolean => {
+        let handled = false;
+        act(() => {
+          handled = onRejected(error, sentTo);
+        });
+        return handled;
+      };
     };
 
     const typeMeanwhile = (typed: string) => {
@@ -917,6 +925,7 @@ describe('ConversationInput', () => {
         pendingMessage: undefined,
         isResuming: false,
         isResponseLoading: true,
+        inFlightAttachments: [],
         canCancel: true,
       } as never);
       givenAttachments([image]);
@@ -1105,6 +1114,7 @@ describe('ConversationInput', () => {
           pendingMessage: undefined,
           isResuming: false,
           isResponseLoading: true,
+          inFlightAttachments: [],
           canCancel: true,
         } as never);
       });
@@ -1183,6 +1193,7 @@ describe('ConversationInput', () => {
           pendingMessage: undefined,
           isResuming: false,
           isResponseLoading: true,
+          inFlightAttachments: [],
           canCancel: false,
         } as never);
         renderInput(<ConversationInput />);
@@ -1434,6 +1445,7 @@ describe('ConversationInput', () => {
           pendingMessage: undefined,
           isResuming: false,
           isResponseLoading: true,
+          inFlightAttachments: [],
           canCancel: true,
         } as never);
         renderInput(<ConversationInput />);
@@ -2005,6 +2017,7 @@ describe('ConversationInput', () => {
         pendingMessage: undefined,
         isResuming: false,
         isResponseLoading: true,
+        inFlightAttachments: [],
         canCancel: false,
       } as never);
       renderInput(<ConversationInput />);
@@ -2080,6 +2093,7 @@ describe('ConversationInput', () => {
         pendingMessage: undefined,
         isResuming: false,
         isResponseLoading: true,
+        inFlightAttachments: [],
         canCancel: false,
       } as never);
       renderInput(<ConversationInput />);
@@ -2125,6 +2139,65 @@ describe('ConversationInput', () => {
       fireEvent.click(screen.getByTestId('mock-remove-attachment-a1'));
 
       expect(removeAttachment).toHaveBeenCalledWith(0);
+    });
+  });
+
+  describe('attachments while the answer streams', () => {
+    const sent = { id: 'sent', type: 'text', data: {} };
+    const added = { id: 'added', type: 'text', data: {} };
+    const givenAttachments = (attachments: unknown[]) =>
+      mockedUseConversationContext.mockReturnValue({
+        attachments,
+        upsertAttachments: jest.fn(),
+        removeAttachment: jest.fn(),
+        removeAttachments: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+    const givenAnswerStreaming = (inFlightAttachments: unknown[]) =>
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        inFlightAttachments,
+      } as never);
+
+    it('hides the attachments of the message being answered and shows the ones added meanwhile', () => {
+      givenAnswerStreaming([sent]);
+      givenAttachments([sent, added]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('mock-remove-attachment-sent')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mock-remove-attachment-added')).toBeInTheDocument();
+    });
+
+    it('shows an attachment that was staged before the answer, when no send carried it', () => {
+      givenAnswerStreaming([]);
+      givenAttachments([added]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('mock-remove-attachment-added')).toBeInTheDocument();
+    });
+
+    it('shows all attachments again when the answer has ended', () => {
+      givenAttachments([sent, added]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('mock-remove-attachment-sent')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-remove-attachment-added')).toBeInTheDocument();
+    });
+
+    it('still hides them in an input that mounts after the send, as when a new chat starts', () => {
+      givenAnswerStreaming([sent]);
+      givenAttachments([sent]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('mock-remove-attachment-sent')).not.toBeInTheDocument();
     });
   });
 
@@ -2255,6 +2328,7 @@ describe('ConversationInput', () => {
     it('runs the command instead of steering a running agent', () => {
       mockedUseConversationStream.mockReturnValue({
         isResponseLoading: true,
+        inFlightAttachments: [],
         canCancel: true,
       } as never);
       editorController.getContent.mockReturnValue('/thread dig into this');
@@ -2348,6 +2422,7 @@ describe('InputActions', () => {
       pendingMessage: undefined,
       isResuming: false,
       isResponseLoading: false,
+      inFlightAttachments: [],
       sendMessage: jest.fn(),
     } as never);
   });

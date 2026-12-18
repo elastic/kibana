@@ -84,7 +84,7 @@ export const getAlertingV2Breadcrumb = (
     case 'external_sources_list':
       return {
         text: i18n.translate('xpack.alertingV2.breadcrumbs.externalSourcesListTitle', {
-          defaultMessage: 'External Sources',
+          defaultMessage: 'External sources',
         }),
       };
   }

@@ -29,8 +29,11 @@ export const useAttachmentPlaceholderStyles = () => {
       gap: ${euiTheme.size.xs};
       color: ${euiTheme.colors.textPrimary};
       background-color: ${euiTheme.colors.backgroundBasePrimary};
-      border-radius: ${euiTheme.size.xs};
-      margin: 0 ${euiTheme.size.xs};
+      border-radius: ${euiTheme.size.s} / ${euiTheme.size.xs};
+      margin: 0;
+      border: 0 solid transparent;
+      border-inline-width: ${euiTheme.size.xs};
+      background-clip: padding-box;
       max-width: 24ch;
       padding: 0 ${euiTheme.size.s} 0 ${euiTheme.size.xs};
       cursor: default;
@@ -75,23 +78,13 @@ export const useAttachmentPlaceholderStyles = () => {
     [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] > .attachment-placeholder-progress-track {
       display: none;
     }
-    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}][data-uploading='true'] {
-      width: calc(${euiTheme.size.l} * 3);
-      background-color: ${euiTheme.colors.backgroundBaseSubdued};
-    }
-    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}][data-uploading='true'] > * {
-      visibility: hidden;
-    }
-    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}][data-uploading='true']
-      > .attachment-placeholder-progress-track {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}][data-uploading='true'] > .attachment-placeholder-progress-track {
       display: block;
-      visibility: visible;
       position: absolute;
-      top: 50%;
-      left: ${euiTheme.size.xs};
-      right: ${euiTheme.size.xs};
+      bottom: 0;
+      left: 0;
+      right: 0;
       height: ${euiTheme.border.width.thick};
-      transform: translateY(-50%);
       ${attachmentUploadProgressTrackColorStyles(euiTheme)}
     }
     [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}][data-uploading='true']
