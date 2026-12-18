@@ -15,9 +15,7 @@ import type {
 } from 'graphql';
 import { isAbstractType, isLeafType, isListType, isNonNullType } from 'graphql';
 import type { Violation } from '../contract/types';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+import { isRecord } from '../openapi/schema_walk';
 
 /**
  * The object type a stored value of an abstract type is: the one its `__typename` names, else

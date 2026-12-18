@@ -19,6 +19,7 @@ import type {
   UserHelper,
   IOlsHelper,
 } from '../lib/apis/helpers';
+import { getExpectedVersionProperties } from '../lib/apis/utils';
 
 export type MigrationHelperMock = jest.Mocked<PublicMethodsOf<MigrationHelper>>;
 
@@ -126,10 +127,18 @@ export type OlsHelperMock = jest.Mocked<IOlsHelper>;
 // By default nothing is enforced, as for a type without an access policy.
 const createOlsHelperMock = (): OlsHelperMock => ({
   isEnforced: jest.fn().mockReturnValue(false),
+  hasAccessPolicy: jest.fn().mockReturnValue(false),
   rejectUnsupported: jest.fn(),
   authorize: jest.fn().mockResolvedValue(new Map()),
   getError: jest.fn().mockReturnValue(undefined),
   getReadFilters: jest.fn().mockResolvedValue(new Map()),
+  getInitialAcl: jest.fn().mockResolvedValue(undefined),
+  // Unbound, as for a write of a type without an access policy.
+  getWriteVersion: jest.fn().mockImplementation(({ version }) => ({
+    versionProperties: getExpectedVersionProperties(version),
+    isBound: false,
+    createOnly: false,
+  })),
 });
 
 export interface RepositoryHelpersMock {

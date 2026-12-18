@@ -34,7 +34,7 @@ describe('registerGetTriggerDefinitionsTool', () => {
   beforeEach(() => {
     mockApi = {
       getRegisteredTriggers: jest.fn().mockResolvedValue([mockCasesTrigger]),
-      getTriggerSchemaOptions: jest.fn().mockReturnValue({ includePageTrigger: false }),
+      getTriggerSchemaOptions: jest.fn().mockReturnValue({ includeFormTrigger: false }),
     };
 
     const agentBuilder = {
@@ -63,16 +63,16 @@ describe('registerGetTriggerDefinitionsTool', () => {
     });
   });
 
-  it('lists the page trigger only with workflowsManagement.pages.enabled', async () => {
-    const pageLookup = async () =>
-      (await invokeHandler(registeredTool, { triggerType: 'page' }, {})).results[0].data;
+  it('lists the form trigger only with workflowsManagement.forms.enabled', async () => {
+    const formLookup = async () =>
+      (await invokeHandler(registeredTool, { triggerType: 'form' }, {})).results[0].data;
 
-    expect(await pageLookup()).toEqual(expect.objectContaining({ error: expect.any(String) }));
+    expect(await formLookup()).toEqual(expect.objectContaining({ error: expect.any(String) }));
 
-    mockApi.getTriggerSchemaOptions.mockReturnValue({ includePageTrigger: true });
-    expect(await pageLookup()).toEqual({
+    mockApi.getTriggerSchemaOptions.mockReturnValue({ includeFormTrigger: true });
+    expect(await formLookup()).toEqual({
       count: 1,
-      triggerTypes: [expect.objectContaining({ id: 'page' })],
+      triggerTypes: [expect.objectContaining({ id: 'form' })],
     });
   });
 });

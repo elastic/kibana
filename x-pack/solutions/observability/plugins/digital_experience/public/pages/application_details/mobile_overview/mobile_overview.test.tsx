@@ -25,6 +25,8 @@ import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { MobileOverview } from './mobile_overview';
 import { ReleaseHealth } from './release_health/release_health';
+import { useMobileRendering } from './performance/use_mobile_rendering';
+import { useMobileViews } from './views/use_mobile_views';
 import { useMobileAppStarts, type MobileAppStartsState } from './performance/use_mobile_app_starts';
 import { useMobileReleases, type MobileReleasesState } from './release_health/use_mobile_releases';
 import { useMobileCrashRate, type MobileCrashRateState } from './stability/use_mobile_crash_rate';
@@ -40,6 +42,8 @@ jest.mock('./release_health/use_mobile_releases');
 jest.mock('./use_mobile_filter_options');
 jest.mock('./stability/use_mobile_crash_rate');
 jest.mock('./performance/use_mobile_app_starts');
+jest.mock('./performance/use_mobile_rendering');
+jest.mock('./views/use_mobile_views');
 jest.mock('./stability/use_mobile_freezes');
 jest.mock('./stability/use_mobile_freeze_rates');
 jest.mock('./release_health/release_health', () => ({
@@ -83,6 +87,8 @@ const KPIS: MobileKpisResponse = {
   crashRate: { value: 0.005, previous: 0.015, delta: -0.01 },
   crashFreeSessions: { value: 0.995, previous: 0.985, delta: 0.01 },
   crashFreeUsers: { value: 0.975, previous: 0.99, delta: -0.015 },
+  experienceScore: { value: 0.85, previous: 0.8, delta: 0.05 },
+  experienceCounts: { good: 160, tolerating: 20, frustrated: 20 },
   errorRate: { value: 0.5, previous: 0.25, delta: 0.25 },
   failedHttpRequests: { value: 0.04, previous: 0.02, delta: 0.02 },
   requestLatency: { value: 350, previous: 500, delta: -150 },
@@ -106,6 +112,7 @@ const FILTER_OPTIONS: MobileFilterOptions = {
   device: [{ key: 'iPhone15,2', count: 6 }],
   network: [{ key: 'wifi', count: 10 }],
   country: [{ key: 'ES', count: 3 }],
+  screen: [],
 };
 
 const fetch = jest.fn();
@@ -198,6 +205,25 @@ beforeEach(() => {
   jest.mocked(useMobileReleases).mockReturnValue(RELEASES_STATE);
   jest.mocked(useMobileCrashRate).mockReturnValue(CRASH_RATE_STATE);
   jest.mocked(useMobileAppStarts).mockReturnValue(APP_STARTS_STATE);
+  jest.mocked(useMobileRendering).mockReturnValue({
+    rendering: undefined,
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  });
+  jest.mocked(useMobileViews).mockReturnValue({
+    views: {
+      byUsage: [],
+      byErrors: [],
+      slowest: [],
+      crashes: [],
+      isPartial: false,
+      failedTables: [],
+    },
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  });
   jest.mocked(useMobileFreezes).mockReturnValue(FREEZES_STATE);
   jest.mocked(useMobileFreezeRates).mockReturnValue(FREEZE_RATES_STATE);
   fetch.mockResolvedValue(KPIS);
@@ -269,6 +295,12 @@ describe('MobileOverview', () => {
     expect(screen.getByTestId('digitalExperienceMobileKpiCrashFreeUsersValue')).toHaveTextContent(
       '97.50%'
     );
+    expect(screen.getByTestId('digitalExperienceMobileKpiExperienceScoreValue')).toHaveTextContent(
+      '0.85'
+    );
+    expect(screen.getByTestId('digitalExperienceMobileKpiExperienceScoreCounts')).toHaveTextContent(
+      '20 frustrated · 20 tolerating · 160 good'
+    );
     expect(screen.getByTestId('digitalExperienceMobileKpiErrorRateValue')).toHaveTextContent(
       '0.50'
     );
@@ -286,6 +318,7 @@ describe('MobileOverview', () => {
         (value) => value.getAttribute('data-test-subj')
       )
     ).toEqual([
+      'digitalExperienceMobileKpiExperienceScoreValue',
       'digitalExperienceMobileKpiSessionsValue',
       'digitalExperienceMobileKpiUsersValue',
       'digitalExperienceMobileKpiCrashRateValue',
@@ -297,6 +330,17 @@ describe('MobileOverview', () => {
       'digitalExperienceMobileKpiColdStartValue',
       'digitalExperienceMobileKpiWarmStartValue',
     ]);
+  });
+
+  it('explains the mobile rating rule with the 5 s cold start limit in the Session Apdex info', async () => {
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceExperienceScoreInfo'));
+
+    const content = await screen.findByTestId('digitalExperienceExperienceScoreInfoContent');
+    expect(content).toHaveTextContent(/Frustrated: a crash, a perceived ANR or a hang/);
+    expect(content).toHaveTextContent(/average cold start above 5 s/);
   });
 
   it('explains what counts as a crash and how users are counted in the crash KPI tooltips', async () => {
@@ -884,6 +928,68 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobileUnreadableData')).toBeNull();
     expect(screen.queryByTestId('digitalExperienceMobileNoMatches')).toBeNull();
     expect(screen.queryByTestId('digitalExperienceMobileClearFilters')).toBeNull();
+    // An app that sends nothing has no events for the Views and rendering panels either
+    expect(screen.queryByTestId('digitalExperienceMobileViews')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobilePerformance')).toBeNull();
+  });
+
+  it('shows the panels on the events, not the setup docs, when the events outlive the summaries', async () => {
+    mockBuiltSummaries();
+    jest.mocked(useMobileViews).mockReturnValue({
+      views: {
+        byUsage: [{ screen: 'Checkout', loads: 30, users: 4 }],
+        byErrors: [],
+        slowest: [],
+        crashes: [],
+        isPartial: false,
+        failedTables: [],
+      },
+      isLoading: false,
+      error: undefined,
+      refresh: jest.fn(),
+    });
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    // Once the KPIs say no session matched, the page leaves its KPI row
+    await waitFor(() => expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull());
+    expect(screen.getByTestId('digitalExperienceMobileViews')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobilePerformance')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileEmpty')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull();
+  });
+
+  it.each([
+    ['still loading', { isLoading: true, error: undefined }],
+    ['failed', { isLoading: false, error: new Error('timeout') }],
+  ])('shows the panels, not the setup docs, while the events are %s', async (_, eventsState) => {
+    mockBuiltSummaries();
+    jest
+      .mocked(useMobileViews)
+      .mockReturnValue({ views: undefined, ...eventsState, refresh: jest.fn() });
+    jest
+      .mocked(useMobileRendering)
+      .mockReturnValue({ rendering: undefined, ...eventsState, refresh: jest.fn() });
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    await waitFor(() => expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull());
+    // Their loading and error states show, rather than docs for an app that may send events
+    expect(screen.getByTestId('digitalExperienceMobileViews')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobilePerformance')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileEmpty')).toBeNull();
+  });
+
+  it('keeps the panels on the events when no session matches, as when excluding the entry screen', async () => {
+    mockParams({ filters: { screen: [{ value: 'Departures', exclude: true }] } });
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceMobileNoMatches')).toBeInTheDocument();
+    // Every session showed the entry screen, but the events on the other screens still match
+    expect(screen.getByTestId('digitalExperienceMobileViews')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobilePerformance')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull();
   });
 
   it.each([

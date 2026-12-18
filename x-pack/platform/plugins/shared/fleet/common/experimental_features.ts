@@ -8,7 +8,6 @@
 const _allowedExperimentalValues = {
   showExperimentalShipperOptions: false,
   useSpaceAwareness: true,
-  enableSSLSecrets: true,
   enablePackageRollback: true,
   enableAutoInstallContentPackages: true,
   enableOtelIntegrations: true,

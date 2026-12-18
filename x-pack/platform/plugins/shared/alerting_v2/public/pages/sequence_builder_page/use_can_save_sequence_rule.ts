@@ -8,7 +8,6 @@
 import { useFormContext, useWatch } from 'react-hook-form';
 import { isSequenceValid } from '@kbn/alerting-v2-rule-form';
 import type { FormValues, SequenceFormValues } from '@kbn/alerting-v2-rule-form';
-import { DEFAULT_SEQUENCE_RULE_NAME } from './use_sequence_builder_form';
 
 export const useCanSaveSequenceRule = (
   seqValues: SequenceFormValues,
@@ -22,7 +21,6 @@ export const useCanSaveSequenceRule = (
   return (
     isSequenceValid(seqValues) &&
     trimmedName.length > 0 &&
-    trimmedName !== DEFAULT_SEQUENCE_RULE_NAME &&
     Object.keys(errors).length === 0 &&
     !isSaving
   );

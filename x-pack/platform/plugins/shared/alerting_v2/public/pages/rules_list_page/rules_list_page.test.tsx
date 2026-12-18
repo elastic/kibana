@@ -639,6 +639,28 @@ describe('RulesListPage', () => {
     }
   );
 
+  it.each([
+    [['digital-experience']],
+    [['digital-experience', 'app:checkout']],
+    [['quote"and\\slash']],
+  ])('applies the tag filter from the locator link for tags %j', async (tags) => {
+    const { path } = getRulesLocation({
+      tags,
+      host: { app: 'alerting', pathPrefix: '/' },
+    });
+
+    render(
+      <ListPageTestProviders initialEntries={[path]}>
+        <RulesListPage />
+      </ListPageTestProviders>
+    );
+    await waitForRules();
+
+    await waitFor(() => {
+      expect(lastFindItemsArgs().filters.tag).toMatchObject({ include: tags });
+    });
+  });
+
   it('uses name ascending as the default sort', async () => {
     renderPage();
     await waitForRules();
