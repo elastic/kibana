@@ -17,7 +17,7 @@ const PROXY_ENV_VARS = [
   'https_proxy',
   'all_proxy',
 ];
-const MANAGED_ENV_VARS = ['USE_CITADEL_PROXY', 'NO_PROXY', ...PROXY_ENV_VARS];
+const MANAGED_ENV_VARS = ['USE_CITADEL_PROXY', 'NO_PROXY', 'no_proxy', ...PROXY_ENV_VARS];
 const PROXY_URL = 'http://job:token@proxy.test:3128';
 
 describe('getBrowserEnvWithoutProxy', () => {

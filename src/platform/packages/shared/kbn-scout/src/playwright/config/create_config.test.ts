@@ -43,6 +43,8 @@ describe('createPlaywrightConfig', () => {
   const originalUseCitadelProxy = process.env.USE_CITADEL_PROXY;
   const originalIpv6Only = process.env.KIBANA_TEST_IPV6_ONLY;
   const originalHttpsProxy = process.env.HTTPS_PROXY;
+  const originalNoProxy = process.env.NO_PROXY;
+  const originalNoProxyLower = process.env.no_proxy;
 
   const restoreEnvVar = (name: string, value: string | undefined) => {
     if (value === undefined) {
@@ -62,6 +64,8 @@ describe('createPlaywrightConfig', () => {
     delete process.env.USE_CITADEL_PROXY;
     delete process.env.KIBANA_TEST_IPV6_ONLY;
     delete process.env.HTTPS_PROXY;
+    delete process.env.NO_PROXY;
+    delete process.env.no_proxy;
   });
 
   afterAll(() => {
@@ -71,6 +75,8 @@ describe('createPlaywrightConfig', () => {
     restoreEnvVar('USE_CITADEL_PROXY', originalUseCitadelProxy);
     restoreEnvVar('KIBANA_TEST_IPV6_ONLY', originalIpv6Only);
     restoreEnvVar('HTTPS_PROXY', originalHttpsProxy);
+    restoreEnvVar('NO_PROXY', originalNoProxy);
+    restoreEnvVar('no_proxy', originalNoProxyLower);
   });
 
   it('should return a valid default Playwright configuration', () => {
