@@ -74,6 +74,7 @@ describe('generateValue', () => {
     const schema: JsonSchema = {
       type: 'object',
       properties: { alertIds: { type: 'array', items: { type: 'string' } } },
+      required: ['alertIds'],
     };
 
     expect(generateValue(schema, { ids, random: createRandomSource(1) })).toEqual({
@@ -123,9 +124,10 @@ describe('generateValue', () => {
         verdicts: {
           type: 'array',
           minItems: 2,
-          items: { type: 'object', properties: { id: { type: 'string' } } },
+          items: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
         },
       },
+      required: ['alert_ids', 'verdicts'],
     };
 
     const value = generateValue(schema, { ids: ['alert-1'], random: createRandomSource(1) });
@@ -134,6 +136,79 @@ describe('generateValue', () => {
     expect(value).toMatchObject({
       alert_ids: ['alert-1', 'alert-1'],
       verdicts: [{ id: 'alert-1' }, { id: 'alert-1' }],
+    });
+  });
+
+  it('leaves out optional properties that hold ids, and fills the other optional ones', () => {
+    // The FP/TP analysis shape: cited claims are checked against evidence the mock never saw.
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        verdict: { enum: ['true_positive', 'false_positive', 'inconclusive'] },
+        rationale_markdown: { type: 'string' },
+        claims: {
+          type: 'object',
+          properties: {
+            world: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { id: { type: 'string' }, source: { enum: ['raw_event'] } },
+                required: ['id', 'source'],
+              },
+            },
+          },
+        },
+        remove_alert_ids: { type: 'array', items: { type: 'string' } },
+        iocs: {
+          type: 'object',
+          properties: { shas: { type: 'array', items: { type: 'string' } } },
+        },
+      },
+      required: ['verdict'],
+    };
+
+    const value = generateValue(schema, { ids, random: createRandomSource(1) });
+
+    expect(validate(schema, value).success).toBe(true);
+    expect(Object.keys(value as object).sort()).toEqual(['iocs', 'rationale_markdown', 'verdict']);
+  });
+
+  it('treats every property of an object without `required` as optional', () => {
+    // The Attack Discovery gate shape: listing candidates in `remove_alert_ids` drops them.
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        remove_alert_ids: { type: 'array', items: { type: 'string' } },
+        added_alert_ids: { type: 'array', items: { type: 'string' } },
+        additional_context: { type: 'string' },
+      },
+    };
+
+    const value = generateValue(schema, { ids, random: createRandomSource(1) });
+
+    expect(Object.keys(value as object)).toEqual(['additional_context']);
+  });
+
+  it('always fills the `response` property of the ai.prompt wrapper', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        response: {
+          type: 'object',
+          properties: {
+            verdicts: {
+              type: 'array',
+              items: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+            },
+          },
+          required: ['verdicts'],
+        },
+      },
+    };
+
+    expect(generateValue(schema, { ids: ['alert-1'], random: createRandomSource(1) })).toEqual({
+      response: { verdicts: [{ id: 'alert-1' }] },
     });
   });
 
