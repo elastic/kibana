@@ -47,7 +47,16 @@ const runHandler = ({
     core: Promise.resolve({
       featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
       elasticsearch: { client: { asCurrentUser: {}, asInternalUser: {} } },
-      savedObjects: { client: {} },
+      // No saved Apdex threshold: every application has the default.
+      savedObjects: {
+        client: {
+          getCurrentNamespace: () => undefined,
+          createPointInTimeFinder: () => ({
+            async *find() {},
+            close: jest.fn(),
+          }),
+        },
+      },
       uiSettings: { client: { get: jest.fn().mockResolvedValue(false) } },
     }),
   };
@@ -112,6 +121,8 @@ describe('GET /internal/digital_experience/applications', () => {
           sessions: { count: 3 },
           users: { count: 2 },
           crashFreeSessions: { value: null, previous: null, delta: null },
+          experienceScore: { value: null, previous: null, delta: null },
+          experienceCounts: { good: 0, tolerating: 0, frustrated: 0 },
           errorRate: 0.5,
           lastSeen: null,
         },

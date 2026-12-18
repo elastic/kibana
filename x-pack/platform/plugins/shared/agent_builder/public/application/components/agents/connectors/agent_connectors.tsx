@@ -83,6 +83,7 @@ export const AgentConnectors = ({ agentId }: AgentConnectorsProps) => {
         ? actionTypeRegistry.get(c.actionTypeId)
         : null;
       return (
+        (c.typeDisplayName ?? '').toLowerCase().includes(lower) ||
         (actionType?.actionTypeTitle ?? '').toLowerCase().includes(lower) ||
         (actionType?.selectMessage ?? '').toLowerCase().includes(lower)
       );
