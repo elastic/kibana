@@ -133,11 +133,11 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
     if (validationPayload) {
       const apiKeysToInvalidate = [];
 
-      for (const { newUiamApiKey, newApiKey } of apiKeysMap.values()) {
-        if (newUiamApiKey) {
+      for (const { newUiamApiKey, newApiKey, newApiKeyCreatedByUser } of apiKeysMap.values()) {
+        if (newUiamApiKey && !newApiKeyCreatedByUser) {
           apiKeysToInvalidate.push(newUiamApiKey);
         }
-        if (newApiKey) {
+        if (newApiKey && !newApiKeyCreatedByUser) {
           apiKeysToInvalidate.push(newApiKey);
         }
       }

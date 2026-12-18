@@ -749,7 +749,78 @@ export default function userManagedApiKeyTest({ getService }: FtrProviderContext
         await expectApiKeyToExist('test.noop', 'test_borrowed_over_user_managed_update');
       });
     });
+
+    // The key is chosen from the request alone: a caller's own API key is stored on the rule as
+    // user owned even when the rule ran on a framework managed key before.
+    describe('caller API key on a framework managed rule', () => {
+      it('stores the caller API key on update of a framework managed rule', async () => {
+        const ruleId = await createFrameworkManagedRule('test_user_key_over_framework_update');
+
+        const response = await superTestWithoutAuth
+          .put(`${getUrlPrefix(SuperuserAtSpace1.space.id)}/api/alerting/rule/${ruleId}`)
+          .set('kbn-xsrf', 'foo')
+          .set('Authorization', `ApiKey ${apiKey}`)
+          .send({
+            name: 'test_user_key_over_framework_update',
+            tags: ['bar'],
+            params: { foo: true },
+            schedule: { interval: '12s' },
+            actions: [],
+            throttle: '1m',
+            notify_when: 'onThrottleInterval',
+          });
+
+        expect(response.status).to.eql(200);
+        expect(response.body.api_key_created_by_user).to.eql(true);
+
+        await checkAAD({
+          supertest,
+          spaceId: SuperuserAtSpace1.space.id,
+          type: RULE_SAVED_OBJECT_TYPE,
+          id: ruleId,
+        });
+      });
+
+      it('stores the caller API key on update api key of a framework managed rule', async () => {
+        const ruleId = await createFrameworkManagedRule('test_user_key_over_framework_rotate');
+
+        const response = await superTestWithoutAuth
+          .post(
+            `${getUrlPrefix(
+              SuperuserAtSpace1.space.id
+            )}/api/alerting/rule/${ruleId}/_update_api_key`
+          )
+          .set('kbn-xsrf', 'foo')
+          .set('Authorization', `ApiKey ${apiKey}`);
+        expect(response.status).to.eql(204);
+
+        const { body: rule } = await supertest
+          .get(`${getUrlPrefix(SuperuserAtSpace1.space.id)}/api/alerting/rule/${ruleId}`)
+          .expect(200);
+        expect(rule.api_key_created_by_user).to.eql(true);
+
+        await checkAAD({
+          supertest,
+          spaceId: SuperuserAtSpace1.space.id,
+          type: RULE_SAVED_OBJECT_TYPE,
+          id: ruleId,
+        });
+      });
+    });
   });
+
+  async function createFrameworkManagedRule(ruleName: string) {
+    const response = await supertest
+      .post(`${getUrlPrefix(SuperuserAtSpace1.space.id)}/api/alerting/rule`)
+      .set('kbn-xsrf', 'foo')
+      .send(getTestRuleData({ name: ruleName }));
+
+    expect(response.status).to.eql(200);
+    objectRemover.add(SuperuserAtSpace1.space.id, response.body.id, 'rule', 'alerting');
+    expect(response.body.api_key_created_by_user).to.eql(false);
+
+    return response.body.id;
+  }
 
   async function apiKeyExists(ruleTypeId: string, ruleName: string) {
     // Typically an API key is created using the rule type id and the name so check

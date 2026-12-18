@@ -112,7 +112,6 @@ async function updateApiKeyWithOCC(context: RulesClientContext, { id }: UpdateAp
     profileUid,
     shouldUpdateApiKey: true,
     errorMessage: 'Error updating API key for rule: could not create API key',
-    apiKeyOwnership: { apiKeyCreatedByUser: attributes.apiKeyCreatedByUser },
   });
 
   const updateAttributes = updateMeta(context, {
@@ -167,7 +166,7 @@ async function updateApiKeyWithOCC(context: RulesClientContext, { id }: UpdateAp
     if (apiKey && !apiKeyCreatedByUser) {
       apiKeysToInvalidate.push(apiKey);
     }
-    if (uiamApiKey) {
+    if (uiamApiKey && !apiKeyCreatedByUser) {
       apiKeysToInvalidate.push(uiamApiKey);
     }
 

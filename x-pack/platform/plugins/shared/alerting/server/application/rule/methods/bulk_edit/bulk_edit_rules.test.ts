@@ -3250,6 +3250,69 @@ describe('bulkEdit()', () => {
         expect(bulkMarkApiKeysForInvalidation).not.toHaveBeenCalled();
       });
     });
+
+    describe('caller API key on a rule that ran on a framework key', () => {
+      const callerApiKey = Buffer.from('caller-id:caller-secret').toString('base64');
+
+      beforeEach(() => {
+        isAuthenticationTypeApiKeyMock.mockReturnValue(true);
+        getAuthenticationApiKeyMock.mockReturnValue({
+          apiKeysEnabled: true,
+          result: { id: 'caller-id', name: 'caller', api_key: 'caller-secret' },
+        });
+        mockCreatePointInTimeFinderAsInternalUser({
+          saved_objects: [
+            {
+              ...existingDecryptedRule,
+              attributes: {
+                ...existingDecryptedRule.attributes,
+                enabled: true,
+                apiKeyCreatedByUser: false,
+              },
+            },
+          ],
+        });
+      });
+
+      test('stores the caller key as user-owned and invalidates the framework key', async () => {
+        await rulesClient.bulkEdit({
+          filter: 'alert.attributes.tags: "APM"',
+          operations: [{ field: 'tags', operation: 'add', value: ['test-1'] }],
+        });
+
+        expect(rulesClientParams.cloneAPIKey).not.toHaveBeenCalled();
+        expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledWith(
+          [
+            expect.objectContaining({
+              attributes: expect.objectContaining({
+                apiKey: callerApiKey,
+                apiKeyCreatedByUser: true,
+              }),
+            }),
+          ],
+          { overwrite: true }
+        );
+        expect(bulkMarkApiKeysForInvalidation).toHaveBeenCalledTimes(1);
+        expect(bulkMarkApiKeysForInvalidation).toHaveBeenCalledWith(
+          { apiKeys: [MOCK_API_KEY] },
+          expect.any(Object),
+          expect.any(Object)
+        );
+      });
+
+      test('does not invalidate the caller key when the schedule limit rejects the edit', async () => {
+        validateScheduleLimit.mockResolvedValueOnce({ interval: 100, intervalAvailable: 0 });
+
+        const result = await rulesClient.bulkEdit({
+          filter: 'alert.attributes.tags: "APM"',
+          operations: [{ field: 'schedule', operation: 'set', value: { interval: '2m' } }],
+        });
+
+        expect(result.errors).toHaveLength(1);
+        expect(unsecuredSavedObjectsClient.bulkCreate).not.toHaveBeenCalled();
+        expect(bulkMarkApiKeysForInvalidation).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('params validation', () => {
