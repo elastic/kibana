@@ -14,6 +14,7 @@ import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
+  MAX_OBSERVABLE_VALUE_LENGTH,
 } from '../../../../common/constants';
 import type { Observable } from '../../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
@@ -302,7 +303,11 @@ export class ObservableGetter {
     owners?: string[];
     size: number;
   }): Promise<string[]> {
-    if (search.length === 0 || owners?.length === 0) {
+    if (
+      search.length === 0 ||
+      search.length > MAX_OBSERVABLE_VALUE_LENGTH ||
+      owners?.length === 0
+    ) {
       return [];
     }
 

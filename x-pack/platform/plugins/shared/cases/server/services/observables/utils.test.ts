@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_OBSERVABLE_VALUE_LENGTH } from '../../../common/constants';
 import { attributes } from './test_utils';
 import {
   buildSort,
@@ -15,6 +16,7 @@ import {
   includesIgnoringCase,
   isSortValues,
   toObservable,
+  valueContainsQuery,
 } from './utils';
 
 describe('getTotal', () => {
@@ -169,20 +171,64 @@ describe('includesIgnoringCase', () => {
     ['ÉCLAIR', 'é', true],
     ['éclat', 'É', true],
     ['un ÉCLAIR', 'éc', true],
-    // A trailing Σ in the search stays Σ here; lowercasing the whole search would make it a final ς.
+    // Σ, σ and the final ς all match one another, as Elasticsearch folds them.
     ['ΟΔΟΣΑ', 'ΟΔΟΣ', true],
     ['οδοσβ', 'ΟΔΟΣ', true],
     ['ΟΔΟΣΑ', 'οδος', true],
     ['ΑΟΔΟΣ', 'οδος', true],
+    ['οδοσβ', 'οδος', true],
+    ['ΣΊΣΥΦΟΣ', 'ς', true],
+    // A character matches its whole case-folding class, not only its lowercase and uppercase.
+    ['Ǆemal', 'ǅ', true],
+    ['ǅemal', 'ǆ', true],
+    ['\u212Aelvin', 'k', true],
+    ['Kelvin', '\u212A', true],
     // Lowercasing the value would turn İ into "i̇" and match a search for i.
     ['İzmir', 'iz', false],
     ['istanbul', 'İ', true],
     ['to istanbul', 'İST', true],
-    // ß has no one-character uppercase, so it matches only itself.
+    // İ and ı also match their Java lowercase i and uppercase I, but not the other way round.
+    ['ISTANBUL', 'İ', false],
+    ['ÉCLAIR', 'ı', true],
+    ['ılık', 'I', false],
+    ['ılık', 'i', false],
+    // ß and ẞ fold together; ß never matches "ss".
     ['SSX', 'ß', false],
     ['straße', 'STRAß', true],
     ['die straße', 'aße', true],
+    ['ẞTRASSE', 'ß', true],
+    ['straße', 'ẞ', true],
+    // Regular expression characters in the search match only themselves.
+    ['C:\\a*b?.exe', 'a*b?.', true],
+    ['host-a', 'h.st', false],
+    ['f(x) [y]', '(x) [y]', true],
+    ['a|b', 'a|c', false],
+    ['^start$', '^start$', true],
   ])('%j contains %j: %s', (value, search, expected) => {
     expect(includesIgnoringCase(value, search)).toBe(expected);
+  });
+});
+
+describe('valueContainsQuery', () => {
+  it('matches the escaped search anywhere in the value, ignoring case', () => {
+    expect(valueContainsQuery('cases-observables.value.wildcard', 'C:\\a*b?')).toEqual({
+      wildcard: {
+        'cases-observables.value.wildcard': { value: '*C:\\\\a\\*b\\?*', case_insensitive: true },
+      },
+    });
+  });
+
+  it('builds a pattern for a search as long as the longest value', () => {
+    const search = 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH);
+
+    expect(valueContainsQuery('cases-observables.value', search)).toEqual({
+      wildcard: { 'cases-observables.value': { value: `*${search}*`, case_insensitive: true } },
+    });
+  });
+
+  it('matches nothing, without a pattern, for a search longer than any value', () => {
+    expect(
+      valueContainsQuery('cases-observables.value', 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1))
+    ).toEqual({ match_none: {} });
   });
 });

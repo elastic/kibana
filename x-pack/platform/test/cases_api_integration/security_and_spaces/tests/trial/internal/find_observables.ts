@@ -216,7 +216,7 @@ export default ({ getService }: FtrProviderContext): void => {
       // File paths accept these characters; hostnames accept ASCII only.
       const filePath = OBSERVABLE_TYPE_FILE_PATH.key;
       const theCase = await createCase(supertest, getPostCaseRequest());
-      for (const value of ['ΟΔΟΣΑ', 'ÉCLAIR', 'istanbul']) {
+      for (const value of ['ΟΔΟΣΑ', 'ÉCLAIR', 'istanbul', 'ẞTRASSE']) {
         await addObservable({
           supertest,
           caseId: theCase.id,
@@ -226,7 +226,7 @@ export default ({ getService }: FtrProviderContext): void => {
       await seedObservables({
         es,
         caseId: theCase.id,
-        observables: ['οδοσβ', 'éclat', 'İzmir'].map((value, index) => ({
+        observables: ['οδοσβ', 'éclat', 'İzmir', 'straße'].map((value, index) => ({
           id: `type-unicode-${index}`,
           typeKey: filePath,
           value,
@@ -243,8 +243,12 @@ export default ({ getService }: FtrProviderContext): void => {
         return valuesOf(observables);
       };
 
-      // Each search character matches itself or its other case, in the field and in the type.
+      // Each search character matches its whole case-folding class, in the field and in the type:
+      // Σ, σ and ς; ß and ẞ.
       expect(await matches('ΟΔΟΣ')).to.eql(['ΟΔΟΣΑ', 'οδοσβ']);
+      expect(await matches('οδος')).to.eql(['ΟΔΟΣΑ', 'οδοσβ']);
+      expect(await matches('ß')).to.eql(['straße', 'ẞTRASSE']);
+      expect(await matches('ẞ')).to.eql(['straße', 'ẞTRASSE']);
       expect(await matches('É')).to.eql(['ÉCLAIR', 'éclat']);
       expect(await matches('é')).to.eql(['ÉCLAIR', 'éclat']);
       expect(await matches('İ')).to.eql(['istanbul', 'İzmir']);

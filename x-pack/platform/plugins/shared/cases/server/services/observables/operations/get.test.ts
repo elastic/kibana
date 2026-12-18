@@ -14,6 +14,7 @@ import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
+  MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_PER_CASE,
 } from '../../../../common/constants';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
@@ -144,6 +145,15 @@ describe('ObservableGetter', () => {
     [
       'findCaseIdsByValue without an owner',
       () => getter.findCaseIdsByValue({ search: '10.0', owners: [], size: 1_000 }),
+      [],
+    ],
+    [
+      'findCaseIdsByValue with a search longer than any value',
+      () =>
+        getter.findCaseIdsByValue({
+          search: 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1),
+          size: 1_000,
+        }),
       [],
     ],
   ])('%s does not call Elasticsearch with nothing to look up', async (_method, run, expected) => {

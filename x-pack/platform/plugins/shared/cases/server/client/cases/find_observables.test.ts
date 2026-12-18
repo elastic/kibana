@@ -12,7 +12,12 @@ import { Operations } from '../../authorization';
 import type { CaseError } from '../../common/error';
 import { mockCases } from '../../mocks';
 import type { FindObservablesPageArgs, ObservableSortValues } from '../../services/observables';
-import { compareIds, compareSortValues, getSortValues } from '../../services/observables/utils';
+import {
+  compareIds,
+  compareSortValues,
+  getSortValues,
+  includesIgnoringCase,
+} from '../../services/observables/utils';
 import { createCasesClientMockArgs } from '../mocks';
 import { findObservables } from './find_observables';
 
@@ -66,8 +71,7 @@ const holdInType = (stored: Observable[]) => {
           (typeKeys == null || typeKeys.length === 0 || typeKeys.includes(typeKey)) &&
           (search == null ||
             search.length === 0 ||
-            (value.length <= MAX_OBSERVABLE_VALUE_LENGTH &&
-              value.toLowerCase().includes(search.toLowerCase())))
+            (value.length <= MAX_OBSERVABLE_VALUE_LENGTH && includesIgnoringCase(value, search)))
       );
       const sorted = matches
         .map((item) => ({ observable: item, sort: sortValuesOf(item) }))

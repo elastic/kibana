@@ -6,6 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
+import { escapeRegExp } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import type {
   Logger,
@@ -16,6 +17,7 @@ import type {
 import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
+  MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_PER_CASE,
 } from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
@@ -182,52 +184,28 @@ export const isSortValues = (
 };
 
 /**
- * Simple case mappings JavaScript cannot produce: its lowercase of `İ` is two characters, while
- * Java's one-character mapping, which Elasticsearch folds with, gives `i`.
+ * Search characters whose Java lowercase or uppercase, which a case-insensitive Elasticsearch query
+ * also matches, is outside their case-folding class: each also matches that character exactly.
  */
-const SIMPLE_CASE_EXCEPTIONS: Readonly<Record<string, string>> = { '\u0130': 'i' };
+const ONE_WAY_CASE_MATCHES: Readonly<Record<string, string>> = { '\u0130': 'i', '\u0131': 'I' };
 
 /**
- * The other case of one character as a case-insensitive Elasticsearch query folds it: the
- * uppercase of a lowercase letter, otherwise the lowercase, and none when that mapping would take
- * more than one character.
+ * Whether `value` contains `search`, ignoring case the way a `case_insensitive` Elasticsearch query
+ * does: each search character matches every character of its Unicode simple case-folding class,
+ * as a case-insensitive Unicode regular expression does, and `İ` and `ı` also match `i` and `I`.
+ * Lowercasing whole strings would not match, since JavaScript lowercases by context and can expand
+ * a character.
  */
-const otherCase = (char: string): string | undefined => {
-  const exception = SIMPLE_CASE_EXCEPTIONS[char];
-  if (exception != null) {
-    return exception;
-  }
-
-  const lower = char.toLowerCase();
-  const upper = char.toUpperCase();
-  const other = lower === char && upper !== char ? upper : lower;
-
-  return other !== char && [...other].length === 1 ? other : undefined;
-};
-
-/**
- * Whether `value` contains `search`, ignoring case the way a `case_insensitive` wildcard query
- * does: each character of the search matches itself or its other case. Lowercasing whole strings
- * would not match, since JavaScript lowercases by context and can expand a character.
- */
-export const includesIgnoringCase = (value: string, search: string): boolean => {
-  const valueChars = [...value];
-  const searchChars = [...search];
-  const searchOtherCases = searchChars.map(otherCase);
-
-  for (let start = 0; start <= valueChars.length - searchChars.length; start++) {
-    if (
-      searchChars.every((char, index) => {
-        const valueChar = valueChars[start + index];
-        return valueChar === char || valueChar === searchOtherCases[index];
+export const includesIgnoringCase = (value: string, search: string): boolean =>
+  new RegExp(
+    [...search]
+      .map((char) => {
+        const oneWay = ONE_WAY_CASE_MATCHES[char];
+        return oneWay != null ? `(?:${char}|(?-i:${oneWay}))` : escapeRegExp(char);
       })
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-};
+      .join(''),
+    'iu'
+  ).test(value);
 
 /** Compares keywords by their UTF-8 bytes, the order Elasticsearch sorts them in. */
 const compareKeywords = (a: string, b: string): number =>
@@ -310,16 +288,19 @@ export const caseObservablesQuery = (
 export const OBSERVABLE_VALUE_SUBSTRING_FIELD = `${observableField('value')}.wildcard`;
 
 /**
- * Matches the documents whose observable value `field` contains `search` anywhere, ignoring case
- * one character at a time. A value longer than the field's `ignore_above`, where it has one, is not
- * indexed, so it never matches.
+ * Matches the documents whose observable value `field` contains `search` anywhere, ignoring case.
+ * A value longer than the field's `ignore_above`, where it has one, is not indexed, so it never
+ * matches. A search longer than any value written today matches nothing without a pattern:
+ * Elasticsearch builds patterns of thousands of characters slowly, and trips its request circuit
+ * breaker or rejects them past about 15,000.
  */
 export const valueContainsQuery = (
   field: string,
   search: string
-): estypes.QueryDslQueryContainer => ({
-  wildcard: { [field]: { value: `*${escapeWildcard(search)}*`, case_insensitive: true } },
-});
+): estypes.QueryDslQueryContainer =>
+  search.length > MAX_OBSERVABLE_VALUE_LENGTH
+    ? { match_none: {} }
+    : { wildcard: { [field]: { value: `*${escapeWildcard(search)}*`, case_insensitive: true } } };
 
 export interface CaseIdsAggregations {
   refs: { cases: { caseIds: { buckets: Array<{ key: string }> } } };
