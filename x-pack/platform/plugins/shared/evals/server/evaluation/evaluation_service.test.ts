@@ -153,6 +153,7 @@ describe('createEvaluationService', () => {
       round: ROUND,
       profile: 'elastic-inference',
       readiness: 'best_effort',
+      shortfall: 'no_response_text',
       evidence: {
         user_query: { status: 'found' },
         agent_response: { status: 'found' },
@@ -165,7 +166,10 @@ describe('createEvaluationService', () => {
     await evaluate({ evaluators: [{ name: 'latency' }] });
 
     expect(latency.evaluate).toHaveBeenCalledWith(
-      expect.objectContaining({ traceReadiness: 'best_effort' })
+      expect.objectContaining({
+        traceReadiness: 'best_effort',
+        traceShortfall: 'no_response_text',
+      })
     );
   });
 

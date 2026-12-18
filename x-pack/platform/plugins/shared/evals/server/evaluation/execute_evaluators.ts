@@ -21,6 +21,7 @@ import {
   awaitTraceReady,
   TraceReadinessError,
   type AchievedTraceReadiness,
+  type TraceReadinessShortfall,
 } from '../evaluators/trace_readiness';
 import type { EvidenceRound } from '../evaluators/evidence/types';
 import type { EvaluatorDefinition, TraceAccessor } from '../evaluators/types';
@@ -109,15 +110,19 @@ const readRoundFromTrace = async ({
   traceAccessor: TraceAccessorWithSearch;
   subject: EvaluationSubject;
   logger: Logger;
-}): Promise<{ round: EvidenceRound; readiness: AchievedTraceReadiness }> => {
+}): Promise<{
+  round: EvidenceRound;
+  readiness: AchievedTraceReadiness;
+  shortfall?: TraceReadinessShortfall;
+}> => {
   const profile = subject.instrumentation?.profile ?? 'elastic-inference';
   try {
-    const { round, readiness } = await awaitTraceReady(
+    const { round, readiness, shortfall } = await awaitTraceReady(
       traceAccessor,
       { mode: 'complete', profile },
       logger
     );
-    return { round, readiness };
+    return { round, readiness, shortfall };
   } catch (error) {
     if (error instanceof TraceReadinessError) {
       throw new EvaluationExecutionError(error.message, 'notFound');
@@ -155,6 +160,7 @@ export const executeEvaluators = async (
     round: EvidenceRound;
     traceAccessor?: TraceAccessor;
     traceReadiness?: AchievedTraceReadiness;
+    traceShortfall?: TraceReadinessShortfall;
   }>;
   if (options.evidence) {
     const { round } = options.evidence;
@@ -172,14 +178,18 @@ export const executeEvaluators = async (
     referenceData = traceReferenceData;
     const traceAccessor = createTraceAccessor({ traceId, esClient: traceReader });
     readRound = async () => {
-      const { round, readiness } = await readRoundFromTrace({ traceAccessor, subject, logger });
-      return { round, traceAccessor, traceReadiness: readiness };
+      const { round, readiness, shortfall } = await readRoundFromTrace({
+        traceAccessor,
+        subject,
+        logger,
+      });
+      return { round, traceAccessor, traceReadiness: readiness, traceShortfall: shortfall };
     };
   }
 
   const parsedReferenceData = parseReferenceData(evaluators, referenceData);
 
-  const { round, traceAccessor, traceReadiness } = await readRound();
+  const { round, traceAccessor, traceReadiness, traceShortfall } = await readRound();
 
   let inferenceStartPromise: Promise<InferenceServerStart> | undefined;
   const getInference = (): Promise<InferenceServerStart> | undefined => {
@@ -271,6 +281,7 @@ export const executeEvaluators = async (
         definition.evaluate({
           trace: traceAccessor,
           traceReadiness,
+          traceShortfall,
           round,
           referenceData: parsedReferenceData.get(definition),
           inferenceClient,

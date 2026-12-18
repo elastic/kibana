@@ -11,7 +11,7 @@ import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { Logger } from '@kbn/logging';
 import type { z } from '@kbn/zod/v4';
 import type { EvidenceRound } from './evidence/types';
-import type { AchievedTraceReadiness } from './trace_readiness';
+import type { AchievedTraceReadiness, TraceReadinessShortfall } from './trace_readiness';
 
 export interface TraceAccessor {
   traceId: string;
@@ -26,6 +26,8 @@ export interface EvaluatorContext<ReferenceData = Record<string, unknown>> {
    * out, so spans may still be missing. Absent for a round passed in memory.
    */
   traceReadiness?: AchievedTraceReadiness;
+  /** Why the wait ran out, when `traceReadiness` is `best_effort`. */
+  traceShortfall?: TraceReadinessShortfall;
   round: EvidenceRound;
   referenceData?: ReferenceData;
   inferenceClient?: BoundInferenceClient;

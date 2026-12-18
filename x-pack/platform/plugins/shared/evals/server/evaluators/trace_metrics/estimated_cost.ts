@@ -12,8 +12,6 @@ import {
   parseEstimatedCostUsage,
   summarizeEstimatedCost,
 } from '@kbn/evals-common';
-import { hasRootSpan } from '../evidence/evidence_service';
-import { createTraceAccessor } from '../trace_accessor';
 import type { EvaluatorDefinition, EvaluatorResult } from '../types';
 import { createEisPriceLoader, type EisPriceLoader } from './eis_price_loader';
 import { requireTrace } from './require_trace';
@@ -41,14 +39,11 @@ export const createEstimatedCostEvaluatorDef = ({
   direction: 'minimize',
   description:
     'Returns the estimated USD cost of the LLM calls in the trace, at Elastic Inference Service list prices.',
-  async evaluate({ trace, traceReadiness, log }) {
+  async evaluate({ trace, traceReadiness, traceShortfall, log }) {
     const { traceId, esClient } = requireTrace(trace, ESTIMATED_COST_EVALUATOR_NAME);
-    // Readiness also waits for the response text, which a finished trace may lack, so only a
-    // missing root span means spans, and their cost, may still be arriving.
-    if (
-      traceReadiness === 'best_effort' &&
-      !(await hasRootSpan(createTraceAccessor({ traceId, esClient })))
-    ) {
+    // A finished trace may have no response text, so that alone still prices. Any other shortfall
+    // means spans, and their cost, may still be arriving.
+    if (traceReadiness === 'best_effort' && traceShortfall !== 'no_response_text') {
       return costUnavailable(
         `Trace ${traceId} did not finish indexing in time, so its cost may be incomplete`
       );
