@@ -18,11 +18,7 @@ import { ChangeHistoryModalContext } from '@kbn/change-history-ui';
 import type { AppMenuConfig, AppMenuItemType } from '@kbn/core-chrome-app-menu-components';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
-import {
-  getFormTriggerId,
-  isFormTrigger,
-  WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
-} from '@kbn/workflows';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { WorkflowAccessControlModal } from './workflow_access_control_modal';
 import { WorkflowSettingsFlyout } from './workflow_settings_flyout';
@@ -39,11 +35,7 @@ import {
 } from '../../../entities/workflows/store/workflow_detail/selectors';
 import { useDisableWorkflowsConfirmation } from '../../../features/linked_rules/model/use_disable_workflows_confirmation';
 import { useSaveYamlWithConfirmation } from '../../../features/linked_rules/model/use_save_yaml_with_confirmation';
-import {
-  getFormShareStatusView,
-  useWorkflowForm,
-  WorkflowFormShareModal,
-} from '../../../features/share_form';
+import { useFormShare } from '../../../features/share_form';
 import { useWorkflowDependentsContext } from '../../../features/workflow_dependents/model/workflow_dependents_context';
 import {
   getCalledWorkflowsBadge,
@@ -60,7 +52,6 @@ import {
   navigateToWorkflowsList,
   type WorkflowDetailRouteState,
 } from '../../../shared/utils/workflow_navigation';
-import { triggerSchemas } from '../../../trigger_schemas';
 
 const executionsTabReadExecutionDisabledTooltip = i18n.translate(
   'workflows.workflowDetailHeader.executionsTabReadExecutionDisabledTooltip',
@@ -138,14 +129,12 @@ export const WorkflowDetailHeader = React.memo(
     const back = useWorkflowDetailHeaderBack();
     const styles = useMemoCss(componentStyles);
     const [isAccessOpen, setIsAccessOpen] = useState(false);
-    const [isFormShareOpen, setIsFormShareOpen] = useState(false);
     const {
       canCreateWorkflow,
       canUpdateWorkflow: hasUpdatePrivilege,
       canReadWorkflow,
       canReadWorkflowExecution,
       canReadManagedWorkflowExecution,
-      canExecuteWorkflow,
     } = useWorkflowsCapabilities();
 
     const { activeTab, isViewingExecution, setActiveTab } = useWorkflowUrlState();
@@ -155,8 +144,6 @@ export const WorkflowDetailHeader = React.memo(
     const editorDefinition = useSelector(selectEditorWorkflowDefinition);
     const canUpdateWorkflow = hasUpdatePrivilege && workflow?.permissions?.edit !== false;
     const canManageAccess = hasUpdatePrivilege && workflow?.permissions?.manage === true;
-    // The form API checks this workflow's ACL, like Run and Test do.
-    const canShareForm = canExecuteWorkflow && workflow?.permissions?.execute !== false;
     const isManagedWorkflow = workflow?.managed === true;
     const isEditorReadOnly = useWorkflowEditorReadOnly();
     const isVisualEditorEnabled = useWorkflowsExperimentalUiSetting(
@@ -347,38 +334,9 @@ export const WorkflowDetailHeader = React.memo(
       };
     }, [showHistoryButton, openHistoryModal]);
 
-    // The form serves the saved definition, so the button follows the saved form trigger.
-    const savedFormTrigger = useMemo(
-      () =>
-        triggerSchemas.getTriggerSchemaOptions().includeFormTrigger
-          ? workflow?.definition?.triggers?.find(isFormTrigger)
-          : undefined,
-      [workflow?.definition?.triggers]
-    );
-    const formId = savedFormTrigger ? getFormTriggerId(savedFormTrigger) : undefined;
-    const { data: sharedForm } = useWorkflowForm(workflowId, formId, { enabled: canShareForm });
-    const formShareStatus = useMemo(
-      () => (sharedForm ? getFormShareStatusView(sharedForm, 'header') : undefined),
-      [sharedForm]
-    );
-
-    const shareFormItem = useMemo<AppMenuItemType | undefined>(() => {
-      if (!workflowId || !savedFormTrigger || !canShareForm || isViewingExecution) {
-        return undefined;
-      }
-      return {
-        id: 'shareForm',
-        // Before History: for a workflow with a form, sharing it is the main thing to do here.
-        order: 1,
-        label: i18n.translate('workflows.workflowDetailHeader.shareFormButton', {
-          defaultMessage: 'Share form',
-        }),
-        iconType: 'link',
-        tooltipContent: formShareStatus?.tooltip,
-        run: () => setIsFormShareOpen(true),
-        testId: 'workflowDetailShareFormButton',
-      };
-    }, [workflowId, savedFormTrigger, canShareForm, isViewingExecution, formShareStatus]);
+    // The form trigger settings and the YAML editor own the Share form action; the header
+    // keeps only the form status badge.
+    const { status: formShareStatus, openShare: openFormShare } = useFormShare();
 
     const enabledSwitchConfig = useMemo<NonNullable<AppMenuConfig['switch']> | undefined>(() => {
       if (!workflowId) {
@@ -443,7 +401,7 @@ export const WorkflowDetailHeader = React.memo(
           label: formShareStatus.label,
           color: formShareStatus.color,
           tooltip: formShareStatus.tooltip,
-          onClick: () => setIsFormShareOpen(true),
+          onClick: openFormShare,
           onClickAriaLabel: i18n.translate('workflows.workflowDetailHeader.shareFormStatusBadge', {
             defaultMessage: 'Share form, {status}',
             values: { status: formShareStatus.label },
@@ -510,6 +468,7 @@ export const WorkflowDetailHeader = React.memo(
       return result;
     }, [
       formShareStatus,
+      openFormShare,
       settingsAriaLabel,
       openSettings,
       isManagedWorkflow,
@@ -531,9 +490,6 @@ export const WorkflowDetailHeader = React.memo(
       }
       if (historyItem) {
         items.push(historyItem);
-      }
-      if (shareFormItem) {
-        items.push(shareFormItem);
       }
       if (addConnectorsMenuItem) {
         items.push(addConnectorsMenuItem);
@@ -567,7 +523,6 @@ export const WorkflowDetailHeader = React.memo(
       workflowId,
       historyItem,
       executionsToggleItem,
-      shareFormItem,
       addConnectorsMenuItem,
       enabledSwitchConfig,
       handleSaveWorkflow,
@@ -622,14 +577,6 @@ export const WorkflowDetailHeader = React.memo(
         />
         {isAccessOpen && workflow && (
           <WorkflowAccessControlModal workflow={workflow} onClose={() => setIsAccessOpen(false)} />
-        )}
-        {isFormShareOpen && workflowId && savedFormTrigger && (
-          <WorkflowFormShareModal
-            workflowId={workflowId}
-            formId={getFormTriggerId(savedFormTrigger)}
-            serviceAccountId={workflow?.definition?.settings?.run_as}
-            onClose={() => setIsFormShareOpen(false)}
-          />
         )}
         {disableConfirmModal}
       </>

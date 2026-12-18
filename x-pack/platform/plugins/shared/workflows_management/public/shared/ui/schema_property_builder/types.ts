@@ -37,6 +37,11 @@ export interface SchemaPropertyField {
   readonly itemSchema?: JsonSchema;
   /** Nested object shape when itemType === 'object'. */
   readonly itemProperties?: readonly SchemaPropertyField[];
+  /**
+   * Keys of the property's schema the builder does not edit (`title`, `format`, `pattern`, ...),
+   * kept so saving does not drop them.
+   */
+  readonly extraSchema?: Readonly<Record<string, unknown>>;
 }
 
 /** `reserved`: a name that cannot be stored as an object key (`__proto__`). */

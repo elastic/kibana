@@ -45,6 +45,22 @@ jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
   ),
 }));
 
+const mockFormShare = {
+  isEnabled: true,
+  workflowId: 'wf-1' as string | undefined,
+  serviceAccountId: undefined,
+  canShare: false,
+  savedFormId: undefined as string | undefined,
+  status: undefined,
+  openShare: jest.fn(),
+};
+jest.mock('../../share_form', () => ({
+  useFormShare: () => mockFormShare,
+  WorkflowFormShareModal: ({ variant, formId }: { variant?: string; formId: string }) => (
+    <div data-test-subj="mockFormShareSettings" data-variant={variant} data-form-id={formId} />
+  ),
+}));
+
 const renderPanel = (overrides: Partial<React.ComponentProps<typeof TriggerConfigPanel>> = {}) => {
   const onFragmentChange = jest.fn();
   const onClose = jest.fn();
@@ -106,6 +122,49 @@ describe('TriggerConfigPanel', () => {
 
     expect(screen.getAllByTestId(/^workflowTriggerConfigInput-name-/)).toHaveLength(1);
     expect(screen.queryByTestId('workflowTriggerConfigPanelInputsSchema')).not.toBeInTheDocument();
+  });
+
+  describe('form trigger', () => {
+    const formFragment = 'type: form\nid: default\ntitle: Report a bug\n';
+    afterEach(() => {
+      mockFormShare.canShare = false;
+      mockFormShare.savedFormId = undefined;
+      mockFormShare.isEnabled = true;
+    });
+
+    it('edits the title and the inputs of the form', () => {
+      const { lastFragment } = renderPanel({
+        triggerType: 'form',
+        triggerLabel: 'Form',
+        initialFragment: formFragment,
+      });
+      expect(screen.getByTestId('workflowTriggerConfigPanelInputs')).toBeInTheDocument();
+      fireEvent.change(screen.getByTestId('workflowTriggerConfigFormTitle'), {
+        target: { value: 'File a ticket' },
+      });
+      expect(lastFragment()).toContain('title: File a ticket');
+    });
+
+    it('asks to save before sharing a form that is not saved', () => {
+      renderPanel({ triggerType: 'form', triggerLabel: 'Form', initialFragment: formFragment });
+      expect(screen.getByTestId('workflowTriggerConfigFormSaveFirst')).toBeInTheDocument();
+      expect(screen.queryByTestId('mockFormShareSettings')).not.toBeInTheDocument();
+    });
+
+    it('shows the sharing settings inline for a saved form', () => {
+      mockFormShare.canShare = true;
+      mockFormShare.savedFormId = 'default';
+      renderPanel({ triggerType: 'form', triggerLabel: 'Form', initialFragment: formFragment });
+      const settings = screen.getByTestId('mockFormShareSettings');
+      expect(settings).toHaveAttribute('data-variant', 'panel');
+      expect(settings).toHaveAttribute('data-form-id', 'default');
+    });
+
+    it('hides sharing when workflow forms are off', () => {
+      mockFormShare.isEnabled = false;
+      renderPanel({ triggerType: 'form', triggerLabel: 'Form', initialFragment: formFragment });
+      expect(screen.queryByTestId('workflowTriggerConfigFormSharing')).not.toBeInTheDocument();
+    });
   });
 
   it('does not render an input builder for alert triggers', () => {
