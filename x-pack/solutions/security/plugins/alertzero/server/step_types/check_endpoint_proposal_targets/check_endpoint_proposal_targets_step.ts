@@ -19,14 +19,17 @@ import {
 } from './classify_endpoint_targets';
 
 export interface CheckEndpointProposalTargetsStepDependencies {
-  /** Space-scoped per call: hostnames are not unique across spaces. */
+  /**
+   * Space-scoped per call: hostnames are not unique across spaces. Must throw when Fleet cannot
+   * answer, so an outage fails the check rather than reading as "no such host".
+   */
   getResolveHostEnrollment: (spaceId: string) => ResolveHostEnrollment;
 }
 
 /**
  * The agent of each host name that resolves to exactly one enrolled agent. The resolver reports
- * an unknown host, an ambiguous one and a failed lookup all as unenrolled, so none of them
- * becomes a valid target.
+ * an unknown host and an ambiguous one as unenrolled, so neither becomes a valid target. A failed
+ * lookup throws, which fails the step: the workflow then reports the targets as unverified.
  */
 const resolveAgentIds = async (
   hostNames: readonly string[],

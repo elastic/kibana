@@ -163,4 +163,31 @@ describe(`${CHECK_ENDPOINT_PROPOSAL_TARGETS_STEP_ID} step`, () => {
       run({ proposals: [isolate('agent-web01')], analyzedHostName: 'web-01' })
     ).rejects.toMatchObject({ type: 'ApiError', message: 'boom' });
   });
+
+  // A Fleet outage is not "no such host": dropping the targets would let the run finish as if
+  // containment had been considered and found unnecessary.
+  it('fails rather than dropping targets when a blast-radius lookup fails', async () => {
+    resolveHostEnrollment.mockImplementation(async (hostName: string) => {
+      if (hostName === 'dc-01') {
+        throw new Error('Fleet agent lookup failed for "dc-01": Fleet unavailable');
+      }
+      return {
+        enrolled: true,
+        agentId: AGENTS[hostName],
+        capabilities: [],
+        capabilitiesSource: 'unavailable',
+      };
+    });
+
+    await expect(
+      run({
+        proposals: [isolate('agent-web01', 'agent-dc01')],
+        analyzedHostName: 'web-01',
+        citedAlertHostNames: ['dc-01'],
+      })
+    ).rejects.toMatchObject({
+      type: 'ApiError',
+      message: 'Fleet agent lookup failed for "dc-01": Fleet unavailable',
+    });
+  });
 });

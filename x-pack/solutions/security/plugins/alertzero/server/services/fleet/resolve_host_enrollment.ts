@@ -31,6 +31,15 @@ export type HostEnrollment =
  */
 export type ResolveHostEnrollment = (hostName: string) => Promise<HostEnrollment>;
 
+export interface ResolveHostEnrollmentOptions {
+  /**
+   * What a failed Fleet lookup means to the caller. `'unenrolled'` (the default) reports the host
+   * as unenrolled, for callers that can still do useful work without the agent. `'throw'` rethrows,
+   * for callers that must not mistake "Fleet could not answer" for "this host has no agent".
+   */
+  onLookupFailure?: 'unenrolled' | 'throw';
+}
+
 /**
  * Where Elastic Defend reports `Endpoint.capabilities`, keyed by `agent.id`. Mirrors
  * `metadataCurrentIndexPattern` in `security_solution/common/endpoint/constants.ts`, which
@@ -166,11 +175,15 @@ const canReadWholeEndpointMetadataPattern = async (
  * leave two active agents answering to the same name. Two matches resolve to unenrolled rather
  * than to whichever Fleet returned first, because the action this feeds isolates or kills on the
  * agent id -- picking arbitrarily would act on a machine nobody named.
+ *
+ * A failed Fleet lookup also resolves to unenrolled unless `onLookupFailure` is `'throw'`. An
+ * ambiguous or unknown host is an answer from Fleet and never throws.
  */
 export const makeResolveHostEnrollment = (
   agentClient: AgentClient | undefined,
   esClient?: ElasticsearchClient,
-  logger?: Logger
+  logger?: Logger,
+  { onLookupFailure = 'unenrolled' }: ResolveHostEnrollmentOptions = {}
 ): ResolveHostEnrollment => {
   if (!agentClient) {
     return async () => ({ enrolled: false });
@@ -209,6 +222,13 @@ export const makeResolveHostEnrollment = (
       }
       agent = agents[0];
     } catch (err) {
+      if (onLookupFailure === 'throw') {
+        throw new Error(
+          `Fleet agent lookup failed for "${hostName}": ${
+            err instanceof Error ? err.message : String(err)
+          }`
+        );
+      }
       // A Fleet outage must not sink packaging. The hunt writes its evidence before packaging
       // runs, so the report is no longer swept automatically, and failing here would strand a
       // confirmed hit outside the Proposal queue until someone reran it by hand. An unknown host
@@ -242,10 +262,15 @@ export const makeResolveHostEnrollment = (
  * whichever space's host matched first.
  */
 export const makeScopedResolveHostEnrollment =
-  (getAgentService: () => AgentService | undefined, logger?: Logger) =>
+  (
+    getAgentService: () => AgentService | undefined,
+    logger?: Logger,
+    options?: ResolveHostEnrollmentOptions
+  ) =>
   (spaceId: string, esClient?: ElasticsearchClient): ResolveHostEnrollment =>
     makeResolveHostEnrollment(
       spaceId ? getAgentService()?.asInternalScopedUser(spaceId) : undefined,
       esClient,
-      logger
+      logger,
+      options
     );
