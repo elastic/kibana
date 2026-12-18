@@ -93,7 +93,7 @@ export const useApplicationLinks = (
   const { query: urlQuery } = useDigitalExperienceParams('/');
   // Every page using these links is an application's, so the route has validated these already.
   const {
-    query: { mobileFilters, compare, crashKind, crashesKuery, networkKuery },
+    query: { mobileFilters, compare, crashKind, sessionsKuery, crashesKuery, networkKuery },
   } = useDigitalExperienceParams('/{serviceName}');
   const { search } = useLocation();
 
@@ -110,10 +110,16 @@ export const useApplicationLinks = (
       ...(filters ? { filters } : {}),
       // Compare, so it is still on back on the Overview after another tab.
       compare,
-      // The mobile page's filters, its crash kind and its Crashes and Network tabs' queries; the list's
+      // The mobile page's filters, its crash kind and its Sessions, Crashes and Network tabs' queries; the list's
       // `applicationType` gives it the mobile page.
       ...(listQuery.applicationType === APPLICATION_TYPE.mobile
-        ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters, crashKind, crashesKuery, networkKuery }
+        ? {
+            [MOBILE_FILTERS_URL_PARAM]: mobileFilters,
+            crashKind,
+            sessionsKuery,
+            crashesKuery,
+            networkKuery,
+          }
         : {}),
       source,
     };
@@ -226,6 +232,7 @@ export const useApplicationLinks = (
     mobileFilters,
     compare,
     crashKind,
+    sessionsKuery,
     crashesKuery,
     networkKuery,
   ]);

@@ -224,7 +224,7 @@ describe('useApplicationLinks', () => {
     ).toBe('true');
   });
 
-  it("keeps a mobile application's crash kind and Crashes and Network queries, so their tabs still show them on the way back", () => {
+  it("keeps a mobile application's crash kind and Sessions, Crashes and Network queries, so their tabs still show them on the way back", () => {
     jest
       .mocked(useListQuery)
       .mockReturnValue({ rangeFrom: 'now-15m', rangeTo: 'now', applicationType: 'mobile' });
@@ -233,6 +233,7 @@ describe('useApplicationLinks', () => {
       source: 'otel',
       applicationType: 'mobile',
       crashKind: 'freezes',
+      sessionsKuery: 'maya',
       crashesKuery: 'release : "1.0.0"',
       networkKuery: 'host : "api.example.com"',
     });
@@ -243,6 +244,7 @@ describe('useApplicationLinks', () => {
     [overviewHref, crashesHref, networkHref].forEach((href) => {
       const { searchParams } = new URL(href, 'http://localhost');
       expect(searchParams.get('crashKind')).toBe('freezes');
+      expect(searchParams.get('sessionsKuery')).toBe('maya');
       expect(searchParams.get('crashesKuery')).toBe('release : "1.0.0"');
       expect(searchParams.get('networkKuery')).toBe('host : "api.example.com"');
     });
