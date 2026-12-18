@@ -3381,6 +3381,9 @@ Search Indices for Privileges Monitoring import.
 
 Select the alerts with `ids` or with a `query`. Send exactly one of the two.
 
+A `query` can match at most 10,000 alerts. If it matches more, the response is a 400 with
+`attributes.code` set to `ALERT_SELECTION_OVER_LIMIT`, and no alert changes.
+
     */
   async setAlertAssignees(props: SetAlertAssigneesProps) {
     this.log.info(`${new Date().toISOString()} Calling API SetAlertAssignees`);

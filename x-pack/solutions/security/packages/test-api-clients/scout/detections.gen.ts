@@ -1163,6 +1163,9 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
 
 Select the alerts with `ids` or with a `query`. Send exactly one of the two.
 
+A `query` can match at most 10,000 alerts. If it matches more, the response is a 400 with
+`attributes.code` set to `ALERT_SELECTION_OVER_LIMIT`, and no alert changes.
+
       */
   async setAlertAssignees<TResponseType extends ScoutResponseType = 'json'>(
     props: SetAlertAssigneesProps,

@@ -18,12 +18,72 @@ import { z, lazySchema } from '@kbn/zod/v4';
 
 import { SetAlertAssigneesBody } from '../model/set_alert_assignees_body.gen';
 
+/**
+ * The `query` matches more alerts than one request can update. No alert changes.
+ */
+export const AlertSelectionOverLimitError = lazySchema(() =>
+  z.object({
+    statusCode: z.number().int(),
+    error: z.string(),
+    message: z.string(),
+    attributes: z.object({
+      /**
+       * A stable code that a client can read to identify this error.
+       */
+      code: z
+        .literal('ALERT_SELECTION_OVER_LIMIT')
+        .describe('A stable code that a client can read to identify this error.'),
+      /**
+       * The most alerts that a `query` can match.
+       */
+      limit: z.number().int().describe('The most alerts that a `query` can match.'),
+    }),
+  })
+);
+export type AlertSelectionOverLimitError = z.infer<typeof AlertSelectionOverLimitError>;
+
 export const SetAlertAssigneesRequestBody = lazySchema(() => SetAlertAssigneesBody);
 export type SetAlertAssigneesRequestBody = z.infer<typeof SetAlertAssigneesRequestBody>;
 export type SetAlertAssigneesRequestBodyInput = z.input<typeof SetAlertAssigneesRequestBody>;
 
 /**
- * Elasticsearch update by query response
+ * Elasticsearch update by query response, with `affected_count` and `errors`
  */
-export const SetAlertAssigneesResponse = lazySchema(() => z.object({}).catchall(z.unknown()));
+export const SetAlertAssigneesResponse = lazySchema(() =>
+  z
+    .object({
+      /**
+       * The number of alerts that the request updated.
+       */
+      affected_count: z
+        .number()
+        .int()
+        .min(0)
+        .describe('The number of alerts that the request updated.'),
+      /**
+       * The alerts that the request did not update, with one entry for each alert. An alert that had a version conflict is not in this list when `conflicts` is `proceed`. Elasticsearch gives only the count of such alerts, in `version_conflicts`. Elasticsearch stops the update at the first failure. An alert that it did not process is not updated and is not in this list, so compare `affected_count` with `total`.
+       */
+      errors: z
+        .array(
+          z.object({
+            /**
+             * The alert document ID.
+             */
+            id: z.string().describe('The alert document ID.'),
+            /**
+             * The HTTP status code of the failure.
+             */
+            status_code: z.number().int().describe('The HTTP status code of the failure.'),
+            /**
+             * The cause of the failure.
+             */
+            message: z.string().describe('The cause of the failure.'),
+          })
+        )
+        .describe(
+          'The alerts that the request did not update, with one entry for each alert. An alert that had a version conflict is not in this list when `conflicts` is `proceed`. Elasticsearch gives only the count of such alerts, in `version_conflicts`. Elasticsearch stops the update at the first failure. An alert that it did not process is not updated and is not in this list, so compare `affected_count` with `total`.'
+        ),
+    })
+    .catchall(z.unknown())
+);
 export type SetAlertAssigneesResponse = z.infer<typeof SetAlertAssigneesResponse>;
