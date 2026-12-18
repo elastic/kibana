@@ -83,11 +83,23 @@ describe('buildEstimatedCostQuery', () => {
     ).toContain(`trace.id IN ("${OTHER_TRACE_ID}", "${TRACE_ID}")`);
   });
 
-  it('keeps spans that report only output tokens and counts them', () => {
+  it('keeps spans that report any usage without input tokens and counts them', () => {
     const query = buildEstimatedCostQuery([TRACE_ID], ALL_CACHE_COLUMNS, PRICES);
 
-    expect(query).toContain('WHERE prompt_tokens IS NOT NULL OR completion_tokens IS NOT NULL');
-    expect(query).toContain('output_only_spans = SUM(CASE(prompt_tokens IS NULL, 1, 0))');
+    expect(query).toContain(
+      'WHERE prompt_tokens IS NOT NULL OR completion_tokens IS NOT NULL OR cache_reads IS NOT NULL OR cache_writes IS NOT NULL'
+    );
+    expect(query).toContain('spans_without_input = SUM(CASE(prompt_tokens IS NULL, 1, 0))');
+  });
+
+  it('keeps only the mapped cache columns in the usage filter', () => {
+    const query = buildEstimatedCostQuery(
+      [TRACE_ID],
+      { withCacheReads: false, withCacheWrites: false },
+      PRICES
+    );
+
+    expect(query).toContain('WHERE prompt_tokens IS NOT NULL OR completion_tokens IS NOT NULL\n');
   });
 
   it('only sums the cache columns the cluster maps', () => {
@@ -149,10 +161,10 @@ describe('parseEstimatedCostUsage', () => {
     expect(usage.unpricedReason).toBe('no EIS list price');
   });
 
-  it('leaves usage unpriced when spans report output tokens without input tokens', () => {
+  it('leaves usage unpriced when spans report usage without input tokens', () => {
     const [usage] = parseEstimatedCostUsage(
       {
-        columns: [...columns, { name: 'output_only_spans' }],
+        columns: [...columns, { name: 'spans_without_input' }],
         values: [[1_000_000, 0, 50_000, TRACE_ID, MODEL, 0, 2]],
       },
       PRICES
@@ -161,23 +173,23 @@ describe('parseEstimatedCostUsage', () => {
     expect(usage).toEqual(
       expect.objectContaining({
         costUsd: null,
-        outputOnlySpans: 2,
-        unpricedReason: '2 spans report output tokens without input tokens',
+        spansWithoutInput: 2,
+        unpricedReason: '2 spans report token usage without input tokens',
       })
     );
   });
 
-  it('prices usage normally when no span is output-only', () => {
+  it('prices usage normally when every span reports input tokens', () => {
     const [usage] = parseEstimatedCostUsage(
       {
-        columns: [...columns, { name: 'output_only_spans' }],
+        columns: [...columns, { name: 'spans_without_input' }],
         values: [[1_000_000, 0, 0, TRACE_ID, MODEL, 0, 0]],
       },
       PRICES
     );
 
     expect(usage.costUsd).toBeCloseTo(10);
-    expect(usage).not.toHaveProperty('outputOnlySpans');
+    expect(usage).not.toHaveProperty('spansWithoutInput');
   });
 
   it('leaves usage unpriced when cache reads and writes exceed input', () => {

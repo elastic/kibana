@@ -95,8 +95,8 @@ export interface EstimatedCostModelUsage extends TokenUsage {
   cacheWriteReported: boolean;
   costUsd: number | null;
   unpricedReason?: string;
-  /** Spans that reported output tokens but no input tokens; present only when there are some. */
-  outputOnlySpans?: number;
+  /** Spans that reported token usage but no input tokens; present only when there are some. */
+  spansWithoutInput?: number;
   /** The USD per 1M token rates the cost used, so a cost change can be traced to a price change. */
   rates?: TokenRates;
   /** When the catalog's current prices for the model took effect. */
@@ -138,26 +138,31 @@ export const buildEstimatedCostQuery = (
   }
 
   const promptTierExpression = buildPromptTierExpression(getLongContextThresholds(prices));
+  const spanUsageColumns = [
+    { column: 'prompt_tokens', field: INPUT_TOKENS_FIELD },
+    { column: 'completion_tokens', field: OUTPUT_TOKENS_FIELD },
+    ...(withCacheReads ? [{ column: 'cache_reads', field: CACHE_READ_FIELD }] : []),
+    ...(withCacheWrites ? [{ column: 'cache_writes', field: CACHE_WRITE_FIELD }] : []),
+  ];
   const cacheStats = [
-    withCacheReads ? `cached_tokens = SUM(TO_LONG(${CACHE_READ_FIELD})),` : '',
-    withCacheWrites ? `cache_write_tokens = SUM(TO_LONG(${CACHE_WRITE_FIELD})),` : '',
+    withCacheReads ? 'cached_tokens = SUM(cache_reads),' : '',
+    withCacheWrites ? 'cache_write_tokens = SUM(cache_writes),' : '',
   ].join('\n');
 
   // TO_LONG resolves union types (integer vs long across trace index generations); the null
   // filter must run on the converted columns, since a union-typed field can't be referenced
-  // directly. Spans with output but no input tokens are kept and counted, so they leave the
+  // directly. Spans with usage but no input tokens are kept and counted, so they leave the
   // model unpriced instead of dropping out of the sum. The tracer writes "unknown" as the
   // request model when it has no model id, so that falls back too.
   return `FROM ${TRACES_INDEX_PATTERN}
         | WHERE ${traceIdCondition(traceIds)}
-        | EVAL prompt_tokens = TO_LONG(${INPUT_TOKENS_FIELD}),
-          completion_tokens = TO_LONG(${OUTPUT_TOKENS_FIELD})
-        | WHERE prompt_tokens IS NOT NULL OR completion_tokens IS NOT NULL
+        | EVAL ${spanUsageColumns.map(({ column, field }) => `${column} = TO_LONG(${field})`).join(',\n          ')}
+        | WHERE ${spanUsageColumns.map(({ column }) => `${column} IS NOT NULL`).join(' OR ')}
         | STATS
         input_tokens = SUM(prompt_tokens),
         ${cacheStats}
         output_tokens = SUM(completion_tokens),
-        output_only_spans = SUM(CASE(prompt_tokens IS NULL, 1, 0)),
+        spans_without_input = SUM(CASE(prompt_tokens IS NULL, 1, 0)),
         trace_ids = VALUES(trace.id)
         BY model = CASE(
           ${REQUEST_MODEL_FIELD} IS NULL OR ${REQUEST_MODEL_FIELD} == "${UNKNOWN_MODEL}",
@@ -171,7 +176,7 @@ const priceUsage = (
   usage: TokenUsage,
   model: string,
   promptTier: number,
-  outputOnlySpans: number,
+  spansWithoutInput: number,
   prices: ModelPriceTable
 ): Pick<EstimatedCostModelUsage, 'costUsd' | 'unpricedReason' | 'rates' | 'priceEffectiveFrom'> => {
   const price = getModelPrice(model, prices);
@@ -182,13 +187,13 @@ const priceUsage = (
   const effectiveFrom = getRatesEffectiveFrom(price, promptTier);
   const priced = { rates, ...(effectiveFrom && { priceEffectiveFrom: effectiveFrom }) };
   // Their input is unknown, and pricing it as zero would understate the cost.
-  if (outputOnlySpans > 0) {
+  if (spansWithoutInput > 0) {
     return {
       ...priced,
       costUsd: null,
-      unpricedReason: `${outputOnlySpans} ${
-        outputOnlySpans === 1 ? 'span reports' : 'spans report'
-      } output tokens without input tokens`,
+      unpricedReason: `${spansWithoutInput} ${
+        spansWithoutInput === 1 ? 'span reports' : 'spans report'
+      } token usage without input tokens`,
     };
   }
   // Input includes cache reads and writes, so more of them than input means inconsistent usage data.
@@ -215,7 +220,7 @@ export const parseEstimatedCostUsage = (
   const cachedIdx = columnIndex('cached_tokens');
   const cacheWriteIdx = columnIndex('cache_write_tokens');
   const outputIdx = columnIndex('output_tokens');
-  const outputOnlyIdx = columnIndex('output_only_spans');
+  const withoutInputIdx = columnIndex('spans_without_input');
 
   const valueAt = (row: ReadonlyArray<unknown>, index: number): unknown =>
     index >= 0 ? (row[index] ?? null) : null;
@@ -230,7 +235,7 @@ export const parseEstimatedCostUsage = (
     const promptTier = numberAt(row, tierIdx) ?? 0;
     const cachedTokens = numberAt(row, cachedIdx);
     const cacheWriteTokens = numberAt(row, cacheWriteIdx);
-    const outputOnlySpans = numberAt(row, outputOnlyIdx) ?? 0;
+    const spansWithoutInput = numberAt(row, withoutInputIdx) ?? 0;
     const usage: TokenUsage = {
       inputTokens: numberAt(row, inputIdx) ?? 0,
       cachedTokens: cachedTokens ?? 0,
@@ -244,8 +249,8 @@ export const parseEstimatedCostUsage = (
       ...usage,
       cacheReported: cachedTokens !== null,
       cacheWriteReported: cacheWriteTokens !== null,
-      ...(outputOnlySpans > 0 && { outputOnlySpans }),
-      ...priceUsage(usage, model, promptTier, outputOnlySpans, prices),
+      ...(spansWithoutInput > 0 && { spansWithoutInput }),
+      ...priceUsage(usage, model, promptTier, spansWithoutInput, prices),
     };
   });
 };
