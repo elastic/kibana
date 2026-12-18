@@ -14,7 +14,8 @@ import type { Step } from '../../types.ts';
 export const ai4dsocSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_serverless_ai4dsoc.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:ai4dsoc:run:serverless',
     label: 'Serverless AI4DSOC - Security Solution Cypress Tests',
     key: 'security-serverless-ai4dsoc',
     if: mainTargetBranchOnly,

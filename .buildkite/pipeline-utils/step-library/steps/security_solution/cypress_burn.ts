@@ -14,26 +14,37 @@ import type { Step } from '../../types.ts';
 export const cypressBurnSteps = (): readonly Step[] => [
   commandStep({
     ...withAgentOverrides(testDefaults, { enableNestedVirtualization: true }),
-    command: '.buildkite/scripts/steps/functional/defend_workflows_burn.sh',
+    command:
+      '.buildkite/scripts/steps/functional/cypress_burn.sh x-pack/solutions/security/plugins/security_solution cypress:changed-specs-only',
     label: '[Soft fail] Defend Workflows Cypress Tests, burning changed specs',
     key: 'defend-workflows-burn',
+    env: {
+      JOB: 'kibana-defend-workflows-cypress',
+      USE_VIRTUALBOX: 'true',
+    },
     soft_fail: true,
     retry: retry.none,
     parallelism: 1,
   }),
   commandStep({
     ...withAgentOverrides(testDefaults, { enableNestedVirtualization: true }),
-    command: '.buildkite/scripts/steps/functional/defend_workflows_serverless_burn.sh',
+    command:
+      '.buildkite/scripts/steps/functional/cypress_burn.sh x-pack/solutions/security/plugins/security_solution cypress:dw:serverless:changed-specs-only',
     label: '[Soft fail] Defend Workflows Cypress Tests on Serverless, burning changed specs',
     key: 'defend-workflows-serverless-burn',
     if: mainTargetBranchOnly,
+    env: {
+      JOB: 'kibana-defend-workflows-serverless-cypress',
+      USE_VIRTUALBOX: 'true',
+    },
     soft_fail: true,
     retry: retry.none,
     parallelism: 1,
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_solution_burn.sh',
+    command:
+      '.buildkite/scripts/steps/functional/cypress_burn.sh x-pack/solutions/security/test/security_solution_cypress cypress:changed-specs-only:ess',
     label: '[Soft fail] Security Solution Cypress tests, burning changed specs',
     key: 'security-solution-burn',
     soft_fail: true,
@@ -42,9 +53,13 @@ export const cypressBurnSteps = (): readonly Step[] => [
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/osquery_cypress_burn.sh',
+    command:
+      '.buildkite/scripts/steps/functional/cypress_burn.sh x-pack/platform/plugins/shared/osquery cypress:changed-specs-only',
     label: '[Soft fail] Osquery Cypress Tests, burning changed specs',
     key: 'osquery-cypress-burn',
+    env: {
+      JOB: 'kibana-osquery-cypress',
+    },
     timeout_in_minutes: 50,
     soft_fail: true,
     retry: retry.none,

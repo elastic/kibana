@@ -16,7 +16,7 @@ export const defendWorkflowsSteps = (): readonly Step[] => [
     ...withAgentOverrides(testDefaults, {
       enableNestedVirtualization: true,
     }),
-    command: '.buildkite/scripts/steps/functional/defend_workflows.sh',
+    command: '.buildkite/scripts/steps/functional/defend_workflows_cypress.sh cypress:dw:run',
     label: 'Defend Workflows Cypress Tests',
     key: 'defend-workflows',
     parallelism: 24,
@@ -25,7 +25,8 @@ export const defendWorkflowsSteps = (): readonly Step[] => [
     ...withAgentOverrides(testDefaults, {
       enableNestedVirtualization: true,
     }),
-    command: '.buildkite/scripts/steps/functional/defend_workflows_serverless.sh',
+    command:
+      '.buildkite/scripts/steps/functional/defend_workflows_cypress.sh cypress:dw:serverless:run',
     label: 'Defend Workflows Cypress Tests on Serverless',
     key: 'defend-workflows-serverless',
     if: mainTargetBranchOnly,

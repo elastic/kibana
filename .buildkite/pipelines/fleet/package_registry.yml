@@ -72,7 +72,7 @@ steps:
         - exit_status: '*'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/defend_workflows.sh
+  - command: .buildkite/scripts/steps/functional/defend_workflows_cypress.sh cypress:dw:run
     label: 'Defend Workflows Cypress Tests'
     agents:
       image: family/kibana-ubuntu-2404
@@ -89,7 +89,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/defend_workflows_serverless.sh
+  - command: .buildkite/scripts/steps/functional/defend_workflows_cypress.sh cypress:dw:serverless:run
     label: 'Defend Workflows Cypress Tests on Serverless'
     agents:
       image: family/kibana-ubuntu-2404
@@ -106,7 +106,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/osquery_cypress.sh
+  - command: .buildkite/scripts/steps/functional/osquery_cypress.sh cypress:run
     label: 'Osquery Cypress Tests'
     agents:
       image: family/kibana-ubuntu-2404
@@ -125,7 +125,7 @@ steps:
         - exit_status: '-1'
           limit: 1
 
-  - command: .buildkite/scripts/steps/functional/security_serverless_osquery.sh
+  - command: .buildkite/scripts/steps/functional/osquery_cypress.sh cypress:serverless:run
     label: 'Osquery Cypress Tests on Serverless'
     agents:
       image: family/kibana-ubuntu-2404

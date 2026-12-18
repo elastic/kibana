@@ -17,7 +17,14 @@ import {
   retryOnPreemption,
 } from '#pipeline-utils';
 
-const { groups } = loadBuildkiteJson<typeof import('./groups.json')>(
+interface FlakyCypressGroup {
+  readonly key: string;
+  readonly name: string;
+  readonly command: string;
+  readonly env?: Readonly<Record<string, string>>;
+}
+
+const { groups } = loadBuildkiteJson<{ readonly groups: readonly FlakyCypressGroup[] }>(
   'pipelines/flaky_tests/groups.json'
 );
 
@@ -391,7 +398,7 @@ for (const testSuite of testSuites) {
     case 'group': {
       const [category, suiteName] = testSuite.key.split('/');
       switch (category) {
-        case 'cypress':
+        case 'cypress': {
           const group = groups.find((g) => g.key === testSuite.key);
           if (!group) {
             throw new Error(
@@ -400,7 +407,7 @@ for (const testSuite of testSuites) {
           }
           const { agentQueue, diskSizeGb } = defaultCypressFlakyAgentOptions(suiteName);
           steps.push({
-            command: `.buildkite/scripts/steps/functional/${suiteName}.sh`,
+            command: group.command,
             label: group.name,
             agents: expandAgentQueue(agentQueue, diskSizeGb),
             key: `${TestSuiteType.CYPRESS}-${suiteIndex++}`,
@@ -412,6 +419,7 @@ for (const testSuite of testSuites) {
             concurrency_method: 'eager',
             retry: retryOnPreemption(2),
             env: {
+              ...(group.env ?? {}),
               // disable split of test cases between parallel jobs when running them in flaky test runner
               // by setting chunks vars to value 1, which means all test will run in one job
               CLI_NUMBER: 1,
@@ -422,6 +430,7 @@ for (const testSuite of testSuites) {
             },
           });
           break;
+        }
 
         default:
           throw new Error(`unknown test suite: ${testSuite.key}`);

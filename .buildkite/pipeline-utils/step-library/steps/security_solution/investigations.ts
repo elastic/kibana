@@ -14,14 +14,16 @@ import type { Step } from '../../types.ts';
 export const investigationsSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_solution_investigations.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:investigations:run:ess',
     label: 'Investigations - Security Solution Cypress Tests',
     key: 'security-investigations',
     parallelism: 9,
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_serverless_investigations.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:investigations:run:serverless',
     label: 'Serverless Investigations - Security Solution Cypress Tests',
     key: 'security-serverless-investigations',
     if: mainTargetBranchOnly,

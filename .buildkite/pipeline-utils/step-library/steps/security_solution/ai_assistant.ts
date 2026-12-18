@@ -14,7 +14,8 @@ import type { Step } from '../../types.ts';
 export const aiAssistantSteps = (): readonly Step[] => [
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_serverless_ai_assistant.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:ai_assistant:run:serverless',
     label: 'Serverless AI Assistant - Security Solution Cypress Tests',
     key: 'security-serverless-ai-assistant',
     if: mainTargetBranchOnly,
@@ -22,7 +23,8 @@ export const aiAssistantSteps = (): readonly Step[] => [
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/security_solution_ai_assistant.sh',
+    command:
+      '.buildkite/scripts/steps/functional/security_solution_cypress.sh cypress:ai_assistant:run:ess',
     label: 'AI Assistant - Security Solution Cypress Tests',
     key: 'security-ai-assistant',
     parallelism: 1,

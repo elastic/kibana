@@ -2,20 +2,28 @@
 
 set -euo pipefail
 
+script="${1:-cypress:run}"
+
 source .buildkite/scripts/steps/functional/common.sh
 
-export KIBANA_INSTALL_DIR=${KIBANA_BUILD_LOCATION}
+if [[ "$script" == *serverless* ]]; then
+  default_job="kibana-osquery-cypress-serverless"
+else
+  default_job="kibana-osquery-cypress"
+fi
 
-export JOB=kibana-osquery-cypress
+export JOB="${JOB:-$default_job}"
+export KIBANA_INSTALL_DIR="${KIBANA_BUILD_LOCATION}"
 
-echo "--- Osquery Cypress tests"
+echo "--- ${BUILDKITE_LABEL:-Osquery Cypress Tests} (${script})"
 
 cd x-pack/platform/plugins/shared/osquery
 
 set +e
-pnpm cypress:run; status=$?; pnpm junit:merge || :
+pnpm "$script"
+status=$?
+pnpm junit:merge || :
 
-# Scout reporter
-upload_scout_cypress_events "Cypress tests"
+upload_scout_cypress_events "${BUILDKITE_LABEL:-Cypress tests}"
 
-exit $status
+exit "$status"
