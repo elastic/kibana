@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loadOperations } from './load_operations';
+import { COLLECTION_FORMAT_EXTENSION, loadOperations } from './load_operations';
 import type { ParameterInput } from './read_parameters';
 import { readParameters } from './read_parameters';
 import type { OpenApiDocument } from './types';
@@ -259,30 +259,18 @@ describe('readParameters', () => {
     });
   });
 
-  it('reads Swagger 2.0 collection formats', () => {
+  it('reads the query arrays of the styles Swagger 2.0 collection formats convert to', () => {
+    const array = { type: 'array', items: { type: 'string' } };
     const [operation] = loadOperations({
-      swagger: '2.0',
+      openapi: '3.0.3',
       info: { title: 'Test', version: '1' },
-      produces: ['application/json'],
       paths: {
         '/items': {
           get: {
             parameters: [
-              { name: 'csv', in: 'query', type: 'array', items: { type: 'string' } },
-              {
-                name: 'multi',
-                in: 'query',
-                type: 'array',
-                items: { type: 'string' },
-                collectionFormat: 'multi',
-              },
-              {
-                name: 'pipes',
-                in: 'query',
-                type: 'array',
-                items: { type: 'string' },
-                collectionFormat: 'pipes',
-              },
+              { name: 'csv', in: 'query', schema: array, style: 'form', explode: false },
+              { name: 'multi', in: 'query', schema: array, style: 'form', explode: true },
+              { name: 'pipes', in: 'query', schema: array, style: 'pipeDelimited', explode: false },
             ],
             responses: { '200': { description: 'ok' } },
           },
@@ -304,8 +292,8 @@ describe('readParameters', () => {
 
   it('splits path and header arrays by the delimiter Swagger 2.0 declared', () => {
     const parameters = [
-      { name: 'id', in: 'path', schema: integers, 'x-collection-format': 'pipes' },
-      { name: 'X-Tags', in: 'header', schema: strings, 'x-collection-format': 'ssv' },
+      { name: 'id', in: 'path', schema: integers, [COLLECTION_FORMAT_EXTENSION]: 'pipes' },
+      { name: 'X-Tags', in: 'header', schema: strings, [COLLECTION_FORMAT_EXTENSION]: 'ssv' },
     ];
 
     expect(

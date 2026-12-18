@@ -18,6 +18,7 @@ import { DEVICE_DESKTOP_LABEL, DEVICE_MOBILE_LABEL } from '../../../common/otel_
 import type { SessionAttribute } from '../../../common/session_attribute_fields';
 import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
 import type { SessionDocument, SessionHistogram, WebVitalSamples } from './sessions_index';
+import { pathOfPageRef, routeKeyOfPageRef } from './page_ref';
 import { attributeColumn } from './summary_queries';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
@@ -40,14 +41,20 @@ const MOBILE_DEVICE_LABELS: Record<string, string> = {
 const deviceOf = (row: EsqlRow): string | null =>
   attributeOf(row, 'device') ?? MOBILE_DEVICE_LABELS[attributeOf(row, 'mobile') ?? ''] ?? null;
 
-/** Pages without repeats, from page URLs the summary query returns in first-view order. */
-const toJourney = (urls: string[]): string[] =>
-  urls.reduce<string[]>((journey, url) => {
-    const page = toPagePath(url);
-    return page !== null && journey.length < SESSIONS_JOURNEY_SIZE && !journey.includes(page)
-      ? [...journey, page]
-      : journey;
+/** Distinct pages, up to the journey size, each named by `pageOf` from the pages' references. */
+const distinctPages = (refs: string[], pageOf: (ref: string) => string | null): string[] =>
+  refs.reduce<string[]>((pages, ref) => {
+    const page = pageOf(ref);
+    return page !== null && pages.length < SESSIONS_JOURNEY_SIZE && !pages.includes(page)
+      ? [...pages, page]
+      : pages;
   }, []);
+
+/** Pages without repeats, from the page references the summary query returns in first-view order. */
+const toJourney = (refs: string[]): string[] => distinctPages(refs, pathOfPageRef);
+
+/** The journey's pages as Top pages names them: their route, or their path without one. */
+const toJourneyRoutes = (refs: string[]): string[] => distinctPages(refs, routeKeyOfPageRef);
 
 /** Up to `SESSIONS_FRUSTRATION_VALUES` distinct values, in the order of their signals. */
 const distinctCapped = (values: string[]): string[] =>
@@ -60,36 +67,77 @@ const toFrustrationPages = (urls: string[]): string[] =>
 const urlsOf = (value: EsqlRow[string]): string[] =>
   (Array.isArray(value) ? value : [value]).filter((url): url is string => typeof url === 'string');
 
-// EDOT logs full-page navigations at DOMContentLoaded, after the page may have thrown errors.
-const visitStartsOf = (row: EsqlRow, visitUrls: string[]): string[] => {
+interface VisitStarts {
+  urls: string[];
+  starts: string[];
+}
+
+/**
+ * EDOT logs full-page navigations at DOMContentLoaded, after the page may have thrown errors, so
+ * the visit a page load opens starts at its `documentLoad` span, as in the session timeline: each
+ * span goes to the nearest navigation after it, when that one is a page load of the same page. An
+ * in-app navigation a router makes before DOMContentLoaded stays a visit of its own, after it.
+ */
+const visitStartsOf = (row: EsqlRow, visitUrls: string[]): VisitStarts => {
   const starts = stringsOf(row.visit_starts);
-  if (!row.load_navigations || !row.document_starts) return starts;
+  const unchanged = { urls: visitUrls, starts };
+  if (!row.load_navigations || !row.document_starts) return unchanged;
 
   const loads = new Set(stringsOf(row.load_navigations));
   const documentStarts = stringsOf(row.document_starts);
   const documentUrls = urlsOf(row.document_urls);
-  if (documentStarts.length !== documentUrls.length) return starts;
+  if (documentStarts.length !== documentUrls.length) return unchanged;
 
-  const times = documentStarts.map(Date.parse);
-  return starts.map((start, index) => {
-    // Without a preceding navigation the span could belong to a truncated visit.
-    if (!loads.has(start) || index === starts.length - 1) return start;
-    const page = toPagePath(visitUrls[index]);
-    const end = Date.parse(start);
-    const previous = Date.parse(starts[index + 1]);
-    const match = times.findIndex(
-      (time, i) => time <= end && time > previous && toPagePath(documentUrls[i]) === page
-    );
-    return match < 0 ? start : documentStarts[match];
-  });
+  // Without a preceding navigation the span could belong to a truncated visit.
+  const lastIndex = starts.length - 1;
+  const navigations = starts.flatMap((start, index) =>
+    loads.has(start) && index < lastIndex
+      ? [{ at: Date.parse(start), page: pathOfPageRef(visitUrls[index]), index }]
+      : []
+  );
+  const spans = documentStarts.map((start, index) => ({
+    at: Date.parse(start),
+    page: pathOfPageRef(documentUrls[index]),
+    index,
+  }));
+  // Newest first, a navigation before the span of the same time
+  const timeline = [
+    ...navigations.map((entry) => ({ ...entry, isSpan: false })),
+    ...spans.map((entry) => ({ ...entry, isSpan: true })),
+  ].sort((a, b) => b.at - a.at || Number(a.isSpan) - Number(b.isSpan));
+
+  const spanOfVisit = new Map<number, number>();
+  let pending: (typeof navigations)[number] | undefined;
+  for (const entry of timeline) {
+    if (!entry.isSpan) {
+      pending = entry;
+    } else if (pending && pending.page === entry.page) {
+      spanOfVisit.set(pending.index, entry.index);
+      pending = undefined;
+    }
+  }
+  if (spanOfVisit.size === 0) return unchanged;
+
+  const visits = starts.map((start, index) => ({
+    url: visitUrls[index],
+    start: documentStarts[spanOfVisit.get(index) ?? -1] ?? start,
+  }));
+  if (visits.some(({ start }) => Number.isNaN(Date.parse(start)))) return unchanged;
+  // A visit moved to its span's time goes after the in-app navigations in between.
+  visits.sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+  return { urls: visits.map(({ url }) => url), starts: visits.map(({ start }) => start) };
 };
 
-/** Match each issue to the latest visit at or before it, with visits ordered newest first. */
+/**
+ * Match each issue to the latest visit at or before it, with visits ordered newest first. The
+ * visits are page references, and the page of an issue is named by `pageOf`: its path by default.
+ */
 export const toIssuePages = (
   issueTimes: unknown,
   visitUrls: string[],
   visitStarts: unknown,
-  visitCount = visitUrls.length
+  visitCount = visitUrls.length,
+  pageOf: (ref: string) => string | null = pathOfPageRef
 ): string[] => {
   const starts = (Array.isArray(visitStarts) ? visitStarts : [visitStarts]).map((start) =>
     typeof start === 'string' ? Date.parse(start) : NaN
@@ -107,7 +155,7 @@ export const toIssuePages = (
       if (index < 0 && visitCount > starts.length) {
         return [];
       }
-      return toPagePath(visitUrls[index < 0 ? starts.length - 1 : index]) ?? [];
+      return pageOf(visitUrls[index < 0 ? starts.length - 1 : index]) ?? [];
     })
   );
 };
@@ -202,12 +250,15 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
     if (!serviceName || !sessionId || !startTime || !endTime) {
       return [];
     }
-    const journey = toJourney(stringsOf(row.pages));
-    const visitUrls = urlsOf(row.visit_urls);
-    const visitStarts = visitStartsOf(row, visitUrls);
-    const visitCount = numberOr(row.visit_count, visitUrls.length);
+    const pageRefs = stringsOf(row.pages);
+    const journey = toJourney(pageRefs);
+    const journeyRoutes = toJourneyRoutes(pageRefs);
+    const rowVisitUrls = urlsOf(row.visit_urls);
+    const { urls: visitUrls, starts: visitStarts } = visitStartsOf(row, rowVisitUrls);
+    const visitCount = numberOr(row.visit_count, rowVisitUrls.length);
     const [lastUrl] = stringsOf(row.exit);
-    const lastPage = lastUrl ? toPagePath(lastUrl) : null;
+    const lastPage = lastUrl ? pathOfPageRef(lastUrl) : null;
+    const lastRoute = lastUrl ? routeKeyOfPageRef(lastUrl) : null;
     const pageViewCount = numberOr(row.page_view_count, 0);
     const durationMs = Math.max(0, Date.parse(endTime) - Date.parse(startTime));
     const user = attributeOf(row, 'user');
@@ -218,6 +269,8 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
     const entryPage = journey[0] ?? lastPage;
     // The exit page is the one viewed last, journey or not.
     const exitPage = lastPage ?? journey[journey.length - 1] ?? null;
+    const entryRoute = journeyRoutes[0] ?? lastRoute;
+    const exitRoute = lastRoute ?? journeyRoutes[journeyRoutes.length - 1] ?? null;
 
     return [
       {
@@ -264,6 +317,24 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
         entry_page: entryPage,
         exit_page: exitPage,
         journey,
+        // The same pages named as Top pages groups them, to attribute the sessions to its rows
+        entry_route: entryRoute,
+        exit_route: exitRoute,
+        journey_routes: journeyRoutes,
+        js_error_routes: toIssuePages(
+          row.js_error_times,
+          visitUrls,
+          visitStarts,
+          visitCount,
+          routeKeyOfPageRef
+        ),
+        failed_request_routes: toIssuePages(
+          row.failed_request_times,
+          visitUrls,
+          visitStarts,
+          visitCount,
+          routeKeyOfPageRef
+        ),
         environment: attributeOf(row, 'environment'),
         user: { key: user },
         user_agent: {

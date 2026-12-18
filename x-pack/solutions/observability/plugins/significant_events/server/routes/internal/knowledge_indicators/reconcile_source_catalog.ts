@@ -7,7 +7,7 @@
 
 import { union } from 'lodash';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { isNightshiftSupportedSpace, type NightshiftSource } from '@kbn/nightshift-shared';
+import type { NightshiftSource } from '@kbn/nightshift-shared';
 import type {
   SourceChangeEvent,
   SourceChangeListener,
@@ -16,6 +16,7 @@ import type {
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { WorkflowExecutionListItemDto } from '@kbn/workflows';
+import { nightshiftSpaceGate } from '../../../lib/assert_nightshift_space';
 import type { SignificantEventsMaintenanceState } from '../../../../common/maintenance/state_machine';
 import type { SignificantEventsMaintenanceService } from '../../../lib/maintenance/maintenance_service';
 import type { DetectionClient } from '../../../lib/significant_events/detections/detection_client';
@@ -551,6 +552,10 @@ export async function applySourceEnabled({
 }
 
 /** Queues source changes and enables periodic recovery independently so either can survive a failure. */
+/** A delete, or an update that disables the source: changes that only take work down. */
+const isSourceTeardown = (event: SourceChangeEvent): boolean =>
+  event.type === 'deleted' || (event.type === 'updated' && !event.source.enabled);
+
 export const createSourceChangeListener =
   ({
     enqueueReconciliation,
@@ -568,10 +573,13 @@ export const createSourceChangeListener =
     syncScheduledDiscovery: (event: SourceChangeEvent) => Promise<void>;
   }): SourceChangeListener =>
   async (event) => {
-    // Every branch below installs or enables a workflow in the event's space, and Nightshift only
-    // runs in the default one. The source routes refuse other spaces already; this also covers a
-    // write made through `getSourcesClient()`.
-    if (!isNightshiftSupportedSpace(event.request.spaceId)) {
+    // Outside a space Nightshift runs in, only a teardown goes through: it retires the source's
+    // rules and disables onboarding, so a space set up while the multi-space flag was on can still
+    // be taken down after it is turned off. Anything that would enable work there is skipped. The
+    // source routes refuse other spaces already; this also covers a write made through
+    // `getSourcesClient()`.
+    const supportedSpace = await nightshiftSpaceGate.isSupportedSpace(event.request.spaceId);
+    if (!supportedSpace && !isSourceTeardown(event)) {
       return;
     }
     if (
@@ -587,7 +595,8 @@ export const createSourceChangeListener =
         sourceSlug: event.source.slug,
         request: event.request,
       }),
-      ensurePeriodicReconciliation(event.request),
+      // Periodic repair enables a workflow, so a teardown outside a Nightshift space leaves it out.
+      supportedSpace ? ensurePeriodicReconciliation(event.request) : Promise.resolve(),
       syncContinuousOnboarding(event),
       syncScheduledDiscovery(event),
     ]);

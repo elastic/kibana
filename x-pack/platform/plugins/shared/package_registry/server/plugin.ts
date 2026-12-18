@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { readFileSync } from 'fs';
 import { readFile } from 'fs/promises';
 import type { Plugin, PluginInitializerContext } from '@kbn/core/server';
 import { REGISTRY_BACKENDS } from './backends';
@@ -25,6 +26,18 @@ const refuseRead: RegistryReader = async () => {
   throw new Error('No request is sent: xpack.packageRegistry.isAirGapped is true');
 };
 
+// Read at start, so that a wrong path stops Kibana, not each request later.
+const readCertificateAuthorities = (paths: string | string[] = []): string[] =>
+  [paths].flat().map((path) => {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch (error) {
+      throw new Error(
+        `Unable to read the certificate authority at ${path} (xpack.packageRegistry.ssl.certificateAuthorities): ${error.code ?? error.message}`
+      );
+    }
+  });
+
 const readGpgKey = async (path: string): Promise<string> => {
   try {
     return await readFile(path, 'utf8');
@@ -43,12 +56,16 @@ export class PackageRegistryPlugin implements Plugin<
 
   constructor(initializerContext: PluginInitializerContext<PackageRegistryConfig>) {
     const config = initializerContext.config.get();
-    const { backend, proxyUrl, gpgKeyPath, isAirGapped } = config;
+    const { backend, proxyUrl, ssl, gpgKeyPath, isAirGapped } = config;
     const createBackend = REGISTRY_BACKENDS[backend];
     const kibanaVersion = initializerContext.env.packageInfo.version;
     const allowUnverified = initializerContext.env.mode.dev;
     const defaultRead = createHttpReader({
       proxyUrl,
+      tls: {
+        certificateAuthorities: readCertificateAuthorities(ssl.certificateAuthorities),
+        verificationMode: ssl.verificationMode,
+      },
       timeoutMs: REQUEST_TIMEOUT_MS,
       maxResponseBytes: MAX_RESPONSE_BYTES,
     });

@@ -10,6 +10,7 @@ import crypto from 'crypto';
 import { NEVER } from 'rxjs';
 
 jest.mock('../../shared/get_search_csv_job_params', () => ({
+  ...jest.requireActual('../../shared/get_search_csv_job_params'),
   getSearchCsvJobParams: jest.fn(() => ({
     reportType: 'csv_v2',
     decoratedJobParams: {},
@@ -80,17 +81,80 @@ describe('csv export config', () => {
       return { sharingData, getSearchSource };
     };
 
-    it('classic path: uses absolute filter when useAbsoluteTime is true (immediate export)', () => {
+    it('classic path: uses csv v2 locator params by default, with absolute time for immediate exports', () => {
       const { sharingData, getSearchSource } = makeClassicSharingData();
-      getCsvReportParams({ sharingData, useAbsoluteTime: true });
+      const absoluteTimeRange = {
+        from: '2021-01-01T00:00:00.000Z',
+        to: '2021-01-02T00:00:00.000Z',
+      };
+      sharingData.absoluteTimeRange = absoluteTimeRange;
+      sharingData.locatorParams = [
+        {
+          id: crypto.randomUUID(),
+          version: 'test',
+          params: { timeRange: { from: 'now-90d/d', to: 'now' } },
+        },
+      ];
+
+      const immediate = getCsvReportParams({ sharingData, useAbsoluteTime: true });
+      const scheduled = getCsvReportParams({ sharingData });
+
+      expect(immediate).toEqual({
+        reportType: 'csv_v2',
+        locatorParams: [
+          expect.objectContaining({
+            params: expect.objectContaining({ timeRange: absoluteTimeRange }),
+          }),
+        ],
+      });
+      expect(scheduled).toEqual({
+        reportType: 'csv_v2',
+        locatorParams: [
+          expect.objectContaining({
+            params: expect.objectContaining({ timeRange: { from: 'now-90d/d', to: 'now' } }),
+          }),
+        ],
+      });
+      expect(getSearchSource).not.toHaveBeenCalled();
+    });
+
+    it('classic path with useCsvV2 false: falls back to the search source of csv_searchsource', () => {
+      const { sharingData, getSearchSource } = makeClassicSharingData();
+      const reportParams = getCsvReportParams({ sharingData, useCsvV2: false });
+
+      expect(reportParams).toEqual({
+        reportType: 'csv_searchsource',
+        columns: [],
+        searchSource: {},
+      });
+      expect(getSearchSource).toHaveBeenCalledTimes(1);
+    });
+
+    it('ES|QL path: always uses csv v2, even with useCsvV2 false', () => {
+      const { sharingData, getSearchSource } = makeClassicSharingData();
+      sharingData.isTextBased = true;
+      sharingData.locatorParams = [
+        { id: 'esql', version: 'test', params: { timeRange: undefined } },
+      ];
+
+      expect(getCsvReportParams({ sharingData, useCsvV2: false })).toEqual({
+        reportType: 'csv_v2',
+        locatorParams: sharingData.locatorParams,
+      });
+      expect(getSearchSource).not.toHaveBeenCalled();
+    });
+
+    it('classic path with useCsvV2 false: uses absolute filter when useAbsoluteTime is true (immediate export)', () => {
+      const { sharingData, getSearchSource } = makeClassicSharingData();
+      getCsvReportParams({ sharingData, useAbsoluteTime: true, useCsvV2: false });
 
       expect(getSearchSource).toHaveBeenCalledWith(expect.objectContaining({ absoluteTime: true }));
     });
 
-    it('classic path: uses relative filter when useAbsoluteTime is omitted (scheduled export)', () => {
+    it('classic path with useCsvV2 false: uses relative filter when useAbsoluteTime is omitted (scheduled export)', () => {
       const { sharingData, getSearchSource } = makeClassicSharingData();
       // no useAbsoluteTime — this is how schedule creation calls getCsvReportParams
-      getCsvReportParams({ sharingData });
+      getCsvReportParams({ sharingData, useCsvV2: false });
 
       expect(getSearchSource).toHaveBeenCalledWith(
         expect.objectContaining({ absoluteTime: false })
@@ -99,6 +163,57 @@ describe('csv export config', () => {
   });
 
   describe('getShareMenuItems', () => {
+    it('uses csv_searchsource for non ES|QL exports when getUseCsvV2 returns false', () => {
+      const getSearchSource = jest.fn(() => ({}));
+      const sharingData = {
+        isTextBased: false,
+        locatorParams: [],
+        getSearchSource,
+        columns: ['message'],
+        title: 'test',
+      };
+      const apiClient = {
+        getManagementLink: jest.fn(),
+        getReportingPublicJobPath: jest.fn(),
+        getDecoratedJobParams: jest.fn((params) => params),
+      };
+      const build = (getUseCsvV2?: () => boolean) =>
+        getShareMenuItems({
+          apiClient,
+          startServices$: NEVER,
+          csvConfig: { maxRows: 0 },
+          getUseCsvV2,
+        } as unknown as Parameters<typeof getShareMenuItems>[0])({
+          objectType: 'search',
+          sharingData,
+          shareableUrlLocatorParams: undefined,
+        } as unknown as Parameters<ReturnType<typeof getShareMenuItems>>[0]);
+
+      (getSearchCsvJobParams as jest.Mock).mockClear();
+      build(() => false);
+      expect(getSearchCsvJobParams).toHaveBeenCalledWith(
+        expect.objectContaining({
+          searchModeParams: expect.objectContaining({ reportType: 'csv_searchsource' }),
+        })
+      );
+
+      (getSearchCsvJobParams as jest.Mock).mockClear();
+      build(() => true);
+      expect(getSearchCsvJobParams).toHaveBeenCalledWith(
+        expect.objectContaining({
+          searchModeParams: expect.objectContaining({ reportType: 'csv_v2' }),
+        })
+      );
+
+      (getSearchCsvJobParams as jest.Mock).mockClear();
+      build();
+      expect(getSearchCsvJobParams).toHaveBeenCalledWith(
+        expect.objectContaining({
+          searchModeParams: expect.objectContaining({ reportType: 'csv_v2' }),
+        })
+      );
+    });
+
     describe('generateReportingJobCSV', () => {
       it('invokes getSearchModeParams with useAbsoluteTime set to true', () => {
         const absoluteTimeRange = {
@@ -150,7 +265,7 @@ describe('csv export config', () => {
         expect(getSearchCsvJobParams).toHaveBeenCalledWith(
           expect.objectContaining({
             searchModeParams: {
-              isEsqlMode: true,
+              reportType: 'csv_v2',
               locatorParams: [
                 expect.objectContaining({
                   params: expect.objectContaining({

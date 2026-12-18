@@ -32,5 +32,6 @@
   "timelion-sheet",
   "tsvb-validation-telemetry",
   "ui-counter",
+  "ui-metric",
   "upgrade-assistant-telemetry"
 ]

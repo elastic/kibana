@@ -177,6 +177,34 @@ describe('resolveMaintenanceChanges', () => {
       );
     });
 
+    it('leaves for review a merge that would absorb more than three items', () => {
+      const kis = ['f-1', 'f-2', 'f-3', 'f-4', 'f-5'].map((id) => fact(id));
+
+      const resolved = resolve(kis, {
+        merges: [{ survivor: 'f-1', absorbed: ['f-2', 'f-3', 'f-4', 'f-5'], reason: 'Same plan' }],
+      });
+
+      expect(resolved.groups).toEqual([]);
+      expect(resolved.needsReview).toEqual(
+        ['f-1', 'f-2', 'f-3', 'f-4', 'f-5'].map((id) => ({
+          id,
+          change: 'needs_review',
+          reason:
+            'They look like duplicates, but one merge may absorb 3 items at most, and this one would absorb 4: Same plan',
+        }))
+      );
+      expect(resolved.reviewItems).toEqual([
+        {
+          kind: 'merge',
+          ids: ['f-1', 'f-2', 'f-3', 'f-4', 'f-5'],
+          trigger: 'merge_limit',
+          reason:
+            'They look like duplicates, but one merge may absorb 3 items at most, and this one would absorb 4: Same plan',
+          proposed: { winner_id: 'f-1', loser_ids: ['f-2', 'f-3', 'f-4', 'f-5'] },
+        },
+      ]);
+    });
+
     it('moves the relationships of the absorbed items, skipping links to itself', () => {
       const kis = [entity('e-1'), entity('e-2'), entity('e-3')];
       const knows = link('e-2', 'knows', 'e-3');
@@ -197,8 +225,8 @@ describe('resolveMaintenanceChanges', () => {
             title: 'Entity e-1 knows Entity e-3',
             attributes: { 'memory.key': key, 'relationship.relation': 'knows' },
             references: [
-              { uri: 'ki://e-1', relation: 'relates_to', description: 'from' },
-              { uri: 'ki://e-3', relation: 'relates_to', description: 'to' },
+              { uri: 'ki://e-1', relation: 'relates_to' },
+              { uri: 'ki://e-3', relation: 'relates_to' },
               ...derivedFrom('m-link'),
             ],
           }),
@@ -247,6 +275,40 @@ describe('resolveMaintenanceChanges', () => {
         { id: moved, document: expect.objectContaining({ title: 'Bob knows Alex' }) },
       ]);
       expect(resolved.groups[1].moves.map(({ id }) => id)).toEqual([moved]);
+    });
+
+    it('titles a moved relationship with the new title of an end that is rewritten', () => {
+      const kis = [
+        entity('e-1'),
+        entity('e-2'),
+        entity('e-3', { references: derivedFrom('m-1', 'm-2') }),
+      ];
+
+      const resolved = resolve(
+        kis,
+        {
+          merges: [{ survivor: 'e-1', absorbed: ['e-2'], reason: 'Same' }],
+          rewrites: [{ id: 'e-3', title: 'Carol', content: 'Carol.', reason: 'm-1 deleted' }],
+        },
+        {
+          items: ['e-1', 'e-2', 'e-3'],
+          links: { 'e-2': [link('e-2', 'knows', 'e-3')] },
+          extra: { 'e-3': { lost_source_ids: ['m-1'] } },
+        }
+      );
+
+      expect(resolved.groups[0].moves).toEqual([
+        expect.objectContaining({
+          document: expect.objectContaining({
+            title: 'Entity e-1 knows Carol',
+            references: [
+              { uri: 'ki://e-1', relation: 'relates_to' },
+              { uri: 'ki://e-3', relation: 'relates_to' },
+              ...derivedFrom('m-link'),
+            ],
+          }),
+        }),
+      ]);
     });
 
     it('does not move a relationship whose permissions would widen', () => {

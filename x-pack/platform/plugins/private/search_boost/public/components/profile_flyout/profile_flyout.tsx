@@ -34,7 +34,7 @@ import {
   resolveProfileFieldFlags,
 } from '../../../common/profile_fields';
 import type { ProfileFieldFlags } from '../../../common/profile_fields';
-import { getBoostInputBounds } from '../../../common/profile_validation';
+import { getBoostInputBounds, isBoostFixed } from '../../../common/profile_validation';
 import type {
   BoostLimitsByType,
   BoostProfile,
@@ -69,6 +69,7 @@ import {
   TYPE_DESCRIPTIONS,
   TYPE_TITLE,
   getBoostDescription,
+  getFixedBoostDescription,
 } from './translations';
 
 export interface ProfileSaveButton {
@@ -206,12 +207,14 @@ export const ProfileFlyoutContent = ({
 
   const boostDescription = (
     <>
-      {getBoostDescription({
-        defaultMin: describedDefaultMin,
-        min: describedMin,
-        max: describedMax,
-        integersOnly: typeLimits.integersOnly,
-      })}
+      {isBoostFixed(typeLimits)
+        ? getFixedBoostDescription(typeLimits.minBoost)
+        : getBoostDescription({
+            defaultMin: describedDefaultMin,
+            min: describedMin,
+            max: describedMax,
+            integersOnly: typeLimits.integersOnly,
+          })}
       {docsUrl ? (
         <>
           {' '}

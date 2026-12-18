@@ -29,6 +29,11 @@ export interface UserProfileDisplayProps {
   dataTestSubj?: string;
 }
 
+export const getUserProfileQueryKey = (
+  userProfileUid: string | null | undefined
+): readonly ['alertingV2UserProfile', string | null | undefined] =>
+  ['alertingV2UserProfile', userProfileUid] as const;
+
 export const UserProfileDisplay = ({
   userProfileUid,
   userProfile,
@@ -37,7 +42,7 @@ export const UserProfileDisplay = ({
   dataTestSubj = 'alertingV2UserProfileDisplay',
 }: UserProfileDisplayProps) => {
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['alertingV2UserProfile', userProfileUid],
+    queryKey: getUserProfileQueryKey(userProfileUid),
     queryFn: () =>
       userProfile.bulkGet({
         uids: new Set([userProfileUid!]),

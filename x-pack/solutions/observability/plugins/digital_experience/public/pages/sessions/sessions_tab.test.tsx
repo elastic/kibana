@@ -127,6 +127,7 @@ const session = (overrides: Partial<SessionSummary> = {}): SessionSummary => ({
   userAgent: { browser: 'Chrome', browserVersion: '130', os: 'macOS', device: null },
   geo: { countryIso: 'NL', region: null, city: 'Amsterdam' },
   webVitals: emptyWebVitals(),
+  experience: 'good',
   ...overrides,
 });
 
@@ -140,6 +141,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
     browsers: [{ key: 'Chrome', count: 8 }],
     os: [{ key: 'macOS', count: 5 }],
     countries: [{ key: 'NL', count: 3 }],
+    appVersions: [{ key: '2.1.0', count: 4 }],
     entryPages: [{ key: '/', count: 9 }],
   },
   kpis: {
@@ -149,6 +151,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
     sessionsWithFrustration: 3,
     previous: null,
   },
+  apdexThreshold: { thresholdMs: 2500, isDefault: false },
   ...overrides,
 });
 
@@ -1141,11 +1144,72 @@ describe('SessionsTab', () => {
       'digitalExperienceSessionsReplayFilter',
       'digitalExperienceSessionsFacet-browser',
       'digitalExperienceSessionsFacet-country',
+      'digitalExperienceSessionsFacet-appVersion',
       'digitalExperienceSessionsFacet-entryPage',
     ]);
     for (const name of ['duration', 'withReplay', 'os']) {
       expect(screen.getByTestId(`digitalExperienceSessionsPill-${name}`)).toBeInTheDocument();
     }
+  });
+
+  it('filters by experience: sets the URL and the list request, and the pill clears it', async () => {
+    respondWith();
+    const history = renderTab();
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsExperienceFilter'));
+    fireEvent.click(
+      await screen.findByTestId('digitalExperienceSessionsExperienceFilterOption-frustrated')
+    );
+
+    await waitFor(() => expect(searchParams(history).experience).toBe('frustrated'));
+    await waitFor(() =>
+      expect(mockFetch).toHaveBeenCalledWith(
+        LIST_ENDPOINT,
+        expect.objectContaining({
+          params: expect.objectContaining({
+            query: expect.objectContaining({ experience: 'frustrated' }),
+          }),
+        })
+      )
+    );
+    expect(screen.getByTestId('digitalExperienceSessionsPill-experience')).toHaveTextContent(
+      'Experience: Frustrated'
+    );
+
+    fireEvent.click(
+      within(screen.getByTestId('digitalExperienceSessionsPill-experience')).getByRole('button')
+    );
+    await waitFor(() => expect(searchParams(history).experience).toBeUndefined());
+  });
+
+  it('clears the experience filter from its own list with "Any"', async () => {
+    respondWith();
+    const history = renderTab();
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsExperienceFilter'));
+    fireEvent.click(
+      await screen.findByTestId('digitalExperienceSessionsExperienceFilterOption-frustrated')
+    );
+    await waitFor(() => expect(searchParams(history).experience).toBe('frustrated'));
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsExperienceFilter'));
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsExperienceFilterOption-'));
+
+    await waitFor(() => expect(searchParams(history).experience).toBeUndefined());
+  });
+
+  it('shows the web rating rule with the application T beside the filter', async () => {
+    respondWith();
+    renderTab();
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+
+    fireEvent.click(screen.getAllByTestId('digitalExperienceWebRatingInfo')[0]);
+
+    expect(await screen.findByTestId('digitalExperienceWebRatingInfoContent')).toHaveTextContent(
+      'a page load time (p75) above 2.5 s'
+    );
   });
 
   it('restores the shared push flyout with Sessions filters when switching tabs', async () => {
@@ -1594,11 +1658,20 @@ describe('SessionsTab', () => {
         .getAllByRole('columnheader')
         .map(({ textContent }) => textContent);
     // The last header is the column selector's.
-    expect(headers()).toEqual(['Started', 'Who', 'Journey', 'Time', 'Issues', 'Replay', '']);
+    expect(headers()).toEqual([
+      'Started',
+      'Who',
+      'Journey',
+      'Time',
+      'Experience',
+      'Issues',
+      'Replay',
+      '',
+    ]);
     expect(within(table).getByTestId('digitalExperienceSessionPlayReplay')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceColumnSelector')).toHaveAttribute(
       'aria-label',
-      'Columns, 6 of 24 shown'
+      'Columns, 7 of 25 shown'
     );
 
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelector'));
@@ -1614,6 +1687,7 @@ describe('SessionsTab', () => {
       'Who',
       'Journey',
       'Time',
+      'Experience',
       'Issues',
       'Clicks',
       'Failed requests',
