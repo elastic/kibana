@@ -30,6 +30,7 @@ import {
   createInvestigateInNewTimelineCellActionFactory,
 } from './add_to_timeline';
 import { createShowTopNCellActionFactory } from './show_top_n';
+import { createAddToDiscoverCellActionFactory } from '../../discover_companion/add_to_discover_cell_action';
 import {
   createCopyToClipboardCellActionFactory,
   createCopyToClipboardDiscoverCellActionFactory,
@@ -142,6 +143,7 @@ const registerCellActions = (
     filterOut: createFilterOutCellActionFactory({ store, services }),
     addToTimeline: createAddToTimelineCellActionFactory({ store, services }),
     investigateInNewTimeline: createInvestigateInNewTimelineCellActionFactory({ store, services }),
+    addToDiscover: createAddToDiscoverCellActionFactory({ services }),
     showTopN: createShowTopNCellActionFactory({ services }),
     copyToClipboard: createCopyToClipboardCellActionFactory({ services }),
     toggleColumn: createToggleColumnCellActionFactory({ store, services }),
@@ -170,6 +172,7 @@ const registerCellActions = (
     'filterIn',
     'filterOut',
     'addToTimeline',
+    'addToDiscover',
     'showTopN',
     'copyToClipboard',
   ]);
@@ -178,6 +181,7 @@ const registerCellActions = (
     'filterIn',
     'filterOut',
     'addToTimeline',
+    'addToDiscover',
     'toggleColumn',
     'toggleUserAssetField',
     'showTopN',
