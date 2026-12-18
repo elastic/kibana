@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -16,12 +17,12 @@ const defaultProps: ProjectDefaultsProps = {
   canEdit: true,
   indices: {
     ruleName: 'default_indices',
-    profile: { name: 'default_indices', is_builtin: true },
+    profile: { name: LABELED_PROFILE_NAME.defaultIndices, is_builtin: true },
     matches: [{ name: 'products' }, { name: 'users' }],
   },
   dataStreams: {
     ruleName: 'default_data_streams',
-    profile: { name: 'default_data_streams_7d', is_builtin: true },
+    profile: { name: LABELED_PROFILE_NAME.defaultDataStreams7d, is_builtin: true },
     matches: [
       { name: 'logs-nginx-default', outrankedByRuleName: 'web-logs' },
       { name: 'metrics-system-default' },

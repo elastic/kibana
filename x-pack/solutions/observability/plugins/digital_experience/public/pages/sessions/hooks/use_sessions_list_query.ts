@@ -7,6 +7,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { useParams, type TypeOf } from '@kbn/typed-react-router-config';
+import type { ExperienceRating } from '../../../../common/experience_rating';
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import { decodeSessionFacets, SESSION_FACET_NAMES } from '../../../../common/session_facets';
 import { SESSIONS_LIST_DEFAULT_PER_PAGE, type SessionSortField } from '../../../../common/sessions';
@@ -26,6 +27,7 @@ const NON_FACET_FILTER_KEYS = [
   'frustrationPage',
   'visitedPage',
   'duration',
+  'experience',
 ] as const satisfies ReadonlyArray<keyof SessionsListUrlQuery>;
 
 const FILTER_KEYS = [...NON_FACET_FILTER_KEYS, ...SESSION_FACET_NAMES, 'facets'] as const;
@@ -48,6 +50,7 @@ export interface SessionsListState {
   /** A page the sessions viewed, as Top pages names it. */
   visitedPage?: string;
   duration?: DurationBucket;
+  experience?: ExperienceRating;
   sortField: SessionSortField;
   sortDirection: 'asc' | 'desc';
   page: number;
@@ -72,6 +75,7 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   frustrationPage: query.frustrationPage,
   visitedPage: query.visitedPage,
   duration: query.duration,
+  experience: query.experience,
   sortField: query.sortField ?? 'start_time',
   sortDirection: query.sortDirection ?? 'desc',
   page: query.page ?? 0,

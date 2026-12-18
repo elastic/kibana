@@ -32,7 +32,8 @@ export const toFlowNode = ({
   isDimmed,
   isLabelVisible,
 }: RenderedNode): DiscoveryFlowNode => {
-  const { id, level, groupId, cx, cy, r, dotR, label, count } = node;
+  const { id, level, groupId, cx, cy, r, label, count } = node;
+  const dotR = node.level === 'ki' ? node.dotR : undefined;
   const diameter = 2 * r;
   return {
     id,
