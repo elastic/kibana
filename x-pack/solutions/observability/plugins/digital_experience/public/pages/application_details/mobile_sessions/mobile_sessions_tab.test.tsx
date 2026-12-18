@@ -13,6 +13,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { MobileSessionListResponse } from '../../../../common/mobile/sessions';
+import type { SessionsStatusResponse } from '../../../../common/sessions';
 import { useSessionsStatus } from '../../../application/sessions_status_provider';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
@@ -196,6 +197,104 @@ describe('MobileSessionsTab', () => {
       isLoading: false,
       error: undefined,
       refresh: jest.fn(),
+    });
+  });
+
+  describe('summaries notices', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const HEALTHY_STATUS = {
+      installed: true,
+      disabled: false,
+      health: 'healthy',
+      rebuilding: false,
+      apiKeyInvalid: false,
+      retentionDays: 30,
+      canEnable: false,
+      canManage: false,
+      autoEnable: false,
+      setUpBlocker: null,
+    } as unknown as SessionsStatusResponse;
+
+    const withHealthySummaries = ({ startedDaysAgo }: { startedDaysAgo: number }) => {
+      jest.mocked(useSessionsStatus).mockReturnValue({
+        status: HEALTHY_STATUS,
+        enable: jest.fn(),
+        enabling: false,
+        enableError: undefined,
+      } as unknown as ReturnType<typeof useSessionsStatus>);
+      jest.mocked(useResolvedMobileSessionsScope).mockReturnValue({
+        resolvedQuery: {
+          start: new Date(Date.now() - startedDaysAgo * DAY_MS).toISOString(),
+          end: new Date().toISOString(),
+        },
+        scopeKey: 'scope-1',
+        filtersKey: 'filters-1',
+      });
+    };
+
+    it('warns that a relative range reaches back past the summaries', () => {
+      // The URL holds `now-90d`, which `Date.parse` can't read: the resolved window is what counts.
+      jest.mocked(useTimeRange).mockReturnValue({
+        timeRange: { rangeFrom: 'now-90d', rangeTo: 'now' },
+        setTimeRange: jest.fn(),
+      } as unknown as ReturnType<typeof useTimeRange>);
+      withHealthySummaries({ startedDaysAgo: 90 });
+
+      renderTab();
+
+      expect(screen.getByTestId('digitalExperienceSessionsRetention')).toBeInTheDocument();
+    });
+
+    it('does not warn when the range is within the summaries', () => {
+      jest.mocked(useTimeRange).mockReturnValue({
+        timeRange: { rangeFrom: 'now-7d', rangeTo: 'now' },
+        setTimeRange: jest.fn(),
+      } as unknown as ReturnType<typeof useTimeRange>);
+      withHealthySummaries({ startedDaysAgo: 7 });
+
+      renderTab();
+
+      expect(screen.queryByTestId('digitalExperienceSessionsRetention')).not.toBeInTheDocument();
+    });
+
+    it('says there is nothing to compare with when the KPIs have no previous period', () => {
+      withHealthySummaries({ startedDaysAgo: 7 });
+
+      renderTab();
+
+      expect(
+        screen.getByTestId('digitalExperienceMobileSummariesNoComparison')
+      ).toBeInTheDocument();
+    });
+
+    it('does not when the KPIs have a previous period', () => {
+      withHealthySummaries({ startedDaysAgo: 7 });
+      jest.mocked(useMobileSessions).mockReturnValue({
+        data: {
+          ...SAMPLE_RESPONSE,
+          kpis: {
+            ...SAMPLE_RESPONSE.kpis,
+            previous: {
+              totalSessions: 20,
+              totalUsers: 15,
+              sessionsWithCrashes: 2,
+              sessionsWithFreezes: 1,
+              sessionsWithErrors: 4,
+              sessionsWithFailedRequests: 3,
+            },
+          },
+        },
+        isLoading: false,
+        error: undefined,
+        updatedAt: Date.now(),
+        refresh: jest.fn(),
+      });
+
+      renderTab();
+
+      expect(
+        screen.queryByTestId('digitalExperienceMobileSummariesNoComparison')
+      ).not.toBeInTheDocument();
     });
   });
 
