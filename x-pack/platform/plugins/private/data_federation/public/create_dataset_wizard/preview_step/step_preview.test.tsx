@@ -160,6 +160,23 @@ describe('StepPreview', () => {
     expect(screen.getByText('customer_full_name')).toBeInTheDocument();
   });
 
+  it.each(['transposed', 'document'] as const)(
+    'shows the field type in a tooltip when hovering a field token in the %s view',
+    async (view) => {
+      const { container } = renderStep({ view });
+      await screen.findByText('order_date');
+
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+      // order_date is the first field, so its token is the first one rendered.
+      const firstToken = container.querySelector('.kbnFieldIcon');
+      expect(firstToken).toBeInTheDocument();
+      await userEvent.hover(firstToken as Element);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Date');
+    }
+  );
+
   it('reloads the preview when Refresh is clicked', async () => {
     renderStep();
     expect(await screen.findByTestId('mockEsqlDataGrid')).toHaveTextContent(sampleRowCount);

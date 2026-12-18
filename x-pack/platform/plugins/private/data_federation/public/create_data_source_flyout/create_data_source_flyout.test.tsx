@@ -340,6 +340,88 @@ describe('CreateDataSourceFlyout', () => {
     });
   });
 
+  describe('test connection', () => {
+    let randomSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+    });
+
+    afterEach(() => {
+      randomSpy.mockRestore();
+    });
+
+    it('validates the form and does not run the test when required fields are empty', async () => {
+      const { getByTestId, queryByTestId, findByTestId, findByText } = renderCreateFlyout();
+
+      fireEvent.click(getByTestId('createDataSourceFlyoutTestConnection'));
+
+      expect(
+        await findByTestId('createDataSourceFlyoutTestConnectionCallout-validation')
+      ).toBeInTheDocument();
+      expect(await findByText('Name is required.')).toBeInTheDocument();
+      expect(await findByText('Access key is required.')).toBeInTheDocument();
+      expect(await findByText('Secret key is required.')).toBeInTheDocument();
+      expect(
+        queryByTestId('createDataSourceFlyoutTestConnectionCallout-success')
+      ).not.toBeInTheDocument();
+      expect(
+        queryByTestId('createDataSourceFlyoutTestConnectionCallout-error')
+      ).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(getByTestId('createDataSourceFlyoutName')).toHaveFocus();
+      });
+    });
+
+    it('runs the test when the required fields are valid, without requiring a description', async () => {
+      const onSave = jest.fn().mockResolvedValue(null);
+      const { getByTestId, queryByTestId, findByTestId } = renderCreateFlyout(undefined, onSave);
+
+      fireEvent.change(getByTestId('createDataSourceFlyoutName'), { target: { value: 'my-ds' } });
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3AccessKey'), {
+        target: { value: 'key' },
+      });
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3SecretKey'), {
+        target: { value: 'secret' },
+      });
+      fireEvent.click(getByTestId('createDataSourceFlyoutTestConnection'));
+
+      expect(
+        await findByTestId('createDataSourceFlyoutTestConnectionCallout-success')
+      ).toBeInTheDocument();
+      expect(
+        queryByTestId('createDataSourceFlyoutTestConnectionCallout-validation')
+      ).not.toBeInTheDocument();
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('replaces a previous success result when validation fails', async () => {
+      const { getByTestId, queryByTestId, findByTestId } = renderCreateFlyout();
+
+      fireEvent.change(getByTestId('createDataSourceFlyoutName'), { target: { value: 'my-ds' } });
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3AccessKey'), {
+        target: { value: 'key' },
+      });
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3SecretKey'), {
+        target: { value: 'secret' },
+      });
+      fireEvent.click(getByTestId('createDataSourceFlyoutTestConnection'));
+      await findByTestId('createDataSourceFlyoutTestConnectionCallout-success');
+
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3SecretKey'), {
+        target: { value: '' },
+      });
+      fireEvent.click(getByTestId('createDataSourceFlyoutTestConnection'));
+
+      expect(
+        await findByTestId('createDataSourceFlyoutTestConnectionCallout-validation')
+      ).toBeInTheDocument();
+      expect(
+        queryByTestId('createDataSourceFlyoutTestConnectionCallout-success')
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it('renders core actions and disables save while saving', async () => {
     const toasts = createToastsMock();
     const client = createClientMock();

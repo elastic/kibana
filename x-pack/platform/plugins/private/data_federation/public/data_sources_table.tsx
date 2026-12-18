@@ -6,7 +6,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiButton,
@@ -38,6 +38,7 @@ import {
   getDisabledTableRowCss,
 } from './disabled_table_row_styles';
 import { mainTranslations } from './main_i18n';
+import { STATE_FIELD, StateFilter } from './state_filter';
 import type { DataFederationKibanaServices } from './types';
 
 /** Sorting by status groups the data sources still being checked first. */
@@ -46,6 +47,9 @@ const CONNECTION_STATUS_SORT_ORDER: Record<DataSourceConnectionStatus | 'checkin
   connected: 1,
   broken: 2,
 };
+
+/** Table row carrying the effective state so the State filter can match on it. */
+type DataSourceTableRow = DataSource & { state: 'open' | 'closed' };
 
 const EMPTY_CHECKING_DATA_SOURCE_NAMES: ReadonlySet<string> = new Set();
 const EMPTY_CONNECTION_STATUSES: ReadonlyMap<string, DataSourceConnectionStatus> = new Map();
@@ -117,7 +121,33 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
     ];
   }, [checkingDataSourceNames, dataSources]);
 
-  const columns = useMemo<Array<EuiBasicTableColumn<DataSource>>>(
+  const isStateFiltered = useRef(false);
+  // Rows can leave the filtered view when toggled, so drop the now hidden selection.
+  const setSelectedDataSourcesOpen = (isOpen: boolean) => {
+    selectedDataSources.forEach(({ name }) => onDataSourceEnabledChange?.(name, isOpen));
+    if (isStateFiltered.current) {
+      onSelectionChange([]);
+    }
+  };
+
+  // Recomputed whenever a data source is opened or closed.
+  const toTableRow = useCallback(
+    (item: DataSource): DataSourceTableRow => ({
+      ...item,
+      state: disabledDataSourceNames.has(item.name) ? 'closed' : 'open',
+    }),
+    [disabledDataSourceNames]
+  );
+  const tableItems = useMemo(
+    () => orderedDataSources.map(toTableRow),
+    [orderedDataSources, toTableRow]
+  );
+  const tableSelectedItems = useMemo(
+    () => selectedDataSources.map(toTableRow),
+    [selectedDataSources, toTableRow]
+  );
+
+  const columns = useMemo<Array<EuiBasicTableColumn<DataSourceTableRow>>>(
     () => [
       {
         field: 'name',
@@ -132,7 +162,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
           CONNECTION_STATUS_SORT_ORDER[
             checkingDataSourceNames.has(item.name)
               ? 'checking'
-              : connectionStatuses.get(item.name) ?? getMockDataSourceConnectionStatus(item.name)
+              : (connectionStatuses.get(item.name) ?? getMockDataSourceConnectionStatus(item.name))
           ],
         width: '14%',
         render: (item: DataSource) =>
@@ -240,8 +270,8 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
 
   return (
     <>
-      <EuiInMemoryTable<DataSource>
-        items={orderedDataSources}
+      <EuiInMemoryTable<DataSourceTableRow>
+        items={tableItems}
         itemId="name"
         columns={columns}
         css={disabledRowCss}
@@ -262,6 +292,12 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
                 description: { type: 'string' },
               },
             },
+          },
+          filters: [{ type: 'custom_component', component: StateFilter }],
+          onChange: ({ query }) => {
+            isStateFiltered.current = Boolean(query?.hasSimpleFieldClause(STATE_FIELD));
+            onSelectionChange([]);
+            return true;
           },
           toolsLeft:
             selectedDataSources.length > 0 ? (
@@ -284,14 +320,8 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
                 canDelete={selectedDataSources.every(
                   ({ name }) => (dataSetsCountByDataSource.get(name) ?? 0) === 0
                 )}
-                onOpen={() =>
-                  selectedDataSources.forEach(({ name }) => onDataSourceEnabledChange?.(name, true))
-                }
-                onClose={() =>
-                  selectedDataSources.forEach(({ name }) =>
-                    onDataSourceEnabledChange?.(name, false)
-                  )
-                }
+                onOpen={() => setSelectedDataSourcesOpen(true)}
+                onClose={() => setSelectedDataSourcesOpen(false)}
                 onDelete={() => onDeleteSelected(selectedDataSources)}
                 data-test-subj="dataSetsManageButton"
                 deleteTelemetryId="dataFederation-dataSources-bulkDeleteButton"
@@ -311,7 +341,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
         }}
         rowHeader="name"
         selection={{
-          selected: selectedDataSources,
+          selected: tableSelectedItems,
           onSelectionChange,
         }}
         sorting

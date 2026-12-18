@@ -17,14 +17,14 @@ import {
   EuiTableHeaderCell,
   EuiTableRow,
   EuiTableRowCell,
-  EuiToolTip,
   useEuiFontSize,
   useEuiScrollBar,
   useEuiTheme,
 } from '@elastic/eui';
-import { FieldIcon, getFieldIconType, getFieldTypeName } from '@kbn/field-utils';
+import { getFieldIconType } from '@kbn/field-utils';
 import { i18n } from '@kbn/i18n';
 
+import { FieldTypeToken } from './field_type_token';
 import { useAvailableScrollHeight } from './use_available_scroll_height';
 import type { DatasetPreviewResult } from './use_dataset_preview';
 
@@ -181,12 +181,7 @@ export const TransposedDatasetPreview = ({
                     >
                       {iconType !== 'unknown' ? (
                         <EuiFlexItem grow={false}>
-                          <EuiToolTip
-                            content={getFieldTypeName(iconType)}
-                            disableScreenReaderOutput
-                          >
-                            <FieldIcon type={iconType} />
-                          </EuiToolTip>
+                          <FieldTypeToken type={iconType} />
                         </EuiFlexItem>
                       ) : null}
                       <EuiFlexItem css={styles.truncatedText} grow={false}>

@@ -237,6 +237,154 @@ describe('DatasetsTable', () => {
     expect(onSelectionChange).toHaveBeenCalledWith([]);
   });
 
+  describe('state filter', () => {
+    const stateRows = [
+      createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
+      createDataSetRow({ name: 'set2', dataSource: 'ds2' }),
+      createDataSetRow({ name: 'set3', dataSource: 'ds1' }),
+    ];
+    const stateProps = {
+      items: stateRows,
+      dataSourceNames: ['ds1', 'ds2'],
+      disabledDataSourceNames: new Set(['ds2']),
+    };
+
+    // The column header is also a "State" button, so pick the one that opens the filter popover.
+    const openStateFilter = async (view: ReturnType<typeof renderTable>) => {
+      const button = view
+        .getAllByRole('button', { name: /State/ })
+        .find((candidate) => !candidate.closest('th'));
+      await act(async () => {
+        fireEvent.click(button as HTMLElement);
+      });
+    };
+    const chooseState = async (view: ReturnType<typeof renderTable>, name: 'Open' | 'Closed') => {
+      await openStateFilter(view);
+      const option = await view.findByRole('option', { name });
+      await act(async () => {
+        fireEvent.click(option);
+      });
+    };
+
+    it('offers the Open and Closed states', async () => {
+      const view = renderTable(stateProps);
+
+      await openStateFilter(view);
+      expect(await view.findByRole('option', { name: 'Open' })).toBeInTheDocument();
+      expect(await view.findByRole('option', { name: 'Closed' })).toBeInTheDocument();
+    });
+
+    it('only shows open datasets, treating those of a closed data source as closed', async () => {
+      const view = renderTable(stateProps);
+
+      await chooseState(view, 'Open');
+
+      expect(view.queryByText('set1')).toBeInTheDocument();
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+      expect(view.queryByText('set3')).toBeInTheDocument();
+    });
+
+    it('only shows closed datasets', async () => {
+      const view = renderTable(stateProps);
+
+      await chooseState(view, 'Closed');
+
+      expect(view.queryByText('set1')).not.toBeInTheDocument();
+      expect(view.queryByText('set2')).toBeInTheDocument();
+      expect(view.queryByText('set3')).not.toBeInTheDocument();
+    });
+
+    it('reacts when a dataset is closed from the row actions', async () => {
+      const view = renderTable({ ...stateProps, disabledDataSourceNames: new Set() });
+
+      await chooseState(view, 'Open');
+      expect(view.queryByText('set1')).toBeInTheDocument();
+
+      fireEvent.click(view.getAllByTestId('dataSetsSetsActionsButton')[0]);
+      await act(async () => {
+        fireEvent.click(view.getByTestId('dataSetsSetsToggleOpenButton'));
+      });
+
+      expect(view.queryByText('set1')).not.toBeInTheDocument();
+      expect(view.queryByText('set2')).toBeInTheDocument();
+    });
+
+    it('reacts when the data source is closed or opened', async () => {
+      const view = renderTable({ ...stateProps, disabledDataSourceNames: new Set() });
+      const renderWith = (disabledDataSourceNames: ReadonlySet<string>) =>
+        view.rerender(
+          <EuiProvider>
+            <Router history={view.history}>
+              <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+                <DatasetsTable
+                  {...stateProps}
+                  selectedItems={[]}
+                  onSelectionChange={jest.fn()}
+                  onDelete={jest.fn()}
+                  onDeleteSelected={jest.fn()}
+                  disabledDataSourceNames={disabledDataSourceNames}
+                />
+              </KibanaContextProvider>
+            </Router>
+          </EuiProvider>
+        );
+
+      await chooseState(view, 'Closed');
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+
+      renderWith(new Set(['ds2']));
+      expect(view.queryByText('set2')).toBeInTheDocument();
+      expect(view.queryByText('set1')).not.toBeInTheDocument();
+
+      renderWith(new Set());
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+    });
+
+    it('clears the selection when the state filter changes', async () => {
+      const onSelectionChange = jest.fn();
+      const view = renderTable({ ...stateProps, onSelectionChange });
+
+      await chooseState(view, 'Open');
+
+      expect(onSelectionChange).toHaveBeenCalledWith([]);
+    });
+
+    it('clears the selection after bulk closing while filtered to open datasets', async () => {
+      const onSelectionChange = jest.fn();
+      const selectedItems = [stateRows[0]];
+      const view = renderTable({ ...stateProps, selectedItems, onSelectionChange });
+
+      await chooseState(view, 'Open');
+      onSelectionChange.mockClear();
+
+      fireEvent.click(view.getByTestId('dataSetsSetsManageButton'));
+      await act(async () => {
+        fireEvent.click(view.getByTestId('dataSetsSetsManageButtonClose'));
+      });
+
+      expect(onSelectionChange).toHaveBeenCalledWith([]);
+    });
+
+    it('combines with the initial data source filter', async () => {
+      const view = renderTable({ ...stateProps, initialDataSource: 'ds1' });
+
+      expect(view.getByTestId('dataSetsSetsSearch')).toHaveValue('data_source=(ds1)');
+      expect(view.queryByText('set1')).toBeInTheDocument();
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+
+      await chooseState(view, 'Open');
+
+      expect(view.getByTestId('dataSetsSetsSearch')).toHaveValue('data_source=(ds1) state=open');
+      expect(view.queryByText('set1')).toBeInTheDocument();
+      expect(view.queryByText('set3')).toBeInTheDocument();
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+
+      await chooseState(view, 'Closed');
+      expect(view.queryByText('set1')).not.toBeInTheDocument();
+      expect(view.queryByText('set3')).not.toBeInTheDocument();
+    });
+  });
+
   const twoRows = [
     createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
     createDataSetRow({ name: 'set2', dataSource: 'ds1' }),

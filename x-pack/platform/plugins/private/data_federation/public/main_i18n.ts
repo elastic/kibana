@@ -315,6 +315,9 @@ export const mainTranslations = {
     allDataSources: i18n.translate('xpack.dataFederation.filters.allDataSources', {
       defaultMessage: 'Data sources',
     }),
+    state: i18n.translate('xpack.dataFederation.filters.state', {
+      defaultMessage: 'State',
+    }),
   },
 
   confirmDeleteDataSource: {

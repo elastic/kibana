@@ -6,7 +6,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiButton,
@@ -30,12 +30,16 @@ import {
 } from './disabled_table_row_styles';
 import { getDatasetEsqlQuery } from './get_dataset_esql_query';
 import { mainTranslations } from './main_i18n';
+import { STATE_FIELD, StateFilter } from './state_filter';
 import type { DataFederationKibanaServices } from './types';
 
 const DATA_SOURCE_FIELD = 'data_source';
 
 /** Data set row in the table; `type` is resolved from the linked data source. */
 export type DataSetListRow = DataSetWithName & { type?: DataSource['type'] };
+
+/** Table row carrying the effective state so the State filter can match on it. */
+type DatasetTableRow = DataSetListRow & { state: 'open' | 'closed' };
 
 export interface DatasetsTableProps {
   items: DataSetListRow[];
@@ -83,6 +87,31 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
     });
   }, []);
   const disabledRowCss = useMemo(() => getDisabledTableRowCss(euiTheme), [euiTheme]);
+  const isStateFiltered = useRef(false);
+  // Rows can leave the filtered view when toggled, so drop the now hidden selection.
+  const setSelectedDatasetsOpen = (isOpen: boolean) => {
+    setDatasetsOpen(
+      selectedItems.map(({ name }) => name),
+      isOpen
+    );
+    if (isStateFiltered.current) {
+      onSelectionChange([]);
+    }
+  };
+
+  // Recomputed whenever a dataset or its data source is opened or closed.
+  const toTableRow = useCallback(
+    (item: DataSetListRow): DatasetTableRow => ({
+      ...item,
+      state: isDatasetOpen(item) ? 'open' : 'closed',
+    }),
+    [isDatasetOpen]
+  );
+  const tableItems = useMemo(() => items.map(toTableRow), [items, toTableRow]);
+  const tableSelectedItems = useMemo(
+    () => selectedItems.map(toTableRow),
+    [selectedItems, toTableRow]
+  );
 
   const defaultQuery = useMemo(
     () =>
@@ -95,7 +124,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
   const history = useHistory();
   const createDatasetNav = reactRouterNavigate(history, CREATE_DATASET_PATH);
 
-  const columns = useMemo<Array<EuiBasicTableColumn<DataSetListRow>>>(
+  const columns = useMemo<Array<EuiBasicTableColumn<DatasetTableRow>>>(
     () => [
       {
         field: 'name',
@@ -188,8 +217,8 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
   );
 
   return (
-    <EuiInMemoryTable<DataSetListRow>
-      items={items}
+    <EuiInMemoryTable<DatasetTableRow>
+      items={tableItems}
       itemId="name"
       columns={columns}
       css={disabledRowCss}
@@ -198,7 +227,8 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
       }
       search={{
         defaultQuery,
-        onChange: () => {
+        onChange: ({ query }) => {
+          isStateFiltered.current = Boolean(query?.hasSimpleFieldClause(STATE_FIELD));
           onSelectionChange([]);
           return true;
         },
@@ -225,6 +255,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
             operator: 'exact',
             options: dataSourceNames.map((name) => ({ value: name })),
           },
+          { type: 'custom_component', component: StateFilter },
         ],
         toolsLeft:
           selectedItems.length > 0 ? (
@@ -241,18 +272,8 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
               // With a mixed selection only offer to open, so the menu never shows both.
               canClose={selectedItems.every(isDatasetOpen)}
               canDelete
-              onOpen={() =>
-                setDatasetsOpen(
-                  selectedItems.map(({ name }) => name),
-                  true
-                )
-              }
-              onClose={() =>
-                setDatasetsOpen(
-                  selectedItems.map(({ name }) => name),
-                  false
-                )
-              }
+              onOpen={() => setSelectedDatasetsOpen(true)}
+              onClose={() => setSelectedDatasetsOpen(false)}
               onDelete={() => onDeleteSelected(selectedItems)}
               data-test-subj="dataSetsSetsManageButton"
             />
@@ -271,7 +292,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
       }}
       rowHeader="name"
       selection={{
-        selected: selectedItems,
+        selected: tableSelectedItems,
         onSelectionChange,
       }}
       sorting

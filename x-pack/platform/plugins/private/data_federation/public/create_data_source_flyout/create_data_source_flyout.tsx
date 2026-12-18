@@ -108,6 +108,7 @@ export const CreateDataSourceFlyout: FunctionComponent<CreateDataSourceFlyoutPro
     handleSubmit,
     control,
     reset,
+    trigger,
     formState: { errors },
   } = useForm<CreateDataSourceFlyoutFormValues>({
     defaultValues: formDefaultValues,
@@ -116,6 +117,7 @@ export const CreateDataSourceFlyout: FunctionComponent<CreateDataSourceFlyoutPro
   const [saveError, setSaveError] = useState<string | undefined>();
   const [isSaving, setIsSaving] = useState(false);
   const [connectionTestResult, setConnectionTestResult] = useState<'success' | 'error'>();
+  const [testValidationFailed, setTestValidationFailed] = useState(false);
 
   const [dataSourceType, setDataSourceType] = useState<DataSourceType>(
     initialDataSource?.type ?? 's3'
@@ -230,7 +232,19 @@ export const CreateDataSourceFlyout: FunctionComponent<CreateDataSourceFlyoutPro
     );
 
   // Prototype: the result is random until Elasticsearch can test a connection.
-  const onTestConnection = () => {
+  const onTestConnection = async () => {
+    // Clear any previous result so a stale callout never outlives a new attempt.
+    setConnectionTestResult(undefined);
+    setTestValidationFailed(false);
+
+    // Validates the registered fields, which are the ones the submit path requires for the
+    // selected type and authentication mode. Description has no rules, so it is not required.
+    const isValid = await trigger(undefined, { shouldFocus: true });
+    if (!isValid) {
+      setTestValidationFailed(true);
+      return;
+    }
+
     setConnectionTestResult(Math.random() < 0.5 ? 'success' : 'error');
   };
 
@@ -378,6 +392,15 @@ export const CreateDataSourceFlyout: FunctionComponent<CreateDataSourceFlyoutPro
             message={saveError}
             data-test-subj="createDataSourceFlyoutSaveError"
           />
+        ) : null}
+        {testValidationFailed ? (
+          <>
+            <KbnDangerCallout
+              title={createDataSourceFlyoutStrings.testConnectionValidationTitle()}
+              data-test-subj="createDataSourceFlyoutTestConnectionCallout-validation"
+            />
+            <EuiSpacer size="m" />
+          </>
         ) : null}
         {connectionTestResult === 'success' ? (
           <>

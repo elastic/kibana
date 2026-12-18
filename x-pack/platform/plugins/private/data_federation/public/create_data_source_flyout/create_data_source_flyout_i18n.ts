@@ -112,6 +112,11 @@ export const createDataSourceFlyoutStrings = {
         'Elasticsearch could not connect to this data source. Check your settings and try again.',
     }),
 
+  testConnectionValidationTitle: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionValidationTitle', {
+      defaultMessage: 'Fill in the required fields to test the connection',
+    }),
+
   connectErrorTitle: () =>
     i18n.translate('xpack.dataFederation.createFlyout.connectErrorTitle', {
       defaultMessage: 'Could not connect the data source',

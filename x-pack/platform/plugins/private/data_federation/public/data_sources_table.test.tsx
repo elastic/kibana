@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
-import { fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
@@ -212,6 +212,122 @@ describe('DataSourcesTable', () => {
     fireEvent.click(getByTestId('dataSetsManageButton'));
     expect(getByTestId('dataSetsManageButtonClose')).toBeInTheDocument();
     expect(queryByTestId('dataSetsManageButtonDelete')).not.toBeInTheDocument();
+  });
+
+  describe('state filter', () => {
+    const dataSources = [
+      createDataSource('alpha', 's3'),
+      createDataSource('beta', 's3'),
+      createDataSource('gamma', 's3'),
+    ];
+
+    const renderTable = (props: Partial<React.ComponentProps<typeof DataSourcesTable>> = {}) => {
+      const buildTable = (extraProps: Partial<React.ComponentProps<typeof DataSourcesTable>>) => (
+        <EuiProvider>
+          <Router history={createMemoryHistory()}>
+            <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+              <DataSourcesTable
+                dataSources={dataSources}
+                selectedDataSources={[]}
+                dataSetsCountByDataSource={new Map()}
+                disabledDataSourceNames={new Set(['beta'])}
+                onSelectionChange={jest.fn()}
+                onCreate={jest.fn()}
+                onEdit={jest.fn()}
+                onDelete={jest.fn()}
+                onDeleteSelected={jest.fn()}
+                {...extraProps}
+              />
+            </KibanaContextProvider>
+          </Router>
+        </EuiProvider>
+      );
+      const view = render(buildTable(props));
+      return {
+        ...view,
+        rerenderWith: (extraProps: Partial<React.ComponentProps<typeof DataSourcesTable>>) =>
+          view.rerender(buildTable({ ...props, ...extraProps })),
+      };
+    };
+
+    // The column header is also a "State" button, so pick the one that opens the filter popover.
+    const chooseState = async (view: ReturnType<typeof renderTable>, name: 'Open' | 'Closed') => {
+      const button = view
+        .getAllByRole('button', { name: /State/ })
+        .find((candidate) => !candidate.closest('th'));
+      await act(async () => {
+        fireEvent.click(button as HTMLElement);
+      });
+      const option = await view.findByRole('option', { name });
+      await act(async () => {
+        fireEvent.click(option);
+      });
+    };
+
+    it('only shows open data sources', async () => {
+      const view = renderTable();
+
+      await chooseState(view, 'Open');
+
+      expect(view.queryByText('alpha')).toBeInTheDocument();
+      expect(view.queryByText('beta')).not.toBeInTheDocument();
+      expect(view.queryByText('gamma')).toBeInTheDocument();
+    });
+
+    it('only shows closed data sources', async () => {
+      const view = renderTable();
+
+      await chooseState(view, 'Closed');
+
+      expect(view.queryByText('alpha')).not.toBeInTheDocument();
+      expect(view.queryByText('beta')).toBeInTheDocument();
+      expect(view.queryByText('gamma')).not.toBeInTheDocument();
+    });
+
+    it('reacts when a data source is opened or closed', async () => {
+      const view = renderTable();
+
+      await chooseState(view, 'Closed');
+      expect(view.queryByText('alpha')).not.toBeInTheDocument();
+
+      view.rerenderWith({ disabledDataSourceNames: new Set(['alpha', 'beta']) });
+      expect(view.queryByText('alpha')).toBeInTheDocument();
+      expect(view.queryByText('beta')).toBeInTheDocument();
+
+      view.rerenderWith({ disabledDataSourceNames: new Set() });
+      expect(view.queryByText('alpha')).not.toBeInTheDocument();
+      expect(view.queryByText('beta')).not.toBeInTheDocument();
+    });
+
+    it('clears the selection when the state filter changes', async () => {
+      const onSelectionChange = jest.fn();
+      const view = renderTable({ onSelectionChange });
+
+      await chooseState(view, 'Open');
+
+      expect(onSelectionChange).toHaveBeenCalledWith([]);
+    });
+
+    it('clears the selection after bulk closing while filtered to open data sources', async () => {
+      const onSelectionChange = jest.fn();
+      const onDataSourceEnabledChange = jest.fn();
+      const view = renderTable({
+        selectedDataSources: [dataSources[0]],
+        onSelectionChange,
+        onDataSourceEnabledChange,
+      });
+
+      await chooseState(view, 'Open');
+      onSelectionChange.mockClear();
+
+      fireEvent.click(view.getByTestId('dataSetsManageButton'));
+      await act(async () => {
+        fireEvent.click(view.getByTestId('dataSetsManageButtonClose'));
+      });
+
+      expect(onDataSourceEnabledChange).toHaveBeenCalledWith('alpha', false);
+      expect(onSelectionChange).toHaveBeenCalledWith([]);
+    });
   });
 
   describe('datasets count', () => {
