@@ -156,8 +156,9 @@ export const isGenericDataset = ({ dataset, vendor }: DiscoveredDataset): boolea
   // Fleet integration datasets are `package.stream`. A name without a dot is one a user chose for
   // a custom logs or filestream input, which can carry any product's logs.
   !dataset.includes('.') ||
-  dataset === 'generic' ||
-  dataset.endsWith('.generic') ||
+  // `generic` as a dataset or its last segment, with or without a namespace that leaked into the
+  // name (`udp.generic-prod`).
+  /(^|\.)generic(-|$)/.test(dataset) ||
   ['generic', 'log', 'logs'].includes(normalizeVendorToken(vendor));
 
 /** How many datasets the report's technologies match by vendor or product. */

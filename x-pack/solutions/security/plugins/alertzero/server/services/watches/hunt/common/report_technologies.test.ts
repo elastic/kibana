@@ -76,10 +76,16 @@ describe('readReportTechnologies', () => {
     expect(readReportTechnologies([{ kind: 'ot_ics_device' }])).toEqual({
       status: 'named',
       label: 'the technology the report names',
-      deviceOnly: true,
+      deviceOnly: false,
       hasNetworkAppliance: false,
       entries: [],
     });
+  });
+
+  it('does not read a list with an entry that names no vendor or product as device only', () => {
+    expect(
+      readReportTechnologies([device('RUGGEDCOM APE1808'), { kind: 'ot_ics_device' }])
+    ).toEqual(expect.objectContaining({ status: 'named', deviceOnly: false }));
   });
 
   it('bounds the label and every entry so a malformed entry cannot flood a narrative', () => {

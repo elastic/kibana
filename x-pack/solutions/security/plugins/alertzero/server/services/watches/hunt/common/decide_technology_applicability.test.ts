@@ -474,12 +474,17 @@ describe('isGenericDataset', () => {
     search_patterns: [`logs-${name}-*`],
   });
 
-  it.each([['generic'], ['udp.generic'], ['tcp.generic'], ['filestream.generic'], ['log.log']])(
-    'reads %s as generic logs',
-    (name) => {
-      expect(isGenericDataset(dataset(name))).toBe(true);
-    }
-  );
+  it.each([
+    ['generic'],
+    ['udp.generic'],
+    ['tcp.generic'],
+    ['filestream.generic'],
+    ['log.log'],
+    ['udp.generic-prod'],
+    ['generic-prod-eu'],
+  ])('reads %s as generic logs', (name) => {
+    expect(isGenericDataset(dataset(name))).toBe(true);
+  });
 
   it.each([['my_dataset'], ['siem'], ['app-logs']])(
     'reads %s, a name no integration package gives, as a custom dataset',

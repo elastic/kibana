@@ -653,6 +653,36 @@ describe('matchDatasetsWithModel: what an empty answer meant', () => {
     expect(onEmptyAnswer.mock.calls).toEqual([['input_truncated']]);
   });
 
+  it.each([
+    [
+      'the joined indicators pass their limit',
+      {
+        text: 'x',
+        iocs: Array.from({ length: 25 }, (_, i) => ({
+          type: 'domain' as const,
+          value: `${'a'.repeat(400)}${i}.example`,
+        })),
+      },
+    ],
+    [
+      'the technique list passes its limit',
+      { text: 'x', techniques: Array.from({ length: 700 }, (_, i) => `T${1000 + i}`) },
+    ],
+  ])('is input_truncated when %s', async (_label, report) => {
+    const { onEmptyAnswer } = await answerFor({ datasets: [] }, { report });
+    expect(onEmptyAnswer.mock.calls).toEqual([['input_truncated']]);
+  });
+
+  it('is input_truncated when the dataset list passes its limit', async () => {
+    const many = Array.from({ length: 400 }, (_, i) => ({
+      ...datasets[0],
+      dataset: `vendor${i}.${'a'.repeat(100)}`,
+      index_pattern: `logs-vendor${i}.${'a'.repeat(100)}-*`,
+    }));
+    const { onEmptyAnswer } = await answerFor({ datasets: [] }, { datasets: many });
+    expect(onEmptyAnswer.mock.calls).toEqual([['input_truncated']]);
+  });
+
   it('is named_nothing at exactly the text limit', async () => {
     const { onEmptyAnswer } = await answerFor(
       { datasets: [] },
