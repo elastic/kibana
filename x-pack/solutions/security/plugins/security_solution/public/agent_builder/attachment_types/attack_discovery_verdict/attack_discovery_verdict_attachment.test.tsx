@@ -16,6 +16,7 @@ import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import { AttackDiscoveryMarkdownFormatter } from '../../../attack_discovery/pages/results/attack_discovery_markdown_formatter';
 import {
   ATTACK_DISCOVERY_VERDICT_INLINE_CONTENT_TEST_ID,
+  ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_ACCORDION_TEST_ID,
   ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_TEST_ID,
   ATTACK_DISCOVERY_VERDICT_INLINE_SCOPE_ID,
   ATTACK_DISCOVERY_VERDICT_INLINE_SUMMARY_TEST_ID,
@@ -231,7 +232,9 @@ describe('AttackDiscoveryVerdictInlineContent', () => {
     it('keeps the summary outside the collapsed rationale', () => {
       const summary = screen.getByTestId(ATTACK_DISCOVERY_VERDICT_INLINE_SUMMARY_TEST_ID);
 
-      expect(summary.closest('.euiAccordion')).toBeNull();
+      expect(
+        screen.getByTestId(ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_ACCORDION_TEST_ID)
+      ).not.toContainElement(summary);
     });
 
     it('renders the summary before the rationale', () => {

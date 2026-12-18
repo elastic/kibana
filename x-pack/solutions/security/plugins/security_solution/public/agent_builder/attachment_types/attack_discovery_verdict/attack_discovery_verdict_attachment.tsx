@@ -38,6 +38,8 @@ export const ATTACK_DISCOVERY_VERDICT_INLINE_SUMMARY_TEST_ID =
   'attackDiscoveryVerdictInlineSummary';
 export const ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_TEST_ID =
   'attackDiscoveryVerdictInlineRationale';
+export const ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_ACCORDION_TEST_ID =
+  'attackDiscoveryVerdictInlineRationaleAccordion';
 
 /**
  * FP/TP verdict attachment payload. Matches the discoveries server schema
@@ -63,7 +65,7 @@ const DEFAULT_LABEL = i18n.translate(
 );
 
 const SUBTITLE = i18n.translate(
-  'xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.subtitle',
+  'xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.attackVerdictSubtitle',
   {
     defaultMessage: 'Attack verdict',
   }
@@ -199,6 +201,7 @@ export const AttackDiscoveryVerdictInlineContent = ({
               </EuiTitle>
             }
             paddingSize="s"
+            data-test-subj={ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_ACCORDION_TEST_ID}
           >
             <div
               css={markdownCss}

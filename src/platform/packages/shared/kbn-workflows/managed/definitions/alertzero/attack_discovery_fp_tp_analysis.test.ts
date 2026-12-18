@@ -633,7 +633,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('has the summary say which findings backed the attack, which found nothing, and why', () => {
         expect(message()).toContain(
-          'which findings backed the attack, which were skipped or found nothing, and why that adds up to the verdict'
+          'which findings backed the attack, which could not be checked or found nothing, and why that adds up to the verdict'
         );
       });
 
@@ -651,6 +651,16 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
           'Use plain words in summary_markdown and rationale_markdown. Do not use check names'
         );
         expect(message()).toContain('full ids');
+      });
+
+      it('does not repeat a banned word when describing what was not checked', () => {
+        expect(message()).not.toContain('which were skipped or found nothing');
+      });
+
+      it('names the empty sources in plain words', () => {
+        expect(message()).toContain(
+          '"host and user records" for the entity store, "endpoint events" for the raw events'
+        );
       });
 
       it('no longer asks the summary to quote the id it rests on', () => {
@@ -1324,7 +1334,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('says why in the summary', () => {
         expect(renderIncomplete('summary_markdown', 'false_positive', true)).toBe(
-          'Some endpoint events could not be read, so this cannot be cleared as a false positive.'
+          'Some endpoint events could not be read, so this cannot be cleared as a false positive. Running the analysis again once the events can be read should settle it.'
         );
       });
 
@@ -1369,14 +1379,14 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
             }
           )
         ).toBe(
-          'Only part of the related host and event data could be reviewed, so this cannot be cleared as a false positive.'
+          'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
         );
       });
     });
 
     it('replaces the summary when truncation blocks a clear', () => {
       expect(render('summary_markdown', 51, 10, 'false_positive', 'Cleared.')).toBe(
-        'Only part of the related host and event data could be reviewed, so this cannot be cleared as a false positive.'
+        'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
       );
     });
 
@@ -1402,7 +1412,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('replaces the summary when the incomplete lookup blocks a clear', () => {
         expect(renderWithKeys('summary_markdown', 'false_positive', true)).toBe(
-          'Only part of the related host and event data could be reviewed, so this cannot be cleared as a false positive.'
+          'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
         );
       });
 
@@ -1636,7 +1646,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
           }
         )
       ).toBe(
-        'The analysis pointed to evidence that was not among the data reviewed, so it cannot be classified.'
+        'The analysis pointed to evidence that was not among the data reviewed, so it cannot be classified. Running the analysis again may settle it.'
       );
     });
 

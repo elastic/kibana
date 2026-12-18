@@ -53191,7 +53191,6 @@
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.inconclusiveBadgeLabel": "尚无定论",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.label": "分析结论",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.rationaleTitle": "理由",
-    "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.subtitle": "误报/真阳性分析",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.truePositiveBadgeLabel": "真实告警",
     "xpack.securitySolution.agentBuilder.embeddedRedux.loadingAriaLabel": "正在加载实体概述",
     "xpack.securitySolution.agentBuilder.entityAnalyticsDashboard.canvasTitle": "实体分析",
