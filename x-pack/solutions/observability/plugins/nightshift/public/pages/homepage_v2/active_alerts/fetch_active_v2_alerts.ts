@@ -11,20 +11,26 @@ import { ALERTING_V2_RULE_API_PATH } from '@kbn/alerting-v2-constants';
 import { ALERT_EPISODE_STATUS } from '@kbn/alerting-v2-schemas';
 import { buildEpisodesQuery, PAGE_SIZE_ESQL_VARIABLE } from '@kbn/alerting-v2-common-queries';
 import { esqlResultToRows } from '../../../common/esql_result_to_rows';
+import { getV2Grouping } from './active_alert_fields';
 import type { ActiveAlert } from './use_active_alerts';
 
 interface FindV2RulesResponse {
-  items: Array<{ id: string; metadata: { name: string } }>;
+  items: Array<{ id: string; metadata: { name: string }; grouping?: { fields?: string[] } }>;
+}
+
+interface V2RuleInfo {
+  name: string;
+  groupingFields?: string[];
 }
 
 const asString = (value: unknown): string | undefined =>
   typeof value === 'string' && value !== '' ? value : undefined;
 
-const fetchRuleNames = async (
+const fetchRules = async (
   http: HttpStart,
   ruleIds: string[],
   signal?: AbortSignal
-): Promise<Map<string, string>> => {
+): Promise<Map<string, V2RuleInfo>> => {
   if (!ruleIds.length) {
     return new Map();
   }
@@ -35,7 +41,12 @@ const fetchRuleNames = async (
     },
     signal,
   });
-  return new Map(items.map(({ id, metadata }) => [id, metadata.name]));
+  return new Map(
+    items.map(({ id, metadata, grouping }) => [
+      id,
+      { name: metadata.name, groupingFields: grouping?.fields },
+    ])
+  );
 };
 
 /**
@@ -47,18 +58,21 @@ export const fetchActiveV2Alerts = async ({
   search,
   spaceId,
   pageSize,
+  queryString,
   signal,
 }: {
   http: HttpStart;
   search: DataPublicPluginStart['search'];
   spaceId: string;
   pageSize: number;
+  /** KQL from the search bar, translated to ES|QL the way the alerts page does. */
+  queryString?: string;
   signal?: AbortSignal;
 }): Promise<ActiveAlert[]> => {
   const query = buildEpisodesQuery(
     spaceId,
     { sortField: '@timestamp', sortDirection: 'desc' },
-    { status: [ALERT_EPISODE_STATUS.ACTIVE] }
+    { status: [ALERT_EPISODE_STATUS.ACTIVE], queryString }
   );
 
   const { rawResponse } = await search.esql(
@@ -68,9 +82,7 @@ export const fetchActiveV2Alerts = async ({
   const rows = esqlResultToRows(rawResponse);
 
   const ruleIds = [...new Set(rows.flatMap((row) => asString(row['rule.id']) ?? []))];
-  const ruleNames = await fetchRuleNames(http, ruleIds, signal).catch(
-    () => new Map<string, string>()
-  );
+  const rules = await fetchRules(http, ruleIds, signal).catch(() => new Map<string, V2RuleInfo>());
 
   return rows.flatMap((row) => {
     const id = asString(row['episode.id']);
@@ -78,14 +90,18 @@ export const fetchActiveV2Alerts = async ({
       return [];
     }
     const ruleId = asString(row['rule.id']);
+    const rule = ruleId ? rules.get(ruleId) : undefined;
+    const startedAt = asString(row.triggered_at) ?? asString(row.first_timestamp);
     return [
       {
         id,
         family: 'v2' as const,
-        ruleName: ruleId ? ruleNames.get(ruleId) : undefined,
+        ruleName: rule?.name,
         reason: asString(row.reason),
         severity: asString(row.severity),
-        startedAt: asString(row.triggered_at) ?? asString(row.first_timestamp),
+        startedAt,
+        grouping: getV2Grouping(rule?.groupingFields, row.episode_data),
+        durationMs: typeof row.duration === 'number' ? row.duration : undefined,
       },
     ];
   });

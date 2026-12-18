@@ -6,8 +6,11 @@
  */
 
 import type { HttpStart } from '@kbn/core/public';
-import { useQuery } from '@kbn/react-query';
+import { useQuery, useQueryClient } from '@kbn/react-query';
 import {
+  ALERT_DURATION,
+  ALERT_GROUPING,
+  ALERT_INSTANCE_ID,
   ALERT_REASON,
   ALERT_RULE_NAME,
   ALERT_SEVERITY,
@@ -19,6 +22,12 @@ import {
   STACK_RULE_TYPE_IDS_SUPPORTED_BY_OBSERVABILITY,
 } from '@kbn/rule-data-utils';
 import { useKibana } from '../../../hooks/use_kibana';
+import {
+  buildClassicKqlFilter,
+  durationUsToMs,
+  getClassicGrouping,
+  type AlertGrouping,
+} from './active_alert_fields';
 import { fetchActiveV2Alerts } from './fetch_active_v2_alerts';
 
 const DEFAULT_SPACE_ID = 'default';
@@ -49,10 +58,24 @@ export interface ActiveAlert {
   reason?: string;
   severity?: string;
   startedAt?: string;
+  /** How long the alert has been active, when known. */
+  durationMs?: number;
+  /** The group the alert is for, such as `service.name: checkout`. */
+  grouping: AlertGrouping;
 }
 
 interface RacFindResponse {
-  hits: { hits: Array<{ _source?: Record<string, unknown> }> };
+  hits: {
+    total?: number | { value: number };
+    hits: Array<{ _source?: Record<string, unknown> }>;
+  };
+}
+
+interface ActiveAlertsResult {
+  alerts: ActiveAlert[];
+  /** How many active alerts match, when every source could say; a floor when `isTotalApproximate`. */
+  total: number;
+  isTotalApproximate: boolean;
 }
 
 const asString = (value: unknown): string | undefined => {
@@ -72,28 +95,50 @@ const toActiveAlert = (source: Record<string, unknown>): ActiveAlert | undefined
     reason: asString(source[ALERT_REASON]),
     severity: asString(source[ALERT_SEVERITY]),
     startedAt: asString(source[ALERT_START]),
+    durationMs: durationUsToMs(source[ALERT_DURATION]),
+    grouping: getClassicGrouping(source),
   };
 };
 
 const fetchActiveClassicAlerts = async (
   http: HttpStart,
+  queryString: string | undefined,
   signal?: AbortSignal
-): Promise<ActiveAlert[]> => {
+): Promise<{ alerts: ActiveAlert[]; total: number }> => {
+  const kqlFilter = buildClassicKqlFilter(queryString);
   const response = await http.post<RacFindResponse>(RAC_ALERTS_FIND_PATH, {
     body: JSON.stringify({
       rule_type_ids: INVESTIGABLE_RULE_TYPE_IDS,
-      query: { bool: { filter: [{ term: { [ALERT_STATUS]: ALERT_STATUS_ACTIVE } }] } },
+      query: {
+        bool: {
+          filter: [
+            { term: { [ALERT_STATUS]: ALERT_STATUS_ACTIVE } },
+            ...(kqlFilter ? [kqlFilter] : []),
+          ],
+        },
+      },
       sort: [{ [ALERT_START]: { order: 'desc' } }],
       size: ACTIVE_ALERTS_PAGE_SIZE,
-      track_total_hits: false,
-      _source: [ALERT_UUID, ALERT_RULE_NAME, ALERT_REASON, ALERT_SEVERITY, ALERT_START],
+      track_total_hits: true,
+      _source: [
+        ALERT_UUID,
+        ALERT_RULE_NAME,
+        ALERT_REASON,
+        ALERT_SEVERITY,
+        ALERT_START,
+        ALERT_DURATION,
+        ALERT_GROUPING,
+        ALERT_INSTANCE_ID,
+      ],
     }),
     signal,
   });
-  return response.hits.hits.flatMap(({ _source: source }) => {
+  const alerts = response.hits.hits.flatMap(({ _source: source }) => {
     const alert = source ? toActiveAlert(source) : undefined;
     return alert ? [alert] : [];
   });
+  const { total } = response.hits;
+  return { alerts, total: (typeof total === 'number' ? total : total?.value) ?? alerts.length };
 };
 
 const byNewestStart = (a: ActiveAlert, b: ActiveAlert): number =>
@@ -101,21 +146,25 @@ const byNewestStart = (a: ActiveAlert, b: ActiveAlert): number =>
 
 /**
  * The most recently started active alerts Nightshift can investigate, from both classic alerting
- * and alerting v2, newest first.
+ * and alerting v2, newest first. `queryString` is KQL, applied to both; a field only one of them
+ * has leaves the other empty. Pass only a query that parses (`validateKql`).
  */
-export const useActiveAlerts = () => {
+export const useActiveAlerts = (queryString?: string) => {
   const {
     http,
     data: { search },
     spaces,
   } = useKibana().services;
+  const queryClient = useQueryClient();
+  const trimmedQuery = queryString?.trim() ?? '';
+  const queryKey = [...HOMEPAGE_V2_ACTIVE_ALERTS_QUERY_KEY, http.basePath.get(), trimmedQuery];
 
-  return useQuery({
-    queryKey: [...HOMEPAGE_V2_ACTIVE_ALERTS_QUERY_KEY, http.basePath.get()],
-    queryFn: async ({ signal }): Promise<ActiveAlert[]> => {
+  const query = useQuery({
+    queryKey,
+    queryFn: async ({ signal }): Promise<ActiveAlertsResult> => {
       const spaceId = (await spaces?.getActiveSpace())?.id ?? DEFAULT_SPACE_ID;
       const [classic, v2] = await Promise.all([
-        fetchActiveClassicAlerts(http, signal),
+        fetchActiveClassicAlerts(http, trimmedQuery, signal),
         // Alerting v2 is optional here: its indices do not exist until a v2 rule has run, and the
         // user may not be able to read them. Either way the classic alerts still show.
         fetchActiveV2Alerts({
@@ -123,12 +172,26 @@ export const useActiveAlerts = () => {
           search,
           spaceId,
           pageSize: ACTIVE_ALERTS_PAGE_SIZE,
+          queryString: trimmedQuery,
           signal,
         }).catch((): ActiveAlert[] => []),
       ]);
-      return [...classic, ...v2].sort(byNewestStart).slice(0, ACTIVE_ALERTS_PAGE_SIZE);
+      return {
+        alerts: [...classic.alerts, ...v2].sort(byNewestStart).slice(0, ACTIVE_ALERTS_PAGE_SIZE),
+        // v2 has no cheap total, so its share is what the page fetched: a floor when it is full.
+        total: classic.total + v2.length,
+        isTotalApproximate: v2.length >= ACTIVE_ALERTS_PAGE_SIZE,
+      };
     },
+    select: (result) => result.alerts,
     refetchInterval: REFETCH_INTERVAL_MS,
     retry: false,
+    // Typing in the search bar swaps the list, so keep the last one on screen meanwhile.
+    keepPreviousData: true,
   });
+
+  return {
+    ...query,
+    totals: queryClient.getQueryData<ActiveAlertsResult>(queryKey),
+  };
 };

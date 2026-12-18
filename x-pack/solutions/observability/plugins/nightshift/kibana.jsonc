@@ -27,11 +27,13 @@
       "agentBuilder",
       "agenticInvestigations",
       "cps",
+      "expressions",
       "nightshiftInvestigations",
       "searchInferenceEndpoints",
       "serverless",
       "spaces",
-      "triggersActionsUi"
+      "triggersActionsUi",
+      "unifiedDocViewer"
     ],
     "requiredBundles": ["esql", "kibanaReact", "nightshiftInvestigations", "stackConnectors"]
   }
