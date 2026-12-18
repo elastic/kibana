@@ -67,6 +67,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
   const {
     infinitePages,
     isLoadingInfiniteUserActions,
+    isErrorInfiniteUserActions,
     hasNextPage: hasNextInfinitePage,
     isFetchingNextPage: isFetchingNextInfinitePage,
     fetchNextPage,
@@ -108,12 +109,17 @@ export const UserActions = React.memo((props: UserActionsProps) => {
 
   // Show all is already on when one of its pages failed, so asking again retries that page.
   const showAllActivities = useCallback(() => {
-    if (userActivityQueryParams.showAll) {
+    if (userActivityQueryParams.showAll && isErrorInfiniteUserActions) {
       void fetchNextPage({ cancelRefetch: false });
     } else {
       onShowAllActivities();
     }
-  }, [userActivityQueryParams.showAll, fetchNextPage, onShowAllActivities]);
+  }, [
+    userActivityQueryParams.showAll,
+    isErrorInfiniteUserActions,
+    fetchNextPage,
+    onShowAllActivities,
+  ]);
 
   const { getCanAddUserComments } = useUserPermissions();
   const shouldShowCommentEditor = getCanAddUserComments(userActivityQueryParams);

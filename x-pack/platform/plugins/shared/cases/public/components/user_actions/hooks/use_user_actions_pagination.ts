@@ -74,6 +74,7 @@ export const useUserActionsPagination = ({
 
   return {
     isLoadingInfiniteUserActions,
+    isErrorInfiniteUserActions,
     infinitePages,
     hasNextPage,
     isFetchingNextPage,

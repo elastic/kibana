@@ -385,6 +385,26 @@ describe('UserActions (redesign)', () => {
       expect(onShowAllActivities).not.toHaveBeenCalled();
     });
 
+    it('does not retry from "Load N more" while show all is on and no page has failed', async () => {
+      const fetchNextPage = jest.fn();
+      const onShowAllActivities = jest.fn();
+      mockInfinitePages(buildTitleActions('infinite', PER_PAGE), true, fetchNextPage);
+
+      renderWithTestingProviders(
+        <UserActions
+          {...defaultProps}
+          userActionsStats={bigCaseStats}
+          userActivityQueryParams={{ ...userActivityQueryParams, perPage: 100, showAll: true }}
+          onShowAllActivities={onShowAllActivities}
+        />
+      );
+
+      await userEvent.click(await screen.findByTestId('cases-show-more-user-actions'));
+
+      expect(fetchNextPage).not.toHaveBeenCalledWith({ cancelRefetch: false });
+      expect(onShowAllActivities).toHaveBeenCalledTimes(1);
+    });
+
     describe('"Showing X of Y" count', () => {
       const renderWithControls = () =>
         renderWithTestingProviders(
