@@ -51,6 +51,7 @@ const sloGlobalSettingsSchema = lazySchema(() =>
 );
 
 export {
+  SLI_INDEX_ROUNDINGS,
   sliIndexRoundingSchema,
   sliRetentionSchema,
   sloGlobalSettingsSchema,

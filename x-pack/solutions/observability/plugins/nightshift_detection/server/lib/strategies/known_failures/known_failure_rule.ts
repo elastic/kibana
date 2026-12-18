@@ -14,7 +14,7 @@ import { compileKnownFailureQuery, getUncountableReason } from './compile_known_
 import { KNOWN_FAILURES_SETTINGS, KNOWN_FAILURES_STRATEGY_ID } from './constants';
 
 /**
- * Why a knowledge indicator gets no Known failures rule, or `undefined` when it gets one. Only match
+ * Why a knowledge indicator gets no Known failures rule, or `undefined` when it gets one. Only
  * queries made of `FROM` and `WHERE`, with at most `KEEP`, `DROP` or `SORT` beside them, can be
  * counted per minute, and only while the rule query stays within the rules API's length limit. And
  * only the indicators significant events backs with a rule: those scored high enough for it to
@@ -33,9 +33,6 @@ export function getUnwatchableReason({
     if (query.severity_score < HIGH_SEVERITY_THRESHOLD) {
       return `knowledge indicator [${query.id}] has a severity score of ${query.severity_score} and no rule; Known failures watches from ${HIGH_SEVERITY_THRESHOLD}, the score significant events backs with a rule, or a promoted indicator`;
     }
-  }
-  if (query.type !== 'match') {
-    return `knowledge indicator [${query.id}] is a STATS query, which Known failures does not count yet`;
   }
   const uncountable = getUncountableReason(query.esql.query);
   if (uncountable) {
