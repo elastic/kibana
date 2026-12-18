@@ -66,7 +66,8 @@ const legacyExternalResumeFormQuerySchema = schema.object({
   token: schema.string({
     maxLength: MAX_HITL_EXTERNAL_RESUME_TOKEN_LENGTH,
     meta: {
-      description: 'The resume token from the form link. Kibana checks whether the token is still valid when you follow the redirect.',
+      description:
+        'The resume token from the form link. Kibana checks whether the token is still valid when you follow the redirect.',
     },
   }),
 });
