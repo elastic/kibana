@@ -34,8 +34,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
     describe('invalid scripted field error', () => {
       it('is rendered', async () => {
         await discover.showsErrorCallout();
-        const painlessStackTrace = await testSubjects.find('painlessStackTrace');
-        expect(painlessStackTrace).not.to.be(undefined);
+        const stackTrace = await testSubjects.getVisibleText('painlessStackTrace');
+        expect(stackTrace).to.contain('invalid');
       });
     });
   });
