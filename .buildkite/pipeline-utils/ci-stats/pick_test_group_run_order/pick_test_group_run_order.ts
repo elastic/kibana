@@ -20,11 +20,11 @@ import { AGENT_DISK_GIB, DURATION_PERCENTILE, JEST_AGENTS, STEP_KEYS } from './c
 import { loadRunOrderConfig } from './env_config.ts';
 import { ftrManifest } from './ftr_manifests.ts';
 import { discoverJestIntegrationConfigs, discoverJestUnitConfigs } from './jest_configs.ts';
-import { recordOnMergeShadow } from './on_merge_shadow.ts';
+import { recordOnMergeShadow, shouldSkipOnMergeFtr } from './on_merge_shadow.ts';
 import { queryMoonTestSelections } from '../../affected-packages/moon_test_tasks.ts';
 import type { MoonTestSelection, MoonTestTag } from '../../affected-packages/moon_test_tasks.ts';
 import { getRunGroup, getRunGroups, labelJestSubgroups } from './run_groups.ts';
-import { getFtrSkipModules } from './selective_ftr.ts';
+import { filterFtrManifestEntries, getFtrSelection } from './selective_ftr.ts';
 import { isScoutPathOnlyDiff } from './selective_scout.ts';
 import { resolveSelectiveTestingChanges } from './selective_changes.ts';
 import {
@@ -79,51 +79,65 @@ export async function pickTestGroupRunOrder() {
     ? discoverJestIntegrationConfigs(config.limitSolutions)
     : [];
 
-  const ftrManifestEntriesByQueue = Map.groupBy(
-    ftrManifest.entries
-      .enabled()
-      .filter((entry) => {
-        if (config.ftrConfigPatterns === undefined) return true;
-        return config.ftrConfigPatterns.some((pattern) => minimatch(entry.path, pattern));
-      })
-      .filter((entry) => !config.statefulTestsOnly || entry.arch === 'stateful')
-      .filter((entry) => {
-        if (config.limitSolutions === undefined) return true;
-        return ['base', 'platform', ...config.limitSolutions].some(
-          (domain) => entry.domain === domain
-        );
-      })
-      .filter((entry) => entry.testChannels.intersection(config.ftrTestChannels).size > 0),
-    (entry) => entry.queue
-  );
-
-  if (!ftrConfigsIncluded) ftrManifestEntriesByQueue.clear();
+  let ftrManifestEntries = ftrConfigsIncluded
+    ? ftrManifest.entries
+        .enabled()
+        .filter((entry) => {
+          if (config.ftrConfigPatterns === undefined) return true;
+          return config.ftrConfigPatterns.some((pattern) => minimatch(entry.path, pattern));
+        })
+        .filter((entry) => !config.statefulTestsOnly || entry.arch === 'stateful')
+        .filter((entry) => {
+          if (config.limitSolutions === undefined) return true;
+          return ['base', 'platform', ...config.limitSolutions].some(
+            (domain) => entry.domain === domain
+          );
+        })
+        .filter((entry) => entry.testChannels.intersection(config.ftrTestChannels).size > 0)
+    : [];
 
   if (config.isOnMerge && config.onMergeSelectiveMode === 'shadow') {
-    await recordOnMergeShadow(bk, {
+    const onMergeSelection = await recordOnMergeShadow(bk, {
       jestUnitConfigs,
       jestIntegrationConfigs,
-      ftrConfigCount: [...ftrManifestEntriesByQueue.values()].reduce(
-        (count, entries) => count + entries.length,
-        0
-      ),
+      ftrManifestEntries,
     });
+    if (config.onMergeSkipFtrWhenUnaffected && shouldSkipOnMergeFtr(onMergeSelection)) {
+      console.log('Skipping on-merge FTR: recorded selective decision found no affected configs');
+      bk.setAnnotation(
+        'on-merge-ftr-excluded',
+        'info',
+        'On-merge FTR configs skipped: the recorded selective decision found no FTR impact.'
+      );
+      ftrManifestEntries = [];
+    }
   }
 
   if (selectiveChangedFiles !== null) {
-    const ftrSkipModules = await getFtrSkipModules(selectiveChangedFiles);
-    if (ftrSkipModules !== null) {
-      console.log(
-        `Skipping FTR configs — diff cannot affect FTR: ${
-          ftrSkipModules.length ? ftrSkipModules.join(', ') : '(irrelevant paths only)'
-        }`
-      );
-      bk.setAnnotation(
-        'selective-testing-ftr-excluded',
-        'info',
-        'Selective testing: FTR configs skipped (excluded modules / irrelevant paths only).'
-      );
-      ftrManifestEntriesByQueue.clear();
+    if (ftrConfigsIncluded) {
+      const ftrSelection = await getFtrSelection(selectiveChangedFiles);
+      if (ftrSelection.mode === 'skip') {
+        console.log(
+          `Skipping FTR configs — diff cannot affect FTR: ${
+            ftrSelection.modules.length
+              ? ftrSelection.modules.join(', ')
+              : '(irrelevant paths only)'
+          }`
+        );
+        bk.setAnnotation(
+          'selective-testing-ftr-excluded',
+          'info',
+          'Selective testing: FTR configs skipped (excluded modules / irrelevant paths only).'
+        );
+      } else if (ftrSelection.mode === 'solution') {
+        console.log(`Selecting ${ftrSelection.solution} FTR configs for a solution-only diff`);
+        bk.setAnnotation(
+          'selective-testing-ftr-solution',
+          'info',
+          `Selective testing: only ${ftrSelection.solution} FTR configs were scheduled.`
+        );
+      }
+      ftrManifestEntries = filterFtrManifestEntries(ftrManifestEntries, ftrSelection);
     }
 
     const selectiveCtx = await resolveSelectiveTestingContext(selectiveChangedFiles);
@@ -146,6 +160,8 @@ export async function pickTestGroupRunOrder() {
       }
     }
   }
+
+  const ftrManifestEntriesByQueue = Map.groupBy(ftrManifestEntries, (entry) => entry.queue);
 
   if (
     !ftrManifestEntriesByQueue.size &&

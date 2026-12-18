@@ -134,6 +134,12 @@ const filteredFiles = filterFilesByPackages(
 
 On pull request builds, Jest unit and integration configs are narrowed to affected packages (see `pick_test_group_run_order` in CI stats). Moon's affected tasks are queried for comparison but do not change the scheduled configs. Add the GitHub label `ci:prevent-selective-testing` to run the full Jest suite instead. Touching files listed in `CRITICAL_FILES_JEST_*` in `const.ts` also skips filtering for the relevant test type.
 
+## PR FTR selection
+
+The FTR fanout uses the Git module dependency graph to recognize changes confined to one private solution. It then schedules only that solution's enabled FTR manifest entries, after the usual architecture, test-channel, and config-pattern filters. A change to shared or platform code, multiple solutions, an uncategorized path, or FTR runner/manifest inputs keeps the full eligible FTR set. Changes confined to known FTR-irrelevant paths, Jest TypeScript test files, or excluded test-only modules schedule no FTR configs. FTR suite paths remain relevant even when their names match a Jest test-file pattern. The `ci:prevent-selective-testing` label forces a full PR run.
+
+FTR starts a Kibana runtime, so module references do not describe every interaction a suite can observe. Solution-only selection is a coverage policy. On-merge builds use their recorded selective-testing decision to skip FTR only when the complete build range has no FTR impact. A one-solution selection still runs the full on-merge FTR set. Missing metadata, a forced full decision (including an unproven previous FTR run or Elasticsearch snapshot change), and selection errors also keep the full set. The selection artifact and annotation remain available for diagnosis. Keep unknown paths and dependency-resolution failures on the full-run path.
+
 ### Moon test tasks
 
 `regenerate_moon_projects` tags projects containing Jest, Jest integration, or Scout configs. Inherited tasks expose config paths through Moon's `@files` token in `moon query tasks`, and CI reads configs from every task carrying a runner tag. Scout configs are split into UI and API tasks by Scout's category directories. The selection helper maps changes inside a Scout test suite to its config and treats shared source or upstream changes as affecting all configs of an affected task. CI compares that list with its current selection and retains its existing per-config sharding. Moon projects cannot be nested, so each config has one owning project.

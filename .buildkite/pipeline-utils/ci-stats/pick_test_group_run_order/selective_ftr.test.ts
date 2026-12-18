@@ -11,10 +11,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as JSON5 from 'json5';
 import { getKibanaDir } from '../../utils.ts';
+import * as affectedPackages from '../../affected-packages/index.ts';
 import { getModuleLookup } from '../../affected-packages/module_lookup.ts';
 import {
   FTR_EXCLUDED_MODULES,
+  filterFtrManifestEntries,
   getFtrRelevantModules,
+  getFtrSelection,
   shouldSkipFtrTests,
 } from './selective_ftr.ts';
 
@@ -158,19 +161,46 @@ describe('shouldSkipFtrTests', () => {
     ).toBe(false);
   });
 
-  it('returns true for docs / CI / ownership-only diffs with no categorized modules', () => {
+  it('returns true for docs and ownership-only diffs with no categorized modules', () => {
     expect(
-      shouldSkipFtrTests(new Set(), [
-        'docs/extend/testing.md',
-        'fleet_packages.json',
-        '.buildkite/pipeline-resource-definitions/kibana-es-snapshots.yml',
-        'CODEOWNERS',
-      ])
+      shouldSkipFtrTests(new Set(), ['docs/extend/testing.md', 'fleet_packages.json', 'CODEOWNERS'])
     ).toBe(true);
+  });
+
+  it('keeps FTR for CI scripts and image assets', () => {
+    expect(
+      shouldSkipFtrTests(new Set(), ['.buildkite/scripts/steps/test/ftr_smart_retry.sh'])
+    ).toBe(false);
+    expect(
+      shouldSkipFtrTests(new Set(), ['src/platform/plugins/shared/home/public/logo.svg'])
+    ).toBe(false);
   });
 
   it('returns true for i18nrc-only diffs', () => {
     expect(shouldSkipFtrTests(new Set(), ['x-pack/.i18nrc.json', '.i18nrc.json'])).toBe(true);
+  });
+
+  it('ignores Jest TypeScript test files but keeps FTR suite inputs relevant', async () => {
+    expect(
+      await getFtrSelection([
+        'x-pack/platform/plugins/shared/fleet/public/applications/fleet/index.test.tsx',
+      ])
+    ).toEqual({ mode: 'skip', modules: [] });
+    expect(
+      await getFtrSelection([
+        'x-pack/platform/plugins/shared/fleet/public/applications/fleet/index.test.tsx',
+        'x-pack/platform/plugins/shared/fleet/public/plugin.ts',
+      ])
+    ).toEqual({ mode: 'full' });
+    expect(
+      shouldSkipFtrTests(new Set(), ['x-pack/platform/test/functional/apps/foo.test.ts'])
+    ).toBe(false);
+    expect(shouldSkipFtrTests(new Set(), ['src/platform/test/api_integration/foo.test.ts'])).toBe(
+      false
+    );
+    expect(
+      shouldSkipFtrTests(new Set(), ['x-pack/solutions/security/test_suites/foo.test.ts'])
+    ).toBe(false);
   });
 
   it('returns false for uncategorized diffs that are not irrelevant noise', () => {
@@ -241,5 +271,105 @@ describe('getFtrRelevantModules + shouldSkipFtrTests', () => {
         'src/platform/plugins/shared/console/public/plugin.ts',
       ])
     ).toBe(false);
+  });
+
+  it('keeps uncategorized files when resolving a mixed diff', async () => {
+    const modules = await getFtrRelevantModules([
+      'src/platform/packages/shared/kbn-scout/src/playwright/index.ts',
+      'scripts/kibana.js',
+    ]);
+    expect(modules).toEqual(new Set(['@kbn/scout', '[uncategorized]']));
+  });
+});
+
+describe('getFtrSelection', () => {
+  it('selects one solution when its downstream modules remain private to that solution', async () => {
+    expect(
+      await getFtrSelection(['x-pack/solutions/observability/plugins/apm/server/plugin.ts'])
+    ).toEqual({ mode: 'solution', solution: 'observability' });
+    expect(
+      await getFtrSelection([
+        'x-pack/solutions/security/plugins/security_solution/server/plugin.ts',
+      ])
+    ).toEqual({ mode: 'solution', solution: 'security' });
+  });
+
+  it('keeps full FTR for shared, multiple-solution, and uncategorized changes', async () => {
+    expect(
+      await getFtrSelection(['src/platform/plugins/shared/dashboard/public/plugin.ts'])
+    ).toEqual({ mode: 'full' });
+    expect(
+      await getFtrSelection([
+        'x-pack/solutions/observability/plugins/apm/server/plugin.ts',
+        'x-pack/solutions/security/plugins/security_solution/server/plugin.ts',
+      ])
+    ).toEqual({ mode: 'full' });
+    expect(
+      await getFtrSelection([
+        'src/platform/packages/shared/kbn-scout/src/playwright/index.ts',
+        'scripts/kibana.js',
+      ])
+    ).toEqual({ mode: 'full' });
+  });
+
+  it('keeps full FTR when a downstream module crosses into platform', async () => {
+    const affected = jest.spyOn(affectedPackages, 'getAffectedPackages');
+    affected.mockResolvedValueOnce(new Set(['@kbn/apm-plugin']));
+    affected.mockResolvedValueOnce(new Set(['@kbn/apm-plugin', '@kbn/dashboard-plugin']));
+
+    try {
+      expect(
+        await getFtrSelection(['x-pack/solutions/observability/plugins/apm/server/plugin.ts'])
+      ).toEqual({ mode: 'full' });
+      expect(affected).toHaveBeenCalledTimes(2);
+    } finally {
+      affected.mockRestore();
+    }
+  });
+
+  it('keeps full FTR when a solution change also touches an FTR runner input', async () => {
+    expect(
+      await getFtrSelection([
+        'x-pack/solutions/observability/plugins/apm/server/plugin.ts',
+        '.buildkite/scripts/steps/test/ftr_smart_retry.sh',
+      ])
+    ).toEqual({ mode: 'full' });
+    expect(await getFtrSelection(['.buildkite/scripts/steps/test/ftr_smart_retry.sh'])).toEqual({
+      mode: 'full',
+    });
+  });
+
+  it('skips FTR for an excluded module or irrelevant paths only', async () => {
+    expect(
+      await getFtrSelection(['src/platform/packages/shared/kbn-scout/src/playwright/index.ts'])
+    ).toEqual({ mode: 'skip', modules: ['@kbn/scout'] });
+    expect(await getFtrSelection(['docs/extend/testing.md'])).toEqual({
+      mode: 'skip',
+      modules: [],
+    });
+    expect(
+      await getFtrSelection([
+        'src/platform/packages/private/kbn-workflow-step-schema-cli/generated/index.json',
+      ])
+    ).toEqual({ mode: 'skip', modules: ['@kbn/workflow-step-schema-cli'] });
+  });
+});
+
+describe('filterFtrManifestEntries', () => {
+  const entries = [
+    { path: 'platform.ts', domain: 'platform' },
+    { path: 'observability.ts', domain: 'observability' },
+    { path: 'security.ts', domain: 'security' },
+  ];
+
+  it('keeps only the selected solution domain', () => {
+    expect(
+      filterFtrManifestEntries(entries, { mode: 'solution', solution: 'observability' })
+    ).toEqual([entries[1]]);
+  });
+
+  it('preserves all or no entries for the other decisions', () => {
+    expect(filterFtrManifestEntries(entries, { mode: 'full' })).toEqual(entries);
+    expect(filterFtrManifestEntries(entries, { mode: 'skip', modules: [] })).toEqual([]);
   });
 });
