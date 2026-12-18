@@ -10,6 +10,7 @@
 
 Review important information about the {kib} 8.x releases.
 
+* <<release-notes-8.19.27>>
 * <<release-notes-8.19.26>>
 * <<release-notes-8.19.25>>
 * <<release-notes-8.19.24>>
@@ -133,6 +134,73 @@ Review important information about the {kib} 8.x releases.
 
 include::upgrade-notes.asciidoc[]
 
+[[release-notes-8.19.27]]
+== {kib} 8.19.27
+
+The 8.19.27 release includes the following fixes.
+
+[float]
+[[fixes-v8.19.27]]
+=== Fixes
+Alerting::
+* Fix the rule details page staying empty, with only an `Unable to load rule` error, when you don't have permission to view the rule or the rule isn't found. The page now shows that you don't have permission, or that the rule wasn't found ({kibana-pull}310246[#310246]).
+* Fix alert documents staying `active` after no rule run tracks them anymore, such as duplicate documents of the same alert and documents that older {kib} versions left active. A rule run now untracks them without sending notifications ({kibana-pull}307392[#307392]).
+* Fix a one-time maintenance window that you created through the API without `recurring` getting a second occurrence one year later, and moving to the `upcoming` status, when you unarchive it or cancel it ({kibana-pull}309244[#309244]).
+* Prevent a rule or report ID that contains `/` or `..` from pointing the request that {kib} sends to a different API route. {kib} now encodes these IDs in requests from the rules and reporting pages ({kibana-pull}310203[#310203]).
+Dashboards and Visualizations::
+* Fix URL drilldown and TSVB markdown templates failing with a `not defined` or `unknown variable` error when they use block parameters, such as `+{{#each items as |item|}}+`, or `+{{this}}+` ({kibana-pull}306742[#306742]).
+// !!DEFERRED!! Not on the 8.19 branch (backport failed with merge conflicts, as of 2026-12-18). Re-verify against the next BC.
+// * Fix the **Dark** and **Dark blue** basemaps in Maps missing the dots that mark cities and towns at low zoom levels ({kibana-pull}305973[#305973]).
+Data ingestion and Fleet::
+* Require the **Settings: All** privilege, in addition to **Agent policies: All**, to set the `outputs`, `fleet`, or `agent.download` overrides of an agent policy through the {fleet} API. Requests that set these overrides without **Settings: All** now return a `403` error, even if the values don't change. Preconfigured agent policies in `kibana.yml` aren't affected ({kibana-pull}309087[#309087]).
+* Limit the write access that each {fleet} sub-feature privilege grants through the saved objects API to the saved object types that the privilege manages. For example, a role with only **Agent policies: All** can no longer update {fleet} outputs, and a role with only **Settings: All** can no longer update agent policies. Read access doesn't change ({kibana-pull}308342[#308342]).
+* Require the privileges to write the assets that a custom package contains when you upload the package. After the upgrade, a role that could upload packages with {kib} assets (such as dashboards, visualizations, data views, and security rules), ML modules, ILM policies, or ML models gets a `403` error that lists the missing privileges, until you grant them. The privileges are write access to the saved object type (the **Security** feature for security rules), `ml:canCreateJob` for ML modules, and the `manage_ilm` and `manage_ml` cluster privileges. Installing packages from the package registry, including a self-hosted registry, isn't affected ({kibana-pull}310482[#310482]) ({kibana-pull}310585[#310585]).
+* Prevent {fleet} from deleting an ILM policy that it didn't create for a package when you uninstall or upgrade the package, or when {fleet} retries a failed installation. {fleet} keeps these policies and logs a warning that names them. This includes policies from packages installed before 8.1.0 that were never reinstalled or upgraded ({kibana-pull}310990[#310990]).
+* Fix {kib} failing to start after an upgrade to 8.19.26 when a preconfigured agent policy in `kibana.yml` sets OpenTelemetry collector keys, such as `receivers`, in `overrides`. {kib} now ignores these keys and logs a warning ({kibana-pull}306207[#306207]).
+* Remove the keys that agent policy `overrides` do not accept, such as the OpenTelemetry collector keys `receivers`, `exporters`, and `service`, from stored agent policies when {fleet} sets up after the upgrade. {fleet} updates and redeploys only the active agent policies that had these keys ({kibana-pull}306439[#306439]).
+* Fix uploading a new version of an installed custom integration package being rejected when a data stream that uses the package's index template was created before the package was installed. The error for a data stream that the package doesn't own now explains why and lists your options ({kibana-pull}306214[#306214]).
+* Return a `400` error when a {fleet} agent list request sorts by a field that {fleet} doesn't support for agents. Queries that name an unsupported field or use a wildcard in a field name, such as `host*:value`, also return a `400` error on every path that lists agents. Sorting and searching on supported agent fields, wildcard values, and free-text searches work as before ({kibana-pull}304105[#304105]).
+* Limit free-text search in {fleet} agent queries to supported agent fields. A search term with no field name, such as `my-host` or `web-*`, no longer matches fields outside the agent mappings, such as `upgrade_details.metadata.reason`. Searches that name a field, and free-text searches on supported fields, return the same results as before ({kibana-pull}307032[#307032]).
+* Fix the bulk update of agent tags never completing when the {es} request that updates the agents times out. The retry skipped the agents that the timed-out request had already updated ({kibana-pull}306382[#306382]).
+* Fix {fleet} blocking agent upgrades to 8.19.10 or later when Fleet Server runs 8.19.9 or earlier, because it compared patch numbers as text. The agent upgrade modal also no longer offers lower patch versions as upgrade targets for agents on a patch version of 10 or higher, such as 8.19.10 ({kibana-pull}308679[#308679]).
+* Fix the **Save and deploy changes** dialog for an integration policy showing an empty list of agent policies, as in "the selected agent policies, , are already in use", when you remove every agent policy from an integration policy that agents use. The dialog now names the removed policies ({kibana-pull}310060[#310060]).
+Data management::
+* Fix the Ingest Pipelines processor form crashing when the `if` condition of a processor is a script object. The form now shows the script `source` and keeps `lang` and `params` when you save ({kibana-pull}307660[#307660]).
+* Fix the node list failing to load in the ILM policy editor when you select **View nodes with the selected attribute** for a node attribute that contains `/`, such as `rack:eu/west/1` ({kibana-pull}311141[#311141]).
+Developer tools::
+* Fix Console suggesting the names of other properties as values when a comment is followed by an indented line in a request body ({kibana-pull}303070[#303070]).
+* Fix lines of text overlapping in the Console editors and the request history when you set a large font size in the Console settings ({kibana-pull}309149[#309149]).
+// Discover::
+// !!DEFERRED!! Not in the latest BC (8.19.27-61df9ca1, built from 1e510e99). Its 8.19 backport #311722 merged after the BC was cut. Re-verify against the next BC.
+// * Fix the saved query search in the **Load query** popover returning every saved query when the search contains non-ASCII characters, such as `通信障害`. Searches with accented letters, such as `café`, also no longer match titles without the accent ({kibana-pull}310050[#310050]).
+Elastic Observability solution::
+* Fix SLO burn rate rules missing alerts for grouped SLOs with more than 1,000 instances. The rule now evaluates instances beyond the first 1,000, and they can alert ({kibana-pull}306568[#306568]) ({kibana-pull}307098[#307098]).
+* Fix the burn rates on the SLO details page differing from the burn rates in SLO burn rate rule alerts. The details page left out the most recent data that was ready to read ({kibana-pull}311183[#311183]).
+* Fix the **Leftover integration found** message for a Synthetics integration that you open from {fleet} in another space. Its **Delete integration** button deleted the integration of a live monitor. The link now opens the monitor in its own space, and {kib} refuses to delete an integration that a monitor still uses ({kibana-pull}294888[#294888]).
+// !!DEFERRED!! Not in the latest BC (8.19.27-61df9ca1, built from 1e510e99). Its 8.19 backport #311581 merged after the BC was cut. Re-verify against the next BC.
+// * Fix HTTP, TCP, and ICMP monitors on private locations stopping without an error when they use a parameter that only the monitor defines, such as a parameter that you push with a project monitor. {kib} dropped these parameters when it synced the private location policies, for example after you changed a global parameter. Monitors now keep their own parameters ({kibana-pull}311511[#311511]).
+* Fix the Infrastructure settings page saying that the metric indices pattern matches no index when the check times out or fails. The page now shows a **Couldn’t check the metric indices** message with a **Retry** button. The `+GET /api/metrics/source/{sourceId}+` API also returns a `metricIndicesStatus` field, which is `unknown` when the check doesn't complete ({kibana-pull}306731[#306731]).
+* Fix the **Processes** tab of the host details flyout loading forever when auto-refresh is on, including in a new browser tab, or when you turn auto-refresh off right after you open the tab ({kibana-pull}306998[#306998]).
+* Show the labels of the APM **Settings** tabs in sentence case, such as **Agent configuration**, **Agent explorer**, **Agent keys**, and **Custom links** ({kibana-pull}307441[#307441]).
+// !!DEFERRED!! Not on the 8.19 branch (backport failed with merge conflicts, as of 2026-12-18). Re-verify against the next BC.
+// * Fix grouped Metric threshold and Custom threshold rules not raising a no-data alert for a group that stops reporting when the rule runs much less often than its time window, for example a 5-minute check interval with a 1-minute window ({kibana-pull}303559[#303559]).
+// !!DEFERRED!! Not on the 8.19 branch (no 8.19 backport, as of 2026-12-18). The PR's automation left 8.19 out because the patch needs manual changes there. Re-verify against the next BC.
+// * Fix the Exploratory View sometimes reporting that no uptime data is available when the Uptime app checks for data from the last 7 days at the same time ({kibana-pull}306868[#306868]).
+Elastic Security solution::
+For the Elastic Security 8.19.27 release information, refer to {security-guide}/release-notes.html[_Elastic Security release notes_].
+// Elasticsearch solution::
+// !!DEFERRED!! Not on the 8.19 branch (backport failed with merge conflicts, as of 2026-12-18). Re-verify against the next BC before publishing.
+// * Fix deleted content connectors remaining in the connectors list ({kibana-pull}290859[#290859]).
+Kibana platform::
+* Fix {kib} ignoring `server.keepaliveTimeout` for HTTP/1.x clients when `server.protocol` is `http2`. These connections used a shorter default of 5 seconds, which could close idle connections soon after the last response. The setting now applies ({kibana-pull}310291[#310291]).
+* Fix reindexing indices with large documents, such as `.ml-state-*`, failing in Upgrade Assistant with circuit breaker or memory errors. Upgrade Assistant now lowers the batch size based on the average document size ({kibana-pull}306853[#306853]).
+* Fix Upgrade Assistant treating a reindex as complete when {es} ends the `_reindex` task with a top-level error, such as a circuit breaker exception. Upgrade Assistant could then switch aliases to an empty index and delete the original index. The reindex now fails and keeps the original index ({kibana-pull}306850[#306850]).
+// !!DEFERRED!! Not in the latest BC (8.19.27-61df9ca1, built from 1e510e99). Its 8.19 backport #311871 merged after the BC was cut. Re-verify against the next BC.
+// * Fix **Copy error to clipboard** in the **Error details** flyout copying only the component stack. The copied text now includes the error message and the stack trace that the flyout shows ({kibana-pull}311802[#311802]).
+Reporting::
+* Fix report jobs staying in the **Processing** status until they time out when the headless browser exits while it sets up the page. The jobs now fail right away ({kibana-pull}304934[#304934]).
+* Fix {kib} crashing with an `EPIPE` error when a headless browser that has started exits while {kib} is sending it a command ({kibana-pull}304934[#304934]).
+
 [[release-notes-8.19.26]]
 == {kib} 8.19.26
 
@@ -149,15 +217,10 @@ Elastic Observability solution::
 === Fixes
 Alerting::
 * Fix bulk untracking of alerts also untracking alerts of rule types you aren't authorized for, when the alerts belong to more than 10 rule types ({kibana-pull}304048[#304048]).
-// Dashboards and Visualizations::
-// !!DEFERRED!! Not on the 8.19 branch (backport failed with merge conflicts, as of 2026-11-19). Re-verify against the next BC.
-// * Fix the **Dark** and **Dark blue** basemaps in Maps missing the dots that mark cities and towns at low zoom levels ({kibana-pull}305973[#305973]).
 Data ingestion and Fleet::
 * Fix the {fleet} agent policy update API letting you change a policy's ID. A request body `id` that differs from the policy you're updating now returns a `400` error instead of being saved and returned as the policy ID ({kibana-pull}303513[#303513]).
 * Fix {fleet} agent policy `overrides` accepting OpenTelemetry collector settings, such as `receivers`, `exporters`, `processors`, `connectors`, `extensions`, and `service`. Requests that set them return a `400` error, and values already stored in a policy are left out of the policy that {fleet} sends to agents. If you preconfigure agent policies in `kibana.yml`, remove these settings from their `overrides`. To configure collectors, use an OpenTelemetry integration ({kibana-pull}305925[#305925]).
 * Fix agent policies failing to apply when an integration policy ID contains characters that {es} rejects in role descriptor names, such as IDs generated for Synthetics project monitors ({kibana-pull}303384[#303384]).
-// !!DEFERRED!! Not in the latest BC (8.19.26-3fbb154a, built from 0baf8aa3); the backport merged after the BC was cut. Re-verify against the next BC.
-// * Fix uploading a new version of an installed custom package failing when a data stream created before the package was installed uses the package's index template. The error for a data stream that the package doesn't own now names the stream and the supported options ({kibana-pull}306214[#306214]).
 Data management::
 * Fix the **Auto-follow patterns** page failing to load, with an "Error loading auto-follow patterns" message, when an auto-follow pattern created through the {es} API has no `follow_index_pattern` ({kibana-pull}303787[#303787]).
 * Fix the **Create pipeline from CSV** file picker showing the file upload size limit, which is 500 MB by default, when {kib} can't parse CSV files larger than 10 MB. The picker now shows the 10 MB limit, and processing a larger file shows a "File too large" error ({kibana-pull}301246[#301246]).
@@ -167,13 +230,8 @@ Elastic Observability solution::
 * Fix APM service dashboards and service metrics dashboards crashing the page with an `Embeddable has been destroyed` error ({kibana-pull}302552[#302552]).
 * Fix the Synthetics APIs that run a monitor test manually running tests on Elastic managed locations for users who lack permission to use them. The APIs now return a `403` error, like the disabled **Run test manually** option in the UI ({kibana-pull}302483[#302483]).
 * Fix Synthetics monitor status rule notifications showing the wrong time when you pass `context.checkedAt` to `FormatDate`. This happens when the date format has no timezone offset, which is the default, and the {kib} server timezone differs from the `dateFormat:tz` setting. Use the new `context.timestamp` action variable, an ISO 8601 time, with `FormatDate` instead ({kibana-pull}302776[#302776]).
-// !!DEFERRED!! Not on the 8.19 branch (backport failed with merge conflicts, as of 2026-11-19). Re-verify against the next BC.
-// * Fix grouped Metric threshold and Custom threshold rules not raising a no-data alert for a group that stops reporting when the rule runs much less often than its time window, for example a 5-minute check interval with a 1-minute window ({kibana-pull}303559[#303559]).
 Elastic Security solution::
 For the Elastic Security 8.19.26 release information, refer to {security-guide}/release-notes.html[_Elastic Security release notes_].
-// Elasticsearch solution::
-// !!DEFERRED!! Not on the 8.19 branch (backport failed with merge conflicts, as of 2026-11-19). Re-verify against the next BC before publishing.
-// * Fix deleted content connectors remaining in the connectors list ({kibana-pull}290859[#290859]).
 Kibana platform::
 * Fix the **Change password** form resetting while you fill it in, which discarded the password you had typed and made the change fail with an `Invalid password.` error ({kibana-pull}301119[#301119]).
 Machine Learning::
