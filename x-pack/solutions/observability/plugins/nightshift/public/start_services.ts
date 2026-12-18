@@ -44,7 +44,9 @@ export const startNightshiftServices = ({
 }): Subscription => {
   const subscription = new Subscription();
   const { agenticInvestigations, nightshiftInvestigations } = pluginsStart;
-  const { canShow } = getNightshiftCapabilities(application.capabilities.nightshift);
+  const { canShow, canManageAndConfigure } = getNightshiftCapabilities(
+    application.capabilities.nightshift
+  );
   if (agenticInvestigations && nightshiftInvestigations && canShow) {
     subscription.add(
       agenticInvestigations.registerInvestigationOverviewCallout(
@@ -83,10 +85,12 @@ export const startNightshiftServices = ({
         tap(onAvailabilityChange),
         map((isAvailable): AppUpdater => (app) => ({
           visibleIn: isAvailable ? ['globalSearch', 'projectSideNav'] : [],
-          deepLinks: (app.deepLinks ?? []).map((link) => ({
-            ...link,
-            visibleIn: isAvailable ? ['globalSearch'] : [],
-          })),
+          deepLinks: (app.deepLinks ?? [])
+            .filter(({ id }) => id !== 'settings' || canManageAndConfigure)
+            .map((link) => ({
+              ...link,
+              visibleIn: isAvailable ? ['globalSearch', 'projectSideNav'] : [],
+            })),
         }))
       )
       .subscribe(appUpdater$)

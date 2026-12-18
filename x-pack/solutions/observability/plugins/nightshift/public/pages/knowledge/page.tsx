@@ -9,10 +9,9 @@ import React from 'react';
 import { EuiLoadingSpinner, EuiPageTemplate } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { getEbtProps } from '@kbn/ebt-click';
-import { i18n } from '@kbn/i18n';
 import { Redirect, useHistory, useParams } from 'react-router-dom';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
-import { NightshiftAppHeader } from '../../components/app_header';
+import { NightshiftAppHeader, type NightshiftAppHeaderProps } from '../../components/app_header';
 import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
 import { useKibana } from '../../hooks/use_kibana';
 import { useKnowledgeTabsAvailability } from './hooks/use_knowledge_tabs_availability';
@@ -37,11 +36,10 @@ const DecisionTreesTab = React.lazy(() =>
   import('./decision_trees/tab').then((module) => ({ default: module.DecisionTreesTab }))
 );
 
-const nightshiftLabel = i18n.translate('xpack.nightshift.knowledgePage.backToNightshiftLabel', {
-  defaultMessage: 'nightshift',
-});
-
-export type KnowledgePageHeaderProps = Record<string, never>;
+export type KnowledgePageHeaderProps = Pick<
+  NightshiftAppHeaderProps,
+  'onSettingsClick' | 'settingsHref'
+>;
 
 const KnowledgeLoadingSpinner = () => (
   <EuiLoadingSpinner size="xl" data-test-subj="nightshiftKnowledgePageLoading" />
@@ -106,15 +104,7 @@ export function KnowledgePage({
 
   return (
     <>
-      <NightshiftAppHeader
-        {...headerProps}
-        page="knowledge"
-        back={{
-          href: application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/' }),
-          label: nightshiftLabel,
-        }}
-        tabs={tabs}
-      />
+      <NightshiftAppHeader {...headerProps} page="knowledge" tabs={tabs} />
       <EuiPageTemplate.Section
         component="div"
         color="transparent"

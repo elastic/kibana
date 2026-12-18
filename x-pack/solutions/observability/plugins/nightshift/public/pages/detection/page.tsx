@@ -17,9 +17,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { getEbtProps } from '@kbn/ebt-click';
-import { i18n } from '@kbn/i18n';
 import { reactRouterNavigate } from '@kbn/kibana-react-plugin/public';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { KbnDangerCallout } from '@kbn/ui-callout';
@@ -188,17 +186,7 @@ export const DetectionPage = ({
       `}
       data-test-subj="nightshiftDetectionPage"
     >
-      <NightshiftAppHeader
-        {...headerProps}
-        hideMenu={view.type !== 'workspace'}
-        page="detection"
-        back={{
-          href: application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/' }),
-          label: i18n.translate('xpack.nightshift.detectionPage.backToNightshiftLabel', {
-            defaultMessage: 'nightshift',
-          }),
-        }}
-      />
+      <NightshiftAppHeader {...headerProps} hideMenu={view.type !== 'workspace'} page="detection" />
       <EuiPageTemplate.Section
         component="div"
         color="transparent"

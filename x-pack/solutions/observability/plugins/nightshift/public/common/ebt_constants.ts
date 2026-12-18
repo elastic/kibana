@@ -144,7 +144,6 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   VIEW_AUTOMATION_RUN: 'viewAutomationRun',
   VIEW_AUTOMATION_RUNS: 'viewAutomationRuns',
   VIEW_AUTOMATIONS: 'viewAutomations',
-  VIEW_DETECTIONS: 'viewDetections',
   VIEW_DETECTION: 'viewDetection',
   VIEW_DETECTION_TAB: 'viewDetectionTab',
   VIEW_ENTITY: 'viewEntity',
