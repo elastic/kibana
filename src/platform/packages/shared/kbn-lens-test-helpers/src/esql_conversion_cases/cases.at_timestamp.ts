@@ -68,19 +68,28 @@ export const buildAtTimestampCases = (): EsqlConversionCase[] => {
       group: 'at_timestamp',
       dataset: logsAtTimestamp,
       description: '@timestamp: top values with other bucket keep the top-N subquery in range',
+      // Over the full sample range the top 3 hosts by average bytes are artifacts.elastic.co,
+      // cdn.elastic-elastic-elastic.org and www.elastic.co. In this week elastic-elastic-elastic.org
+      // outranks www.elastic.co, so Other is www.elastic.co only if the request filter also
+      // reaches the `IN (FROM ...)` subquery; otherwise Other would be elastic-elastic-elastic.org.
+      dateRange: { fromDate: '2023-04-23T00:00:00.000Z', toDate: '2023-04-30T00:00:00.000Z' },
       columns: {
-        col1: terms('host.keyword', { size: 3, otherBucket: true }),
+        col1: terms('host.keyword', {
+          size: 3,
+          orderBy: { type: 'column', columnId: 'col2' },
+          orderDirection: 'desc',
+          otherBucket: true,
+        }),
         col2: metric('average', 'bytes'),
       },
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
-        esql: `${logsAtTimestampFrom} | WHERE host.keyword IS NOT NULL | EVAL key_host_keyword = CASE(host.keyword IN (${logsAtTimestampFrom} | WHERE host.keyword IS NOT NULL | STATS COUNT(*) BY host.keyword | SORT host.keyword ASC | LIMIT 3 | KEEP host.keyword), host.keyword, NULL) | STATS AVG(bytes) BY key_host_keyword | EVAL named_host_keyword = CASE(key_host_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_host_keyword DESC, key_host_keyword ASC | LIMIT 4 | EVAL host.keyword = COALESCE(TO_STRING(key_host_keyword), "Other"::KEYWORD) | DROP named_host_keyword, key_host_keyword`,
+        esql: `${logsAtTimestampFrom} | WHERE host.keyword IS NOT NULL | EVAL key_host_keyword = CASE(host.keyword IN (${logsAtTimestampFrom} | WHERE host.keyword IS NOT NULL | STATS rank_host_keyword = AVG(bytes) BY host.keyword | SORT rank_host_keyword DESC, host.keyword ASC | LIMIT 3 | KEEP host.keyword), host.keyword, NULL) | STATS AVG(bytes) BY key_host_keyword | EVAL named_host_keyword = CASE(key_host_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_host_keyword DESC, \`AVG(bytes)\` DESC, key_host_keyword ASC | LIMIT 4 | EVAL host.keyword = COALESCE(TO_STRING(key_host_keyword), "Other"::KEYWORD) | DROP named_host_keyword, key_host_keyword`,
         columnNames: ['AVG(bytes)', 'host.keyword'],
         expectedSourceIds: { 'AVG(bytes)': ['col2'], 'host.keyword': ['col1'] },
-        // 4 hosts and size 3 yield an Other row; it only aggregates the in-range documents
-        // if the request filter also reaches the subquery.
-        expectedLastRow: { 'host.keyword': 'Other' },
+        // 576 www.elastic.co documents in the range.
+        expectedLastRow: { 'host.keyword': 'Other', 'AVG(bytes)': 5196.40625 },
       },
     },
     {

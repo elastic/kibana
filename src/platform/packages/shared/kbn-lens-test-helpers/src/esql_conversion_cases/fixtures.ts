@@ -106,7 +106,7 @@ export const createEsqlConversionInput = (conversionCase: EsqlConversionCase) =>
     uiSettings: createEsqlConversionUiSettings(),
     dateRange: conversionCase.omitDateRange
       ? { fromDate: undefined, toDate: undefined }
-      : ESQL_CONVERSION_DATE_RANGE,
+      : (conversionCase.dateRange ?? ESQL_CONVERSION_DATE_RANGE),
     now: ESQL_CONVERSION_NOW,
     columnRoles: conversionCase.columnRoles ? { ...conversionCase.columnRoles } : undefined,
   };
