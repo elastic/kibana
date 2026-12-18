@@ -6,7 +6,7 @@
  */
 
 import React, { memo, useMemo } from 'react';
-import hash from 'object-hash';
+import { getMissingPrivilegesHash } from './get_missing_privileges_hash';
 import type { CallOutMessage } from '../callouts';
 import { CallOutSwitcher } from '../callouts';
 import * as i18n from './translations';
@@ -31,7 +31,7 @@ export const MissingPrivilegesCallOut = memo<MissingPrivilegesCallOutProps>(
         return null;
       }
 
-      const missingPrivilegesHash = hash(missingPrivileges);
+      const missingPrivilegesHash = getMissingPrivilegesHash(missingPrivileges);
       return {
         type: 'primary',
         /**

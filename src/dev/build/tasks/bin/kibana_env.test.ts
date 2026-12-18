@@ -129,6 +129,30 @@ it.each(launchers)('preserves user option precedence in %s', async (launcher) =>
     stdout.indexOf('--trace-warnings')
   );
 });
+
+it.each([
+  { disableProto: undefined, hasProto: true },
+  { disableProto: 'false', hasProto: true },
+  { disableProto: 'true', hasProto: false },
+])(
+  'sets Object.prototype.__proto__ presence to $hasProto for KBN_DISABLE_PROTO=$disableProto',
+  async ({ disableProto, hasProto }) => {
+    const { stdout } = await execa(join(root, 'bin/kibana'), [], {
+      env: {
+        KBN_DISABLE_PROTO: disableProto,
+        KBN_DISALLOW_CODE_GEN_FROM_STRINGS: 'false',
+        NODE_OPTIONS: '',
+      },
+    });
+    const result = await execa(
+      process.execPath,
+      ['-p', 'Object.hasOwn(Object.prototype, "__proto__")'],
+      { env: { NODE_OPTIONS: stdout.trim(), FORCE_COLOR: '0' } }
+    );
+    expect(result.stdout).toBe(String(hasProto));
+  }
+);
+
 it('retains inherited options when no user options file exists', async () => {
   const { stdout } = await execa(join(root, 'bin/kibana-keystore'), [], {
     env: {

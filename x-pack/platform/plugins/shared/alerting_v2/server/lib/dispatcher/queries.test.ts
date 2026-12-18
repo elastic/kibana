@@ -968,7 +968,7 @@ describe('getLastNotifiedTimestampsQueries', () => {
   });
 
   it('never puts more action group ids in a chunk than the row limit returns', () => {
-    // 40-char object-hash ids fit ~13 000 per chunk by bytes alone.
+    // 40-char legacy object ids fit ~13 000 per chunk by bytes alone.
     const ids = Array.from({ length: ESQL_QUERY_ROW_LIMIT + 1 }, (_, i) =>
       `${i}`.padStart(40, '0')
     );

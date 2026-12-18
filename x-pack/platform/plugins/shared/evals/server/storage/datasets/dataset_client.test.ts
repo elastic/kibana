@@ -1154,6 +1154,22 @@ describe('DatasetClient', () => {
     ]);
   });
 
+  // Captured with object-hash 3.0.0. Stored examples use these IDs, so they must not change.
+  it.each<[string, DatasetExampleInput, string]>([
+    [
+      'a full example',
+      {
+        input: { question: 'What is 2+2?' },
+        output: { answer: '4' },
+        metadata: { tags: ['math'], difficulty: 1, note: '' },
+      },
+      '9534fab1c96cba00609f1ec8f584ca4cc9197397',
+    ],
+    ['an empty example', {}, '494326b43f453691cf763c0af39b32981239b8ee'],
+  ])('keeps the existing example ID for %s', (_, example, expectedId) => {
+    expect(DatasetClient.getExampleId({ datasetId: 'dataset-1', example })).toBe(expectedId);
+  });
+
   it('preserves an imported example source when updating it', async () => {
     const { client } = createClient();
     const created = await client.create({

@@ -144,6 +144,7 @@ describe('#run$', () => {
               "--exec",
               "--argv",
               "--disallow-code-generation-from-strings",
+              "--disable-proto=delete",
             ],
             "stdio": "pipe",
           },

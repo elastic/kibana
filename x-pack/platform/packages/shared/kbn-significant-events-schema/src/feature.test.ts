@@ -9,7 +9,6 @@ import { z } from '@kbn/zod/v4';
 import type { BaseFeature } from './feature';
 import {
   baseFeatureSchema,
-  computeFeatureUuid,
   MAX_FEATURE_ARRAY_ITEMS,
   mergeFeature,
   normalizeFeatureSlugForMatching,
@@ -88,14 +87,6 @@ describe('normalizeFeatureSlugForMatching', () => {
     const oversizedId = `-0${'.0'.repeat(MAX_ID_LENGTH)}`;
 
     expect(normalizeFeatureSlugForMatching(oversizedId)).toBe(oversizedId);
-  });
-
-  it('keeps matching normalization out of UUID generation', () => {
-    const canonical = { id: 'okta', source_id: 'logs.test' };
-    const versioned = { id: 'okta-3.15.0', source_id: 'logs.test' };
-
-    expect(normalizeFeatureSlugForMatching(versioned.id)).toBe(canonical.id);
-    expect(computeFeatureUuid(versioned)).not.toBe(computeFeatureUuid(canonical));
   });
 });
 

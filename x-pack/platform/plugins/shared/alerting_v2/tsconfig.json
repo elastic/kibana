@@ -169,7 +169,8 @@
     "@kbn/code-editor",
     "@kbn/code-editor-mock",
     "@kbn/kibana-utils-browser",
-    "@kbn/user-profile-components"
+    "@kbn/user-profile-components",
+    "@kbn/object-id-compat"
   ],
   "exclude": ["target/**/*", ".storybook/**/*.js"]
 }

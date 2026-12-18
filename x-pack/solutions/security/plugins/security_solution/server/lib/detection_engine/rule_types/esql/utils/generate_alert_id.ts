@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import type { Moment } from 'moment';
 import type { estypes } from '@elastic/elasticsearch';
 import { robustGet } from '../../utils/source_fields_merging/utils/robust_field_access';
@@ -51,9 +51,9 @@ export const generateAlertId = ({
         fields: expandedFields,
       }),
     ];
-    return objectHash(idFields);
+    return legacyObjectId(idFields);
   } else {
-    return objectHash([
+    return legacyObjectId([
       ruleRunId,
       completeRule.ruleParams.query,
       `${spaceId}:${completeRule.alertId}`,

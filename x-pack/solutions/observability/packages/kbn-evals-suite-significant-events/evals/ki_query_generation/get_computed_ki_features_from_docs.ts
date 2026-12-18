@@ -6,8 +6,11 @@
  */
 
 import type { Feature, FeatureUpsert } from '@kbn/significant-events-schema';
-import { computeFeatureUuid } from '@kbn/significant-events-schema';
-import { pickErrorLogFields, selectLogPatternsForLlm } from '@kbn/nightshift-ai';
+import {
+  computeFeatureUuid,
+  pickErrorLogFields,
+  selectLogPatternsForLlm,
+} from '@kbn/nightshift-ai';
 
 const ERROR_KEYWORDS = ['error', 'exception', 'fatal', 'fail', 'panic', 'timeout', 'traceback'];
 const MAX_FIELD_VALUE_SAMPLES = 5;

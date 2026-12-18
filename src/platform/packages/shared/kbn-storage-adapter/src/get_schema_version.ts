@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { legacyObjectId } from '@kbn/object-id-compat';
 import { stableStringify } from '@kbn/std';
-import objectHash from 'object-hash';
 import type { IndexStorageSettings } from '..';
 
 export function getSchemaVersion(storage: IndexStorageSettings): string {
-  const version = objectHash(stableStringify(storage.schema.properties));
-  return version;
+  // Mixed-version nodes must agree on the version or they repeatedly rewrite unchanged mappings.
+  return legacyObjectId(stableStringify(storage.schema.properties));
 }

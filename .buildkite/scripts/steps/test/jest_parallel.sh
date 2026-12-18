@@ -56,6 +56,10 @@ echo "$configs"
 echo "JEST_MAX_PARALLEL is set to: $JEST_MAX_PARALLEL"
 
 node_opts="--max-old-space-size=${JEST_MAX_OLD_SPACE_MB} --trace-warnings"
+# Integration tests run Kibana both in Jest and in child processes that bypass bin/kibana.
+if [[ "$TEST_TYPE" == 'integration' ]]; then
+  node_opts="$node_opts --disable-proto=delete"
+fi
 if should_enable_fips; then
   node_opts="$node_opts --enable-fips --openssl-config=$HOME/nodejs.cnf"
 fi

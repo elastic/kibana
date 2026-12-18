@@ -14,6 +14,11 @@ const KIBANA_ROOT = findKibanaRoot();
 
 // Allowlist (most temporary) of files permitted to use non-FIPS algorithms.
 const ALLOWED_UNSAFE_HASHES = [
+  // Existing document and alert IDs must remain stable until their consumers migrate.
+  {
+    path: 'src/platform/packages/shared/kbn-object-id-compat/index.ts',
+    algorithms: ['sha1'],
+  },
   {
     path: 'src/core/packages/test-helpers/so-type-serializer/src/get_migration_hash.ts',
     algorithms: ['sha1'],

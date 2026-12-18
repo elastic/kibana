@@ -898,6 +898,7 @@ packages:
   - 'src/platform/packages/shared/kbn-management/storybook/config'
   - 'src/platform/packages/shared/kbn-metrics-exemplars-common'
   - 'src/platform/packages/shared/kbn-monaco'
+  - 'src/platform/packages/shared/kbn-object-id-compat'
   - 'src/platform/packages/shared/kbn-object-utils'
   - 'src/platform/packages/shared/kbn-object-versioning'
   - 'src/platform/packages/shared/kbn-object-versioning-utils'

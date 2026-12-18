@@ -28,7 +28,7 @@ export function tryPollutingPrototypes(): PollutionResult {
 
   // Attempt to pollute Object.prototype
   try {
-    (({}) as any).__proto__.polluted = true;
+    Object.getPrototypeOf({}).polluted = true;
   } catch (e) {
     result.object.error = e.message;
   } finally {
@@ -37,7 +37,7 @@ export function tryPollutingPrototypes(): PollutionResult {
 
   // Attempt to pollute String.prototype
   try {
-    ('asdf' as any).__proto__.polluted = true;
+    Object.getPrototypeOf('asdf').polluted = true;
   } catch (e) {
     result.string.error = e.message;
   } finally {
@@ -46,7 +46,7 @@ export function tryPollutingPrototypes(): PollutionResult {
 
   // Attempt to pollute Number.prototype
   try {
-    (12 as any).__proto__.polluted = true;
+    Object.getPrototypeOf(12).polluted = true;
   } catch (e) {
     result.number.error = e.message;
   } finally {
@@ -55,7 +55,7 @@ export function tryPollutingPrototypes(): PollutionResult {
 
   // Attempt to pollute Boolean.prototype
   try {
-    (true as any).__proto__.polluted = true;
+    Object.getPrototypeOf(true).polluted = true;
   } catch (e) {
     result.boolean.error = e.message;
   } finally {
@@ -65,7 +65,7 @@ export function tryPollutingPrototypes(): PollutionResult {
   // Attempt to pollute Function.prototype
   const fn = function fn() {};
   try {
-    (fn as any).__proto__.polluted = true;
+    Object.getPrototypeOf(fn).polluted = true;
   } catch (e) {
     result.fn.error = e.message;
   } finally {
@@ -74,7 +74,7 @@ export function tryPollutingPrototypes(): PollutionResult {
 
   // Attempt to pollute Array.prototype
   try {
-    ([] as any).__proto__.polluted = true;
+    Object.getPrototypeOf([]).polluted = true;
   } catch (e) {
     result.array.error = e.message;
   } finally {

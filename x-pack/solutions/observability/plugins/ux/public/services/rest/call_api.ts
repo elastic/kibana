@@ -8,7 +8,8 @@
 import type { CoreSetup, CoreStart } from '@kbn/core/public';
 import { isString, startsWith } from 'lodash';
 import { LRUCache as LRU } from 'lru-cache';
-import hash from 'object-hash';
+import { Sha256 } from '@kbn/crypto-browser';
+import { stableStringify } from '@kbn/std';
 import { enableInspectEsQueries } from '@kbn/observability-plugin/public';
 import type { FetchOptions } from '../../../common/fetch_options';
 
@@ -80,9 +81,13 @@ function isCachable(fetchOptions: FetchOptions) {
   );
 }
 
-// order the options object to make sure that two objects with the same arguments, produce produce the
-// same cache key regardless of the order of properties
+// Sort keys so that equal options produce the same cache key regardless of property order.
+// Hash the result so that the in-memory key does not contain headers or other request data.
 function getCacheKey(options: FetchOptions) {
-  const { pathname, method, body, query, headers } = options;
-  return hash({ pathname, method, body, query, headers });
+  const { pathname, method, body, query, headers, version } = options;
+  // Core treats an explicitly undefined Content-Type as a request to remove the default.
+  const hasContentType = Object.hasOwn(headers ?? {}, 'Content-Type');
+  return new Sha256()
+    .update(stableStringify({ pathname, method, body, query, headers, version, hasContentType }))
+    .digest('hex');
 }

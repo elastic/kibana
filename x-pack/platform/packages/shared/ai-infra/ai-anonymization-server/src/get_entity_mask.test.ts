@@ -48,6 +48,11 @@ describe('getEntityMask', () => {
       expect(mask).toMatch(/^HOST_NAME_/);
     });
 
+    // Captured with object-hash 3.0.0. Existing conversations contain this token.
+    it('keeps the existing token', () => {
+      expect(getEntityMask(entity)).toBe('HOST_NAME_69a3ddb8f26cfd626b9de2cee13de641aa226208');
+    });
+
     it('returns the same mask for the same inputs (deterministic)', () => {
       const mask1 = getEntityMask(entity);
       const mask2 = getEntityMask(entity);

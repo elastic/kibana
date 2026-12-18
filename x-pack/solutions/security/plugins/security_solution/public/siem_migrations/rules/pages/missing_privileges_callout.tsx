@@ -6,10 +6,12 @@
  */
 
 import React, { useMemo } from 'react';
-import hash from 'object-hash';
 import { i18n } from '@kbn/i18n';
 import { DEFAULT_ITEMS_INDEX, DEFAULT_LISTS_INDEX } from '../../../../common/constants';
-import { missingPrivilegesCallOutBody } from '../../../common/components/missing_privileges';
+import {
+  getMissingPrivilegesHash,
+  missingPrivilegesCallOutBody,
+} from '../../../common/components/missing_privileges';
 import {
   type MissingIndexPrivileges,
   type MissingPrivileges,
@@ -47,7 +49,7 @@ export const MissingPrivilegesCallOut = React.memo(() => {
       return null;
     }
 
-    const missingPrivilegesHash = hash(missingPrivileges);
+    const missingPrivilegesHash = getMissingPrivilegesHash(missingPrivileges);
     return {
       type: 'primary',
       /**

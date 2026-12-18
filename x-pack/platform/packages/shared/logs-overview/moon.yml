@@ -44,6 +44,7 @@ dependsOn:
   - '@kbn/core-ui-settings-browser-mocks'
   - '@kbn/react-hooks'
   - '@kbn/ml-common-types'
+  - '@kbn/std'
 tags:
   - shared-browser
   - package

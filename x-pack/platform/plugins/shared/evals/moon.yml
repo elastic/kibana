@@ -68,6 +68,7 @@ dependsOn:
   - '@kbn/repo-info'
   - '@kbn/ui-callout'
   - '@kbn/core-http-browser-mocks'
+  - '@kbn/object-id-compat'
 tags:
   - plugin
   - prod

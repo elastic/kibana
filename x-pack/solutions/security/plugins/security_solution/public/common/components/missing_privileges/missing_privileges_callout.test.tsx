@@ -39,4 +39,18 @@ describe('MissingPrivilegesCallOut', () => {
       )
     ).toBeInTheDocument();
   });
+
+  it('keys the dismissal by missing index and feature privileges', () => {
+    const { getByTestId } = render(
+      <TestProviders>
+        <MissingPrivilegesCallOut namespace="detections" missingPrivileges={missingPrivileges} />
+      </TestProviders>
+    );
+
+    expect(
+      getByTestId(
+        'callout-missing-user-privileges-636df47fa7e6fb26466c7aac2d3df6a0439288dbf0b7b3cb6fe6a9b0ae7a9c4f'
+      )
+    ).toBeInTheDocument();
+  });
 });

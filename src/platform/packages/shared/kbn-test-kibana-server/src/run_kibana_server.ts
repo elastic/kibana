@@ -54,6 +54,9 @@ export async function runKibanaServer(options: RunKibanaServerOptions) {
     ...(options.config.get('kbnTestServer.env') as Record<string, string | undefined>),
   };
   env.KBN_HMR ??= 'false';
+  if (installDir) {
+    env.KBN_DISABLE_PROTO ??= 'true';
+  }
 
   if (env.NO_COLOR !== undefined) {
     delete env.FORCE_COLOR;
@@ -74,7 +77,10 @@ export async function runKibanaServer(options: RunKibanaServerOptions) {
   };
 
   const prefixArgs = devMode
-    ? [Path.relative(procRunnerOpts.cwd, Path.resolve(REPO_ROOT, 'scripts/kibana'))]
+    ? [
+        '--disable-proto=delete',
+        Path.relative(procRunnerOpts.cwd, Path.resolve(REPO_ROOT, 'scripts/kibana')),
+      ]
     : [];
 
   if (options.inspect) {

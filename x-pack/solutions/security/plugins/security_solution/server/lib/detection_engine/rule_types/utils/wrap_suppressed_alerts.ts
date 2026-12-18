@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 
 import { TIMESTAMP } from '@kbn/rule-data-utils';
 import type { SuppressionFieldsLatest } from '@kbn/rule-registry-plugin/common/schemas';
@@ -51,7 +51,7 @@ export const wrapSuppressedAlerts = ({
       `${spaceId}:${completeRule.alertId}`
     );
 
-    const instanceId = objectHash([suppressionTerms, completeRule.alertId, spaceId]);
+    const instanceId = legacyObjectId([suppressionTerms, completeRule.alertId, spaceId]);
 
     const baseAlert: DetectionAlertLatest = transformHitToAlert({
       sharedParams,

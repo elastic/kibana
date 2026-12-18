@@ -9,7 +9,13 @@ import moment from 'moment';
 import sinon from 'sinon';
 import type { TransportResult, estypes } from '@elastic/elasticsearch';
 import type { FieldCapsResponse } from '@elastic/elasticsearch/lib/api/types';
-import { ALERT_REASON, ALERT_RULE_PARAMETERS, ALERT_UUID, TIMESTAMP } from '@kbn/rule-data-utils';
+import {
+  ALERT_INSTANCE_ID,
+  ALERT_REASON,
+  ALERT_RULE_PARAMETERS,
+  ALERT_UUID,
+  TIMESTAMP,
+} from '@kbn/rule-data-utils';
 
 import type { SanitizedRuleAction } from '@kbn/alerting-plugin/common';
 import { gapReasonType } from '@kbn/alerting-plugin/common';
@@ -48,6 +54,7 @@ import {
   stringifyAfterKey,
   getUnusableCursorWarning,
   getSafeNanosSortIds,
+  buildShellAlertSuppressionTermsAndFields,
 } from './utils';
 import type { SearchAfterAndBulkCreateReturnType } from '../types';
 import {
@@ -62,7 +69,13 @@ import {
 import type { ShardError } from '../../../types';
 import { ruleExecutionLogMock } from '../../rule_monitoring/mocks';
 import type { GenericBulkCreateResponse } from '../factories';
-import type { DetectionAlertLatest } from '../../../../../common/api/detection_engine/model/alerts';
+import type {
+  DetectionAlertLatest,
+  EqlShellAlertLatest,
+  WrappedAlert,
+} from '../../../../../common/api/detection_engine/model/alerts';
+import { getSharedParamsMock } from '../__mocks__/shared_params';
+import { getEqlRuleParams } from '../../rule_schema/mocks';
 import type { AlertingServerSetup } from '@kbn/alerting-plugin/server';
 
 describe('utils', () => {
@@ -1661,6 +1674,38 @@ describe('utils', () => {
 
     test('leaves millisecond timestamps untouched', () => {
       expect(getSafeNanosSortIds(['1234567891111'])).toEqual(['1234567891111']);
+    });
+  });
+
+  describe('buildShellAlertSuppressionTermsAndFields', () => {
+    // Captured with object-hash 3.0.0 before removal. Changing it breaks suppression on upgrade.
+    test('keeps the legacy instance ID', () => {
+      const sharedParams = getSharedParamsMock({
+        ruleParams: getEqlRuleParams({
+          alertSuppression: {
+            groupBy: ['host.name', 'user.name', 'agent.name'],
+            missingFieldsStrategy: 'suppress',
+          },
+        }),
+        rewrites: { spaceId: 'other-space' },
+      });
+      const shellAlert = {
+        _id: 'shell-id',
+        _index: '',
+        _source: {
+          [TIMESTAMP]: '2020-10-28T06:30:00.000Z',
+          host: { name: 'host-1' },
+          'user.name': ['user-2', 'user-1'],
+        },
+      } as unknown as WrappedAlert<EqlShellAlertLatest>;
+
+      const { _source: source } = buildShellAlertSuppressionTermsAndFields({
+        sharedParams,
+        shellAlert,
+        buildingBlockAlerts: [],
+      });
+
+      expect(source[ALERT_INSTANCE_ID]).toBe('85a2bb93767de0ebe9af9ba5dd72f75f963395f2');
     });
   });
 });

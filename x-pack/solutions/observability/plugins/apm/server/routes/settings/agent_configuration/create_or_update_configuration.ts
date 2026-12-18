@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import hash from 'object-hash';
 import { APM_AGENT_CONFIGURATION_INDEX } from '@kbn/apm-sources-access-plugin/server';
 import type {
   AgentConfiguration,
@@ -15,6 +14,7 @@ import type {
   APMIndexDocumentParams,
   APMInternalESClient,
 } from '../../../lib/helpers/create_es_client/create_internal_es_client';
+import { getAgentConfigurationEtag } from './get_agent_configuration_etag';
 
 export function createOrUpdateConfiguration({
   configurationId,
@@ -37,7 +37,7 @@ export function createOrUpdateConfiguration({
       settings: configurationIntake.settings,
       '@timestamp': Date.now(),
       applied_by_agent: false,
-      etag: hash(configurationIntake),
+      etag: getAgentConfigurationEtag(configurationIntake),
     },
   };
 

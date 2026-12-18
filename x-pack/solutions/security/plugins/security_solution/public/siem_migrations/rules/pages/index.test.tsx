@@ -6,7 +6,6 @@
  */
 
 import React from 'react';
-import hash from 'object-hash';
 import { createMemoryHistory } from 'history';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from '@kbn/shared-ux-router';
@@ -241,7 +240,8 @@ describe('Migrations: Translated Rules Page', () => {
       useMissingPrivilegesSpy.mockReturnValue(mockMissingPrivileges);
       useCalloutStorageSpy.mockReturnValue(mockVisibleCallStorageResult);
 
-      const missingPrivilegesHash = hash(mockMissingPrivileges);
+      const missingPrivilegesHash =
+        '88e07de4c038af8bcaf9f9d5ad0c6fcdfcbccd1d3af32ef96d219a4ce4f27e55';
 
       renderTestComponent({
         wrapper: TestProviderWrapper,

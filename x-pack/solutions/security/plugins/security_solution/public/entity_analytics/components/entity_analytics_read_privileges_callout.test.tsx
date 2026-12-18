@@ -332,4 +332,30 @@ describe('EntityAnalyticsReadPrivilegesCallout', () => {
     expect(screen.getByText(anomalyIndex)).toBeInTheDocument();
     expect(screen.getByText('Machine Learning')).toBeInTheDocument();
   });
+
+  it('keys the dismissal by missing index and feature privileges', () => {
+    const missingPrivileges: RiskEngineMissingPrivilegesResponse = {
+      isLoading: false,
+      hasAllRequiredPrivileges: false,
+      missingPrivileges: {
+        indexPrivileges: [[RISK_ENGINE_PRIVILEGE, ['read']]],
+        clusterPrivileges: { enable: [], run: [] },
+      },
+    };
+
+    renderCallout(
+      missingPrivileges,
+      makeEntityEnginePrivileges({}),
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+
+    expect(
+      screen.getByTestId(
+        'callout-entity-analytics-home-missing-privileges-3ee5ef4f17b2899b11a9cb77a15f900b735f9ea706d0991fd7648889ca1e2f8c'
+      )
+    ).toBeInTheDocument();
+  });
 });
