@@ -25,20 +25,6 @@ import { TAB_FACETS_MAX_LENGTH } from '../../common/tab_facets';
 
 const OFFERED_PERCENTILES = OVERVIEW_PERCENTILES.map(String);
 
-type SessionView = NonNullable<ReturnType<typeof decodeSessionView>>;
-
-/** A Sessions view of the filters `accepts`, as the URL holds it. */
-const sessionsAttribute = (accepts: (view: SessionView) => boolean) =>
-  schema.maybe(
-    schema.string({
-      maxLength: SESSION_VIEW_MAX_LENGTH,
-      validate: (value) => {
-        const view = decodeSessionView(value);
-        return view && accepts(view) ? undefined : 'Invalid Sessions view';
-      },
-    })
-  );
-
 /**
  * The attributes of a view, bounded like the params of the routes they are applied through. The
  * filters and the query are kept as the URL holds them, and are checked again when they are used.
@@ -80,8 +66,12 @@ const viewAttributesV2 = viewAttributesV1.extends(
     crashKind: schema.maybe(schema.literal('freezes')),
     errorFacets: schema.maybe(schema.string({ maxLength: TAB_FACETS_MAX_LENGTH })),
     networkFacets: schema.maybe(schema.string({ maxLength: TAB_FACETS_MAX_LENGTH })),
-    // The experience filter came in v3.
-    sessions: sessionsAttribute(({ experience }) => experience === undefined),
+    sessions: schema.maybe(
+      schema.string({
+        maxLength: SESSION_VIEW_MAX_LENGTH,
+        validate: (value) => (decodeSessionView(value) ? undefined : 'Invalid Sessions view'),
+      })
+    ),
   },
   {
     validate: (view) => {
@@ -103,8 +93,19 @@ const viewAttributesV2 = viewAttributesV1.extends(
   }
 );
 
-/** Adds the experience filter to the Sessions view. */
-const viewAttributesV3 = viewAttributesV2.extends({ sessions: sessionsAttribute(() => true) });
+/**
+ * Keeps the Sessions experience filter beside the Sessions view rather than in it: a v2 node, whose
+ * view has no such filter, ignores the attribute and reads the rest of the view.
+ */
+const viewAttributesV3 = viewAttributesV2.extends({
+  sessionsExperience: schema.maybe(
+    schema.oneOf([
+      schema.literal('good'),
+      schema.literal('tolerating'),
+      schema.literal('frustrated'),
+    ])
+  ),
+});
 
 /** Ignore unknown attributes on read, but reject invalid ones from generic saved object updates. */
 export const savedViewAttributesSchema = viewAttributesV3.extends({}, { unknowns: 'ignore' });

@@ -351,6 +351,39 @@ describe('getOtelOverviewKpis', () => {
     expect(kpis.counts.experience).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
   });
 
+  it("scores on this cluster's reach without a comparison when the view reads no summaries, as with remote clusters", async () => {
+    const { client, esClient } = setup();
+    mockKpis(client, {
+      current: [CURRENT_ROW],
+      previous: [PREVIOUS_ROW],
+      currentCounts: [CURRENT_COUNTS],
+      previousCounts: [PREVIOUS_COUNTS],
+    });
+    mockSummariesRatings(
+      client,
+      {
+        current: { good: 30, tolerating: 10, frustrated: 0 },
+        previous: { good: 20, tolerating: 10, frustrated: 10 },
+      },
+      HOUR
+    );
+
+    const kpis = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
+      esClient,
+      serviceName: 'storefront-web',
+      start: 2 * HOUR,
+      end: 3 * HOUR,
+      summaries: null,
+      scoredSummaries: reach(3 * HOUR),
+    });
+
+    // Only the current period: the comparison needs the view's own reach.
+    expect(summariesSearches(client)).toHaveLength(1);
+    expect(kpis.experienceScore).toEqual({ value: 0.875, previous: null, delta: null });
+    expect(kpis.counts.experience).toEqual({ good: 30, tolerating: 10, frustrated: 0 });
+  });
+
   it('has no Session Apdex when the range starts at or after the summaries reach', async () => {
     const { client, esClient } = setup();
     mockKpis(client, {

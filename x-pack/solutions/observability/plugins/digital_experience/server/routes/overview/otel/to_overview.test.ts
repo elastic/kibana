@@ -75,4 +75,25 @@ describe('toOverview', () => {
 
     expect(overview.apdexThreshold).toEqual(threshold);
   });
+
+  it('scores the trend from the summaries when there are no event aggregations, e.g. their index gone', () => {
+    const scored = sessionsTrend(0, { good: 8, tolerating: 2, frustrated: 0 });
+
+    const overview = toOverview(
+      'shop',
+      75,
+      HISTOGRAM,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      scored
+    );
+
+    // (8 + 2 / 2) / 10
+    expect(overview.trend).toEqual([
+      { timestamp: 0, pageLoads: 10, loadTimePercentileMs: null, experienceScore: 0.9 },
+    ]);
+    expect(overview.trendFromSummaries).toBe(true);
+  });
 });

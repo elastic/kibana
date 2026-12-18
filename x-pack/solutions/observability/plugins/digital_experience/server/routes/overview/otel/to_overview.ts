@@ -51,9 +51,11 @@ export const toOverview = (
 ): ApplicationOverview => {
   const metrics = logs?.inEnvironment;
   const events = metrics?.pageLoads.trend.buckets ?? [];
-  const estimated = sessions && mergeTrendBuckets(sessions, events);
+  // Without the events' aggregations, e.g. their index gone, the summaries are the only trend.
+  const trendSessions = sessions ?? (metrics ? undefined : scoredSessions);
+  const estimated = trendSessions && mergeTrendBuckets(trendSessions, events);
   const trend = toTrend(estimated ?? events, scoredSessions);
-  const loadTime = estimated ? sessions?.loadTime : metrics?.pageLoads.loadTime;
+  const loadTime = estimated ? trendSessions?.loadTime : metrics?.pageLoads.loadTime;
   return {
     serviceName,
     percentile,

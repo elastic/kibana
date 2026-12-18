@@ -40,12 +40,21 @@ interface GetOtelOverviewParams extends Omit<
   signal?: AbortSignal;
   /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
   summaries: SummariesReach | null;
+  /** How far this cluster's summaries reach for the Session Apdex, `summaries` by default. */
+  scoredSummaries?: SummariesReach | null;
 }
 
 const searchOtelOverview = async (
   params: GetOtelOverviewParams
 ): Promise<ApplicationOverviewResponse> => {
-  const { esClient, signal, summaries, apdexThreshold, ...rest } = params;
+  const {
+    esClient,
+    signal,
+    summaries,
+    scoredSummaries = summaries,
+    apdexThreshold,
+    ...rest
+  } = params;
   const searchParams = { ...rest, apdexThresholdMs: apdexThreshold.thresholdMs };
   const {
     start,
@@ -72,15 +81,29 @@ const searchOtelOverview = async (
   // A picker excludes its own filter, so it can still have options when the selection has no data.
   // The page loads follow the vitals to the events; the Session Apdex stays with the summaries.
   const sessions = webVitals ? trend : undefined;
-  const { aggregations: logs } = await esClient.search<never, OverviewLogsAggregations>(
-    logsSearch({
-      ...searchParams,
-      withWebVitals: !webVitals,
-      eventRanges: sessions?.eventRanges,
-      onlyPageOptions: Boolean(pickers),
-    }),
-    { signal }
-  );
+  // Without the summaries for the other metrics, e.g. with remote clusters searched, the Session
+  // Apdex still reads this cluster's reach, as the KPI row does.
+  const scoredReach = retainedSummaries(scoredSummaries);
+  const scoredTrend =
+    !useSummaries &&
+    wideBuckets &&
+    scoredReach &&
+    canReadSummaries(filters ?? {}, kuery) &&
+    summariesCoverPeriod(start, end, scoredReach)
+      ? getSessionsTrend(esClient, searchParams, scoredReach.until, signal)
+      : trend;
+  const [{ aggregations: logs }, scoredSessions] = await Promise.all([
+    esClient.search<never, OverviewLogsAggregations>(
+      logsSearch({
+        ...searchParams,
+        withWebVitals: !webVitals,
+        eventRanges: sessions?.eventRanges,
+        onlyPageOptions: Boolean(pickers),
+      }),
+      { signal }
+    ),
+    scoredTrend,
+  ]);
 
   const eventOptions = toFilterOptions(logs);
   return {
@@ -96,7 +119,7 @@ const searchOtelOverview = async (
       webVitals,
       sessions,
       apdexThreshold,
-      trend
+      scoredSessions
     ),
     environments: pickers?.environments ?? sortEnvironments(pickerEnvironments(logs)),
     filters: pickers ? { ...pickers.filters, pageUrl: eventOptions.pageUrl } : eventOptions,

@@ -145,8 +145,8 @@ const overviewRoute = createDigitalExperienceServerRoute({
       getIndices(context.core, logger),
     ]);
     // Read on every request, so a changed T applies to past data at once.
-    const [summaries, apdexThreshold] = await Promise.all([
-      getSummariesReachFor({ indices, getSessionsServices, logger }),
+    const [{ summaries, scoredSummaries }, apdexThreshold] = await Promise.all([
+      getSummariesReachesFor({ indices, getSessionsServices, logger }),
       getApdexThreshold(savedObjects.client, serviceName),
     ]);
     const esClient = elasticsearch.client.asCurrentUser;
@@ -165,6 +165,7 @@ const overviewRoute = createDigitalExperienceServerRoute({
       histogram: { interval: getHistogramInterval(start, end), timeZone },
       signal,
       summaries,
+      scoredSummaries,
       indices,
     });
   },

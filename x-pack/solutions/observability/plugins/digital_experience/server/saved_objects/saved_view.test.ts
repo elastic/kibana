@@ -72,18 +72,20 @@ describe('the saved view saved object type', () => {
     }
   });
 
-  it('adds the Sessions experience filter in v3, which v2 never wrote', () => {
-    const view = { name: 'a', sessions: encode({ version: 1, experience: 'frustrated' }) };
+  it('keeps the Sessions experience filter beside the view in v3, which a v2 node drops and reads the rest', () => {
+    const view = {
+      name: 'a',
+      sessions: encode({ version: 1, country: 'DE' }),
+      sessionsExperience: 'frustrated',
+    };
     for (const schema of [createSchema(), forwardSchema()]) {
       expect(schema.validate(view)).toEqual(view);
-      expect(() =>
-        schema.validate({ ...view, sessions: encode({ version: 1, experience: 'bad' }) })
-      ).toThrow();
+      expect(() => schema.validate({ ...view, sessionsExperience: 'bad' })).toThrow();
     }
-    expect(() => modelVersions[2].schemas.create.validate(view)).toThrow();
-    expect(() => modelVersions[2].schemas.forwardCompatibility.validate(view)).toThrow();
-    const withoutExperience = { name: 'a', sessions: encode({ version: 1, country: 'DE' }) };
-    expect(modelVersions[2].schemas.create.validate(withoutExperience)).toEqual(withoutExperience);
+    expect(modelVersions[2].schemas.forwardCompatibility.validate(view)).toEqual({
+      name: 'a',
+      sessions: view.sessions,
+    });
   });
 
   it('validates Errors and Network fields on both writes and reads in v2', () => {

@@ -173,7 +173,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ summaries: REACH }));
   });
 
-  it("reads the events when remote clusters are searched, as this cluster's task says nothing of theirs", async () => {
+  it("reads the events when remote clusters are searched, as this cluster's task says nothing of theirs, but scores on this cluster's reach", async () => {
     jest.mocked(getSummariesReach).mockResolvedValue(REACH);
 
     await runHandler({ core: remoteClustersCore(), sessionsServices: withSummaries });
@@ -181,10 +181,10 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     expect(mockedOtel).toHaveBeenCalledWith(
       expect.objectContaining({
         summaries: null,
+        scoredSummaries: REACH,
         indices: expect.objectContaining({ remoteClusters: ['*'] }),
       })
     );
-    expect(getSummariesReach).not.toHaveBeenCalled();
   });
 
   it('converts the ISO range to epoch milliseconds and passes an abort signal', async () => {
