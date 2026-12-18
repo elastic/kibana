@@ -19,10 +19,16 @@ import type { BaseParams } from '@kbn/reporting-common/types';
 import type { ScheduleType } from '@kbn/reporting-server';
 import { cryptoFactory } from '@kbn/reporting-server';
 import rison from '@kbn/rison';
+import {
+  MAX_DEVICE_PIXELS,
+  PAGE_RENDER_MAX_CAPTURE_WIDTH,
+  getCaptureViewport,
+} from '@kbn/screenshotting-common';
 
 import type { RruleSchedule } from '@kbn/task-manager-plugin/server';
 import type { RawNotification } from '../../../saved_objects/scheduled_report/schemas/latest';
 import { checkParamsVersion } from '../../../lib';
+import { isScreenshotExportType } from '../../../lib/screenshotting_availability';
 import { type Counters } from '..';
 import type { ReportingCore } from '../../..';
 import type { ReportingRequestHandlerContext, ReportingUser } from '../../../types';
@@ -194,6 +200,38 @@ export abstract class RequestHandler<
     }
 
     return null;
+  }
+
+  /**
+   * Refuses a PNG or PDF report too large for page-render-service to capture, when it renders
+   * reports. Checked up front so the user gets the reason now rather than from a failed report.
+   */
+  protected async checkCaptureSize(
+    exportTypeId: string,
+    jobParams: BaseParams
+  ): Promise<IKibanaResponse | null> {
+    const { reporting, res } = this.opts;
+    if (!isScreenshotExportType(exportTypeId)) {
+      return null;
+    }
+
+    const { pageRenderScreenshotting } = await reporting.getPluginStartDeps();
+    const { devicePixels } = getCaptureViewport(jobParams.layout, {
+      maxWidth: PAGE_RENDER_MAX_CAPTURE_WIDTH,
+    });
+    if (!pageRenderScreenshotting || devicePixels === undefined) {
+      return null;
+    }
+    if (devicePixels <= MAX_DEVICE_PIXELS) {
+      return null;
+    }
+
+    return res.badRequest({
+      body: i18n.translate('xpack.reporting.requestHandler.captureTooLargeError', {
+        defaultMessage:
+          'This page is too large for a PNG or PDF report. Use a print-optimized PDF, or make the dashboard smaller.',
+      }),
+    });
   }
 
   protected async encryptHeaders() {
