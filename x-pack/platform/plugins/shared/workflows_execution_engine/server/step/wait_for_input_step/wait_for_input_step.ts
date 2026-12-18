@@ -24,7 +24,10 @@ import {
   isRecord,
   resolveConditionalSchema,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
-import { normalizeFieldsToJsonSchema } from '@kbn/workflows/spec/lib/field_conversion';
+import {
+  applyInputDefaults,
+  normalizeFieldsToJsonSchema,
+} from '@kbn/workflows/spec/lib/field_conversion';
 import {
   invalidateHitlExternalResumeTokenIfPresent,
   mintHitlExternalResumeToken,
@@ -53,8 +56,10 @@ import { sendWaitForInputNotifications } from '../hitl_notifications/send_wait_f
 import type { CancellableNode, NodeImplementation } from '../node_implementation';
 
 // A resume can come from any client. As for run inputs, the response gets the defaults of the
-// active branches and loses the values that only an inactive branch declares. The branches come
-// from the validator's values, as in the resume form. A response that is not valid stays as sent.
+// active branches and loses the values that only an inactive branch declares. Only the branches
+// come from the validator's values, as in the resume form: its values strip nested objects, and
+// `applyInputDefaults` fills an omitted array with `[]`, which could match another `if`.
+// A response that is not valid stays as sent.
 const toActiveResponse = (
   stepInput: unknown,
   input: Record<string, unknown> | undefined
@@ -70,10 +75,12 @@ const toActiveResponse = (
   if (!result.success) {
     return response;
   }
-  return dropInactiveBranchFields(normalized, resolveConditionalSchema(normalized, result.data), {
-    ...response,
-    ...result.data,
-  });
+  const resolved = resolveConditionalSchema(normalized, result.data);
+  return dropInactiveBranchFields(
+    normalized,
+    resolved,
+    applyInputDefaults(response, resolved) ?? response
+  );
 };
 
 export class WaitForInputStepImpl implements NodeImplementation, CancellableNode {
