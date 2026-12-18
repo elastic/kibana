@@ -26,6 +26,7 @@ export const useUserActionsPagination = ({
     isError: isErrorInfiniteUserActions,
     hasNextPage,
     fetchNextPage,
+    isFetching,
     isFetchingNextPage,
     isPreviousData,
   } = useInfiniteFindCaseUserActions(caseId, userActivityQueryParams, true);
@@ -34,14 +35,14 @@ export const useUserActionsPagination = ({
     if (
       userActivityQueryParams.showAll &&
       hasNextPage &&
-      !isFetchingNextPage &&
+      !isFetching &&
       !isErrorInfiniteUserActions
     ) {
       void fetchNextPage();
     }
   }, [
     hasNextPage,
-    isFetchingNextPage,
+    isFetching,
     fetchNextPage,
     userActivityQueryParams.showAll,
     caseInfiniteUserActionsData,
