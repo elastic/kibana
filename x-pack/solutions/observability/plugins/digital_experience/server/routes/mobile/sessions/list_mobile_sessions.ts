@@ -416,7 +416,7 @@ export const listMobileSessions = async (
       filters: {
         serviceName: params.serviceName,
         filters: params.filters ?? {},
-        ...(params.kuery ? { kuery: params.kuery } : {}),
+        ...(params.kuery ? { kuery: withFreeTextTerms(params.kuery) } : {}),
       },
       start: params.start,
       end: params.end,
