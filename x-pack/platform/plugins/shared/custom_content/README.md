@@ -1,6 +1,6 @@
 # custom_content
 
-A Kibana dashboard embeddable that renders AI-generated or hand-authored HTML panels, optionally backed by a live ES|QL query.
+A Kibana embeddable that renders AI-generated or hand-authored HTML, optionally backed by live ES|QL queries. The same state renders as a dashboard panel or on its own, anywhere `@kbn/custom-content-renderer` is used.
 
 > **Technical preview** — custom panels are in technical preview and may change or be removed in a future release.
 
@@ -10,21 +10,22 @@ A `custom_content` panel stores two pieces of state (both optional) alongside th
 
 | Field | Type | Purpose |
 |-------|------|---------|
-| `esql_query` | `string[] \| undefined` | Optional ES\|QL queries whose results are injected into the template at render time. The first is the panel's main query (`rows`); up to ten are allowed (`CUSTOM_CONTENT_MAX_ESQL_QUERIES`) and the rest are read by position as `queries[n]`. The whole list is passed around as one array; only the chat attachment keeps the first query in its own field (`esql_query`, with the rest in `additional_esql_queries`), read by `readContextQueries`. The edit flyout and the agent tools can both add, change and (for the flyout, from the end) remove queries |
+| `esql_query` | `string[] \| undefined` | Optional ES\|QL queries whose results are injected into the template at render time. The first is the panel's main query (`rows`); up to ten are allowed (`CUSTOM_CONTENT_MAX_ESQL_QUERIES`) and the rest are read by position as `queries[n]`. The whole list is passed around as one array; only the chat attachment keeps the first query in its own field (`esql_query`, with the rest in `additional_esql_queries`), read by `readContextQueries`. The edit flyout and the builder can both add, change and (for the flyout, from the end) remove queries |
 | `template` | `string \| undefined` | LiquidJS HTML template — the actual rendered content |
 
-Panels are saved as part of the dashboard's serialized state (standard embeddable contract, `server/embeddable/schemas.ts`). No separate saved object is created. Both `template` and `esql_query` participate in unsaved-change detection (`esql_query` compares with `deepEquality`, since a fresh array would otherwise look changed on every serialize).
+On a dashboard, the panel is saved as part of the dashboard's serialized state (standard embeddable contract, `server/embeddable/schemas.ts`). No separate saved object is created. Both `template` and `esql_query` participate in unsaved-change detection (`esql_query` compares with `deepEquality`, since a fresh array would otherwise look changed on every serialize).
 
-The template is the source of truth for what renders. It is either generated server-side (agent builder, or "Generate with chat" from the flyout) or hand-authored in the flyout's editor. Nothing is regenerated at render time.
+The template is the source of truth for what renders. It is either generated server-side (see [Building custom content outside the flyout](#building-custom-content-outside-the-flyout)) or hand-authored in the flyout's editor. Nothing is regenerated at render time.
 
 ### Shared packages
 
 | Package | Contents |
 |---------|----------|
 | `@kbn/custom-content-common` | Constants (embeddable type, size limits, CSP meta), the zod state schema, the data queries schema (`customContentDataQueriesSchema`), `stripMarkdownFences` |
+| `@kbn/custom-content-renderer` | `CustomContentComponent`, the empty prompt, ES\|QL fetching, template filling and HTML preparation, for rendering the state outside the embeddable |
 | `@kbn/custom-content-server` | `createCustomContentTemplateResolver` (the LLM template generator) and `sanitizeCellValue` |
 
-Both packages are separate from `agent_builder_dashboards` because this plugin and the dashboard generation tool consume the same code.
+The packages are separate from this plugin so that code outside it can build and render the same state.
 
 ## Entry points
 
@@ -60,7 +61,7 @@ template + esqlQuery
 
 All paths bypass the LLM entirely at render time. Template generation happens once at creation or edit time, not on every render.
 
-The resulting HTML is rendered in an `<iframe srcDoc={...}>` whose `sandbox` is `CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY` (user-initiated top navigation, never scripts), with `allow-same-origin` added (`CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN`) only for a host that listens to clicks, which is the dashboard panel and not the chat card. The preview, and a panel in a non-interactive view, use `sandbox=""`. "Run Preview" from the flyout pushes HTML through a separate `previewHtml$` subject that takes precedence over the saved template, so users can see a draft without saving it; it is cleared when the flyout closes or when a non-reload fetch arrives.
+The resulting HTML is rendered in an `<iframe srcDoc={...}>` whose `sandbox` is `CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY` (user-initiated top navigation, never scripts), with `allow-same-origin` added (`CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN`) only for a host that listens to clicks, such as the dashboard panel. The preview, and a panel in a non-interactive view, use `sandbox=""`. "Run Preview" from the flyout pushes HTML through a separate `previewHtml$` subject that takes precedence over the saved template, so users can see a draft without saving it; it is cleared when the flyout closes or when a non-reload fetch arrives.
 
 ### Unified search
 
@@ -141,42 +142,36 @@ A blank query that has filled queries after it is not allowed to stay: the templ
 
 ## Agent builder integration
 
-When `agentBuilder` is available (optional plugin dependency), the panel participates in two ways.
-
-### 1. Add a panel to chat
-
-The panel has no chat flow of its own: "Refine with chat", on an empty panel or in the edit flyout, runs the dashboard's "Add to chat" action (`agent_builder_dashboards`). It adds the dashboard and a copy of the panel to the chat; the agent edits the panel with the dashboard generation tool, which also updates the copy. From the flyout, the copy holds the unsaved draft, which an edit then starts from.
+When `agentBuilder` is available (optional plugin dependency), "Generate with chat" on an empty panel and "Refine with chat" in the edit flyout run the `ADD_TO_CHAT_ACTION_ID` action with the panel. The panel has no chat flow of its own: the action's owner decides what the conversation gets. From the flyout, the panel passes the unsaved draft, queries included, so an edit starts from it.
 
 Conversations from before this flow can still hold a `platform.custom_content.panel_context` attachment. It is registered read-only (`server/attachment_types/custom_content_context.ts`, `public/attachment_types/custom_content_context.tsx`) so those conversations still render.
 
-### 2. Agent-driven dashboard creation and editing
+### Building custom content outside the flyout
 
-The dashboard generation tool in `agent_builder_dashboards` treats custom content as a generated panel, like Lens and Vega: `type: "custom_content"` (schemas in `.../dashboard-agent-authoring/src/panels/custom_content/index.ts`). The agent supplies `query` (what to display, or what to change) and `dataQueries` or `removeAllQueries` (one of them is required when adding a panel); it never supplies `template`. The server builds the panel in `.../resolvers/custom_content_panel_resolver.ts`, a thin adapter on the custom content builder (see below), in the same parallel phase as the tool's other generated panels.
+The state is not tied to a dashboard. A caller builds it with `buildCustomContentConfig` (`@kbn/agent-builder-visualizations-server`), next to `buildLensConfig` and `buildVegaConfig`, and can store it as a dashboard panel (`type: "custom_content"`) or render it on its own with `CustomContentComponent` (`@kbn/custom-content-renderer`). The caller supplies `query` (what to display, or what to change) and `dataQueries` or `removeAllQueries` (one of them is required for a new panel); it never supplies `template`.
 
-A static panel has no query: a new panel must say which kind it is (there is no default). `removeAllQueries: true` is static, so a banner never gets a stray `ROW` query, and omitting both is a validation error, so a panel that should show data can't silently be generated with no data and invented numbers. With `dataQueries` the server generates a query for each entry from its `description` (and `index`). On an edit, omitting `dataQueries` keeps the current queries, an entry with a `description` regenerates the query at its position from the stored one, `{}` keeps it, and `removeAllQueries: true` removes every query. The visualization tool (`create_visualization` with `target.type: "custom_content"`) uses the same vocabulary.
-
-An edit targets a panel by its id in `panels`, so this path can reach any custom content panel on the dashboard whether or not it has a chat attachment.
+A static panel has no query: a new panel must say which kind it is (there is no default). `removeAllQueries: true` is static, so a banner never gets a stray `ROW` query, and omitting both is a validation error, so a panel that should show data can't silently be generated with no data and invented numbers. With `dataQueries` the server generates a query for each entry from its `description` (and `index`). On an edit, omitting `dataQueries` keeps the current queries, an entry with a `description` regenerates the query at its position from the stored one, `{}` keeps it, and `removeAllQueries: true` removes every query.
 
 ### Panels with several queries
 
-A panel can have up to ten queries. The template reads the first as `rows` and the n-th as `queries[n].rows`, and the agent and the flyout can both create and change them:
+A panel can have up to ten queries. The template reads the first as `rows` and the n-th as `queries[n].rows`, and the builder and the flyout can both create and change them:
 
-- The agent describes the queries in `dataQueries`, by position, in the dashboard generation tool and `create_visualization`. An entry with a `description` generates the query at that position (on an edit, from the stored one, so the parts the request does not change survive), one with `esql` replaces it as it is, `{}` keeps it, and an entry past the stored queries adds one. Queries the request does not name are kept, and `removeAllQueries: true` removes every query. A single query is just one entry.
+- The caller describes the queries in `dataQueries`, by position. An entry with a `description` generates the query at that position (on an edit, from the stored one, so the parts the request does not change survive), one with `esql` replaces it as it is, `{}` keeps it, and an entry past the stored queries adds one. Queries the request does not name are kept, and `removeAllQueries: true` removes every query. A single query is just one entry.
 - The read-only context attachment carries the queries as `esql_query` (the first) and `additional_esql_queries`, and its text lists each one with the name the template reads it by (`queries[1]`, …).
-- The tools pass the panel's queries to `buildCustomContentConfig` in `existing`, so an edit that does not name a query keeps it. "Refine with chat" from the flyout adds the queries of the draft to the panel copy, so an agent update starts from what the user is editing.
+- Callers pass the panel's queries to `buildCustomContentConfig` in `existing`, so an edit that does not name a query keeps it. "Refine with chat" from the flyout passes the queries of the draft, so an edit starts from what the user is editing.
 - The template resolver is told about every query. For each query after the first it gives the model the text and the name the template reads it by. A query of any position that is new or changing is also run, all at once, so the model sees its columns; one that is not changing is not run, because the template that already reads it describes it. That holds for the first query and the others alike, so a change to `queries[2]` is sampled even when the first query is untouched. A restyle runs nothing and still keeps the `queries[n]` references. When the panel has several queries the system prompt also explains the `queries[n]` naming and how to use each query (`MULTI_QUERY_DATA_MODEL_GUIDANCE` in the resolver). Panels with one query get the same prompt as before.
 - The query generator is told separately when a panel has several queries: its instructions (`CUSTOM_CONTENT_MULTI_QUERY_INSTRUCTIONS` in `custom_content_esql.ts`) say that each query feeds one part of the template, that headline numbers come back as one row, and that columns are named in `snake_case`.
 - Sampling errors name the query that failed when the panel has several (`Query 2 (queries[1]): …`), and the request fails instead of writing a template for data it could not read.
 
-### One builder for the two flows
+### The builder
 
-The dashboard generation tool and `create_visualization` both build a custom content panel with `buildCustomContentConfig` (`@kbn/agent-builder-visualizations-server`), next to `buildLensConfig` and `buildVegaConfig`. Both take the same input, `dataQueries` or `removeAllQueries`, and pass it on as it is; none of them decides anything about the query or the template itself.
+Every caller builds a panel with `buildCustomContentConfig` and passes `dataQueries` or `removeAllQueries` on as it is; no caller decides anything about the query or the template itself.
 
 The builder is told what to do with the queries in one way: `dataQueries`, by position (a `description` generates or regenerates the query there, `esql` replaces it, `{}` keeps it, a position past the stored queries adds one, and queries not listed are kept), or `removeAllQueries` to make the panel static. Without either, an edit keeps the stored queries, so a style-only edit never pays for generation. Generation uses the custom content instructions (one row per item shown, `LIMIT 100` unless the user names a number, funnel steps in the order listed, `FORK` for steps with their own filter) and gets the stored query at that position, so edits modify it instead of starting over. When the panel ends up with several queries the generator is also told that each one feeds one part of the template. The builder throws, with the reason, when no query is produced. A new panel with no data must therefore be declared static (`removeAllQueries: true`) rather than sent through generation.
 
 Then it writes the template with the template resolver, but only when there is something to write: a new panel, a prompt, or a query that changed. An edit with no prompt that keeps the query keeps its template and makes no model call. An edit that only replaces or removes the query writes the template again, with an empty prompt, so it reads the columns the new query returns.
 
-Each tool validates its own input at its edge, in its own parameter names (the dashboard tool's plan-time rules, `create_visualization`'s checks); the builder does not repeat that.
+Each caller validates its own input at its edge, in its own parameter names; the builder does not repeat that.
 
 ### The shared template resolver
 
@@ -187,9 +182,9 @@ Each tool validates its own input at its edge, in its own parameter names (the d
 
 It takes all the panel's queries as one list (`esqlQueries`: the first is `rows`, the others `queries[1]`, `queries[2]`, ...) and which of them are new or changing (`changedQueries`, one flag per position; only those are run to sample their columns). A panel with no queries gets the static prompt.
 
-When a query is changing it samples 3 rows (`appendLimitToQuery`) to give the LLM the real schema and representative values. A query that refers to a dashboard control (`?name`) is generated and sampled with that control's value, since an unbound parameter is an error: the dashboard generation tool reads them from the dashboard's saved ES|QL controls, pinned or in the grid (a control in a section applies only to panels in that section). Like the live control, a control with static values passes numeric-looking options as numbers, and one whose values come from a query casts them by the column type its query returns (found once, only when a query being generated or sampled uses that control's variable, by running the control's query with `LIMIT 0` over the dashboard's time range; guessed from the value, like the live control does, if that fails). `create_visualization` has no control values to pass. When only the prompt changes, it skips sampling and asks the LLM to refine the existing template in place, preserving layout and colors. Output is stripped of markdown fences and validated before it is returned.
+When a query is changing it samples 3 rows (`appendLimitToQuery`) to give the LLM the real schema and representative values. A query that refers to a control (`?name`) is generated and sampled with the value the caller passes in `esqlVariables`, since an unbound parameter is an error. A caller with no controls passes none. When only the prompt changes, it skips sampling and asks the LLM to refine the existing template in place, preserving layout and colors. Output is stripped of markdown fences and validated before it is returned.
 
-**A sampling failure fails the resolve.** The sample is the only source of real column names, so a template generated after it fails references invented columns whatever the cause — and persisting that yields a panel that breaks at render with no explanation. Failing instead gives the caller something it can act on. The error message distinguishes the cause so the agent does not act on the wrong one:
+**A sampling failure fails the resolve.** The sample is the only source of real column names, so a template generated after it fails references invented columns whatever the cause — and persisting that yields a panel that breaks at render with no explanation. Failing instead gives the caller something it can act on. The error message distinguishes the cause so the caller does not act on the wrong one:
 
 | Cause | Message |
 |-------|---------|
@@ -199,15 +194,15 @@ When a query is changing it samples 3 rows (`appendLimitToQuery`) to give the LL
 
 A valid query that matches no rows is **not** a failure — Elasticsearch returns the real columns with empty values, and the template is generated with a "no rows available for the current time range" note.
 
-Callers already surface this: the dashboard generation tool records a failure and skips the panel (on an edit, the existing panel is left untouched). The dashboard skill instructs the agent to explain each `data.failures` entry to the user.
+Callers are expected to surface the error and leave an existing panel untouched.
 
 ## Security
 
 Templates are rendered inside a sandboxed `<iframe>` with a strict CSP meta tag (`default-src 'none'; style-src 'unsafe-inline'`). JavaScript cannot execute inside a rendered panel regardless of template content, and the CSP blocks all outbound network requests, so external scripts, fonts, and images cannot load either. `DOMPurify` sanitizes the HTML before injection as an additional layer, and links are rewritten to point only at the Dashboards and Discover apps.
 
-The sandbox is `allow-top-navigation-by-user-activation`, with `allow-same-origin` added only for a panel that listens to clicks: the host passes `onInteraction` and the template has an element with `data-cc-action`. The chat card renders model output and listens to nothing, and a panel with nothing to click has no use for it, so neither gets the origin of Kibana. `allow-same-origin` is safe only because `allow-scripts` is absent, which the browser enforces whatever the content holds. Never add `allow-scripts` next to it: together they let the content remove its own sandbox. The host is the only code that touches the frame's document, and it reads attributes as text through prototype methods, so the content cannot replace what it calls.
+The sandbox is `allow-top-navigation-by-user-activation`, with `allow-same-origin` added only for a panel that listens to clicks: the host passes `onInteraction` and the template has an element with `data-cc-action`. A host that listens to nothing, and a panel with nothing to click, has no use for it, so neither gets the origin of Kibana. `allow-same-origin` is safe only because `allow-scripts` is absent, which the browser enforces whatever the content holds. Never add `allow-scripts` next to it: together they let the content remove its own sandbox. The host is the only code that touches the frame's document, and it reads attributes as text through prototype methods, so the content cannot replace what it calls.
 
-In a panel that listens to clicks (see above), the sanitizer removes form controls (`<form>`, `<input>`, `<textarea>`, `<select>`, `<label>`), keeping their text; the chat card, and any panel without a click-to-filter button, keep them, so CSS-only tabs (radio inputs with labels) work there. A panel that mixes tabs with click to filter loses its tabs. A browser clicks a button for the user when they click a `<label>` that points at it, or press Enter in a form, and those clicks are trusted, so `isTrusted` alone cannot tell them from a click on the button. For an expandable section use `<details>` with a `<summary>`. The host is the only code that touches the frame's document, and it reads attributes as text through prototype methods, so the content cannot replace what it calls.
+In a panel that listens to clicks (see above), the sanitizer removes form controls (`<form>`, `<input>`, `<textarea>`, `<select>`, `<label>`), keeping their text; a host that listens to nothing, and any panel without a click-to-filter button, keep them, so CSS-only tabs (radio inputs with labels) work there. A panel that mixes tabs with click to filter loses its tabs. A browser clicks a button for the user when they click a `<label>` that points at it, or press Enter in a form, and those clicks are trusted, so `isTrusted` alone cannot tell them from a click on the button. For an expandable section use `<details>` with a `<summary>`. The host is the only code that touches the frame's document, and it reads attributes as text through prototype methods, so the content cannot replace what it calls.
 
 Only `{{ }}` HTML-escapes a value in liquidjs. The `raw` filter and the `echo` and `cycle` tags write one as markup, so a generated template that uses them is rejected when it is validated server-side. The renderer covers a panel saved through the API or made before: the filter returns the value for `{{ }}` to escape, and `echo` (also inside a `liquid` block) and `cycle` are wrapped (`registerEscapedTags`) so that whatever they write, or return for the renderer to write, is escaped with the same filter `{{ }}` uses. A saved panel that uses `cycle` for alternating rows keeps rendering, and so does one that only writes text with `echo`; one that writes markup of its own (`echo '<div>'`, `cycle '<b>', '</b>'`) now shows it as text, because the engine cannot tell the author's literal from data. The wrapper relies on how liquidjs writes and escapes, so the tests compare each form with `{{ }}` for the same values: a liquidjs upgrade that changed either would fail them.
 

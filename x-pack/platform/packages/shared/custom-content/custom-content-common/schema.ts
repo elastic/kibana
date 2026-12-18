@@ -42,8 +42,8 @@ const isNotBlank = (value: string) => value.trim().length > 0;
 const BLANK_MESSAGE = 'Must not be blank. Leave it out to keep the query at this position.';
 
 /**
- * A panel's queries as an agent asks for them, by position. Shared by the chat tool, the
- * dashboard generation tool and `create_visualization`, so all describe the same thing to the model.
+ * A panel's queries as an agent asks for them, by position. Shared by every tool that builds custom
+ * content, so all describe the same thing to the model.
  */
 export const customContentDataQueriesSchema = lazySchema(() =>
   z
