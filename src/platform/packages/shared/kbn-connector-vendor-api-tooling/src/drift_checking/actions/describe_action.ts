@@ -20,7 +20,7 @@ import { toRecordedFieldUse } from '../../record_connectors/record/recorded_fiel
 import type { UpdateVendorApiResult } from '../../record_connectors/record/update_vendor_api_types';
 import type { ManifestCall, VendorApiManifest } from '../../shared/common/manifest';
 import type { ResponseProblems } from '../sources/response_problems';
-import type { ActionDrift, StaleCorrection } from '../drift_types';
+import type { ActionDrift, ActionFieldChange, StaleCorrection } from '../drift_types';
 import { isNamedCall } from '../../shared/common/manifest';
 import { graphQLRootFieldOf, operationLabel } from '../../shared/common/matched_operation';
 import { compareGraphQLFields } from './compare_graphql_fields';
@@ -113,35 +113,42 @@ export const describeAction = ({
   const tracked =
     recorded.length > 0 && recorded.every((result) => !result.untracked?.includes(action));
   // Where the operation still is in the latest spec, the fields it reads are compared.
-  const fieldChanges = operations.flatMap(({ source, method, path: opPath, operation, latest }) => {
-    const key = operationLabel({ source, method, path: opPath });
-    const fields = fieldUse[key]?.read ?? [];
-    if (isGraphQL(source)) {
-      const [committed, current] = [sdlOf(snapshotResult, source), sdlOf(latestResult, source)];
-      return committed && current && fields.length > 0
-        ? compareGraphQLFields(
-            committed,
-            current,
-            { method, path: opPath },
-            fields,
-            fieldUse[key]?.aliased,
-            fieldUse[key]?.conditions
-          ).map(({ field, changes }) => ({ operation, field, changes }))
-        : [];
+  const fieldChanges = operations.flatMap(
+    ({ source, method, path: opPath, operation, latest }): ActionFieldChange[] => {
+      const key = operationLabel({ source, method, path: opPath });
+      const fields = fieldUse[key]?.read ?? [];
+      if (isGraphQL(source)) {
+        const [committed, current] = [sdlOf(snapshotResult, source), sdlOf(latestResult, source)];
+        return committed && current && fields.length > 0
+          ? compareGraphQLFields(
+              committed,
+              current,
+              { method, path: opPath },
+              fields,
+              fieldUse[key]?.aliased,
+              fieldUse[key]?.conditions
+            ).map(({ field, changes }) => ({ operation, field, changes }))
+          : [];
+      }
+      const [before, after] = [snapshotSpecs?.[source], latestSpecs?.[source]];
+      if (!before || !after || fields.length === 0 || latest?.status === 'missing') {
+        return [];
+      }
+      return compareFields({
+        before,
+        after,
+        method,
+        path: opPath,
+        latestPath: latest?.status === 'moved' ? latest.path : opPath,
+        fields,
+      }).map(({ field, changes, newValues }) => ({
+        operation,
+        field,
+        changes,
+        ...(newValues ? { newValues } : {}),
+      }));
     }
-    const [before, after] = [snapshotSpecs?.[source], latestSpecs?.[source]];
-    if (!before || !after || fields.length === 0 || latest?.status === 'missing') {
-      return [];
-    }
-    return compareFields({
-      before,
-      after,
-      method,
-      path: opPath,
-      latestPath: latest?.status === 'moved' ? latest.path : opPath,
-      fields,
-    }).map(({ field, changes }) => ({ operation, field, changes }));
-  });
+  );
   // GraphQL changes name a type's field, so the field use is resolved to those too.
   const graphqlUse = Object.fromEntries(
     operations.flatMap(({ source, method, path: opPath }) => {

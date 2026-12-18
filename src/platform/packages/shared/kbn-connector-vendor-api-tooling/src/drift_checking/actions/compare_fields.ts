@@ -17,6 +17,8 @@ export interface FieldChange {
   /** Its path in the response schema, as `FieldUse` names it, e.g. `items/state`. */
   readonly field: string;
   readonly changes: readonly string[];
+  /** The values an enum gained, which running the action against them can verify. */
+  readonly newValues?: readonly string[];
 }
 
 type Schema = Record<string, unknown>;
@@ -187,15 +189,19 @@ interface FieldInSpec extends FieldSchemas {
   readonly document: OpenApiDocument;
 }
 
-const describeChanges = (before: FieldInSpec, after: FieldInSpec): string[] => {
+const describeChanges = (
+  before: FieldInSpec,
+  after: FieldInSpec
+): { changes: string[]; newValues: string[] } => {
   if (before.schemas.length === 0) {
     // Undocumented in the committed snapshot: nothing to compare.
-    return [];
+    return { changes: [], newValues: [] };
   }
   if (after.schemas.length === 0) {
-    return ['not in the latest spec'];
+    return { changes: ['not in the latest spec'], newValues: [] };
   }
   const changes: string[] = [];
+  const addedValues: string[] = [];
   const [typesBefore, typesAfter] = [typesOf(before.schemas), typesOf(after.schemas)];
   const added = [...typesAfter].filter((type) => !typesBefore.has(type));
   const removed = [...typesBefore].filter((type) => !typesAfter.has(type));
@@ -226,6 +232,7 @@ const describeChanges = (before: FieldInSpec, after: FieldInSpec): string[] => {
     const gone = [...enumBefore].filter((value) => !enumAfter.has(value));
     if (newValues.length > 0) {
       changes.push(`new values: ${list(newValues)}`);
+      addedValues.push(...[...newValues].sort());
     }
     if (gone.length > 0) {
       changes.push(`values removed: ${list(gone)}`);
@@ -234,7 +241,7 @@ const describeChanges = (before: FieldInSpec, after: FieldInSpec): string[] => {
   if (before.required && !after.required) {
     changes.push('no longer always present');
   }
-  return changes;
+  return { changes, newValues: addedValues };
 };
 
 /**
@@ -264,10 +271,12 @@ export const compareFields = ({
     return [];
   }
   return fields.flatMap((field) => {
-    const changes = describeChanges(
+    const { changes, newValues } = describeChanges(
       { document: before, ...fieldAt(before, rootsBefore, field) },
       { document: after, ...fieldAt(after, rootsAfter, field) }
     );
-    return changes.length > 0 ? [{ field, changes }] : [];
+    return changes.length > 0
+      ? [{ field, changes, ...(newValues.length > 0 ? { newValues } : {}) }]
+      : [];
   });
 };

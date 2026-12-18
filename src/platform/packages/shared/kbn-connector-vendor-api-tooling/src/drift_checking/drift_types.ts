@@ -141,6 +141,8 @@ export interface ActionFieldChange {
   readonly operation: string;
   readonly field: string;
   readonly changes: readonly string[];
+  /** The values an enum gained, until running the action against them verifies them. */
+  readonly newValues?: readonly string[];
 }
 
 /** An overlay action that matches nothing in the latest specs. */

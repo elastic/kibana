@@ -70,7 +70,11 @@ describe('compareFields', () => {
 
     expect(compare(after, ['items/id', 'items/state', 'items/duo', 'items/created'])).toEqual([
       { field: 'items/id', changes: ['can now be null'] },
-      { field: 'items/state', changes: ['new values: locked', 'no longer always present'] },
+      {
+        field: 'items/state',
+        changes: ['new values: locked', 'no longer always present'],
+        newValues: ['locked'],
+      },
       { field: 'items/duo', changes: ['type string → boolean'] },
       { field: 'items/created', changes: ['format date-time → date'] },
     ]);
@@ -110,10 +114,10 @@ describe('compareFields', () => {
     });
 
     expect(compareSchemas(wrapped(['active']), wrapped(['active', 'locked']))).toEqual([
-      { field: 'items/state', changes: ['new values: locked'] },
+      { field: 'items/state', changes: ['new values: locked'], newValues: ['locked'] },
     ]);
     expect(compareSchemas(nullable(['active']), nullable(['active', 'locked']))).toEqual([
-      { field: 'items/state', changes: ['new values: locked'] },
+      { field: 'items/state', changes: ['new values: locked'], newValues: ['locked'] },
     ]);
     // Each part of an allOf limits the field, so the values are those every part allows.
     expect(
@@ -122,7 +126,11 @@ describe('compareFields', () => {
         { allOf: [{ enum: ['active', 'archived', 'locked'] }, { enum: ['active', 'locked'] }] }
       )
     ).toEqual([
-      { field: 'items/state', changes: ['new values: locked', 'values removed: archived'] },
+      {
+        field: 'items/state',
+        changes: ['new values: locked', 'values removed: archived'],
+        newValues: ['locked'],
+      },
     ]);
     // A branch without a list of values allows any value.
     expect(

@@ -36,6 +36,7 @@ import {
   movesOf,
 } from './sources/check_sources';
 import { describeAction, describeStaleCorrection } from './actions/describe_action';
+import { verifyEnumValues } from './actions/verify_enum_values';
 /** What every comparison of one connector shares. */
 interface DriftContext extends Pick<DetectDriftOptions, 'connector' | 'folder' | 'now' | 'log'> {
   readonly manifest: VendorApiManifest;
@@ -48,16 +49,16 @@ interface DriftContext extends Pick<DetectDriftOptions, 'connector' | 'folder' |
 }
 
 // The drift against one comparison: the latest specs, or the newer versions.
-const driftOf = (
+const driftOf = async (
   { connector, manifest, snapshot, checkedAt, folder, overlay }: DriftContext,
   comparison: LatestComparison | undefined,
   sourcesOf: Readonly<Record<string, SourceDrift>>
-): ConnectorDrift => {
+): Promise<ConnectorDrift> => {
   const latestSpecs = comparison?.result?.specs;
   const serversCorrection = overlay?.actions.findIndex(({ target }) =>
     /^\$\.servers\b/.test(target.trim())
   );
-  const actions = Object.keys(recordedActionsOf(connector))
+  const described = Object.keys(recordedActionsOf(connector))
     .sort()
     .map((action) =>
       describeAction({
@@ -71,6 +72,11 @@ const driftOf = (
         latestResponseProblems: comparison?.responseProblems,
       })
     );
+  // The values an enum gained are run against the regenerated artifacts, which tell whether the
+  // handlers cope with them.
+  const actions = comparison?.copy
+    ? await verifyEnumValues({ connector, directory: comparison.copy, actions: described })
+    : described;
   const drift = {
     connector: connector.metadata.id,
     sources: sourcesOf,
@@ -165,10 +171,17 @@ const checkNewer = async (
       directory: baseline,
       manifest: (await readManifest(baseline)) ?? manifest,
       moved,
+      keep: true,
     });
-    const drift = driftOf(context, comparison, checkedSourcesOf(moved, comparison.sources));
-    const validates = refreshOutcomeOf(drift) !== 'issue';
-    return { sources: moves, validates, sentByConnector, drift };
+    try {
+      const drift = await driftOf(context, comparison, checkedSourcesOf(moved, comparison.sources));
+      const validates = refreshOutcomeOf(drift) !== 'issue';
+      return { sources: moves, validates, sentByConnector, drift };
+    } finally {
+      if (comparison.copy) {
+        await fs.rm(comparison.copy, { recursive: true, force: true });
+      }
+    }
   } catch (error) {
     log.warning(
       `${connector.metadata.id}: couldn't check the newer versions: ${errorMessage(error)}`
@@ -222,22 +235,19 @@ export const detectDrift = async ({
     diff,
   };
 
-  // With a newer version to check, the regenerated artifacts stay as what it is compared with.
+  // The regenerated artifacts stay for the actions to run against, and as what the newer versions
+  // are compared with.
   const latest = Object.values(sourceChecks.sources).some(({ status }) => status === 'unreachable')
     ? undefined
-    : await compareWith(context, {
-        directory,
-        manifest,
-        keep: Object.keys(newerVersions).length > 0,
-      });
+    : await compareWith(context, { directory, manifest, keep: true });
   // When another source didn't load there is no comparison, so the sources that did load are
   // reported as not compared rather than left out.
   const checked = checkedSourcesOf(manifest, latest?.sources ?? sourceChecks.sources, sourceChecks);
-  const current = driftOf(context, latest, checked);
   // Only once the latest specs compared: with a source unreachable, the connector has an issue
   // anyway. When they need an issue, nothing moves either, so the newer versions only get URLs.
   try {
-    if (!latest?.copy) {
+    const current = await driftOf(context, latest, checked);
+    if (!latest?.copy || Object.keys(newerVersions).length === 0) {
       return current;
     }
     const newer = await checkNewer(

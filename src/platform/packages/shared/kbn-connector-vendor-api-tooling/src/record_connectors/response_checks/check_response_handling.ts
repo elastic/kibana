@@ -45,6 +45,14 @@ export interface CheckResponseHandlingOptions {
   readonly authType?: string;
   /** Defaults to all of them. */
   readonly modes?: readonly ResponseCheckMode[];
+  /**
+   * Runs instead of the checks for each of these actions, with the action's inputs and how to
+   * open it; the other actions are skipped.
+   */
+  readonly visit?: {
+    readonly actions: readonly string[];
+    readonly run: (action: string, underCheck: ActionUnderCheck) => Promise<void>;
+  };
 }
 
 // Handlers that retry a 429 or a 5xx back off with real timers (Slack waits up to 60s), so delays
@@ -121,6 +129,19 @@ export const checkResponseHandling = (
   options: CheckResponseHandlingOptions
 ): Promise<ResponseHandlingFinding[]> => withScaledTimers(() => runChecks(options));
 
+/**
+ * Opens each of the actions the way the checks do, under the auth type it sends a request under
+ * and with the inputs generated for it, and hands it to `run`.
+ */
+export const visitActions = (
+  options: Omit<CheckResponseHandlingOptions, 'modes' | 'visit'>,
+  actions: readonly string[],
+  run: (action: string, underCheck: ActionUnderCheck) => Promise<void>
+): Promise<void> =>
+  withScaledTimers(async () => {
+    await runChecks({ ...options, visit: { actions, run } });
+  });
+
 // An auth type may refuse the action before it sends a request, as Gmail's `ears` does with
 // every write action, so the first one the action sends a request under is the one to run.
 const selectAuthType = async (
@@ -160,6 +181,7 @@ const runChecks = async ({
   config,
   authType,
   modes = ALL_MODES,
+  visit,
 }: CheckResponseHandlingOptions): Promise<ResponseHandlingFinding[]> => {
   const findings: ResponseHandlingFinding[] = [];
   const connectorConfig = config ?? (await sampleConfig(connector));
@@ -167,6 +189,9 @@ const runChecks = async ({
 
   const actions = recordedActionsOf(connector);
   for (const action of Object.keys(actions).sort()) {
+    if (visit && !visit.actions.includes(action)) {
+      continue;
+    }
     const fixture = fixtures[action] ?? {};
     // A reason opts the action out of the whole check, which still runs, so that a reason the
     // action no longer needs is reported; `{ reason, operations }` opts out of only those.
@@ -247,6 +272,10 @@ const runChecks = async ({
       };
     };
     const underCheck: ActionUnderCheck = { action, inputs, open, baselineOf };
+    if (visit) {
+      await visit.run(action, underCheck);
+      continue;
+    }
 
     if (modes.includes('boundary')) {
       await run('boundary', () => checkBoundary(underCheck));
