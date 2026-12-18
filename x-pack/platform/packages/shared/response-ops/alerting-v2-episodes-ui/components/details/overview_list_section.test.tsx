@@ -252,7 +252,7 @@ describe('AlertEpisodeOverviewListSection', () => {
     );
 
     expect(await screen.findByTestId('alertingV2EpisodeDetailsOverviewList')).toBeInTheDocument();
-    expect(screen.queryByText('Grouping')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Grouping')).not.toBeInTheDocument());
     expect(
       screen.queryByTestId('alertingV2EpisodeOverviewListSectionError')
     ).not.toBeInTheDocument();
@@ -287,7 +287,7 @@ describe('AlertEpisodeOverviewListSection', () => {
     );
 
     expect(await screen.findByTestId('alertingV2EpisodeDetailsOverviewList')).toBeInTheDocument();
-    expect(screen.queryByText('Grouping')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Grouping')).not.toBeInTheDocument());
     expect(
       screen.queryByTestId('alertingV2EpisodeOverviewListSectionError')
     ).not.toBeInTheDocument();
@@ -325,7 +325,7 @@ describe('AlertEpisodeOverviewListSection', () => {
     // Grouping row is present but shows an inline error instead of tags.
     expect(screen.getByText('Grouping')).toBeInTheDocument();
     expect(
-      screen.getByTestId('alertingV2EpisodeDetailsOverviewListGroupingError')
+      await screen.findByTestId('alertingV2EpisodeDetailsOverviewListGroupingError')
     ).toBeInTheDocument();
     // The section as a whole does not error out.
     expect(
