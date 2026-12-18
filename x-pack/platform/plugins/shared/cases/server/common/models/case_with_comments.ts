@@ -18,6 +18,7 @@ import {
   isAlertAttachmentType,
   isAttackAttachmentType,
   isEventAttachmentType,
+  isTimelineAttachmentType,
 } from '../../../common/utils/attachments';
 import type { AttachmentAttributes, Case } from '../../../common/types/domain';
 import {
@@ -27,7 +28,12 @@ import {
   UserActionTypes,
 } from '../../../common/types/domain';
 
-import { CASE_SAVED_OBJECT, MAX_DOCS_PER_PAGE } from '../../../common/constants';
+import {
+  CASE_SAVED_OBJECT,
+  MAX_DOCS_PER_PAGE,
+  SECURITY_ATTACK_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
+} from '../../../common/constants';
 import type { CasesClientArgs } from '../../client';
 import type { RefreshSetting } from '../../services/types';
 import type { AttachmentSavedObjectType } from '../../services/user_actions/types';
@@ -358,6 +364,7 @@ export class CaseCommentModel {
     // their own intra-request set — an attack must never be dropped because an alert in the same
     // request happened to share its id.
     const attackIdsAlreadySeen = new Set<string>();
+    const timelineIdsAlreadySeen = new Set<string>();
 
     // Dedup helper for unified alert/event attachments. The unified contract for
     // metadata.index is "scalar broadcast OR 1-to-1 array of matching length"; an array
@@ -421,18 +428,25 @@ export class CaseCommentModel {
     const { getter } = this.params.services.attachmentService;
     const hasAlerts = attachments.some((attachment) => isAlertAttachmentType(attachment.type));
     const hasEvents = attachments.some((attachment) => isEventAttachmentType(attachment.type));
-    const requestedAttackIds = [
+    const getRequestedIds = (isType: (type: string) => boolean): string[] => [
       ...new Set(
         attachments.flatMap((attachment) =>
-          isAttackAttachmentType(attachment.type) && 'attachmentId' in attachment
+          isType(attachment.type) && 'attachmentId' in attachment
             ? getIDsAndIndicesAsArrays(attachment).ids
             : []
         )
       ),
     ];
+    const requestedAttackIds = getRequestedIds(isAttackAttachmentType);
+    const requestedTimelineIds = getRequestedIds(isTimelineAttachmentType);
 
     // Only look up the id types the request carries.
-    const [alertsAttachedToCase, eventsAttachedToCase, attacksAttachedToCase] = await Promise.all([
+    const [
+      alertsAttachedToCase,
+      eventsAttachedToCase,
+      attacksAttachedToCase,
+      timelinesAttachedToCase,
+    ] = await Promise.all([
       hasAlerts ? getter.getAllAlertIds({ caseId: this.caseInfo.id }) : new Set<string>(),
       hasEvents
         ? getter.getAllEventIds({
@@ -441,12 +455,33 @@ export class CaseCommentModel {
           })
         : new Set<string>(),
       requestedAttackIds.length > 0
-        ? getter.getAttachedAttackIds({
+        ? getter.getAttachedUnifiedOnlyIds({
             caseId: this.caseInfo.id,
-            attackIds: requestedAttackIds,
+            type: SECURITY_ATTACK_ATTACHMENT_TYPE,
+            attachmentIds: requestedAttackIds,
+          })
+        : new Set<string>(),
+      requestedTimelineIds.length > 0
+        ? getter.getAttachedUnifiedOnlyIds({
+            caseId: this.caseInfo.id,
+            type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+            attachmentIds: requestedTimelineIds,
           })
         : new Set<string>(),
     ]);
+
+    // Attacks and timelines carry 1 id, so a duplicate drops the whole attachment.
+    // `dedupeUnifiedAttachment` would widen `attachmentId` to an array, which their schemas reject.
+    const isDuplicate = (
+      attachment: CommentRequestWithId[number],
+      idsAlreadyInCase: Set<string>,
+      idsAlreadySeenInRequest: Set<string>
+    ): boolean =>
+      getIDsAndIndicesAsArrays(attachment).ids.some(
+        (id) => idsAlreadyInCase.has(id) || idsAlreadySeenInRequest.has(id)
+      );
+    const markAsSeen = (attachment: CommentRequestWithId[number], idsSeen: Set<string>) =>
+      getIDsAndIndicesAsArrays(attachment).ids.forEach((id) => idsSeen.add(id));
 
     attachments.forEach((attachment) => {
       if (isAlertAttachmentType(attachment.type)) {
@@ -464,20 +499,21 @@ export class CaseCommentModel {
         if (!('attachmentId' in attachment)) {
           throw Boom.badRequest(`Attack attachment is missing required field 'attachmentId'`);
         }
-
-        // An attack carries exactly one id, so there is nothing to filter *within* the
-        // attachment: it is either already on the case and dropped whole, or kept untouched.
-        // Running it through `dedupeUnifiedAttachment` would also widen `attachmentId` to an
-        // array, which the attack payload schema rejects.
-        const { ids } = getIDsAndIndicesAsArrays(attachment);
-        const isDuplicate = ids.some(
-          (id) => attacksAttachedToCase.has(id) || attackIdsAlreadySeen.has(id)
-        );
-        ids.forEach((id) => attackIdsAlreadySeen.add(id));
-
-        if (!isDuplicate) {
+        if (!isDuplicate(attachment, attacksAttachedToCase, attackIdsAlreadySeen)) {
           dedupedAttachments.push(attachment);
         }
+        markAsSeen(attachment, attackIdsAlreadySeen);
+        return;
+      }
+
+      if (isTimelineAttachmentType(attachment.type)) {
+        if (!('attachmentId' in attachment)) {
+          throw Boom.badRequest(`Timeline attachment is missing required field 'attachmentId'`);
+        }
+        if (!isDuplicate(attachment, timelinesAttachedToCase, timelineIdsAlreadySeen)) {
+          dedupedAttachments.push(attachment);
+        }
+        markAsSeen(attachment, timelineIdsAlreadySeen);
         return;
       }
 

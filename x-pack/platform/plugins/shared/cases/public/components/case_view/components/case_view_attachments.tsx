@@ -24,7 +24,6 @@ import { useCaseViewFilters } from '../hooks/use_case_view_filters';
 import { useRefreshCaseViewPage } from '../use_on_refresh_case_view_page';
 import type { CaseUI } from '../../../../common';
 import { FILE_ATTACHMENT_TYPE } from '../../../../common/constants';
-import { resolveUnifiedAttachmentType } from '../../../../common/utils/attachments/migration_utils';
 import { useCasesContext } from '../../cases_context/use_cases_context';
 import { useCasesFeatures } from '../../../common/use_cases_features';
 import { SEARCH_PLACEHOLDER } from '../../actions/translations';
@@ -34,7 +33,7 @@ import { useCaseObservables } from '../use_case_observables';
 import type { OnUpdateFields } from '../types';
 import { AttachmentAccordion } from './attachment_accordion';
 import { useGetCaseFileStats } from '../../../containers/use_get_case_file_stats';
-import { getAttachmentItemCount } from './helpers';
+import { countAttachmentsByType } from './helpers';
 import {
   NO_SEARCH_RESULTS_TITLE,
   NO_SEARCH_RESULTS_BODY,
@@ -93,14 +92,10 @@ export const CaseViewAttachments = ({
     ...filters
   } = useCaseViewFilters(caseData);
 
-  const countsByType = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const comment of authorFilteredCaseData.comments) {
-      const unifiedType = resolveUnifiedAttachmentType(comment, owner);
-      counts.set(unifiedType, (counts.get(unifiedType) ?? 0) + getAttachmentItemCount(comment));
-    }
-    return counts;
-  }, [authorFilteredCaseData.comments, owner]);
+  const countsByType = useMemo(
+    () => countAttachmentsByType(authorFilteredCaseData.comments, owner),
+    [authorFilteredCaseData.comments, owner]
+  );
 
   // fileStats covers the whole case; when an author filter is active fall back
   // to the per-author file count derived from caseData.comments so the badge
