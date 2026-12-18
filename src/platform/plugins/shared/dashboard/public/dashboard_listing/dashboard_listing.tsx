@@ -244,38 +244,36 @@ export const DashboardListing = ({
       items: [
         ...(createNew
           ? [
-              {
-                id: 'importDashboardJson',
-                order: 0,
-                label: i18n.translate('dashboard.listing.importDashboardButtonLabel', {
-                  defaultMessage: 'Import dashboard',
-                }),
-                iconType: 'upload',
-                testId: 'dashboardListingImportButton',
-                run: (params?: { returnFocus?: () => void }) => {
-                  openImportDashboardJsonFlyout({
-                    onImportSuccess,
-                    returnFocus: params?.returnFocus,
-                  });
-                },
-              },
-              ...(isExportReferencedObjectsEnabled
-                ? [
-                    {
-                      id: 'importReferencedObjects',
-                      order: 1,
-                      label: importReferencedObjectsStrings.getMenuItemLabel(),
-                      iconType: 'download',
-                      testId: 'dashboardListingImportReferencedObjectsButton',
-                      run: (params?: { returnFocus?: () => void }) => {
-                        openImportReferencedObjectsFlyout({
-                          onImportComplete: onImportReferencedObjectsComplete,
-                          returnFocus: params?.returnFocus,
-                        });
-                      },
+              // With the flag on, one entry imports an Export file or a dashboard body.
+              isExportReferencedObjectsEnabled
+                ? {
+                    id: 'importReferencedObjects',
+                    order: 0,
+                    label: importReferencedObjectsStrings.getMenuItemLabel(),
+                    iconType: 'upload',
+                    testId: 'dashboardListingImportButton',
+                    run: (params?: { returnFocus?: () => void }) => {
+                      openImportReferencedObjectsFlyout({
+                        onImportComplete: onImportReferencedObjectsComplete,
+                        returnFocus: params?.returnFocus,
+                      });
                     },
-                  ]
-                : []),
+                  }
+                : {
+                    id: 'importDashboardJson',
+                    order: 0,
+                    label: i18n.translate('dashboard.listing.importDashboardButtonLabel', {
+                      defaultMessage: 'Import dashboard',
+                    }),
+                    iconType: 'upload',
+                    testId: 'dashboardListingImportButton',
+                    run: (params?: { returnFocus?: () => void }) => {
+                      openImportDashboardJsonFlyout({
+                        onImportSuccess,
+                        returnFocus: params?.returnFocus,
+                      });
+                    },
+                  },
             ]
           : []),
         // Only users who can select dashboards in the table can export a selection.

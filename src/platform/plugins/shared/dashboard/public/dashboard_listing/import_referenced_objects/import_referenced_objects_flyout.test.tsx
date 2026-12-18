@@ -56,12 +56,19 @@ const httpError = (status: number, message: string) =>
     body: { message },
   });
 
+const DASHBOARD_BODY = { title: 'Sales', panels: [] };
+const SANITIZED_DASHBOARD_BODY = { title: 'Sales', panels: [], options: {} };
+const jsonFile = (value: unknown, name = 'file.json') =>
+  new File([JSON.stringify(value)], name, { type: 'application/json' });
+
 const renderFlyout = ({
   importObjects = jest.fn().mockResolvedValue(IMPORT_RESPONSE),
   onImportComplete = jest.fn(),
+  validateDashboardBody = jest.fn().mockRejectedValue(httpError(400, 'Not a dashboard')),
 }: {
   importObjects?: jest.Mock;
   onImportComplete?: jest.Mock;
+  validateDashboardBody?: jest.Mock;
 } = {}) => {
   render(
     <I18nProvider>
@@ -70,33 +77,36 @@ const renderFlyout = ({
         closeFlyout={jest.fn()}
         importObjects={importObjects}
         onImportComplete={onImportComplete}
+        validateDashboardBody={validateDashboardBody}
       />
     </I18nProvider>
   );
-  return { importObjects, onImportComplete };
+  return { importObjects, onImportComplete, validateDashboardBody };
 };
 
-const chooseFile = async (file: File) =>
-  userEvent.upload(screen.getByLabelText('Export file'), file);
+const chooseFile = async (file: File) => userEvent.upload(screen.getByLabelText('File'), file);
 
 describe('ImportReferencedObjectsFlyout', () => {
-  it('imports the objects of the chosen file in the "request action" mode by default', async () => {
-    const { importObjects } = renderFlyout();
+  it('imports the objects of an Export file in the "request action" mode by default', async () => {
+    const { importObjects, validateDashboardBody } = renderFlyout();
     const importButton = screen.getByRole('button', { name: 'Import' });
     expect(importButton).toBeDisabled();
 
     await chooseFile(EXPORT_FILE);
     expect(await screen.findByText('2 objects in the file.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Check for existing objects')).toBeChecked();
+    expect(screen.getByLabelText('Request action on conflict')).toBeChecked();
     await userEvent.click(importButton);
 
     expect(importObjects).toHaveBeenCalledWith({ objects: OBJECTS, mode: 'request_action' });
+    expect(validateDashboardBody).not.toHaveBeenCalled();
   });
 
   it('imports in overwrite mode when chosen', async () => {
     const { importObjects } = renderFlyout();
 
     await chooseFile(EXPORT_FILE);
-    await userEvent.click(screen.getByLabelText('Overwrite existing objects'));
+    await userEvent.click(screen.getByLabelText('Automatically overwrite conflicts'));
     await userEvent.click(screen.getByRole('button', { name: 'Import' }));
 
     expect(importObjects).toHaveBeenCalledWith({ objects: OBJECTS, mode: 'overwrite' });
@@ -106,10 +116,85 @@ describe('ImportReferencedObjectsFlyout', () => {
     const { importObjects } = renderFlyout();
 
     await chooseFile(EXPORT_FILE);
-    await userEvent.click(screen.getByLabelText('Create new objects with new IDs'));
+    await userEvent.click(screen.getByLabelText('Create new objects with random IDs'));
     await userEvent.click(screen.getByRole('button', { name: 'Import' }));
 
     expect(importObjects).toHaveBeenCalledWith({ objects: OBJECTS, mode: 'new_copies' });
+  });
+
+  it('switches back from new copies to checking for existing objects', async () => {
+    const { importObjects } = renderFlyout();
+
+    await chooseFile(EXPORT_FILE);
+    await userEvent.click(screen.getByLabelText('Create new objects with random IDs'));
+    expect(screen.getByLabelText('Automatically overwrite conflicts')).toBeDisabled();
+    await userEvent.click(screen.getByLabelText('Check for existing objects'));
+    await userEvent.click(screen.getByLabelText('Automatically overwrite conflicts'));
+    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+
+    expect(importObjects).toHaveBeenCalledWith({ objects: OBJECTS, mode: 'overwrite' });
+  });
+
+  it('imports a dashboard body as a new dashboard, without a mode choice', async () => {
+    const validateDashboardBody = jest
+      .fn()
+      .mockResolvedValue({ data: SANITIZED_DASHBOARD_BODY, warnings: [] });
+    const importObjects = jest.fn().mockResolvedValue({
+      success: true,
+      results: [{ type: 'dashboard', id: 'new-id', destination_id: 'new-id', status: 'created' }],
+      warnings: [
+        {
+          type: 'missing_reference',
+          from: { type: 'dashboard', id: 'new-id' },
+          reference: { type: 'index-pattern', id: 'logs' },
+        },
+      ],
+      type_labels: { ...DASHBOARD_LABELS, ...DATA_VIEW_LABELS },
+    } satisfies ImportReferencedObjectsResponse);
+    renderFlyout({ importObjects, validateDashboardBody });
+
+    await chooseFile(jsonFile(DASHBOARD_BODY, 'sales.json'));
+    expect(
+      await screen.findByText(
+        'The file holds the dashboard "Sales". It is imported as a new dashboard.'
+      )
+    ).toBeInTheDocument();
+    expect(validateDashboardBody).toHaveBeenCalledWith(DASHBOARD_BODY, expect.any(AbortSignal));
+    expect(screen.queryByTestId('importReferencedObjectsMode')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Check for existing objects')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+
+    expect(importObjects).toHaveBeenCalledTimes(1);
+    const [{ objects, mode }] = importObjects.mock.calls[0];
+    expect(mode).toBe('request_action');
+    expect(objects).toEqual([
+      { type: 'dashboard', id: expect.any(String), data: SANITIZED_DASHBOARD_BODY },
+    ]);
+    expect(objects[0].id).not.toBe('');
+    const warnings = await screen.findByTestId('importReferencedObjectsWarnings');
+    expect(within(warnings).getByRole('listitem').textContent).toBe(
+      'Dashboard new-id points to Data view logs, which is in neither the file nor this space.'
+    );
+    const table = screen.getByTestId('importReferencedObjectsResults');
+    expect(within(table).getAllByRole('row')[1].textContent).toMatch(/Dashboard.*new-id.*Created/);
+  });
+
+  it('rejects an Object body that is not a dashboard, and sends nothing to import', async () => {
+    const { importObjects, validateDashboardBody } = renderFlyout();
+    const message =
+      "This file holds one object's API body. Import the whole Export file it came from, or send the body to its own API.";
+
+    await chooseFile(
+      jsonFile({ title: 'logs-*', name: 'Logs', fields: {} }, 'index-pattern-logs.json')
+    );
+
+    expect(await screen.findByText(message, { selector: '.euiFormErrorText' })).toBeInTheDocument();
+    expect(screen.getAllByRole('status').some(({ textContent }) => textContent === message)).toBe(
+      true
+    );
+    expect(validateDashboardBody).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
+    expect(importObjects).not.toHaveBeenCalled();
   });
 
   it('lists the existing objects that new copies reuse, by type label', async () => {
@@ -335,17 +420,32 @@ describe('ImportReferencedObjectsFlyout', () => {
     expect(onImportComplete).toHaveBeenCalled();
   });
 
-  it('rejects a file that is not an export with referenced objects', async () => {
-    const { importObjects } = renderFlyout();
+  it('rejects a file that is not valid JSON, and sends nothing', async () => {
+    const { importObjects, validateDashboardBody } = renderFlyout();
 
-    await chooseFile(
-      new File(['{"title":"Sales"}'], 'dashboard.json', { type: 'application/json' })
-    );
+    await chooseFile(new File(['{"title":'], 'broken.json', { type: 'application/json' }));
 
     expect(
-      await screen.findByText("The file isn't an export with referenced objects.")
+      await screen.findByText('The selected file does not contain valid JSON.', {
+        selector: '.euiFormErrorText',
+      })
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
+    expect(validateDashboardBody).not.toHaveBeenCalled();
+    expect(importObjects).not.toHaveBeenCalled();
+  });
+
+  it('rejects an Export file whose objects are malformed', async () => {
+    const { importObjects, validateDashboardBody } = renderFlyout();
+
+    await chooseFile(jsonFile({ objects: [{ type: 'dashboard' }] }));
+
+    expect(
+      await screen.findByText("The file isn't a valid Export file.", {
+        selector: '.euiFormErrorText',
+      })
+    ).toBeInTheDocument();
+    expect(validateDashboardBody).not.toHaveBeenCalled();
     expect(importObjects).not.toHaveBeenCalled();
   });
 

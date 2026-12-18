@@ -13,11 +13,11 @@ import type { ImportReferencedObjectsResponse } from '@kbn/saved-objects-managem
 export const importReferencedObjectsStrings = {
   getMenuItemLabel: () =>
     i18n.translate('dashboard.importReferencedObjects.menuItemLabel', {
-      defaultMessage: 'Import with referenced objects',
+      defaultMessage: 'Import',
     }),
   getFlyoutTitle: () =>
     i18n.translate('dashboard.importReferencedObjects.flyoutTitle', {
-      defaultMessage: 'Import with referenced objects',
+      defaultMessage: 'Import dashboards',
     }),
   getTechnicalPreviewLabel: () =>
     i18n.translate('dashboard.importReferencedObjects.technicalPreviewLabel', {
@@ -31,15 +31,29 @@ export const importReferencedObjectsStrings = {
   getDescription: () =>
     i18n.translate('dashboard.importReferencedObjects.description', {
       defaultMessage:
-        'Import a file exported with "Export with referenced objects". Each object is checked against its API before it is written.',
+        'Import an Export file, with the dashboards and the objects they reference, or a single dashboard from Export → JSON. Each object is checked against its API before it is written.',
     }),
   getFilePickerLabel: () =>
     i18n.translate('dashboard.importReferencedObjects.filePickerLabel', {
-      defaultMessage: 'Export file',
+      defaultMessage: 'File',
     }),
-  getInvalidFileError: () =>
-    i18n.translate('dashboard.importReferencedObjects.invalidFileError', {
-      defaultMessage: "The file isn't an export with referenced objects.",
+  getInvalidJsonError: () =>
+    i18n.translate('dashboard.importReferencedObjects.invalidJsonError', {
+      defaultMessage: 'The selected file does not contain valid JSON.',
+    }),
+  getInvalidExportFileError: () =>
+    i18n.translate('dashboard.importReferencedObjects.invalidExportFileError', {
+      defaultMessage: "The file isn't a valid Export file.",
+    }),
+  getObjectBodyError: () =>
+    i18n.translate('dashboard.importReferencedObjects.objectBodyError', {
+      defaultMessage:
+        "This file holds one object's API body. Import the whole Export file it came from, or send the body to its own API.",
+    }),
+  getDashboardBodyInFile: (title: string) =>
+    i18n.translate('dashboard.importReferencedObjects.dashboardBodyInFile', {
+      defaultMessage: 'The file holds the dashboard "{title}". It is imported as a new dashboard.',
+      values: { title },
     }),
   getObjectsInFile: (count: number) =>
     i18n.translate('dashboard.importReferencedObjects.objectsInFile', {
@@ -48,19 +62,23 @@ export const importReferencedObjectsStrings = {
     }),
   getModeLegend: () =>
     i18n.translate('dashboard.importReferencedObjects.modeLegend', {
-      defaultMessage: 'When an object already exists',
+      defaultMessage: 'Import options',
+    }),
+  getCheckExistingLabel: () =>
+    i18n.translate('dashboard.importReferencedObjects.checkExistingLabel', {
+      defaultMessage: 'Check for existing objects',
     }),
   getRequestActionLabel: () =>
     i18n.translate('dashboard.importReferencedObjects.requestActionLabel', {
-      defaultMessage: 'Leave it unchanged and report the conflict',
+      defaultMessage: 'Request action on conflict',
     }),
   getOverwriteLabel: () =>
     i18n.translate('dashboard.importReferencedObjects.overwriteLabel', {
-      defaultMessage: 'Overwrite existing objects',
+      defaultMessage: 'Automatically overwrite conflicts',
     }),
   getNewCopiesLabel: () =>
     i18n.translate('dashboard.importReferencedObjects.newCopiesLabel', {
-      defaultMessage: 'Create new objects with new IDs',
+      defaultMessage: 'Create new objects with random IDs',
     }),
   getNewCopiesHelpText: () =>
     i18n.translate('dashboard.importReferencedObjects.newCopiesHelpText', {

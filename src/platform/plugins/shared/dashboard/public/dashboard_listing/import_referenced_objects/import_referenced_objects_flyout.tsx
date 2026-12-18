@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { v4 as uuidv4 } from 'uuid';
 
 import {
   EuiBadge,
@@ -15,6 +16,7 @@ import {
   EuiBetaBadge,
   EuiButton,
   EuiButtonEmpty,
+  EuiCheckableCard,
   EuiFilePicker,
   EuiFlexGroup,
   EuiFlexItem,
@@ -22,15 +24,20 @@ import {
   EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiForm,
+  EuiFormFieldset,
   EuiFormRow,
   EuiRadioGroup,
+  EuiScreenReaderLive,
   EuiSpacer,
   EuiText,
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { SavedObjectTypeIdTuple } from '@kbn/core/public';
+import type { SanitizeImportJson } from '@kbn/as-code-import-flyout-component';
 import { getClientErrorMessage } from '@kbn/as-code-import-flyout-component';
+import type { DashboardState } from '@kbn/as-code-dashboard-schema';
+import { isHttpFetchError } from '@kbn/core-http-browser';
 import type {
   ImportReferencedObjectsRequest,
   ImportReferencedObjectsResponse,
@@ -42,6 +49,7 @@ import {
   KbnWarningCallout,
 } from '@kbn/ui-callout';
 
+import { DASHBOARD_SAVED_OBJECT_TYPE } from '../../../common/constants';
 import { importReferencedObjectsStrings as strings } from './_import_referenced_objects_strings';
 
 type ImportMode = ImportReferencedObjectsRequest['mode'];
@@ -80,7 +88,14 @@ interface ImportReferencedObjectsFlyoutProps {
   importObjects: (body: ImportReferencedObjectsRequest) => Promise<ImportReferencedObjectsResponse>;
   /** Called once an import has written, or tried to write, the objects. */
   onImportComplete: () => void;
+  /** The dashboard schema check of GA "Import dashboard"; rejects with a 4xx for any other body. */
+  validateDashboardBody: SanitizeImportJson<DashboardState>;
 }
+
+/** What the chosen file holds, once its shape is known. */
+type FileContent =
+  | { kind: 'exportFile'; objects: ImportReferencedObjectsRequest['objects'] }
+  | { kind: 'dashboardBody'; objects: ImportReferencedObjectsRequest['objects']; title: string };
 
 const STATUS_COLORS: Record<ImportResult['status'], string> = {
   created: 'success',
@@ -91,30 +106,86 @@ const STATUS_COLORS: Record<ImportResult['status'], string> = {
   error: 'danger',
 };
 
-const isExportedObject = (value: unknown): boolean => {
-  if (typeof value !== 'object' || value === null) return false;
-  const { type, id, data } = value as Record<string, unknown>;
-  return (
-    typeof type === 'string' && typeof id === 'string' && typeof data === 'object' && data !== null
-  );
+type ExportedObject = ImportReferencedObjectsRequest['objects'][number];
+type FileReadResult = { content: FileContent } | { error: string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isExportedObject = (value: unknown): value is ExportedObject => {
+  if (!isRecord(value)) return false;
+  const { type, id, data } = value;
+  return typeof type === 'string' && typeof id === 'string' && isRecord(data);
 };
 
-/** Reads the `objects` of an export file, or returns undefined if the file isn't an export. */
-const readExportedObjects = async (
-  file: File
-): Promise<ImportReferencedObjectsRequest['objects'] | undefined> => {
+const isHttpClientError = (error: unknown): boolean => {
+  if (!isHttpFetchError(error)) return false;
+  const status = error.response?.status ?? 0;
+  return status >= 400 && status <= 499;
+};
+
+const getImportMode = ({
+  createNewCopies,
+  overwrite,
+}: {
+  createNewCopies: boolean;
+  overwrite: boolean;
+}): ImportMode => {
+  if (createNewCopies) return 'new_copies';
+  return overwrite ? 'overwrite' : 'request_action';
+};
+
+const readObjects = (parsed: unknown): unknown[] | undefined => {
+  if (!isRecord(parsed)) return undefined;
+  const { objects } = parsed;
+  return Array.isArray(objects) ? objects : undefined;
+};
+
+const parseJsonFile = async (file: File): Promise<{ parsed: unknown } | undefined> => {
   try {
-    const parsed: unknown = JSON.parse(await file.text());
-    const objects =
-      typeof parsed === 'object' && parsed !== null
-        ? (parsed as Record<string, unknown>).objects
-        : undefined;
-    return Array.isArray(objects) && objects.length > 0 && objects.every(isExportedObject)
-      ? (objects as ImportReferencedObjectsRequest['objects'])
-      : undefined;
+    return { parsed: JSON.parse(await file.text()) };
   } catch {
     return undefined;
   }
+};
+
+const readExportFile = (fileObjects: unknown[]): FileReadResult =>
+  fileObjects.length > 0 && fileObjects.every(isExportedObject)
+    ? { content: { kind: 'exportFile', objects: fileObjects } }
+    : { error: strings.getInvalidExportFileError() };
+
+const readDashboardBody = async (
+  parsed: unknown,
+  validateDashboardBody: SanitizeImportJson<DashboardState>,
+  signal: AbortSignal
+): Promise<FileReadResult> => {
+  try {
+    const { data } = await validateDashboardBody(parsed, signal);
+    return {
+      content: {
+        kind: 'dashboardBody',
+        // A fresh ID makes it a new dashboard, as GA "Import dashboard" does.
+        objects: [{ type: DASHBOARD_SAVED_OBJECT_TYPE, id: uuidv4(), data }],
+        title: data.title,
+      },
+    };
+  } catch (error) {
+    return {
+      error: isHttpClientError(error) ? strings.getObjectBodyError() : strings.getGenericErrorText(),
+    };
+  }
+};
+
+const readFileContent = async (
+  file: File,
+  validateDashboardBody: SanitizeImportJson<DashboardState>,
+  signal: AbortSignal
+): Promise<FileReadResult> => {
+  const json = await parseJsonFile(file);
+  if (!json) return { error: strings.getInvalidJsonError() };
+  const fileObjects = readObjects(json.parsed);
+  if (fileObjects) return readExportFile(fileObjects);
+  return readDashboardBody(json.parsed, validateDashboardBody, signal);
 };
 
 export const ImportReferencedObjectsFlyout = ({
@@ -122,29 +193,51 @@ export const ImportReferencedObjectsFlyout = ({
   closeFlyout,
   importObjects,
   onImportComplete,
+  validateDashboardBody,
 }: ImportReferencedObjectsFlyoutProps) => {
   const modeGroupId = useGeneratedHtmlId({ prefix: 'importReferencedObjectsMode' });
   const conflictGroupPrefix = useGeneratedHtmlId({ prefix: 'importReferencedObjectsDecision' });
-  const [objects, setObjects] = useState<ImportReferencedObjectsRequest['objects']>();
+  const [fileContent, setFileContent] = useState<FileContent>();
   const [fileError, setFileError] = useState<string>();
-  const [mode, setMode] = useState<ImportMode>('request_action');
+  const [isReadingFile, setIsReadingFile] = useState(false);
+  const [createNewCopies, setCreateNewCopies] = useState(false);
+  const [overwrite, setOverwrite] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState<string>();
   const [response, setResponse] = useState<ImportReferencedObjectsResponse>();
   const [decisions, setDecisions] = useState<Map<string, DecisionAction>>();
 
+  const validateAbortRef = useRef<AbortController>();
+  useEffect(() => () => validateAbortRef.current?.abort(), []);
+
+  const objects = fileContent?.objects;
+  // A new dashboard can't conflict, so a dashboard body always uses the default mode.
+  const mode =
+    fileContent?.kind === 'dashboardBody'
+      ? 'request_action'
+      : getImportMode({ createNewCopies, overwrite });
+
   const onFileChange = async (files: FileList | null) => {
-    setObjects(undefined);
+    validateAbortRef.current?.abort();
+    setFileContent(undefined);
     setFileError(undefined);
     setImportError(undefined);
     const file = files?.[0];
     if (!file) return;
-    const fileObjects = await readExportedObjects(file);
-    if (fileObjects) {
-      setObjects(fileObjects);
-    } else {
-      setFileError(strings.getInvalidFileError());
+
+    const abortController = new AbortController();
+    validateAbortRef.current = abortController;
+    setIsReadingFile(true);
+    const result = await readFileContent(file, validateDashboardBody, abortController.signal);
+    // A newer file, or closing the flyout, aborts this read.
+    if (abortController.signal.aborted) return;
+    validateAbortRef.current = undefined;
+    setIsReadingFile(false);
+    if ('error' in result) {
+      setFileError(result.error);
+      return;
     }
+    setFileContent(result.content);
   };
 
   const onImport = async () => {
@@ -340,6 +433,51 @@ export const ImportReferencedObjectsFlyout = ({
     );
   };
 
+  const renderModeControl = () => (
+    <EuiFormFieldset
+      legend={{ children: strings.getModeLegend() }}
+      data-test-subj="importReferencedObjectsMode"
+    >
+      <EuiCheckableCard
+        id={`${modeGroupId}-checkExisting`}
+        name={modeGroupId}
+        label={strings.getCheckExistingLabel()}
+        checked={!createNewCopies}
+        onChange={() => setCreateNewCopies(false)}
+      >
+        <EuiRadioGroup
+          name={`${modeGroupId}-conflicts`}
+          idSelected={overwrite ? `${modeGroupId}-overwrite` : `${modeGroupId}-requestAction`}
+          onChange={(id) => setOverwrite(id === `${modeGroupId}-overwrite`)}
+          disabled={createNewCopies}
+          options={[
+            { id: `${modeGroupId}-overwrite`, label: strings.getOverwriteLabel() },
+            { id: `${modeGroupId}-requestAction`, label: strings.getRequestActionLabel() },
+          ]}
+        />
+      </EuiCheckableCard>
+      <EuiSpacer size="s" />
+      <EuiCheckableCard
+        id={`${modeGroupId}-newCopies`}
+        name={modeGroupId}
+        label={strings.getNewCopiesLabel()}
+        checked={createNewCopies}
+        onChange={() => setCreateNewCopies(true)}
+      >
+        <EuiText size="xs" color="subdued">
+          <p>{strings.getNewCopiesHelpText()}</p>
+        </EuiText>
+      </EuiCheckableCard>
+    </EuiFormFieldset>
+  );
+
+  const getFileHelpText = () => {
+    if (fileContent?.kind === 'dashboardBody') {
+      return strings.getDashboardBodyInFile(fileContent.title);
+    }
+    return fileContent ? strings.getObjectsInFile(fileContent.objects.length) : undefined;
+  };
+
   const renderForm = () => (
     <>
       <EuiText size="s">
@@ -353,35 +491,24 @@ export const ImportReferencedObjectsFlyout = ({
           label={strings.getFilePickerLabel()}
           isInvalid={Boolean(fileError)}
           error={fileError}
-          helpText={objects ? strings.getObjectsInFile(objects.length) : undefined}
+          helpText={getFileHelpText()}
         >
           <EuiFilePicker
             fullWidth
             accept=".json"
             onChange={onFileChange}
             isInvalid={Boolean(fileError)}
+            isLoading={isReadingFile}
             data-test-subj="importReferencedObjectsFilePicker"
           />
         </EuiFormRow>
-        <EuiFormRow
-          fullWidth
-          label={strings.getModeLegend()}
-          labelType="legend"
-          id={modeGroupId}
-          helpText={mode === 'new_copies' ? strings.getNewCopiesHelpText() : undefined}
-        >
-          <EuiRadioGroup
-            name={modeGroupId}
-            idSelected={mode}
-            onChange={(id) => setMode(id as ImportMode)}
-            options={[
-              { id: 'request_action', label: strings.getRequestActionLabel() },
-              { id: 'overwrite', label: strings.getOverwriteLabel() },
-              { id: 'new_copies', label: strings.getNewCopiesLabel() },
-            ]}
-            data-test-subj="importReferencedObjectsMode"
-          />
-        </EuiFormRow>
+        <EuiScreenReaderLive isActive={Boolean(fileError)}>{fileError ?? ''}</EuiScreenReaderLive>
+        {fileContent?.kind !== 'dashboardBody' && (
+          <>
+            <EuiSpacer size="m" />
+            {renderModeControl()}
+          </>
+        )}
       </EuiForm>
     </>
   );
@@ -433,7 +560,7 @@ export const ImportReferencedObjectsFlyout = ({
             <EuiFlexItem grow={false}>
               <EuiButton
                 fill
-                isDisabled={!objects}
+                isDisabled={!objects || isReadingFile}
                 isLoading={isImporting}
                 onClick={onImport}
                 data-test-subj="importReferencedObjectsImportButton"

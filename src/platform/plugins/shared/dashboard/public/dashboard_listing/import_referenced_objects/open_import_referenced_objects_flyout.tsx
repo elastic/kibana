@@ -13,6 +13,7 @@ import { openLazyFlyout } from '@kbn/presentation-util';
 import type { ImportReferencedObjectsResponse } from '@kbn/saved-objects-management-plugin/common';
 import { DASHBOARD_API_PATH, DASHBOARD_API_VERSION } from '../../../common/constants';
 import { coreServices } from '../../services/kibana_services';
+import { sanitizeDashboard } from '../../dashboard_app/top_nav/share/export_json/sanitize_dashboard';
 
 export const openImportReferencedObjectsFlyout = ({
   onImportComplete,
@@ -31,6 +32,7 @@ export const openImportReferencedObjectsFlyout = ({
           titleId={ariaLabelledBy}
           closeFlyout={closeFlyout}
           onImportComplete={onImportComplete}
+          validateDashboardBody={sanitizeDashboard}
           importObjects={(body) =>
             coreServices.http.post<ImportReferencedObjectsResponse>(
               `${DASHBOARD_API_PATH}/_import`,
