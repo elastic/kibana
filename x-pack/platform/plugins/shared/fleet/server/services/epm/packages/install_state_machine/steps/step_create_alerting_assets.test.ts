@@ -38,12 +38,10 @@ beforeEach(() => {
   internalSoClientMock = createSavedObjectClientMock();
   internalSoClientMock.asScopedToNamespace.mockReturnValue(internalSoClientMock as any);
   appContextService.start(
-    createAppContextStartContractMock(
-      {},
-      false,
-      { internal: internalSoClientMock, withoutSpaceExtensions: internalSoClientMock },
-      { enableIntegrationInactivityAlerting: true }
-    )
+    createAppContextStartContractMock({}, false, {
+      internal: internalSoClientMock,
+      withoutSpaceExtensions: internalSoClientMock,
+    })
   );
   jest.mocked(saveKibanaAssetsRefs).mockReset();
 });
@@ -415,26 +413,6 @@ describe('createInactivityMonitoringTemplate', () => {
       id: 'fleet-nginx-inactivity-monitoring',
       type: 'alerting_rule_template',
     });
-  });
-
-  it('should skip when feature flag is disabled', async () => {
-    appContextService.stop();
-    appContextService.start(
-      createAppContextStartContractMock(
-        {},
-        false,
-        { internal: internalSoClientMock, withoutSpaceExtensions: internalSoClientMock },
-        { enableIntegrationInactivityAlerting: false }
-      )
-    );
-
-    const result = await createInactivityMonitoringTemplate(
-      { logger, savedObjectsClient },
-      { packageInfo: mockIntegrationPackage, spaceId: DEFAULT_SPACE_ID }
-    );
-
-    expect(result).toBeUndefined();
-    expect(internalSoClientMock.create).not.toHaveBeenCalled();
   });
 
   it('should recreate the template on upgrade when it was deleted', async () => {

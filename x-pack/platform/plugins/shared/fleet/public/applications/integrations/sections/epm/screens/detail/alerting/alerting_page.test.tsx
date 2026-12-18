@@ -14,7 +14,6 @@ import type { PackageInfo } from '../../../../../types';
 import { InstallStatus } from '../../../../../types';
 
 const mockUseAuthz = jest.fn();
-const mockExperimentalFeaturesGet = jest.fn();
 const mockUseAlertingAssets = jest.fn();
 const mockIsAlertingV2Enabled = jest.fn();
 const mockGetRuleLibraryRedirectUrl = jest.fn(
@@ -22,12 +21,6 @@ const mockGetRuleLibraryRedirectUrl = jest.fn(
     `/app/r?l=ALERTING_V2_RULE_LIBRARY_LOCATOR&templateId=${templateId}`
 );
 let mockProjectType: string | undefined;
-
-jest.mock('../../../../../services', () => ({
-  ExperimentalFeaturesService: {
-    get: (...args: any[]) => mockExperimentalFeaturesGet(...args),
-  },
-}));
 
 jest.mock('@kbn/alerting-v2-utils', () => ({
   isAlertingV2Enabled: (...args: any[]) => mockIsAlertingV2Enabled(...args),
@@ -159,10 +152,6 @@ describe('AlertingPage', () => {
         installPackages: true,
         readPackageInfo: true,
       },
-    });
-
-    mockExperimentalFeaturesGet.mockReturnValue({
-      enableIntegrationInactivityAlerting: false,
     });
   });
 
@@ -452,11 +441,7 @@ describe('AlertingPage', () => {
   });
 
   describe('inactivity monitoring callout', () => {
-    it('should show callout when feature flag is enabled and template is missing', async () => {
-      mockExperimentalFeaturesGet.mockReturnValue({
-        enableIntegrationInactivityAlerting: true,
-      });
-
+    it('should show callout when template is missing', async () => {
       mockUseAlertingAssets.mockReturnValue({
         alertingAssets: [{ id: 'template-1', type: 'alerting_rule_template' }],
         alertingAssetsByType: {
@@ -491,25 +476,7 @@ describe('AlertingPage', () => {
       ).toBeInTheDocument();
     });
 
-    it('should not show callout when feature flag is disabled', async () => {
-      mockExperimentalFeaturesGet.mockReturnValue({
-        enableIntegrationInactivityAlerting: false,
-      });
-
-      renderComponent();
-
-      await waitFor(() => {
-        expect(screen.getByText('[System] Logs template')).toBeInTheDocument();
-      });
-
-      expect(screen.queryByText('Idle data streams alerting available')).not.toBeInTheDocument();
-    });
-
     it('should not show callout when inactivity template exists in default space', async () => {
-      mockExperimentalFeaturesGet.mockReturnValue({
-        enableIntegrationInactivityAlerting: true,
-      });
-
       mockUseAlertingAssets.mockReturnValue({
         alertingAssets: [
           { id: 'template-1', type: 'alerting_rule_template' },
@@ -552,10 +519,6 @@ describe('AlertingPage', () => {
     });
 
     it('should not show callout when space-specific inactivity template exists', async () => {
-      mockExperimentalFeaturesGet.mockReturnValue({
-        enableIntegrationInactivityAlerting: true,
-      });
-
       mockUseAlertingAssets.mockReturnValue({
         alertingAssets: [
           { id: 'template-1', type: 'alerting_rule_template' },
