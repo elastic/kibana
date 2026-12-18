@@ -126,6 +126,11 @@
     "apiType": "jsonrpc",
     "reason": "JSON-RPC 2.0 API: every call is a POST to a single endpoint ({baseUrl}/api_jsonrpc.php) and the method name is in the request body. Zabbix publishes no OpenAPI/Swagger description, and OpenAPI path templates cannot distinguish its operations."
   },
+  ".palo_alto_ngfw": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "The PAN-OS XML API (/api/ with type=config, op, commit, user-id and log requests) has no public OpenAPI or Swagger spec: Palo Alto Networks documents it in HTML only (docs.paloaltonetworks.com PAN-OS XML API guide) and through the API browser on each device (/api), whose XPath and command tree differs per PAN-OS release and installed content. The published OpenAPI documents cover the separate REST API (/restapi/) only, which this connector does not call. Requests are form posts whose XML payload no OpenAPI schema describes."
+  },
   ".netskope": {
     "category": "permanent",
     "apiType": "no_public_spec",

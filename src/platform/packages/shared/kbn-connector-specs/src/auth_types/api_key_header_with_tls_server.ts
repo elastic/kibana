@@ -22,8 +22,9 @@ export const ApiKeyHeaderWithTlsAuth: AuthTypeSpec<ApiKeyHeaderWithTlsAuthSchema
     axiosInstance: AxiosInstance,
     secret: ApiKeyHeaderWithTlsAuthSchema
   ): Promise<AxiosInstance> => {
-    // MISP and similar APIs reject `Bearer <key>`; send the raw automation key.
-    axiosInstance.defaults.headers.common.Authorization = secret.apiKey;
+    // MISP and similar APIs reject `Bearer <key>`; send the raw key, in Authorization unless the
+    // spec names another header.
+    axiosInstance.defaults.headers.common[secret.headerField ?? 'Authorization'] = secret.apiKey;
 
     return configurePemCaTls(ctx, axiosInstance, secret);
   },
