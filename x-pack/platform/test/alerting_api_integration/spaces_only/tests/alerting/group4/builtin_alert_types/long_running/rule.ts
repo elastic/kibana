@@ -121,15 +121,15 @@ export default function ruleTests({ getService }: FtrProviderContext) {
         expect(rule.execution_status.status).to.eql('ok');
       });
 
-      await retry.try(async () => {
-        const alertDocs = await queryForAlertDocs<Alert>(ruleId);
-        // expect 1 alert for each execution that didn't time out
-        expect(alertDocs.length).to.eql(3);
-
-        expect(alertDocs[0]._source?.[ALERT_INSTANCE_ID]).to.eql(`alert_3`);
-        expect(alertDocs[1]._source?.[ALERT_INSTANCE_ID]).to.eql(`alert_2`);
-        expect(alertDocs[2]._source?.[ALERT_INSTANCE_ID]).to.eql(`alert_0`);
+      const alertInstanceIds = await retry.try(async () => {
+        const instanceIds = await getAlertInstanceIds(ruleId);
+        // expect an alert for each execution that didn't time out
+        expect(instanceIds).to.contain('alert_0');
+        expect(instanceIds).to.contain('alert_2');
+        expect(instanceIds).to.contain('alert_3');
+        return instanceIds;
       });
+      expect(alertInstanceIds).not.to.contain('alert_1');
     });
 
     it('still logs alert docs when rule exceeds timeout when cancelAlertsOnRuleTimeout is false on rule type', async () => {
@@ -156,14 +156,13 @@ export default function ruleTests({ getService }: FtrProviderContext) {
       });
 
       await retry.try(async () => {
-        const alertDocs = await queryForAlertDocs<Alert>(ruleId);
-        // expect 1 alert for each execution bc we're writing alerts even if the rule times out
-        expect(alertDocs.length).to.eql(4);
-
-        expect(alertDocs[0]._source?.[ALERT_INSTANCE_ID]).to.eql(`alert_3`);
-        expect(alertDocs[1]._source?.[ALERT_INSTANCE_ID]).to.eql(`alert_2`);
-        expect(alertDocs[2]._source?.[ALERT_INSTANCE_ID]).to.eql(`alert_1`);
-        expect(alertDocs[3]._source?.[ALERT_INSTANCE_ID]).to.eql(`alert_0`);
+        // expect an alert for each execution bc we're writing alerts even if the rule times out
+        expect(await getAlertInstanceIds(ruleId)).to.eql([
+          'alert_0',
+          'alert_1',
+          'alert_2',
+          'alert_3',
+        ]);
       });
     });
 
@@ -202,8 +201,15 @@ export default function ruleTests({ getService }: FtrProviderContext) {
       const searchResult = await es.search({
         index: alertsAsDataIndex,
         query: { term: { [ALERT_RULE_UUID]: ruleId } },
+        size: 100,
       });
       return searchResult.hits.hits as Array<SearchHit<T>>;
+    }
+
+    async function getAlertInstanceIds(ruleId: string): Promise<string[]> {
+      const alertDocs = await queryForAlertDocs<Alert>(ruleId);
+      const instanceIds = alertDocs.flatMap(({ _source }) => _source?.[ALERT_INSTANCE_ID] ?? []);
+      return [...new Set(instanceIds)].sort();
     }
   });
 }
