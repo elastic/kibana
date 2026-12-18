@@ -95,6 +95,16 @@ describe('AgentBuilderNavControl', () => {
       </IntlProvider>
     );
 
+    // Ignore Shift+Cmd/Ctrl+; (reserved for toggling view mode)
+    fireEvent.keyDown(window, {
+      key: ':',
+      code: 'Semicolon',
+      ctrlKey: true,
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(toggleChat).not.toHaveBeenCalled();
+
     // Provide both ctrlKey and metaKey so the assertion is platform-independent
     fireEvent.keyDown(window, { key: ';', code: 'Semicolon', ctrlKey: true, metaKey: true });
     expect(toggleChat).toHaveBeenCalledTimes(1);

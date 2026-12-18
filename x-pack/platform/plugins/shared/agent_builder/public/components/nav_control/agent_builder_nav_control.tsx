@@ -153,7 +153,7 @@ export function AgentBuilderNavControl() {
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
-      if (isSemicolon(event) && (isMac ? event.metaKey : event.ctrlKey)) {
+      if (isSemicolon(event) && (isMac ? event.metaKey : event.ctrlKey) && !event.shiftKey) {
         event.preventDefault();
         handleClick();
       }

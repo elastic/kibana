@@ -26,7 +26,9 @@ import { layoutVar, layoutVarName } from '@kbn/ui-chrome-layout';
 import type { SecondaryApplicationStart } from '@kbn/core-application-browser';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
-const VIEW_MODE_SHORTCUT = IS_MAC ? '⇧⌘J' : 'Ctrl+Shift+J';
+const VIEW_MODE_SHORTCUT = IS_MAC ? '⇧⌘;' : 'Ctrl+Shift+;';
+const isSemicolon = (event: KeyboardEvent) =>
+  event.code === 'Semicolon' || event.key === ';' || event.key === ':';
 
 const ViewModeIcon = ({ mode }: { mode: 'sideBySide' | 'full' }) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -308,7 +310,7 @@ export const SecondaryPanelToolbar = ({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = IS_MAC ? event.metaKey : event.ctrlKey;
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'j') {
+      if (mod && event.shiftKey && isSemicolon(event)) {
         event.preventDefault();
         selectViewMode(isFullView ? 'sideBySide' : 'full');
       }
