@@ -126,11 +126,11 @@ async function createStreamsManagedPipeline({
         ? castArray(safeTemplate.ignore_missing_component_templates)
         : [],
       template: {
-        ...(safeTemplate.template ?? {}),
+        ...safeTemplate.template,
         settings: {
-          ...(safeTemplate.template?.settings ?? {}),
+          ...safeTemplate.template?.settings,
           index: {
-            ...(safeTemplate.template?.settings?.index ?? {}),
+            ...safeTemplate.template?.settings?.index,
             default_pipeline: pipelineName,
           },
         },
@@ -215,12 +215,7 @@ async function updateExistingUserManagedPipeline({
   actionsByType: ActionsByType;
   esClient: ElasticsearchClient;
 }) {
-  const referencePipelineNames = actions.map((action) => action.referencePipeline);
-  const { targetPipelineName, targetPipeline } = await findPipelineToModify(
-    pipelineName,
-    referencePipelineNames,
-    esClient
-  );
+  const { targetPipelineName, targetPipeline } = await findPipelineToModify(pipelineName, esClient);
 
   let processors = targetPipeline?.processors ?? [];
   const existingPipelineProcessors = processors
@@ -246,7 +241,7 @@ async function updateExistingUserManagedPipeline({
     stream: actions[0].dataStream,
     request: {
       id: targetPipelineName,
-      ...(targetPipeline ?? {}),
+      ...targetPipeline,
       processors,
     },
   });
@@ -254,7 +249,6 @@ async function updateExistingUserManagedPipeline({
 
 async function findPipelineToModify(
   pipelineName: string,
-  referencePipelineNames: string[],
   esClient: ElasticsearchClient
 ): Promise<{
   targetPipelineName: string;
@@ -286,11 +280,7 @@ async function findPipelineToModify(
 
   if (customProcessor) {
     // go one level deeper, find the latest @custom leaf pipeline
-    return await findPipelineToModify(
-      customProcessor.pipeline!.name,
-      referencePipelineNames,
-      esClient
-    );
+    return await findPipelineToModify(customProcessor.pipeline!.name, esClient);
   }
 
   return {

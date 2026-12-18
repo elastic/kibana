@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { isString, uniq } from 'lodash';
 import { z } from '@kbn/zod/v4';
 import { MAX_STREAM_NAME_LENGTH } from '@kbn/streams-schema';
 import type { IScopedClusterClient } from '@kbn/core/server';
@@ -101,12 +100,15 @@ const attemptParallelDetection = async ({ scopedClusterClient, dates }: Detectio
     dates.map((date) => detectDatesStructure({ scopedClusterClient, dates: [date] }))
   );
 
-  const formats = uniq(
-    textStructureResponses
-      .filter(isFulfilled) // Filter out any rejected promises
-      .flatMap((textStructureResponse) => textStructureResponse.value.java_timestamp_formats) // Flatten the array of detected formats
-      .filter(isString) // Filter out any undefined values
-  );
+  const formats = [
+    ...textStructureResponses.reduce((acc, response) => {
+      if (isFulfilled(response)) {
+        response.value.java_timestamp_formats?.forEach((format) => acc.add(format));
+      }
+
+      return acc;
+    }, new Set<string>()),
+  ];
 
   return formats;
 };

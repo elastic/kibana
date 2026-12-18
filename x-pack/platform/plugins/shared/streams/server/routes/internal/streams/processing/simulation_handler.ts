@@ -422,7 +422,7 @@ export const executePipelineSimulation = async (
     };
   } catch (error) {
     if (error instanceof esErrors.ResponseError) {
-      const { processor_tag } = error.body?.error;
+      const { processor_tag } = error.body?.error ?? {};
 
       return {
         status: 'failure',
@@ -532,7 +532,7 @@ const executeIngestSimulation = async (
     };
   } catch (error) {
     if (error instanceof esErrors.ResponseError) {
-      const { processor_tag, reason } = error.body?.error;
+      const { processor_tag, reason } = error.body?.error ?? {};
 
       return {
         status: 'failure',
@@ -795,7 +795,6 @@ interface ComputeSimulationDocDiffParams {
 export const computeSimulationDocDiff = ({
   base,
   docResult,
-  isWiredStream,
   forbiddenFields,
   conditionProcessorTags,
 }: ComputeSimulationDocDiffParams) => {
