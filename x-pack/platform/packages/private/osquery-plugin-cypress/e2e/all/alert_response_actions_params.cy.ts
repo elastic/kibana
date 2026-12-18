@@ -54,7 +54,7 @@ describe(
       it('substitutes parameters in investigation guide queries', () => {
         cy.getBySel('expand-event').first().click();
         cy.getBySel('securitySolutionFlyoutInvestigationGuideButton').click();
-        cy.contains('Get processes').should('be.visible').dblclick({ force: true });
+        cy.contains('Get processes').should('be.visible').click();
         cy.get(OSQUERY_FLYOUT_BODY_EDITOR).click();
         cy.getBySel('flyout-body-osquery').contains(/SELECT \* FROM os_version where name='.*';/);
         cy.getBySel('flyout-body-osquery').find('input[value="host.os.platform"]').should('exist');
