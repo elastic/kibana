@@ -31,8 +31,9 @@ import type {
 import { isToolHandlerStandardReturn } from '@kbn/agent-builder-server/tools';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import { ConfirmationStatus } from '@kbn/agent-builder-common/agents';
+import { AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID } from '@kbn/management-settings-ids';
 import { getCurrentSpaceId } from '../../../utils/spaces';
-import { TOOL_CALL_SOURCE_ATTR } from '../../../tracing/attributes';
+import { TOOL_CALL_SOURCE_ATTR, TOOL_TIMEOUT_MS_ATTR } from '../../../tracing/attributes';
 import { ToolCallSource } from '../../../telemetry';
 import {
   forkContextForToolRun,
@@ -43,6 +44,8 @@ import {
 } from './utils';
 import { toolConfirmationId, createToolConfirmationPrompt } from './utils/prompts';
 import { enforceResultSizeLimit } from './utils/enforce_result_size_limit';
+import { withRequestTimeout } from './utils/with_request_timeout';
+import { withToolDeadline, isToolTimeoutError } from './utils/with_tool_deadline';
 import type { RunnerManager } from './runner';
 
 export const runTool = async <TParams = Record<string, unknown>>({
@@ -174,10 +177,15 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
     manager,
   });
 
+  const { toolTimeoutMs } = toolHandlerContext;
+
   const toolReturn = await withExecuteToolSpan(
     tool.id,
     {
-      attributes: { [TOOL_CALL_SOURCE_ATTR]: source },
+      attributes: {
+        [TOOL_CALL_SOURCE_ATTR]: source,
+        ...(toolTimeoutMs !== undefined ? { [TOOL_TIMEOUT_MS_ATTR]: toolTimeoutMs } : {}),
+      },
       tool: { input: toolParams, toolCallId, description: tool.description },
     },
     async (span): Promise<ToolHandlerReturn> => {
@@ -191,9 +199,9 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
 
       try {
         const toolHandler = await tool.getHandler();
-        const result = await toolHandler(
-          validation.data as Record<string, unknown>,
-          toolHandlerContext
+        const result = await withToolDeadline(
+          () => toolHandler(validation.data as Record<string, unknown>, toolHandlerContext),
+          toolTimeoutMs
         );
         if (isToolHandlerStandardReturn(result) && hasOnlyErrorResults(result.results) && span) {
           markToolSpanAsError(span, { result: result.results });
@@ -202,6 +210,19 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
       } catch (err) {
         if (span) {
           markToolSpanAsError(span, { error: err });
+        }
+        if (isToolTimeoutError(err)) {
+          return {
+            results: [
+              createErrorResult({
+                message: `Tool ${tool.id} timed out after ${err.timeoutMs / 1000}s (${AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID}). Do not re-run the same call unchanged.`,
+                metadata: {
+                  timeout_ms: err.timeoutMs,
+                  timeout_setting: AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID,
+                },
+              }),
+            ],
+          };
         }
         return {
           results: [createErrorResult(err.message)],
@@ -304,6 +325,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     skillServiceStart,
     toolManager,
     experimentalFeatures,
+    toolTimeoutMs,
     projectRouting,
   } = manager.deps;
   const spaceId = getCurrentSpaceId({ request });
@@ -320,13 +342,16 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     request,
     spaceId,
     logger,
-    esClient: elasticsearch.client.asScoped(
-      request,
-      projectRouting
-        ? { projectRouting: 'expression', value: projectRouting }
-        : {
-            projectRouting: 'space',
-          }
+    esClient: withRequestTimeout(
+      elasticsearch.client.asScoped(
+        request,
+        projectRouting
+          ? { projectRouting: 'expression', value: projectRouting }
+          : {
+              projectRouting: 'space',
+            }
+      ),
+      toolTimeoutMs
     ),
     savedObjectsClient,
     modelProvider,
@@ -364,6 +389,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     runAs: manager.deps.runAs?.serviceAccountId,
     agentConfiguration: manager.deps.agentConfiguration,
     experimentalFeatures,
+    ...(toolTimeoutMs !== undefined ? { toolTimeoutMs } : {}),
   };
 };
 

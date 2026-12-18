@@ -8,6 +8,7 @@
 import { schema } from '@kbn/config-schema';
 import type { UiSettingsServiceSetup } from '@kbn/core-ui-settings-server';
 import { i18n } from '@kbn/i18n';
+import { DEFAULT_TOOL_TIMEOUT_SECONDS, MAX_TOOL_TIMEOUT_SECONDS } from '@kbn/agent-builder-common';
 import {
   AGENT_BUILDER_NAV_ENABLED_SETTING_ID,
   AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID,
@@ -15,6 +16,8 @@ import {
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   AGENT_BUILDER_THREADS_SETTING_ID,
   AGENT_BUILDER_INCLUDE_FROZEN_BY_DEFAULT_SETTING_ID,
+  AGENT_BUILDER_TOOL_TIMEOUT_ENABLED_SETTING_ID,
+  AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID,
   AGENT_BUILDER_TRACING_ENABLED_SETTING_ID,
   AGENT_BUILDER_TRACING_USER_PROMPTS_SETTING_ID,
   AGENT_BUILDER_TRACING_LLM_RESPONSES_SETTING_ID,
@@ -112,6 +115,33 @@ export const registerUISettings = ({ uiSettings }: { uiSettings: UiSettingsServi
       }),
       schema: schema.boolean(),
       value: false,
+      requiresPageReload: false,
+      readonly: false,
+    },
+    [AGENT_BUILDER_TOOL_TIMEOUT_ENABLED_SETTING_ID]: {
+      description: i18n.translate('xpack.agentBuilder.uiSettings.toolTimeoutEnabled.description', {
+        defaultMessage:
+          'Fails an Agent Builder tool call that runs longer than the tool timeout, and lets the Elasticsearch requests a tool makes run up to that limit. When off, tool calls have no time limit of their own and the Elasticsearch request timeout of this deployment applies.',
+      }),
+      name: i18n.translate('xpack.agentBuilder.uiSettings.toolTimeoutEnabled.name', {
+        defaultMessage: 'Elastic Agent Builder: Limit tool execution time',
+      }),
+      schema: schema.boolean(),
+      value: false,
+      requiresPageReload: false,
+      readonly: false,
+    },
+    [AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID]: {
+      description: i18n.translate('xpack.agentBuilder.uiSettings.toolTimeout.description', {
+        defaultMessage:
+          'Maximum number of seconds an Agent Builder tool call may run before it fails with a timeout. The Elasticsearch requests the tool makes get the same limit. Ignored unless the Elastic Agent Builder: Limit tool execution time setting is on. The maximum is {max}.',
+        values: { max: MAX_TOOL_TIMEOUT_SECONDS },
+      }),
+      name: i18n.translate('xpack.agentBuilder.uiSettings.toolTimeout.name', {
+        defaultMessage: 'Elastic Agent Builder: Tool timeout (seconds)',
+      }),
+      schema: schema.number({ min: 1, max: MAX_TOOL_TIMEOUT_SECONDS }),
+      value: DEFAULT_TOOL_TIMEOUT_SECONDS,
       requiresPageReload: false,
       readonly: false,
     },

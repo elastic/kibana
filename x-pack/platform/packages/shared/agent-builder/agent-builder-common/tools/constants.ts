@@ -205,3 +205,15 @@ export const defaultAgentToolIds = [
  * Agent will perform poorly if it has too many tools.
  */
 export const activeToolsCountWarningThreshold = 24;
+
+/**
+ * Upper bound, in seconds, of the `agentBuilder:toolTimeout` setting and of the `execute_esql`
+ * `timeout_seconds` parameter.
+ */
+export const MAX_TOOL_TIMEOUT_SECONDS = 300;
+
+/**
+ * Default, in seconds, of the `agentBuilder:toolTimeout` setting. Only applies once
+ * `agentBuilder:toolTimeoutEnabled` is turned on.
+ */
+export const DEFAULT_TOOL_TIMEOUT_SECONDS = 120;

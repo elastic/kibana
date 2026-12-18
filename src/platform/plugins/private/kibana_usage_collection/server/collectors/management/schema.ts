@@ -597,6 +597,18 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
       description: 'Whether built-in Agent Builder tools include frozen tier data by default.',
     },
   },
+  'agentBuilder:toolTimeoutEnabled': {
+    type: 'boolean',
+    _meta: {
+      description: 'Whether Agent Builder tool calls are limited by the tool timeout.',
+    },
+  },
+  'agentBuilder:toolTimeout': {
+    type: 'integer',
+    _meta: {
+      description: 'Maximum seconds an Agent Builder tool call may run when the limit is on.',
+    },
+  },
   'agentBuilder:deductiveEnabled': {
     type: 'boolean',
     _meta: { description: 'Whether the external Deductive AI agent execution path is enabled.' },
