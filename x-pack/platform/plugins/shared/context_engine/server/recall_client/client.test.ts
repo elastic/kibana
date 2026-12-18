@@ -18,12 +18,19 @@ import type {
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_RECALL_RERANKER_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_RECALL_RERANKER_INFERENCE_ID_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { CheckPrivilegesPayload } from '@kbn/security-plugin/server';
 import { apiPrivileges } from '../../common/features';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { AiIndexThrottledError } from '../ai_indices/errors';
-import type { RecallService, RecallServiceResult, RecallStats } from '../recall/service';
+import type {
+  RecallRerankSettings,
+  RecallService,
+  RecallServiceResult,
+  RecallStats,
+} from '../recall/service';
 import {
   ContextEngineDisabledError,
   MANAGE_MEMORY_REQUIRED_MESSAGE,
@@ -67,7 +74,7 @@ const serviceResult = <TResponse extends RecallResponse>(
 ): RecallServiceResult<TResponse> => ({ response, stats });
 
 describe('recall client', () => {
-  let settings: Record<string, boolean>;
+  let settings: Record<string, boolean | string>;
   let callerUserId: string | null;
   let principal: AuthenticatedPrincipal;
   let grantedPrivileges: Set<string>;
@@ -134,6 +141,8 @@ describe('recall client', () => {
     settings = {
       [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true,
       [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: true,
+      [CONTEXT_ENGINE_RECALL_RERANKER_ENABLED_SETTING_ID]: true,
+      [CONTEXT_ENGINE_RECALL_RERANKER_INFERENCE_ID_SETTING_ID]: '',
     };
     callerUserId = 'jdoe';
     principal = { type: 'user', username: 'jdoe' };
@@ -195,10 +204,25 @@ describe('recall client', () => {
     it.each<[RecallInput['include']]>([[['ai_index:*']], [['ai_index:ops']]])(
       'recalls for include %j without reading the memory setting',
       async (include) => {
-        settings = { [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true };
+        delete settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID];
 
         await expect(recall({ include })).resolves.toEqual(recalled);
         expect(recallRequest()).toMatchObject({ include });
+      }
+    );
+
+    it.each<[boolean, string, RecallRerankSettings]>([
+      [false, '', { enabled: false }],
+      [true, ' my-reranker ', { enabled: true, inferenceId: 'my-reranker' }],
+    ])(
+      'recalls with reranker enabled %s and inference ID %j',
+      async (enabled, inferenceId, rerank) => {
+        settings[CONTEXT_ENGINE_RECALL_RERANKER_ENABLED_SETTING_ID] = enabled;
+        settings[CONTEXT_ENGINE_RECALL_RERANKER_INFERENCE_ID_SETTING_ID] = inferenceId;
+
+        await recall();
+
+        expect(recallService.recall.mock.calls[0][0]).toMatchObject({ rerank });
       }
     );
 
@@ -342,7 +366,7 @@ describe('recall client', () => {
       expect(asScoped).toHaveBeenCalledWith(request);
       expect(getAiIndexDataReadService).toHaveBeenCalledWith({ esClient, request });
       expect(recallService.recall).toHaveBeenCalledWith(
-        { aiIndexDataReadService: readService, spaceId: 'default' },
+        { aiIndexDataReadService: readService, spaceId: 'default', rerank: { enabled: true } },
         { query: 'Why is checkout slow?', user_id: 'jdoe', include: ['ai_index:*'] }
       );
       expect(response).toBe(recalled);
@@ -354,7 +378,7 @@ describe('recall client', () => {
       await recall({ include: ['session_memory'] });
 
       expect(recallService.recall).toHaveBeenCalledWith(
-        { aiIndexDataReadService: readService, spaceId: 'marketing' },
+        { aiIndexDataReadService: readService, spaceId: 'marketing', rerank: { enabled: true } },
         { query: 'Why is checkout slow?', user_id: 'jdoe', include: ['session_memory'] }
       );
     });

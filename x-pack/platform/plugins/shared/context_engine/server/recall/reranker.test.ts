@@ -15,7 +15,11 @@ import type {
 import type { RecallResult } from '@kbn/context-engine-common';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import { createRecallReranker, type RecallReranker } from './reranker';
+import {
+  createRecallReranker,
+  RecallRerankEndpointNotFoundError,
+  type RecallReranker,
+} from './reranker';
 
 const QUERY = 'deployment checklist';
 const CANDIDATES: RecallResult[] = [
@@ -79,6 +83,13 @@ describe('createRecallReranker', () => {
   });
 
   describe('endpoint selection', () => {
+    it('reranks with the given inference ID without listing endpoints', async () => {
+      await reranker.rerank({ query: QUERY, candidates: CANDIDATES, inferenceId: 'my-reranker' });
+
+      expect(esClient.inference.get).not.toHaveBeenCalled();
+      expect(rerankedWith()).toEqual(['my-reranker']);
+    });
+
     it('lists only rerank endpoints', async () => {
       await rerank();
 
@@ -146,6 +157,14 @@ describe('createRecallReranker', () => {
       await expect(rerank()).rejects.toBe(failure);
       expect(esClient.inference.get).toHaveBeenCalledTimes(1);
       expect(esClient.inference.rerank).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws RecallRerankEndpointNotFoundError when the given inference ID does not exist', async () => {
+      esClient.inference.rerank.mockRejectedValueOnce(esResponseError(404));
+
+      await expect(
+        reranker.rerank({ query: QUERY, candidates: CANDIDATES, inferenceId: 'my-reranker' })
+      ).rejects.toThrow(new RecallRerankEndpointNotFoundError('my-reranker'));
     });
 
     it('propagates a discovery error without reranking', async () => {

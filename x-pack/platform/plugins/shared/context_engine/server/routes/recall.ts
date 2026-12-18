@@ -32,6 +32,7 @@ import { apiPrivileges } from '../../common/features';
 import { validateNonBlank } from '../../common/validation';
 import { AiIndexThrottledError } from '../ai_indices/errors';
 import { validateRecallIncludeEntry } from '../recall/include';
+import { RecallRerankEndpointNotFoundError } from '../recall/reranker';
 import type { RecallClient } from '../recall_client/client';
 import {
   ContextEngineDisabledError,
@@ -258,6 +259,7 @@ export const registerRecallRoutes = ({
         'The route needs the `contextEngine:read` privilege. Without `user_id`, the route recalls for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.',
         'After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.',
         'Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.',
+        'Returns a 400 response when the reranker inference ID setting (`contextEngine:recallRerankerInferenceId`) names an inference endpoint that does not exist.',
         'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), or when memory is turned off (`contextEngine:memoryEnabled`) and `include` names `session_events` or `session_memory`.',
         CONTEXT_ENGINE_DOCS_NOTE,
       ].join('\n\n'),
@@ -276,6 +278,11 @@ export const registerRecallRoutes = ({
               body: recallResponseSchema,
               description:
                 'The recalled context (`{ context, took_ms }` for `yaml`, or `{ results, took_ms }` for `json`).',
+            },
+            400: {
+              body: errorResponseSchema,
+              description:
+                '`contextEngine:recallRerankerInferenceId` names an inference endpoint that does not exist.',
             },
             403: {
               body: errorResponseSchema,
@@ -327,6 +334,9 @@ export const registerRecallRoutes = ({
           }
           if (error instanceof MemoryForbiddenError) {
             return response.forbidden({ body: { message: error.message } });
+          }
+          if (error instanceof RecallRerankEndpointNotFoundError) {
+            return response.badRequest({ body: { message: error.message } });
           }
           if (isResponseError(error) && error.statusCode === 429) {
             return response.customError({
