@@ -76,6 +76,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
   HIDE_REPLAY: 'hideReplay',
+  /** The user chooses which browser tab of a session the replay plays. */
+  SELECT_REPLAY_TAB: 'selectReplayTab',
   /** The user copies a session's ID from the sessions list. */
   COPY_SESSION_ID: 'copySessionId',
   /** The user collapses or expands the sessions chart. */
@@ -335,6 +337,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   FRUSTRATION_FILTER: 'sessionsFrustrationFilter',
   REPLAY_FILTER: 'sessionsReplayFilter',
   PLAY_REPLAY_BUTTON: 'sessionsPlayReplayButton',
+  REPLAY_TAB_SELECT: 'sessionsReplayTabSelect',
   RAIL_PLAY_REPLAY_BUTTON: 'sessionsRailPlayReplayButton',
   WITHOUT_USER_FILTER: 'sessionsWithoutUserFilter',
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',

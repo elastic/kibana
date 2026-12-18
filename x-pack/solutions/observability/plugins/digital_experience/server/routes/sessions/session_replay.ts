@@ -6,7 +6,9 @@
  */
 
 import type {
+  AggregationsAggregationContainer,
   QueryDslQueryContainer,
+  SearchResponse,
   SortCombinations,
   SortResults,
 } from '@elastic/elasticsearch/lib/api/types';
@@ -18,21 +20,31 @@ import type { DigitalExperienceIndices } from '../../../common/indices';
 import {
   BROWSER_TAB_ID,
   EVENT_REPLAY_EVENT,
+  EVENT_REPLAY_START,
   REPLAY_CHUNK_COUNT,
   REPLAY_CHUNK_INDEX,
+  REPLAY_EVENT_TYPE,
   REPLAY_PACKED,
   REPLAY_SEGMENT_ID,
   REPLAY_SEQUENCE,
+  REPLAY_TRIGGER,
   attributeField,
 } from '../../../common/otel_data';
 import {
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
-import type { SessionReplayEventsResponse } from '../../../common/sessions';
+import type {
+  SessionReplayEventsResponse,
+  SessionReplayTab,
+  SessionReplayTrigger,
+} from '../../../common/sessions';
 import { attributeString } from './event_fields';
+import type { OtelEventFields } from './event_fields';
 import { groupByEvent, isComplete, toEvent, toRecord } from './replay_events';
 import type { ReadEvent } from './replay_events';
+import { EVENT_TYPE_FULL_SNAPSHOT, followSegment } from './replay_playable';
+import type { PlayingSegment } from './replay_playable';
 
 /**
  * Replay records read per page. Records are at most one chunk (256 KiB) large, and most are a
@@ -59,13 +71,15 @@ export class InvalidReplayCursorError extends Error {
 const CURSOR_ID_MAX_LENGTH = 256;
 
 /**
- * Where a page starts: the browser tab whose segments are played, and the sort values of the last
- * record read, one per `REPLAY_SORT` entry. The tab is chosen once, on the first page, so that
- * later pages cannot mix the segments of other tabs into the stream.
+ * Where a page starts: the browser tab whose segments are played, the segment whose first full
+ * snapshot was read last, and the sort values of the last record read, one per `REPLAY_SORT`
+ * entry. The tab is chosen once, on the first page, so that later pages cannot mix the segments
+ * of other tabs into the stream.
  */
 const cursorSchema = lazySchema(() =>
   z.object({
     tabId: z.string().max(CURSOR_ID_MAX_LENGTH).optional(),
+    playing: z.string().max(CURSOR_ID_MAX_LENGTH).optional(),
     after: z.tuple([z.number(), z.string().max(CURSOR_ID_MAX_LENGTH), z.number(), z.number()]),
   })
 );
@@ -115,14 +129,19 @@ const REPLAY_FIELDS = [
   attributeField(REPLAY_PACKED),
 ];
 
-const searchReplay = async (
+const searchReplay = async <TAggregations = undefined>(
   client: ElasticsearchClient,
   { replay }: DigitalExperienceIndices,
   size: number,
   query: QueryDslQueryContainer[],
-  options: { fields: string[]; sort?: SortCombinations[]; searchAfter?: SortResults }
-) => {
-  const response = await client.search({
+  options: {
+    fields: string[];
+    sort?: SortCombinations[];
+    searchAfter?: SortResults;
+    aggregations?: Record<string, AggregationsAggregationContainer>;
+  }
+): Promise<SearchResponse<unknown, TAggregations>> => {
+  const response = await client.search<unknown, TAggregations>({
     index: replay,
     ignore_unavailable: true,
     allow_no_indices: true,
@@ -133,6 +152,7 @@ const searchReplay = async (
     sort: options.sort ?? [{ '@timestamp': { order: 'asc', unmapped_type: 'date' } }],
     search_after: options.searchAfter,
     query: { bool: { filter: query } },
+    aggs: options.aggregations,
   });
   // An incomplete answer would look like the end of the recording or skip events, so it fails
   // the page and the player retries it. A cluster the search skipped (`skip_unavailable`) is one:
@@ -186,19 +206,120 @@ const sessionFilterOf = (serviceName: string, sessionId: string): QueryDslQueryC
   ...termQuery(SOURCE_SERVICE_NAME_FIELD, serviceName),
 ];
 
+/** Most tabs of a session that are listed; a session has a handful. */
+export const SESSION_REPLAY_TABS_MAX = 20;
+
+interface ReplayTabsAggregations {
+  tabs: {
+    buckets: Array<{
+      key: string;
+      events: {
+        first: { value: number | null };
+        last: { value: number | null };
+        segments: { value: number };
+      };
+      snapshots: { segments: { value: number } };
+      starts: { first: { hits: { hits: Array<{ fields?: OtelEventFields }> } } };
+    }>;
+  };
+}
+
+const toTrigger = (value: string | null): SessionReplayTrigger | null =>
+  value === 'sampled' || value === 'error' ? value : null;
+
 /**
- * The browser tab whose recording the player plays for a session, or `undefined` when the session
- * has no recording to play. Anything drawn on the replay belongs to this tab.
+ * The browser tabs that recorded a session, in the order they started, each with the page loads it
+ * recorded, how many of them can be played, and how its recording was started. One search with
+ * aggregations, which reads no event body.
  */
-export const getReplayTabId = (
+export const getReplayTabs = async (
   client: ElasticsearchClient,
   {
     serviceName,
     sessionId,
     indices,
   }: { serviceName: string; sessionId: string; indices: DigitalExperienceIndices }
-): Promise<string | undefined> =>
-  firstTabId(client, indices, sessionFilterOf(serviceName, sessionId));
+): Promise<SessionReplayTab[]> => {
+  const replayEvents = replayEventFilter([]);
+  const response = await searchReplay<ReplayTabsAggregations>(
+    client,
+    indices,
+    0,
+    [
+      ...sessionFilterOf(serviceName, sessionId),
+      { terms: { event_name: [EVENT_REPLAY_EVENT, EVENT_REPLAY_START] } },
+      { exists: { field: attributeField(BROWSER_TAB_ID) } },
+    ],
+    {
+      fields: [],
+      aggregations: {
+        tabs: {
+          terms: {
+            field: attributeField(BROWSER_TAB_ID),
+            size: SESSION_REPLAY_TABS_MAX,
+            order: { 'events>first': 'asc' },
+          },
+          aggs: {
+            events: {
+              filter: { bool: { filter: replayEvents } },
+              aggs: {
+                first: { min: { field: '@timestamp' } },
+                last: { max: { field: '@timestamp' } },
+                segments: { cardinality: { field: attributeField(REPLAY_SEGMENT_ID) } },
+              },
+            },
+            snapshots: {
+              filter: {
+                bool: {
+                  filter: [
+                    ...replayEvents,
+                    ...termQuery(attributeField(REPLAY_EVENT_TYPE), EVENT_TYPE_FULL_SNAPSHOT),
+                  ],
+                },
+              },
+              aggs: {
+                segments: { cardinality: { field: attributeField(REPLAY_SEGMENT_ID) } },
+              },
+            },
+            starts: {
+              filter: { term: { event_name: EVENT_REPLAY_START } },
+              aggs: {
+                first: {
+                  top_hits: {
+                    size: 1,
+                    sort: [{ '@timestamp': { order: 'asc', unmapped_type: 'date' } }],
+                    _source: false,
+                    fields: [attributeField(REPLAY_TRIGGER)],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    }
+  );
+  return (response.aggregations?.tabs.buckets ?? []).flatMap(
+    ({ key, events, snapshots, starts }) => {
+      const { first, last, segments } = events;
+      // A tab with start records and no event has nothing to play and is not listed.
+      if (first.value === null || last.value === null || segments.value === 0) {
+        return [];
+      }
+      const startFields = starts.first.hits.hits[0]?.fields;
+      return [
+        {
+          tabId: key,
+          startTimestamp: first.value,
+          endTimestamp: last.value,
+          segments: segments.value,
+          playableSegments: snapshots.segments.value,
+          trigger: toTrigger(startFields ? attributeString(startFields, REPLAY_TRIGGER) : null),
+        },
+      ];
+    }
+  );
+};
 
 /**
  * One page of the recording of a session: its rrweb events in recording order, of the first
@@ -211,12 +332,15 @@ export const getSessionReplayEvents = async (
   {
     serviceName,
     sessionId,
+    tabId: requestedTabId,
     cursor,
     logger,
     indices,
   }: {
     serviceName: string;
     sessionId: string;
+    /** The tab to play; the session's first when absent. Later pages keep the tab of the first. */
+    tabId?: string;
     cursor?: string;
     logger?: Logger;
     /** The index expressions the recording is read from: a session's records are on one cluster. */
@@ -225,7 +349,9 @@ export const getSessionReplayEvents = async (
 ): Promise<SessionReplayEventsResponse> => {
   const sessionFilter = sessionFilterOf(serviceName, sessionId);
   const position = cursor ? decodeCursor(cursor) : undefined;
-  const tabId = position ? position.tabId : await firstTabId(client, indices, sessionFilter);
+  const tabId = position
+    ? position.tabId
+    : (requestedTabId ?? (await firstTabId(client, indices, sessionFilter)));
 
   const response = await searchReplay(
     client,
@@ -251,6 +377,8 @@ export const getSessionReplayEvents = async (
   let pageBytes = 0;
   let readGroups = 0;
   let skippedEvents = 0;
+  let unplayedEvents = 0;
+  let playing: PlayingSegment = position?.playing;
   for (const group of candidateGroups) {
     if (pageBytes >= SESSION_REPLAY_PAGE_MAX_BYTES) {
       break;
@@ -258,7 +386,13 @@ export const getSessionReplayEvents = async (
     readGroups++;
     const read: ReadEvent | null = isComplete(group) ? toEvent(group) : null;
     if (read) {
-      events.push(read.event);
+      const followed = followSegment(playing, group[0].segmentId, read.event);
+      playing = followed.playing;
+      if (followed.keep) {
+        events.push(read.event);
+      } else {
+        unplayedEvents++;
+      }
       pageBytes += read.bytes;
     } else {
       skippedEvents++;
@@ -267,6 +401,11 @@ export const getSessionReplayEvents = async (
   if (skippedEvents > 0) {
     logger?.debug(
       `Skipped ${skippedEvents} replay event(s) of session [${sessionId}] that were incomplete, unreadable or too large`
+    );
+  }
+  if (unplayedEvents > 0) {
+    logger?.debug(
+      `Left out ${unplayedEvents} replay event(s) of session [${sessionId}] that come before the first full snapshot of their segment`
     );
   }
 
@@ -283,6 +422,6 @@ export const getSessionReplayEvents = async (
   }
   return {
     events,
-    nextCursor: hasMore && after ? encodeCursor({ tabId, after }) : undefined,
+    nextCursor: hasMore && after ? encodeCursor({ tabId, playing, after }) : undefined,
   };
 };

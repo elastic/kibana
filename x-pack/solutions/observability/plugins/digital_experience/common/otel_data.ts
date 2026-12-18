@@ -160,6 +160,9 @@ export const REPLAY_SEQUENCE = 'elastic.replay.sequence';
 export const REPLAY_CHUNK_INDEX = 'elastic.replay.chunk.index';
 export const REPLAY_CHUNK_COUNT = 'elastic.replay.chunk.count';
 export const REPLAY_PACKED = 'elastic.replay.packed';
+export const REPLAY_EVENT_TYPE = 'elastic.replay.event.type';
+/** Why a segment is recorded: `sampled` from its start, or `error`, from shortly before an error. */
+export const REPLAY_TRIGGER = 'elastic.replay.trigger';
 export const BROWSER_TAB_ID = 'browser.tab.id';
 
 /**

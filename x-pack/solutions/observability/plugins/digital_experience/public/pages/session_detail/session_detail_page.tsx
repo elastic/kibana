@@ -10,6 +10,8 @@ import { css } from '@emotion/react';
 import {
   EuiButton,
   EuiEmptyPrompt,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiLoadingLogo,
   EuiPageSection,
   EuiPanel,
@@ -55,6 +57,7 @@ import {
 import { SessionsFlyout } from './components/sessions_flyout';
 import { SessionsRail } from './components/sessions_rail';
 import { PageJourney } from './components/page_journey';
+import { ReplayRecordingDetails, ReplayTrigger } from './components/replay_recording_details';
 import { SessionReplay } from './components/session_replay';
 import { SessionSummary } from './components/session_summary';
 import { SessionWaterfall } from './components/session_waterfall';
@@ -237,12 +240,15 @@ function SessionDetail({
   formatters,
   serviceName,
   focus,
+  onReplayTabChange,
 }: {
   detail: SessionDetailResponse;
   formatters: ReturnType<typeof useFormatters>;
   serviceName: string;
   /** The part of the page the link to it asked to bring into view. */
   focus?: SessionDetailFocus;
+  /** Asks for the recording of another browser tab, which loads the session again. */
+  onReplayTabChange: (tabId: string) => void;
 }) {
   const {
     session,
@@ -252,6 +258,8 @@ function SessionDetail({
     markersTruncated,
     clickMarkers,
     clickMarkersTruncated,
+    replayTabs,
+    replayTabId,
     counts,
   } = detail;
   const { euiTheme } = useEuiTheme();
@@ -459,13 +467,22 @@ function SessionDetail({
             outline: 'none',
           }}
         >
-          <EuiTitle size="xs">
-            <h2>
-              {i18n.translate('xpack.digitalExperience.sessionDetail.replayTitle', {
-                defaultMessage: 'Replay',
-              })}
-            </h2>
-          </EuiTitle>
+          <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false} wrap>
+            <EuiFlexItem grow={true}>
+              <EuiTitle size="xs">
+                <h2>
+                  {i18n.translate('xpack.digitalExperience.sessionDetail.replayTitle', {
+                    defaultMessage: 'Replay',
+                  })}
+                </h2>
+              </EuiTitle>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <ReplayTrigger
+                trigger={replayTabs.find((tab) => tab.tabId === replayTabId)?.trigger ?? null}
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
           <EuiSpacer size="m" />
           {clickMarkersTruncated && (
             <>
@@ -484,10 +501,17 @@ function SessionDetail({
               <EuiSpacer size="m" />
             </>
           )}
+          <ReplayRecordingDetails
+            tabs={replayTabs}
+            tabId={replayTabId}
+            formatters={formatters}
+            onTabChange={onReplayTabChange}
+          />
           <SessionReplay
             serviceName={session.serviceName}
             sessionId={session.sessionId}
             cluster={session.cluster}
+            tabId={replayTabId}
             markers={replayMarkers}
           />
           <EuiSpacer size="l" />
@@ -690,6 +714,11 @@ export function SessionDetailPage({
     { text: shortSessionId(sessionId) },
   ]);
 
+  // The tab the user chose to replay, for the session it was chosen in: another session starts
+  // with its first tab.
+  const [replayTabChoice, setReplayTabChoice] = useState<{ sessionId: string; tabId: string }>();
+  const replayTab = replayTabChoice?.sessionId === sessionId ? replayTabChoice.tabId : undefined;
+
   const {
     value: detail,
     loading,
@@ -699,9 +728,15 @@ export function SessionDetailPage({
     ({ signal }) =>
       apiClient.fetch(
         'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}',
-        { signal, params: { path: { serviceName, sessionId } } }
+        {
+          signal,
+          params: {
+            path: { serviceName, sessionId },
+            ...(replayTab ? { query: { replayTab } } : {}),
+          },
+        }
       ),
-    [apiClient, serviceName, sessionId],
+    [apiClient, serviceName, sessionId, replayTab],
     { unsetValueOnError: true }
   );
 
@@ -769,6 +804,7 @@ export function SessionDetailPage({
         serviceName={serviceName}
         // Not the session on its way out, which stays on screen while the next one loads.
         focus={detail.session.sessionId === sessionId ? query.focus : undefined}
+        onReplayTabChange={(tabId) => setReplayTabChoice({ sessionId, tabId })}
       />
     );
   };
