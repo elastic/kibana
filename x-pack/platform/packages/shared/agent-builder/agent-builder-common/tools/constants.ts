@@ -211,3 +211,9 @@ export const activeToolsCountWarningThreshold = 24;
  * Shared by the `agentBuilder:toolQueryTimeout` setting and the `execute_esql` tool parameter.
  */
 export const MAX_TOOL_QUERY_TIMEOUT_SECONDS = 300;
+
+/**
+ * Default, in seconds, of the `agentBuilder:toolQueryTimeout` setting. Only applies once
+ * `agentBuilder:toolQueryTimeoutEnabled` is turned on.
+ */
+export const DEFAULT_TOOL_QUERY_TIMEOUT_SECONDS = 120;

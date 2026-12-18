@@ -27,6 +27,7 @@ export {
   internalTools,
   activeToolsCountWarningThreshold,
   MAX_TOOL_QUERY_TIMEOUT_SECONDS,
+  DEFAULT_TOOL_QUERY_TIMEOUT_SECONDS,
   defaultAgentToolIds,
   editableToolTypes,
   isInternalTool,

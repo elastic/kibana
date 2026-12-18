@@ -597,11 +597,18 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
       description: 'Whether built-in Agent Builder tools include frozen tier data by default.',
     },
   },
+  'agentBuilder:toolQueryTimeoutEnabled': {
+    type: 'boolean',
+    _meta: {
+      description:
+        'Whether Agent Builder tools override the deployment request timeout for Elasticsearch queries.',
+    },
+  },
   'agentBuilder:toolQueryTimeout': {
     type: 'integer',
     _meta: {
       description:
-        'Maximum seconds Agent Builder tools wait for an Elasticsearch query. 0 keeps the deployment request timeout.',
+        'Maximum seconds Agent Builder tools wait for an Elasticsearch query when the override is on.',
     },
   },
   'agentBuilder:deductiveEnabled': {

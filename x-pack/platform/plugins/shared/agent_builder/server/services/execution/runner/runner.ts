@@ -53,6 +53,7 @@ import {
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
+  AGENT_BUILDER_TOOL_QUERY_TIMEOUT_ENABLED_SETTING_ID,
   AGENT_BUILDER_TOOL_QUERY_TIMEOUT_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { DeductiveRuntimeConfig } from '@kbn/agent-builder-server/agents';
@@ -175,7 +176,8 @@ export interface CreateScopedRunnerDeps {
   experimentalFeatures: ExperimentalFeatures;
   /**
    * Request timeout for the Elasticsearch queries tools run, from the
-   * `agentBuilder:toolQueryTimeout` space setting. Absent when the setting is 0.
+   * `agentBuilder:toolQueryTimeout` space setting. Absent unless
+   * `agentBuilder:toolQueryTimeoutEnabled` is on.
    */
   toolQueryTimeoutMs?: number;
   /** The effective agent configuration for the current run (with overrides applied). */
@@ -382,6 +384,7 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
       bashEnabled,
       apiDiscoveryEnabled,
       contextEngineEnabled,
+      toolQueryTimeoutEnabled,
       toolQueryTimeoutSeconds,
     ] = await Promise.all([
       uiSettingsClient
@@ -390,11 +393,15 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
       uiSettingsClient.get<boolean>(AGENT_BUILDER_BASH_SUPPORT_SETTING_ID).catch(() => false),
       uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
       uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
+      uiSettingsClient
+        .get<boolean>(AGENT_BUILDER_TOOL_QUERY_TIMEOUT_ENABLED_SETTING_ID)
+        .catch(() => false),
       uiSettingsClient.get<number>(AGENT_BUILDER_TOOL_QUERY_TIMEOUT_SETTING_ID).catch(() => 0),
     ]);
-    // 0 (the default) keeps the deployment's `elasticsearch.requestTimeout`.
     const toolQueryTimeoutMs =
-      toolQueryTimeoutSeconds > 0 ? toolQueryTimeoutSeconds * 1000 : undefined;
+      toolQueryTimeoutEnabled && toolQueryTimeoutSeconds > 0
+        ? toolQueryTimeoutSeconds * 1000
+        : undefined;
     // The memory setting is global, so it is a second settings read: skip it unless it can matter.
     const memoryToolsEnabled =
       experimentalEnabled && contextEngineEnabled

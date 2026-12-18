@@ -8,7 +8,10 @@
 import { schema } from '@kbn/config-schema';
 import type { UiSettingsServiceSetup } from '@kbn/core-ui-settings-server';
 import { i18n } from '@kbn/i18n';
-import { MAX_TOOL_QUERY_TIMEOUT_SECONDS } from '@kbn/agent-builder-common';
+import {
+  DEFAULT_TOOL_QUERY_TIMEOUT_SECONDS,
+  MAX_TOOL_QUERY_TIMEOUT_SECONDS,
+} from '@kbn/agent-builder-common';
 import {
   AGENT_BUILDER_NAV_ENABLED_SETTING_ID,
   AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID,
@@ -16,6 +19,7 @@ import {
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   AGENT_BUILDER_THREADS_SETTING_ID,
   AGENT_BUILDER_INCLUDE_FROZEN_BY_DEFAULT_SETTING_ID,
+  AGENT_BUILDER_TOOL_QUERY_TIMEOUT_ENABLED_SETTING_ID,
   AGENT_BUILDER_TOOL_QUERY_TIMEOUT_SETTING_ID,
   AGENT_BUILDER_TRACING_ENABLED_SETTING_ID,
   AGENT_BUILDER_TRACING_USER_PROMPTS_SETTING_ID,
@@ -117,17 +121,33 @@ export const registerUISettings = ({ uiSettings }: { uiSettings: UiSettingsServi
       requiresPageReload: false,
       readonly: false,
     },
+    [AGENT_BUILDER_TOOL_QUERY_TIMEOUT_ENABLED_SETTING_ID]: {
+      description: i18n.translate(
+        'xpack.agentBuilder.uiSettings.toolQueryTimeoutEnabled.description',
+        {
+          defaultMessage:
+            'Applies the Elastic Agent Builder: Elasticsearch query timeout setting to the Agent Builder tools that run Elasticsearch queries (custom ES|QL tools, execute_esql and execute_api). When off, the Elasticsearch request timeout of this deployment applies.',
+        }
+      ),
+      name: i18n.translate('xpack.agentBuilder.uiSettings.toolQueryTimeoutEnabled.name', {
+        defaultMessage: 'Elastic Agent Builder: Override the Elasticsearch query timeout',
+      }),
+      schema: schema.boolean(),
+      value: false,
+      requiresPageReload: false,
+      readonly: false,
+    },
     [AGENT_BUILDER_TOOL_QUERY_TIMEOUT_SETTING_ID]: {
       description: i18n.translate('xpack.agentBuilder.uiSettings.toolQueryTimeout.description', {
         defaultMessage:
-          'Maximum number of seconds the Agent Builder tools that run Elasticsearch queries (custom ES|QL tools, execute_esql and execute_api) wait for a response before giving up. Set to 0 to keep the Elasticsearch request timeout of this deployment. The maximum is {max}.',
+          'Maximum number of seconds the Agent Builder tools that run Elasticsearch queries (custom ES|QL tools, execute_esql and execute_api) wait for a response before giving up. Ignored unless the Elastic Agent Builder: Override the Elasticsearch query timeout setting is on. The maximum is {max}.',
         values: { max: MAX_TOOL_QUERY_TIMEOUT_SECONDS },
       }),
       name: i18n.translate('xpack.agentBuilder.uiSettings.toolQueryTimeout.name', {
         defaultMessage: 'Elastic Agent Builder: Elasticsearch query timeout (seconds)',
       }),
-      schema: schema.number({ min: 0, max: MAX_TOOL_QUERY_TIMEOUT_SECONDS }),
-      value: 0,
+      schema: schema.number({ min: 1, max: MAX_TOOL_QUERY_TIMEOUT_SECONDS }),
+      value: DEFAULT_TOOL_QUERY_TIMEOUT_SECONDS,
       requiresPageReload: false,
       readonly: false,
     },
