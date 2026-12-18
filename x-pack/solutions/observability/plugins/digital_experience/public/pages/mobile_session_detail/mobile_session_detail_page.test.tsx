@@ -242,9 +242,7 @@ describe('MobileSessionDetailPage', () => {
     );
 
     // The chevron stays the keyboard control and closes it again.
-    fireEvent.click(
-      within(firstRequest).getByTestId('digitalExperienceMobileSessionTimelineButton')
-    );
+    fireEvent.click(within(firstRequest).getByTestId('digitalExperienceMobileTimelineEventToggle'));
     expect(
       screen.queryByTestId('digitalExperienceMobileTimelineEventDetail-1')
     ).not.toBeInTheDocument();

@@ -20,8 +20,13 @@ import {
   RIGHT_ALIGNMENT,
 } from '@elastic/eui';
 import type { CriteriaWithPagination, EuiBasicTableColumn } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  MOBILE_SESSIONS_EBT_ELEMENTS,
+} from '../../../../ebt_constants';
 import type {
   MobileSessionSortField,
   MobileSessionSummary,
@@ -176,6 +181,10 @@ function SessionIdCopy({ sessionId }: { sessionId: string }) {
         >
           <EuiButtonIcon
             data-test-subj="digitalExperienceSessionIdCopyButton"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.COPY_SESSION_ID,
+              element: MOBILE_SESSIONS_EBT_ELEMENTS.COPY_SESSION_ID,
+            })}
             iconType="copy"
             size="xs"
             color="text"
@@ -551,6 +560,10 @@ export function MobileSessionsTable({
                 }
               }}
               data-test-subj={`digitalExperienceMobileSessionLink-${session.sessionId}`}
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSION,
+                element: MOBILE_SESSIONS_EBT_ELEMENTS.SESSION_LINK,
+              })}
             >
               {formatStartTime(Date.parse(startTime), formatters.timeZone)}
             </EuiLink>

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -25,6 +25,7 @@ import {
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
   MOBILE_SESSION_TIMELINE_KINDS,
@@ -33,10 +34,16 @@ import {
   type MobileSessionTimelineEvent,
   type MobileSessionTimelineKind,
 } from '../../../../common/mobile/sessions';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  MOBILE_SESSIONS_EBT_ELEMENTS,
+} from '../../../ebt_constants';
 import type { Formatters } from '../../../hooks/use_formatters';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
+import { useDebouncedText } from '../../../hooks/use_debounced_text';
 import { FREEZE_KIND_LABELS } from '../../../labels';
 import { formatDurationMs } from '../../../utils/format_duration';
+import { formatOffset } from '../../session_detail/utils/session_timeline';
 
 const KIND_LABELS: Record<MobileSessionTimelineKind, string> = {
   crash: i18n.translate('xpack.digitalExperience.mobileSessionDetail.kind.crash', {
@@ -86,6 +93,25 @@ const KIND_BADGE_LABELS: Record<MobileSessionTimelineKind, string> = {
   }),
 };
 
+const PREVIOUS_ISSUE_LABEL = i18n.translate(
+  'xpack.digitalExperience.mobileSessionDetail.timeline.prevIssue',
+  { defaultMessage: 'Previous issue' }
+);
+const NEXT_ISSUE_LABEL = i18n.translate(
+  'xpack.digitalExperience.mobileSessionDetail.timeline.nextIssue',
+  { defaultMessage: 'Next issue' }
+);
+const EXPAND_LABEL = i18n.translate('xpack.digitalExperience.mobileSessionDetail.timeline.expand', {
+  defaultMessage: 'Expand event details',
+});
+const COLLAPSE_LABEL = i18n.translate(
+  'xpack.digitalExperience.mobileSessionDetail.timeline.collapse',
+  { defaultMessage: 'Collapse event details' }
+);
+
+/** How many events the timeline lists before "Show more": a session can have a thousand. */
+const EVENTS_PER_PAGE = 200;
+
 const badgeColorOf = (
   event: MobileSessionTimelineEvent
 ): 'danger' | 'warning' | 'primary' | 'hollow' => {
@@ -102,19 +128,6 @@ const badgeColorOf = (
     default:
       return 'hollow';
   }
-};
-
-const formatOffset = (offsetMs: number): string => {
-  if (offsetMs < 1000) {
-    return `+${Math.round(offsetMs)} ms`;
-  }
-  const totalSeconds = offsetMs / 1000;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds - minutes * 60;
-  if (minutes === 0) {
-    return `+${seconds.toFixed(1)} s`;
-  }
-  return `+${minutes}:${seconds.toFixed(1).padStart(4, '0')}`;
 };
 
 const isIssueEvent = (event: MobileSessionTimelineEvent): boolean =>
@@ -177,8 +190,11 @@ function RequestTraceAction({
               size="xs"
               iconType="discoverApp"
               href={discoverHref}
-              onClick={(ev: React.MouseEvent) => ev.stopPropagation()}
               data-test-subj="digitalExperienceMobileTraceDiscoverLink"
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
+                element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_TRACE,
+              })}
             >
               {i18n.translate('xpack.digitalExperience.mobileSessionDetail.trace.openDiscover', {
                 defaultMessage: 'Trace in Discover',
@@ -219,10 +235,13 @@ function RequestTraceAction({
       size="xs"
       iconType={apmHref ? 'chartWaterfall' : 'discoverApp'}
       href={href}
-      onClick={(ev: React.MouseEvent) => ev.stopPropagation()}
       data-test-subj={
         apmHref ? 'digitalExperienceMobileTraceApmLink' : 'digitalExperienceMobileTraceDiscoverLink'
       }
+      {...getEbtProps({
+        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_TRACE,
+        element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_TRACE,
+      })}
     >
       {label}
     </EuiButtonEmpty>
@@ -243,7 +262,10 @@ export function MobileSessionTimeline({
   const { euiTheme } = useEuiTheme();
   const [selectedKinds, setSelectedKinds] = useState<MobileSessionTimelineKind[]>([]);
   const [issuesOnly, setIssuesOnly] = useState(false);
+  // The search that filters the events, set once the user pauses typing: the field's own text
+  // changes per key.
   const [search, setSearch] = useState('');
+  const [searchText, setSearchText] = useDebouncedText(search, setSearch);
   const [expanded, setExpanded] = useState<Record<number, boolean>>(() => {
     // Auto-expand crashes so stack traces are immediately visible on investigation.
     const initial: Record<number, boolean> = {};
@@ -254,8 +276,12 @@ export function MobileSessionTimeline({
     });
     return initial;
   });
-  const [focusedIssueCursor, setFocusedIssueCursor] = useState<number>(-1);
+  // The issue the arrows last moved to, by its index in the events: a filter that hides it ends the
+  // stepping, rather than leaving a position the filtered issues don't have.
+  const [focusedIssue, setFocusedIssue] = useState<number>();
+  const [shownCount, setShownCount] = useState(EVENTS_PER_PAGE);
   const rowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const pendingScroll = useRef<number>();
 
   const toggleKind = useCallback((kind: MobileSessionTimelineKind) => {
     setSelectedKinds((prev) =>
@@ -294,27 +320,52 @@ export function MobileSessionTimeline({
     [visibleEvents]
   );
 
-  const jumpToEvent = useCallback((originalIndex: number) => {
-    setExpanded((prev) => ({ ...prev, [originalIndex]: true }));
-    const node = rowRefs.current.get(originalIndex);
-    if (node && typeof node.scrollIntoView === 'function') {
-      node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const focusedIssueCursor =
+    focusedIssue === undefined ? -1 : visibleIssueIndices.indexOf(focusedIssue);
+
+  // Opens an event and scrolls to it, once its row is listed: one past the events shown is added.
+  const jumpToEvent = useCallback(
+    (originalIndex: number) => {
+      setExpanded((prev) => ({ ...prev, [originalIndex]: true }));
+      const position = visibleEvents.findIndex(
+        (visible) => visible.originalIndex === originalIndex
+      );
+      setShownCount((count) => Math.max(count, position + 1));
+      pendingScroll.current = originalIndex;
+    },
+    [visibleEvents]
+  );
+
+  useEffect(() => {
+    const index = pendingScroll.current;
+    const node = index === undefined ? undefined : rowRefs.current.get(index);
+    if (node) {
+      pendingScroll.current = undefined;
+      if (typeof node.scrollIntoView === 'function') {
+        node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
     }
-  }, []);
+  });
 
   const stepIssue = useCallback(
     (delta: number) => {
-      if (visibleIssueIndices.length === 0) return;
-      const nextCursor =
+      const count = visibleIssueIndices.length;
+      if (count === 0) return;
+      const next =
         focusedIssueCursor < 0
           ? delta > 0
             ? 0
-            : visibleIssueIndices.length - 1
-          : (focusedIssueCursor + delta + visibleIssueIndices.length) % visibleIssueIndices.length;
-      setFocusedIssueCursor(nextCursor);
-      jumpToEvent(visibleIssueIndices[nextCursor]);
+            : count - 1
+          : (focusedIssueCursor + delta + count) % count;
+      setFocusedIssue(visibleIssueIndices[next]);
+      jumpToEvent(visibleIssueIndices[next]);
     },
     [focusedIssueCursor, jumpToEvent, visibleIssueIndices]
+  );
+
+  const listedEvents = useMemo(
+    () => visibleEvents.slice(0, shownCount),
+    [visibleEvents, shownCount]
   );
 
   const hasFilters = selectedKinds.length > 0 || issuesOnly || search.trim().length > 0;
@@ -328,7 +379,7 @@ export function MobileSessionTimeline({
         css={{ position: 'sticky', insetBlockStart: 0, zIndex: 2 }}
       >
         <EuiFlexGroup alignItems="center" gutterSize="s" responsive wrap>
-          <EuiFlexItem grow={false} css={{ inlineSize: 260 }}>
+          <EuiFlexItem grow={false} css={{ inlineSize: euiTheme.base * 16 }}>
             <EuiFieldSearch
               compressed
               fullWidth
@@ -336,8 +387,8 @@ export function MobileSessionTimeline({
                 'xpack.digitalExperience.mobileSessionDetail.timeline.searchPlaceholder',
                 { defaultMessage: 'Search URLs, screens, errors, traces…' }
               )}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
               isClearable
               data-test-subj="digitalExperienceMobileTimelineSearch"
             />
@@ -363,6 +414,10 @@ export function MobileSessionTimeline({
                 iconType="bug"
                 onClick={() => jumpToEvent(firstCrashIndex)}
                 data-test-subj="digitalExperienceMobileTimelineJumpCrash"
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.JUMP_IN_JOURNEY,
+                  element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_JUMP_TO_CRASH,
+                })}
               >
                 {i18n.translate(
                   'xpack.digitalExperience.mobileSessionDetail.timeline.jumpToCrash',
@@ -372,58 +427,55 @@ export function MobileSessionTimeline({
             </EuiFlexItem>
           )}
 
-          {visibleIssueIndices.length > 0 &&
-            (() => {
-              const prevIssueLabel = i18n.translate(
-                'xpack.digitalExperience.mobileSessionDetail.timeline.prevIssue',
-                { defaultMessage: 'Previous issue' }
-              );
-              const nextIssueLabel = i18n.translate(
-                'xpack.digitalExperience.mobileSessionDetail.timeline.nextIssue',
-                { defaultMessage: 'Next issue' }
-              );
-              return (
+          {visibleIssueIndices.length > 0 && (
+            <EuiFlexItem grow={false}>
+              <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
                 <EuiFlexItem grow={false}>
-                  <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
-                    <EuiFlexItem grow={false}>
-                      <EuiToolTip content={prevIssueLabel} disableScreenReaderOutput>
-                        <EuiButtonIcon
-                          data-test-subj="digitalExperienceMobileSessionTimelineButton"
-                          size="xs"
-                          iconType="chevronSingleUp"
-                          aria-label={prevIssueLabel}
-                          onClick={() => stepIssue(-1)}
-                        />
-                      </EuiToolTip>
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <EuiText size="xs" color="subdued">
-                        {focusedIssueCursor >= 0
-                          ? `${focusedIssueCursor + 1} / ${visibleIssueIndices.length}`
-                          : i18n.translate(
-                              'xpack.digitalExperience.mobileSessionDetail.timeline.issueCount',
-                              {
-                                defaultMessage: '{count, plural, one {# issue} other {# issues}}',
-                                values: { count: visibleIssueIndices.length },
-                              }
-                            )}
-                      </EuiText>
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <EuiToolTip content={nextIssueLabel} disableScreenReaderOutput>
-                        <EuiButtonIcon
-                          data-test-subj="digitalExperienceMobileSessionTimelineButton"
-                          size="xs"
-                          iconType="chevronSingleDown"
-                          aria-label={nextIssueLabel}
-                          onClick={() => stepIssue(1)}
-                        />
-                      </EuiToolTip>
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
+                  <EuiToolTip content={PREVIOUS_ISSUE_LABEL} disableScreenReaderOutput>
+                    <EuiButtonIcon
+                      data-test-subj="digitalExperienceMobileTimelinePrevIssue"
+                      size="xs"
+                      iconType="chevronSingleUp"
+                      aria-label={PREVIOUS_ISSUE_LABEL}
+                      onClick={() => stepIssue(-1)}
+                      {...getEbtProps({
+                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.STEP_ISSUE,
+                        element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_PREVIOUS_ISSUE,
+                      })}
+                    />
+                  </EuiToolTip>
                 </EuiFlexItem>
-              );
-            })()}
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued">
+                    {focusedIssueCursor >= 0
+                      ? `${focusedIssueCursor + 1} / ${visibleIssueIndices.length}`
+                      : i18n.translate(
+                          'xpack.digitalExperience.mobileSessionDetail.timeline.issueCount',
+                          {
+                            defaultMessage: '{count, plural, one {# issue} other {# issues}}',
+                            values: { count: visibleIssueIndices.length },
+                          }
+                        )}
+                  </EuiText>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiToolTip content={NEXT_ISSUE_LABEL} disableScreenReaderOutput>
+                    <EuiButtonIcon
+                      data-test-subj="digitalExperienceMobileTimelineNextIssue"
+                      size="xs"
+                      iconType="chevronSingleDown"
+                      aria-label={NEXT_ISSUE_LABEL}
+                      onClick={() => stepIssue(1)}
+                      {...getEbtProps({
+                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.STEP_ISSUE,
+                        element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_NEXT_ISSUE,
+                      })}
+                    />
+                  </EuiToolTip>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
 
         <EuiSpacer size="xs" />
@@ -440,6 +492,10 @@ export function MobileSessionTimeline({
                   onClick={() => toggleKind(kind)}
                   isDisabled={count === 0 && !active}
                   data-test-subj={`digitalExperienceMobileTimelineFilter-${kind}`}
+                  {...getEbtProps({
+                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+                    element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_KIND_FILTER,
+                  })}
                 >
                   {KIND_LABELS[kind]}
                 </EuiFilterButton>
@@ -450,6 +506,10 @@ export function MobileSessionTimeline({
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
                 data-test-subj="digitalExperienceMobileSessionTimelineClearButton"
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
+                  element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_CLEAR_FILTERS,
+                })}
                 size="xs"
                 onClick={() => {
                   setSelectedKinds([]);
@@ -470,7 +530,7 @@ export function MobileSessionTimeline({
 
       {visibleEvents.length === 0 ? (
         <EuiEmptyPrompt
-          iconType="list"
+          iconType="listBullet"
           title={
             <h4>
               {hasFilters
@@ -487,6 +547,10 @@ export function MobileSessionTimeline({
             hasFilters ? (
               <EuiButton
                 data-test-subj="digitalExperienceMobileSessionTimelineResetTimelineFiltersButton"
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
+                  element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_CLEAR_FILTERS,
+                })}
                 size="s"
                 onClick={() => {
                   setSelectedKinds([]);
@@ -503,8 +567,8 @@ export function MobileSessionTimeline({
           }
         />
       ) : (
-        <div css={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {visibleEvents.map(({ event, originalIndex }) => {
+        <div css={{ display: 'flex', flexDirection: 'column', gap: euiTheme.size.s }}>
+          {listedEvents.map(({ event, originalIndex }) => {
             const isOpen = Boolean(expanded[originalIndex]);
             const hasExpandableDetails = Boolean(
               event.detail ||
@@ -532,6 +596,10 @@ export function MobileSessionTimeline({
                   // A div, not the button a panel with `onClick` renders by default: the row holds
                   // links, buttons and a copyable stack trace, and the chevron is its keyboard control.
                   element="div"
+                  {...getEbtProps({
+                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.EXPAND_ACTIVITY,
+                    element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_EVENT,
+                  })}
                   paddingSize="s"
                   hasBorder
                   hasShadow={false}
@@ -548,14 +616,19 @@ export function MobileSessionTimeline({
                   onClick={
                     hasExpandableDetails
                       ? (ev: React.MouseEvent) => {
-                          if ((ev.target as HTMLElement).closest('[data-timeline-detail]')) return;
+                          // A link or button in the row does its own, and the details are for selecting text.
+                          if (
+                            (ev.target as HTMLElement).closest('a, button, [data-timeline-detail]')
+                          ) {
+                            return;
+                          }
                           toggleExpanded(originalIndex);
                         }
                       : undefined
                   }
                 >
                   <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
-                    <EuiFlexItem grow={false} css={{ minInlineSize: 72 }}>
+                    <EuiFlexItem grow={false} css={{ minInlineSize: euiTheme.size.xxxl }}>
                       <EuiToolTip content={formatters.formatDate(event.timestamp)}>
                         <EuiText size="xs" color="subdued" tabIndex={0}>
                           <code>{formatOffset(event.offsetMs)}</code>
@@ -635,39 +708,31 @@ export function MobileSessionTimeline({
                       </EuiFlexItem>
                     )}
 
-                    {hasExpandableDetails &&
-                      (() => {
-                        const toggleLabel = isOpen
-                          ? i18n.translate(
-                              'xpack.digitalExperience.mobileSessionDetail.timeline.collapse',
-                              { defaultMessage: 'Collapse event details' }
-                            )
-                          : i18n.translate(
-                              'xpack.digitalExperience.mobileSessionDetail.timeline.expand',
-                              { defaultMessage: 'Expand event details' }
-                            );
-                        return (
-                          <EuiFlexItem grow={false}>
-                            <EuiToolTip content={toggleLabel} disableScreenReaderOutput>
-                              <EuiButtonIcon
-                                data-test-subj="digitalExperienceMobileSessionTimelineButton"
-                                size="xs"
-                                iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
-                                aria-label={toggleLabel}
-                                onClick={(ev: React.MouseEvent) => {
-                                  ev.stopPropagation();
-                                  toggleExpanded(originalIndex);
-                                }}
-                              />
-                            </EuiToolTip>
-                          </EuiFlexItem>
-                        );
-                      })()}
+                    {hasExpandableDetails && (
+                      <EuiFlexItem grow={false}>
+                        <EuiToolTip
+                          content={isOpen ? COLLAPSE_LABEL : EXPAND_LABEL}
+                          disableScreenReaderOutput
+                        >
+                          <EuiButtonIcon
+                            data-test-subj="digitalExperienceMobileTimelineEventToggle"
+                            {...getEbtProps({
+                              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.EXPAND_ACTIVITY,
+                              element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_EVENT,
+                            })}
+                            size="xs"
+                            iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
+                            aria-label={isOpen ? COLLAPSE_LABEL : EXPAND_LABEL}
+                            onClick={() => toggleExpanded(originalIndex)}
+                          />
+                        </EuiToolTip>
+                      </EuiFlexItem>
+                    )}
                   </EuiFlexGroup>
 
                   {isOpen && hasExpandableDetails && (
                     <div
-                      css={{ marginBlockStart: 10 }}
+                      css={{ marginBlockStart: euiTheme.size.s }}
                       data-timeline-detail="true"
                       data-test-subj={`digitalExperienceMobileTimelineEventDetail-${originalIndex}`}
                     >
@@ -770,6 +835,29 @@ export function MobileSessionTimeline({
               </div>
             );
           })}
+          {visibleEvents.length > listedEvents.length && (
+            <EuiFlexGroup justifyContent="center" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  size="s"
+                  onClick={() => setShownCount((count) => count + EVENTS_PER_PAGE)}
+                  data-test-subj="digitalExperienceMobileTimelineShowMore"
+                  {...getEbtProps({
+                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SHOW_MORE,
+                    element: MOBILE_SESSIONS_EBT_ELEMENTS.TIMELINE_SHOW_MORE,
+                  })}
+                >
+                  {i18n.translate('xpack.digitalExperience.mobileSessionDetail.timeline.showMore', {
+                    defaultMessage: 'Show {count} more of {remaining} events',
+                    values: {
+                      count: Math.min(EVENTS_PER_PAGE, visibleEvents.length - listedEvents.length),
+                      remaining: visibleEvents.length - listedEvents.length,
+                    },
+                  })}
+                </EuiButton>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          )}
         </div>
       )}
     </div>

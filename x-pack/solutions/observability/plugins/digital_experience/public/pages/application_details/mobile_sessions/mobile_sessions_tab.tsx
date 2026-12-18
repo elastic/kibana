@@ -20,6 +20,7 @@ import {
   EuiSwitch,
   EuiText,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
@@ -28,6 +29,10 @@ import type { MobileSessionSummary } from '../../../../common/mobile/sessions';
 import { useSessionsStatus } from '../../../application/sessions_status_provider';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  MOBILE_SESSIONS_EBT_ELEMENTS,
+} from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTimeRange } from '../../../hooks/use_time_range';
@@ -170,6 +175,10 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
               setDuration((event.target.value || undefined) as DurationBucket | undefined)
             }
             data-test-subj="digitalExperienceMobileSessionsDuration"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+              element: MOBILE_SESSIONS_EBT_ELEMENTS.DURATION_FILTER,
+            })}
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
@@ -287,7 +296,7 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
 
       {!isLoading && !error && data && data.sessions.length === 0 ? (
         <EuiEmptyPrompt
-          iconType="list"
+          iconType="listBullet"
           title={
             <h3>
               {hasAnyFilters
@@ -321,6 +330,10 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
                       size="s"
                       onClick={clearListFilters}
                       data-test-subj="digitalExperienceMobileSessionsResetFilters"
+                      {...getEbtProps({
+                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
+                        element: MOBILE_SESSIONS_EBT_ELEMENTS.RESET_FILTERS,
+                      })}
                     >
                       {i18n.translate('xpack.digitalExperience.mobileSessions.resetListFilters', {
                         defaultMessage: 'Reset session filters',
