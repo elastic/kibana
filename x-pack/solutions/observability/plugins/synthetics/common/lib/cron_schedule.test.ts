@@ -314,6 +314,24 @@ describe('cron_schedule', () => {
     ])('reports whether the UTC cron of %s moved', (_, schedule, expected) => {
       expect(hasUtcCronChanged(schedule, beforeUs, afterUs)).toBe(expected);
     });
+
+    describe('when the last sync is from before two changes that cancel out', () => {
+      // New York is on UTC-4 at both ends, and was on UTC-5 from 2025-11-02 to 2026-03-08.
+      const july = Date.parse('2025-07-15T12:00:00.000Z');
+      const april = Date.parse('2026-04-15T12:00:00.000Z');
+
+      it('still notices the changes', () => {
+        expect(haveUtcOffsetsChanged(july, april)).toBe(true);
+      });
+
+      it.each([
+        ['a fixed time in New York', newYork('0 9 * * 1-5'), true],
+        ['a fixed time in Kolkata', kolkata('0 9 * * 1-5'), false],
+        ['every hour in New York', newYork('15 * * * *'), false],
+      ])('reports whether the UTC cron of %s moved', (_, schedule, expected) => {
+        expect(hasUtcCronChanged(schedule, july, april)).toBe(expected);
+      });
+    });
   });
   it.each([
     ['asia/KOLKATA', 'Asia/Kolkata'],

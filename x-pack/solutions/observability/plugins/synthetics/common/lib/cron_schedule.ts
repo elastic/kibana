@@ -437,8 +437,24 @@ export const tryCronToUtcCron = (
 };
 
 /**
- * Whether the UTC cron expression for `schedule` differs between two instants, as it does when a DST
- * change falls between them. An expression that cannot be converted counts as unchanged.
+ * Every offset `zone` used from `fromMs` to `toMs`, the one at `toMs` first. Checking only the two
+ * ends would miss a pair of changes that cancel out, such as the clocks going back and then forward.
+ */
+const getOffsetsBetween = (zone: moment.MomentZone, fromMs: number, toMs: number): number[] => {
+  const offsets = [zone.utcOffset(toMs)];
+  // The zone uses `offsets[i]` until `untils[i]`.
+  zone.untils.forEach((until, index) => {
+    if (until > fromMs && until <= toMs) {
+      offsets.push(zone.offsets[index]);
+    }
+  });
+  return offsets;
+};
+
+/**
+ * Whether the UTC cron expression for `schedule` was different at some point between two instants
+ * than it is at `toMs`, as it is when a DST change falls between them. A monitor deployed in that
+ * time can then run at the wrong time. An expression that cannot be converted counts as unchanged.
  */
 export const hasUtcCronChanged = (
   schedule: CronSchedule,
@@ -447,22 +463,33 @@ export const hasUtcCronChanged = (
 ): boolean => {
   const { cron, timezone } = schedule;
   const zone = getTimezone(timezone);
-  if (!zone || zone.utcOffset(fromMs) === zone.utcOffset(toMs)) {
+  if (!zone) {
+    return false;
+  }
+  const [current, ...earlier] = getOffsetsBetween(zone, fromMs, toMs);
+  if (earlier.every((offset) => offset === current)) {
     return false;
   }
   const parsed = parseCron(cron);
   if (parsed.error !== undefined) {
     return false;
   }
-  const from = convertToUtc(parsed.value, timezone, -zone.utcOffset(fromMs)).value;
-  const to = convertToUtc(parsed.value, timezone, -zone.utcOffset(toMs)).value;
-  return from !== undefined && to !== undefined && from !== to;
+  const toUtc = (offset: number) => convertToUtc(parsed.value, timezone, -offset).value;
+  const to = toUtc(current);
+  return (
+    to !== undefined &&
+    earlier.some((offset) => {
+      const from = toUtc(offset);
+      return from !== undefined && from !== to;
+    })
+  );
 };
 
+/** Whether any time zone changed its UTC offset between two instants. */
 export const haveUtcOffsetsChanged = (fromMs: number, toMs: number): boolean =>
   moment.tz.names().some((name) => {
     const zone = moment.tz.zone(name);
-    return zone?.utcOffset(fromMs) !== zone?.utcOffset(toMs);
+    return zone !== null && new Set(getOffsetsBetween(zone, fromMs, toMs)).size > 1;
   });
 
 /** The next `count` planned run times (epoch ms) strictly after `afterMs`. */
