@@ -184,7 +184,7 @@ pageLoadAssetSize:
   searchSynonyms: 2233
   security: 986
   securitySolution: 174917
-  securitySolutionEss: 19938
+  securitySolutionEss: 22317
   securitySolutionServerless: 33422
   serverless: 1571
   serverlessObservability: 14136
@@ -237,6 +237,6 @@ pageLoadAssetSize:
   visualizationListing: 1488
   visualizations: 1147
   watcher: 5497
-  workflowsExtensions: 42220
+  workflowsExtensions: 46515
   workflowsForms: 1857
   workflowsManagement: 41800

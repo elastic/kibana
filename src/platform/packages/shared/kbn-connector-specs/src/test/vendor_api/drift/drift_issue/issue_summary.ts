@@ -12,8 +12,8 @@
  * what to do about it. Everything below it is detail; this is the part an owner reads first.
  */
 
-import type { ConnectorDrift } from '../detect_drift';
-import { OVERLAY } from '../../spec/load_vendor_specs';
+import type { ConnectorDrift } from '../drift_types';
+import { OVERLAY } from '../../common/vendor_api_files';
 import type { FailureReason } from './action_status';
 import type { Attention, DriftConclusions } from './drift_conclusions';
 import { code, fails, listed, plural } from './issue_markdown';
@@ -38,13 +38,7 @@ const FAILURES: ReadonlyArray<readonly [FailureReason, readonly [string, string]
   ],
   ['latest', ['fails against the latest vendor spec', 'fail against the latest vendor spec']],
   ['snapshot', ['fails against the committed snapshot', 'fail against the committed snapshot']],
-  [
-    'removed',
-    [
-      'calls an endpoint removed from the current spec',
-      'call endpoints removed from the current spec',
-    ],
-  ],
+  ['removed', ['calls an endpoint the vendor removed', 'call endpoints the vendor removed']],
   [
     'moved',
     [

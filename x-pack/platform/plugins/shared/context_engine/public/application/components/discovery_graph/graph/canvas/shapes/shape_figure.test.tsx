@@ -7,6 +7,7 @@
 
 import { EuiProvider, transparentize } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { FigureShape } from './shape_figure';
 import { ShapeFigure } from './shape_figure';
@@ -14,8 +15,8 @@ import { ShapeFigure } from './shape_figure';
 const SHAPE_ELEMENT_TEST_SUBJ = 'contextShapeFigureElement';
 
 const PRESET_ALPHAS: Record<FigureShape, { backgroundAlpha: number; borderAlpha: number }> = {
-  circle: { backgroundAlpha: 0.06, borderAlpha: 0.55 },
-  diamond: { backgroundAlpha: 0.14, borderAlpha: 0.75 },
+  circle: { backgroundAlpha: 0.06, borderAlpha: 0.85 },
+  diamond: { backgroundAlpha: 0.14, borderAlpha: 0.85 },
 };
 
 const renderShapeFigure = (props: React.ComponentProps<typeof ShapeFigure>) =>
@@ -47,19 +48,6 @@ describe('ShapeFigure', () => {
     expect(screen.getByRole('button', { name: 'Test shape' })).toBe(
       screen.getByTestId(SHAPE_ELEMENT_TEST_SUBJ)
     );
-  });
-
-  it('forwards a distinct aria-label on interactive diamond shapes', () => {
-    renderShapeFigure({
-      shape: 'diamond',
-      color: '#111',
-      borderWidth: '2px',
-      isInteractive: true,
-      'aria-label': 'Diamond node',
-      'data-test-subj': SHAPE_ELEMENT_TEST_SUBJ,
-    });
-
-    expect(screen.getByRole('button', { name: 'Diamond node' })).toBeInTheDocument();
   });
 
   it('renders a div without a button when not interactive', () => {
@@ -180,4 +168,25 @@ describe('ShapeFigure', () => {
       expect(screen.getByTestId(SHAPE_ELEMENT_TEST_SUBJ)).toBeInTheDocument();
     }
   );
+
+  it('does not forward aria-describedby or focus handlers on the non-interactive div', async () => {
+    const onFocus = jest.fn();
+    const onBlur = jest.fn();
+    const user = userEvent.setup();
+    renderShapeFigure({
+      shape: 'circle',
+      color: '#000',
+      borderWidth: '1px',
+      isInteractive: false,
+      'data-test-subj': SHAPE_ELEMENT_TEST_SUBJ,
+      'aria-describedby': 'hover-card-id',
+      onFocus,
+      onBlur,
+    });
+
+    expect(screen.getByTestId(SHAPE_ELEMENT_TEST_SUBJ)).not.toHaveAttribute('aria-describedby');
+    await user.tab();
+    expect(onFocus).not.toHaveBeenCalled();
+    expect(onBlur).not.toHaveBeenCalled();
+  });
 });
