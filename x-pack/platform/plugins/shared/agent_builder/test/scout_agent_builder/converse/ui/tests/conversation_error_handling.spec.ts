@@ -47,7 +47,10 @@ test.describe(
 
       await pageObjects.agentBuilder.expandError();
       await expect(page.testSubj.locator('agentBuilderExecutionError')).toBeVisible();
-      await expect(page.testSubj.locator('agentBuilderGenericExecutionError')).toBeVisible();
+      // A provider error with an HTTP status is classified as a connector error, so the connector
+      // panel is rendered instead of the generic error details.
+      await expect(page.testSubj.locator('agentBuilderExecutionErrorConnector')).toBeVisible();
+      await expect(page.testSubj.locator('agentBuilderGenericExecutionError')).toBeHidden();
 
       await page.reload();
 
@@ -56,6 +59,7 @@ test.describe(
       }).toPass({ timeout: 60_000 });
       await pageObjects.agentBuilder.expandError();
       await expect(page.testSubj.locator('agentBuilderExecutionError')).toBeVisible();
+      await expect(page.testSubj.locator('agentBuilderExecutionErrorConnector')).toBeVisible();
     });
 
     test('shows a "not found" prompt when conversation ID does not exist', async ({

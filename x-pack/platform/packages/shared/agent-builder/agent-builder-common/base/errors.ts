@@ -690,6 +690,15 @@ export const isContextLengthExceededAgentError = (
 };
 
 /**
+ * Checks if the given error is a connector error
+ */
+export const isConnectorAgentError = (
+  err: unknown
+): err is AgentBuilderAgentExecutionError<AgentExecutionErrorCode.connectorError> => {
+  return isAgentExecutionError(err) && err.meta.errCode === AgentExecutionErrorCode.connectorError;
+};
+
+/**
  * Error thrown when a conversation attachment cannot be found.
  */
 export type AgentBuilderAttachmentNotFoundError =
@@ -861,6 +870,7 @@ export const AgentBuilderErrorUtils = {
   isWorkflowExecutionError,
   isAgentExecutionError,
   isContextLengthExceededAgentError,
+  isConnectorAgentError,
   isAttachmentNotFoundError,
   isAttachmentAlreadyExistsError,
   isAttachmentPermanentDeleteBlockedError,
