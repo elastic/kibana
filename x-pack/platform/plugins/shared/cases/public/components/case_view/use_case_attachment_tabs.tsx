@@ -15,9 +15,8 @@ import { type CaseUI } from '../../../common';
 import { useGetCaseFileStats } from '../../containers/use_get_case_file_stats';
 import { useCaseObservables } from './use_case_observables';
 import { useCasesFeatures } from '../../common/use_cases_features';
-import { resolveUnifiedAttachmentType } from '../../../common/utils/attachments/migration_utils';
 import { FILE_ATTACHMENT_TYPE } from '../../../common/constants';
-import { getAttachmentItemCount } from './components/helpers';
+import { countAttachmentsByType } from './components/helpers';
 
 /**
  * Tab ids that resolve to the consolidated attachments view. Includes the
@@ -102,9 +101,9 @@ export const useCaseAttachmentsTotal = ({ caseData }: { caseData: CaseUI }): num
     );
 
     let registryTotal = 0;
-    for (const comment of caseData.comments) {
-      if (typesWithTabView.has(resolveUnifiedAttachmentType(comment, owner))) {
-        registryTotal += getAttachmentItemCount(comment);
+    for (const [type, count] of countAttachmentsByType(caseData.comments, owner)) {
+      if (typesWithTabView.has(type)) {
+        registryTotal += count;
       }
     }
 

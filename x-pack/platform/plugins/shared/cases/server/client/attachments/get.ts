@@ -27,6 +27,7 @@ import type {
   GetAllDocumentsAttachedToCase,
   GetAllArgs,
   GetArgs,
+  GetAttachedUnifiedOnlyIdsArgs,
 } from './types';
 
 import { CASE_SAVED_OBJECT } from '../../../common/constants';
@@ -65,6 +66,46 @@ const normalizeDocumentResponse = (
     );
     return acc;
   }, []);
+
+/**
+ * Returns the subset of `attachmentIds` already attached to a case as unified-only attachments of `type`.
+ */
+export const getAttachedUnifiedOnlyIds = async (
+  { caseId, type, attachmentIds }: GetAttachedUnifiedOnlyIdsArgs,
+  clientArgs: CasesClientArgs,
+  casesClient: CasesClient
+): Promise<Set<string>> => {
+  const {
+    authorization,
+    services: { attachmentService },
+    logger,
+  } = clientArgs;
+
+  try {
+    // This will perform an authorization check to ensure the user has access to the parent case
+    const theCase = await casesClient.cases.get({ id: caseId, includeComments: false });
+
+    // The aggregation returns ids, not saved objects, so the owner filter is the only authorization
+    // check. It queries only cases-attachments, so the cases-comments half of the filter can't be used.
+    const { attachmentFilter } = await getAttachmentAuthorizationFilter(
+      authorization,
+      Operations.findComments
+    );
+
+    return await attachmentService.getter.getAttachedUnifiedOnlyIds({
+      caseId: theCase.id,
+      type,
+      attachmentIds,
+      filter: attachmentFilter,
+    });
+  } catch (error) {
+    throw createCaseError({
+      message: `Failed to get attached ${type} ids for case id: ${caseId}: ${error}`,
+      error,
+      logger,
+    });
+  }
+};
 
 const decodeUnifiedAttachment = (
   attachment: { id: string },
