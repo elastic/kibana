@@ -135,6 +135,47 @@ describe('Field', () => {
     }
   );
 
+  it.each([
+    ['0 9 * *', 'UTC', /A cron expression has 5 fields/],
+    ['* 9 * * *', 'Asia/Kolkata', /cannot run in Asia\/Kolkata/],
+  ] as const)('shows a single form error for %s in %s', async (cron, timezone, error) => {
+    const { getByText } = render(
+      <RequiredField
+        fieldConfigKey="schedule.cron"
+        defaultValues={{
+          [ConfigKey.SCHEDULE]: { number: '10', unit: ScheduleUnit.MINUTES, cron, timezone },
+        }}
+      />
+    );
+    await act(async () => {
+      fireEvent.click(getByText('submit'));
+    });
+    expect(getByText(error)).toBeInTheDocument();
+  });
+
+  it('shows an error when only the time zone of a saved schedule changes', async () => {
+    const EditSchedule = () => {
+      const methods = useFormWrapped<FormConfig>({
+        defaultValues: { schedule: { cron: '* 9 * * *', timezone: 'UTC' } },
+      });
+      return (
+        <FormProvider {...methods}>
+          <Field {...FIELD()['schedule.cron']} />
+          <button onClick={() => methods.setValue('schedule.timezone', 'Asia/Kolkata')}>
+            Change zone
+          </button>
+          <button onClick={() => methods.trigger()}>Validate</button>
+        </FormProvider>
+      );
+    };
+    const { getByText } = render(<EditSchedule />);
+    fireEvent.click(getByText('Change zone'));
+    await act(async () => {
+      fireEvent.click(getByText('Validate'));
+    });
+    expect(getByText(/cannot run in Asia\/Kolkata/)).toBeInTheDocument();
+  });
+
   it('revalidates the whole form when the cron schedule changes', async () => {
     // Fields such as the timeout are validated against the schedule, so they need validating again.
     const trigger = jest.fn().mockResolvedValue(true);

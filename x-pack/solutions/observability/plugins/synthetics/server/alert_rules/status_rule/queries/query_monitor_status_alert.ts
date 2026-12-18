@@ -6,8 +6,7 @@
  */
 
 import pMap from 'p-map';
-import { times } from 'lodash';
-import { intersection } from 'lodash';
+import { chunk, intersection } from 'lodash';
 import type { SavedObjectsFindResult } from '@kbn/core/server';
 import type { Logger } from '@kbn/core/server';
 import type { MonitorData } from '../../../saved_objects/synthetics_monitor/process_monitors';
@@ -61,18 +60,20 @@ export const getRangeGroups = ({
   if (monitorQueryIds.length === 0) {
     return [];
   }
-  const periods = monitorQueryIds.map((id) => getLookbackPeriod(monitorsData[id]));
   if (!isRangeByPeriod) {
-    return [{ range: getRange(Math.max(...periods)), monitorQueryIds }];
+    return [{ range: getRange(0), monitorQueryIds }];
   }
-  const sharedPeriod = Math.max(0, ...periods.filter((period) => period <= MAX_INTERVAL_MS));
-  const idsByPeriod = new Map<number, string[]>();
-  monitorQueryIds.forEach((id, index) => {
-    const period = periods[index] > MAX_INTERVAL_MS ? periods[index] : sharedPeriod;
-    idsByPeriod.set(period, [...(idsByPeriod.get(period) ?? []), id]);
+  let sharedPeriod = 0;
+  const idsByPeriod = Map.groupBy(monitorQueryIds, (id) => {
+    const period = getLookbackPeriod(monitorsData[id]);
+    if (period > MAX_INTERVAL_MS) {
+      return period;
+    }
+    sharedPeriod = Math.max(sharedPeriod, period);
+    return undefined;
   });
   return [...idsByPeriod].map(([period, ids]) => ({
-    range: getRange(period),
+    range: getRange(period ?? sharedPeriod),
     monitorQueryIds: ids,
   }));
 };
@@ -110,7 +111,10 @@ export async function queryMonitorStatusAlert({
   monitors: Array<SavedObjectsFindResult<EncryptedSyntheticsMonitorAttributes>>;
   logger: Logger;
 }): Promise<AlertStatusResponse> {
-  const idSize = Math.trunc(DEFAULT_MAX_ES_BUCKET_SIZE / monitorLocationIds.length || 1);
+  const idSize = Math.max(
+    1,
+    Math.floor(DEFAULT_MAX_ES_BUCKET_SIZE / Math.max(1, monitorLocationIds.length))
+  );
   const upConfigs: AlertStatusConfigs = {};
   const downConfigs: AlertStatusConfigs = {};
 
@@ -130,10 +134,7 @@ export async function queryMonitorStatusAlert({
     getRange,
     isRangeByPeriod,
   }).flatMap(({ range, monitorQueryIds: groupIds }) =>
-    times(Math.ceil(groupIds.length / idSize), (i) => ({
-      range,
-      idsToQuery: groupIds.slice(i * idSize, i * idSize + idSize),
-    }))
+    chunk(groupIds, idSize).map((idsToQuery) => ({ range, idsToQuery }))
   );
 
   await pMap(

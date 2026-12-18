@@ -9,8 +9,7 @@ import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import {
   DEFAULT_CRON_TIMEZONE,
-  getCronScheduleError,
-  getNextCronRuns,
+  resolveCronSchedule,
 } from '../../../../../../common/lib/cron_schedule';
 import type { CronSchedule } from '../../../../../../common/lib/cron_schedule';
 
@@ -50,12 +49,8 @@ export const formatRunTime = (
 /** The next planned run, shown in the schedule time zone and in UTC. */
 export const NextPlannedRun = ({ schedule }: { schedule: CronSchedule }) => {
   const { cron, timezone } = schedule;
-  // Validation and the run search both walk the calendar, so they run once per schedule.
   const next = useMemo(
-    () =>
-      getCronScheduleError({ cron, timezone })
-        ? undefined
-        : getNextCronRuns({ cron, timezone }, Date.now(), 1)[0],
+    () => resolveCronSchedule({ cron, timezone }).value?.getNextRuns(1)[0],
     [cron, timezone]
   );
   if (next === undefined) {

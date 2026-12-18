@@ -135,6 +135,7 @@ export interface FieldMeta<TFieldKey extends keyof FormConfig> {
     isEdit?: boolean;
   }) => Record<string, any>;
   controlled?: boolean;
+  showErrorBeforeTouch?: boolean;
   required?: boolean;
   customHook?: (value: unknown) => {
     // custom hooks are only supported for controlled components and only supported for determining error validation

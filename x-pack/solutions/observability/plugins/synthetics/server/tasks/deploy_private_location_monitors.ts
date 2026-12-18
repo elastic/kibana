@@ -219,18 +219,15 @@ export class DeployPrivateLocationMonitors {
             monitors,
             paramsBySpace
           );
-          const failedCreates = await this.deployEditMonitors({
+          const { failedCreatesBySpace, hasFailedUpdates } = await this.deployEditMonitors({
             allPrivateLocations,
             configsBySpaces,
             monitorSpaceIds,
             paramsBySpace,
             maintenanceWindows: maintenanceWindows ?? [],
             deferredBumps,
-            onFailedUpdates: () => {
-              allDeployed = false;
-            },
           });
-          if (failedCreates.length > 0) {
+          if (failedCreatesBySpace.length > 0 || hasFailedUpdates) {
             allDeployed = false;
           }
         }
@@ -422,7 +419,7 @@ export class DeployPrivateLocationMonitors {
           ', '
         )}`
       );
-      const failedCreatesBySpace = await this.deployEditMonitors({
+      const { failedCreatesBySpace } = await this.deployEditMonitors({
         allPrivateLocations: allPrivateLocations.filter(
           (loc) => loc.id === privateLocationId || !privateLocationId
         ),
@@ -443,7 +440,6 @@ export class DeployPrivateLocationMonitors {
     paramsBySpace,
     maintenanceWindows,
     deferredBumps,
-    onFailedUpdates,
   }: {
     allPrivateLocations: PrivateLocationAttributes[];
     configsBySpaces: Record<string, HeartbeatConfig[]>;
@@ -451,11 +447,10 @@ export class DeployPrivateLocationMonitors {
     paramsBySpace: Record<string, Record<string, string>>;
     maintenanceWindows: MaintenanceWindow[];
     deferredBumps?: Set<string>;
-    /** Called for a space with failed policy updates, which are otherwise only logged. */
-    onFailedUpdates?: () => void;
   }) {
     const { privateLocationAPI } = this.syntheticsMonitorClient;
     const failedCreatesBySpace: FailedCreatesBySpace[] = [];
+    let hasFailedUpdates = false;
 
     for (const spaceId of monitorSpaceIds) {
       const privateConfigs: Array<SyncConfig> = [];
@@ -494,7 +489,7 @@ export class DeployPrivateLocationMonitors {
 
         if (result?.failedUpdates && result.failedUpdates.length > 0) {
           this.serverSetup.logger.error(formatFailedUpdates(spaceId, result.failedUpdates));
-          onFailedUpdates?.();
+          hasFailedUpdates = true;
         }
       } else {
         this.debugLog(`No privateConfigs to sync for spaceId: ${spaceId}`);
@@ -509,7 +504,7 @@ export class DeployPrivateLocationMonitors {
       this.serverSetup.logger.error(formatFailedCreates(failedCreatesBySpace));
     }
 
-    return failedCreatesBySpace;
+    return { failedCreatesBySpace, hasFailedUpdates };
   }
 
   async getAllMonitorConfigs({

@@ -26,6 +26,7 @@ export const Field = memo<Props>(
     props,
     fieldKey,
     controlled,
+    showErrorBeforeTouch,
     required,
     validation,
     error: validationError,
@@ -47,6 +48,7 @@ export const Field = memo<Props>(
         required: required ?? false,
         customHook,
         validationError,
+        showErrorBeforeTouch,
       }
     );
 

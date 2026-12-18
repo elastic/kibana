@@ -9,9 +9,8 @@ import type { MonitorTypeEnum, MonitorFields } from '../types';
 import { ConfigKey, FormMonitorType, ScheduleUnit } from '../types';
 import { DEFAULT_FIELDS } from '../constants';
 import {
-  cronToInterval,
   DEFAULT_CRON_TIMEZONE,
-  getCronScheduleError,
+  resolveCronSchedule,
 } from '../../../../../../common/lib/cron_schedule';
 
 export const serializeNestedFormField = (fields: Record<string, any>) => {
@@ -33,10 +32,13 @@ const formatSchedule = (schedule: MonitorFields[ConfigKey.SCHEDULE]) => {
   if (cron) {
     // The cadence is derived from the cron schedule, the server keeps it in step as well.
     const cronSchedule = { cron, timezone: timezone || DEFAULT_CRON_TIMEZONE };
-    const interval = getCronScheduleError(cronSchedule)
-      ? { number: schedule.number, unit: schedule.unit }
-      : cronToInterval(cronSchedule);
-    return { ...interval, ...cronSchedule };
+    return (
+      resolveCronSchedule(cronSchedule).value?.schedule ?? {
+        number: schedule.number,
+        unit: schedule.unit,
+        ...cronSchedule,
+      }
+    );
   }
   const isFrequencyInSeconds = schedule.number.endsWith('s');
   return {

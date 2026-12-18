@@ -519,20 +519,22 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'Run at fixed times instead of every N minutes after the monitor starts, so monitors with the same schedule run at the same planned times. The expression is minute, hour, day of month, month and day of week.',
     }),
+    // Changing only the time zone can invalidate a saved expression.
+    showErrorBeforeTouch: true,
     dependencies: ['schedule.timezone'],
     validation: ([timezone]) => ({
       validate: {
         validCron: (value) =>
           typeof value !== 'string' ||
-          getCronScheduleError({
+          (getCronScheduleError({
             cron: value,
             timezone: (timezone as string | undefined) || DEFAULT_CRON_TIMEZONE,
-          }) === undefined,
+          }) ??
+            true),
       },
     }),
-    props: ({ field, dependencies }) => ({
+    props: ({ field }) => ({
       cron: field?.value,
-      timezone: dependencies?.[0],
       isDisabled: readOnly,
     }),
   },

@@ -68,22 +68,11 @@ describe('<CronScheduleField />', () => {
     expect(onChange).toHaveBeenCalledWith('30 6 * * *');
   });
 
-  it('shows why an expression is invalid', () => {
-    const { getByTestId } = render(<CronScheduleField cron="0 9 * *" onChange={onChange} />);
-
-    expect(getByTestId('syntheticsCronScheduleError')).toHaveTextContent(
-      'A cron expression has 5 fields'
-    );
-  });
-
-  it('checks the expression against the time zone', () => {
+  it('marks the expression invalid when the form rejects it', () => {
     const { getByTestId } = render(
-      <CronScheduleField cron="* 9 * * *" timezone="Asia/Kolkata" onChange={onChange} />
+      <CronScheduleField cron="0 9 * *" isInvalid onChange={onChange} />
     );
-
-    expect(getByTestId('syntheticsCronScheduleError')).toHaveTextContent(
-      'cannot run in Asia/Kolkata'
-    );
+    expect(getByTestId('syntheticsCronScheduleExpression')).toHaveAttribute('aria-invalid', 'true');
   });
 });
 

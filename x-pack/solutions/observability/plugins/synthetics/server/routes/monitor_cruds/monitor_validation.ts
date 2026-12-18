@@ -40,13 +40,7 @@ import {
 import { privateLocationCoversAllMonitorSpaces } from './monitor_locations_utils';
 import { valueContainsVaultReference } from '../../synthetics_service/formatters/vault_param_formatter';
 import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
-import {
-  cronToInterval,
-  DEFAULT_CRON_TIMEZONE,
-  getCronScheduleError,
-  normalizeCron,
-  normalizeTimezone,
-} from '../../../common/lib/cron_schedule';
+import { DEFAULT_CRON_TIMEZONE, resolveCronSchedule } from '../../../common/lib/cron_schedule';
 import {
   APIFieldsCodec,
   BrowserFieldsCodec,
@@ -230,13 +224,12 @@ export function validateMonitor(
     };
   }
   if (cron !== undefined) {
-    const cronTimezone = timezone ?? DEFAULT_CRON_TIMEZONE;
-    const cronError = getCronScheduleError({ cron, timezone: cronTimezone });
-    if (cronError) {
+    const result = resolveCronSchedule({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE });
+    if (result.error !== undefined) {
       return {
         valid: false,
         reason: INVALID_SCHEDULE_ERROR,
-        details: cronError,
+        details: result.error,
         payload: monitorFields,
       };
     }
@@ -250,12 +243,9 @@ export function validateMonitor(
         payload: monitorFields,
       };
     }
-    // Keep the cadence in number and unit in step with the cron schedule.
-    const normalized = { cron: normalizeCron(cron), timezone: normalizeTimezone(cronTimezone) };
     monitorFields[ConfigKey.SCHEDULE] = {
       ...monitorFields[ConfigKey.SCHEDULE],
-      ...cronToInterval(normalized),
-      ...normalized,
+      ...result.value.schedule,
     };
   } else if (timezone !== undefined) {
     return {

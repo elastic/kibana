@@ -11,10 +11,8 @@ import moment from 'moment-timezone';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
-  cronToUtcCron,
   DEFAULT_CRON_TIMEZONE,
-  getCronScheduleError,
-  getNextCronRuns,
+  resolveCronSchedule,
 } from '../../../../../../common/lib/cron_schedule';
 import { formatRunTime } from '../../common/components/cron_schedule_summary';
 
@@ -114,8 +112,7 @@ const TIMEZONES = moment.tz.names();
 export interface CronScheduleFieldProps {
   /** `null` or `undefined` when the monitor runs on an interval. */
   cron?: string | null;
-  /** The time zone the expression is written in, it is edited by `CronTimezoneField`. */
-  timezone?: string;
+  isInvalid?: boolean;
   /**
    * Called with `null` when the switch is turned off. `undefined` would not work: the form falls
    * back to the saved value for `undefined`, which turns a saved cron schedule back on.
@@ -125,16 +122,11 @@ export interface CronScheduleFieldProps {
 }
 
 /** The switch, presets and expression of a cron schedule. */
-export const CronScheduleField = ({
-  cron,
-  timezone,
-  onChange,
-  isDisabled,
-}: CronScheduleFieldProps) => {
+const CronScheduleInput = (
+  { cron, isInvalid, onChange, isDisabled }: CronScheduleFieldProps,
+  ref: React.ForwardedRef<HTMLInputElement>
+) => {
   const enabled = typeof cron === 'string';
-  const error = enabled
-    ? getCronScheduleError({ cron, timezone: timezone || DEFAULT_CRON_TIMEZONE })
-    : undefined;
   const preset = CRON_PRESETS.find((item) => item.cron === cron)?.cron ?? CUSTOM_PRESET;
 
   return (
@@ -176,30 +168,25 @@ export const CronScheduleField = ({
           />
           <EuiSpacer size="s" />
           <EuiFieldText
+            inputRef={ref}
             data-test-subj="syntheticsCronScheduleExpression"
             fullWidth
             aria-label={i18n.translate('xpack.synthetics.monitorConfig.cron.expressionAria', {
               defaultMessage: 'Cron expression: minute, hour, day of month, month, day of week',
             })}
             disabled={isDisabled}
-            isInvalid={Boolean(error)}
+            isInvalid={isInvalid}
             value={cron}
             placeholder="0 9 * * 1-5"
             onChange={(event) => onChange(event.target.value)}
           />
-          {error && (
-            <>
-              <EuiSpacer size="xs" />
-              <EuiText size="xs" color="danger" data-test-subj="syntheticsCronScheduleError">
-                {error}
-              </EuiText>
-            </>
-          )}
         </>
       )}
     </>
   );
 };
+
+export const CronScheduleField = React.forwardRef(CronScheduleInput);
 
 export interface CronTimezoneFieldProps {
   cron?: string | null;
@@ -211,30 +198,25 @@ export interface CronTimezoneFieldProps {
 }
 
 /** The time zone of a cron schedule, with a preview of what Heartbeat is going to run. */
-export const CronTimezoneField = ({
-  cron,
-  timezone,
-  onChange,
-  isDisabled,
-  hasManagedLocation,
-}: CronTimezoneFieldProps) => {
+const CronTimezoneInput = (
+  { cron, timezone, onChange, isDisabled, hasManagedLocation }: CronTimezoneFieldProps,
+  ref: React.ForwardedRef<EuiComboBox<string>>
+) => {
   const timezoneOptions = useMemo(() => TIMEZONES.map((label) => ({ label })), []);
   const selectedTimezone = timezone || DEFAULT_CRON_TIMEZONE;
 
-  const { utcCron, upcomingRuns } = useMemo(() => {
-    const schedule = { cron: cron ?? '', timezone: selectedTimezone };
-    if (typeof cron !== 'string' || getCronScheduleError(schedule)) {
-      return { utcCron: undefined, upcomingRuns: [] };
+  const preview = useMemo(() => {
+    if (typeof cron !== 'string') {
+      return undefined;
     }
-    return {
-      utcCron: cronToUtcCron(schedule),
-      upcomingRuns: getNextCronRuns(schedule, Date.now(), 3),
-    };
+    const { value } = resolveCronSchedule({ cron, timezone: selectedTimezone });
+    return value && { utcCron: value.utcCron, upcomingRuns: value.getNextRuns(3) };
   }, [cron, selectedTimezone]);
 
   return (
     <>
-      <EuiComboBox
+      <EuiComboBox<string>
+        ref={ref}
         data-test-subj="syntheticsCronScheduleTimezone"
         fullWidth
         aria-label={i18n.translate('xpack.synthetics.monitorConfig.cron.timezoneAria', {
@@ -247,15 +229,15 @@ export const CronTimezoneField = ({
         selectedOptions={[{ label: selectedTimezone }]}
         onChange={([selected]) => selected && onChange(selected.label)}
       />
-      {upcomingRuns.length > 0 && (
+      {preview && preview.upcomingRuns.length > 0 && (
         <>
           <EuiSpacer size="s" />
           <EuiText size="xs" color="subdued" data-test-subj="syntheticsCronScheduleNextRuns">
             {i18n.translate('xpack.synthetics.monitorConfig.cron.nextRuns', {
               defaultMessage: 'Next planned runs ({utcCron} UTC cron): {runs}',
               values: {
-                utcCron,
-                runs: upcomingRuns
+                utcCron: preview.utcCron,
+                runs: preview.upcomingRuns
                   .map((ms) => formatRunTime(ms, selectedTimezone, 'short'))
                   .join(' · '),
               },
@@ -285,3 +267,5 @@ export const CronTimezoneField = ({
     </>
   );
 };
+
+export const CronTimezoneField = React.forwardRef(CronTimezoneInput);

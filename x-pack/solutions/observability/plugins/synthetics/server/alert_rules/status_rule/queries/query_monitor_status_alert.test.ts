@@ -367,17 +367,37 @@ describe('queryMonitorStatusAlert', () => {
       ).toEqual([]);
     });
 
-    it('queries each range separately', async () => {
+    it.each([
+      {
+        name: 'queries each range separately',
+        monitorLocationIds: ['location1'],
+        monitorQueryIds: ['oneMinute', 'weekly'],
+        expected: [
+          { from: 'now-1m', ids: ['oneMinute'] },
+          { from: 'now-10080m', ids: ['weekly'] },
+        ],
+      },
+      {
+        name: 'paginates each range independently when only one monitor fits per page',
+        monitorLocationIds: Array.from({ length: 5001 }, (_, index) => String(index)),
+        monitorQueryIds: ['oneMinute', 'fourHours', 'weekly'],
+        expected: [
+          { from: 'now-240m', ids: ['oneMinute'] },
+          { from: 'now-240m', ids: ['fourHours'] },
+          { from: 'now-10080m', ids: ['weekly'] },
+        ],
+      },
+    ])('$name', async ({ monitorLocationIds, monitorQueryIds, expected }) => {
       esClient.search = jest
         .fn()
         .mockResolvedValue({ body: { aggregations: { id: { buckets: [] } } } });
 
       await queryMonitorStatusAlert({
         esClient,
-        monitorLocationIds: ['location1'],
+        monitorLocationIds,
         getRange,
         isRangeByPeriod: true,
-        monitorQueryIds: ['oneMinute', 'weekly'],
+        monitorQueryIds,
         numberOfChecks: 1,
         monitorsData,
         monitors: [],
@@ -391,10 +411,7 @@ describe('queryMonitorStatusAlert', () => {
           ids: filter.find((f: any) => f.terms?.['monitor.id']).terms['monitor.id'],
         };
       });
-      expect(searched).toEqual([
-        { from: 'now-1m', ids: ['oneMinute'] },
-        { from: 'now-10080m', ids: ['weekly'] },
-      ]);
+      expect(searched).toEqual(expected);
     });
   });
 });

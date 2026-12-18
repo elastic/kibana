@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import moment from 'moment-timezone';
 import {
-  cronToInterval,
   cronToUtcCron,
   getCronScheduleError,
   getNextCronRuns,
@@ -14,7 +14,7 @@ import {
   haveUtcOffsetsChanged,
   isValidTimezone,
   normalizeCron,
-  normalizeTimezone,
+  resolveCronSchedule,
   tryCronToUtcCron,
 } from './cron_schedule';
 
@@ -194,6 +194,19 @@ describe('cron_schedule', () => {
       ]);
     });
 
+    it('skips a nonexistent local time when clocks move forward', () => {
+      expect(iso(getNextCronRuns(newYork('30 2 * * *'), Date.UTC(2026, 2, 8), 1))).toEqual([
+        '2026-03-09T06:30:00.000Z',
+      ]);
+    });
+
+    it('shows only the first occurrence of a repeated local time', () => {
+      expect(iso(getNextCronRuns(newYork('30 1 * * *'), Date.UTC(2026, 10, 1), 2))).toEqual([
+        '2026-11-01T05:30:00.000Z',
+        '2026-11-02T06:30:00.000Z',
+      ]);
+    });
+
     it('honors days of week and days of month', () => {
       // 15 January 2026 is a Thursday
       expect(iso(getNextCronRuns(utc('0 9 * * 1-5'), WINTER, 3))).toEqual([
@@ -218,7 +231,7 @@ describe('cron_schedule', () => {
     });
   });
 
-  describe('cronToInterval', () => {
+  describe('resolveCronSchedule', () => {
     it.each([
       ['*/5 * * * *', 5],
       ['* * * * *', 1],
@@ -231,11 +244,17 @@ describe('cron_schedule', () => {
       ['0 9 * * 0,6', 6 * 1440],
       ['*/20 9-17 * * *', 15 * 60 + 20], // 17:40 to 09:00
     ])('derives the longest gap of %s', (cron, minutes) => {
-      expect(cronToInterval(utc(cron), WINTER)).toEqual({ number: String(minutes), unit: 'm' });
+      expect(resolveCronSchedule(utc(cron), WINTER).value?.schedule).toMatchObject({
+        number: String(minutes),
+        unit: 'm',
+      });
     });
 
     it('is not changed by the time zone', () => {
-      expect(cronToInterval(kolkata('0 9 * * *'), WINTER)).toEqual({ number: '1440', unit: 'm' });
+      expect(resolveCronSchedule(kolkata('0 9 * * *'), WINTER).value?.schedule).toMatchObject({
+        number: '1440',
+        unit: 'm',
+      });
     });
   });
 
@@ -244,21 +263,23 @@ describe('cron_schedule', () => {
       expect(isValidTimezone('Asia/Kolkata')).toBe(true);
       expect(isValidTimezone('asia/KOLKATA')).toBe(true);
       expect(isValidTimezone('Mars/Base')).toBe(false);
+      expect(isValidTimezone('America_New_York')).toBe(false);
     });
   });
 
-  describe('time zone formatter cache', () => {
-    afterEach(() => {
-      jest.restoreAllMocks();
+  it('derives the normalized schedule, UTC cron and preview together', () => {
+    const { value } = resolveCronSchedule(
+      { cron: ' 0  9 * * 1-5 ', timezone: 'asia/KOLKATA' },
+      WINTER
+    );
+    expect(value?.schedule).toEqual({
+      cron: '0 9 * * 1-5',
+      timezone: 'Asia/Kolkata',
+      number: '4320',
+      unit: 'm',
     });
-
-    // V8 resolves Asia/Kolkata to Asia/Calcutta, so the cache must not depend on the resolved name.
-    it('builds one formatter for a zone whatever its spelling', () => {
-      const constructor = jest.spyOn(Intl, 'DateTimeFormat');
-      getNextCronRuns({ cron: '* * * * *', timezone: 'Asia/Kathmandu' }, WINTER, 30);
-      getNextCronRuns({ cron: '* * * * *', timezone: 'asia/KATHMANDU' }, WINTER, 30);
-      expect(constructor).toHaveBeenCalledTimes(1);
-    });
+    expect(value?.utcCron).toBe('30 3 * * 1-5');
+    expect(value?.getNextRuns(1)).toEqual([Date.UTC(2026, 0, 16, 3, 30)]);
   });
 
   describe('normalizeCron', () => {
@@ -294,15 +315,14 @@ describe('cron_schedule', () => {
       expect(hasUtcCronChanged(schedule, beforeUs, afterUs)).toBe(expected);
     });
   });
-  describe('normalizeTimezone', () => {
-    it.each([
-      ['asia/KOLKATA', 'Asia/Kolkata'],
-      ['utc', 'UTC'],
-      ['America/New_York', 'America/New_York'],
-      ['Not/AZone', 'Not/AZone'],
-    ])('stores %s as %s', (timezone, expected) => {
-      expect(normalizeTimezone(timezone)).toBe(expected);
-    });
+  it.each([
+    ['asia/KOLKATA', 'Asia/Kolkata'],
+    ['utc', 'UTC'],
+    ['America/New_York', 'America/New_York'],
+  ])('normalizes %s to %s', (timezone, expected) => {
+    expect(
+      resolveCronSchedule({ cron: '0 9 * * *', timezone }, WINTER).value?.schedule.timezone
+    ).toBe(expected);
   });
 
   describe('tryCronToUtcCron', () => {
@@ -317,12 +337,13 @@ describe('cron_schedule', () => {
 
   describe('getNextCronRuns for every minute', () => {
     it('finds the next runs without converting every minute of the day', () => {
-      const formatToParts = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+      const parse = jest.spyOn(moment.tz.Zone.prototype, 'parse');
       const runs = getNextCronRuns(newYork('* * * * *'), WINTER + 30 * 1000, 3);
-      const calls = formatToParts.mock.calls.length;
-      formatToParts.mockRestore();
+      const calls = parse.mock.calls.length;
+      parse.mockRestore();
 
       expect(runs).toEqual([WINTER + 60 * 1000, WINTER + 2 * 60 * 1000, WINTER + 3 * 60 * 1000]);
+      expect(calls).toBeGreaterThan(0);
       expect(calls).toBeLessThan(200);
     });
   });

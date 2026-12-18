@@ -90,7 +90,6 @@ interface ParsedCron {
 
 type Result<T> = { value: T; error?: undefined } | { value?: undefined; error: string };
 
-const MS_PER_MINUTE = 60 * 1000;
 const MINUTES_PER_DAY = 24 * 60;
 // Enough to reach a 29th of February from any date, and to see a few runs of a yearly schedule.
 const MAX_SEARCH_DAYS = 366 * 8;
@@ -202,72 +201,13 @@ const parseCron = (cron: string): Result<ParsedCron> => {
 
 const unique = (values: number[]): number[] => [...new Set(values)].sort((a, b) => a - b);
 
-// Keyed case-insensitively: Intl accepts any casing of a zone name, so caching the raw string would
-// let one zone fill the cache with spellings. The valid names are a fixed set, which bounds it.
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-const getFormatter = (timezone: string): Intl.DateTimeFormat => {
-  const key = timezone.toLowerCase();
-  const cached = formatters.get(key);
-  if (cached) {
-    return cached;
-  }
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-  });
-  formatters.set(key, formatter);
-  return formatter;
+// Moment also accepts underscores in place of slashes. Only accept names from the picker.
+const getTimezone = (timezone: string): moment.MomentZone | undefined => {
+  const zone = moment.tz.zone(timezone);
+  return zone?.name.toLowerCase() === timezone.toLowerCase() ? zone : undefined;
 };
 
-export const isValidTimezone = (timezone: string): boolean => {
-  try {
-    getFormatter(timezone);
-    return true;
-  } catch (e) {
-    return false;
-  }
-};
-
-const getLocalParts = (timezone: string, atMs: number) => {
-  const parts = getFormatter(timezone).formatToParts(new Date(atMs));
-  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
-  return {
-    year: get('year'),
-    month: get('month') - 1,
-    day: get('day'),
-    hour: get('hour'),
-    minute: get('minute'),
-    second: get('second'),
-  };
-};
-
-/** Offset of `timezone` from UTC, in minutes, at the given instant. */
-export const getUtcOffsetMinutes = (timezone: string, atMs: number): number => {
-  const { year, month, day, hour, minute, second } = getLocalParts(timezone, atMs);
-  const asUtc = Date.UTC(year, month, day, hour, minute, second);
-  // `asUtc` was built from whole seconds, drop the sub-second part of `atMs` to match.
-  return Math.round((asUtc - Math.floor(atMs / 1000) * 1000) / MS_PER_MINUTE);
-};
-
-/** The instant at which the local wall clock in `timezone` reads the given date and time. */
-const zonedTimeToUtcMs = (
-  timezone: string,
-  { year, month, day }: { year: number; month: number; day: number },
-  hours: number,
-  minutes: number
-): number => {
-  const naive = Date.UTC(year, month, day, hours, minutes);
-  const firstGuess = naive - getUtcOffsetMinutes(timezone, naive) * MS_PER_MINUTE;
-  // Near a DST change the offset at the first guess can differ, apply the offset at the result.
-  return naive - getUtcOffsetMinutes(timezone, firstGuess) * MS_PER_MINUTE;
-};
+export const isValidTimezone = (timezone: string): boolean => Boolean(getTimezone(timezone));
 
 const getUnsupportedInTimezoneError = (timezone: string): string =>
   i18n.translate('xpack.synthetics.cronSchedule.error.unsupportedInTimezone', {
@@ -275,9 +215,6 @@ const getUnsupportedInTimezoneError = (timezone: string): string =>
       'This cron expression cannot run in {timezone}. Heartbeat evaluates cron in UTC, so outside UTC the minute and hour fields must be fixed times such as "30 9 * * 1-5", or every hour such as "*/15 * * * *".',
     values: { timezone },
   });
-
-const getOffsetMinutes = (timezone: string, atMs: number): number =>
-  timezone === DEFAULT_CRON_TIMEZONE ? 0 : getUtcOffsetMinutes(timezone, atMs);
 
 /**
  * Rewrites a cron expression written in `timezone` to the UTC cron expression that runs at the same
@@ -342,18 +279,6 @@ const convertToUtc = (parsed: ParsedCron, timezone: string, offset: number): Res
   };
 };
 
-const MONTHS_PER_YEAR = 12;
-
-/** The UTC offsets `timezone` uses over the coming year, sampled monthly. Each DST period lasts longer. */
-const getOffsetsOverAYear = (timezone: string, fromMs: number): number[] => {
-  const { year, month } = getLocalParts(timezone, fromMs);
-  const samples = [fromMs];
-  for (let index = 1; index <= MONTHS_PER_YEAR; index++) {
-    samples.push(Date.UTC(year, month + index, 15));
-  }
-  return unique(samples.map((atMs) => getOffsetMinutes(timezone, atMs)));
-};
-
 /**
  * The longest gap between two runs, in minutes, ignoring DST. The times within a day are the same on
  * every day that runs, so it is either a gap within a day, or the gap between the last run of one
@@ -374,15 +299,17 @@ const getLongestGapMinutes = (
   const monthSet = new Set(months);
   const dayOfMonthSet = new Set(daysOfMonth);
   const dayOfWeekSet = new Set(daysOfWeek);
-  const today = getLocalParts(timezone, fromMs);
+  // Two weeks include every weekday gap, even when the start date falls between runs.
+  const searchDays = isFull(months, 3) && isFull(daysOfMonth, 2) ? 14 : MAX_SEARCH_DAYS;
+  const { years, months: month, date } = moment.tz(fromMs, timezone).toObject();
   let previousRunDay: number | undefined;
   let runDays = 0;
-  for (let dayOffset = 0; dayOffset < MAX_SEARCH_DAYS; dayOffset++) {
-    const date = new Date(Date.UTC(today.year, today.month, today.day + dayOffset));
+  for (let dayOffset = 0; dayOffset < searchDays; dayOffset++) {
+    const runDate = new Date(Date.UTC(years, month, date + dayOffset));
     if (
-      !monthSet.has(date.getUTCMonth() + 1) ||
-      !dayOfMonthSet.has(date.getUTCDate()) ||
-      !dayOfWeekSet.has(date.getUTCDay())
+      !monthSet.has(runDate.getUTCMonth() + 1) ||
+      !dayOfMonthSet.has(runDate.getUTCDate()) ||
+      !dayOfWeekSet.has(runDate.getUTCDay())
     ) {
       continue;
     }
@@ -399,62 +326,97 @@ const getLongestGapMinutes = (
   return runDays === 1 ? MAX_SEARCH_DAYS * MINUTES_PER_DAY : longest;
 };
 
-/** Returns a message describing what is wrong with the schedule, or `undefined` when it is valid. */
-export const getCronScheduleError = ({ cron, timezone }: CronSchedule): string | undefined => {
-  if (!isValidTimezone(timezone)) {
-    return i18n.translate('xpack.synthetics.cronSchedule.error.unknownTimezone', {
-      defaultMessage:
-        'Unknown time zone "{timezone}". Use an IANA time zone such as "Asia/Kolkata" or "UTC".',
-      values: { timezone },
-    });
+interface ResolvedCronSchedule {
+  schedule: CronSchedule & { number: string; unit: ScheduleUnit };
+  utcCron: string;
+  getNextRuns: (count: number) => number[];
+}
+
+/** Validates the schedule and derives its stored cadence, UTC expression and preview from one parse. */
+export const resolveCronSchedule = (
+  { cron, timezone }: CronSchedule,
+  atMs: number = Date.now()
+): Result<ResolvedCronSchedule> => {
+  const zone = getTimezone(timezone);
+  if (!zone) {
+    return {
+      error: i18n.translate('xpack.synthetics.cronSchedule.error.unknownTimezone', {
+        defaultMessage:
+          'Unknown time zone "{timezone}". Use an IANA time zone such as "Asia/Kolkata" or "UTC".',
+        values: { timezone },
+      }),
+    };
   }
   const parsed = parseCron(cron);
   if (parsed.error !== undefined) {
-    return parsed.error;
+    return parsed;
   }
-  // The UTC offset changes with DST, so the expression has to convert at every offset of the year.
-  const now = Date.now();
-  for (const offset of getOffsetsOverAYear(timezone, now)) {
-    const converted = convertToUtc(parsed.value, timezone, offset);
-    if (converted.error !== undefined) {
-      return converted.error;
+  // MomentZone offsets are minutes west of UTC. Check each transition in the coming year.
+  const currentOffset = -zone.utcOffset(atMs);
+  const converted = convertToUtc(parsed.value, timezone, currentOffset);
+  if (converted.error !== undefined) {
+    return converted;
+  }
+  const end = moment.utc(atMs).add(1, 'year').valueOf();
+  const offsets = new Set(
+    zone.untils.filter((time) => time > atMs && time <= end).map((time) => -zone.utcOffset(time))
+  );
+  offsets.delete(currentOffset);
+  for (const offset of offsets) {
+    const other = convertToUtc(parsed.value, timezone, offset);
+    if (other.error !== undefined) {
+      return other;
     }
   }
-  const longestGap = getLongestGapMinutes(parsed.value, timezone, now);
+  const longestGap = getLongestGapMinutes(parsed.value, zone.name, atMs);
   if (longestGap === undefined) {
-    return i18n.translate('xpack.synthetics.cronSchedule.error.neverRuns', {
-      defaultMessage:
-        'This cron expression never runs, for example because the day does not exist in that month.',
-    });
+    return {
+      error: i18n.translate('xpack.synthetics.cronSchedule.error.neverRuns', {
+        defaultMessage:
+          'This cron expression never runs, for example because the day does not exist in that month.',
+      }),
+    };
   }
   // Alerting and the overview treat a monitor as missing after about one cadence without a run, and
   // look back that far for its last run, so the cadence is bounded like interval schedules are.
   if (longestGap > MAX_CRON_GAP_MINUTES) {
-    return i18n.translate('xpack.synthetics.cronSchedule.error.tooSparse', {
-      defaultMessage:
-        'This cron expression leaves more than 7 days between runs. A cron schedule has to run at least once a week.',
-    });
+    return {
+      error: i18n.translate('xpack.synthetics.cronSchedule.error.tooSparse', {
+        defaultMessage:
+          'This cron expression leaves more than 7 days between runs. A cron schedule has to run at least once a week.',
+      }),
+    };
   }
-  return undefined;
+  return {
+    value: {
+      schedule: {
+        cron: normalizeCron(cron),
+        timezone: zone.name,
+        number: String(longestGap),
+        unit: ScheduleUnit.MINUTES,
+      },
+      utcCron: converted.value,
+      getNextRuns: (count) => findNextRuns(parsed.value, zone.name, atMs, count),
+    },
+  };
 };
 
-/**
- * The UTC cron expression Heartbeat evaluates. Heartbeat evaluates cron in its own scheduler time
- * zone, which is the host time zone unless `heartbeat.scheduler.location` is set, so a private
- * location host is expected to run in UTC.
- *
- * The expression uses the UTC offset of the time zone at `atMs`. It is not DST aware beyond that: the
- * private location sync task deploys it again after a DST change. Throws for an expression that
- * `getCronScheduleError` rejects.
- */
+export const getCronScheduleError = (schedule: CronSchedule): string | undefined =>
+  resolveCronSchedule(schedule).error;
+
+/** Formats a stored schedule for Heartbeat using the schedule's UTC offset at deployment. */
 export const cronToUtcCron = (
   { cron, timezone }: CronSchedule,
   atMs: number = Date.now()
 ): string => {
   const parsed = parseCron(cron);
+  const zone = getTimezone(timezone);
+  if (!zone) {
+    throw new Error(`Unknown time zone: ${timezone}`);
+  }
   const converted =
     parsed.error === undefined
-      ? convertToUtc(parsed.value, timezone, getOffsetMinutes(timezone, atMs))
+      ? convertToUtc(parsed.value, timezone, -zone.utcOffset(atMs))
       : parsed;
   if (converted.error !== undefined) {
     throw new Error(converted.error);
@@ -483,22 +445,24 @@ export const hasUtcCronChanged = (
   fromMs: number,
   toMs: number
 ): boolean => {
-  const from = tryCronToUtcCron(schedule, fromMs);
-  const to = tryCronToUtcCron(schedule, toMs);
+  const { cron, timezone } = schedule;
+  const zone = getTimezone(timezone);
+  if (!zone || zone.utcOffset(fromMs) === zone.utcOffset(toMs)) {
+    return false;
+  }
+  const parsed = parseCron(cron);
+  if (parsed.error !== undefined) {
+    return false;
+  }
+  const from = convertToUtc(parsed.value, timezone, -zone.utcOffset(fromMs)).value;
+  const to = convertToUtc(parsed.value, timezone, -zone.utcOffset(toMs)).value;
   return from !== undefined && to !== undefined && from !== to;
 };
 
-const getOffsetName = (formatter: Intl.DateTimeFormat, atMs: number): string | undefined =>
-  formatter.formatToParts(atMs).find(({ type }) => type === 'timeZoneName')?.value;
-
-/** Whether the UTC offset of any time zone differs between two instants. */
 export const haveUtcOffsetsChanged = (fromMs: number, toMs: number): boolean =>
-  Intl.supportedValuesOf('timeZone').some((timezone) => {
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone,
-      timeZoneName: 'longOffset',
-    });
-    return getOffsetName(formatter, fromMs) !== getOffsetName(formatter, toMs);
+  moment.tz.names().some((name) => {
+    const zone = moment.tz.zone(name);
+    return zone?.utcOffset(fromMs) !== zone?.utcOffset(toMs);
   });
 
 /** The next `count` planned run times (epoch ms) strictly after `afterMs`. */
@@ -508,76 +472,51 @@ export const getNextCronRuns = (
   count: number = 1
 ): number[] => {
   const parsed = parseCron(cron);
-  if (parsed.error !== undefined || !isValidTimezone(timezone)) {
-    return [];
-  }
-  const { minutes, hours, daysOfMonth, months, daysOfWeek } = parsed.value;
-  const lastHour = Math.max(...hours);
-  const lastMinute = Math.max(...minutes);
-  const today = getLocalParts(timezone, afterMs);
+  return parsed.error === undefined && isValidTimezone(timezone)
+    ? findNextRuns(parsed.value, timezone, afterMs, count)
+    : [];
+};
+
+const findNextRuns = (
+  { minutes, hours, daysOfMonth, months, daysOfWeek }: ParsedCron,
+  timezone: string,
+  afterMs: number,
+  count: number
+): number[] => {
+  const after = moment.tz(afterMs, timezone);
+  const day = after.clone().startOf('day');
   const runs: number[] = [];
-  // Start a day early: the local date can be a day behind or ahead of the UTC date.
-  for (let dayOffset = -1; dayOffset < MAX_SEARCH_DAYS && runs.length < count; dayOffset++) {
-    const date = new Date(Date.UTC(today.year, today.month, today.day + dayOffset));
+  for (let index = 0; index < MAX_SEARCH_DAYS && runs.length < count; index++) {
+    if (index > 0) {
+      day.add(1, 'day');
+    }
     if (
-      !months.includes(date.getUTCMonth() + 1) ||
-      !daysOfMonth.includes(date.getUTCDate()) ||
-      !daysOfWeek.includes(date.getUTCDay())
+      !months.includes(day.month() + 1) ||
+      !daysOfMonth.includes(day.date()) ||
+      !daysOfWeek.includes(day.day())
     ) {
       continue;
     }
-    const day = {
-      year: date.getUTCFullYear(),
-      month: date.getUTCMonth(),
-      day: date.getUTCDate(),
-    };
-    // Skip a day, then an hour, whose last run is already past, instead of converting every minute.
-    if (zonedTimeToUtcMs(timezone, day, lastHour, lastMinute) <= afterMs) {
-      continue;
-    }
     for (const hour of hours) {
-      if (zonedTimeToUtcMs(timezone, day, hour, lastMinute) <= afterMs) {
+      if (index === 0 && hour < after.hour()) {
         continue;
       }
       for (const minute of minutes) {
-        const run = zonedTimeToUtcMs(timezone, day, hour, minute);
-        if (run > afterMs && !runs.includes(run)) {
-          runs.push(run);
+        if (index === 0 && hour === after.hour() && minute <= after.minute()) {
+          continue;
         }
-      }
-      if (runs.length >= count) {
-        break;
+        const run = moment.tz([day.year(), day.month(), day.date(), hour, minute], timezone);
+        // Skip nonexistent wall times. Moment chooses the first occurrence of a repeated time.
+        if (run.hour() === hour && run.minute() === minute && run.valueOf() > afterMs) {
+          runs.push(run.valueOf());
+          if (runs.length === count) {
+            return runs;
+          }
+        }
       }
     }
   }
-  return runs.sort((a, b) => a - b).slice(0, count);
-};
-
-/**
- * The cadence of the schedule, kept in `schedule.number`/`unit` for code that reads intervals: the
- * longest gap between runs, in minutes, so a quiet period such as a weekend is not taken for a
- * missed run. DST does not change it.
- */
-export const cronToInterval = (
-  { cron, timezone }: CronSchedule,
-  atMs: number = Date.now()
-): { number: string; unit: ScheduleUnit } => {
-  const parsed = parseCron(cron);
-  const longestGap =
-    parsed.error === undefined && isValidTimezone(timezone)
-      ? getLongestGapMinutes(parsed.value, timezone, atMs)
-      : undefined;
-  return { number: String(Math.max(1, longestGap ?? MINUTES_PER_DAY)), unit: ScheduleUnit.MINUTES };
-};
-
-/** Collapses repeated whitespace, so the same schedule is always stored the same way. */
-/**
- * The time zone as the IANA database spells it, so `asia/kolkata` is stored as `Asia/Kolkata` and
- * matches the form's options. A name the database does not list is kept as given.
- */
-export const normalizeTimezone = (timezone: string): string => {
-  const lowerCased = timezone.toLowerCase();
-  return moment.tz.names().find((name) => name.toLowerCase() === lowerCased) ?? timezone;
+  return runs;
 };
 
 export const normalizeCron = (cron: string): string => cron.trim().split(/\s+/).join(' ');
