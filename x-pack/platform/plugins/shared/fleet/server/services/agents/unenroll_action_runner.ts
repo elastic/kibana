@@ -7,9 +7,11 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { SavedObjectsClientContract, ElasticsearchClient } from '@kbn/core/server';
 
-import { intersection } from 'lodash';
+import { chunk, intersection } from 'lodash';
 
 import type { Agent } from '../../types';
+import type { FleetServerAgent } from '../../../common/types';
+import { AGENTS_INDEX } from '../../constants';
 
 import {
   AgentlessAgentRestrictionError,
@@ -22,6 +24,7 @@ import { outputType } from '../../../common/constants';
 import { invalidateAPIKeys } from '../api_keys';
 
 import { appContextService } from '../app_context';
+import { retryTransientEsErrors } from '../epm/elasticsearch/retry';
 import { outputService } from '../output';
 
 import { getCurrentNamespace } from '../spaces/get_current_namespace';
@@ -146,7 +149,7 @@ export async function unenrollBatch(
 
   if (options.revoke) {
     // Get all API keys that need to be invalidated
-    await invalidateAPIKeysForAgents(agentsToUpdate);
+    await invalidateAPIKeysForAgents(esClient, agentsToUpdate);
 
     if (!options.skipActionCreation) {
       await updateActionsForForceUnenroll(esClient, soClient, agentIds, actionId, total);
@@ -231,7 +234,73 @@ export async function updateActionsForForceUnenroll(
   }
 }
 
-export async function invalidateAPIKeysForAgents(agents: Agent[]) {
+const MGET_CHUNK_SIZE = 1000;
+
+const API_KEY_SOURCE_FIELDS = [
+  'access_api_key_id',
+  'default_api_key_id',
+  'default_api_key_history',
+  'outputs',
+];
+
+/**
+ * Re-reads the API key fields of the given agents with a realtime `mget`.
+ *
+ * Agents are usually loaded with `_search`, which only sees documents written before the last
+ * index refresh. Fleet Server updates output API keys (`outputs.*.api_key_id` and
+ * `outputs.*.to_retire_api_key_ids`) without forcing a refresh, so a recently written key can be
+ * missing from the loaded agent. `mget` is realtime and always returns the latest version.
+ *
+ * This is best effort: on failure it returns no agents so the caller falls back to the keys of the
+ * agents it already has, and the unenrollment is not blocked.
+ */
+async function getAgentsApiKeyFieldsRealtime(
+  esClient: ElasticsearchClient,
+  agentIds: string[]
+): Promise<Agent[]> {
+  const logger = appContextService.getLogger();
+  const agents: Agent[] = [];
+
+  for (const ids of chunk(agentIds, MGET_CHUNK_SIZE)) {
+    try {
+      const res = await retryTransientEsErrors(
+        () =>
+          esClient.mget<FleetServerAgent>({
+            index: AGENTS_INDEX,
+            ids,
+            _source_includes: API_KEY_SOURCE_FIELDS,
+          }),
+        { logger }
+      );
+      for (const doc of res.docs) {
+        if ('found' in doc && doc.found && doc._source) {
+          agents.push({ ...doc._source, id: doc._id } as unknown as Agent);
+        }
+      }
+    } catch (error) {
+      logger.warn(
+        `Could not reload agents to collect their latest API keys, using the loaded agents only: ${error.message}`
+      );
+    }
+  }
+
+  return agents;
+}
+
+export async function invalidateAPIKeysForAgents(
+  esClient: ElasticsearchClient,
+  loadedAgents: Agent[]
+) {
+  // Merge the keys of the loaded agents with the latest keys from a realtime read, so keys written
+  // after the agents were loaded are not left active. Invalidating a key twice is harmless.
+  const agents = [
+    ...loadedAgents,
+    ...(await getAgentsApiKeyFieldsRealtime(
+      esClient,
+      loadedAgents.map(({ id }) => id)
+    )),
+  ];
+
   // Identify which output IDs are remote ES so their keys are not sent to the
   // local cluster's invalidation API.
   // Remote output keys are handled by Fleet Server using its own service-account
@@ -292,7 +361,8 @@ export async function invalidateAPIKeysForAgents(agents: Agent[]) {
     }
   }
 
-  if (localKeys.length) {
-    await invalidateAPIKeys(localKeys);
+  const uniqueKeys = [...new Set(localKeys)];
+  if (uniqueKeys.length) {
+    await invalidateAPIKeys(uniqueKeys);
   }
 }
