@@ -87,6 +87,23 @@ describe('csv export config', () => {
       expect(getSearchSource).toHaveBeenCalledWith(expect.objectContaining({ absoluteTime: true }));
     });
 
+    it('classic path: keeps locatorParams so the schedule can show the query and open Discover', () => {
+      const { sharingData } = makeClassicSharingData();
+      const locatorParams = [
+        { id: 'DISCOVER_APP_LOCATOR', version: 'test', params: { query: { query: 'a:1' }, timeRange: undefined } },
+      ];
+      expect(getCsvReportParams({ sharingData: { ...sharingData, locatorParams } })).toEqual(
+        expect.objectContaining({ isEsqlMode: false, locatorParams })
+      );
+    });
+
+    it('classic path: omits locatorParams when there are none', () => {
+      const { sharingData } = makeClassicSharingData();
+      expect(getCsvReportParams({ sharingData })).toEqual(
+        expect.objectContaining({ locatorParams: undefined })
+      );
+    });
+
     it('classic path: uses relative filter when useAbsoluteTime is omitted (scheduled export)', () => {
       const { sharingData, getSearchSource } = makeClassicSharingData();
       // no useAbsoluteTime — this is how schedule creation calls getCsvReportParams
