@@ -12,9 +12,9 @@ import {
   EuiPopover,
   EuiToolTip,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { KnowledgeIndicator } from '@kbn/nightshift-ai';
-import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
 import { isComputedFeature } from '@kbn/significant-events-schema';
 import React, { useMemo, useState } from 'react';
 import {
@@ -26,7 +26,10 @@ import {
 } from '../../hooks/use_knowledge_indicator_actions';
 import { durabilityMenuItem } from '../durability_menu_item';
 import { useBlocksNewActivity } from '../../../../../data/maintenance/use_significant_events_maintenance';
-import { STATS_PROMOTE_DISABLED_TOOLTIP } from '../../translations';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../../../common/ebt_constants';
 
 interface Props {
   knowledgeIndicator: KnowledgeIndicator;
@@ -52,6 +55,10 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
         items.push(
           <EuiContextMenuItem
             key="feature-restore"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.RESTORE_KNOWLEDGE_INDICATOR,
+              element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATORS_TABLE,
+            })}
             icon="eye"
             disabled={isMutating}
             onClick={() => {
@@ -66,6 +73,10 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
         items.push(
           <EuiContextMenuItem
             key="feature-exclude"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.EXCLUDE_KNOWLEDGE_INDICATOR,
+              element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATORS_TABLE,
+            })}
             icon="eyeSlash"
             disabled={isMutating}
             onClick={() => {
@@ -93,6 +104,10 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
     items.push(
       <EuiContextMenuItem
         key="feature-delete"
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.DELETE_KNOWLEDGE_INDICATOR,
+          element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATORS_TABLE,
+        })}
         icon="trash"
         color="danger"
         disabled={isMutating}
@@ -118,18 +133,18 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
   const queryActionItems = useMemo(() => {
     if (knowledgeIndicator.kind !== 'query') return [];
 
-    const isStats = knowledgeIndicator.query.type === QUERY_TYPE_STATS;
-    const isPromoteDisabled =
-      isMutating || blocksActivity || knowledgeIndicator.rule.backed || isStats;
-    const promoteTooltip =
-      activityBlockTooltip ?? (isStats ? STATS_PROMOTE_DISABLED_TOOLTIP : undefined);
+    const isPromoteDisabled = isMutating || blocksActivity || knowledgeIndicator.rule.backed;
 
     return [
       <EuiContextMenuItem
         key="query-promote"
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.PROMOTE_KNOWLEDGE_INDICATOR,
+          element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATORS_TABLE,
+        })}
         icon="plusCircle"
         disabled={isPromoteDisabled}
-        toolTipContent={promoteTooltip}
+        toolTipContent={activityBlockTooltip}
         onClick={() => {
           setIsActionsMenuOpen(false);
           promoteQuery(knowledgeIndicator.query.id);
@@ -147,6 +162,10 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
       }),
       <EuiContextMenuItem
         key="query-delete"
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.DELETE_KNOWLEDGE_INDICATOR,
+          element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATORS_TABLE,
+        })}
         icon="trash"
         disabled={isMutating}
         onClick={() => {

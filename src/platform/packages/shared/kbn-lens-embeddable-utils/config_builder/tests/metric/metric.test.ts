@@ -110,6 +110,43 @@ describe('Metric', () => {
     });
   });
 
+  describe('icon decoration', () => {
+    const icons = [
+      ['article', 'article'],
+      ['branch', 'branch'],
+      ['calendar', 'calendar'],
+      ['document', 'document'],
+      ['documents', 'documents'],
+      ['money', 'money'],
+      ['payment', 'payment'],
+      ['product_agent', 'productAgent'],
+      ['server', 'server'],
+      ['user', 'user'],
+      ['users', 'users'],
+    ] as const;
+
+    it.each(icons)('should convert the "%s" icon from the API', (apiName) => {
+      validator.metric.fromApi({
+        ...simpleMetricAPIAttributes,
+        styling: {
+          ...simpleMetricAPIAttributes.styling,
+          icon: { name: apiName, alignment: 'right' },
+        },
+      });
+    });
+
+    it.each(icons)('should convert the "%s" icon from the state', (_apiName, stateName) => {
+      const visualization = simpleMetricAttributes.state.visualization as MetricVisualizationState;
+      validator.metric.fromState({
+        ...simpleMetricAttributes,
+        state: {
+          ...simpleMetricAttributes.state,
+          visualization: { ...visualization, icon: stateName, iconAlign: 'right' },
+        },
+      });
+    });
+  });
+
   describe('trendline persistence', () => {
     it('should preserve an ESQL metric trendline when serializing renderable Lens state', () => {
       const builder = new LensConfigBuilder(undefined, true);
@@ -169,7 +206,7 @@ describe('Metric', () => {
     it('derives the trendline from the FORK branch producing the metric column', () => {
       const builder = new LensConfigBuilder(undefined, true);
       const query =
-        'FROM kibana_sample_data_flights | WHERE timestamp >= ?_tstart AND timestamp < ?_tend | FORK (STATS `Total Flights` = COUNT(*)) (STATS `Flight Count` = COUNT(*) BY `Time Bucket` = BUCKET(timestamp, 75, ?_tstart, ?_tend))';
+        'FROM kibana_sample_data_flights | WHERE timestamp >= ?_tstart AND timestamp < ?_tend | FORK (STATS `Total Flights` = COUNT(*)) (STATS `Flight Count` = COUNT(*) BY `Time Bucket` = BUCKET(timestamp, 100, ?_tstart, ?_tend))';
       const lensState = builder.fromAPIFormat({
         type: 'metric',
         title: 'FORK metric with trendline',
@@ -194,13 +231,13 @@ describe('Metric', () => {
 
       const trendlineLayer = lensState.state.datasourceStates.textBased?.layers[trendlineLayerId];
       expect(trendlineLayer?.query?.esql).toBe(
-        'FROM kibana_sample_data_flights | WHERE timestamp >= ?_tstart AND timestamp < ?_tend | STATS `Total Flights` = COUNT(*) BY BUCKET(timestamp, 75, ?_tstart, ?_tend)'
+        'FROM kibana_sample_data_flights | WHERE timestamp >= ?_tstart AND timestamp < ?_tend | STATS `Total Flights` = COUNT(*) BY BUCKET(timestamp, 100, ?_tstart, ?_tend)'
       );
       expect(trendlineLayer?.query?.esql).not.toContain('FORK');
       expect(
         trendlineLayer?.columns.find(({ columnId }) => columnId === trendlineTimeAccessor)
           ?.fieldName
-      ).toBe('BUCKET(timestamp, 75, ?_tstart, ?_tend)');
+      ).toBe('BUCKET(timestamp, 100, ?_tstart, ?_tend)');
     });
   });
 

@@ -138,4 +138,68 @@ describe('When using `withEndpointAuthz()`', () => {
       body: error,
     });
   });
+
+  it('should call onForbidden with the returned authorization error when denying access', async () => {
+    mockContext.securitySolution.getEndpointAuthz.mockResolvedValue(
+      getEndpointAuthzInitialStateMock({ canWritePolicyManagement: false })
+    );
+    const onForbidden = jest.fn();
+    const routeContextMock = coreMock.createCustomRequestHandlerContext(mockContext);
+
+    await withEndpointAuthz(
+      { all: ['canWritePolicyManagement'] },
+      logger,
+      mockRequestHandler,
+      undefined,
+      onForbidden
+    )(routeContextMock, mockRequest, mockResponse);
+
+    expect(onForbidden).toHaveBeenCalledTimes(1);
+    expect(onForbidden).toHaveBeenCalledWith(
+      routeContextMock,
+      mockRequest,
+      expect.any(EndpointAuthorizationError)
+    );
+    expect(mockResponse.forbidden).toHaveBeenCalledWith({ body: onForbidden.mock.calls[0][2] });
+  });
+
+  it('should still deny access when onForbidden throws', async () => {
+    mockContext.securitySolution.getEndpointAuthz.mockResolvedValue(
+      getEndpointAuthzInitialStateMock({ canWritePolicyManagement: false })
+    );
+    const onForbidden = jest.fn(async () => {
+      throw new Error('audit failed');
+    });
+
+    await withEndpointAuthz(
+      { all: ['canWritePolicyManagement'] },
+      logger,
+      mockRequestHandler,
+      undefined,
+      onForbidden
+    )(coreMock.createCustomRequestHandlerContext(mockContext), mockRequest, mockResponse);
+
+    expect(mockRequestHandler).not.toHaveBeenCalled();
+    expect(mockResponse.forbidden).toHaveBeenCalledWith({
+      body: expect.any(EndpointAuthorizationError),
+    });
+  });
+
+  it('should not call onForbidden when granting access', async () => {
+    mockContext.securitySolution.getEndpointAuthz.mockResolvedValue(
+      getEndpointAuthzInitialStateMock()
+    );
+    const onForbidden = jest.fn();
+
+    await withEndpointAuthz(
+      { all: ['canAccessEndpointManagement'] },
+      logger,
+      mockRequestHandler,
+      undefined,
+      onForbidden
+    )(coreMock.createCustomRequestHandlerContext(mockContext), mockRequest, mockResponse);
+
+    expect(onForbidden).not.toHaveBeenCalled();
+    expect(mockRequestHandler).toHaveBeenCalled();
+  });
 });

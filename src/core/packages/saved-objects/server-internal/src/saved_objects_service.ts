@@ -17,6 +17,7 @@ import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
 import type { DocLinksServiceSetup, DocLinksServiceStart } from '@kbn/core-doc-links-server';
 import type { KibanaRequest, RequestTiming } from '@kbn/core-http-server';
 import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
+import { CoreKibanaRequest } from '@kbn/core-http-router-server-internal';
 import type {
   ElasticsearchClient,
   ElasticsearchCapabilities,
@@ -52,6 +53,7 @@ import {
 import {
   SavedObjectsClient,
   SavedObjectsClientProvider,
+  createFailClosedOlsExtension,
 } from '@kbn/core-saved-objects-api-server-internal';
 import { KibanaMigrator } from '@kbn/core-saved-objects-migration-server-internal';
 import { SavedObjectsRepository } from '@kbn/core-saved-objects-api-server-internal';
@@ -375,7 +377,11 @@ export class SavedObjectsService implements CoreService<
         createRepository(
           client.asScoped(req).asCurrentUser,
           includedHiddenTypes,
-          extensions,
+          // Extensions without OLS would check Kibana privileges but no ACLs, so the repository gets
+          // the fail-closed OLS extension. Without extensions, it is a system path with none.
+          extensions && !extensions.olsExtension
+            ? { ...extensions, olsExtension: createFailClosedOlsExtension(this.typeRegistry) }
+            : extensions,
           req.serverTiming
         ),
     };
@@ -467,17 +473,8 @@ export class SavedObjectsService implements CoreService<
         return undefined;
       }
 
-      // Create a minimal request-like object for extensions that need it
-      // but don't require actual user context (like encryption/spaces)
-      // Using 'unknown' cast is intentional here as we're creating a minimal fake request
-      const internalRequest = {
-        headers: {},
-        getBasePath: () => '',
-        path: '/',
-        route: { settings: {} },
-        url: { href: '/' },
-        raw: { req: { url: '/' } },
-      } as unknown as KibanaRequest;
+      // Fake request for extensions that need one but don't require user context (like encryption/spaces)
+      const internalRequest = CoreKibanaRequest.from({ headers: {}, path: '/' });
 
       return extensionFactory({
         typeRegistry: this.typeRegistry,

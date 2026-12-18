@@ -468,7 +468,7 @@ It also reports exported class names that appear in more than one Scout module (
 
 A shared page object the owners reviewed and want to keep in `@kbn/scout` goes in `REVIEWED_PAGE_OBJECTS` in `src/cli/audit.ts` with the reason, and the census leaves it out. The duplicate class name check reports a name only when the classes also share most of their member names, a name collision between unrelated page objects is not a copy.
 
-A config set that must stay separate on purpose (for example its tests change the license or need a clean cluster) goes in `MUST_STAY_SEPARATE` in `src/cli/audit_config_sets.ts` with the reason. The audit skips it, so it is not suggested for merging again. The audit also ignores config sets that CI does not run (every test config of the set is in `excluded_configs` of `.buildkite/scout_ci_config.yml`, or the set has no test config), since they cost no lane.
+A config set that must stay separate on purpose (for example its tests change the license or need a clean cluster) goes in `MUST_STAY_SEPARATE` in `src/cli/audit_config_sets.ts` with the reason. The audit skips it, so it is not suggested for merging again. The audit also ignores config sets that CI does not run (every test config of the set is in `excluded_configs` of `.buildkite/scout_ci_config.yml`, or the set has no test config), since they cost no lane. A suite directory selects one config set for every target its tests run on, so the audit only suggests moving tests to another set when that set has a matching config for every config file of theirs. A set that is covered on stateful but also runs on a serverless project the other set has no config for is not reported, and it is reported again once that config exists.
 
 Run it by hand when you add, move, or remove a page object or a config set. A scheduled Buildkite pipeline (`kibana / scout / quality-audit`) also runs it on the 1st and 15th of each month and posts a summary to `#kibana-scout-stats`, with the full report in the build annotation. Read the output against the placement policy above. The command reports facts only, it does not decide.
 
@@ -866,15 +866,19 @@ node scripts/scout run-tests \
 
 - **`--location cloud`**: Run tests against a Cloud deployment (ECH or MKI).
 
-Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
-processes authenticate at once. The session token depends on the console hostname and the user
-credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
-from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in
-minutes; the default is 30 minutes and `0` disables the cache. A token is replaced earlier when Cloud rejects it.
+Logging in to Elastic Cloud (`TEST_CLOUD_HOST_NAME`) is a shared endpoint that starts responding
+with `429` when many test processes authenticate at once. The Elastic Cloud session token depends
+on that hostname and the user credentials only, so it is cached in `data/cloud_sessions` and reused
+by every test process started from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to
+change the cache lifetime in minutes; the default is 30 minutes and `0` disables the cache. A token
+is replaced earlier when Cloud rejects it.
 Workers start together and so miss the cache together. To stop them logging in as the same user at
 once and rate limiting each other, the login is taken under a lock file next to the cache entries:
 one worker logs in while the rest wait and then reuse the session it cached. A worker that cannot
 take the lock before its budget runs out logs in anyway.
+
+Only that token is cached, never the Kibana session cookie, so `forceNewSession: true` costs a SAML
+handshake and no Elastic Cloud login.
 
 Cloud login retries 429, 5xx, and network failures for up to two minutes, honoring `Retry-After`
 when present. A retry is only made when the time left covers an attempt as slow as the slowest one
@@ -1056,6 +1060,21 @@ On merge commits, Scout tests run in a non-blocking mode.
 | 1         | Missing configuration (e.g. SCOUT_CONFIG_GROUP_KEY and SCOUT_CONFIG_GROUP_TYPE environment variables not set) |
 | 2         | No tests in Playwright config                                                                                 |
 | 10        | Tests failed                                                                                                  |
+
+#### Test run timeouts
+
+Each Playwright config in a CI lane (`.buildkite/scripts/steps/test/scout/run_test_lane.sh`) is limited by four nested timeouts. The global timeout is the one a slow config should hit: it is the only one that stops a run before the report exists and still produces it.
+
+| Timeout                                                         | Default                          | What happens when it is reached                                                                                                                                                                                                  |
+| --------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Playwright `--global-timeout` (`PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS`) | 30 min                           | Playwright interrupts the running test, tears down and writes the reports. Failed specs, and specs that never ran, are re-run on a step retry. Playwright exits with code 1; the lane logs `Timed out for <config>`.                |
+| Watchdog (`run_playwright_with_watchdog.ts`)                    | 2 min after the report is written | Playwright wrote its report but did not exit. The watchdog dumps diagnostics and kills it (exit code 124). If all tests passed, the config counts as passed. It does nothing until a report exists.                                |
+| Hard cap (`timeout` in `run_test_lane.sh`)                      | global timeout + 10 min          | Playwright is killed without writing a report. It is a backstop for a hung run: after the global timeout Playwright can wait up to 5 min for a stuck worker, then the watchdog allows 2 min, and the cap has to clear both.        |
+| Buildkite step `timeout_in_minutes`                             | 60 min                           | Buildkite cancels the whole lane, including server startup and every config in it, with no lane summary.                                                                                                                          |
+
+The global timeout is set in `createPlaywrightConfig`, so every Scout config has it on CI (30 min unless `PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS` says otherwise, 0 turns it off), whichever script starts it. The flaky test runner raises it to 45 min because it repeats tests. The watchdog and the hard cap exist only in `run_test_lane.sh`. The global timeout and the hard cap apply to each config separately, while the step timeout covers the whole lane.
+
+Reports are written when Playwright finishes. A kill (hard cap), an out-of-memory kill or a lost agent still leaves no report.
 
 #### Finding flaky tests
 

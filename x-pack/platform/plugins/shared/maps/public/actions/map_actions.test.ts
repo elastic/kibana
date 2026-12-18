@@ -344,7 +344,7 @@ describe('map_actions', () => {
       };
       require('../selectors/map_selectors').getMapSettings = () => {
         return {
-          autoFitToDataBounds: false,
+          auto_fit_to_data_bounds: false,
         };
       };
     });

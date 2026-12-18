@@ -11,12 +11,18 @@ import {
   EuiBadgeGroup,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLoadingSpinner,
   EuiSpacer,
   EuiTitle,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
-import type { BoostProfile, BoostProfileType, BoostRuleMatch } from '../../../common/types';
+import type {
+  BoostPeriodSizes,
+  BoostProfile,
+  BoostProfileType,
+  BoostRuleMatch,
+} from '../../../common/types';
 import { formatTargetCount } from '../../translations';
 import { BoostTimeline } from '../boost_timeline';
 import { formatStorageSize } from '../format';
@@ -26,19 +32,28 @@ const APPLIES_TO_TITLE = i18n.translate('xpack.searchBoost.appliesToFooter.title
   defaultMessage: 'Applies to',
 });
 
+const CHECKING_LABEL = i18n.translate('xpack.searchBoost.appliesToFooter.checking', {
+  defaultMessage: 'Checking what this applies to',
+});
+
 const getShowMatchesAriaLabel = (type: BoostProfileType, count: number): string =>
   i18n.translate('xpack.searchBoost.appliesToFooter.showMatches', {
     defaultMessage: '{targetCount}. Show what this applies to',
     values: { targetCount: formatTargetCount(type, count) },
   });
 
+/** While what this applies to is checked, or after the check fails. */
+export type AppliesToStatus = 'loading' | 'failed';
+
 export interface AppliesToFooterProps {
   type: BoostProfileType;
   /** The indices or data streams covered. */
   matches: readonly BoostRuleMatch[];
-  storageSizeInBytes: number;
+  storageSizeInBytes?: number;
   /** For data streams, the profile whose periods the timeline shows. */
   profile?: BoostProfile;
+  periodSizes?: Partial<BoostPeriodSizes>;
+  status?: AppliesToStatus;
 }
 
 /** What a rule or profile applies to, shown above a flyout's buttons. */
@@ -47,6 +62,8 @@ export const AppliesToFooter = ({
   matches,
   storageSizeInBytes,
   profile,
+  periodSizes,
+  status,
 }: AppliesToFooterProps) => (
   <div data-test-subj="searchBoostAppliesToFooter">
     <EuiFlexGroup
@@ -61,23 +78,36 @@ export const AppliesToFooter = ({
         </EuiTitle>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiBadgeGroup gutterSize="s">
-          <MatchesBadge
-            type={type}
-            matches={matches}
-            getOnClickAriaLabel={(count) => getShowMatchesAriaLabel(type, count)}
-            data-test-subj="searchBoostAppliesToCount"
+        {status === 'loading' ? (
+          <EuiLoadingSpinner
+            aria-label={CHECKING_LABEL}
+            data-test-subj="searchBoostAppliesToLoading"
           />
-          <EuiBadge color="hollow" data-test-subj="searchBoostAppliesToSize">
-            {formatStorageSize(storageSizeInBytes)}
-          </EuiBadge>
-        </EuiBadgeGroup>
+        ) : (
+          <EuiBadgeGroup gutterSize="s">
+            {status === 'failed' ? (
+              <EuiBadge color="hollow" data-test-subj="searchBoostAppliesToCount">
+                —
+              </EuiBadge>
+            ) : (
+              <MatchesBadge
+                type={type}
+                matches={matches}
+                getOnClickAriaLabel={(count) => getShowMatchesAriaLabel(type, count)}
+                data-test-subj="searchBoostAppliesToCount"
+              />
+            )}
+            <EuiBadge color="hollow" data-test-subj="searchBoostAppliesToSize">
+              {formatStorageSize(status ? undefined : storageSizeInBytes)}
+            </EuiBadge>
+          </EuiBadgeGroup>
+        )}
       </EuiFlexItem>
     </EuiFlexGroup>
     {profile?.type === 'data_streams' ? (
       <>
         <EuiSpacer size="s" />
-        <BoostTimeline profile={profile} />
+        <BoostTimeline profile={profile} sizes={periodSizes} />
       </>
     ) : null}
   </div>

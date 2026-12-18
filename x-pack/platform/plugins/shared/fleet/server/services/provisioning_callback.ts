@@ -13,14 +13,25 @@ import {
   CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
   PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE,
 } from '../../common/constants';
-import type { IacCallbackOriginProof } from '../../common/telemetry/iac_provisioner_events';
-import type { CloudProvider } from '../../common/types/models/cloud_connector';
+import type {
+  IacCallbackIdentityErrorClass,
+  IacCallbackIdentitySource,
+  IacCallbackLaunchSurface,
+  IacCallbackOriginProof,
+  IacCallbackReportJudgedFields,
+  IacCallbackReportOutcome,
+} from '../../common/telemetry/iac_provisioner_events';
+import type {
+  CloudConnectorIacState,
+  CloudProvider,
+} from '../../common/types/models/cloud_connector';
 import type {
   CloudConnectorCallback,
   CloudConnectorCallbackIdentity,
   CloudConnectorCallbackReceivedValues,
   CloudConnectorCallbackReport,
 } from '../../common/types/models/provisioning_callback';
+import type { CreateCloudConnectorRequest } from '../../common/types/rest_spec/cloud_connector';
 import type {
   CloudConnectorSOAttributes,
   ProvisioningCallbackSOAttributes,
@@ -35,7 +46,12 @@ import {
   mintProvisioningCallbackToken,
 } from './provisioning_callback_token';
 import { getProvisioningCallbackProvider } from './provisioning_callback_providers/registry';
-import { reportIacProvisionerCallbackReceived } from './telemetry/iac_provisioner_telemetry';
+import {
+  reportIacProvisionerCallbackIdentityCreated,
+  reportIacProvisionerCallbackLaunched,
+  reportIacProvisionerCallbackReceived,
+  reportIacProvisionerCallbackReportJudged,
+} from './telemetry/iac_provisioner_telemetry';
 import type { RegisteredProvisioningCallbackProvider } from './provisioning_callback_providers/registry';
 
 /** How long the stack has to call back. Also the lifetime of the token bound to the record. */
@@ -52,6 +68,13 @@ export interface CreateProvisioningCallbackOptions {
   provider: CloudProvider;
   createdBy?: string;
   spaceId?: string;
+  /** Telemetry only: the UI surface the launch came from. */
+  surface?: IacCallbackLaunchSurface;
+  /**
+   * For a stack update: the cloud connector whose stack is being updated. Its report records the
+   * template details of `identity` on that connector instead of creating one.
+   */
+  cloudConnectorId?: string;
   /** Name, account type and template details for the cloud connector created when the stack reports back. */
   identity?: CloudConnectorCallbackIdentity;
 }
@@ -94,6 +117,48 @@ export type ProvisioningCallbackReceiveResult =
    * record is left as it was, for a report that does verify.
    */
   | { outcome: 'unverified'; reason: string; detail?: string };
+
+/**
+ * What judging a report learned about it, for the telemetry event sent once it is judged. Filled
+ * in as the checks run, so a report refused early still says what was known of it.
+ */
+interface ReportTrace {
+  callbackId?: string;
+  provider?: string;
+  createdAt?: string;
+  /** Set once the report is accepted and being applied: a throw after this is a failed identity. */
+  accepted?: boolean;
+  /** Set when the report was answered 'received' for a record that had already received it. */
+  replay?: boolean;
+  rejectionReason?: string;
+  originProof?: IacCallbackOriginProof;
+  verifyLatencyMs?: number;
+}
+
+const toJudgedFields = (
+  trace: ReportTrace,
+  outcome: IacCallbackReportOutcome
+): IacCallbackReportJudgedFields => ({
+  ...(trace.callbackId ? { callbackId: trace.callbackId } : {}),
+  provider: trace.provider ?? 'unknown',
+  outcome,
+  ...(trace.rejectionReason ? { rejectionReason: trace.rejectionReason } : {}),
+  ...(trace.originProof ? { originProof: trace.originProof } : {}),
+  ...(trace.createdAt
+    ? { secondsSinceLaunch: Math.round((Date.now() - new Date(trace.createdAt).getTime()) / 1000) }
+    : {}),
+  ...(trace.verifyLatencyMs !== undefined ? { verifyLatencyMs: trace.verifyLatencyMs } : {}),
+});
+
+const toIdentityErrorClass = (error: unknown): IacCallbackIdentityErrorClass => {
+  if (error instanceof CloudConnectorCreateError) {
+    return 'cloud_connector_create';
+  }
+  if (SavedObjectsErrorHelpers.isSavedObjectsClientError(error as Error)) {
+    return 'saved_object';
+  }
+  return 'other';
+};
 
 /**
  * Audit log entry for each outcome of a report. The `invalid` and `unverified` messages come from
@@ -203,6 +268,13 @@ const isAbandonedClaim = ({
   new Date(attributes.expires_at).getTime() <= Date.now() &&
   isClaimStale(updatedAt);
 
+/**
+ * A record launched for the update of an existing identity's stack: it names the connector from
+ * the start, where a record for a new identity only gets one once the report has created it.
+ */
+const isStackUpdate = (attributes: ProvisioningCallbackSOAttributes): boolean =>
+  attributes.cloud_connector_id !== undefined && attributes.status !== 'received';
+
 const isSamePayload = (
   stored: ProvisioningCallbackSOAttributes,
   payload: CloudConnectorCallbackReceivedValues
@@ -212,6 +284,38 @@ interface CreatedCloudConnector {
   id: string;
   name: string;
 }
+
+/** The identity a stack update reports to, as stored: what the report must agree with. */
+interface StoredCloudConnector extends CreatedCloudConnector {
+  attributes: CloudConnectorSOAttributes;
+}
+
+/** The connector a report describes, as its provider would create it. */
+type ReportedCloudConnector = Omit<CreateCloudConnectorRequest, 'namespace'>;
+
+/**
+ * Whether a report is of the deployment an identity was made from. The provider says what a
+ * report identifies, in the values it would set on a connector made from it: every plain value
+ * must be the identity's (a secret the report cannot carry is not compared), and so must the
+ * deployment when the identity has one on record.
+ */
+const reportMatchesConnector = (
+  { attributes }: StoredCloudConnector,
+  reported: ReportedCloudConnector
+): boolean => {
+  if (attributes.cloudProvider !== reported.cloudProvider) {
+    return false;
+  }
+  const stored = attributes.vars as unknown as Record<string, { value?: unknown } | undefined>;
+  const same = Object.entries(reported.vars).every(
+    ([key, { value }]) => typeof value !== 'string' || stored[key]?.value === value
+  );
+  return (
+    same &&
+    (attributes.iac_deployment_id === undefined ||
+      attributes.iac_deployment_id === reported.iac_deployment_id)
+  );
+};
 
 class ProvisioningCallbackService {
   private get logger() {
@@ -225,7 +329,14 @@ class ProvisioningCallbackService {
    */
   public async create(
     soClient: SavedObjectsClientContract,
-    { provider, createdBy, spaceId, identity = {} }: CreateProvisioningCallbackOptions
+    {
+      provider,
+      createdBy,
+      spaceId,
+      surface,
+      cloudConnectorId,
+      identity = {},
+    }: CreateProvisioningCallbackOptions
   ): Promise<{ item: CloudConnectorCallback; token: string }> {
     const id = uuidv4();
     const now = new Date();
@@ -244,6 +355,7 @@ class ProvisioningCallbackService {
       ...(createdBy ? { created_by: createdBy } : {}),
       ...(spaceId ? { space_id: spaceId } : {}),
       expires_at: expiresAt,
+      ...(cloudConnectorId ? { cloud_connector_id: cloudConnectorId } : {}),
     };
     for (const field of IDENTITY_FIELDS) {
       if (identity[field] !== undefined) {
@@ -264,6 +376,17 @@ class ProvisioningCallbackService {
         attributes.expires_at
       }]`
     );
+    reportIacProvisionerCallbackLaunched({
+      callbackId: id,
+      provider,
+      ...(surface ? { surface } : {}),
+      hasRenderedTemplate: Boolean(identity.iac_key),
+      ...(identity.iac_blueprint_id ? { blueprintId: identity.iac_blueprint_id } : {}),
+      ...(identity.iac_blueprint_version
+        ? { blueprintVersion: identity.iac_blueprint_version }
+        : {}),
+      ...(identity.account_type ? { accountType: identity.account_type } : {}),
+    });
     await this.deleteExpired(soClient);
 
     return { item: toItem(so.id, so.attributes), token };
@@ -341,7 +464,14 @@ class ProvisioningCallbackService {
       return toItem(so.id, taken.attributes);
     }
     try {
-      return await this.apply(soClient, so.id, taken.attributes, payload, taken.version);
+      return await this.apply(
+        soClient,
+        so.id,
+        taken.attributes,
+        payload,
+        taken.version,
+        'poll_recovery'
+      );
     } catch (error) {
       this.logger.warn(
         `Could not apply the stored report of provisioning callback [id=${so.id}]: ${error.message}`
@@ -365,10 +495,14 @@ class ProvisioningCallbackService {
     id: string,
     input: ProvisioningCallbackReceiveInput
   ): Promise<ProvisioningCallbackReceiveResult> {
+    const trace: ReportTrace = {};
     let result: ProvisioningCallbackReceiveResult;
     try {
-      result = await this.judgeReport(soClient, id, input);
+      result = await this.judgeReport(soClient, id, input, trace);
     } catch (error) {
+      reportIacProvisionerCallbackReportJudged(
+        toJudgedFields(trace, trace.accepted ? 'failed' : 'error')
+      );
       this.auditReport(id, input.payload, {
         message: 'Provisioning callback report could not be applied',
         type: 'error',
@@ -377,6 +511,12 @@ class ProvisioningCallbackService {
       });
       throw error;
     }
+    reportIacProvisionerCallbackReportJudged(
+      toJudgedFields(
+        trace,
+        result.outcome === 'received' && trace.replay ? 'replay' : result.outcome
+      )
+    );
     if (result.outcome === 'not_found') {
       // The caller was not admitted, so nothing it sent is trusted enough to be recorded.
       this.auditReport(undefined, undefined, REPORT_AUDIT.not_found);
@@ -431,9 +571,15 @@ class ProvisioningCallbackService {
   private async judgeReport(
     soClient: SavedObjectsClientContract,
     id: string,
-    { token, payload }: ProvisioningCallbackReceiveInput
+    { token, payload }: ProvisioningCallbackReceiveInput,
+    trace: ReportTrace
   ): Promise<ProvisioningCallbackReceiveResult> {
     const so = await this.getSavedObject(soClient, id);
+    if (so) {
+      trace.callbackId = so.id;
+      trace.provider = so.attributes.provider;
+      trace.createdAt = so.attributes.created_at;
+    }
     if (
       !so ||
       !isProvisioningCallbackTokenValid(
@@ -450,6 +596,7 @@ class ProvisioningCallbackService {
     // before any of its report is looked at.
     const receiver = getProvisioningCallbackProvider(so.attributes.provider);
     if (!receiver) {
+      trace.rejectionReason = 'no_receiver';
       return {
         outcome: 'invalid',
         message: `provider ${so.attributes.provider} has no provisioning callback receiver in this Kibana`,
@@ -460,11 +607,13 @@ class ProvisioningCallbackService {
     try {
       receiver.reportSchema.validate(payload);
     } catch (error) {
+      trace.rejectionReason = 'report_shape';
       return { outcome: 'invalid', message: error.message };
     }
     const { origin_proof: proof, ...report } = payload;
     const invalid = receiver.validateReport(report);
     if (invalid) {
+      trace.rejectionReason = 'report_values';
       return { outcome: 'invalid', message: invalid };
     }
 
@@ -476,6 +625,28 @@ class ProvisioningCallbackService {
         new Date(so.attributes.expires_at).getTime() <= Date.now())
     ) {
       return { outcome: 'gone' };
+    }
+
+    if (isStackUpdate(so.attributes)) {
+      // The report of a stack update is only good for the identity the update was launched for.
+      // Judged before the proof is asked for and before any claim, so a report from some other
+      // deployment costs no round trip and never takes the record.
+      const target = await this.findCloudConnector(
+        appContextService.getInternalUserSOClientForSpaceId(so.attributes.space_id),
+        so.attributes.cloud_connector_id!
+      );
+      if (!target) {
+        return { outcome: 'gone' };
+      }
+      if (
+        !reportMatchesConnector(target, receiver.toConnector(report, identityOf(so.attributes)))
+      ) {
+        trace.rejectionReason = 'not_the_identity_updated';
+        return {
+          outcome: 'invalid',
+          message: 'the report is not of the deployment of the identity the update belongs to',
+        };
+      }
     }
 
     // The token proves the caller was given the launch; the proof says which account the report
@@ -492,6 +663,8 @@ class ProvisioningCallbackService {
           provider: so.attributes.provider,
           originProof: 'rejected',
         });
+        trace.originProof = 'rejected';
+        trace.rejectionReason = 'proof_required';
         return {
           outcome: 'invalid',
           message: `origin_proof is required: the deployment was launched from ${so.attributes.iac_blueprint_id} ${so.attributes.iac_blueprint_version}, which sends one`,
@@ -504,7 +677,9 @@ class ProvisioningCallbackService {
         `Provisioning callback report [id=${so.id}] carries no origin proof; accepted as a report of a deployment launched before proofs were sent`
       );
       originProof = 'missing';
+      trace.originProof = originProof;
     } else {
+      const verifyStartedAt = Date.now();
       const verification = await receiver.verifyOrigin(
         proof,
         { callbackId: so.id, report },
@@ -515,11 +690,14 @@ class ProvisioningCallbackService {
             ],
         }
       );
+      trace.verifyLatencyMs = Date.now() - verifyStartedAt;
       if (!verification.verified) {
         reportIacProvisionerCallbackReceived({
           provider: so.attributes.provider,
           originProof: 'rejected',
         });
+        trace.originProof = 'rejected';
+        trace.rejectionReason = verification.reason;
         this.logger.warn(
           `Provisioning callback report [id=${so.id}] caller identity not verified [reason=${
             verification.reason
@@ -535,6 +713,7 @@ class ProvisioningCallbackService {
         `Provisioning callback report [id=${so.id}] caller identity verified [account=${verification.account}] [principal=${verification.principal}]`
       );
       originProof = 'verified';
+      trace.originProof = originProof;
     }
 
     let { attributes, version } = so;
@@ -575,6 +754,7 @@ class ProvisioningCallbackService {
 
     if (attributes.status === 'received') {
       // A retry of the same report gets the same result.
+      trace.replay = true;
       return { outcome: 'received', item: toItem(so.id, attributes) };
     }
 
@@ -595,31 +775,56 @@ class ProvisioningCallbackService {
       ({ attributes, version } = taken);
     }
 
-    const item = await this.apply(soClient, so.id, attributes, report, version);
+    trace.accepted = true;
+    const item = await this.apply(soClient, so.id, attributes, report, version, 'report');
     return { outcome: 'received', item };
   }
 
   /**
-   * Makes the connector for a claim this attempt holds and marks the record received. When no
-   * connector could be made the claim is released, so a retry of the report or a cancel from
-   * the browser is not stuck behind a claim nobody is applying, and the error is rethrown.
+   * Makes the connector for a claim this attempt holds, or records the stack update on the one
+   * the record names, and marks the record received. When the connector could not be made or
+   * updated the claim is released, so a retry of the report or a cancel from the browser is not
+   * stuck behind a claim nobody is applying, and the error is rethrown.
    */
   private async apply(
     soClient: SavedObjectsClientContract,
     id: string,
     attributes: ProvisioningCallbackSOAttributes,
     payload: CloudConnectorCallbackReceivedValues,
-    version: string | undefined
+    version: string | undefined,
+    source: IacCallbackIdentitySource
   ): Promise<CloudConnectorCallback> {
+    const startedAt = Date.now();
+    const count = (
+      outcome: { success: true } | { success: false; errorClass: IacCallbackIdentityErrorClass }
+    ) =>
+      reportIacProvisionerCallbackIdentityCreated({
+        callbackId: id,
+        provider: attributes.provider,
+        source,
+        ...outcome,
+        applyLatencyMs: Date.now() - startedAt,
+      });
+
     let connector: CreatedCloudConnector;
     try {
-      connector = await this.ensureCloudConnector(id, attributes, payload);
+      connector = isStackUpdate(attributes)
+        ? await this.updateCloudConnector(attributes, payload)
+        : await this.ensureCloudConnector(id, attributes, payload);
     } catch (error) {
+      count({ success: false, errorClass: toIdentityErrorClass(error) });
       await this.releaseClaim(soClient, id, version);
       throw error;
     }
 
-    const item = await this.finish(soClient, id, attributes, connector, version);
+    let item: CloudConnectorCallback;
+    try {
+      item = await this.finish(soClient, id, attributes, connector, version);
+    } catch (error) {
+      count({ success: false, errorClass: toIdentityErrorClass(error) });
+      throw error;
+    }
+    count({ success: true });
     this.logger.info(
       `Provisioning callback received [id=${id}] [cloud_connector_id=${connector.id}]`
     );
@@ -640,6 +845,7 @@ class ProvisioningCallbackService {
     connector: CreatedCloudConnector,
     version?: string
   ): Promise<CloudConnectorCallback> {
+    const isUpdate = isStackUpdate(attributes);
     const update: Partial<ProvisioningCallbackSOAttributes> = {
       status: 'received',
       received_at: new Date().toISOString(),
@@ -670,11 +876,13 @@ class ProvisioningCallbackService {
     }
 
     auditLoggingService.writeCustomAuditLog({
-      message: 'Provisioning callback received, cloud connector created',
+      message: isUpdate
+        ? 'Provisioning callback received, cloud connector updated'
+        : 'Provisioning callback received, cloud connector created',
       event: {
         action: 'provisioning_callback_received',
         category: ['database'],
-        type: ['creation'],
+        type: [isUpdate ? 'change' : 'creation'],
         outcome: 'success',
       },
       kibana: { saved_object: { type: CLOUD_CONNECTOR_SAVED_OBJECT_TYPE, id: connector.id } },
@@ -735,7 +943,7 @@ class ProvisioningCallbackService {
     const { attributes, version } = so;
     const spaceClient = appContextService.getInternalUserSOClientForSpaceId(attributes.space_id);
     if (attributes.status === 'receiving') {
-      const connector = await this.findCloudConnector(spaceClient, so.id);
+      const connector = await this.findConnectorMadeBy(spaceClient, so.id, attributes);
       if (connector) {
         return this.finish(soClient, so.id, attributes, connector);
       }
@@ -767,12 +975,14 @@ class ProvisioningCallbackService {
       // A claim that looked abandoned may only have been slow, and its connector can land while
       // the record is being cancelled. Report the identity rather than leave it behind a record
       // that denies it. The write is guarded, so a report that got there first is not redone.
-      const connector = await this.findCloudConnector(spaceClient, so.id);
+      const connector = await this.findConnectorMadeBy(spaceClient, so.id, attributes);
       if (connector) {
         return this.finish(soClient, so.id, attributes, connector, cancelledVersion);
       }
       this.logger.warn(
-        `Provisioning callback [id=${so.id}] expired while its report was being applied; no identity was created for it`
+        isStackUpdate(attributes)
+          ? `Provisioning callback [id=${so.id}] expired while its report was being applied; whether the stack update was recorded on cloud connector ${attributes.cloud_connector_id} is not known`
+          : `Provisioning callback [id=${so.id}] expired while its report was being applied; no identity was created for it`
       );
     }
     this.logger.info(`Provisioning callback cancelled [id=${so.id}]`);
@@ -862,16 +1072,30 @@ class ProvisioningCallbackService {
     }
   }
 
+  /**
+   * The connector a record's claim made before its finish was lost, by the record's id it is
+   * given. An update record's connector exists before the report, and nothing on it says whether
+   * the report was applied (the launch already stores the record's template details on it), so an
+   * abandoned update claim has nothing to recover.
+   */
+  private async findConnectorMadeBy(
+    spaceClient: SavedObjectsClientContract,
+    id: string,
+    attributes: ProvisioningCallbackSOAttributes
+  ): Promise<CreatedCloudConnector | undefined> {
+    return isStackUpdate(attributes) ? undefined : this.findCloudConnector(spaceClient, id);
+  }
+
   private async findCloudConnector(
     spaceClient: SavedObjectsClientContract,
     id: string
-  ): Promise<CreatedCloudConnector | undefined> {
+  ): Promise<StoredCloudConnector | undefined> {
     try {
       const so = await spaceClient.get<CloudConnectorSOAttributes>(
         CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
         id
       );
-      return { id: so.id, name: so.attributes.name };
+      return { id: so.id, name: so.attributes.name, attributes: so.attributes };
     } catch (error) {
       if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
         return undefined;
@@ -907,6 +1131,45 @@ class ProvisioningCallbackService {
         `${connector.name.slice(0, CONNECTOR_NAME_MAX_LENGTH - suffix.length)}${suffix}`
       );
     }
+  }
+
+  /**
+   * Records on the identity the stack update was launched for the template its deployment now
+   * runs: the key and blueprint stored on the record at launch, and the deployment itself when
+   * the identity did not have it on record. The identity is read again here: a report recovered
+   * from the record by a later poll was judged against it when it arrived, but the identity may
+   * have gone since, and that is an error to release the claim over, not a write to nothing.
+   */
+  private async updateCloudConnector(
+    attributes: ProvisioningCallbackSOAttributes,
+    payload: CloudConnectorCallbackReceivedValues
+  ): Promise<CreatedCloudConnector> {
+    const spaceClient = appContextService.getInternalUserSOClientForSpaceId(attributes.space_id);
+    const id = attributes.cloud_connector_id!;
+    const existing = await this.findCloudConnector(spaceClient, id);
+    if (!existing) {
+      throw new Error(`Cloud connector ${id} of the stack update no longer exists`);
+    }
+    const reported = receiverOf(attributes).toConnector(payload, identityOf(attributes));
+    if (!reportMatchesConnector(existing, reported)) {
+      throw new Error(`Report is not of the deployment of cloud connector ${id}`);
+    }
+
+    const iac: CloudConnectorIacState = {};
+    if (reported.iac_key !== undefined) {
+      iac.iac_key = reported.iac_key;
+    }
+    if (reported.iac_blueprint_id !== undefined) {
+      iac.iac_blueprint_id = reported.iac_blueprint_id;
+    }
+    if (reported.iac_blueprint_version !== undefined) {
+      iac.iac_blueprint_version = reported.iac_blueprint_version;
+    }
+    if (existing.attributes.iac_deployment_id === undefined && reported.iac_deployment_id) {
+      iac.iac_deployment_id = reported.iac_deployment_id;
+    }
+    const updated = await cloudConnectorService.update(spaceClient, id, iac);
+    return { id: updated.id, name: updated.name };
   }
 
   private async getSavedObject(soClient: SavedObjectsClientContract, id: string) {
