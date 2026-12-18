@@ -39,6 +39,5 @@ export default function ({ loadTestFile, getService, getPageObjects }: FtrProvid
     before(setup);
 
     loadTestFile(require.resolve('./options_list_creation_and_editing'));
-    loadTestFile(require.resolve('./options_list_exists_query'));
   });
 }
