@@ -23,6 +23,7 @@
     "@kbn/secrets",
     "@kbn/secrets-plugin",
     "@kbn/workflows",
+    "@kbn/workflows-yaml",
     "@kbn/workflows-topics",
     "@kbn/core-pubsub-server-mocks",
     "@kbn/entity-access-control",

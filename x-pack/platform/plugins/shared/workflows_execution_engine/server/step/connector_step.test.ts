@@ -13,7 +13,6 @@ const createMocks = () => {
       renderValueAccordingToContext: jest.fn((v: unknown) => v),
       renderObjectAccordingToContextAsync: jest.fn(async (v: Record<string, unknown>) => v),
       getDependencies: jest.fn((): Record<string, unknown> => ({})),
-      getReferencedSecretNames: jest.fn((): string[] => []),
     },
     abortController: new AbortController(),
     node: { configuration: {} },
@@ -698,7 +697,6 @@ describe('ConnectorStepImpl', () => {
     contextManager.getDependencies.mockReturnValue({
       workflowSecrets: { values: new Map([['api_key', 'sup3r-s3cret']]) },
     });
-    contextManager.getReferencedSecretNames.mockReturnValue(['api_key']);
     contextManager.renderObjectAccordingToContextAsync
       .mockResolvedValueOnce(rendered)
       .mockResolvedValueOnce({ ...rendered, headers: { ...rendered.headers, 'X-Ts': '2' } });
@@ -741,6 +739,37 @@ describe('ConnectorStepImpl', () => {
     );
   });
 
+  it.each([
+    'Bearer {{ secrets.api_key | base64_encode }}',
+    '{% if secrets.api_key %}yes{% endif %}',
+  ])('refuses to render secrets transformed in %s', async (authorization) => {
+    const { stepExecutionRuntime, connectorExecutor, workflowRuntime, workflowLogger } =
+      createMocks();
+    const { contextManager } = stepExecutionRuntime;
+    contextManager.getDependencies.mockReturnValue({
+      workflowSecrets: { values: new Map([['api_key', 'sup3r-s3cret']]) },
+    });
+    const step = {
+      name: 'http-step',
+      stepId: 'http-step',
+      type: 'http',
+      with: { url: 'https://example.com', headers: { Authorization: authorization } },
+    };
+
+    const impl = new ConnectorStepImpl(
+      step,
+      stepExecutionRuntime as any,
+      connectorExecutor as any,
+      workflowRuntime as any,
+      workflowLogger as any
+    );
+
+    await expect(impl.getInput()).rejects.toThrow(
+      'The step "http-step" transforms secrets, so it cannot get them.'
+    );
+    expect(contextManager.renderObjectAccordingToContextAsync).not.toHaveBeenCalled();
+  });
+
   it('re-renders secret inputs on re-entry instead of replaying masked recorded input', async () => {
     const { stepExecutionRuntime, connectorExecutor, workflowRuntime, workflowLogger } =
       createMocks();
@@ -756,7 +785,6 @@ describe('ConnectorStepImpl', () => {
     contextManager.getDependencies.mockReturnValue({
       workflowSecrets: { values: new Map([['api_key', 'sup3r-s3cret']]) },
     });
-    contextManager.getReferencedSecretNames.mockReturnValue(['api_key']);
     contextManager.renderObjectAccordingToContextAsync.mockResolvedValue(rendered);
     connectorExecutor.executeSystemConnector.mockResolvedValue({
       status: 'ok',

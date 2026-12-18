@@ -4,10 +4,10 @@ How a run uses a secret, and where its value can and cannot be seen.
 
 ## Rules
 
-- A secret is written `{{ secrets.name }}`, only in the `with` of an `http` step, and only as it is:
-  no filter, comparison, condition or other expression, and in a string with no `{% %}` tag, which
-  could keep the value and change it. Anything else fails the run before any step runs. Basic auth built in the template is not possible: store the whole encoded credential as the
-  secret.
+- Where and how a workflow may use a secret is in the
+  [rules of `@kbn/workflows-yaml`](../../../../../../../src/platform/packages/shared/kbn-workflows-yaml/common/validation/secrets/README.md).
+  A run checks them on its YAML before any step runs, and a broken one fails the run. A secret is only used as it is, so basic auth built in the template
+  is not possible: store the whole encoded credential as the secret.
 - All the secrets of a workflow are read when each task run starts, at most 100 different names. A
   missing or unreadable one, or a name that cannot be a secret's, fails the run before any step,
   naming every problem. Workflows shared across all spaces refuse secrets, because each secret
