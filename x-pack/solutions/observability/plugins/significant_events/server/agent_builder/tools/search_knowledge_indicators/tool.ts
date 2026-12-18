@@ -58,14 +58,15 @@ const searchKnowledgeIndicatorsSchema = lazySchema(() =>
         'Optional. Natural-language search with semantic ranking (hybrid keyword + vector). Descriptive phrases work better than single keywords.'
       ),
     kind: z
-      .array(z.enum(['feature', 'query']))
+      .array(z.enum(['feature', 'query', 'visualization']))
       .optional()
       .default([])
       .describe(
         dedent`What to return.
       - ['query']: queries-only KIs
       - ['feature']: feature-based KIs only
-      - default (empty array or omitted): both features and queries`
+      - ['visualization']: stored charts for dashboards only
+      - default (empty array or omitted): both features and queries, no visualizations`
       ),
     feature_types: z
       .array(z.enum(KNOWLEDGE_INDICATOR_FEATURE_TYPES))
@@ -102,6 +103,13 @@ const searchKnowledgeIndicatorsSchema = lazySchema(() =>
       .optional()
       .describe(
         'Return only query KIs with the requested rule-backing state (`true` = rule-backed only, `false` = unbacked only). Use only when `kind: ["query"]` is specified. Omit to include all.'
+      ),
+    visualization_ids: z
+      .array(z.string().max(MAX_ID_LENGTH))
+      .max(MAX_SEARCH_KNOWLEDGE_INDICATORS_PER_PAGE)
+      .optional()
+      .describe(
+        'Return only visualization KIs whose visualization.id matches one of these values. Use only when `kind: ["visualization"]` is specified.'
       ),
     page: z.number().int().min(1).optional().default(1).describe('Current page. Defaults to 1.'),
     per_page: z
@@ -144,6 +152,9 @@ export function createSearchKnowledgeIndicatorsTool({
       KIs include:
       - Feature-based indicators
       - Query-based indicators (stored detection queries)
+      - Visualization indicators (stored charts for dashboards: aggregated ES|QL with
+        \`chart_type\`, \`x\`, \`y\` and \`breakdown\` column names), returned only for
+        \`kind: ['visualization']\`
 
       Pass source slugs in \`slugs\`. Omit \`slugs\` to search every source in this space.
       Results report each source as its slug. The \`sources\` list gives \`slug\`, \`title\`, and

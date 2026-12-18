@@ -10,13 +10,15 @@ import type { Logger } from '@kbn/core/server';
 import {
   type Feature,
   type KnowledgeIndicator,
+  type KnowledgeIndicatorVisualization,
   type QueryLink,
+  type VisualizationLink,
   type SignificantEventsTuningConfig,
   type StreamQuery,
   DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG,
 } from '@kbn/significant-events-schema';
 import type { SearchMode } from '../../../../common/queries';
-import type { KnowledgeIndicatorType } from '../fields';
+import { KI_TYPE_VISUALIZATION, type KnowledgeIndicatorType } from '../fields';
 import {
   type KIBulkOperation,
   type KnowledgeIndicatorClientDeps,
@@ -211,6 +213,37 @@ export class KnowledgeIndicatorClient {
     }
   ): Promise<QueryLink[]> {
     return this.reader.getQueryLinks(sourceIds, filters);
+  }
+
+  getVisualizationLinks(
+    sourceIds: string[],
+    filters?: { visualizationIds?: string[]; includeExpired?: boolean }
+  ): Promise<VisualizationLink[]> {
+    return this.reader.getVisualizationLinks(sourceIds, filters);
+  }
+
+  /**
+   * Makes `visualizations` the source's whole set of visualization KIs: writes each one and deletes
+   * the stored ones whose id is not in the set. Expired ones count as stored, so they go too.
+   */
+  async replaceSourceVisualizations(
+    sourceId: string,
+    visualizations: KnowledgeIndicatorVisualization[]
+  ): Promise<{ applied: number; skipped: number }> {
+    const current = await this.getVisualizationLinks([sourceId], { includeExpired: true });
+    const nextIds = new Set(visualizations.map(({ id }) => id));
+    const operations: KIBulkOperation[] = [
+      ...visualizations.map((visualization) => ({ index: { visualization } })),
+      ...current
+        .filter(({ visualization }) => !nextIds.has(visualization.id))
+        .map(({ visualization }) => ({
+          delete: { type: KI_TYPE_VISUALIZATION, id: visualization.id },
+        })),
+    ];
+    if (operations.length === 0) {
+      return { applied: 0, skipped: 0 };
+    }
+    return this.bulk(sourceId, operations);
   }
 
   getSourceToQueryLinksMap(

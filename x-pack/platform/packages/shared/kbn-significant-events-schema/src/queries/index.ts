@@ -8,6 +8,7 @@
 import { lazySchema, z, isoDateTime } from '@kbn/zod/v4';
 import { NonEmptyString } from '@kbn/zod-helpers/v4';
 import type { Feature } from '../feature';
+import type { VisualizationLink } from '../visualizations';
 import type { QueryWithOccurrences } from '../api/significant_events';
 import { MAX_ID_LENGTH, MAX_TEXT_LENGTH } from '../significant_events/constants';
 
@@ -150,8 +151,9 @@ export interface QueryLink {
 
 /**
  * Unified knowledge indicator on the wire. Discriminated by the root `type`
- * field. Used by server callers that handle both feature and query KIs.
+ * field. Used by server callers that handle every KI type.
  */
 export type KnowledgeIndicator =
   | { type: 'feature'; feature: Feature }
-  | { type: 'query'; query: QueryLink };
+  | { type: 'query'; query: QueryLink }
+  | { type: 'visualization'; visualization: VisualizationLink };

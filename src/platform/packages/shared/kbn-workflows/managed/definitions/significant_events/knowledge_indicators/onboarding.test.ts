@@ -80,13 +80,54 @@ describe('KI onboarding workflow metrics branch', () => {
       'run_features',
       'check_should_generate_queries',
       'run_queries',
+      'run_visualizations',
     ]);
     expect(
       collectStepsByType(steps, 'workflow.execute').map((step) => step.with?.['workflow-id'])
     ).toEqual([
       'system-streams-ki-features-identification',
       'system-streams-ki-queries-generation',
+      'system-streams-ki-visualizations-generation',
     ]);
+  });
+
+  it('without new features, skips visualizations only for a source that already has them', () => {
+    const skipGate = sourceSteps(false).find(
+      ({ name }) => name === 'check_should_generate_queries'
+    );
+    const gateSteps = skipGate?.steps ?? [];
+
+    expect(gateSteps.find(({ name }) => name === 'set_skip_queries')?.with).toEqual({
+      skipQueries: true,
+    });
+    expect(gateSteps.find(({ name }) => name === 'count_visualizations')).toMatchObject({
+      'on-failure': { continue: true },
+      with: {
+        path: '/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/visualizations',
+      },
+    });
+
+    const skipIfPresent = gateSteps.find(({ name }) => name === 'skip_visualizations_if_present');
+    const skips = (countVisualizations: { error?: unknown; output?: { total: number } }) =>
+      Boolean(
+        createWorkflowLiquidEngine().evalValueSync(
+          skipIfPresent?.condition?.slice(3, -2).trim() ?? '',
+          { steps: { count_visualizations: { error: null, ...countVisualizations } } }
+        )
+      );
+    expect(skips({ output: { total: 0 } })).toBe(false);
+    expect(skips({ output: { total: 3 } })).toBe(true);
+    expect(skips({ error: { message: 'unavailable' } })).toBe(true);
+    expect(skipIfPresent?.steps?.[0]?.with).toEqual({ skipVisualizations: true });
+  });
+
+  it('never fails the run on visualization generation', () => {
+    const steps = sourceSteps(false);
+    expect(
+      steps
+        .find(({ name }) => name === 'run_visualizations')
+        ?.steps?.find(({ name }) => name === 'generate_visualizations')
+    ).toMatchObject({ 'on-failure': { continue: true } });
   });
 
   it('skips the features and queries path when metrics entities are handled', () => {

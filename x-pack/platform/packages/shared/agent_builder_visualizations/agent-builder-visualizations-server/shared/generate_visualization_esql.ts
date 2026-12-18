@@ -138,6 +138,9 @@ export const generateVisualizationEsql = async ({
       ? `${instructions}\n${extraInstructions}`
       : instructions,
     execute: 'schema' as const,
+    // An ES|QL view is invisible to `_resolve/index`, so without this an `index` naming a view
+    // fails to resolve and no query is generated.
+    includeViews: true,
     ...(timeRange ? { timeRange } : {}),
     ...(esqlVariables?.length ? { esqlVariables } : {}),
   };

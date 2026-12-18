@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import type { Feature, QueryLink, StreamQuery } from '@kbn/significant-events-schema';
+import type {
+  Feature,
+  QueryLink,
+  StreamQuery,
+  VisualizationLink,
+} from '@kbn/significant-events-schema';
 import { DEFAULT_SEARCH_KNOWLEDGE_INDICATORS_PER_PAGE, searchKnowledgeIndicators } from './search';
 
 function makeFeature(overrides: Partial<Feature> = {}): Feature {
@@ -79,6 +84,61 @@ describe('searchKnowledgeIndicators', () => {
     expect(getFeatures).not.toHaveBeenCalled();
     expect(getQueries).toHaveBeenCalled();
     expect(res.knowledge_indicators.every((ki) => ki.kind === 'query')).toBe(true);
+  });
+
+  describe('visualizations', () => {
+    const visualizationLink = (id: string): VisualizationLink => ({
+      source_id: 'logs.test',
+      visualization: {
+        id,
+        title: `Chart ${id}`,
+        description: 'desc',
+        esql: { query: 'FROM logs-* | STATS count = COUNT(*) BY minute = BUCKET(@timestamp, 1m)' },
+        chart_type: 'line',
+        x: 'minute',
+        y: ['count'],
+        features: [{ id: 'f1' }],
+      },
+    });
+    const queryLink: QueryLink = {
+      query: makeStreamQuery({ id: 'q1' }),
+      rule_backed: false,
+      rule_id: 'rule-1',
+      source_id: 'logs.test',
+    };
+
+    it('leaves visualizations out when kind is omitted', async () => {
+      const getVisualizations = jest.fn(async () => [visualizationLink('v1')]);
+
+      const res = await searchKnowledgeIndicators({
+        params: {},
+        getSourceIds: async () => ['logs.test'],
+        resolveTopologySeeds: noTopology,
+        getFeatures: async () => [],
+        getQueries: async () => [queryLink],
+        getVisualizations,
+      });
+
+      expect(getVisualizations).not.toHaveBeenCalled();
+      expect(res.knowledge_indicators.map(({ kind }) => kind)).toEqual(['query']);
+    });
+
+    it('returns visualizations when kind names them, after queries', async () => {
+      const res = await searchKnowledgeIndicators({
+        params: { kind: ['visualization', 'query'] },
+        getSourceIds: async () => ['logs.test'],
+        resolveTopologySeeds: noTopology,
+        getFeatures: async () => [],
+        getQueries: async () => [queryLink],
+        getVisualizations: async () => [visualizationLink('v2'), visualizationLink('v1')],
+      });
+
+      expect(
+        res.knowledge_indicators.map((ki) =>
+          ki.kind === 'visualization' ? ki.visualization.id : ki.kind
+        )
+      ).toEqual(['query', 'v1', 'v2']);
+    });
   });
 
   it('supports kind=[feature] (features-only)', async () => {
@@ -605,7 +665,7 @@ describe('searchKnowledgeIndicators', () => {
     });
 
     expect(
-      res.knowledge_indicators.map((ki) => (ki.kind === 'feature' ? ki.feature.id : ki.query.id))
+      res.knowledge_indicators.map((ki) => (ki.kind === 'feature' ? ki.feature.id : ki.kind))
     ).toEqual(['shared', 'aaa-local']);
   });
 });

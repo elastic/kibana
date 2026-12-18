@@ -5,6 +5,7 @@
 #   1. Features recency check (opt-in — skips identification if features are recent)
 #   2. Features identification (optional, skippable)
 #   3. Queries generation (conditional — skipped when no new features were found)
+#   4. Visualizations generation (conditional — same gate; a failure does not fail the run)
 
 version: "1"
 name: "KI Onboarding"
@@ -48,12 +49,19 @@ triggers:
         type: boolean
         default: false
         description: "Skip the queries generation step."
+      - name: skipVisualizations
+        type: boolean
+        default: false
+        description: "Skip the visualizations generation step."
       - name: featuresConnectorId
         type: string
         description: "Optional connector ID override for features identification."
       - name: queriesConnectorId
         type: string
         description: "Optional connector ID override for queries generation."
+      - name: visualizationsConnectorId
+        type: string
+        description: "Optional connector ID override for visualizations generation."
       - name: featuresStart
         type: number
         description: "Start timestamp (epoch ms) for feature sampling window. Defaults to 24 h ago."
@@ -202,10 +210,14 @@ steps:
       persistedQueries: []
       skipFeatures: "${{ inputs.skipFeatures }}"
       skipQueries: "${{ inputs.skipQueries }}"
+      skipVisualizations: "${{ inputs.skipVisualizations }}"
       featuresTokensUsed: {}
       queriesTokensUsed: {}
+      visualizationsTokensUsed: {}
       featuresConnectorUsed: ""
       queriesConnectorUsed: ""
+      visualizationsConnectorUsed: ""
+      persistedVisualizations: 0
       metricsEntitiesCount: 0
       metricsEntitiesUncoveredDatasetsCount: 0
       metricsEntitiesExcludedSkipped: 0
@@ -367,6 +379,9 @@ steps:
       # -----------------------------------------------------------------------
       # Step 3: Skip queries when no features were discovered this cycle.
       #         inputs.skipFeatures == true (queries-only run) bypasses this gate.
+      #         Visualizations are skipped too, unless the source has none yet:
+      #         a source onboarded before visualization KIs existed gets them on
+      #         its next cycle. If the count cannot be read, skip as before.
       # -----------------------------------------------------------------------
       - name: check_should_generate_queries
         type: if
@@ -376,6 +391,23 @@ steps:
             type: data.set
             with:
               skipQueries: true
+          - name: count_visualizations
+            type: kibana.request
+            with:
+              method: GET
+              path: "/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/visualizations"
+              headers:
+                x-elastic-internal-origin: "kibana"
+            on-failure:
+              continue: true
+          - name: skip_visualizations_if_present
+            type: if
+            condition: "${{ steps.count_visualizations.error != null or steps.count_visualizations.output.total > 0 }}"
+            steps:
+              - name: set_skip_visualizations
+                type: data.set
+                with:
+                  skipVisualizations: true
 
       # -----------------------------------------------------------------------
       # Step 4: Queries generation (unless skipped)
@@ -402,8 +434,35 @@ steps:
               queriesTokensUsed: "${{ steps.generate_queries.output.tokensUsed }}"
               queriesConnectorUsed: "${{ steps.generate_queries.output.connectorId }}"
 
+      # -----------------------------------------------------------------------
+      # Step 5: Visualizations generation (unless skipped). Charts for
+      #         dashboards; a failure here leaves the features and queries of
+      #         this cycle in place, so the run continues.
+      # -----------------------------------------------------------------------
+      - name: run_visualizations
+        type: if
+        condition: "${{ variables.skipVisualizations == false }}"
+        steps:
+          - name: generate_visualizations
+            type: workflow.execute
+            on-failure:
+              continue: true
+            with:
+              workflow-id: "system-streams-ki-visualizations-generation"
+              inputs:
+                sourceId: "${{ inputs.sourceId }}"
+                sourceSlug: "${{ inputs.sourceSlug }}"
+                sourceRevision: "${{ inputs.sourceRevision }}"
+                connectorId: "${{ inputs.visualizationsConnectorId }}"
+          - name: save_visualizations_output
+            type: data.set
+            with:
+              persistedVisualizations: "${{ steps.generate_visualizations.output.applied | default: 0 }}"
+              visualizationsTokensUsed: "${{ steps.generate_visualizations.output.tokensUsed | default: variables.visualizationsTokensUsed }}"
+              visualizationsConnectorUsed: "${{ steps.generate_visualizations.output.connectorId | default: '' }}"
+
   # -----------------------------------------------------------------------
-  # Step 5: Keep-alive — re-stamp persistent KIs (durable ones, plus excluded
+  # Step 6: Keep-alive — re-stamp persistent KIs (durable ones, plus excluded
   #         features whose exclusion must be remembered) not refreshed this
   #         cycle so DSL retention does not physically delete them.
   # -----------------------------------------------------------------------
@@ -446,7 +505,7 @@ steps:
           keepAliveRefreshed: "${{ steps.keep_alive_persistent.output.refreshed }}"
 
   # -----------------------------------------------------------------------
-  # Step 6: Output summary
+  # Step 7: Output summary
   # -----------------------------------------------------------------------
   - name: output_result
     type: workflow.output
@@ -460,6 +519,10 @@ steps:
       queriesConnectorUsed: "${{ variables.queriesConnectorUsed }}"
       persistedQueries: "${{ variables.persistedQueries }}"
       queriesTokensUsed: "${{ variables.queriesTokensUsed }}"
+      visualizationsSkipped: "${{ variables.skipVisualizations }}"
+      visualizationsConnectorUsed: "${{ variables.visualizationsConnectorUsed }}"
+      persistedVisualizations: "${{ variables.persistedVisualizations }}"
+      visualizationsTokensUsed: "${{ variables.visualizationsTokensUsed }}"
       metricsEntitiesCount: "${{ variables.metricsEntitiesCount }}"
       metricsEntitiesUncoveredDatasetsCount: "${{ variables.metricsEntitiesUncoveredDatasetsCount }}"
       metricsEntitiesExcludedSkipped: "${{ variables.metricsEntitiesExcludedSkipped }}"

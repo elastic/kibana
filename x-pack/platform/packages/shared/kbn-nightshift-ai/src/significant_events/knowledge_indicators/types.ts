@@ -5,9 +5,14 @@
  * 2.0.
  */
 
-import type { AggregatedFeature, Feature, StreamQuery } from '@kbn/significant-events-schema';
+import type {
+  AggregatedFeature,
+  Feature,
+  KnowledgeIndicatorVisualization as VisualizationDefinition,
+  StreamQuery,
+} from '@kbn/significant-events-schema';
 
-export type SearchKnowledgeIndicatorsKind = 'feature' | 'query';
+export type SearchKnowledgeIndicatorsKind = 'feature' | 'query' | 'visualization';
 
 export interface SearchKnowledgeIndicatorsInput {
   /**
@@ -23,7 +28,8 @@ export interface SearchKnowledgeIndicatorsInput {
   /**
    * What to return.
    * - ['query'] enables "queries-only KIs".
-   * - default is empty array (or omitted), which returns everything.
+   * - default is empty array (or omitted), which returns features and queries. Visualizations are
+   *   returned only when `kind` names them.
    */
   kind?: SearchKnowledgeIndicatorsKind[];
 
@@ -42,6 +48,11 @@ export interface SearchKnowledgeIndicatorsInput {
   rule_backed?: boolean;
 
   /**
+   * Optional visualization filters.
+   */
+  visualization_ids?: string[];
+
+  /**
    * One-based result page and page size.
    */
   page?: number;
@@ -49,7 +60,7 @@ export interface SearchKnowledgeIndicatorsInput {
 }
 
 export interface SearchKnowledgeIndicatorsOutput {
-  knowledge_indicators: KnowledgeIndicator[];
+  knowledge_indicators: SearchKnowledgeIndicator[];
   page: number;
   per_page: number;
   returned: number;
@@ -63,7 +74,14 @@ export interface TopologySeedResolution {
   selectedFeatureUuids: string[];
 }
 
+/**
+ * A feature or query KI, as the Nightshift UI lists them. Visualization KIs are left out on purpose:
+ * the UI does not show them, so its code can keep treating "not a feature" as a query.
+ */
 export type KnowledgeIndicator = KnowledgeIndicatorFeature | KnowledgeIndicatorQuery;
+
+/** Any KI the search can return, visualizations included. */
+export type SearchKnowledgeIndicator = KnowledgeIndicator | KnowledgeIndicatorVisualization;
 
 export interface KnowledgeIndicatorFeature {
   kind: 'feature';
@@ -77,5 +95,11 @@ export interface KnowledgeIndicatorQuery {
     backed: boolean;
     id: string;
   };
+  source_id: string;
+}
+
+export interface KnowledgeIndicatorVisualization {
+  kind: 'visualization';
+  visualization: VisualizationDefinition;
   source_id: string;
 }
