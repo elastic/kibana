@@ -40,10 +40,7 @@ it('finds unique local dependency files from package manifests and pnpm override
 
 it('rejects patch files outside the repository', () => {
   expect(() =>
-    getLocalFileDependencyPaths(
-      {},
-      `patchedDependencies:\n  'patched@1.0.0': ../outside.patch\n`
-    )
+    getLocalFileDependencyPaths({}, `patchedDependencies:\n  'patched@1.0.0': ../outside.patch\n`)
   ).toThrow('local dependency must reference a file inside the repository: file:../outside.patch');
 });
 
