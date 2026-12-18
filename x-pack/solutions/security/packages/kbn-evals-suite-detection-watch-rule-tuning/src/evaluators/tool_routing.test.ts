@@ -32,7 +32,7 @@ const esWith = (
 ) =>
   ({
     esql: { query: jest.fn(async ({ query }: { query: string }) => handler(query)) },
-  } as unknown as EsClient);
+  }) as unknown as EsClient;
 
 const counts = (tool: number, required: number) => ({
   columns: [
@@ -56,7 +56,7 @@ const result = (over: Partial<RuleTuningVerdict> = {}): RuleTuningVerdict =>
     executionStatus: 'completed',
     stepExecutions: [{ stepId: DIAGNOSE_STEP_ID, output: { conversation_id: 'conv-1' } }],
     ...over,
-  } as unknown as RuleTuningVerdict);
+  }) as unknown as RuleTuningVerdict;
 
 const evaluateWith = (client: EsClient, output: RuleTuningVerdict) =>
   createToolRoutingEvaluator({ traceEsClient: client, log }).evaluate({

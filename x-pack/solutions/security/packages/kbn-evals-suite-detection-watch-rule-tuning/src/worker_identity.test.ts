@@ -194,7 +194,7 @@ describe('drainBindTick', () => {
 
 describe('findDispatchedSweepId', () => {
   const dispatcher = (steps: unknown[]) =>
-    ({ stepExecutions: steps } as unknown as WorkflowExecutionDto);
+    ({ stepExecutions: steps }) as unknown as WorkflowExecutionDto;
 
   it('reads the execution id the bound worker emitted from run_rule_tuning', () => {
     expect(
