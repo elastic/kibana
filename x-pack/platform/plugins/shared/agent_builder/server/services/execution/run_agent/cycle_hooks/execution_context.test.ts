@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { AgentConfiguration, TimelineEvent } from '@kbn/agent-builder-common';
+import type {
+  AgentConfiguration,
+  ConversationOrigin,
+  TimelineEvent,
+} from '@kbn/agent-builder-common';
 import { TimelineEventType } from '@kbn/agent-builder-common';
 import type { ProcessedTimelineEvent } from '@kbn/agent-builder-server';
 import { createAgentHandlerContextMock } from '../../../../test_utils/runner';
@@ -30,7 +34,11 @@ const processed = (events: TimelineEvent[]): ProcessedTimelineEvent[] =>
       : event
   ) as ProcessedTimelineEvent[];
 
-const build = (timeline: ProcessedTimelineEvent[], resumedRoundId?: string) => {
+const build = (
+  timeline: ProcessedTimelineEvent[],
+  resumedRoundId?: string,
+  origin?: ConversationOrigin
+) => {
   const processedConversation = {
     timeline,
     nextInput: { message: 'next', attachments: [] },
@@ -46,6 +54,7 @@ const build = (timeline: ProcessedTimelineEvent[], resumedRoundId?: string) => {
     executionId: 'exec-x',
     resumed: false,
     conversationId: 'conv-1',
+    origin,
     processedConversation,
   });
   return { execution, processedConversation, agentConfiguration };
@@ -56,6 +65,21 @@ describe('buildCycleHookExecutionContext', () => {
     const { execution } = build([]);
 
     expect(execution.conversation.access).toBe(createAgentHandlerContextMock().conversationAccess);
+  });
+
+  it('tells the hook the external conversation the conversation continues', () => {
+    const origin = { external_conversation_id: 'slack:T1:C1:1700000000.000100' };
+
+    const { execution } = build([], undefined, origin);
+
+    expect(execution.conversation.origin).toEqual(origin);
+    expect(execution.conversation.origin).not.toBe(origin);
+  });
+
+  it('gives no origin for a conversation that has none', () => {
+    const { execution } = build([]);
+
+    expect(execution.conversation).not.toHaveProperty('origin');
   });
 
   it('exposes the timeline before this run, and one summary per ended execution', () => {
