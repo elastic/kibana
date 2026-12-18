@@ -1,3 +1,5 @@
+suppress:
+  - DeepLinkingVirtualFile
 project: 'Kibana reference'
 suppress:
   - DeepLinkingVirtualFile
