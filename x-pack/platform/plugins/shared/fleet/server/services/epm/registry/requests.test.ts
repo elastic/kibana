@@ -231,18 +231,30 @@ describe('Registry requests', () => {
           attributes: { type, reason: code },
         });
       });
+    });
 
-      it('categorizes a system error without a code as "unknown" with no reason', async () => {
-        fetchMock.mockImplementationOnce(() => {
-          throw createSystemError('no code');
-        });
+    it('fetch failures without a system code do not retry. Becomes RegistryError', async () => {
+      fetchMock.mockImplementationOnce(() => {
+        throw createSystemError('redirect count exceeded');
+      });
 
-        const promise = getResponse('', 0);
-        await expect(promise).rejects.toThrow(RegistryConnectionError);
-        await expect(promise).rejects.toMatchObject({
-          attributes: { type: 'unknown' },
+      const promise = getResponse('');
+      await expect(promise).rejects.toThrow(RegistryError);
+      await expect(promise).rejects.not.toThrow(RegistryConnectionError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('invalid URLs do not retry. Becomes RegistryError', async () => {
+      fetchMock.mockImplementationOnce(() => {
+        throw new TypeError('Failed to parse URL from not a url', {
+          cause: Object.assign(new TypeError('Invalid URL'), { code: 'ERR_INVALID_URL' }),
         });
       });
+
+      const promise = getResponse('not a url');
+      await expect(promise).rejects.toThrow(RegistryError);
+      await expect(promise).rejects.not.toThrow(RegistryConnectionError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     describe('4xx or 5xx from Registry become RegistryResponseError', () => {
@@ -295,6 +307,15 @@ describe('Registry requests', () => {
         );
         await expect(promise).rejects.toMatchObject({ status: 500 });
         expect(fetchMock).toHaveBeenCalledTimes(6);
+      });
+
+      it.each([404, 500])('cancels the body of a %s response', async (status) => {
+        const body = new ReadableStream();
+        const cancelSpy = jest.spyOn(body, 'cancel');
+        fetchMock.mockResolvedValueOnce(new Response(body, { status }));
+
+        await expect(getResponse('', 0)).rejects.toThrow(RegistryResponseError);
+        expect(cancelSpy).toHaveBeenCalledTimes(1);
       });
     });
 

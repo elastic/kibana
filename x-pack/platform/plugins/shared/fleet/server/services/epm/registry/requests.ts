@@ -39,13 +39,18 @@ export class FetchSystemError extends Error {
 }
 
 // fetch rejects with a `TypeError` for network failures, and the underlying Node.js (or undici)
-// error with its system `code` is exposed as the `cause`.
+// error with its system `code` is exposed as the `cause`. An invalid URL is rejected the same way
+// (`ERR_INVALID_URL`), but retrying it is pointless, so it's left as a plain `TypeError`.
 function toFetchSystemError(url: string, error: unknown): unknown {
   const { name, cause } = (error ?? {}) as { name?: string; cause?: unknown };
-  if (name === 'TypeError' && typeof cause === 'object' && cause !== null) {
-    return new FetchSystemError(url, cause as Error & { code?: string });
+  if (name !== 'TypeError' || typeof cause !== 'object' || cause === null) {
+    return error;
   }
-  return error;
+  const { code } = cause as { code?: unknown };
+  if (typeof code !== 'string' || code === 'ERR_INVALID_URL') {
+    return error;
+  }
+  return new FetchSystemError(url, cause as Error & { code: string });
 }
 
 // fetch rejects a URL with a user name and password, so they are sent as Basic authorization instead.
@@ -88,6 +93,8 @@ async function registryFetch(url: string) {
     return response;
   } else {
     // 4xx & 5xx responses
+    // An unread body keeps its connection busy until it's garbage-collected.
+    await response.body?.cancel();
     const { status, statusText, url: resUrl } = response;
     const message = `'${status} ${statusText}' error response from package registry at ${
       resUrl || url
