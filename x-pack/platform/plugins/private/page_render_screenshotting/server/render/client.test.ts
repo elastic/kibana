@@ -427,6 +427,20 @@ describe('renderPage', () => {
         false,
       ],
       [
+        'a page over the capture width limit',
+        422,
+        { error: 'too large', limit: { name: 'captureWidth', value: 9000, max: 8192 } },
+        RenderTooLargeError,
+        false,
+      ],
+      [
+        'an output over the size limit',
+        422,
+        { error: 'too large', limit: { name: 'outputBytes', value: 300, max: 200 } },
+        RenderTooLargeError,
+        false,
+      ],
+      [
         'a page over the browser memory limit',
         422,
         { error: 'too large', limit: { name: 'browserMemory' } },

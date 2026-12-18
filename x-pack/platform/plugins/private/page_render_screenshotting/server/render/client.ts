@@ -113,7 +113,7 @@ const ERRORS_BY_CLASS: Record<
 };
 
 // Limits the service refuses with 422 because the page is too big to capture.
-const SIZE_LIMITS = new Set(['deviceMpx', 'browserMemory']);
+const SIZE_LIMITS = new Set(['deviceMpx', 'captureWidth', 'outputBytes', 'browserMemory']);
 
 function isTooLarge(status: number, body: RenderPageErrorBody | undefined): boolean {
   const limit: unknown = body?.limit;
