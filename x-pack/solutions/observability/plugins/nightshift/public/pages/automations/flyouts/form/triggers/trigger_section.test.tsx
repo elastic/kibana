@@ -21,9 +21,6 @@ const defaultCatalog = {
   isError: false,
   isComplete: true,
 };
-jest.mock('../../../hooks/use_global_limit', () => ({
-  useGlobalLimit: () => ({ isReached: false }),
-}));
 const mockUseRuleCatalog = jest.fn();
 jest.mock('../../../../../data/rules/use_rule_catalog', () => ({
   useRuleCatalog: () => mockUseRuleCatalog(),
@@ -58,21 +55,15 @@ const TriggerSection = ({
   readOnly?: boolean;
 }) => {
   const [trigger, setTrigger] = useState(initialTrigger);
-  const [instructions, setInstructions] = useState('');
-  const [dailyDispatchLimit, setDailyDispatchLimit] = useState('20');
   return (
     <I18nProvider>
       <AutomationTriggerSection
         readOnly={readOnly}
         trigger={trigger}
-        instructions={instructions}
-        onInstructionsChange={setInstructions}
-        dailyDispatchLimit={dailyDispatchLimit}
         onTriggerChange={(next) => {
           onTriggerChange(next);
           setTrigger(next);
         }}
-        onDailyDispatchLimitChange={setDailyDispatchLimit}
       />
     </I18nProvider>
   );
@@ -92,59 +83,6 @@ describe('AutomationTriggerSection', () => {
 
   beforeEach(() => onTriggerChange.mockClear());
 
-  it('reveals instructions with the selected trigger and preserves them when changing or removing it', async () => {
-    render(<TriggerSection />);
-    expect(screen.queryByTestId('automationInstructions')).not.toBeInTheDocument();
-    await selectTrigger('automationAddTrigger', 'Alert triggered');
-    const instructions = screen.getByRole('textbox', { name: 'Additional Instructions' });
-    expect(screen.getByTestId('automationDailyLimit')).toAppearBefore(instructions);
-    expect(instructions).toHaveAttribute('placeholder', expect.stringContaining('Optionally'));
-    expect(instructions).toHaveAttribute('maxlength', '5000');
-    fireEvent.change(instructions, { target: { value: 'Focus on checkout' } });
-    await selectTrigger('automationChangeTrigger', 'Every…');
-    expect(screen.getByRole('textbox', { name: 'Instructions' })).toHaveValue('Focus on checkout');
-    expect(screen.getByRole('textbox', { name: 'Instructions' })).toBeRequired();
-    fireEvent.click(screen.getByTestId('automationRemoveTrigger'));
-    expect(screen.queryByTestId('automationInstructions')).not.toBeInTheDocument();
-    await selectTrigger('automationAddTrigger', 'Alert triggered');
-    expect(screen.getByRole('textbox', { name: 'Additional Instructions' })).toHaveValue(
-      'Focus on checkout'
-    );
-    expect(screen.queryByTestId('automationInstructionMode')).not.toBeInTheDocument();
-  });
-
-  it('waits until instructions are blurred to show required errors after changing triggers', async () => {
-    render(<TriggerSection initialTrigger={legacyPatternTrigger} />);
-    fireEvent.blur(screen.getByRole('textbox', { name: 'Additional Instructions' }));
-    await selectTrigger('automationChangeTrigger', 'Every…');
-
-    const instructions = screen.getByRole('textbox', { name: 'Instructions' });
-    expect(instructions).toBeRequired();
-    expect(instructions).toBeValid();
-    expect(
-      screen.queryByText(
-        'Add instructions describing what this scheduled automation should investigate.'
-      )
-    ).not.toBeInTheDocument();
-
-    fireEvent.blur(instructions);
-    expect(instructions).toBeInvalid();
-    expect(
-      screen.getByText(
-        'Add instructions describing what this scheduled automation should investigate.'
-      )
-    ).toBeInTheDocument();
-    fireEvent.change(instructions, { target: { value: 'Review checkout errors' } });
-    expect(instructions).toBeValid();
-    fireEvent.change(instructions, { target: { value: '' } });
-    expect(instructions).toBeInvalid();
-
-    await selectTrigger('automationChangeTrigger', 'Alert triggered');
-    expect(screen.getByRole('textbox', { name: 'Additional Instructions' })).toBeValid();
-    await selectTrigger('automationChangeTrigger', 'Every…');
-    expect(screen.getByRole('textbox', { name: 'Instructions' })).toBeValid();
-  });
-
   it('removes the trigger', async () => {
     render(<TriggerSection />);
     await selectTrigger('automationAddTrigger', 'Alert triggered');
@@ -160,7 +98,6 @@ describe('AutomationTriggerSection', () => {
     await selectTrigger('automationAddTrigger', 'Alert triggered');
 
     expect(screen.getByText('When an alert')).toBeInTheDocument();
-    expect(screen.getByTestId('automationDailyLimit')).toHaveValue(20);
 
     fireEvent.click(screen.getByTestId('automationRulePicker'));
     fireEvent.click(await screen.findByText('CPU usage high'));
@@ -316,13 +253,5 @@ describe('AutomationTriggerSection', () => {
     expect(await screen.findByText('GMT+9')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Asia/Tokyo'));
     expect(lastTrigger()).toMatchObject({ kind: 'every', timezone: 'Asia/Tokyo' });
-  });
-
-  it('flags an invalid daily limit', async () => {
-    render(<TriggerSection />);
-    await selectTrigger('automationAddTrigger', 'Alert triggered');
-
-    fireEvent.change(screen.getByTestId('automationDailyLimit'), { target: { value: '0' } });
-    expect(screen.getByTestId('automationDailyLimit')).toBeInvalid();
   });
 });

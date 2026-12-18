@@ -72,6 +72,11 @@ const addTrigger = async (label: string) => {
   fireEvent.click(await screen.findByText(label));
 };
 
+const changeTrigger = async (label: string) => {
+  fireEvent.click(screen.getByTestId('automationChangeTrigger'));
+  fireEvent.click(await screen.findByText(label));
+};
+
 const rename = (name: string) => {
   fireEvent.change(screen.getByTestId('automationName'), { target: { value: name } });
 };
@@ -218,6 +223,44 @@ describe('CreateAutomationFlyout', () => {
       }),
       expect.any(Object)
     );
+  });
+
+  it('keeps agent instructions outside the trigger when changing or removing it', async () => {
+    renderFlyout();
+    await addTrigger('Alert triggered');
+    const instructions = screen.getByRole('textbox', { name: 'Agent instructions' });
+    expect(instructions).toAppearBefore(screen.getByTestId('automationAdvancedSettings'));
+    fireEvent.change(instructions, { target: { value: 'Focus on checkout' } });
+
+    await changeTrigger('Every…');
+    expect(screen.getByRole('textbox', { name: 'Agent instructions' })).toHaveValue(
+      'Focus on checkout'
+    );
+    expect(screen.getByRole('textbox', { name: 'Agent instructions' })).toBeRequired();
+
+    fireEvent.click(screen.getByTestId('automationRemoveTrigger'));
+    expect(screen.queryByTestId('automationInstructions')).not.toBeInTheDocument();
+    await addTrigger('Alert triggered');
+    expect(screen.getByRole('textbox', { name: 'Agent instructions' })).toHaveValue(
+      'Focus on checkout'
+    );
+  });
+
+  it('waits until instructions are blurred to show required errors after changing triggers', async () => {
+    renderFlyout();
+    await addTrigger('Alert triggered');
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Agent instructions' }));
+    await changeTrigger('Every…');
+
+    const instructions = screen.getByRole('textbox', { name: 'Agent instructions' });
+    expect(instructions).toBeValid();
+    fireEvent.blur(instructions);
+    expect(instructions).toBeInvalid();
+
+    await changeTrigger('Alert triggered');
+    expect(screen.getByRole('textbox', { name: 'Agent instructions' })).toBeValid();
+    await changeTrigger('Every…');
+    expect(screen.getByRole('textbox', { name: 'Agent instructions' })).toBeValid();
   });
 
   it('requires the daily trigger limit to be between 1 and 50', async () => {

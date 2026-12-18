@@ -22,9 +22,9 @@ what it changes, running ORCA questions, troubleshooting and rotating the shared
 
 ## Automation instructions
 
-After choosing a trigger, its panel shows an instructions field limited to 5,000 characters.
-Alert and Slack triggers accept optional **Additional Instructions**. Scheduled triggers require
-**Instructions**, which define the task for each tick. Clearing optional instructions restores the
+After choosing a trigger, the form shows an **Agent instructions** field below it, limited to
+5,000 characters. They are optional for alert and Slack triggers, and required for scheduled
+triggers, where they define the task for each tick. Clearing optional instructions restores the
 default investigation behavior. The form and automation API enforce the same limit.
 
 Instructions are operator guidance for the current round, below agent and system rules. Alert

@@ -14,11 +14,9 @@ import {
 } from '../../../../../common/ebt_constants';
 import {
   createTriggerFormValues,
-  getScheduledRunsPerDay,
   isSlackTrigger,
   type TriggerFormValues,
 } from '../automation_form_values';
-import { DailyLimitField } from './daily_limit_field';
 import { AlertTriggerEditor } from './editors/alert_trigger_editor';
 import { EveryTriggerEditor } from './editors/every_trigger_editor';
 import { SlackTriggerEditor } from './editors/slack_trigger_editor';
@@ -26,38 +24,19 @@ import { triggerLabels } from './translations';
 import { TriggerPicker } from './trigger_picker';
 import { TriggerRow } from './trigger_row';
 import { SectionHeader, type StepMarker } from '../section_header';
-import { AutomationInstructions } from '../instructions/automation_instructions';
 
 export const AutomationTriggerSection = ({
   trigger,
-  instructions,
-  onInstructionsChange,
-  dailyDispatchLimit,
   onTriggerChange,
-  onDailyDispatchLimitChange,
-  usedToday,
-  savedLimit,
-  onRaiseLimit,
-  showValidationErrors = false,
   readOnly = false,
   stepMarker,
   title = triggerLabels.triggers,
-  hideInstructions = false,
 }: {
   trigger?: TriggerFormValues;
-  instructions: string;
-  onInstructionsChange: (instructions: string) => void;
-  dailyDispatchLimit: string;
   onTriggerChange: (trigger?: TriggerFormValues) => void;
-  onDailyDispatchLimitChange: (value: string) => void;
-  usedToday?: number;
-  savedLimit?: number;
-  onRaiseLimit?: (limit: number) => void;
-  showValidationErrors?: boolean;
   readOnly?: boolean;
   stepMarker?: StepMarker;
   title?: string;
-  hideInstructions?: boolean;
 }) => {
   const [stashedTriggers, setStashedTriggers] = useState<
     Partial<Record<TriggerFormValues['kind'], TriggerFormValues>>
@@ -134,35 +113,6 @@ export const AutomationTriggerSection = ({
               />
             )}
           </TriggerRow>
-        )}
-        {trigger && (
-          <DailyLimitField
-            value={dailyDispatchLimit}
-            helpText={
-              isSlackTrigger(trigger)
-                ? triggerLabels.slackDailyLimitHelp
-                : triggerLabels.dailyLimitHelp
-            }
-            onChange={onDailyDispatchLimitChange}
-            usedToday={usedToday}
-            savedLimit={savedLimit}
-            onRaiseLimit={onRaiseLimit}
-            readOnly={readOnly}
-            scheduledRunsPerDay={getScheduledRunsPerDay(trigger)}
-          />
-        )}
-        {trigger && !hideInstructions && (
-          <>
-            <EuiSpacer size="m" />
-            <AutomationInstructions
-              key={trigger.kind}
-              trigger={trigger}
-              instructions={instructions}
-              onInstructionsChange={onInstructionsChange}
-              showValidationErrors={showValidationErrors}
-              readOnly={readOnly}
-            />
-          </>
         )}
       </EuiPanel>
     </>

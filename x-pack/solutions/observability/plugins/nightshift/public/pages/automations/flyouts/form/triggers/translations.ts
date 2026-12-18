@@ -75,6 +75,10 @@ export const triggerLabels = {
   messageContains: i18n.translate('xpack.nightshift.automations.flyout.messageContains', {
     defaultMessage: 'Message contains…',
   }),
+  messageContainsHelp: i18n.translate('xpack.nightshift.automations.flyout.messageContainsHelp', {
+    defaultMessage:
+      'Plain text, not regex or KQL. Matches messages that contain this exact phrase, case sensitive. For example: deploy failed',
+  }),
   anyone: i18n.translate('xpack.nightshift.automations.flyout.anyone', {
     defaultMessage: 'Anyone',
   }),

@@ -20,7 +20,7 @@ describe('AutomationInstructions', () => {
         onInstructionsChange={onInstructionsChange}
       />
     );
-    const input = screen.getByRole('textbox', { name: 'Additional Instructions' });
+    const input = screen.getByRole('textbox', { name: 'Agent instructions' });
     expect(input).toHaveAttribute(
       'placeholder',
       'Optionally add context or priorities to guide the investigation when a Slack message triggers this automation…'
@@ -40,10 +40,8 @@ describe('AutomationInstructions', () => {
         onInstructionsChange={jest.fn()}
       />
     );
-    expect(screen.getByRole('textbox', { name: 'Additional Instructions' })).toHaveValue(
-      instructions
-    );
-    expect(screen.getByRole('textbox', { name: 'Additional Instructions' })).toBeInvalid();
+    expect(screen.getByRole('textbox', { name: 'Agent instructions' })).toHaveValue(instructions);
+    expect(screen.getByRole('textbox', { name: 'Agent instructions' })).toBeInvalid();
     expect(screen.getByText('Instructions must be at most 5000 characters.')).toBeInTheDocument();
   });
 
@@ -56,7 +54,7 @@ describe('AutomationInstructions', () => {
         readOnly
       />
     );
-    expect(screen.getByText('No additional instructions')).toBeInTheDocument();
+    expect(screen.getByText('No agent instructions')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByTestId('automationInstructionMode')).not.toBeInTheDocument();
     expect(screen.queryByText('Optional')).not.toBeInTheDocument();

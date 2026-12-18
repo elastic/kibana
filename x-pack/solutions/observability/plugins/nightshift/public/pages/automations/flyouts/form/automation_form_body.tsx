@@ -23,6 +23,7 @@ import {
   type TriggerFormValues,
 } from './automation_form_values';
 import { AutomationActionsSection } from './actions/automation_actions_section';
+import { AdvancedSettingsSection } from './advanced_settings_section';
 import { AutomationInstructions } from './instructions/automation_instructions';
 import { AutomationTriggerSection } from './triggers/trigger_section';
 import { AutomationTagsField, tagLabels } from './tags_field';
@@ -158,16 +159,8 @@ export const AutomationFormBody = ({
 
   const triggerProps = {
     trigger: values.trigger,
-    instructions: values.instructions,
-    showValidationErrors,
-    onInstructionsChange: (instructions: string) => onChange({ instructions }),
-    dailyDispatchLimit: values.dailyDispatchLimit,
     onTriggerChange: (trigger?: TriggerFormValues) =>
       onChange({ trigger, ...getActionForTrigger(trigger) }),
-    onDailyDispatchLimitChange: (dailyDispatchLimit: string) => onChange({ dailyDispatchLimit }),
-    usedToday,
-    savedLimit,
-    onRaiseLimit,
     readOnly,
   };
   const actionProps = {
@@ -176,6 +169,38 @@ export const AutomationFormBody = ({
       onChange({ slackAction }),
     readOnly,
   };
+
+  const instructionsSection = values.trigger && (
+    <FormSection>
+      <SectionHeader
+        title={labels.stepInstructions}
+        stepMarker={grouped ? { step: 2, iconType: 'comment' } : undefined}
+      />
+      <EuiSpacer size="s" />
+      <AutomationInstructions
+        key={values.trigger.kind}
+        trigger={values.trigger}
+        instructions={values.instructions}
+        onInstructionsChange={(instructions) => onChange({ instructions })}
+        showValidationErrors={showValidationErrors}
+        readOnly={readOnly}
+      />
+    </FormSection>
+  );
+
+  const advancedSection = values.trigger && (
+    <FormSection>
+      <AdvancedSettingsSection
+        trigger={values.trigger}
+        dailyDispatchLimit={values.dailyDispatchLimit}
+        onDailyDispatchLimitChange={(dailyDispatchLimit) => onChange({ dailyDispatchLimit })}
+        usedToday={usedToday}
+        savedLimit={savedLimit}
+        onRaiseLimit={onRaiseLimit}
+        readOnly={readOnly}
+      />
+    </FormSection>
+  );
 
   if (grouped) {
     return (
@@ -201,28 +226,11 @@ export const AutomationFormBody = ({
         <FormSection>
           <AutomationTriggerSection
             {...triggerProps}
-            hideInstructions
             title={labels.stepTrigger}
             stepMarker={{ step: 1, iconType: 'clock' }}
           />
         </FormSection>
-        {values.trigger && (
-          <FormSection>
-            <SectionHeader
-              title={labels.stepInstructions}
-              stepMarker={{ step: 2, iconType: 'comment' }}
-            />
-            <EuiSpacer size="s" />
-            <AutomationInstructions
-              key={values.trigger.kind}
-              trigger={values.trigger}
-              instructions={values.instructions}
-              onInstructionsChange={triggerProps.onInstructionsChange}
-              showValidationErrors={showValidationErrors}
-              readOnly={readOnly}
-            />
-          </FormSection>
-        )}
+        {instructionsSection}
         <FormSection>
           <AutomationActionsSection
             {...actionProps}
@@ -230,6 +238,7 @@ export const AutomationFormBody = ({
             stepMarker={{ step: 3, iconType: 'logoSlack' }}
           />
         </FormSection>
+        {advancedSection}
       </>
     );
   }
@@ -245,9 +254,11 @@ export const AutomationFormBody = ({
       <FormSection>
         <AutomationTriggerSection {...triggerProps} />
       </FormSection>
+      {instructionsSection}
       <FormSection>
         <AutomationActionsSection {...actionProps} />
       </FormSection>
+      {advancedSection}
     </>
   );
 };

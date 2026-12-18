@@ -6,7 +6,15 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiIcon, EuiPanel, EuiSpacer, EuiText, EuiTextArea } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiIcon,
+  EuiPanel,
+  EuiSpacer,
+  EuiText,
+  EuiTextArea,
+  useGeneratedHtmlId,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
   formatChannelValue,
@@ -91,6 +99,7 @@ export const SlackTriggerEditor = ({
 }) => {
   const connected = useAllRelayAppBindings();
   const unconnected = findUnconnectedChannels(trigger.channels, connected);
+  const messageHelpId = useGeneratedHtmlId({ prefix: 'automationSlackTriggerMessageHelp' });
   return (
     <>
       <Sentence>
@@ -123,6 +132,7 @@ export const SlackTriggerEditor = ({
                   autoFocus
                   aria-label={triggerLabels.anyMessage}
                   placeholder={triggerLabels.messageContains}
+                  aria-describedby={messageHelpId}
                   value={trigger.messageFilter}
                   onChange={(event) =>
                     onChange({
@@ -137,6 +147,15 @@ export const SlackTriggerEditor = ({
                   }}
                   data-test-subj="automationSlackTriggerMessageInput"
                 />
+                <EuiSpacer size="xs" />
+                <EuiText
+                  id={messageHelpId}
+                  size="xs"
+                  color="subdued"
+                  data-test-subj="automationSlackTriggerMessageHelp"
+                >
+                  {triggerLabels.messageContainsHelp}
+                </EuiText>
               </EuiPanel>
             )}
           </PillPopover>

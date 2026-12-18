@@ -13,12 +13,8 @@ import type { TriggerFormValues } from '../automation_form_values';
 import { getInstructionsError } from '../validation';
 
 const labels = {
-  additionalInstructions: i18n.translate(
-    'xpack.nightshift.automations.flyout.additionalInstructionsLabel',
-    { defaultMessage: 'Additional Instructions' }
-  ),
-  instructions: i18n.translate('xpack.nightshift.automations.flyout.scheduledInstructionsLabel', {
-    defaultMessage: 'Instructions',
+  agentInstructions: i18n.translate('xpack.nightshift.automations.flyout.agentInstructionsLabel', {
+    defaultMessage: 'Agent instructions',
   }),
   optional: i18n.translate('xpack.nightshift.automations.flyout.instructionsOptionalLabel', {
     defaultMessage: 'Optional',
@@ -30,8 +26,8 @@ const labels = {
     defaultMessage: 'Maximum {limit, number} characters.',
     values: { limit: MAX_AUTOMATION_INSTRUCTIONS_LENGTH },
   }),
-  empty: i18n.translate('xpack.nightshift.automations.flyout.noAdditionalInstructionsDescription', {
-    defaultMessage: 'No additional instructions',
+  empty: i18n.translate('xpack.nightshift.automations.flyout.noAgentInstructionsDescription', {
+    defaultMessage: 'No agent instructions',
   }),
   alertPlaceholder: i18n.translate(
     'xpack.nightshift.automations.flyout.alertInstructionsPlaceholder',
@@ -71,7 +67,6 @@ export const AutomationInstructions = ({
   const fieldId = useGeneratedHtmlId({ prefix: 'automationInstructions' });
   const [hasBlurred, setHasBlurred] = useState(false);
   const isScheduled = trigger.kind === 'every';
-  const label = isScheduled ? labels.instructions : labels.additionalInstructions;
   const error =
     showValidationErrors || hasBlurred || instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH
       ? getInstructionsError(instructions, trigger)
@@ -81,7 +76,7 @@ export const AutomationInstructions = ({
     <EuiFormRow
       id={fieldId}
       fullWidth
-      label={label}
+      label={labels.agentInstructions}
       labelAppend={
         readOnly ? undefined : (
           <EuiText size="xs" color="subdued">

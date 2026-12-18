@@ -12,7 +12,6 @@ import {
   EuiFieldNumber,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHorizontalRule,
   EuiSwitch,
   EuiSpacer,
   EuiText,
@@ -34,7 +33,31 @@ import {
   UNLIMITED_DAILY_LIMIT,
   getDailyUsageTone,
   suggestRaisedLimit,
+  type DailyUsageTone,
 } from '../../../utils/daily_usage';
+
+interface DailyLimitState {
+  value: string;
+  usedToday?: number;
+  scheduledRunsPerDay?: number;
+}
+
+const getUsageTone = ({ value, usedToday }: DailyLimitState): DailyUsageTone => {
+  const limit = Number(value);
+  return usedToday === undefined || value === UNLIMITED_DAILY_LIMIT || limit < 1
+    ? 'healthy'
+    : getDailyUsageTone(usedToday, limit);
+};
+
+const isBelowSchedule = ({ value, scheduledRunsPerDay }: DailyLimitState): boolean =>
+  value !== UNLIMITED_DAILY_LIMIT &&
+  isValidDailyLimit(value) &&
+  scheduledRunsPerDay !== undefined &&
+  Number(value) < scheduledRunsPerDay;
+
+/** Whether the limit is invalid or has a usage or schedule warning the user should see. */
+export const needsDailyLimitAttention = (state: DailyLimitState): boolean =>
+  !isValidDailyLimit(state.value) || getUsageTone(state) !== 'healthy' || isBelowSchedule(state);
 
 export const DailyLimitField = ({
   value,
@@ -63,10 +86,7 @@ export const DailyLimitField = ({
   } = useGlobalLimit();
   const isUnlimited = value === UNLIMITED_DAILY_LIMIT;
   const limit = Number(value);
-  const tone =
-    usedToday === undefined || isUnlimited || limit < 1
-      ? 'healthy'
-      : getDailyUsageTone(usedToday, limit);
+  const tone = getUsageTone({ value, usedToday });
   const raisedLimit = suggestRaisedLimit(usedToday ?? 0, limit);
   const raise = readOnly ? onRaiseLimit : (next: number) => onChange(String(next));
   const raiseAction =
@@ -85,9 +105,7 @@ export const DailyLimitField = ({
       : undefined;
   const calloutCss = { marginBlockStart: euiTheme.size.s };
   return (
-    <div css={!readOnly && { paddingInline: euiTheme.size.s, paddingBlockEnd: euiTheme.size.s }}>
-      <EuiHorizontalRule margin="s" />
-      {readOnly && <EuiSpacer size="xs" />}
+    <div>
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
         <EuiFlexItem grow={false}>
           <EuiText size="s">
@@ -191,19 +209,16 @@ export const DailyLimitField = ({
           )}
         </>
       )}
-      {!isUnlimited &&
-        isValidDailyLimit(value) &&
-        scheduledRunsPerDay !== undefined &&
-        limit < scheduledRunsPerDay && (
-          <KbnWarningCallout
-            announceOnMount={false}
-            size="s"
-            css={calloutCss}
-            title={triggerLabels.limitBelowScheduleTitle}
-            text={triggerLabels.getLimitBelowScheduleBody(scheduledRunsPerDay, limit)}
-            data-test-subj="automationDailyLimitBelowScheduleCallout"
-          />
-        )}
+      {scheduledRunsPerDay !== undefined && isBelowSchedule({ value, scheduledRunsPerDay }) && (
+        <KbnWarningCallout
+          announceOnMount={false}
+          size="s"
+          css={calloutCss}
+          title={triggerLabels.limitBelowScheduleTitle}
+          text={triggerLabels.getLimitBelowScheduleBody(scheduledRunsPerDay, limit)}
+          data-test-subj="automationDailyLimitBelowScheduleCallout"
+        />
+      )}
       {!isUnlimited && limit > SOFT_DAILY_LIMIT && (
         <KbnWarningCallout
           announceOnMount={false}
