@@ -170,9 +170,9 @@ async function createConnector({
 
   const configurationUtilities = context.actionTypeRegistry.getUtils();
   const { resolvedSpecVersion, actionTypeForValidation } = resolveConnectorSpecVersion({
-    actionType: context.actionTypeRegistry.get(actionTypeId),
+    actionTypeRegistry: context.actionTypeRegistry,
+    actionTypeId,
     specVersion,
-    configurationUtilities,
   });
   // With outbound off, spec config fields are optional and secrets can be omitted.
   const actionType = isOutboundActionsEnabled
