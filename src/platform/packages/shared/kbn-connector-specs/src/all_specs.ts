@@ -127,6 +127,7 @@ export * from './specs/cisco_ftd/cisco_ftd';
 export * from './specs/microsoft_entra_id/microsoft_entra_id';
 export * from './specs/microsoft_graph/microsoft_graph';
 export * from './specs/cato/cato';
+export * from './specs/cisa_kev/cisa_kev';
 export * from './specs/tenable_vm/tenable_vm';
 export * from './specs/netskope/netskope';
 export * from './specs/supabase/supabase';
