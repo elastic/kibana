@@ -57,6 +57,9 @@ export default ({ loadTestFile, getService }: FtrProviderContext): void => {
     loadTestFile(require.resolve('./internal/find_observables'));
     // the cases list search finds cases by observable value in both stores
     loadTestFile(require.resolve('./internal/search_cases_by_observable'));
+    // similar cases match on observables of both stores
+    loadTestFile(require.resolve('./internal/similar_cases'));
+    loadTestFile(require.resolve('./internal/similar_cases_across_stores'));
     // `cases-observables` objects follow their case through case delete, export, import and space delete
     loadTestFile(require.resolve('./cases/observables_delete_import_export'));
 

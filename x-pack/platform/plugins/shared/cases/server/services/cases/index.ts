@@ -69,7 +69,8 @@ import {
   transformESModelToCase,
 } from './transform';
 import type { AttachmentService } from '../attachments';
-import type { ObservableService } from '../observables';
+import type { ObservableKey, ObservableService } from '../observables';
+import { caseFieldKeysQuery } from '../observables';
 import type {
   CasesActivityV2WriterContract,
   CasesAnalyticsV2WriterContract,
@@ -220,6 +221,28 @@ const buildAttachmentSearchClauses = (
       },
     },
   ];
+};
+
+const RAW_CASE_ID_PREFIX = `${CASE_SAVED_OBJECT}:`;
+
+/** The id of a case's saved object document. */
+const toRawCaseId = (caseId: string): string => `${RAW_CASE_ID_PREFIX}${caseId}`;
+
+/** The cases among a case search's hits, in hit order, and the search's total. */
+const toCasesAndTotal = (
+  response: SavedObjectsSearchResponse
+): { cases: Case[]; total: number } => {
+  const cases = (response.hits?.hits ?? []).flatMap((hit) => {
+    const caseData = hit._source?.[CASE_SAVED_OBJECT];
+    if (!hit._id?.startsWith(RAW_CASE_ID_PREFIX) || !caseData) {
+      return [];
+    }
+
+    return [transformESModelToCase(hit._id.slice(RAW_CASE_ID_PREFIX.length), caseData, hit)];
+  });
+  const { total } = response.hits;
+
+  return { cases, total: typeof total === 'object' ? total.value : (total ?? 0) };
 };
 
 export class CasesService {
@@ -602,17 +625,8 @@ export class CasesService {
         : undefined,
     ]);
 
-    const casesMap = cases?.hits?.hits?.reduce((accMap, caseInfo) => {
-      // Extract UUID from _id format: "cases:uuid"
-      if (caseInfo._id && caseInfo._id.startsWith(`${CASE_SAVED_OBJECT}:`)) {
-        const caseId = caseInfo._id.split(':')[1];
-        const caseData = caseInfo._source?.cases;
-        if (caseData) {
-          accMap.set(caseId, transformESModelToCase(caseId, caseData, caseInfo));
-        }
-      }
-      return accMap;
-    }, new Map<string, Case>());
+    const { cases: foundCases, total } = toCasesAndTotal(cases);
+    const casesMap = new Map(foundCases.map((theCase) => [theCase.id, theCase]));
 
     const [commentTotals, observablesPreviews] = await Promise.all([
       // TODO: imported cases do not populate stats when importing
@@ -644,11 +658,6 @@ export class CasesService {
         )
       );
     }
-    const total =
-      typeof cases.hits.total === 'object'
-        ? (cases.hits.total.value ?? 0)
-        : (cases.hits.total ?? 0);
-
     return {
       casesMap: casesWithComments,
       page: caseOptions.page ?? 1,
@@ -1005,6 +1014,55 @@ export class CasesService {
       this.log.error(`Error on search cases: ${error}`);
       throw error;
     }
+  }
+
+  /**
+   * One page of the cases holding any of the keys in their `observables` field, or among
+   * `candidateCaseIds`, sorted and paged like a find, with the exact total. `caseOptions.filter` is
+   * a search-style filter, such as the owner and authorization filter. Responses hold the case
+   * field's observables only; callers add the observables preview.
+   */
+  public async searchCasesByObservableKeys({
+    namespaces,
+    keys,
+    candidateCaseIds,
+    excludeCaseId,
+    caseOptions: { filter, ...findOptions },
+  }: {
+    namespaces: string[];
+    keys: ObservableKey[];
+    /** Cases that match through their `cases-observables` objects. */
+    candidateCaseIds: string[];
+    /** A case left out, such as the case the search starts from. */
+    excludeCaseId?: string;
+    caseOptions: Pick<
+      SavedObjectFindOptionsKueryNode,
+      'filter' | 'sortField' | 'sortOrder' | 'page' | 'perPage'
+    >;
+  }): Promise<{ cases: Case[]; total: number }> {
+    const response = await this.searchCases({
+      type: [CASE_SAVED_OBJECT],
+      namespaces,
+      query: {
+        bool: {
+          filter: filter != null ? [toElasticsearchQuery(filter)] : [],
+          ...(excludeCaseId != null && {
+            must_not: [{ term: { _id: toRawCaseId(excludeCaseId) } }],
+          }),
+          should: [
+            caseFieldKeysQuery(keys),
+            ...(candidateCaseIds.length > 0
+              ? [{ terms: { _id: candidateCaseIds.map(toRawCaseId) } }]
+              : []),
+          ],
+          minimum_should_match: 1,
+        },
+      },
+      track_total_hits: true,
+      ...convertFindQueryParams(findOptions),
+    });
+
+    return toCasesAndTotal(response);
   }
 
   private asArray(id: string | string[] | undefined): string[] {

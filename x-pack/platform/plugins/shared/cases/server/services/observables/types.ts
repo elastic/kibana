@@ -56,9 +56,9 @@ export interface GetObservablesPreviewsOptions {
 }
 
 export interface ObservablesPreview {
-  /** How many `cases-observables` objects the case holds. */
+  /** How many of the case's `cases-observables` objects matched: all of them for a preview. */
   count: number;
-  /** The case's oldest objects, oldest first. */
+  /** The oldest of them, oldest first. */
   oldest: Observable[];
 }
 
@@ -79,4 +79,20 @@ export interface FindObservablesPageArgs {
   typeKeys?: string[];
   /** Matches values that start with it, ignoring case. */
   search?: string;
+}
+
+export interface FindCasesByKeysArgs {
+  keys: ObservableKey[];
+  /** Only objects of these owners count, so none do when it is empty. Every owner when not given. */
+  owners?: string[];
+  /** A case whose objects do not count, such as the case a search starts from. */
+  excludeCaseId?: string;
+  /** Most cases kept. */
+  size: number;
+}
+
+export interface CasesHoldingKeys {
+  caseIds: string[];
+  /** More cases hold the keys than were kept. */
+  capped: boolean;
 }

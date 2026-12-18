@@ -554,6 +554,14 @@ export const MAX_OBSERVABLES_FIND_TYPE_KEYS = 100;
 export const MAX_OBSERVABLES_CURSOR_LENGTH = 4 * Math.ceil((6 * 32_766 + 1_024) / 3);
 
 /**
+ * Most cases a search for the cases holding some observables keeps from `cases-observables`
+ * objects: those holding the most, then those with the newest match. Every candidate id goes into
+ * the case search, which stays far below Elasticsearch's 65,536 terms and buckets; past the cap the
+ * total is a minimum.
+ */
+export const MAX_CASES_BY_OBSERVABLES_CANDIDATES = 10_000;
+
+/**
  * EBT events
  */
 export const CASE_PAGE_VIEW_EVENT_TYPE = 'case_page_view' as const;
