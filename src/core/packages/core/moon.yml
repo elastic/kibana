@@ -81,6 +81,7 @@ dependsOn:
   - '@kbn/core-http-request-handler-context-server'
   - '@kbn/core-http-resources-server'
   - '@kbn/core-plugins-server-internal'
+  - '@kbn/core-rendering-server-internal'
   - '@kbn/core-root-server-internal'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-http-router-server-internal'
@@ -173,6 +174,7 @@ dependsOn:
   - '@kbn/core-feature-flags-browser-mocks'
   - '@kbn/core-feature-flags-server'
   - '@kbn/core-pubsub-server'
+  - '@kbn/core-pubsub-server-internal'
   - '@kbn/core-feature-flags-server-mocks'
   - '@kbn/core-feature-flags-server-internal'
   - '@kbn/core-pricing-browser'
@@ -186,6 +188,8 @@ dependsOn:
   - '@kbn/core-user-storage-server-internal'
   - '@kbn/core-user-storage-common'
   - '@kbn/core-http-server-utils'
+  - '@kbn/ols'
+  - '@kbn/ci-stats-reporter'
 tags:
   - core
   - package

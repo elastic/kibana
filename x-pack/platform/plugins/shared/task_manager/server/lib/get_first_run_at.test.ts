@@ -6,7 +6,7 @@
  */
 
 import { mockLogger } from '../test_utils';
-import { getFirstRunAt } from './get_first_run_at';
+import { getFirstRunAt, getFirstRunAtFromSchedule } from './get_first_run_at';
 
 describe('getFirstRunAt', () => {
   const logger = mockLogger();
@@ -408,5 +408,29 @@ describe('getFirstRunAt', () => {
       expect.stringContaining('runAt for the rrule with fixed time could not be calculated')
     );
     expect(firstRunAtDate).toEqual(now);
+  });
+});
+
+describe('getFirstRunAtFromSchedule', () => {
+  const now = new Date('2026-01-01T00:00:30.000Z');
+
+  it('returns now without a schedule or for an interval schedule', () => {
+    expect(getFirstRunAtFromSchedule(undefined, now)).toEqual(now);
+    expect(getFirstRunAtFromSchedule({ interval: '1h' }, now)).toEqual(now);
+  });
+
+  it('returns now for an rrule without a fixed time', () => {
+    expect(
+      getFirstRunAtFromSchedule({ rrule: { freq: 4, interval: 6, tzid: 'UTC' } }, now)
+    ).toEqual(now);
+  });
+
+  it('returns the first occurrence after now for an rrule with a fixed time', () => {
+    expect(
+      getFirstRunAtFromSchedule(
+        { rrule: { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] } },
+        now
+      )
+    ).toEqual(new Date('2026-01-01T09:00:00.000Z'));
   });
 });

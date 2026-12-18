@@ -18,6 +18,7 @@ jest.mock('@kbn/workflows-execution-engine/server', () => ({
 
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { registerHitlLifecycleAuditor } from '@kbn/workflows-execution-engine/server';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
@@ -45,7 +46,7 @@ describe('WorkflowsPlugin', () => {
           getCoreStart: jest.fn().mockResolvedValue({ security: { authc: {} } }),
           cleanupUnregisteredOrphans,
           setStopping,
-        } as unknown as WorkflowsService)
+        }) as unknown as WorkflowsService
     );
   });
 
@@ -59,7 +60,7 @@ describe('WorkflowsPlugin', () => {
       logging: { console: false },
       available: true,
       library: { ttlMs: 600_000 },
-      pages: { enabled: false },
+      forms: { enabled: false },
     });
 
     const plugin = new WorkflowsPlugin(initializerContext);
@@ -92,14 +93,14 @@ describe('WorkflowsPlugin', () => {
     [false, 0],
     [true, 1],
   ])(
-    'with workflowsManagement.pages.enabled %s, registers the workflow-page type %s times',
-    (pagesEnabled, registrations) => {
+    'with workflowsManagement.forms.enabled %s, registers the workflow-form type %s times',
+    (formsEnabled, registrations) => {
       const initializerContext = coreMock.createPluginInitializerContext({
         enabled: true,
         logging: { console: false },
         available: true,
         library: { ttlMs: 600_000 },
-        pages: { enabled: pagesEnabled },
+        forms: { enabled: formsEnabled },
       });
       const coreSetup = coreMock.createSetup();
       const encryptedSavedObjects = encryptedSavedObjectsMock.createSetup();
@@ -110,10 +111,10 @@ describe('WorkflowsPlugin', () => {
         workflowsExtensions: workflowsExtensionsMock.createSetup(),
       });
 
-      const pageTypeCalls = coreSetup.savedObjects.registerType.mock.calls.filter(
-        ([type]) => type.name === 'workflow-page'
+      const formTypeCalls = coreSetup.savedObjects.registerType.mock.calls.filter(
+        ([type]) => type.name === 'workflow-form'
       );
-      expect(pageTypeCalls).toHaveLength(registrations);
+      expect(formTypeCalls).toHaveLength(registrations);
       expect(encryptedSavedObjects.registerType).toHaveBeenCalledTimes(registrations);
     }
   );
@@ -124,7 +125,7 @@ describe('WorkflowsPlugin', () => {
       logging: { console: false },
       available: true,
       library: { ttlMs: 600_000 },
-      pages: { enabled: false },
+      forms: { enabled: false },
     });
 
     const plugin = new WorkflowsPlugin(initializerContext);
@@ -157,7 +158,7 @@ describe('WorkflowsPlugin', () => {
       logging: { console: false },
       available: true,
       library: { ttlMs: 600_000 },
-      pages: { enabled: false },
+      forms: { enabled: false },
     });
     const plugin = new WorkflowsPlugin(initializerContext);
     const coreSetup = coreMock.createSetup();
@@ -167,7 +168,6 @@ describe('WorkflowsPlugin', () => {
     const spaces = {
       spacesService: {
         getActiveSpace: jest.fn(),
-        getSpaceId: jest.fn().mockReturnValue('marketing'),
       },
     };
     const ensureForSpace = jest
@@ -187,7 +187,7 @@ describe('WorkflowsPlugin', () => {
     expect(contextProvider).toBeDefined();
     await contextProvider?.(
       {} as never,
-      httpServerMock.createKibanaRequest(),
+      httpServerMock.createKibanaRequest({ spaceId: asSpaceId('marketing') }),
       httpServerMock.createResponseFactory()
     );
 
@@ -215,7 +215,7 @@ describe('WorkflowsPlugin', () => {
         logging: { console: false },
         available: true,
         library: { ttlMs: 600_000 },
-        pages: { enabled: false },
+        forms: { enabled: false },
       })
     );
 
@@ -245,7 +245,7 @@ describe('WorkflowsPlugin', () => {
         logging: { console: false },
         available: true,
         library: { ttlMs: 600_000 },
-        pages: { enabled: false },
+        forms: { enabled: false },
       })
     );
 

@@ -31,6 +31,10 @@ export interface DeviceProfile {
   readonly weight: number;
   /** Slower devices take longer to launch the app and show screens. */
   readonly slowdown: number;
+  /** Devices short on memory and CPU freeze more often, with proposed signals. */
+  readonly freezeFactor: number;
+  /** Whether the OS reports frames to the SDK: Android API 24+ and iOS 18+. */
+  readonly reportsFrames: boolean;
   readonly resourceAttributes: Readonly<Record<string, string>>;
 }
 
@@ -47,6 +51,7 @@ const androidAttributes = ({
   model: string;
   manufacturer: string;
 }): Record<string, string> => ({
+  'os.type': 'linux',
   'os.name': 'Android',
   'os.version': version,
   'os.description': `Android ${version}, API level ${apiLevel}, BUILD ${build}`,
@@ -90,6 +95,8 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.ANDROID,
     weight: 15,
     slowdown: 1,
+    freezeFactor: 1,
+    reportsFrames: true,
     resourceAttributes: androidAttributes({
       version: '15',
       apiLevel: 35,
@@ -103,6 +110,8 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.ANDROID,
     weight: 20,
     slowdown: 1,
+    freezeFactor: 1,
+    reportsFrames: true,
     resourceAttributes: androidAttributes({
       version: '14',
       apiLevel: 34,
@@ -116,6 +125,8 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.ANDROID,
     weight: 15,
     slowdown: 1.8,
+    freezeFactor: 3,
+    reportsFrames: true,
     resourceAttributes: androidAttributes({
       version: '13',
       apiLevel: 33,
@@ -129,6 +140,8 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.IOS,
     weight: 25,
     slowdown: 0.8,
+    freezeFactor: 1,
+    reportsFrames: true,
     resourceAttributes: iosAttributes({
       osName: 'iOS',
       version: '18.1',
@@ -141,6 +154,8 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.IOS,
     weight: 15,
     slowdown: 1.3,
+    freezeFactor: 1.5,
+    reportsFrames: false,
     resourceAttributes: iosAttributes({
       osName: 'iOS',
       version: '17.6.1',
@@ -153,6 +168,8 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.IOS,
     weight: 10,
     slowdown: 1,
+    freezeFactor: 1,
+    reportsFrames: true,
     resourceAttributes: iosAttributes({
       osName: 'iPadOS',
       version: '18.1',
@@ -170,7 +187,7 @@ export const pickDeviceProfile = (
 ): DeviceProfile | undefined => {
   const profiles = Object.values(DEVICE_PROFILES);
   const weights = profiles.map(({ id, weight, platform }) =>
-    platforms.includes(platform) ? weightOverrides[id] ?? weight : 0
+    platforms.includes(platform) ? (weightOverrides[id] ?? weight) : 0
   );
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   // Drawn even when nothing can be picked, so that filters don't change the later draws

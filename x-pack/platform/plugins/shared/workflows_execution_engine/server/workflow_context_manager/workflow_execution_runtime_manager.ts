@@ -29,7 +29,6 @@ import type { StepIoService } from './step_io_service';
 import type { ContextDependencies } from './types';
 import type { WorkflowExecutionCursor } from './workflow_execution_cursor';
 import type { WorkflowExecutionState } from './workflow_execution_state';
-import type { WorkflowRuntimeGraph } from './workflow_runtime_graph';
 import type { ScopeData } from './workflow_scope_stack';
 import { WorkflowScopeStack } from './workflow_scope_stack';
 import type { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_execution_telemetry_client';
@@ -39,7 +38,6 @@ interface WorkflowExecutionRuntimeManagerInit {
   workflowExecutionState: WorkflowExecutionState;
   stepIoService: StepIoService;
   workflowExecution: EsWorkflowExecution;
-  workflowExecutionGraph: WorkflowRuntimeGraph;
   workflowExecutionCursor: WorkflowExecutionCursor;
   workflowLogger: IWorkflowEventLogger;
   coreStart?: CoreStart;
@@ -75,7 +73,6 @@ export class WorkflowExecutionRuntimeManager {
   private stepIoService: StepIoService;
   private entryTransactionId?: string;
   private workflowTransaction?: agent.Transaction; // APM transaction instance
-  private workflowGraph: WorkflowRuntimeGraph;
   private coreStart?: CoreStart;
   private dependencies?: ContextDependencies;
   private telemetryClient?: WorkflowExecutionTelemetryClient;
@@ -84,7 +81,6 @@ export class WorkflowExecutionRuntimeManager {
   private terminalFinalizationPending: boolean = false;
 
   constructor(workflowExecutionRuntimeManagerInit: WorkflowExecutionRuntimeManagerInit) {
-    this.workflowGraph = workflowExecutionRuntimeManagerInit.workflowExecutionGraph;
     this.workflowExecutionCursor = workflowExecutionRuntimeManagerInit.workflowExecutionCursor;
 
     // Use workflow execution ID as traceId for APM compatibility
@@ -469,7 +465,7 @@ export class WorkflowExecutionRuntimeManager {
     };
     this.workflowExecutionState.updateWorkflowExecution(updatedWorkflowExecution);
     this.logWorkflowStart();
-    await this.stepIoService.flush();
+    await this.workflowExecutionState.flushWorkflowAndSteps();
   }
 
   public async resume(): Promise<void> {
@@ -478,8 +474,7 @@ export class WorkflowExecutionRuntimeManager {
         'Execution can`t be resummed because current node ID is not set in execution state'
       );
     }
-    await this.stepIoService.load();
-    this.stepIoService.evictCompletedLoopsOnResume(this.workflowGraph);
+    await this.workflowExecutionState.load();
     this.workflowExecutionCursor.navigateToNode(this.workflowExecution.currentNodeId);
     this.workflowExecutionCursor.commitPendingNavigation();
     const updatedWorkflowExecution: Partial<EsWorkflowExecution> = {
@@ -527,11 +522,11 @@ export class WorkflowExecutionRuntimeManager {
 
     // Terminal finalization runs once per run; later saves must not re-stamp finishedAt/duration,
     // re-log completion or re-report telemetry.
-    if (
+    const shouldFinalizeTerminal =
       !this.terminalStateFinalized &&
       ((workflowExecutionUpdate.status && isTerminalStatus(workflowExecutionUpdate.status)) ||
-        isTerminalStatus(workflowExecution.status))
-    ) {
+        isTerminalStatus(workflowExecution.status));
+    if (shouldFinalizeTerminal) {
       const startedAt = new Date(workflowExecution.startedAt);
       const finishDate = new Date();
       workflowExecutionUpdate.finishedAt = finishDate.toISOString();
@@ -569,12 +564,19 @@ export class WorkflowExecutionRuntimeManager {
         }
       }
 
-      this.reportTelemetryIfTerminal(workflowExecution, workflowExecutionUpdate);
       this.terminalStateFinalized = true;
       this.terminalFinalizationPending = true;
     }
 
-    this.workflowExecutionState.updateWorkflowExecution(workflowExecutionUpdate);
+    const updatedWorkflowExecution =
+      this.workflowExecutionState.updateWorkflowExecution(workflowExecutionUpdate);
+
+    if (shouldFinalizeTerminal) {
+      this.reportTelemetryIfTerminal({
+        previousContext: workflowExecution.context,
+        updatedWorkflowExecution,
+      });
+    }
   }
 
   /** True once, after this runtime first finalizes a terminal status. */
@@ -611,21 +613,23 @@ export class WorkflowExecutionRuntimeManager {
    * Reports telemetry for workflow execution when it reaches a terminal status.
    * Called only from the once-per-run terminal block in saveState.
    */
-  private reportTelemetryIfTerminal(
-    workflowExecution: EsWorkflowExecution,
-    workflowExecutionUpdate: Partial<EsWorkflowExecution>
-  ): void {
-    const finalStatus = workflowExecutionUpdate.status || workflowExecution.status;
+  private reportTelemetryIfTerminal({
+    previousContext,
+    updatedWorkflowExecution,
+  }: {
+    previousContext: EsWorkflowExecution['context'];
+    updatedWorkflowExecution: EsWorkflowExecution;
+  }): void {
+    const finalStatus = updatedWorkflowExecution.status;
     if (!this.telemetryClient || !isTerminalStatus(finalStatus)) {
       return;
     }
 
     const stepExecutions = this.workflowExecutionState.getAllStepExecutions();
     const finalWorkflowExecution = {
-      ...workflowExecution,
-      ...workflowExecutionUpdate,
+      ...updatedWorkflowExecution,
       // The update's context is rebuilt without the raw parent* keys, so keep the stored ones.
-      context: { ...workflowExecution.context, ...workflowExecutionUpdate.context },
+      context: { ...previousContext, ...updatedWorkflowExecution.context },
       status: finalStatus,
     } as EsWorkflowExecution;
 

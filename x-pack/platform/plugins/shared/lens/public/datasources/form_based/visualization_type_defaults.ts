@@ -28,7 +28,7 @@ interface BaseContext {
  * A field drop produces a suggestion that may contain freshly created columns.
  * Visualization-type defaults apply to those new columns only.
  */
-export interface SuggestionDropContext extends BaseContext {
+interface SuggestionDropContext extends BaseContext {
   kind: 'suggestion';
   /** Form-based state before the drop, used to detect newly created columns. */
   previousDatasourceState: FormBasedPrivateState | undefined;
@@ -38,7 +38,7 @@ export interface SuggestionDropContext extends BaseContext {
  * A chart-type / series-type switch keeps existing columns. The target type's
  * defaults are applied, except for a layer switched back to its saved type.
  */
-export interface TypeSwitchContext extends BaseContext {
+interface TypeSwitchContext extends BaseContext {
   kind: 'typeSwitch';
   /** Loaded saved object, the source of each layer's persisted configuration. */
   persistedDoc: LensDocument | undefined;

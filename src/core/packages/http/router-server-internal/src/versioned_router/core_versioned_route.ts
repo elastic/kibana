@@ -99,6 +99,9 @@ export class CoreVersionedRoute implements VersionedRoute {
   private enableQueryVersion: boolean;
   private defaultSecurityConfig: RouteSecurity | undefined;
   private defaultHandlerResolutionStrategy: HandlerResolutionStrategy;
+  private cachedDefaultVersion?: ApiVersion;
+  private cachedSecurityByVersion = new Map<ApiVersion | undefined, RouteSecurity | undefined>();
+  private readonly removedQueryVersions = new WeakMap<RequestLike, ApiVersion>();
   private constructor(
     private readonly router: Router,
     private readonly log: Logger,
@@ -139,10 +142,13 @@ export class CoreVersionedRoute implements VersionedRoute {
 
   /** This method assumes that one or more versions handlers are registered  */
   private getDefaultVersion(): undefined | ApiVersion {
-    return resolvers[this.defaultHandlerResolutionStrategy](
-      [...this.handlers.keys()],
-      this.options.access
-    );
+    if (this.cachedDefaultVersion === undefined && this.handlers.size > 0) {
+      this.cachedDefaultVersion = resolvers[this.defaultHandlerResolutionStrategy](
+        [...this.handlers.keys()],
+        this.options.access
+      );
+    }
+    return this.cachedDefaultVersion;
   }
 
   private versionsToString(): string {
@@ -151,7 +157,8 @@ export class CoreVersionedRoute implements VersionedRoute {
 
   private getVersion(req: RequestLike): ApiVersion | undefined {
     let version;
-    const maybeVersion = readVersion(req, this.enableQueryVersion);
+    const maybeVersion =
+      readVersion(req, this.enableQueryVersion) ?? this.removedQueryVersions.get(req);
     if (!maybeVersion) {
       if (this.useDefaultStrategyForPath) {
         version = this.getDefaultVersion();
@@ -187,6 +194,8 @@ export class CoreVersionedRoute implements VersionedRoute {
           body: `Use of query parameter "${ELASTIC_HTTP_VERSION_QUERY_PARAM}" is not allowed. Please specify the API version using the "${ELASTIC_HTTP_VERSION_HEADER}" header.`,
         });
       }
+      // Route security metadata is resolved from the request after the query version is removed.
+      this.removedQueryVersions.set(hapiRequest, version);
       removeQueryVersion(hapiRequest);
     }
 
@@ -299,6 +308,8 @@ export class CoreVersionedRoute implements VersionedRoute {
       fn: this.router.enhanceWithContext(handler),
       options,
     });
+    this.cachedDefaultVersion = undefined;
+    this.cachedSecurityByVersion.clear();
     return this;
   }
 
@@ -309,19 +320,35 @@ export class CoreVersionedRoute implements VersionedRoute {
     return [...this.handlers.values()];
   }
 
+  // Memoized per registered version so CoreKibanaRequest's route cache can compare security by reference.
   public getSecurity: RouteSecurityGetter = (req?: RequestLike) => {
     if (!req) {
       return this.defaultSecurityConfig;
     }
 
-    const version = this.getVersion(req)!;
-    const security = this.handlers.get(version)?.options.security ?? this.defaultSecurityConfig;
+    const requestedVersion = this.getVersion(req);
+    // Unregistered versions resolve to the default security, so they share the `undefined` entry.
+    // This keeps the cache bounded to registered versions even with arbitrary version headers.
+    const version =
+      requestedVersion !== undefined && this.handlers.has(requestedVersion)
+        ? requestedVersion
+        : undefined;
+    if (this.cachedSecurityByVersion.has(version)) {
+      return this.cachedSecurityByVersion.get(version);
+    }
+
+    const security =
+      (version !== undefined ? this.handlers.get(version)?.options.security : undefined) ??
+      this.defaultSecurityConfig;
 
     // authc can be defined only on the top route level,
     // so we need to merge it with the versioned one which can have different authz per version
-    return security
+    const merged = security
       ? { authz: security.authz, authc: this.defaultSecurityConfig?.authc }
       : undefined;
+
+    this.cachedSecurityByVersion.set(version, merged);
+    return merged;
   };
 }
 

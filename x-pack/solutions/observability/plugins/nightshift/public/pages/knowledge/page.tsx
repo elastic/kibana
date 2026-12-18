@@ -8,9 +8,12 @@
 import React from 'react';
 import { EuiLoadingSpinner, EuiPageTemplate } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { Redirect, useHistory, useParams } from 'react-router-dom';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
 import { NightshiftAppHeader } from '../../components/app_header';
+import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
 import { useKibana } from '../../hooks/use_kibana';
 import { useKnowledgeTabsAvailability } from './hooks/use_knowledge_tabs_availability';
 import {
@@ -45,7 +48,12 @@ const KnowledgeLoadingSpinner = () => (
 );
 
 const KnowledgePageLoading = () => (
-  <EuiPageTemplate.Section component="div" color="transparent" restrictWidth={false}>
+  <EuiPageTemplate.Section
+    component="div"
+    color="transparent"
+    restrictWidth={false}
+    paddingSize={usePageSectionPaddingSize()}
+  >
     <KnowledgeLoadingSpinner />
   </EuiPageTemplate.Section>
 );
@@ -59,6 +67,7 @@ export function KnowledgePage({
   const { tab } = useParams<{ tab?: string }>();
   const history = useHistory();
   const availability = useKnowledgeTabsAvailability();
+  const sectionPaddingSize = usePageSectionPaddingSize();
 
   if (tab && isKnowledgeTabId(tab) && availability[tab].isLoading) {
     return <KnowledgePageLoading />;
@@ -88,6 +97,11 @@ export function KnowledgePage({
       history.push(`/knowledge/${id}`);
     },
     'data-test-subj': `nightshiftKnowledgeTab-${id}`,
+    ...getEbtProps({
+      action: NIGHTSHIFT_EBT_ACTIONS.VIEW_KNOWLEDGE_TAB,
+      element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_TABS,
+      detail: id,
+    }),
   }));
 
   return (
@@ -101,7 +115,12 @@ export function KnowledgePage({
         }}
         tabs={tabs}
       />
-      <EuiPageTemplate.Section component="div" color="transparent" restrictWidth={false}>
+      <EuiPageTemplate.Section
+        component="div"
+        color="transparent"
+        restrictWidth={false}
+        paddingSize={sectionPaddingSize}
+      >
         <React.Suspense fallback={<KnowledgeLoadingSpinner />}>
           {tab === 'knowledge_indicators' && <KnowledgeIndicatorsTab />}
           {tab === 'wiki' && <WikiTab />}

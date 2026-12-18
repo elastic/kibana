@@ -43,6 +43,7 @@ interface CreateSourceModalProps {
     SourcesController,
     | 'createSource'
     | 'unitDefinition'
+    | 'reservedUnitDefinition'
     | 'availableSourceTypes'
     | 'isUnitSaving'
     | 'createdSource'
@@ -54,12 +55,18 @@ interface CreateSourceModalProps {
     | 'isCreateFailed'
   >;
   onClose: () => void;
+  addsToMap?: boolean;
 }
 
-export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) => {
+export const CreateSourceModal = ({
+  sources,
+  onClose,
+  addsToMap = false,
+}: CreateSourceModalProps) => {
   const {
     createSource,
     unitDefinition,
+    reservedUnitDefinition,
     availableSourceTypes,
     isUnitSaving,
     createdSource,
@@ -76,7 +83,11 @@ export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) 
     formErrors: { sourceName: sourceNameError, signals: sourceSignalsError },
     canSubmit,
     selectSourceType,
-  } = useSourceCreationForm({ unitDefinition, availableSourceTypes });
+  } = useSourceCreationForm({
+    unitDefinition: reservedUnitDefinition,
+    mapUnitDefinition: unitDefinition,
+    availableSourceTypes,
+  });
   const formId = useGeneratedHtmlId({ prefix: 'streamsCreateSourceForm' });
 
   const sourceTypeOptions = useMemo(
@@ -96,10 +107,14 @@ export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) 
           defaultMessage: 'Enter a source name.',
         })
       : sourceNameError === 'duplicate'
-      ? i18n.translate('xpack.streams.sources.sourceNameDuplicateError', {
-          defaultMessage: 'A source with this name already exists.',
-        })
-      : undefined;
+        ? i18n.translate('xpack.streams.sources.sourceNameDuplicateError', {
+            defaultMessage: 'A source with this name already exists.',
+          })
+        : sourceNameError === 'removedUnsaved'
+          ? i18n.translate('xpack.streams.sources.sourceNameRemovedUnsavedError', {
+              defaultMessage: 'A removed source still uses this name. Save the map to free it.',
+            })
+          : undefined;
   const isSetup = Boolean(createdSource && !isCreatingSource && !isCreateFailed);
   const modalTitle = i18n.translate('xpack.streams.sources.createSourceModalTitle', {
     defaultMessage: 'Create source',
@@ -261,9 +276,13 @@ export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) 
               isLoading={isCreatingSource || isGeneratingApiKey}
               data-test-subj="streamsCreateSourceContinueButton"
             >
-              {i18n.translate('xpack.streams.sources.continueButtonLabel', {
-                defaultMessage: 'Continue',
-              })}
+              {addsToMap
+                ? i18n.translate('xpack.streams.sources.addToMapButtonLabel', {
+                    defaultMessage: 'Add to map',
+                  })
+                : i18n.translate('xpack.streams.sources.continueButtonLabel', {
+                    defaultMessage: 'Continue',
+                  })}
             </EuiButton>
           </>
         )}

@@ -5,11 +5,18 @@
  * 2.0.
  */
 
-import type { SavedObject } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers, type SavedObject } from '@kbn/core/server';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../../saved_objects';
 import type { BulkOperationError, RulesClientContext } from '../../../../rules_client/types';
 import type { RawRule } from '../../../../types';
-import { loadPending, loadRulesByIds, prepareUpdate, updateTaskSchedules } from './utils';
+import {
+  loadPending,
+  reloadPending,
+  loadRulesByIds,
+  getRulesByIds,
+  prepareUpdate,
+  updateTaskSchedules,
+} from './utils';
 import type { PreparedUpdate } from './types';
 
 const so = (id: string): SavedObject<RawRule> =>
@@ -28,7 +35,7 @@ const so = (id: string): SavedObject<RawRule> =>
       params: { foo: true },
       actions: [],
     },
-  } as unknown as SavedObject<RawRule>);
+  }) as unknown as SavedObject<RawRule>;
 
 describe('bulkUpdate utils', () => {
   describe('loadRulesByIds', () => {
@@ -64,6 +71,49 @@ describe('bulkUpdate utils', () => {
     });
   });
 
+  describe('getRulesByIds', () => {
+    it('reads each id with a GET in the rule namespace and collects a missing rule as a 404', async () => {
+      const getDecrypted = jest.fn().mockImplementation(async (type: string, id: string) => {
+        if (id === 'id-2') {
+          throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
+        }
+        return so(id);
+      });
+      const context = {
+        namespace: 'space-1',
+        encryptedSavedObjectsClient: { getDecryptedAsInternalUser: getDecrypted },
+      } as unknown as RulesClientContext;
+
+      const { loaded, failed } = await getRulesByIds(context, ['id-1', 'id-2']);
+
+      expect(loaded.map((item) => item.id)).toEqual(['id-1']);
+      expect(failed.get('id-2')).toEqual({
+        message: 'Saved object [alert/id-2] not found',
+        status: 404,
+      });
+      expect(getDecrypted).toHaveBeenCalledWith(RULE_SAVED_OBJECT_TYPE, 'id-1', {
+        namespace: 'space-1',
+      });
+    });
+
+    it('collects non-404 failures per id instead of throwing', async () => {
+      const context = {
+        encryptedSavedObjectsClient: {
+          getDecryptedAsInternalUser: jest
+            .fn()
+            .mockRejectedValue(
+              Object.assign(new Error('decrypt failed'), { output: { statusCode: 500 } })
+            ),
+        },
+      } as unknown as RulesClientContext;
+
+      const { loaded, failed } = await getRulesByIds(context, ['id-1']);
+
+      expect(loaded).toEqual([]);
+      expect(failed.get('id-1')).toEqual({ message: 'decrypt failed', status: 500 });
+    });
+  });
+
   describe('loadPending', () => {
     it('records a 404 for ids that the PIT load missed', async () => {
       const context = {
@@ -91,6 +141,32 @@ describe('bulkUpdate utils', () => {
           status: 404,
           rule: { id: 'id-2', name: 'two' },
         }),
+      ]);
+    });
+  });
+
+  describe('reloadPending', () => {
+    it('records a 404 for ids that the GET did not find', async () => {
+      const getDecryptedAsInternalUser = jest.fn(async (_type: string, id: string) => {
+        if (id === 'id-2') {
+          throw SavedObjectsErrorHelpers.createGenericNotFoundError('alert', id);
+        }
+        return so(id);
+      });
+      const context = {
+        encryptedSavedObjectsClient: { getDecryptedAsInternalUser },
+      } as unknown as RulesClientContext;
+      const errors: BulkOperationError[] = [];
+      const byId = new Map([
+        ['id-1', { id: 'id-1', data: { name: 'one' } }],
+        ['id-2', { id: 'id-2', data: { name: 'two' } }],
+      ]);
+
+      const pending = await reloadPending(context, byId as never, ['id-1', 'id-2'], errors);
+
+      expect(pending.map(({ item }) => item.id)).toEqual(['id-1']);
+      expect(errors).toEqual([
+        expect.objectContaining({ status: 404, rule: { id: 'id-2', name: 'two' } }),
       ]);
     });
   });
@@ -156,6 +232,32 @@ describe('bulkUpdate utils', () => {
       expect(bulkUpdateSchedules).toHaveBeenCalledTimes(2);
       expect(bulkUpdateSchedules).toHaveBeenCalledWith(['task-1', 'task-2'], { interval: '1h' });
       expect(bulkUpdateSchedules).toHaveBeenCalledWith(['task-3'], { interval: '5m' });
+    });
+
+    it('groups equal rrule schedules whatever their key order', async () => {
+      const bulkUpdateSchedules = jest.fn().mockResolvedValue(undefined);
+      const context = {
+        taskManager: { bulkUpdateSchedules },
+        logger: { debug: jest.fn(), error: jest.fn() },
+      } as unknown as RulesClientContext;
+      const mockRrule = { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] };
+      const mockReorderedRrule = { byminute: [0], byhour: [9], tzid: 'UTC', interval: 1, freq: 3 };
+
+      await updateTaskSchedules(context, [
+        prepared({
+          id: 'id-1',
+          scheduledTaskId: 'task-1',
+          newSchedule: { rrule: mockRrule },
+        }),
+        prepared({
+          id: 'id-2',
+          scheduledTaskId: 'task-2',
+          newSchedule: { rrule: mockReorderedRrule },
+        }),
+      ]);
+
+      expect(bulkUpdateSchedules).toHaveBeenCalledTimes(1);
+      expect(bulkUpdateSchedules).toHaveBeenCalledWith(['task-1', 'task-2'], { rrule: mockRrule });
     });
 
     it('logs and swallows Task Manager errors', async () => {

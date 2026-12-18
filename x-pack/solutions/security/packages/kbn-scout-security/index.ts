@@ -21,9 +21,11 @@ export {
   CUSTOM_QUERY_RULE,
   DEFAULT_SECURITY_SOLUTION_INDEXES,
   EQL_RULE,
+  ESQL_RULE,
 } from './src/playwright/constants/detection_rules';
 export type {
   CustomQueryRuleResponseAction,
+  EsqlRule,
   ThreatMatchRule,
 } from './src/playwright/constants/detection_rules';
 export { APP_LOAD_TIMEOUT_MS, DATA_LOAD_TIMEOUT_MS } from './src/playwright/constants/timeouts';
@@ -50,7 +52,10 @@ export {
 } from './src/playwright/constants/api_headers';
 
 // Security-specific test enums
-export { AddExceptionButtonType } from './src/playwright/fixtures/test/page_objects';
+export {
+  AddExceptionButtonType,
+  SecurityCasesPage,
+} from './src/playwright/fixtures/test/page_objects';
 
 // re-exported test framework from @kbn/scout
 export {

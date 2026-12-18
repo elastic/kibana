@@ -146,6 +146,14 @@ describe('createCustomContentPanelResolver', () => {
     expect(mockedBuild).toHaveBeenCalledWith(expect.objectContaining({ resolveEsqlVariables }));
   });
 
+  it("hands the dashboard's time range to the builder, which samples the queries over it", async () => {
+    const timeRange = { from: '2024-03-10T11:00:00.000Z', to: '2024-03-10T12:00:00.000Z' };
+
+    await resolve(addRequest({ dataQueries: [{ esql: 'FROM logs' }], timeRange }));
+
+    expect(mockedBuild).toHaveBeenCalledWith(expect.objectContaining({ timeRange }));
+  });
+
   describe('edits', () => {
     const panel = customContentPanel({
       template: '<div>old</div>',

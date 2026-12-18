@@ -11,6 +11,7 @@ import type {
   AgentBuilderToolEvent,
   ToolHandlerFn,
   HooksServiceStart,
+  AfterToolCallHookContext,
 } from '@kbn/agent-builder-server';
 import type { ScopedRunnerRunInternalToolParams } from '@kbn/agent-builder-server/runner';
 import { getToolResultId } from '@kbn/agent-builder-server/tools/utils';
@@ -21,11 +22,19 @@ import type { CreateScopedRunnerDepsMock, MockedTool, ToolRegistryMock } from '.
 import {
   createScopedRunnerDepsMock,
   createMockedTool,
+  createMockedExecutableTool,
   createToolRegistryMock,
 } from '../../../test_utils';
 import type { AnalyticsService } from '../../../telemetry';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+import {
+  initInferenceTracerProvider,
+  shutdownInferenceTracerProvider,
+} from '@kbn/inference-tracing';
+import { TOOL_CALL_SOURCE_ATTR } from '../../../tracing/attributes';
 import { RunnerManager } from './runner';
-import { forkContextForAgentRun } from './utils';
+import { createSkillLoadLog, forkContextForAgentRun } from './utils';
 import { runTool, runInternalTool } from './run_tool';
 import {
   ToolResultType,
@@ -35,6 +44,8 @@ import {
   HookLifecycle,
   AgentExecutionMode,
   ConversationOriginType,
+  ToolOrigin,
+  ToolType,
 } from '@kbn/agent-builder-common';
 
 jest.mock('@kbn/agent-builder-server/tools/utils', () => ({
@@ -227,6 +238,40 @@ describe('runTool', () => {
     expect(result.results![0].data).toEqual(bigData);
   });
 
+  describe('tracing', () => {
+    let spanExporter: InMemorySpanExporter;
+
+    beforeEach(() => {
+      spanExporter = new InMemorySpanExporter();
+      initInferenceTracerProvider({
+        processors: [new SimpleSpanProcessor({ exporter: spanExporter })],
+        resource: resourceFromAttributes({}),
+      });
+    });
+
+    afterEach(async () => {
+      await shutdownInferenceTracerProvider();
+    });
+
+    it.each(['mcp', 'agent'] as const)(
+      'records a call from %s as the source on the execute_tool span',
+      async (source) => {
+        await runInternalTool({
+          toolExecutionParams: {
+            tool,
+            toolParams: { foo: 'bar' },
+            source,
+          } as ScopedRunnerRunInternalToolParams,
+          parentManager: runnerManager,
+        });
+
+        const [span] = spanExporter.getFinishedSpans();
+        expect(span.name).toBe(`execute_tool ${tool.id}`);
+        expect(span.attributes[TOOL_CALL_SOURCE_ATTR]).toBe(source);
+      }
+    );
+  });
+
   it('exposes a context with the expected shape to the tool handler', async () => {
     const params: ScopedRunnerRunToolsParams = {
       toolId: 'test-tool',
@@ -258,6 +303,34 @@ describe('runTool', () => {
     );
   });
 
+  it('exposes the tools of the run to the tool handler through its tool scope', async () => {
+    const subTool = createMockedExecutableTool({
+      id: 'sub-tool',
+      execute: async () => ({ results: [] }),
+    });
+    runnerDeps.toolManager.getExecutable.mockImplementation((toolId) =>
+      toolId === subTool.id ? subTool : undefined
+    );
+    runnerDeps.toolManager.getToolMeta.mockReturnValue({
+      origin: ToolOrigin.registry,
+      type: ToolType.builtin,
+    });
+    toolHandler.mockImplementation(async (_params, { toolScope }) => {
+      const { results = [] } = await toolScope.execute({
+        toolId: 'sub-tool',
+        toolParams: { q: 'x' },
+      });
+      return { results };
+    });
+
+    await runTool({
+      toolExecutionParams: { toolId: 'test-tool', toolParams: { foo: 'bar' } },
+      parentManager: runnerManager,
+    });
+
+    expect(subTool.execute).toHaveBeenCalledWith({ toolParams: { q: 'x' }, source: 'agent' });
+  });
+
   it('records attachment changes made by the tool handler under its tool call id', async () => {
     const attachmentStateManager = createAttachmentStateManager([], {
       getTypeDefinition: () =>
@@ -265,7 +338,7 @@ describe('runTool', () => {
           id: 'text',
           validate: (input: unknown) => ({ valid: true, data: input }),
           format: () => ({ getRepresentation: () => ({ type: 'text', value: '' }) }),
-        } as unknown as AttachmentTypeDefinition),
+        }) as unknown as AttachmentTypeDefinition,
     });
     const manager = new RunnerManager({ ...runnerDeps, attachmentStateManager });
 
@@ -1222,5 +1295,71 @@ describe('runInternalTool - sub-agent HITL blocking', () => {
         type: AgentPromptType.confirmation,
       })
     );
+  });
+});
+
+describe('runInternalTool - skill loads', () => {
+  let runnerDeps: CreateScopedRunnerDepsMock;
+  let tool: MockedTool;
+  let toolHandler: jest.MockedFunction<ToolHandlerFn>;
+
+  beforeEach(() => {
+    runnerDeps = createScopedRunnerDepsMock();
+
+    (getToolResultId as jest.Mock).mockReturnValue('some-result-id');
+
+    toolHandler = jest.fn().mockReturnValue({ results: [] });
+
+    tool = createMockedTool({});
+    tool.getSchema.mockReturnValue(z.object({ foo: z.string() }));
+    tool.getHandler.mockReturnValue(toolHandler);
+  });
+
+  it('records a skill the tool handler loads under its tool call id', async () => {
+    const skillLoads = createSkillLoadLog();
+    const manager = new RunnerManager({ ...runnerDeps, skillLoads });
+
+    toolHandler.mockImplementation(async (_params, context) => {
+      context.skillLoads.record('skill-1');
+      return { results: [] };
+    });
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-42',
+        source: 'agent',
+      },
+      parentManager: manager,
+    });
+
+    expect(skillLoads.drain()).toEqual([{ skill_id: 'skill-1', tool_call_id: 'call-42' }]);
+  });
+
+  it('records a skill an afterToolCall hook loads under the id of the tool call it ran after', async () => {
+    const skillLoads = createSkillLoadLog();
+    const manager = new RunnerManager({ ...runnerDeps, skillLoads });
+
+    (runnerDeps.hooks.run as jest.MockedFunction<HooksServiceStart['run']>).mockImplementation(
+      async (lifecycle, context) => {
+        if (lifecycle === HookLifecycle.afterToolCall) {
+          (context as AfterToolCallHookContext).toolHandlerContext.skillLoads.record('skill-1');
+        }
+        return context;
+      }
+    );
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-42',
+        source: 'agent',
+      },
+      parentManager: manager,
+    });
+
+    expect(skillLoads.drain()).toEqual([{ skill_id: 'skill-1', tool_call_id: 'call-42' }]);
   });
 });

@@ -89,14 +89,20 @@ export const IconButtonGroup = ({
       {buttons.map((button, index) => {
         const { label, title, toolTipContent, toolTipProps, ...rest } = button;
         const id = buttonIds[index];
-        const titleProp = { title: toolTipContent !== undefined ? '' : title ?? label };
+        const titleProp = { title: toolTipContent !== undefined ? '' : (title ?? label) };
 
         const element = (
           <EuiButtonIcon {...rest} key={id} id={id} aria-label={title ?? label} {...titleProp} />
         );
 
         return toolTipContent ? (
-          <EuiToolTip key={id} content={toolTipContent} {...toolTipProps}>
+          <EuiToolTip
+            key={id}
+            content={toolTipContent}
+            // A tooltip repeating the accessible name would be announced twice.
+            disableScreenReaderOutput={toolTipContent === (title ?? label)}
+            {...toolTipProps}
+          >
             {element}
           </EuiToolTip>
         ) : (

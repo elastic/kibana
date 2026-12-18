@@ -6,7 +6,8 @@
  */
 
 import { BEATS_OUTPUT_TYPES, kafkaAuthType, outputType } from '../../../common/constants';
-import type { OutputType, ValueOf } from '../../../common/types';
+import { getOtlpAuthSecretKey, OTLP_AUTH_SECRET_KEYS } from '../../../common/services/otlp_auth';
+import type { NewOtlpOutput, OutputType, ValueOf } from '../../../common/types';
 import type { SecretFieldDefinition } from '../secrets/preserve';
 
 /**
@@ -17,7 +18,8 @@ import type { SecretFieldDefinition } from '../secrets/preserve';
  * keeps the settings and the secrets of the method of an output together. The TLS credentials of
  * an OTLP output have no plain text counterpart, they are only accepted under `secrets`: they are
  * removed with an explicit `null` of the credential, or by clearing the TLS settings they belong to
- * (`otlp_exporter.tls: null`, or `otlp_exporter.tls.tpm: null` for the TPM ones).
+ * (`otlp_exporter.tls: null`, or `otlp_exporter.tls.tpm: null` for the TPM ones). The same goes
+ * for the authentication credential of an OTLP output, which `auth: null` removes.
  */
 export function getOutputSecretFields(type: ValueOf<OutputType>): SecretFieldDefinition[] {
   const fields: SecretFieldDefinition[] = [];
@@ -46,6 +48,16 @@ export function getOutputSecretFields(type: ValueOf<OutputType>): SecretFieldDef
   }
   if (type === outputType.Otlp) {
     fields.push(
+      // the credentials belong to the authentication: `auth: null` removes them, and so does an
+      // authentication that does not use them, e.g. switching from a header to Azure
+      ...OTLP_AUTH_SECRET_KEYS.map((key) => ({
+        secretPath: `secrets.auth.${key}`,
+        clearedBy: ['auth'],
+        clearedWhen: (update: object) => {
+          const { auth } = update as Partial<NewOtlpOutput>;
+          return auth !== undefined && getOtlpAuthSecretKey(auth) !== key;
+        },
+      })),
       { secretPath: 'secrets.otlp_exporter.tls.key_pem', clearedBy: ['otlp_exporter.tls'] },
       {
         secretPath: 'secrets.otlp_exporter.tls.tpm.owner_auth',

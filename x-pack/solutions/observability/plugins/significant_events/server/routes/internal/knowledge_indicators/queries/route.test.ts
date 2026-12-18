@@ -89,7 +89,6 @@ const makeSourcesList = (...ids: string[]) =>
 const makeQueryLink = (id: string, severityScore: number, sourceId = 'logs.test'): QueryLink => ({
   query: {
     id,
-    type: 'match',
     title: id,
     description: 'desc',
     esql: { query: `FROM logs-* | WHERE id == "${id}"` },
@@ -109,7 +108,7 @@ const makeServer = () =>
         },
       },
     },
-  } as unknown as DiscoveryHandlerParams['server']);
+  }) as unknown as DiscoveryHandlerParams['server'];
 
 // Handler tests call the route function directly (no Zod transform), so dates
 // must already be `Date` instances — matching `makeIsoDateFromString` output.
@@ -344,7 +343,7 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
       getSpaceId: jest.fn().mockResolvedValue('default'),
       server: makeServer(),
       logger: { warn: jest.fn() },
-    } as unknown as DiscoveryHandlerParams);
+    }) as unknown as DiscoveryHandlerParams;
 
   it('lists streams then searches when query is set and sourceIds is omitted', async () => {
     await discoveryQueriesRoute.handler(
@@ -518,7 +517,7 @@ describe('promoteUnbackedQueriesRoute', () => {
   it('offers only enabled sources for promotion, so disabled sources get no live rules', async () => {
     const promoteUnbackedQueries = jest
       .fn()
-      .mockResolvedValue({ promoted: 1, skipped_stats: 0, skipped_ineligible: 0 });
+      .mockResolvedValue({ promoted: 1, skipped_ineligible: 0 });
     const list = jest.fn().mockResolvedValue({ sources: [{ id: 'enabled-source' }], total: 1 });
     const handlerParams = {
       params: { body: { queryIds: ['q1'] } },
@@ -565,6 +564,59 @@ describe('persistQueriesRoute', () => {
     await expect(persistRoute.handler(handlerParams)).rejects.toMatchObject({
       output: { statusCode: 409 },
     });
+  });
+
+  it('rejects a batch holding a query that is not filter-only', async () => {
+    const handlerParams = {
+      params: {
+        path: { sourceId: 'logs.test' },
+        body: {
+          queries: [
+            { esql: { query: 'FROM logs.test | WHERE level == "error"' } },
+            { esql: { query: 'FROM logs.test | STATS c = COUNT(*)' } },
+          ],
+        },
+      },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        sourcesClient: {
+          get: jest.fn().mockResolvedValue({
+            source: { id: 'logs.test', view_name: 'logs.test', enabled: true },
+          }),
+        },
+        licensing: {},
+        getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
+      }),
+      server: makeServer(),
+      maintenanceService: makeMaintenanceService(),
+    } as unknown as Parameters<typeof persistRoute.handler>[0];
+
+    await expect(persistRoute.handler(handlerParams)).rejects.toThrow(
+      'ES|QL query must only select documents'
+    );
+  });
+
+  it('reports the syntax error of a query that does not parse', async () => {
+    const handlerParams = {
+      params: {
+        path: { sourceId: 'logs.test' },
+        body: { queries: [{ esql: { query: 'FROM logs.test | WHERE message == "x' } }] },
+      },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        sourcesClient: {
+          get: jest.fn().mockResolvedValue({
+            source: { id: 'logs.test', view_name: 'logs.test', enabled: true },
+          }),
+        },
+        licensing: {},
+        getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
+      }),
+      server: makeServer(),
+      maintenanceService: makeMaintenanceService(),
+    } as unknown as Parameters<typeof persistRoute.handler>[0];
+
+    await expect(persistRoute.handler(handlerParams)).rejects.toThrow('Invalid ES|QL query');
   });
 });
 
@@ -631,7 +683,7 @@ describe('generateQueriesRoute', () => {
         get: jest.fn().mockReturnValue({ warn: jest.fn(), debug: jest.fn(), trace: jest.fn() }),
       },
       telemetry: {},
-    } as unknown as GenerateHandlerParams);
+    }) as unknown as GenerateHandlerParams;
 
   it('retains valid run ids and rejects blank or overlong run ids during route validation', () => {
     const parsed = strictGenerateParams.safeParse({
@@ -828,7 +880,6 @@ describe('upsertQueryRoute', () => {
       'logs.test',
       expect.objectContaining({
         id: 'q1',
-        type: 'match',
         title: 'Error count',
         esql: upsertBody.esql,
       })

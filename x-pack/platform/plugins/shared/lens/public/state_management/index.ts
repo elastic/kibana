@@ -48,7 +48,6 @@ export const {
   setDimensionAndUpdateDatasource,
   setLayerDefaultDimension,
   removeDimension,
-  setIsLoadLibraryVisible,
   registerLibraryAnnotationGroup,
   changeIndexPattern,
 } = lensActions;

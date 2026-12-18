@@ -33,7 +33,7 @@ dependsOn:
   - '@kbn/alerting-v2-episodes-ui'
   - '@kbn/cases-plugin'
   - '@kbn/security-plugin'
-  - '@kbn/kibana-utils-plugin'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
