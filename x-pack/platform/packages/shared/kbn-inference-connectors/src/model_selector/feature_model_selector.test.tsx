@@ -371,14 +371,27 @@ describe('FeatureModelSelector', () => {
       ]);
     });
 
-    it('leaves out the Recommended section when no model is recommended', async () => {
+    it('lists models without headings when no model is recommended', async () => {
       renderSelector([gemini, custom], { selectedConnectorId: 'gemini' });
       await openPopover();
 
       expect(getRowIds()).toEqual([
-        'inferenceModelSelectorSection-other',
         'inferenceModelSelectorOption-gemini',
         'inferenceModelSelectorOption-custom',
+      ]);
+    });
+
+    it('keeps the Other heading when the search only matches other models', async () => {
+      renderSelector(connectors, { selectedConnectorId: 'sonnet' });
+      await openPopover();
+
+      fireEvent.change(screen.getByTestId('inferenceModelSelectorSearch'), {
+        target: { value: 'gemini' },
+      });
+
+      expect(getRowIds()).toEqual([
+        'inferenceModelSelectorSection-other',
+        'inferenceModelSelectorOption-gemini',
       ]);
     });
 
@@ -394,13 +407,13 @@ describe('FeatureModelSelector', () => {
     });
 
     it('lists models without headings when an admin set the models for the feature', async () => {
-      mockLoadConnectors({ data: [gemini, custom], isLoading: false, soEntryFound: true });
-      render(selector({ selectedConnectorId: 'gemini' }));
+      mockLoadConnectors({ data: [sonnet, gemini], isLoading: false, soEntryFound: true });
+      render(selector({ selectedConnectorId: 'sonnet' }));
       await openPopover();
 
       expect(getRowIds()).toEqual([
+        'inferenceModelSelectorOption-sonnet',
         'inferenceModelSelectorOption-gemini',
-        'inferenceModelSelectorOption-custom',
       ]);
     });
 

@@ -76,6 +76,9 @@ export const FeatureModelSelector = ({
     onChange,
   });
 
+  const hasRecommendedModels = connectors.some(({ isRecommended }) => isRecommended);
+  const showSectionHeadings = !soEntryFound && hasRecommendedModels;
+
   const isUnavailable = isDisabled || isLoading;
   if (isUnavailable && isPopoverOpen) {
     setIsPopoverOpen(false);
@@ -118,7 +121,7 @@ export const FeatureModelSelector = ({
       <ModelSelectorList
         connectors={connectors}
         selectedConnectorId={selectedConnectorId}
-        showSectionHeadings={!soEntryFound}
+        showSectionHeadings={showSectionHeadings}
         onSelect={selectConnector}
         data-test-subj={dataTestSubj}
       />
