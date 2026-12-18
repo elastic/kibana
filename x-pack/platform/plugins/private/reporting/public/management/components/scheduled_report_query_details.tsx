@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { EuiBadge, EuiDescriptionList, EuiFlexGroup } from '@elastic/eui';
+import { EuiBadge, EuiButtonEmpty, EuiDescriptionList, EuiFlexGroup } from '@elastic/eui';
 import type { LocatorParams } from '@kbn/reporting-common/types';
 import { useKibana } from '@kbn/reporting-public';
 import { i18n } from '@kbn/i18n';
@@ -101,6 +101,8 @@ const useDataViewName = (params?: SearchParams) => {
 
 export interface ScheduledReportQueryDetailsProps {
   locatorParams?: LocatorParams[];
+  /** When set, a button is shown that opens the search in the app it came from (Discover). */
+  openInApp?: () => void;
 }
 
 /**
@@ -110,6 +112,7 @@ export interface ScheduledReportQueryDetailsProps {
  */
 export const ScheduledReportQueryDetails = ({
   locatorParams,
+  openInApp,
 }: ScheduledReportQueryDetailsProps) => {
   const params = locatorParams?.[0]?.params as SearchParams | undefined;
   const dataView = useDataViewName(params);
@@ -190,6 +193,19 @@ export const ScheduledReportQueryDetails = ({
         compressed
         listItems={listItems}
       />
+      {openInApp && (
+        <EuiButtonEmpty
+          data-test-subj="scheduledReportOpenInDiscover"
+          iconType="discoverApp"
+          size="xs"
+          flush="left"
+          onClick={openInApp}
+        >
+          {i18n.translate('xpack.reporting.scheduledReportQueryDetails.openInDiscover', {
+            defaultMessage: 'Open in Discover',
+          })}
+        </EuiButtonEmpty>
+      )}
     </ResponsiveFormGroup>
   );
 };

@@ -82,6 +82,22 @@ export const ReportSchedulesTable = () => {
     [hasManageReportingPrivilege, userProfile?.user.username]
   );
 
+  const openScheduledReportInApp = (item: ScheduledReportApiJSON) => {
+    const searchParams = queryString.stringify({
+      scheduledReportId: item.id,
+      ...queryParams,
+    });
+
+    const path = buildKibanaPath({
+      basePath: http.basePath.serverBasePath,
+      spaceId: item.payload?.spaceId,
+      appPath: REPORTING_REDIRECT_APP,
+    });
+
+    window.open(`${path}?${searchParams}`, '_blank');
+    window.focus();
+  };
+
   const [selectedReport, setSelectedReport] = useState<ScheduledReportApiJSON | null>(null);
   const [isConfigFlyOutOpen, setIsConfigFlyOutOpen] = useState<boolean>(false);
   const [isDisableModalConfirmationOpen, setIsDisableModalConfirmationOpen] =
@@ -275,23 +291,7 @@ export const ReportSchedulesTable = () => {
           type: 'icon',
           icon: (item) => guessAppIconTypeFromObjectType(item.payload?.objectType ?? ''),
           available: (item) => Boolean((item.payload as BaseParamsV2)?.locatorParams),
-          onClick: async (item) => {
-            const searchParams = queryString.stringify({
-              scheduledReportId: item.id,
-              ...queryParams,
-            });
-
-            const path = buildKibanaPath({
-              basePath: http.basePath.serverBasePath,
-              spaceId: item.payload?.spaceId,
-              appPath: REPORTING_REDIRECT_APP,
-            });
-
-            const href = `${path}?${searchParams}`;
-
-            window.open(href, '_blank');
-            window.focus();
-          },
+          onClick: (item) => openScheduledReportInApp(item),
         },
         {
           name: i18n.translate('xpack.reporting.schedules.table.disableSchedule.title', {
@@ -503,6 +503,7 @@ export const ReportSchedulesTable = () => {
             }}
             scheduledReport={transformScheduledReport(selectedReport)}
             locatorParams={(selectedReport.payload as BaseParamsV2 | undefined)?.locatorParams}
+            openInApp={() => openScheduledReportInApp(selectedReport)}
             availableReportTypes={[
               {
                 id: selectedReport.jobtype,
@@ -517,6 +518,7 @@ export const ReportSchedulesTable = () => {
             }}
             scheduledReport={transformScheduledReport(selectedReport)}
             locatorParams={(selectedReport.payload as BaseParamsV2 | undefined)?.locatorParams}
+            openInApp={() => openScheduledReportInApp(selectedReport)}
             availableReportTypes={[
               {
                 id: selectedReport.jobtype,
