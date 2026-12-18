@@ -4366,7 +4366,7 @@ export const NATIVE_CONNECTOR_DEFINITIONS: Record<string, NativeConnector | unde
           'searchConnectors.nativeConnectors.postgresql.configuration.schemaTooltip',
           {
             defaultMessage:
-              "The schema the tables are in. Tables created without a schema are in 'public'.",
+              "Tables created without a schema are in 'public'.",
           }
         ),
         type: STRING,
