@@ -7,7 +7,7 @@
 
 import { generateFilters, mapAndFlattenFilters, type FilterManager } from '@kbn/data-plugin/public';
 import {
-  buildPhraseFilter,
+  buildEsqlFilter,
   getConvertedValueForField,
   type DataViewFieldBase,
   type Filter,
@@ -65,24 +65,26 @@ const buildColumnFilters = (
   filterManager: FilterManager
 ): Filter[] => {
   // A field of the data, under its own name or renamed by the query, is filtered as Discover does
-  // (`generateFilters`, which reuses a filter that is already on the dashboard). So is a column that
-  // the query computes under the name of a field: one filter per name, for the whole dashboard.
-  const dataField = source.getFieldByName(sourceField);
-  const filterValue =
-    dataField && isFilterable(dataField) ? toFieldValue(dataField, value) : undefined;
-  if (dataField && filterValue !== undefined) {
-    return generateFilters(filterManager, dataField, filterValue, negate ? '-' : '+', source);
+  // (`generateFilters`, which reuses a filter that is already on the dashboard).
+  if (isSourceFieldFilterable) {
+    const dataField = source.getFieldByName(sourceField);
+    const filterValue =
+      dataField && isFilterable(dataField) ? toFieldValue(dataField, value) : undefined;
+    return dataField && filterValue !== undefined
+      ? generateFilters(filterManager, dataField, filterValue, negate ? '-' : '+', source)
+      : [];
   }
-  if (isSourceFieldFilterable) return [];
 
-  // Any other column that the query computes is not in the data, so its filter is an ES|QL pill,
-  // which `appendEsqlFiltersToESQLQuery` adds to the end of the queries it applies to.
+  // A column that the query computes holds its own values, even under the name of a field, so its
+  // filter is an ES|QL pill, which `appendEsqlFiltersToESQLQuery` adds to the queries that compute it.
   const column = { name: field, type: esFieldTypeToKibanaFieldType(type) };
   const columnValue = toFieldValue(column, value);
   if (columnValue === undefined) return [];
-  const filter = buildPhraseFilter(column, columnValue, source);
+  const filter = buildEsqlFilter(column, columnValue, source);
+  // A pill already on the dashboard for this value is replaced, not doubled: the filter manager keeps
+  // the newest of two filters that differ only in `negate` or `disabled`.
   // Mapped as Lens maps its ES|QL filters, since the queries find one by its `key`.
-  return mapAndFlattenFilters([{ ...filter, meta: { ...filter.meta, kind: 'esql', negate } }]);
+  return mapAndFlattenFilters([{ ...filter, meta: { ...filter.meta, negate } }]);
 };
 
 /** A plain field of the data that the query can filter on, not a scripted one. */

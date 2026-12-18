@@ -11,8 +11,10 @@ import _ from 'lodash';
 import type { Datatable, DatatableColumn } from '@kbn/expressions-plugin/public';
 import { isSourceParamsESQL } from '@kbn/expressions-plugin/public';
 import { EsqlSource, type FilterableSource } from '@kbn/data-source';
-import type { DataViewBaseNoFields, Filter } from '@kbn/es-query';
+import type { Filter } from '@kbn/es-query';
 import {
+  buildEsqlFilter,
+  buildValueFilter,
   compareFilters,
   COMPARE_ALL_OPTIONS,
   toggleFilterNegated,
@@ -22,8 +24,6 @@ import { appendWhereClauseToESQLQuery } from '@kbn/esql-utils';
 import {
   buildSimpleExistFilter,
   buildSimpleNumberRangeFilter,
-  buildPhraseFilter,
-  buildPhrasesFilter,
 } from '@kbn/es-query/src/filters/build_filters';
 import { MISSING_TOKEN } from '@kbn/field-formats-common';
 import { getHttp, getIndexPatterns, getSearchService } from '../../services';
@@ -156,32 +156,6 @@ const toEsqlDateValue = (value: RawColumnValue, column: DatatableColumn): RawCol
   return Array.isArray(value) ? value.map(toIsoString) : value == null ? value : toIsoString(value);
 };
 
-// `source` is only the identity of the dataset, which is all that the filters carry
-const buildRawColumnFilter = (
-  filterFieldName: string,
-  value: RawColumnValue,
-  column: DatatableColumn,
-  source: DataViewBaseNoFields
-) => {
-  // Only null/undefined mean "no value" here. ES|QL rows never contain the MISSING_TOKEN
-  // sentinel (it is injected by the DSL terms agg), so a literal "__missing__" string is a
-  // real document value and must produce a phrase filter, not a negated exists filter.
-  if (value == null) {
-    const existsFilter = buildSimpleExistFilter(filterFieldName, source.id ?? '');
-    existsFilter.meta.negate = true;
-    return [existsFilter];
-  }
-
-  // Match phrase or phrases filter based on whether value is an array
-  // The advantage of match_phrase is that you get a term query when it's not a text and
-  // match phrase if it is a text. So you don't have to worry about the field type.
-  const fieldDescriptor = { name: filterFieldName, type: column.meta?.type };
-  const filter = Array.isArray(value)
-    ? buildPhrasesFilter(fieldDescriptor, value, source)
-    : buildPhraseFilter(fieldDescriptor, value, source);
-  return [filter];
-};
-
 /**
  * The source of the dataset of the index pattern: the FROM target, which can be an index, a view or a
  * dataset, with the filterable fields of its schema. Its id is the one that the filters carry in `meta.index`.
@@ -207,7 +181,7 @@ const createFilterFromRawColumnsESQL = async (
   // A column created by the query (e.g. EVAL bytes = bytes * 2) can have the same name as a real,
   // filterable field, so the field check isn't enough: sourceField would resolve to that
   // unrelated field, but the value shown is the computed one, not the raw field's value.
-  // It can't be a DSL filter, so it is an ES|QL one that is applied to the queries that have the column.
+  // It can't be a DSL filter, so it is an ES|QL one that the queries that compute the column apply.
   const isComputedColumn = isUnfilterableComputedColumn(column);
 
   if (isComputedColumn) {
@@ -216,10 +190,12 @@ const createFilterFromRawColumnsESQL = async (
       query: 'FROM ' + indexPattern,
       http: getHttp(),
     });
-    return buildRawColumnFilter(sourceField, toEsqlDateValue(value, column), column, {
-      id: datasetId,
-      title,
-    }).map((filter) => ({ ...filter, meta: { ...filter.meta, kind: 'esql' as const } }));
+    return [
+      buildEsqlFilter({ name: sourceField, type: column.meta?.type }, toEsqlDateValue(value, column), {
+        id: datasetId,
+        title,
+      }),
+    ];
   }
 
   const source = await getEsqlFilterableSource(indexPattern);
@@ -229,7 +205,7 @@ const createFilterFromRawColumnsESQL = async (
     return [];
   }
 
-  return buildRawColumnFilter(sourceField, value, column, source);
+  return [buildValueFilter({ name: sourceField, type: column.meta?.type }, value, source)];
 };
 
 export const createFilterESQL = async (

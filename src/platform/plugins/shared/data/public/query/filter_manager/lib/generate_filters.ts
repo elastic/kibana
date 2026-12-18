@@ -10,6 +10,7 @@
 import _ from 'lodash';
 import type { Filter, DataViewFieldBase, DataViewBase, RangeFilterParams } from '@kbn/es-query';
 import {
+  isEsqlFilter,
   isExistsFilter,
   isPhraseFilter,
   getPhraseFilterValue,
@@ -34,6 +35,8 @@ function getExistingFilter(
   // TODO: On array fields, negating does not negate the combination, rather all terms
   return _.find(appFilters, function (filter) {
     if (!filter) return;
+    // An ES|QL filter is on a column that a query computes, not on the field of the same name
+    if (isEsqlFilter(filter)) return;
 
     if (fieldName === '_exists_' && isExistsFilter(filter)) {
       return filter.query.exists!.field === value;

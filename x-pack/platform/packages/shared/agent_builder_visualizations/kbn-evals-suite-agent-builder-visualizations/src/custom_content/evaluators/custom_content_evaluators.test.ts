@@ -1588,7 +1588,7 @@ describe('Custom Content Click To Filter', () => {
     }
   );
 
-  it('passes a button on a column computed under the name of the field, which the panel filters on the field', async () => {
+  it('fails a button on a column computed under the name of the field: its click adds an ES|QL pill', async () => {
     const result = await run(
       withRows({
         columns: [{ name: 'host', type: 'keyword' }],
@@ -1603,7 +1603,10 @@ describe('Custom Content Click To Filter', () => {
       }),
       expected
     );
-    expect(result.score).toBe(1);
+    expect(result.score).toBeCloseTo(2 / 3);
+    expect(result.explanation).toBe(
+      'host is a column the query computes, not the host field: a click adds an ES|QL pill, which only the queries that compute it apply.'
+    );
   });
 
   it('fails a measure named after the field: its buttons carry results, not values of the field', async () => {
@@ -1628,7 +1631,9 @@ describe('Custom Content Click To Filter', () => {
       expected
     );
     expect(result.score).toBeCloseTo(2 / 3);
-    expect(result.explanation).toBe('host holds a measure, not values of the host field.');
+    expect(result.explanation).toBe(
+      'host is a column the query computes, not the host field: a click adds an ES|QL pill, which only the queries that compute it apply.'
+    );
   });
 
   it('fails a button on a column that no query returns, even when it names the field', async () => {
