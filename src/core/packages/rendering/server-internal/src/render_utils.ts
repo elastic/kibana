@@ -31,10 +31,20 @@ export const getSettingValue = <T>(
 
 export const getBundlesHref = (baseHref: string): string => `${baseHref}/bundles`;
 
-export const getCommonStylesheetPaths = ({ baseHref }: { baseHref: string }) => {
+export const getCommonStylesheetPaths = ({
+  baseHref,
+  isAnonymousPage = false,
+}: {
+  baseHref: string;
+  isAnonymousPage?: boolean;
+}) => {
   const bundlesHref = getBundlesHref(baseHref);
   return [
-    `${bundlesHref}/kbn-ui-shared-deps-src/${UiSharedDepsSrc.cssDistFilename}`,
+    // All shared-deps-src CSS comes from the editor dependencies (Monaco), which anonymous
+    // pages do not load.
+    ...(isAnonymousPage
+      ? []
+      : [`${bundlesHref}/kbn-ui-shared-deps-src/${UiSharedDepsSrc.heavyCssDistFilename}`]),
     `${baseHref}/ui/legacy_styles.css`,
   ];
 };

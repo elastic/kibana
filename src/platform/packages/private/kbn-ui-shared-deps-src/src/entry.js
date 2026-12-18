@@ -38,8 +38,9 @@ export const IoTsThrowReporter = require('io-ts/ThrowReporter');
 // eslint-disable-next-line @kbn/eslint/module_migration
 export const Zod = require('zod/v4');
 
-export const KbnMonaco = require('@kbn/monaco');
-export const MonacoBarePluginApi = require('@kbn/monaco').BarePluginApi;
+// @kbn/monaco, @kbn/code-editor and @kbn/esql-language live in heavy_entry.js.
+// Anonymous pages load heavy_stub_entry.js in their place.
+
 export const React = require('react');
 export const ReactDom = require('react-dom');
 export const ReactDomServer = require('react-dom/server');
@@ -116,8 +117,6 @@ export const History = require('history');
 export const Classnames = require('classnames');
 export const ReactQuery = require('@kbn/react-query');
 export const ReactQueryDevtools = require('@tanstack/react-query-devtools');
-export const KbnCodeEditor = require('@kbn/code-editor');
-export const KbnEsqlAst = require('@kbn/esql-language');
 export const KbnEbtTools = require('@kbn/ebt-tools');
 export const KbnEbtToolsReact = require('@kbn/ebt-tools/react');
 export const ElasticApmRumCore = require('@elastic/apm-rum-core');

@@ -487,7 +487,8 @@ describe('bootstrapRenderer', () => {
     expect(getRspackDependencyPathsMock).toHaveBeenCalledWith(
       '/base-path/buildShaShort/bundles',
       [],
-      expect.any(Array)
+      expect.any(Array),
+      false
     );
   });
 
@@ -499,7 +500,8 @@ describe('bootstrapRenderer', () => {
     expect(getRspackDependencyPathsMock).toHaveBeenLastCalledWith(
       '/base-path/buildShaShort/bundles',
       [],
-      expect.any(Array)
+      expect.any(Array),
+      false
     );
     expect(JSON.parse(renderTemplateMock.mock.calls[0][0].publicPathMap)).toEqual(
       expect.objectContaining({ core: '/base-path/buildShaShort/bundles/' })
@@ -510,7 +512,8 @@ describe('bootstrapRenderer', () => {
     expect(getRspackDependencyPathsMock).toHaveBeenLastCalledWith(
       'https://cdn.example.com/buildShaShort/bundles',
       [],
-      expect.any(Array)
+      expect.any(Array),
+      false
     );
     expect(JSON.parse(renderTemplateMock.mock.calls[1][0].publicPathMap)).toEqual(
       expect.objectContaining({ core: 'https://cdn.example.com/buildShaShort/bundles/' })
@@ -550,7 +553,8 @@ describe('bootstrapRenderer', () => {
           `${bundlesHref}/plugin-core.js`,
           `${bundlesHref}/plugin-security.js`,
           `${bundlesHref}/shared.js`,
-        ]
+        ],
+        false
       );
     } finally {
       readFileSyncSpy.mockRestore();
@@ -630,7 +634,8 @@ describe('bootstrapRenderer', () => {
       expect(getRspackDependencyPathsMock).toHaveBeenCalledWith(
         bundlesHref,
         [`${bundlesHref}/plugin/extSecond/1.0.0/extSecond.plugin.js`],
-        expect.any(Array)
+        expect.any(Array),
+        false
       );
       const publicPathMap = JSON.parse(renderTemplateMock.mock.calls[0][0].publicPathMap);
       expect(publicPathMap).toEqual(
@@ -663,7 +668,8 @@ describe('bootstrapRenderer', () => {
           `${bundlesHref}/plugin/extFirst/1.0.0/extFirst.plugin.js`,
           `${bundlesHref}/plugin/extSecond/1.0.0/extSecond.plugin.js`,
         ],
-        expect.any(Array)
+        expect.any(Array),
+        false
       );
     });
   });

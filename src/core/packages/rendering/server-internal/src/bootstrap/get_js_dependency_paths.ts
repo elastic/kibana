@@ -24,11 +24,16 @@ import * as UiSharedDepsSrc from '@kbn/ui-shared-deps-src';
 export const getRspackDependencyPaths = (
   regularBundlePath: string,
   externalPluginPaths: string[] = [],
-  chunkPaths: string[] = []
+  chunkPaths: string[] = [],
+  isAnonymousPage = false
 ) => {
   return [
     `${regularBundlePath}/kbn-ui-shared-deps-npm/${UiSharedDepsNpm.dllFilename}`,
     `${regularBundlePath}/kbn-ui-shared-deps-src/${UiSharedDepsSrc.jsFilename}`,
+    // Anonymous pages get stubs instead of the large editor dependencies.
+    `${regularBundlePath}/kbn-ui-shared-deps-src/${
+      isAnonymousPage ? UiSharedDepsSrc.heavyStubJsFilename : UiSharedDepsSrc.heavyJsFilename
+    }`,
 
     // Rspack async chunks: loaded before the runtime so their JSONP callbacks
     // push module factories into the global queue. When the runtime (inside

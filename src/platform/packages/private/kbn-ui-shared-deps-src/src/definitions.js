@@ -27,9 +27,26 @@ const distDir = Fs.existsSync(localDist) ? localDist : builtDist;
 const jsFilename = 'kbn-ui-shared-deps-src.js';
 
 /**
+ * Filename of the bundle with the large editor dependencies (Monaco, code editor, ES|QL).
+ * Authenticated pages load it after `jsFilename`.
+ */
+const heavyJsFilename = 'kbn-ui-shared-deps-src-heavy.js';
+
+/**
+ * Filename of the bundle that anonymous pages load instead of `heavyJsFilename`. Its
+ * stubs throw a clear error when code uses an editor dependency.
+ */
+const heavyStubJsFilename = 'kbn-ui-shared-deps-src-heavy-stub.js';
+
+/**
  * Filename of the main bundle file in the distributable directory
  */
 const cssDistFilename = 'kbn-ui-shared-deps-src.css';
+
+/**
+ * Filename of the CSS of the editor dependencies bundle
+ */
+const heavyCssDistFilename = 'kbn-ui-shared-deps-src-heavy.css';
 
 /**
  * Externals mapping intended to be used in a webpack config
@@ -171,4 +188,12 @@ const externals = {
   '@kbn/core-user-profile-browser-context': '__kbnSharedDeps__.KbnCoreUserProfileBrowserContext',
 };
 
-module.exports = { distDir, jsFilename, cssDistFilename, externals };
+module.exports = {
+  distDir,
+  jsFilename,
+  heavyJsFilename,
+  heavyStubJsFilename,
+  cssDistFilename,
+  heavyCssDistFilename,
+  externals,
+};

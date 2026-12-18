@@ -268,6 +268,7 @@ export class RenderingService {
       });
     const commonStylesheetPaths = getCommonStylesheetPaths({
       baseHref: staticAssetsHrefBase,
+      isAnonymousPage,
     });
     const themeName = this.themeName$.getValue();
 
