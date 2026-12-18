@@ -22,3 +22,4 @@ export {
   V2_ALERT_COUNT_COLUMN,
 } from './alerting_v2_alert_count_query';
 export type { V2AlertRule } from './alerting_v2_alert_count_query';
+export { combineAlertCounts } from './combine_alert_counts';
