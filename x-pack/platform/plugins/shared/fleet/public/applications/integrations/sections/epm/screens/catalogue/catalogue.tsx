@@ -108,16 +108,15 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
   });
 
   // Deprecated integrations and content packs are hidden, as on the Integrations browse page by
-  // default.
+  // default. Preset categories all have to match, as with several `category` filters on the
+  // browse page.
   const visibleCards = useMemo(
     () =>
       filteredCards.filter(
         ({ isDeprecated, type, categories }) =>
           !isDeprecated &&
           type !== 'content' &&
-          (!presetCategories ||
-            presetCategories.length === 0 ||
-            categories.some((category) => presetCategories.includes(category)))
+          (!presetCategories || presetCategories.every((category) => categories.includes(category)))
       ),
     [filteredCards, presetCategories]
   );
