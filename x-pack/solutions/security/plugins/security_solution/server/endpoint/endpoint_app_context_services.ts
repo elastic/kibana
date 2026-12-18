@@ -95,7 +95,10 @@ import type { ResponseActionAgentType } from '../../common/endpoint/service/resp
 import { ScopedEndpointArtifactListClient } from './services/scoped_endpoint_artifact_list_client';
 import { SimpleMemCache } from './lib/simple_mem_cache';
 import { hasConnectedRemoteClusters } from './utils/ccs_utils';
-import { CHECK_METADATA_TRANSFORMS_TASK_ID } from './lib/metadata/check_metadata_transforms_task';
+import {
+  CHECK_METADATA_TRANSFORMS_TASK_ID,
+  isBackingOffReinstallBeforeV2,
+} from './lib/metadata/check_metadata_transforms_task';
 import { setYaraLogger } from './lib/libyara';
 import {
   EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE,
@@ -525,6 +528,15 @@ export class EndpointAppContextService {
     }
 
     try {
+      // every request goes through here (Kibana start and Fleet changes), so none of them retries
+      // a reinstall backoff that a task stored before task state v2 only keeps in its `runAt`
+      if (isBackingOffReinstallBeforeV2(await taskManager.get(CHECK_METADATA_TRANSFORMS_TASK_ID))) {
+        this.createLogger('requestMetadataTransformsCheck').debug(
+          `Task [${CHECK_METADATA_TRANSFORMS_TASK_ID}] backs off a missing transforms reinstall since before task state v2, it runs at its retry time`
+        );
+        return;
+      }
+
       await taskManager.runSoon(CHECK_METADATA_TRANSFORMS_TASK_ID);
     } catch (error) {
       if (

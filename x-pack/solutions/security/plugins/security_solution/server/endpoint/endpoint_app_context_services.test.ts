@@ -11,6 +11,7 @@ import { asSpaceId } from '@kbn/core-spaces-common';
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
+import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 import {
   EndpointAppContextService,
   METADATA_TRANSFORMS_CHECK_DELAY_MS,
@@ -243,6 +244,15 @@ describe('test endpoint app context services', () => {
       service.start({ ...createMockEndpointAppContextServiceStartContract(), taskManager });
     };
 
+    // by default the task is stored with task state v2, which never holds a request back
+    const createTaskManager = (task: Partial<ConcreteTaskInstance> = { stateVersion: 2 }) => {
+      const taskManager = taskManagerMock.createStart();
+      taskManager.get.mockResolvedValue(
+        taskManagerMock.createTask({ id: CHECK_METADATA_TRANSFORMS_TASK_ID, ...task })
+      );
+      return taskManager;
+    };
+
     beforeEach(() => {
       jest.useFakeTimers();
       service = new EndpointAppContextService();
@@ -254,7 +264,7 @@ describe('test endpoint app context services', () => {
     });
 
     it('merges requests within the delay window into a single task run', async () => {
-      const taskManager = taskManagerMock.createStart();
+      const taskManager = createTaskManager();
       startService(taskManager);
 
       service.requestMetadataTransformsCheck();
@@ -271,7 +281,7 @@ describe('test endpoint app context services', () => {
     });
 
     it('runs the full delay after the last request', async () => {
-      const taskManager = taskManagerMock.createStart();
+      const taskManager = createTaskManager();
       startService(taskManager);
 
       service.requestMetadataTransformsCheck();
@@ -288,7 +298,7 @@ describe('test endpoint app context services', () => {
     });
 
     it('retries one window later when the task is already running', async () => {
-      const taskManager = taskManagerMock.createStart();
+      const taskManager = createTaskManager();
       taskManager.runSoon
         .mockRejectedValueOnce(new TaskAlreadyRunningError(CHECK_METADATA_TRANSFORMS_TASK_ID))
         .mockResolvedValue({ id: CHECK_METADATA_TRANSFORMS_TASK_ID, forced: false });
@@ -303,7 +313,7 @@ describe('test endpoint app context services', () => {
     });
 
     it('stops retrying after the maximum number of retries', async () => {
-      const taskManager = taskManagerMock.createStart();
+      const taskManager = createTaskManager();
       taskManager.runSoon.mockRejectedValue(
         new TaskAlreadyRunningError(CHECK_METADATA_TRANSFORMS_TASK_ID)
       );
@@ -318,7 +328,7 @@ describe('test endpoint app context services', () => {
     });
 
     it('does not retry on other runSoon errors', async () => {
-      const taskManager = taskManagerMock.createStart();
+      const taskManager = createTaskManager();
       taskManager.runSoon.mockRejectedValue(new Error('task not found'));
       startService(taskManager);
 
@@ -336,7 +346,7 @@ describe('test endpoint app context services', () => {
     });
 
     it('cancels a pending request on stop', async () => {
-      const taskManager = taskManagerMock.createStart();
+      const taskManager = createTaskManager();
       startService(taskManager);
 
       service.requestMetadataTransformsCheck();
@@ -347,7 +357,7 @@ describe('test endpoint app context services', () => {
     });
 
     it('does not retry a task already running rejection that arrives after stop', async () => {
-      const taskManager = taskManagerMock.createStart();
+      const taskManager = createTaskManager();
       const { promise, reject } = Promise.withResolvers<{ id: string; forced: boolean }>();
       taskManager.runSoon.mockReturnValue(promise);
       startService(taskManager);
@@ -362,9 +372,57 @@ describe('test endpoint app context services', () => {
       expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      {
+        name: 'not run a task stored before v2 that backs off a failed reinstall',
+        task: { stateVersion: 1, reinstallAttempts: 2, restartAttempts: {}, inMinutes: 25 },
+        runs: false,
+      },
+      {
+        name: 'run a task stored before v2 whose reinstall backoff has passed',
+        task: { stateVersion: 1, reinstallAttempts: 2, restartAttempts: {}, inMinutes: -1 },
+        runs: true,
+      },
+      {
+        name: 'run a task stored before v2 whose reinstall attempts are exhausted',
+        task: { stateVersion: 1, reinstallAttempts: 6, restartAttempts: {}, inMinutes: 120 },
+        runs: true,
+      },
+      {
+        // the requested run is what repairs a united transform source that fails the transform
+        name: 'run a task stored before v2 that backs off transform restarts',
+        task: {
+          stateVersion: 1,
+          reinstallAttempts: 0,
+          restartAttempts: { 'endpoint.metadata_united-default-1.0.0': 3 },
+          inMinutes: 125,
+        },
+        runs: true,
+      },
+      {
+        // v2 keeps the backoff in the state, so the requested run skips the reinstall itself
+        name: 'run a v2 task that backs off a failed reinstall',
+        task: { stateVersion: 2, reinstallAttempts: 2, restartAttempts: {}, inMinutes: 25 },
+        runs: true,
+      },
+    ])('should $name', async ({ task, runs }) => {
+      const { stateVersion, reinstallAttempts, restartAttempts, inMinutes } = task;
+      const taskManager = createTaskManager({
+        stateVersion,
+        state: { reinstallAttempts, restartAttempts },
+        runAt: new Date(Date.now() + inMinutes * 60000),
+      });
+      startService(taskManager);
+
+      service.requestMetadataTransformsCheck();
+      await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(runs ? 1 : 0);
+    });
+
     describe('pending checks of package policy updates', () => {
       it('requests the check only once the recorded update is saved', async () => {
-        const taskManager = taskManagerMock.createStart();
+        const taskManager = createTaskManager();
         startService(taskManager);
 
         service.addPendingMetadataTransformsCheck('policy-1', 'remote');
@@ -377,7 +435,7 @@ describe('test endpoint app context services', () => {
       });
 
       it('requests nothing for a saved update without a recorded change', async () => {
-        const taskManager = taskManagerMock.createStart();
+        const taskManager = createTaskManager();
         startService(taskManager);
 
         service.addPendingMetadataTransformsCheck('policy-1', 'remote');
@@ -388,7 +446,7 @@ describe('test endpoint app context services', () => {
       });
 
       it('keeps the record when another update of the policy is saved first', async () => {
-        const taskManager = taskManagerMock.createStart();
+        const taskManager = createTaskManager();
         startService(taskManager);
 
         service.addPendingMetadataTransformsCheck('policy-1', 'remote');
@@ -403,7 +461,7 @@ describe('test endpoint app context services', () => {
       });
 
       it('requests a recorded check for one saved update only', async () => {
-        const taskManager = taskManagerMock.createStart();
+        const taskManager = createTaskManager();
         startService(taskManager);
 
         service.addPendingMetadataTransformsCheck('policy-1', 'remote');
