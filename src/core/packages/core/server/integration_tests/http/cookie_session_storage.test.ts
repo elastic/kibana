@@ -7,9 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import crypto from 'crypto';
 import { setTimeout as timer } from 'timers/promises';
 import { parse as parseCookie } from 'tough-cookie';
 import supertest from 'supertest';
+import { Server as HapiServer } from '@hapi/hapi';
+import hapiAuthCookie from '@hapi/cookie';
 import { duration as momentDuration } from 'moment';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { ByteSizeValue } from '@kbn/config-schema';
@@ -198,6 +201,121 @@ describe('Cookie based SessionStorage', () => {
       await supertest(innerServer.listener)
         .get('/')
         .set('Cookie', `${sessionCookie.key}=${sessionCookie.value}`)
+        .expect(200, { value: userData });
+    });
+
+    it('seals new cookies with the derived keys and without PBKDF2', async () => {
+      await server.preboot(prebootDeps);
+      const { server: innerServer, createRouter } = await server.setup(setupDeps);
+      const router = createRouter('');
+
+      router.get(
+        { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
+        async (context, req, res) => {
+          const sessionStorage = factory.asScoped(req);
+          const sessionValue = await sessionStorage.get();
+          if (!sessionValue) {
+            sessionStorage.set(sessVal());
+            return res.ok();
+          }
+          return res.ok({ body: { value: sessionValue.value } });
+        }
+      );
+
+      const factory = await createCookieSessionStorageFactory(
+        logger.get(),
+        innerServer,
+        cookieOptions,
+        true
+      );
+      await server.start();
+
+      const pbkdf2Spy = jest.spyOn(crypto, 'pbkdf2');
+      try {
+        const response = await supertest(innerServer.listener).get('/').expect(200);
+        const sessionCookie = retrieveSessionCookie(response.get('set-cookie')![0]);
+
+        // iron's sealed format: prefix*password-id*salt*iv*encrypted*expiration*hmac-salt*hmac
+        const [, passwordId, encryptionSalt] = sessionCookie.value.split('*');
+        expect(passwordId).toBe('v2');
+        expect(encryptionSalt).toBe('');
+
+        await supertest(innerServer.listener)
+          .get('/')
+          .set('Cookie', `${sessionCookie.key}=${sessionCookie.value}`)
+          .expect(200, { value: userData });
+
+        expect(pbkdf2Spy).not.toHaveBeenCalled();
+      } finally {
+        pbkdf2Spy.mockRestore();
+      }
+    });
+
+    it('reads cookies sealed by earlier versions', async () => {
+      // Seal a cookie the way earlier Kibana versions did: the encryptionKey string as the iron
+      // password, with the same iron options.
+      const legacyServer = new HapiServer();
+      await legacyServer.register({ plugin: hapiAuthCookie });
+      legacyServer.auth.strategy('legacy-cookie', 'cookie', {
+        cookie: {
+          name: cookieOptions.name,
+          password: cookieOptions.encryptionKey,
+          isSecure: false,
+          path,
+          iron: {
+            encryption: {
+              saltBits: 256,
+              algorithm: 'aes-256-cbc',
+              iterations: 1000,
+              minPasswordlength: 32,
+            },
+            integrity: {
+              saltBits: 256,
+              algorithm: 'sha256',
+              iterations: 1000,
+              minPasswordlength: 32,
+            },
+          },
+        },
+      });
+      legacyServer.route({
+        method: 'GET',
+        path: '/',
+        options: { auth: false },
+        handler: (request) => {
+          request.cookieAuth.set(sessVal());
+          return 'ok';
+        },
+      });
+      const legacyResponse = await legacyServer.inject('/');
+      const legacyCookie = retrieveSessionCookie(
+        ([] as string[]).concat(legacyResponse.headers['set-cookie']!)[0]
+      );
+      expect(legacyCookie.value.split('*')[1]).toBe('');
+
+      await server.preboot(prebootDeps);
+      const { server: innerServer, createRouter } = await server.setup(setupDeps);
+      const router = createRouter('');
+
+      router.get(
+        { path: '/', validate: false, security: { authz: { enabled: false, reason: '' } } },
+        async (context, req, res) => {
+          const sessionValue = await factory.asScoped(req).get();
+          return res.ok({ body: { value: sessionValue ? sessionValue.value : null } });
+        }
+      );
+
+      const factory = await createCookieSessionStorageFactory(
+        logger.get(),
+        innerServer,
+        cookieOptions,
+        true
+      );
+      await server.start();
+
+      await supertest(innerServer.listener)
+        .get('/')
+        .set('Cookie', `${legacyCookie.key}=${legacyCookie.value}`)
         .expect(200, { value: userData });
     });
 
