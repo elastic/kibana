@@ -12,6 +12,7 @@ import {
   EuiBanner,
   EuiButton,
   EuiCallOut,
+  EuiConfirmModal,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -26,6 +27,7 @@ import {
 import { connectedPowerPlug } from '@elastic/eui-illustrations';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { InvestigationCardActions } from '../../../components/entities/investigation/investigation_card_actions';
@@ -33,11 +35,20 @@ import { useInvestigationAssignees } from '../../../components/entities/investig
 import { SourceCard } from '../../../components/entities/sandbox_connector/source_card';
 import { sourceGridStyles } from '../../../components/entities/sandbox_connector/source_grid_styles';
 import { IconMark } from '../../../components/ui/icon_mark';
-import type { Automation } from '../../../data/automations/use_automations';
+import {
+  useCreateAutomation,
+  useDeleteAutomation,
+  useRunAutomation,
+  type Automation,
+} from '../../../data/automations/use_automations';
+import { useInvestigatorServiceAccount } from '../../../data/service_accounts/use_investigator_service_account';
 import { useKibana } from '../../../hooks/use_kibana';
-import { EmbeddedAutomationFlyout } from '../../automations/detail_flyout/embedded_automation_flyout';
+import { AutomationDetailFlyout } from '../../automations/detail_flyout/automation_detail_flyout';
 import { CreateAutomationFlyout } from '../../automations/flyouts/create_flyout/create_automation_flyout';
-import { useAutomationPermissions } from '../../automations/hooks/use_automation_permissions';
+import { useAutomationUsage } from '../../automations/hooks/use_automation_usage';
+import { getDeleteConfirmTitle, listLabels } from '../../automations/list/translations';
+import { toCloneRequestBody } from '../../automations/utils/clone_automation';
+import { MANAGE_SECURITY_REQUIRED_REASON } from '../../automations/utils/edit_permission';
 import { statusLabels } from '../../automations/utils/filter_automations';
 
 const CREATE_AUTOMATION = i18n.translate(
@@ -117,7 +128,7 @@ export function OnboardingAutomationStep({
   const [editingRunsTab, setEditingRunsTab] = useState(false);
   // Resolve from the latest list so a save that refreshes automations updates the flyout.
   const editing = automations.find((automation) => automation.id === editingId);
-  const { canManage, editDisabledReason } = useAutomationPermissions();
+  const { canManage, editDisabledReason } = useOnboardingAutomationPermissions();
   const openCreate = () => {
     if (!canManage) return;
     setIsCreateOpen(true);
@@ -183,7 +194,7 @@ export function OnboardingAutomationStep({
         />
       )}
       {editing && (
-        <EmbeddedAutomationFlyout
+        <EditAutomationFlyout
           key={editing.id}
           automation={editing}
           automations={automations}
@@ -197,6 +208,28 @@ export function OnboardingAutomationStep({
       )}
     </div>
   );
+}
+
+/** Same manage_security gate as AutomationsPage: writes bind to the space service account. */
+function useOnboardingAutomationPermissions(): {
+  canManage: boolean;
+  editDisabledReason?: string;
+} {
+  const { application } = useKibana().services;
+  const hasManagePrivilege = getNightshiftCapabilities(
+    application.capabilities.nightshift
+  ).canManage;
+  const { data: serviceAccount } = useInvestigatorServiceAccount();
+  const needsManageSecurity = serviceAccount?.serviceAccountsEnabled === true;
+  const canManage =
+    hasManagePrivilege &&
+    serviceAccount !== undefined &&
+    (!needsManageSecurity || serviceAccount.canModifyBoundWorkflows === true);
+  const editDisabledReason =
+    hasManagePrivilege && needsManageSecurity && !canManage
+      ? MANAGE_SECURITY_REQUIRED_REASON
+      : undefined;
+  return { canManage, editDisabledReason };
 }
 
 function TrialInvestigationCard({
@@ -500,5 +533,104 @@ function AutomationCards({
         }}
       />
     </div>
+  );
+}
+
+function EditAutomationFlyout({
+  automation,
+  automations,
+  canManage,
+  editDisabledReason,
+  embeddedRunsTab,
+  onEmbeddedRunsTabChange,
+  onSelectAutomation,
+  onClose,
+}: {
+  automation: Automation;
+  automations: Automation[];
+  canManage: boolean;
+  editDisabledReason?: string;
+  embeddedRunsTab: boolean;
+  onEmbeddedRunsTabChange: (isRunsTab: boolean) => void;
+  onSelectAutomation: (automation: Automation) => void;
+  onClose: () => void;
+}): React.ReactElement {
+  const deleteAutomation = useDeleteAutomation();
+  const cloneAutomation = useCreateAutomation(true);
+  const runAutomation = useRunAutomation();
+  const [automationToDelete, setAutomationToDelete] = useState<Automation>();
+  const [refreshedAt, setRefreshedAt] = useState(() => Date.now());
+  const { runRange, usedToday } = useAutomationUsage(
+    automations,
+    { start: 'now-48h', end: 'now' },
+    refreshedAt
+  );
+  const cloneNames = automations.map(({ name }) => name);
+
+  return (
+    <>
+      <AutomationDetailFlyout
+        embedded
+        embeddedRunsTab={embeddedRunsTab}
+        onEmbeddedRunsTabChange={onEmbeddedRunsTabChange}
+        automations={automations}
+        automation={automation}
+        canManage={canManage}
+        editDisabledReason={editDisabledReason}
+        usedToday={usedToday.get(automation.id) ?? 0}
+        runRange={runRange}
+        rangeLabel={listLabels.last48Hours}
+        onClose={onClose}
+        onSelectAutomation={onSelectAutomation}
+        onRun={(source) =>
+          runAutomation.mutate(source, { onSuccess: () => setRefreshedAt(Date.now()) })
+        }
+        isRunPending={runAutomation.isLoading}
+        onClone={
+          canManage
+            ? (source) =>
+                cloneAutomation.mutate(toCloneRequestBody(source, cloneNames), {
+                  onSuccess: ({ id: copyId }) => {
+                    // List refresh from the mutation picks up the copy; select it by id.
+                    onSelectAutomation({ ...source, id: copyId });
+                  },
+                })
+            : undefined
+        }
+        onDelete={setAutomationToDelete}
+      />
+      {automationToDelete && (
+        <EuiConfirmModal
+          title={getDeleteConfirmTitle(automationToDelete.name)}
+          onCancel={() => setAutomationToDelete(undefined)}
+          onConfirm={() => {
+            deleteAutomation.mutate(
+              { id: automationToDelete.id, name: automationToDelete.name },
+              {
+                onSuccess: () => {
+                  setAutomationToDelete(undefined);
+                  onClose();
+                },
+              }
+            );
+          }}
+          cancelButtonText={listLabels.cancel}
+          confirmButtonText={listLabels.delete}
+          cancelButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_AUTOMATION_DELETE,
+            element: NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_DELETE_AUTOMATION_MODAL,
+          })}
+          confirmButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.CONFIRM_AUTOMATION_DELETE,
+            element: NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_DELETE_AUTOMATION_MODAL,
+          })}
+          buttonColor="danger"
+          isLoading={deleteAutomation.isLoading}
+          aria-label={getDeleteConfirmTitle(automationToDelete.name)}
+        >
+          <p>{listLabels.deleteBody}</p>
+        </EuiConfirmModal>
+      )}
+    </>
   );
 }

@@ -9,18 +9,21 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { EuiConfirmModal, EuiLoadingSpinner, EuiSpacer } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { useHistory, useParams } from 'react-router-dom';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
 import { RETRY_BUTTON_LABEL } from '../../common/messages';
+import { useKibana } from '../../hooks/use_kibana';
 import { useAllRelayAppBindings } from '../../data/relay_apps/use_relay_app_bindings';
+import { useInvestigatorServiceAccount } from '../../data/service_accounts/use_investigator_service_account';
 import {
   MANAGE_SECURITY_REQUIRED_BODY,
+  MANAGE_SECURITY_REQUIRED_REASON,
   MANAGE_SECURITY_REQUIRED_TITLE,
 } from './utils/edit_permission';
 import { CreateAutomationFlyout } from './flyouts/create_flyout/create_automation_flyout';
 import { useAutomationFilters } from './hooks/use_automation_filters';
 import { useAutomationUsage, type TimeRange } from './hooks/use_automation_usage';
-import { useAutomationPermissions } from './hooks/use_automation_permissions';
 import { useGlobalLimit } from './hooks/use_global_limit';
 import {
   AUTOMATIONS_LOAD_ERROR_TITLE,
@@ -53,7 +56,25 @@ const DEFAULT_PAGE_SIZE = 10;
 export const AutomationsPage = (): React.ReactElement => {
   const history = useHistory();
   const { id } = useParams<{ id: string }>();
-  const { canManage, editDisabledReason } = useAutomationPermissions();
+  const { services } = useKibana();
+  const hasManagePrivilege = getNightshiftCapabilities(
+    services.application.capabilities.nightshift
+  ).canManage;
+  // Automations run as the space's automations service account, and writing a workflow bound to
+  // a service account requires manage_security.
+  // Until the status is known, nothing is offered for editing, so no action flickers in and out.
+  const { data: serviceAccount } = useInvestigatorServiceAccount();
+  const needsManageSecurity = serviceAccount?.serviceAccountsEnabled === true;
+  const canManage =
+    hasManagePrivilege &&
+    serviceAccount !== undefined &&
+    (!needsManageSecurity || serviceAccount.canModifyBoundWorkflows === true);
+  // A Nightshift manager who is only missing manage_security sees the edit actions disabled, with
+  // that reason, rather than not at all.
+  const editDisabledReason =
+    hasManagePrivilege && needsManageSecurity && !canManage
+      ? MANAGE_SECURITY_REQUIRED_REASON
+      : undefined;
   const { data, error, isInitialLoading, refetch } = useFetchAutomations();
   const connectedChannels = useAllRelayAppBindings();
   const deleteAutomation = useDeleteAutomation();

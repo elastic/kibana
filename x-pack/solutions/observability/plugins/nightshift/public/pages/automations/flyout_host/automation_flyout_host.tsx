@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { EuiEmptyPrompt } from '@elastic/eui';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
@@ -14,12 +14,14 @@ import { FlyoutTemplate } from '@kbn/flyout-template';
 import { i18n } from '@kbn/i18n';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
-import { useFetchAutomations, type Automation } from '../../../data/automations/use_automations';
+import { useFetchAutomations } from '../../../data/automations/use_automations';
 import type { NightshiftStartDependencies } from '../../../types';
-import { HOSTED_FLYOUT_TITLE } from '../detail_flyout/automation_detail_flyout';
-import { EmbeddedAutomationFlyout } from '../detail_flyout/embedded_automation_flyout';
-import { useAutomationPermissions } from '../hooks/use_automation_permissions';
+import {
+  AutomationDetailFlyout,
+  HOSTED_FLYOUT_TITLE,
+} from '../detail_flyout/automation_detail_flyout';
+import { useAutomationUsage } from '../hooks/use_automation_usage';
+import { listLabels } from '../list/translations';
 
 const UNAVAILABLE_TITLE = i18n.translate('xpack.nightshift.flyout.automationUnavailableTitle', {
   defaultMessage: 'Unable to load the automation',
@@ -58,38 +60,34 @@ const AutomationFlyoutById = ({
   automationId?: string;
   onClose: () => void;
 }) => {
-  const [selectedId, setSelectedId] = useState(automationId);
   const [isRunsTab, setIsRunsTab] = useState(false);
-  const { canManage, editDisabledReason } = useAutomationPermissions();
-  const { data, isError, isFetching } = useFetchAutomations();
+  const { data, isError } = useFetchAutomations();
   const automations = useMemo(() => data?.automations ?? [], [data?.automations]);
-  const lastShown = useRef<Automation>();
-  const found = automations.find(({ id }) => id === selectedId);
-  if (found) lastShown.current = found;
-  const automation = found ?? (isFetching ? lastShown.current : undefined);
-
-  const wasRemoved = !automation && lastShown.current !== undefined;
-  useEffect(() => {
-    if (wasRemoved) onClose();
-  }, [wasRemoved, onClose]);
+  const [openedAt] = useState(() => Date.now());
+  const { runRange, usedToday } = useAutomationUsage(
+    automations,
+    { start: 'now-48h', end: 'now' },
+    openedAt
+  );
+  const automation = automations.find(({ id }) => id === automationId);
 
   if (!automation) {
-    if (wasRemoved) return null;
-    const isUnavailable = isError || selectedId === undefined || data !== undefined;
+    const isUnavailable = isError || automationId === undefined || data !== undefined;
     return isUnavailable ? <AutomationUnavailableFlyout onClose={onClose} /> : null;
   }
   return (
-    <EmbeddedAutomationFlyout
-      automation={automation}
-      automations={automations}
-      canManage={canManage}
-      editDisabledReason={editDisabledReason}
+    <AutomationDetailFlyout
+      embedded
       embeddedRunsTab={isRunsTab}
       onEmbeddedRunsTabChange={setIsRunsTab}
-      onSelectAutomation={({ id }) => setSelectedId(id)}
+      automations={automations}
+      automation={automation}
+      canManage={false}
+      usedToday={usedToday.get(automation.id) ?? 0}
+      runRange={runRange}
+      rangeLabel={listLabels.last48Hours}
       onClose={onClose}
       historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
-      deleteModalElement={NIGHTSHIFT_EBT_ELEMENTS.AUTOMATION_FLYOUT_DELETE_MODAL}
     />
   );
 };
