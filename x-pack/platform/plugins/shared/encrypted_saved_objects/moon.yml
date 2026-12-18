@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/platform/plugins/shared/encrypted_saved_objects
 dependsOn:
   - '@kbn/config-schema'
+  - '@kbn/zod'
   - '@kbn/core'
   - '@kbn/utility-types'
   - '@kbn/core-saved-objects-server'

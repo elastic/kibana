@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import type {
   CoreSetup,
   PluginInitializer,
@@ -20,6 +19,7 @@ import type {
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { SpacesPluginSetup } from '@kbn/spaces-plugin/server';
 import { deepFreeze } from '@kbn/std';
+import { z } from '@kbn/zod/v4';
 
 import { registerHiddenSORoutes } from './hidden_saved_object_routes';
 
@@ -164,7 +164,7 @@ export const plugin: PluginInitializer<void, void, PluginsSetup, PluginsStart> =
             reason: 'This route is opted out from authorization',
           },
         },
-        validate: { query: schema.object({ type: schema.string() }) },
+        validate: { query: z.object({ type: z.string() }) },
       },
       async (context, request, response) => {
         const [, { encryptedSavedObjects }] = await core.getStartServices();
