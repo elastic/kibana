@@ -51,12 +51,25 @@ export class EventsService {
     );
   }
 
-  setActiveConversation(activeConversation: ActiveConversation | null) {
-    this.activeConversationState$.next(activeConversation);
+  /** Active conversation of each mounted chat, in mount order: the last one mounted is active. */
+  private readonly activeConversationsByChat = new Map<object, ActiveConversation | null>();
+
+  setActiveConversation(chat: object, activeConversation: ActiveConversation | null) {
+    this.activeConversationsByChat.set(chat, activeConversation);
+    this.publishActiveConversation();
   }
 
-  clearActiveConversation() {
-    this.activeConversationState$.next(null);
+  clearActiveConversation(chat: object) {
+    this.activeConversationsByChat.delete(chat);
+    this.publishActiveConversation();
+  }
+
+  private publishActiveConversation() {
+    const activeConversations = [...this.activeConversationsByChat.values()];
+    const activeConversation = activeConversations[activeConversations.length - 1] ?? null;
+    if (activeConversation !== this.activeConversationState$.getValue()) {
+      this.activeConversationState$.next(activeConversation);
+    }
   }
 
   getActiveConversation(): ActiveConversation | null {

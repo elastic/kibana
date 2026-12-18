@@ -258,10 +258,16 @@ export const createAddToChatAction = ({
     const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
     const canvasDashboard = parent ? canvasDashboards.get(parent) : undefined;
     if (canvasDashboard) {
+      const { dashboardApi, attachmentId } = canvasDashboard;
+      // the copy goes to the active chat, which can be the sidebar on another conversation
+      const activeConversation = await firstValueFrom(agentBuilder.events.ui.activeConversation$);
+      const chatHasDashboard = activeConversation?.conversation?.attachments?.some(
+        ({ id }) => id === attachmentId
+      );
       return getDashboardContext(
         embeddable,
-        canvasDashboard.dashboardApi,
-        canvasDashboard.attachmentId
+        dashboardApi,
+        chatHasDashboard ? attachmentId : undefined
       );
     }
     const dashboardApi = dashboardAppApi$.getValue();

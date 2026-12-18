@@ -42,13 +42,15 @@ describe('refreshListsOnAgentChanges', () => {
     });
   };
 
+  const chat = {};
+
   const startListRefresh = () => {
     listRefresh = refreshListsOnAgentChanges({ eventsService, queryClient });
   };
 
   beforeEach(() => {
     eventsService = new EventsService();
-    eventsService.setActiveConversation({ id: 'conversation-1' });
+    eventsService.setActiveConversation(chat, { id: 'conversation-1' });
     queryClient = new QueryClient();
     invalidateQueries = jest.spyOn(queryClient, 'invalidateQueries');
   });
@@ -158,7 +160,7 @@ describe('refreshListsOnAgentChanges', () => {
   it('follows the focused conversation when it changes', () => {
     startListRefresh();
 
-    eventsService.setActiveConversation({ id: 'conversation-2' });
+    eventsService.setActiveConversation(chat, { id: 'conversation-2' });
     reportChange(kibanaChange('agent-builder.post-agent-builder-agents'), 'conversation-1');
     reportChange(kibanaChange('agent-builder.post-agent-builder-tools'), 'conversation-2');
 
@@ -168,7 +170,7 @@ describe('refreshListsOnAgentChanges', () => {
   it('keeps refreshing for the last focused conversation once the chat closes', () => {
     startListRefresh();
 
-    eventsService.clearActiveConversation();
+    eventsService.clearActiveConversation(chat);
     reportChange(kibanaChange('agent-builder.post-agent-builder-agents'));
 
     expect(invalidateQueries.mock.calls.map(([filters]) => filters)).toEqual([agentsList]);
