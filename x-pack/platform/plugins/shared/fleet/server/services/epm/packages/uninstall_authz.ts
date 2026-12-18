@@ -57,14 +57,6 @@ export async function collectSpacesForUninstallClosure(
   addFromInstallationAndPolicies(rootInstallation, rootPackagePolicies);
   beingRemoved.add(rootInstallation.name);
 
-  // Mirror the feature-flag guard in cleanupDependenciesStep: when dependency
-  // resolution is disabled the cleanup step does nothing, so we must not
-  // pre-authorize dependency spaces either (it would 403 callers who can manage
-  // the parent but not an incidentally-installed dep they'd never touch).
-  if (appContextService.getExperimentalFeatures().enableResolveDependencies !== true) {
-    return { spaceIds, truncated };
-  }
-
   // Walk the dependency closure: for each auto-installed dependency that would
   // also be removed, collect its affected spaces before any deletion starts.
   const dependencies = rootInstallation.dependencies ?? [];
