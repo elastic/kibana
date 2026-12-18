@@ -86,3 +86,13 @@ export {
   type RuleState,
   type SeededRule,
 } from './rule_tuning';
+export {
+  COVERAGE_TEST_TIMEOUT_MS,
+  readCreationOutcome,
+  readReviewProposals,
+  readGapStatus,
+  rejectedDraftAnswer,
+  uncopyableDraftAnswer,
+  runScriptedCoverageCase,
+  type CoverageCaseResult,
+} from './rule_coverage';
