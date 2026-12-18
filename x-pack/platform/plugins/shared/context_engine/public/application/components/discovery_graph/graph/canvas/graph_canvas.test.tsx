@@ -21,7 +21,6 @@ jest.mock('./use_canvas_colors', () => ({
   useCanvasColors: () => ({
     background: '#mock-bg',
     grid: '#mock-grid',
-    edge: '#mock-edge-color',
   }),
 }));
 
@@ -147,6 +146,7 @@ const createDiscoveryEdge = (overrides: Partial<DiscoveryEdge> = {}): DiscoveryE
   id: 'edge-ki-ref',
   sourceId: 'ki-source',
   targetId: 'ki-target',
+  targetGroupId: 'fact',
   label: 'Referenced KI',
   destination: { typeId: 'type-a', kiNodeId: 'ki-target' },
   ...overrides,
@@ -159,6 +159,7 @@ const defaultProps = (): DiscoveryGraphCanvasProps => ({
   canFocusUp: true,
   onFocusChange: jest.fn(),
   onKiSelect: jest.fn(),
+  onKiDeselect: jest.fn(),
   onFocusUp: jest.fn(),
   onEdgeNavigate: jest.fn(),
   onUserMove: jest.fn(),
@@ -203,20 +204,27 @@ describe('DiscoveryGraphCanvas', () => {
 
   it('calls onFocusChange with the node id when a focusable non-container node is clicked', () => {
     const onFocusChange = jest.fn();
+    const onKiDeselect = jest.fn();
     renderCanvas({
       onFocusChange,
+      onKiDeselect,
       renderedNodes: [createRenderedNode({ node: createGroupNode({ id: 'type-a' }) })],
     });
 
     fireEvent.click(screen.getByTestId('mockDiscoveryNode-type-a'));
 
     expect(onFocusChange).toHaveBeenCalledWith('type-a');
+    expect(onKiDeselect).not.toHaveBeenCalled();
   });
 
-  it('does not call onFocusChange when a container node is clicked', () => {
+  it('calls onKiDeselect and not onFocusChange when a container node is clicked', () => {
     const onFocusChange = jest.fn();
+    const onKiDeselect = jest.fn();
+    const onKiSelect = jest.fn();
     renderCanvas({
       onFocusChange,
+      onKiDeselect,
+      onKiSelect,
       renderedNodes: [
         createRenderedNode({
           isContainer: true,
@@ -227,15 +235,19 @@ describe('DiscoveryGraphCanvas', () => {
 
     fireEvent.click(screen.getByTestId('mockDiscoveryNode-focused-type'));
 
+    expect(onKiDeselect).toHaveBeenCalledTimes(1);
     expect(onFocusChange).not.toHaveBeenCalled();
+    expect(onKiSelect).not.toHaveBeenCalled();
   });
 
-  it('calls onKiSelect when a KI node is clicked and does not call onFocusChange', () => {
+  it('calls onKiSelect when a KI node is clicked and does not call onFocusChange or onKiDeselect', () => {
     const onFocusChange = jest.fn();
     const onKiSelect = jest.fn();
+    const onKiDeselect = jest.fn();
     renderCanvas({
       onFocusChange,
       onKiSelect,
+      onKiDeselect,
       renderedNodes: [
         createRenderedNode({
           node: createKiNode({ id: 'ki-1' }),
@@ -247,18 +259,22 @@ describe('DiscoveryGraphCanvas', () => {
 
     expect(onKiSelect).toHaveBeenCalledWith('ki-1');
     expect(onFocusChange).not.toHaveBeenCalled();
+    expect(onKiDeselect).not.toHaveBeenCalled();
   });
 
   it('does not call onKiSelect when a group node is clicked', () => {
     const onKiSelect = jest.fn();
+    const onKiDeselect = jest.fn();
     renderCanvas({
       onKiSelect,
+      onKiDeselect,
       renderedNodes: [createRenderedNode({ node: createGroupNode({ id: 'fact' }) })],
     });
 
     fireEvent.click(screen.getByTestId('mockDiscoveryNode-fact'));
 
     expect(onKiSelect).not.toHaveBeenCalled();
+    expect(onKiDeselect).not.toHaveBeenCalled();
   });
 
   it('passes discovery edges converted with toFlowEdge to React Flow', () => {

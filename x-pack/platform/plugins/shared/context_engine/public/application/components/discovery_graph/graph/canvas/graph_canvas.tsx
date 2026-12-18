@@ -42,6 +42,8 @@ export interface DiscoveryGraphCanvasProps {
   onFocusChange: (focus: DiscoveryFocus) => void;
   /** Selects a KI dot on the canvas. */
   onKiSelect: (kiNodeId: string) => void;
+  /** Clears the selected KI. */
+  onKiDeselect: () => void;
   /** Zooms out one level. */
   onFocusUp: () => void;
   /** Navigates via a reference edge click. */
@@ -64,6 +66,7 @@ export const DiscoveryGraphCanvas = ({
   canFocusUp,
   onFocusChange,
   onKiSelect,
+  onKiDeselect,
   onFocusUp,
   onEdgeNavigate,
   onUserMove,
@@ -107,18 +110,22 @@ export const DiscoveryGraphCanvas = ({
     [onEdgeNavigate]
   );
 
-  // KI dots select; other focusable non-containers zoom in; containers and non-focusable levels do nothing.
+  // KI dots select; other focusable non-containers zoom in; the focused container shape clears the KI selection; non-focusable levels do nothing.
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, { id, data }: DiscoveryFlowNode) => {
       if (data.level === 'ki') {
         onKiSelect(id);
         return;
       }
-      if (LEVELS[data.level].isFocusable && !data.isContainer) {
+      if (data.isContainer) {
+        onKiDeselect();
+        return;
+      }
+      if (LEVELS[data.level].isFocusable) {
         onFocusChange(id);
       }
     },
-    [onFocusChange, onKiSelect]
+    [onFocusChange, onKiDeselect, onKiSelect]
   );
 
   const reactFlowColorMode = colorMode === COLOR_MODES_STANDARD.dark ? 'dark' : 'light';

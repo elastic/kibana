@@ -71,6 +71,8 @@ export interface DiscoveryEdge {
   sourceId: string;
   /** Node the edge ends at: the referenced KI, or its type or group when that KI is not drawn. */
   targetId: string;
+  /** Group of the target node. Decides the edge color. */
+  targetGroupId: GroupId;
   /** Title of the referenced KI. */
   label: string;
   /** Where a click goes: focus `typeId` and select the KI node `kiNodeId`. */

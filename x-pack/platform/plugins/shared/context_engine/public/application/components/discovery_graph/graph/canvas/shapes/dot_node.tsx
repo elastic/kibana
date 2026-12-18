@@ -15,11 +15,12 @@ import type { DiscoveryFlowNode } from '../to_flow_node';
 import { useCanvasColors } from '../use_canvas_colors';
 import { useIsLargeOnScreen } from '../use_is_large_on_screen';
 import { EdgeAnchor } from './edge_anchor';
+import { KiSelectedLabel } from './ki_selected_label';
 import { ShapeLabel } from './shape_label';
 
 const KI_HOVER_FILL_ALPHA = 0.6;
-const KI_SELECTED_RING_SCALE = 2.6;
-const KI_SELECTED_RING_FILL_ALPHA = 0.8;
+const KI_SELECTED_RING_DIAMETER_SCALE = 2.2;
+const KI_SELECTED_RING_FILL_ALPHA = 0.18;
 
 const DotNodeComponent = ({ data, selected }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
@@ -28,7 +29,12 @@ const DotNodeComponent = ({ data, selected }: NodeProps<DiscoveryFlowNode>): Rea
   const color = GROUP_COLORS[groupId](euiTheme);
   const isLargeEnough = useIsLargeOnScreen(r, LEVELS[level].labelMinRadiusPx);
   const showLabel = isLabelVisible && isLargeEnough;
-  const selectedRingSize = `${KI_SELECTED_RING_SCALE * dotR}px`;
+  const selectedRingRadius = KI_SELECTED_RING_DIAMETER_SCALE * dotR;
+  const selectedRingSize = `${2 * selectedRingRadius}px`;
+  const selectedDotOutline = `0 0 0 ${toScreenLength(euiTheme.border.width.thick)} ${euiTheme.colors.textHeading}`;
+  const defaultDotOutline = `0 0 0 ${toScreenLength(euiTheme.border.width.thin)} ${canvasBackgroundColor}`;
+  const hoverDotOutline = `0 0 0 ${toScreenLength(euiTheme.border.width.thin)} ${color}`;
+  const dotOutline = selected ? selectedDotOutline : defaultDotOutline;
 
   return (
     <EuiFlexGroup
@@ -43,20 +49,20 @@ const DotNodeComponent = ({ data, selected }: NodeProps<DiscoveryFlowNode>): Rea
         role="img"
         aria-label={label}
         // Without a visible label, hovering the dot still tells what it is.
-        title={showLabel ? undefined : label}
+        title={!selected && !showLabel ? label : undefined}
         css={css({
           width: `${2 * dotR}px`,
           aspectRatio: '1',
           flexShrink: 0,
           borderRadius: '50%',
           backgroundColor: color,
-          boxShadow: `0 0 0 ${toScreenLength(euiTheme.border.width.thin)} ${canvasBackgroundColor}`,
+          boxShadow: dotOutline,
           cursor: 'pointer',
           pointerEvents: 'auto',
           [euiCanAnimate]: { transition: `background-color ${euiTheme.animation.fast} ease` },
           '&:hover': {
             backgroundColor: transparentize(color, KI_HOVER_FILL_ALPHA),
-            boxShadow: `0 0 0 ${toScreenLength(euiTheme.border.width.thin)} ${color}`,
+            boxShadow: selected ? selectedDotOutline : hoverDotOutline,
           },
         })}
       />
@@ -72,14 +78,15 @@ const DotNodeComponent = ({ data, selected }: NodeProps<DiscoveryFlowNode>): Rea
             height: selectedRingSize,
             transform: 'translate(-50%, -50%)',
             borderRadius: '50%',
-            border: `${toScreenLength(euiTheme.border.width.thick)} solid ${color}`,
+            border: `${toScreenLength(euiTheme.border.width.thin)} solid ${color}`,
             backgroundColor: transparentize(color, KI_SELECTED_RING_FILL_ALPHA),
             pointerEvents: 'none',
             boxSizing: 'border-box',
           })}
         />
       ) : null}
-      {showLabel ? (
+      {selected ? <KiSelectedLabel label={label} ringRadius={selectedRingRadius} r={r} /> : null}
+      {showLabel && !selected ? (
         <ShapeLabel
           label={label}
           count={undefined}

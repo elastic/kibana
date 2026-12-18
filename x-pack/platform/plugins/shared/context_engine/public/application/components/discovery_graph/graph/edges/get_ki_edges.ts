@@ -119,6 +119,7 @@ export const getKiEdges = (params: GetKiEdgesParams): DiscoveryEdge[] => {
       id: `${source.id}->${kiNodeId}`,
       sourceId: source.id,
       targetId: targetNode.id,
+      targetGroupId: targetNode.groupId,
       label,
       destination: { typeId: resolvedTypeId, kiNodeId },
     });

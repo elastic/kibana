@@ -19,6 +19,22 @@ jest.mock('../use_is_large_on_screen', () => ({
   useIsLargeOnScreen: (r: number, minRadiusPx: number) => mockUseIsLargeOnScreen(r, minRadiusPx),
 }));
 
+jest.mock('@xyflow/react', () => {
+  const actual = jest.requireActual<typeof import('@xyflow/react')>('@xyflow/react');
+  const NodeToolbar = ({
+    children,
+    isVisible,
+  }: {
+    children: React.ReactNode;
+    isVisible?: boolean;
+  }): React.ReactElement | null => (isVisible === false ? null : <div>{children}</div>);
+
+  return {
+    ...actual,
+    NodeToolbar,
+  };
+});
+
 const baseNodeProps: Omit<NodeProps<DiscoveryFlowNode>, 'data' | 'selected' | 'type' | 'id'> = {
   dragging: false,
   zIndex: 3,
@@ -148,6 +164,33 @@ describe('DotNode', () => {
     );
 
     expect(screen.getByTestId('contextDiscoveryGraphKiSelectedRing')).toBeInTheDocument();
+  });
+
+  it('does not show the selected label when the node is not selected', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(true);
+
+    renderDotNode(KI_DATA, { selected: false });
+
+    expect(screen.queryByTestId('contextDiscoveryGraphKiSelectedLabel')).not.toBeInTheDocument();
+  });
+
+  it('shows the selected label once and hides the bottom ShapeLabel when selected', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(true);
+
+    renderDotNode(KI_DATA, { selected: true });
+
+    expect(screen.getByTestId('contextDiscoveryGraphKiSelectedLabel')).toBeInTheDocument();
+    expect(screen.getAllByText(KI_DATA.label)).toHaveLength(1);
+  });
+
+  it('shows the selected label when the dot is too small for the normal label', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+
+    renderDotNode(KI_DATA, { selected: true });
+
+    expect(screen.getByTestId('contextDiscoveryGraphKiSelectedLabel')).toBeInTheDocument();
+    expect(screen.getByText(KI_DATA.label)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: KI_DATA.label })).not.toHaveAttribute('title');
   });
 
   it('uses the same dot width for different label-room radii when dotR matches', () => {
