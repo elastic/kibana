@@ -232,6 +232,26 @@ describe('digitalExperienceRouter', () => {
     );
   });
 
+  it('keeps a remote cluster alias on a session and drops a value that is not one', () => {
+    const detail = (cluster: string) => ({
+      ...locationOf('/my-app/sessions/abc'),
+      search: `?source=otel&cluster=${encodeURIComponent(cluster)}`,
+    });
+
+    expect(
+      digitalExperienceRouter.getParams('/{serviceName}/sessions/{sessionId}', detail('remote-1'))
+        .query
+    ).toEqual({ source: 'otel', cluster: 'remote-1' });
+    // A comma, a wildcard, a colon and a leading dash would search something else than a cluster.
+    ['x,some-index,y', 'remote-*', 'a:b', '-remote'].forEach((cluster) => {
+      expect(() => digitalExperienceRouter.matchRoutes(detail(cluster))).toThrow(
+        expect.objectContaining({
+          patched: expect.objectContaining({ query: { source: 'otel' } }),
+        })
+      );
+    });
+  });
+
   it('reads compound facets on both the list and detail routes', () => {
     const { facets } = encodeSessionFacets({ country: [{ value: 'DE', exclude: true }] });
     const search = `?source=otel&browser=Chrome&facets=${encodeURIComponent(facets ?? '')}`;

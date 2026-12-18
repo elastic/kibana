@@ -16,7 +16,7 @@ import {
   mobilePlatformRt,
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
-import { REMOTE_CLUSTER_NAME_MAX_LENGTH } from '../common/indices';
+import { REMOTE_CLUSTER_NAME_MAX_LENGTH, REMOTE_CLUSTER_NAME_PATTERN } from '../common/indices';
 import { MAX_SCHEDULE_ID_LENGTH } from '../common/types/scheduled_reports';
 import { decodeTabFacets, type FilterTab } from '../common/tab_facets';
 import { mobileFiltersParam } from '../common/mobile/mobile_filters';
@@ -28,6 +28,16 @@ import { MAX_ENVIRONMENT_LENGTH } from '../common/filter_lengths';
 
 const tabFacetsParam = (tab: FilterTab) =>
   t.refinement(t.string, (value) => decodeTabFacets(tab, value) !== undefined);
+
+/**
+ * A remote cluster alias as the routes accept it, so the router drops a value that would add
+ * sources to an index expression, such as `a,some-index`, before a page reads it.
+ */
+const remoteClusterNameRt = t.refinement(
+  boundedParamRt(REMOTE_CLUSTER_NAME_MAX_LENGTH),
+  (name) => REMOTE_CLUSTER_NAME_PATTERN.test(name),
+  'RemoteClusterName'
+);
 
 export interface DigitalExperienceRouteElements {
   layout: ReactElement;
@@ -134,7 +144,7 @@ export const createDigitalExperienceRoutes = (
                     focus: sessionDetailFocusRt,
                     // Crash group fingerprint when opened from the mobile Crashes flyout.
                     fromCrash: boundedParamRt(MAX_CRASH_FINGERPRINT_LENGTH),
-                    cluster: boundedParamRt(REMOTE_CLUSTER_NAME_MAX_LENGTH),
+                    cluster: remoteClusterNameRt,
                   }),
                 ]),
               }),
