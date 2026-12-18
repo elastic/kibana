@@ -9,4 +9,4 @@
 | `nulls.smithy.json` | A service whose input has a sparse map and a nested structure, for how nulls in each are read |
 | `<name>.openapi.json` | The conversion of `<name>.smithy.json` by the vendor API tooling's `convertSmithy` (`src/shared/convert/smithy`), which the tests serve |
 
-The models are written by hand. After changing one, convert them again with `UPDATE_EMULATOR_FIXTURES=true node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api/src/shared/convert/smithy/emulator_fixtures.test.ts`. The same test fails when a conversion is out of date.
+The models are written by hand. After changing one, convert them again with `UPDATE_EMULATOR_FIXTURES=true node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/shared/convert/smithy/emulator_fixtures.test.ts`. The same test fails when a conversion is out of date.

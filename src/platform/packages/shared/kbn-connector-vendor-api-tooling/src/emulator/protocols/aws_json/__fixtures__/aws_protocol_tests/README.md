@@ -37,4 +37,4 @@ Each `<name>.openapi.json` next to a model is its conversion by the vendor API t
      build/smithy/restxml/model/model.json > restxml.smithy.json
    ```
 
-5. Convert the models again: `UPDATE_EMULATOR_FIXTURES=true node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api/src/shared/convert/smithy/emulator_fixtures.test.ts`. The same test fails when a conversion is out of date.
+5. Convert the models again: `UPDATE_EMULATOR_FIXTURES=true node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/shared/convert/smithy/emulator_fixtures.test.ts`. The same test fails when a conversion is out of date.

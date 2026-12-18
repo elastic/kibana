@@ -6,7 +6,7 @@ Give it that description, and it answers requests the way the real service would
 
 When a request doesn't match what the API documents, the emulator rejects it and says what is wrong. Responses are checked against the description too, so whatever the emulator sends back is something the real service could send.
 
-It runs in process as a `fetch`, or as a standalone server behind an HTTP proxy. The vendor API tooling in `@kbn/connector-vendor-api` uses it to run connectors in CI and in a running Kibana. Only `serve/` knows about connectors: it holds what `node scripts/connector_emulate` adds to serve them, which is their fixtures and recordings.
+It runs in process as a `fetch`, or as a standalone server behind an HTTP proxy. The vendor API tooling in `@kbn/connector-vendor-api-tooling` uses it to run connectors in CI and in a running Kibana. Only `serve/` knows about connectors: it holds what `node scripts/connector_emulate` adds to serve them, which is their fixtures and recordings.
 
 It currently supports OpenAPI 3 and 3.1, GraphQL and MCP. The vendor API tooling converts Swagger, Google Discovery, AWS Smithy, and Markdown and HTML references to OpenAPI 3 before serving them.
 
@@ -66,7 +66,7 @@ The flags:
 ## Using it in a test
 
 ```ts
-import { createEmulatorFetch } from '@kbn/connector-vendor-api';
+import { createEmulatorFetch } from '@kbn/connector-vendor-api-tooling';
 
 const { fetch, calls } = createEmulatorFetch({ specs: [openApiDocument] });
 
@@ -160,7 +160,7 @@ import {
   createCertificateAuthority,
   createEmulatorControlHandler,
   createEmulatorProxy,
-} from '@kbn/connector-vendor-api';
+} from '@kbn/connector-vendor-api-tooling';
 
 const certificateAuthority = createCertificateAuthority();
 const proxy = createEmulatorProxy({

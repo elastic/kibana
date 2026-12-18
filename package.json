@@ -1830,7 +1830,7 @@
     "@kbn/code-editor-mock": "workspace:*",
     "@kbn/code-owners": "workspace:*",
     "@kbn/connector-cli": "workspace:*",
-    "@kbn/connector-vendor-api": "workspace:*",
+    "@kbn/connector-vendor-api-tooling": "workspace:*",
     "@kbn/content-list-docs": "workspace:*",
     "@kbn/content-list-mock-data": "workspace:*",
     "@kbn/content-list-scout": "workspace:*",

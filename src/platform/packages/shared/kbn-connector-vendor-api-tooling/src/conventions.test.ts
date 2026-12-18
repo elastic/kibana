@@ -197,7 +197,7 @@ const layerOf = (relative: string): { folder: string; rank: number } => {
 const lineAt = (source: string, offset: number): number =>
   source.slice(0, offset).split('\n').length;
 
-describe('@kbn/connector-vendor-api conventions', () => {
+describe('@kbn/connector-vendor-api-tooling conventions', () => {
   it('reads the emulator, the tooling and the scripts', () => {
     expect(EMULATOR_FILES).toContain(path.join(EMULATOR, 'fetch/create_emulator_fetch.ts'));
     expect(TOOLING_FILES).toEqual(

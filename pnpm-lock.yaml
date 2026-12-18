@@ -5418,9 +5418,9 @@ importers:
       '@kbn/connector-cli':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-connector-cli
-      '@kbn/connector-vendor-api':
+      '@kbn/connector-vendor-api-tooling':
         specifier: workspace:*
-        version: link:src/platform/packages/shared/kbn-connector-vendor-api
+        version: link:src/platform/packages/shared/kbn-connector-vendor-api-tooling
       '@kbn/content-list-docs':
         specifier: workspace:*
         version: link:src/platform/packages/shared/content-management/content_list/kbn-content-list-docs
@@ -8228,7 +8228,7 @@ importers:
 
   src/platform/packages/shared/kbn-connector-topics: {}
 
-  src/platform/packages/shared/kbn-connector-vendor-api: {}
+  src/platform/packages/shared/kbn-connector-vendor-api-tooling: {}
 
   src/platform/packages/shared/kbn-content-management-utils: {}
 

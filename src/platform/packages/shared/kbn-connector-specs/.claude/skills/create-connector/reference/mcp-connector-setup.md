@@ -184,9 +184,9 @@ first, in this order:
    `--capture <source>=<file> --note <source>="<what capturing it took>"` (a first capture needs the
    note). A captured source is never fetched, so drift is only found when someone captures it again.
 
-See [GraphQL and MCP sources](../../../../../kbn-connector-vendor-api/README.md#graphql-and-mcp-sources) in
+See [GraphQL and MCP sources](../../../../../kbn-connector-vendor-api-tooling/README.md#graphql-and-mcp-sources) in
 the vendor API tooling README. Only if none of these is possible, add it to
-`src/platform/packages/shared/kbn-connector-vendor-api/src/vendor_api_exemptions.json`, in the PR that adds the connector:
+`src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/vendor_api_exemptions.json`, in the PR that adds the connector:
 
 ```json
 ".my_connector": {
@@ -198,7 +198,7 @@ the vendor API tooling README. Only if none of these is possible, add it to
 ```
 
 Use `temporary` with an open issue that tracks recording this connector in `blockedBy` (open one if
-none does), or `permanent` if nothing could record it. [Vendor API artifacts](../../../../../kbn-connector-vendor-api/README.md#vendor-api-artifacts) in the vendor
+none does), or `permanent` if nothing could record it. [Vendor API artifacts](../../../../../kbn-connector-vendor-api-tooling/README.md#vendor-api-artifacts) in the vendor
 API tooling README lists the categories and API types.
 
 If some actions also call the vendor's REST API directly, record those instead; see "Record the vendor

@@ -1,6 +1,6 @@
 {
   "type": "test-helper",
-  "id": "@kbn/connector-vendor-api",
+  "id": "@kbn/connector-vendor-api-tooling",
   "owner": "@elastic/workflows-eng",
   "group": "platform",
   "visibility": "shared",

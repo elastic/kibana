@@ -1,4 +1,4 @@
-# @kbn/connector-vendor-api
+# @kbn/connector-vendor-api-tooling
 
 Every connector in `@kbn/connector-specs` calls a third-party API: Slack, Jira, Datadog, and so on. Unit tests with hand-written emulators only show that a handler works against what its author thought the vendor returns. They can't show that the requests are valid, that the handler copes with real responses, or that it still works after the vendor changes its API. This dev-only package holds the tooling that checks those things against the vendor's own published spec, without credentials or network access in CI, and the emulator it runs connectors against.
 
