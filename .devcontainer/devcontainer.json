@@ -32,6 +32,7 @@
   "postStartCommand": "${containerWorkspaceFolder}/.devcontainer/scripts/post_start.sh",
   "mounts": [
     "source=kibana-node-modules,target=${containerWorkspaceFolder}/node_modules,type=volume",
+    "source=kibana-pnpm,target=${containerWorkspaceFolder}/src/dev/kbn_pm/pnpm/node_modules,type=volume",
     "source=kibana-es-data,target=${containerWorkspaceFolder}/.es,type=volume",
     "source=kibana-target,target=${containerWorkspaceFolder}/target,type=volume"
   ],

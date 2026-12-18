@@ -57,13 +57,10 @@ jobs:
       - name: Install dependencies
         # --ignore-scripts skips lifecycle hooks, package manifests, and symlink
         # setup — faster than `pnpm kbn bootstrap` for this read-only scan job.
-        # Pin via engines.pnpm (no package.json "packageManager" field).
+        # pnpm comes from the lockfile in src/dev/kbn_pm/pnpm.
         run: |
-          export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-          PNPM_VERSION="$(node -p "require('./package.json').engines.pnpm.replace(/^[^\d]*/, '')")"
-          corepack enable
-          corepack prepare "pnpm@${PNPM_VERSION}" --activate
-          pnpm install --frozen-lockfile --ignore-scripts
+          (cd src/dev/kbn_pm/pnpm && npm ci)
+          src/dev/kbn_pm/pnpm/node_modules/.bin/pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Index ${{ matrix.group }}
         env:

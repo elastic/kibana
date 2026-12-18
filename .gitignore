@@ -103,6 +103,7 @@ selenium
 *.out
 package-lock.json
 !/.buildkite/package-lock.json
+!/src/dev/kbn_pm/pnpm/package-lock.json
 yarn.lock
 .yo-rc.json
 .vscode

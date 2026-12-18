@@ -12,6 +12,7 @@ import { existsSync } from 'fs';
 
 import { REPO_ROOT } from './paths.mjs';
 import { run } from './spawn.mjs';
+import { getPnpmBin } from './pnpm_bin.mjs';
 
 const getMoonExec = (() => {
   let moonExecPath = null;
@@ -23,7 +24,7 @@ const getMoonExec = (() => {
         moonExecPath = moonBinPath;
       } else {
         moonExecPath = (
-          await run('pnpm', ['exec', 'which', 'moon'], {
+          await run(getPnpmBin(), ['exec', 'which', 'moon'], {
             env: { NODE_NO_WARNINGS: '1' },
           })
         ).trim();

@@ -3,11 +3,10 @@ FROM mcr.microsoft.com/devcontainers/base:bookworm
 ARG KBN_DIR
 
 ENV LANG=en_US.UTF-8 LANGUAGE=en_US:en LC_ALL=en_US.UTF-8
-# Non-interactive corepack downloads (pnpm version pinned via `corepack prepare` below).
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 ENV HOME=/home/vscode
 ENV NVM_DIR=${HOME}/nvm
 ENV NVM_VERSION=v0.39.1
+ENV PATH=${KBN_DIR}/src/dev/kbn_pm/pnpm/node_modules/.bin:${PATH}
 ENV OPENSSL_PATH=${HOME}/openssl
 # Only specific versions are FIPS certified.
 ENV OPENSSL_VERSION='3.0.8'
@@ -63,8 +62,6 @@ RUN mkdir -p $NVM_DIR && \
   nvm install ${NODE_VERSION} && \
   nvm use ${NODE_VERSION} && \
   nvm alias default ${NODE_VERSION} && \
-  corepack enable && \
-  corepack prepare pnpm@12.17.0 --activate && \
   echo "source $NVM_DIR/nvm.sh" >> ${HOME}/.bashrc && \
   echo "source $NVM_DIR/nvm.sh" >> ${HOME}/.zshrc  && \
   chown -R 1000:1000 "${HOME}/.npm"

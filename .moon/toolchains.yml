@@ -7,7 +7,7 @@ javascript:
   inferTasksFromScripts: true # Automatically infer tasks from package.json scripts.
   dependencyVersionFormat: workspace
   rootPackageDependenciesOnly: true # Keep installs rooted at the workspace package.json only.
-  syncPackageManagerField: false # pnpm pinned via engines.pnpm + corepack prepare; don't let moon rewrite package.json
+  syncPackageManagerField: false # pnpm pinned via engines.pnpm; don't let moon rewrite package.json
   dedupeOnLockfileChange: true # Dedupe dependencies when the lockfile changes.
   syncProjectWorkspaceDependencies: false
 

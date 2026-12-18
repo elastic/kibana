@@ -9,13 +9,12 @@
 
 import Fs from 'fs';
 import Path from 'path';
-import ChildProcess from 'child_process';
 
 import { REPO_ROOT } from '../../lib/paths.mjs';
 import { isDirectory } from '../../lib/fs.mjs';
 import { cleanPaths } from '../../lib/clean.mjs';
-import { dedent } from '../../lib/indent.mjs';
 import { run } from '../../lib/spawn.mjs';
+import { getPnpmBin } from '../../lib/pnpm_bin.mjs';
 
 export async function areNodeModulesPresent() {
   return await isDirectory(Path.resolve(REPO_ROOT, 'node_modules'));
@@ -29,72 +28,6 @@ export async function areNodeModulesPresent() {
  */
 export function hasYarnInstallLeftovers() {
   return Fs.existsSync(Path.resolve(REPO_ROOT, 'node_modules', '.yarn-integrity'));
-}
-
-/**
- * Verify pnpm is available before we spawn it, and warn on version drift.
- * Corepack uses package.json "packageManager" to provision the pinned version;
- * this check covers environments where Corepack is not enabled or is shadowed.
- *
- * @param {import('src/platform/packages/private/kbn-some-dev-log').SomeDevLog} log
- */
-export function ensurePnpmAvailable(log) {
-  const required = getRequiredPnpmVersion();
-  const { error, status, stdout } = ChildProcess.spawnSync('pnpm', ['--version'], {
-    encoding: 'utf8',
-  });
-
-  if (error || status !== 0) {
-    log.error(
-      dedent`
-        pnpm is required to bootstrap Kibana but wasn't found on your PATH.
-
-        Kibana provisions pnpm through corepack (bundled with Node.js), pinning the version from
-        package.json "engines". Enable it once with:
-
-          corepack enable
-          corepack prepare pnpm@${required} --activate
-
-        then re-run 'pnpm kbn bootstrap' (or 'node scripts/kbn bootstrap').
-      `
-    );
-    process.exit(1);
-  }
-
-  // ponytail: only compares the major version, not the full `~` range, to avoid
-  // pulling a semver parser into kbn_pm (which must run before bootstrap installs deps).
-  const current = stdout.trim();
-  if (required && majorOf(current) !== majorOf(required)) {
-    log.warning(
-      dedent`
-        Detected pnpm v${current} but Kibana expects v${required} (package.json "engines.pnpm").
-        A mismatched major version can cause lockfile/install incompatibilities. Pin it with:
-
-          corepack prepare pnpm@${required} --activate
-      `
-    );
-  }
-}
-
-/**
- * Read the pinned pnpm version from package.json "engines"
- * @returns {string}
- */
-function getRequiredPnpmVersion() {
-  try {
-    const pkg = JSON.parse(Fs.readFileSync(Path.resolve(REPO_ROOT, 'package.json'), 'utf8'));
-    return String(pkg.engines?.pnpm ?? '').replace(/^\D*/, '');
-  } catch {
-    return '';
-  }
-}
-
-/**
- * @param {string} version
- * @returns {string}
- */
-function majorOf(version) {
-  return version.split('.')[0];
 }
 
 /**
@@ -128,11 +61,13 @@ export async function pnpmInstallDeps(log, { offline, quiet, frozenLockfile, for
   if (offline) args.push('--offline');
   if (quiet) args.push('--reporter=silent');
 
+  const pnpm = getPnpmBin(log);
+
   log.info('installing dependencies with pnpm');
-  await run('pnpm', args, { cwd: REPO_ROOT, pipe: !quiet });
+  await run(pnpm, args, { cwd: REPO_ROOT, pipe: !quiet });
   log.success('pnpm dependencies installed');
 
-  await run('pnpm', ['exec', 'playwright', 'install'], {
+  await run(pnpm, ['exec', 'playwright', 'install'], {
     cwd: REPO_ROOT,
     pipe: false,
     env: {

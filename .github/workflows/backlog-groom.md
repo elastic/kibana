@@ -13,14 +13,10 @@ steps:
   - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
     with:
       node-version-file: '.nvmrc'
-  - name: Enable corepack-managed pnpm
-    # Kibana pins pnpm via package.json "engines.pnpm" (no "packageManager" field) and
-    # `kbn bootstrap` refuses to run without it.
+  - name: Install lockfile-pinned pnpm
     run: |
-      export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-      PNPM_VERSION="$(node -p "require('./package.json').engines.pnpm.replace(/^[^\d]*/, '')")"
-      corepack enable
-      corepack prepare "pnpm@${PNPM_VERSION}" --activate
+      (cd src/dev/kbn_pm/pnpm && npm ci)
+      ln -sf "$PWD/src/dev/kbn_pm/pnpm/node_modules/.bin/pnpm" "$(dirname "$(command -v node)")/pnpm"
       pnpm --version
   - name: Bootstrap Kibana
     # `id-token: write` covers the whole job: keep the OIDC request variables away from install scripts

@@ -15,6 +15,14 @@ require('./dns_ipv4_first');
 
 var fromRoot = require('@kbn/repo-info').fromRoot;
 var enableCompileCache = require('node:module').enableCompileCache;
+var delimiter = require('path').delimiter;
+
+// resolve `pnpm` to the lockfile-pinned binary in this process and its children
+var pnpmBinDir = fromRoot('src/dev/kbn_pm/pnpm/node_modules/.bin');
+var envPaths = (process.env.PATH || '').split(delimiter);
+if (envPaths.indexOf(pnpmBinDir) === -1) {
+  process.env.PATH = [pnpmBinDir].concat(envPaths).join(delimiter);
+}
 
 if (!process.env.NODE_DISABLE_COMPILE_CACHE) {
   process.env.NODE_COMPILE_CACHE =
