@@ -7,7 +7,7 @@
 
 import React, { useCallback } from 'react';
 
-import type { DatasetField } from '../../dataset_field';
+import type { DatasetField } from '../dataset_field';
 import { FieldDefinitionComboBoxRow } from './field_definition_combo_box_row';
 
 /** Combo box row for a string field definition that only accepts the definition's options. */

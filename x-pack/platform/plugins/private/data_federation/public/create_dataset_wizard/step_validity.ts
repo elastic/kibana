@@ -15,7 +15,7 @@ import {
 } from './create_dataset_form_state';
 import type { MappingEditorValue } from './mapping_step/mapping_editor';
 import type { DatasetWizardStepId, FieldDefinition } from './types';
-import { FIELD_VALIDATION_RULES } from './options_step/csv_tsv/field_validation_rules';
+import { FIELD_VALIDATION_RULES } from './options_step/field_validation_rules';
 
 type MappingField = MappingEditorValue['fields'][number];
 

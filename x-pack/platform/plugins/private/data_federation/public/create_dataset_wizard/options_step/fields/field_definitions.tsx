@@ -7,7 +7,7 @@
 
 import React from 'react';
 
-import type { DatasetField } from '../../dataset_field';
+import type { DatasetField } from '../dataset_field';
 import { ConditionalFieldDefinitionRow } from './conditional_field_definition_row';
 import { FieldDefinitionRow } from './field_definition_row';
 

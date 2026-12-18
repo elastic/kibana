@@ -9,7 +9,7 @@ import React from 'react';
 import { EuiFieldNumber } from '@elastic/eui';
 import { useController, useFormContext } from 'react-hook-form';
 
-import type { DatasetField } from '../../dataset_field';
+import type { DatasetField } from '../dataset_field';
 import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 

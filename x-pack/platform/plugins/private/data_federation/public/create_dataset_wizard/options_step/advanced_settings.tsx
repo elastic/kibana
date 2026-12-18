@@ -13,7 +13,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataFederationKibanaServices } from '../../types';
 import type { CreateDatasetFormValues, DatasetFormatFormValue } from '../create_dataset_form_state';
 import { ErrorConfig } from './all_types/fields/error_config';
-import { FieldDefinitions } from './csv_tsv/fields/field_definitions';
+import { FieldDefinitions } from './fields/field_definitions';
 
 /** The advanced settings fields of the chosen format, followed by those every format shares and error handling. */
 export function AdvancedSettings({ control }: { control: Control<CreateDatasetFormValues> }) {

@@ -12,7 +12,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import type { DataFederationKibanaServices } from '../../types';
 import type { CreateDatasetFormValues, DatasetFormatFormValue } from '../create_dataset_form_state';
-import { FieldDefinitions } from './csv_tsv/fields/field_definitions';
+import { FieldDefinitions } from './fields/field_definitions';
 
 /** The common settings fields of the chosen format, followed by those every format shares. */
 export function CommonSettings({ control }: { control: Control<CreateDatasetFormValues> }) {

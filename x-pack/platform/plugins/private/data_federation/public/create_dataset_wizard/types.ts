@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { FieldValidatorKey } from './options_step/csv_tsv/field_validation_rules';
+import type { FieldValidatorKey } from './options_step/field_validation_rules';
 
 export type DatasetWizardStepId = 'dataset' | 'settings' | 'mapping' | 'review';
 

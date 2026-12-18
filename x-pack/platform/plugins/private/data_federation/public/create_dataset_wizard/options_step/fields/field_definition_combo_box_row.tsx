@@ -7,17 +7,17 @@
 
 import React, { useMemo } from 'react';
 
-import { useComboBoxSelectionValidity } from '../../../components/combo_box_selection_validity';
+import { useComboBoxSelectionValidity } from '../../components/combo_box_selection_validity';
 import {
   EuiComboBoxNoCustomOption,
   type EuiComboBoxNoCustomOptionOption,
-} from '../../../components/eui_combo_box_no_custom_option';
-import type { DatasetField } from '../../dataset_field';
+} from '../../components/eui_combo_box_no_custom_option';
+import type { DatasetField } from '../dataset_field';
 import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 /**
- * Form row with a combo box restricted to the options of a CSV/TSV field definition,
+ * Form row with a combo box restricted to the options of a field definition,
  * bound to the form field the definition id names.
  */
 export function FieldDefinitionComboBoxRow<T extends string>({

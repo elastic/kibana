@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isValidDelimiter } from '../../../../common';
+import { isValidDelimiter } from '../../../common';
 import {
   getFieldValueFormName,
   validateDelimiter,
@@ -15,7 +15,7 @@ import {
   validateQuoteCharacter,
   validateSkipRows,
   type CreateDatasetFormValues,
-} from '../../create_dataset_form_state';
+} from '../create_dataset_form_state';
 
 /** Checks a field's form value, returning `true` when it is valid or else the error message. */
 export type FieldValueValidator = (value: string, values: CreateDatasetFormValues) => true | string;

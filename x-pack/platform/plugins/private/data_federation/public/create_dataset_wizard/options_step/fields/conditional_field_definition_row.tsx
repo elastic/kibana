@@ -11,9 +11,9 @@ import { useWatch } from 'react-hook-form';
 import {
   getFieldValueFormName,
   type CreateDatasetFormValues,
-} from '../../../create_dataset_form_state';
-import type { FieldVisibilityCondition } from '../../../types';
-import type { DatasetField } from '../../dataset_field';
+} from '../../create_dataset_form_state';
+import type { FieldVisibilityCondition } from '../../types';
+import type { DatasetField } from '../dataset_field';
 import { FieldDefinitionRow } from './field_definition_row';
 
 /** Form row for a field definition that is shown only while its `visibleWhen` condition holds. */

@@ -9,7 +9,7 @@ import React from 'react';
 import { EuiComboBox } from '@elastic/eui';
 import { useController } from 'react-hook-form';
 
-import type { DatasetField } from '../../dataset_field';
+import type { DatasetField } from '../dataset_field';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 const formatDefaultValues = (defaultValues: readonly string[]): string =>

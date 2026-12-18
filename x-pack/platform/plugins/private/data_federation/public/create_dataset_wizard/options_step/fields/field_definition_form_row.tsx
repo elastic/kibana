@@ -10,10 +10,10 @@ import React from 'react';
 import { EuiCode, EuiFormRow } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { FormRowLabelWithInfo } from '../../../components/form_row_label_with_info';
-import { createDatasetWizardStrings } from '../../../create_dataset_wizard_i18n';
-import { encodeEscapeCharacterToFormValue } from '../../../create_dataset_form_state';
-import type { DatasetField } from '../../dataset_field';
+import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
+import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
+import { encodeEscapeCharacterToFormValue } from '../../create_dataset_form_state';
+import type { DatasetField } from '../dataset_field';
 
 /** Form row with the label, info tip, and default value help text of a field definition. */
 export function FieldDefinitionFormRow({

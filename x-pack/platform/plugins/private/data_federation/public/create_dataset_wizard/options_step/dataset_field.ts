@@ -20,7 +20,7 @@ import type {
   FieldValueType,
   FieldVisibilityCondition,
 } from '../types';
-import type { FieldValidatorKey } from './csv_tsv/field_validation_rules';
+import type { FieldValidatorKey } from './field_validation_rules';
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 

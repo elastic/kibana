@@ -8,7 +8,7 @@
 import type { DatasetFormatFormValue } from '../create_dataset_form_state';
 import type { FieldDefinition, FieldSet, FieldValueType } from '../types';
 import { DatasetField } from './dataset_field';
-import { isFieldValidatorKey } from './csv_tsv/field_validation_rules';
+import { isFieldValidatorKey } from './field_validation_rules';
 import csvFields from './field_definitions/csv_fields.json';
 import tsvFields from './field_definitions/tsv_fields.json';
 import ndjsonFields from './field_definitions/ndjson_fields.json';

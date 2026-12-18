@@ -11,10 +11,10 @@ import { act, fireEvent, render } from '@testing-library/react';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { I18nProvider } from '@kbn/i18n-react';
 
-import type { CreateDatasetFormValues } from '../../../create_dataset_form_state';
-import { emptyDatasetFormValues } from '../../../dataset_form_initial_values';
+import type { CreateDatasetFormValues } from '../../create_dataset_form_state';
+import { emptyDatasetFormValues } from '../../dataset_form_initial_values';
 import { FieldDefinitions } from './field_definitions';
-import { DatasetFieldsService } from '../../dataset_fields_service';
+import { DatasetFieldsService } from '../dataset_fields_service';
 
 const datasetFieldsService = new DatasetFieldsService();
 const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();

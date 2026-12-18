@@ -11,12 +11,12 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { I18nProvider } from '@kbn/i18n-react';
 
-import type { CreateDatasetFormValues } from '../../../create_dataset_form_state';
-import { emptyDatasetFormValues } from '../../../dataset_form_initial_values';
-import { DELIMITER_FIELD_ID, ENCODING_FIELD_ID } from '../field_ids';
-import type { DatasetField } from '../../dataset_field';
+import type { CreateDatasetFormValues } from '../../create_dataset_form_state';
+import { emptyDatasetFormValues } from '../../dataset_form_initial_values';
+import { DELIMITER_FIELD_ID, ENCODING_FIELD_ID } from '../csv_tsv/field_ids';
+import type { DatasetField } from '../dataset_field';
 import { FieldDefinitionStringComboBoxRow } from './field_definition_string_combo_box_row';
-import { DatasetFieldsService } from '../../dataset_fields_service';
+import { DatasetFieldsService } from '../dataset_fields_service';
 
 const datasetFieldsService = new DatasetFieldsService();
 const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();

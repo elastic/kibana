@@ -7,11 +7,11 @@
 
 import React, { useMemo } from 'react';
 
-import type { DatasetBooleanString } from '../../../../../common/dataset_types';
-import { createDatasetWizardStrings } from '../../../create_dataset_wizard_i18n';
-import { isDatasetBooleanString } from '../../../create_dataset_form_state';
-import type { EuiComboBoxNoCustomOptionOption } from '../../../components/eui_combo_box_no_custom_option';
-import type { DatasetField } from '../../dataset_field';
+import type { DatasetBooleanString } from '../../../../common/dataset_types';
+import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
+import { isDatasetBooleanString } from '../../create_dataset_form_state';
+import type { EuiComboBoxNoCustomOptionOption } from '../../components/eui_combo_box_no_custom_option';
+import type { DatasetField } from '../dataset_field';
 import { FieldDefinitionComboBoxRow } from './field_definition_combo_box_row';
 
 const BOOLEAN_OPTIONS: ReadonlyArray<EuiComboBoxNoCustomOptionOption<DatasetBooleanString>> = [
