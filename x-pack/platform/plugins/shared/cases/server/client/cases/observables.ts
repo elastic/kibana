@@ -11,6 +11,7 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import {
   MAX_BULK_CREATE_OBSERVABLES,
+  MAX_OBSERVABLE_IDS_IN_ERROR,
   MAX_OBSERVABLES_PER_CASE,
   MAX_STORED_OBSERVABLES_PER_CASE,
 } from '../../../common/constants';
@@ -936,6 +937,13 @@ export const bulkCreateObservables = async (
   return response;
 };
 
+const describeIds = (ids: string[]): string =>
+  ids.length > MAX_OBSERVABLE_IDS_IN_ERROR
+    ? `${ids.slice(0, MAX_OBSERVABLE_IDS_IN_ERROR).join(', ')} and ${
+        ids.length - MAX_OBSERVABLE_IDS_IN_ERROR
+      } more`
+    : ids.join(', ');
+
 /**
  * The error for a bulk delete whose case write failed after it deleted `cases-observables` objects.
  * A repeat of the request would fail on the deleted ids, so it names the ids left to delete.
@@ -996,7 +1004,7 @@ export const bulkDeleteObservables = async (
 
   if (missingIds.length > 0) {
     throw Boom.notFound(
-      `Failed to bulk delete observables: observable ids not found: ${missingIds.join(', ')}`
+      `Failed to bulk delete observables: observable ids not found: ${describeIds(missingIds)}`
     );
   }
 

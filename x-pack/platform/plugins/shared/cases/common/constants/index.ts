@@ -427,6 +427,10 @@ export const MAX_STORED_OBSERVABLES_PER_CASE = 10_000;
 export const MAX_OBSERVABLES_PER_WRITE_CHUNK = 1_000;
 /** Observables one request to the bulk create route can send. */
 export const MAX_BULK_CREATE_OBSERVABLES = 1_000;
+/** Observable IDs one `cases.observablesAdded` event carries, and so the most a step that reads or deletes observables by ID takes. */
+export const MAX_OBSERVABLES_PER_EVENT = 1_000;
+/** Observable IDs an error message names at most, so an error about 1,000 IDs stays short. */
+export const MAX_OBSERVABLE_IDS_IN_ERROR = 10;
 
 /**
  * Delays

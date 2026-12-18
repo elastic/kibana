@@ -42,7 +42,8 @@ import {
  *
  * Observable values and descriptions are deliberately omitted so that users without Cases read
  * access cannot observe case data through the persisted workflow execution. To read current values,
- * use a `cases.getCase` step after the workflow runs. This holds the same invariant as the
+ * pass the IDs to a `cases.getObservables` step; `cases.getCase` lists at most 50 observables and
+ * can leave out the selected ones (see `withOriginObservables`). This holds the same invariant as the
  * `cases.observablesAdded` trigger event schema (PR #288224) and `cases.extendedFieldsUpdated`.
  *
  * The explicit return type rejects any extra field at the construction site via TypeScript's

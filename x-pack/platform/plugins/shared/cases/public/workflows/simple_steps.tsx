@@ -23,6 +23,7 @@ import { getAllAttachmentsStepCommonDefinition } from '../../common/workflows/st
 import { getCaseStepCommonDefinition } from '../../common/workflows/steps/get_case';
 import { getCasesByAlertIdStepCommonDefinition } from '../../common/workflows/steps/get_cases_by_alert_id';
 import { getCasesStepCommonDefinition } from '../../common/workflows/steps/get_cases';
+import { getObservablesStepCommonDefinition } from '../../common/workflows/steps/get_observables';
 import { pushCasesStepCommonDefinition } from '../../common/workflows/steps/push_cases';
 import { setDescriptionStepCommonDefinition } from '../../common/workflows/steps/set_description';
 import { setExtendedFieldsStepCommonDefinition } from '../../common/workflows/steps/set_extended_fields';
@@ -133,6 +134,10 @@ export const deleteObservableStepDefinition = createPublicCaseStepDefinition({
 
 export const bulkDeleteObservablesStepDefinition = createPublicCaseStepDefinition({
   ...bulkDeleteObservablesStepCommonDefinition,
+});
+
+export const getObservablesStepDefinition = createPublicCaseStepDefinition({
+  ...getObservablesStepCommonDefinition,
 });
 
 export const getCasesStepDefinition = createPublicCaseStepDefinition({

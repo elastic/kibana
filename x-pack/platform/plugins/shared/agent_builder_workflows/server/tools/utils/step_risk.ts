@@ -60,6 +60,7 @@ const HANDWRITTEN_RISKS: ReadonlyMap<string, StepRisk> = new Map(
     'cases.findCases': SAFE,
     'cases.findSimilarCases': SAFE,
     'cases.getAllAttachments': SAFE,
+    'cases.getObservables': SAFE,
     'cases.getCasesByAlertId': SAFE,
     'cases.deleteCases': DESTRUCTIVE,
     'cases.deleteObservable': DESTRUCTIVE,
