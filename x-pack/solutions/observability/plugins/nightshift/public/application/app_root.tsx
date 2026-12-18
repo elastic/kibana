@@ -9,7 +9,7 @@ import type { AppMountParameters, CoreStart } from '@kbn/core/public';
 import { PerformanceContextProvider } from '@kbn/ebt-tools/react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { QueryClientProvider } from '@kbn/react-query';
 import { Router } from '@kbn/shared-ux-router';
 import { css } from '@emotion/react';
 import {
@@ -23,8 +23,7 @@ import type { FocusedSignificantEventService } from '../chat/focused_significant
 import { NightshiftPage } from './nightshift_page';
 import type { NightshiftStartDependencies } from '../types';
 import { UnsupportedSpacePrompt } from './unsupported_space_prompt';
-
-const queryClient = new QueryClient();
+import { nightshiftQueryClient } from '../data/query_client';
 
 export function AppRoot({
   appMountParameters,
@@ -85,7 +84,7 @@ export function AppRoot({
           `}
         >
           <PerformanceContextProvider>
-            <QueryClientProvider client={queryClient}>
+            <QueryClientProvider client={nightshiftQueryClient}>
               {isUnsupportedSpace ? <UnsupportedSpacePrompt /> : <NightshiftPage />}
             </QueryClientProvider>
           </PerformanceContextProvider>

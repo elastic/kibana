@@ -44,6 +44,12 @@ const getNewResultsLabel = (count: number): string =>
     values: { count },
   });
 
+const getFailedDotTitle = (count: number): string =>
+  i18n.translate('xpack.nightshift.investigations.severityTileFailedDotTitle', {
+    defaultMessage: '{count, plural, one {# investigation failed} other {# investigations failed}}',
+    values: { count },
+  });
+
 /**
  * `muted` — tier never present on the unfiltered page (no fill, grey icon).
  * `present` — tier exists unfiltered but has no scroll target right now (keep fill + colour; no hover).
@@ -72,9 +78,9 @@ const getSeverityTileStyles = (
   label: SerializedStyles;
   labelMuted: SerializedStyles;
   count: SerializedStyles;
+  countWrapper: SerializedStyles;
+  markers: SerializedStyles;
   countMuted: SerializedStyles;
-  countWithNew: SerializedStyles;
-  newDot: SerializedStyles;
   byState: Readonly<Record<SeverityTileState, SeverityTileStateStyles>>;
 } => {
   const { euiTheme } = euiThemeContext;
@@ -133,15 +139,16 @@ const getSeverityTileStyles = (
     countMuted: css`
       color: ${euiTheme.colors.textDisabled};
     `,
-    countWithNew: css`
+    countWrapper: css`
       position: relative;
-      display: inline-flex;
     `,
-    // Sits on the count's top-right corner, like an unread marker.
-    newDot: css`
+    // The tile's markers sit on the count's top-right corner, like unread and alert badges.
+    markers: css`
       position: absolute;
       inset-block-start: 0;
       inset-inline-start: 100%;
+      display: inline-flex;
+      gap: ${euiTheme.size.xxs};
       line-height: 0;
       transform: translateY(-15%);
     `,
@@ -168,6 +175,8 @@ const getSeverityTileStyles = (
 
 export interface InvestigationSeverityTilesProps {
   severityCounts: SeverityCounts;
+  /** How many of each tier's counted investigations did not finish their latest run. */
+  failedSeverityCounts: SeverityCounts;
   /** Severities that have at least one open investigation before search/list filters. */
   presentSeverities: ReadonlySet<Severity>;
   /** Severities whose list section is currently rendered (and can be scrolled to). */
@@ -180,6 +189,7 @@ export interface InvestigationSeverityTilesProps {
 
 export const InvestigationSeverityTiles = ({
   severityCounts,
+  failedSeverityCounts,
   presentSeverities,
   scrollableSeverities,
   newCounts,
@@ -208,6 +218,7 @@ export const InvestigationSeverityTiles = ({
         const countIsMuted = isMuted || count === 0;
         const newCount = newCounts?.[severity] ?? 0;
         const hasNew = !countIsMuted && newCount > 0;
+        const failedCount = failedSeverityCounts[severity];
 
         return (
           <EuiFlexItem key={severity} css={isMobile ? styles.mobileTile : undefined}>
@@ -268,29 +279,28 @@ export const InvestigationSeverityTiles = ({
                         />
                       </EuiFlexItem>
                     ) : (
-                      <EuiFlexItem grow={false}>
+                      <EuiFlexItem grow={false} css={styles.countWrapper}>
                         <EuiTitle
                           size="l"
                           css={[styles.count, countIsMuted ? styles.countMuted : undefined]}
                         >
-                          <span css={hasNew ? styles.countWithNew : undefined}>
-                            <span
-                              aria-label={i18n.translate(
-                                'xpack.nightshift.investigations.severityTileCountAriaLabel',
-                                {
-                                  defaultMessage: '{severityLabel} investigation count: {count}',
-                                  values: { severityLabel: getSeverityLabel(severity), count },
-                                }
-                              )}
-                              data-test-subj={`nightshiftSeverityTileCount-${severity}`}
-                            >
-                              {count}
-                            </span>
+                          <span
+                            aria-label={i18n.translate(
+                              'xpack.nightshift.investigations.severityTileCountAriaLabel',
+                              {
+                                defaultMessage: '{severityLabel} investigation count: {count}',
+                                values: { severityLabel: getSeverityLabel(severity), count },
+                              }
+                            )}
+                            data-test-subj={`nightshiftSeverityTileCount-${severity}`}
+                          >
+                            {count}
+                          </span>
+                        </EuiTitle>
+                        {(hasNew || failedCount > 0) && (
+                          <span css={styles.markers}>
                             {hasNew && (
-                              <span
-                                css={styles.newDot}
-                                data-test-subj={`nightshiftSeverityTileNew-${severity}`}
-                              >
+                              <span data-test-subj={`nightshiftSeverityTileNew-${severity}`}>
                                 <EuiIconTip
                                   type="dot"
                                   size="s"
@@ -302,8 +312,17 @@ export const InvestigationSeverityTiles = ({
                                 />
                               </span>
                             )}
+                            {failedCount > 0 && (
+                              <EuiIcon
+                                type="dot"
+                                color="danger"
+                                size="s"
+                                title={getFailedDotTitle(failedCount)}
+                                data-test-subj={`nightshiftSeverityTileFailedDot-${severity}`}
+                              />
+                            )}
                           </span>
-                        </EuiTitle>
+                        )}
                       </EuiFlexItem>
                     )}
                   </EuiFlexGroup>

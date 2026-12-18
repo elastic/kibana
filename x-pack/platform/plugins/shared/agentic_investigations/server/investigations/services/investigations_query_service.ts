@@ -53,7 +53,7 @@ import type { SubjectsService } from '../../subjects/services/subjects_service';
 import { retryWhileShardUnavailable } from '../../investigation_attachments';
 import { MAX_INVESTIGATION_CANDIDATE_CONVERSATION_IDS } from '../../investigation_attachments/attachment_doc_service';
 import { bulkGetReadableConversations } from './readable_conversation_ids';
-import type { InProgressResolver } from './in_progress';
+import type { InProgressResolver, RunState } from './in_progress';
 
 /** Bound on the proposals one investigation read returns. */
 const MAX_INVESTIGATION_PROPOSALS = 100;
@@ -121,22 +121,34 @@ export class InvestigationsQueryService {
   async get(request: KibanaRequest, id: string): Promise<Investigation> {
     const conversation = await this.getInvestigationConversation(request, id);
     const spaceId = this.deps.getSpaceId(request);
-    const [subjects, impact, hypotheses, inProgress, proposals] = await Promise.all([
-      this.deps.getSubjectsService().listByConversationIds([id], spaceId),
-      this.deps.getImpactService().findByConversationId(id, spaceId),
-      this.deps.getHypothesesService().findByConversationId(id, spaceId),
-      this.deps.inProgress.isInProgress(request, spaceId, conversation),
-      this.listProposals(request, id, spaceId),
-    ]);
+    const [subjects, impact, hypotheses, runStates, proposals, pendingProposalCounts] =
+      await Promise.all([
+        this.deps.getSubjectsService().listByConversationIds([id], spaceId),
+        this.deps.getImpactService().findByConversationId(id, spaceId),
+        this.deps.getHypothesesService().findByConversationId(id, spaceId),
+        this.deps.inProgress.findRunStates(request, spaceId, [conversation]),
+        this.listProposals(request, id, spaceId),
+        // Counted as a list counts it, so a failed run reads the same in the list and here.
+        countPendingProposals({
+          proposals: this.deps.getProposals(),
+          request,
+          conversationIds: [id],
+          spaceId,
+          logger: this.deps.logger,
+        }),
+      ]);
 
     const removed = removedAttachmentIds(conversation.attachments);
     const visibleHypotheses = hypotheses && !removed.has(hypotheses.id) ? hypotheses : undefined;
     return {
       ...toSummary({
         conversation,
-        inProgress,
+        runState: runStates.get(id),
         subjects: subjects.filter(({ id: docId }) => !removed.has(docId)),
         impact: impact && !removed.has(impact.id) ? impact : undefined,
+      }),
+      ...(pendingProposalCounts && {
+        pending_proposal_count: pendingProposalCounts.get(id) ?? 0,
       }),
       ...(visibleHypotheses && { hypotheses: toHypothesesResponse(visibleHypotheses) }),
       proposals,
@@ -151,7 +163,7 @@ export class InvestigationsQueryService {
     const spaceId = this.deps.getSpaceId(request);
     const client = await this.deps.getConversationClient(request);
 
-    const { candidates, inProgressIds } = await this.findCandidates({
+    const { candidates, runStates } = await this.findCandidates({
       request,
       client,
       spaceId,
@@ -172,7 +184,7 @@ export class InvestigationsQueryService {
       client,
       spaceId,
       conversations: candidates.slice(start, start + perPage),
-      inProgressIds,
+      runStates,
     });
     return { results, pagination: { total: candidates.length, page, per_page: perPage } };
   }
@@ -248,11 +260,12 @@ export class InvestigationsQueryService {
   }
 
   /**
-   * The candidates, narrowed by `in_progress` when it is set. In progress needs workflow execution
-   * reads, so it is resolved once, over the capped candidates only: an investigation in progress
-   * beyond the first {@link MAX_INVESTIGATION_CANDIDATES} is not found, and the candidates the
-   * filter removes are not replaced. The ids in progress are returned so the page reports the
-   * state the filter used.
+   * The candidates, narrowed by `in_progress` and `failed` when they are set. Both need workflow
+   * execution reads, so they are resolved once, over the capped candidates only: an investigation
+   * in progress or failed beyond the first {@link MAX_INVESTIGATION_CANDIDATES} is not found, and
+   * the candidates the filters remove are not replaced. The run states are returned so the page
+   * reports the state the filters used. They hold no run details: the page adds those for the
+   * investigations it shows.
    */
   private async findCandidates({
     request,
@@ -266,24 +279,29 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
-  }): Promise<{ candidates: ConversationSummary[]; inProgressIds?: Set<string> }> {
+  }): Promise<{ candidates: ConversationSummary[]; runStates?: Map<string, RunState> }> {
     const candidates = await this.readCandidates({ spaceId, filters, ...rest });
-    if (filters.in_progress === undefined) {
+    const { in_progress: inProgress, failed } = filters;
+    if (inProgress === undefined && failed === undefined) {
       return { candidates };
     }
-    const inProgressIds = await this.deps.inProgress.findInProgressIds(
-      request,
-      spaceId,
-      candidates
-    );
+    const runStates = await this.deps.inProgress.findRunStates(request, spaceId, candidates, {
+      includeDetails: false,
+    });
     return {
-      candidates: candidates.filter(({ id }) => inProgressIds.has(id) === filters.in_progress),
-      inProgressIds,
+      candidates: candidates.filter(({ id }) => {
+        const state = runStates.get(id);
+        return (
+          (inProgress === undefined || (state?.inProgress ?? false) === inProgress) &&
+          (failed === undefined || (state?.lastUnsuccessfulRun !== undefined) === failed)
+        );
+      }),
+      runStates,
     };
   }
 
   /**
-   * Every investigation the caller can read that matches the filters other than `in_progress`,
+   * Every investigation the caller can read that matches the filters other than `in_progress` and `failed`,
    * capped at {@link MAX_INVESTIGATION_CANDIDATES}, the first ones in `compare` order. The cap
    * applies only after the access check and those filters, so investigations the caller cannot
    * read, or that a filter Agent Builder cannot apply drops, never take a candidate slot.
@@ -421,25 +439,49 @@ export class InvestigationsQueryService {
     );
   }
 
+  /**
+   * The run states with the details of the runs of investigations that have no title yet: the
+   * title the run started with stands in for it. A listing never needs the details of the others,
+   * and reading them costs one execution read each, which adds up when many runs fail at once.
+   */
+  private async addTitleRunDetails(
+    request: KibanaRequest,
+    spaceId: string,
+    conversations: ConversationSummary[],
+    states: Map<string, RunState>
+  ): Promise<Map<string, RunState>> {
+    const untitled = new Map(
+      conversations.flatMap(({ id, title }) => {
+        const state = states.get(id);
+        return state && isInvestigationTitlePending(title) ? [[id, state] as const] : [];
+      })
+    );
+    if (untitled.size === 0) {
+      return states;
+    }
+    const detailed = await this.deps.inProgress.addRunDetails(request, spaceId, untitled);
+    return new Map([...states, ...detailed]);
+  }
+
   private async hydrate({
     request,
     client,
     spaceId,
     conversations,
-    inProgressIds: resolvedInProgressIds,
+    runStates: resolvedRunStates,
   }: {
     request: KibanaRequest;
     client: ConversationPublicClient;
     spaceId: string;
     conversations: ConversationSummary[];
-    /** Already resolved for these conversations by the `in_progress` filter. */
-    inProgressIds?: Set<string>;
+    /** Already resolved, without run details, by the `in_progress` or `failed` filter. */
+    runStates?: Map<string, RunState>;
   }): Promise<InvestigationSummary[]> {
     if (conversations.length === 0) {
       return [];
     }
     const ids = conversations.map(({ id }) => id);
-    const [subjects, impacts, pendingProposalCounts, inProgressIds] = await Promise.all([
+    const [subjects, impacts, pendingProposalCounts, runStates] = await Promise.all([
       this.deps.getSubjectsService().listByConversationIds(ids, spaceId),
       this.deps.getImpactService().listByConversationIds(ids, spaceId),
       countPendingProposals({
@@ -449,8 +491,12 @@ export class InvestigationsQueryService {
         spaceId,
         logger: this.deps.logger,
       }),
-      resolvedInProgressIds ??
-        this.deps.inProgress.findInProgressIds(request, spaceId, conversations),
+      (resolvedRunStates
+        ? Promise.resolve(resolvedRunStates)
+        : this.deps.inProgress.findRunStates(request, spaceId, conversations, {
+            includeDetails: false,
+          })
+      ).then((states) => this.addTitleRunDetails(request, spaceId, conversations, states)),
     ]);
     const subjectsByConversation = groupBy(subjects, ({ conversationId }) => conversationId);
     const impactByConversation = new Map(impacts.map((impact) => [impact.conversationId, impact]));
@@ -473,7 +519,7 @@ export class InvestigationsQueryService {
       const impact = impactByConversation.get(conversation.id);
       const summary = toSummary({
         conversation,
-        inProgress: inProgressIds.has(conversation.id),
+        runState: runStates.get(conversation.id),
         subjects: (subjectsByConversation.get(conversation.id) ?? []).filter(
           ({ id }) => !removed.has(id)
         ),
@@ -595,9 +641,10 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
     const closed = nodeBuilder.is('metadata.status', 'closed');
     clauses.push(statuses[0] === 'closed' ? closed : nodeTypes.function.buildNode('not', closed));
   }
-  if (filters.in_progress === true) {
-    // Only an open investigation with a recorded workflow execution can be in progress. The lone
-    // wildcard node is an `exists` query; the string '*' would match that literal value.
+  if (filters.in_progress === true || filters.failed === true) {
+    // Only an open investigation with a recorded workflow execution can be in progress or have a
+    // failed run. The lone wildcard node is an `exists` query; the string '*' would match that
+    // literal value.
     clauses.push(
       nodeTypes.function.buildNode('not', nodeBuilder.is('metadata.status', 'closed')),
       nodeBuilder.is('metadata.workflow_execution_ids', nodeTypes.wildcard.buildNode('*'))
@@ -727,7 +774,7 @@ export const toMetadata = (
 
 const toSummary = ({
   conversation,
-  inProgress,
+  runState,
   subjects,
   impact,
 }: {
@@ -735,23 +782,32 @@ const toSummary = ({
     ConversationSummary,
     'id' | 'title' | 'created_at' | 'updated_at' | 'agent_id' | 'metadata'
   >;
-  inProgress: boolean;
+  runState: RunState | undefined;
   subjects: InvestigationSubject[];
   impact: Impact | undefined;
-}): InvestigationSummary => ({
-  id: conversation.id,
-  title: conversation.title,
-  title_pending: isInvestigationTitlePending(conversation.title),
-  created_at: conversation.created_at,
-  updated_at: conversation.updated_at,
-  agent_id: conversation.agent_id,
-  metadata: toMetadata(conversation.metadata),
-  in_progress: inProgress,
-  subjects: [...subjects]
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map(toSubjectResponse),
-  ...(impact && { impact: toImpactResponse(impact) }),
-});
+}): InvestigationSummary => {
+  const lastRun = runState?.lastUnsuccessfulRun;
+  const titlePending = isInvestigationTitlePending(conversation.title);
+  // Agent Builder titles an investigation from a completed round, so one whose run failed before
+  // that has none. The title the run started with stands in for it.
+  const runTitle = titlePending ? lastRun?.title : undefined;
+  return {
+    id: conversation.id,
+    title: runTitle ?? conversation.title,
+    title_pending: runTitle === undefined && titlePending,
+    created_at: conversation.created_at,
+    updated_at: conversation.updated_at,
+    agent_id: conversation.agent_id,
+    metadata: toMetadata(conversation.metadata),
+    in_progress: runState?.inProgress ?? false,
+    ...(lastRun && { last_run_status: lastRun.status }),
+    ...(lastRun?.reason !== undefined && { failure_reason: lastRun.reason }),
+    subjects: [...subjects]
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map(toSubjectResponse),
+    ...(impact && { impact: toImpactResponse(impact) }),
+  };
+};
 
 const toSubjectResponse = (subject: InvestigationSubject): InvestigationSubjectResponse => ({
   type: subject.subjectType,

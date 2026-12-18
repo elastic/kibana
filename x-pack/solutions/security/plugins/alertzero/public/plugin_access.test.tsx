@@ -75,6 +75,7 @@ const setup = (serverless: boolean) => {
     agenticInvestigations: {
       registerImpactEntityOpener: jest.fn(),
       registerInvestigationOverviewCallout: jest.fn(() => jest.fn()),
+      registerInvestigationRetry: jest.fn(() => jest.fn()),
       InvestigationCard: () => null,
     },
   });

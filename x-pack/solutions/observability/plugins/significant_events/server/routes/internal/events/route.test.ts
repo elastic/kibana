@@ -330,7 +330,10 @@ describe('GET /internal/significant_events/events', () => {
       sourceIds: ['logs.test'],
       topologyFeatureIds: ['checkout-service'],
       search: 'noise',
-      investigation: { states: ['in_progress'], episodes: { inProgress: [], completed: [] } },
+      investigation: {
+        states: ['in_progress'],
+        episodes: { inProgress: [], failed: [], completed: [] },
+      },
       sortField: 'severity',
       sortOrder: 'asc',
       page: 2,
@@ -743,12 +746,18 @@ describe('events investigation state', () => {
 
   it('gives each hit the state of the investigation of its alert, resolved on its own', async () => {
     const { params } = listHandlerParams({
-      hits: [eventWithEpisode('ep-run'), eventWithEpisode('ep-done'), eventWithEpisode('ep-none')],
+      hits: [
+        eventWithEpisode('ep-run'),
+        eventWithEpisode('ep-done'),
+        eventWithEpisode('ep-failed'),
+        eventWithEpisode('ep-none'),
+      ],
       server: {
         agenticInvestigations: createInvestigationsReader({
           investigations: [
             { id: 'inv-run', alertIds: ['ep-run'], inProgress: true },
             { id: 'inv-done', alertIds: ['ep-done'], open: false },
+            { id: 'inv-failed', alertIds: ['ep-failed'], lastRunStatus: 'failed' },
           ],
         }),
       },
@@ -761,6 +770,7 @@ describe('events investigation state', () => {
     ).toEqual([
       ['in_progress', 'inv-run'],
       ['completed', 'inv-done'],
+      ['failed', 'inv-failed'],
       ['not_started', undefined],
     ]);
     expect(response.investigation_window_truncated).toBeUndefined();
@@ -787,7 +797,7 @@ describe('events investigation state', () => {
         expect.objectContaining({
           investigation: {
             states: ['in_progress'],
-            episodes: { inProgress: ['ep-run'], completed: ['ep-done'] },
+            episodes: { inProgress: ['ep-run'], failed: [], completed: ['ep-done'] },
           },
         })
       );
@@ -854,6 +864,7 @@ describe('events investigation state', () => {
       const { investigationEpisodes } = countFacets.mock.calls[0][0];
       await expect(investigationEpisodes).resolves.toEqual({
         inProgress: ['ep-run'],
+        failed: [],
         completed: [],
       });
       expect(response.investigation_window_truncated).toBe(true);

@@ -128,7 +128,7 @@ export interface SignificantEventResponse extends SignificantEvent {
    * Where the investigation of this event's alert stands, set by the events list. `unknown` means
    * the lookup failed, not that there is no investigation.
    */
-  investigation_state?: 'not_started' | 'in_progress' | 'completed' | 'unknown';
+  investigation_state?: 'not_started' | 'in_progress' | 'failed' | 'completed' | 'unknown';
   /** The investigation `investigation_state` refers to, when the list resolved one. */
   investigation_id?: string;
 }

@@ -34,7 +34,8 @@ const IN_PROGRESS_REFETCH_INTERVAL_MS = 5_000;
 
 /**
  * `not-rated` holds the investigations nothing works on that have no severity: the agent did not
- * record one, for example because its run ended early. There is no failed state.
+ * record one, for example because its run ended early. A run that did not finish leaves the
+ * investigation in its severity section, marked failed or incomplete.
  */
 export type InvestigationSectionId = 'in-progress' | Severity | 'not-rated' | 'closed';
 
@@ -45,6 +46,8 @@ export interface InvestigationSectionState extends FetchInvestigationsResult {
 export interface InvestigationSectionsResult {
   sections: InvestigationSectionState[];
   severityCounts: SeverityCounts;
+  /** How many of those counted investigations did not finish their latest run. */
+  failedSeverityCounts: SeverityCounts;
   /**
    * Open finished counts with the page time window but without the search query.
    * Tiles use this so a filter that zeros a tier does not treat that tier as never present.
@@ -154,6 +157,16 @@ export const useInvestigationSections = ({
     ...(updatedBefore ? { updated_before: updatedBefore } : {}),
   };
 
+  const fetchSeverityCounts = (
+    filters: Record<string, string | boolean>,
+    signal: AbortSignal | undefined
+  ) =>
+    http.get<InvestigationSeverityCounts>(SHARED_INVESTIGATIONS_SEVERITY_COUNTS_URL, {
+      version: SHARED_INVESTIGATIONS_API_VERSION,
+      query: { in_progress: false, status: 'open', ...filters },
+      signal,
+    });
+
   // A running investigation starts at medium and its severity can still change, so it is not
   // counted under a tier until it finishes — same as the sections below. Open-only so tiles,
   // section lists, and the hero "needs you" / status dot stay aligned.
@@ -167,16 +180,26 @@ export const useInvestigationSections = ({
     ],
     enabled: agenticInvestigations != null,
     queryFn: ({ signal }) =>
-      http.get<InvestigationSeverityCounts>(SHARED_INVESTIGATIONS_SEVERITY_COUNTS_URL, {
-        version: SHARED_INVESTIGATIONS_API_VERSION,
-        query: {
-          in_progress: false,
-          status: 'open',
-          ...(query ? { query } : {}),
-          ...severityCountsTimeQuery,
-        },
-        signal,
-      }),
+      fetchSeverityCounts({ ...(query ? { query } : {}), ...severityCountsTimeQuery }, signal),
+    keepPreviousData: true,
+  });
+
+  // The same counts narrowed to investigations whose latest run did not finish, so a tile can mark
+  // a tier that holds one. Like the filtered counts, it follows the search.
+  const failedSeverityCountsQuery = useQuery({
+    queryKey: [
+      ...NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY,
+      'failedSeverityCounts',
+      query,
+      updatedAfter,
+      updatedBefore,
+    ],
+    enabled: agenticInvestigations != null,
+    queryFn: ({ signal }) =>
+      fetchSeverityCounts(
+        { failed: true, ...(query ? { query } : {}), ...severityCountsTimeQuery },
+        signal
+      ),
     keepPreviousData: true,
   });
 
@@ -191,16 +214,7 @@ export const useInvestigationSections = ({
       updatedBefore,
     ],
     enabled: agenticInvestigations != null && hasSearchQuery,
-    queryFn: ({ signal }) =>
-      http.get<InvestigationSeverityCounts>(SHARED_INVESTIGATIONS_SEVERITY_COUNTS_URL, {
-        version: SHARED_INVESTIGATIONS_API_VERSION,
-        query: {
-          in_progress: false,
-          status: 'open',
-          ...severityCountsTimeQuery,
-        },
-        signal,
-      }),
+    queryFn: ({ signal }) => fetchSeverityCounts(severityCountsTimeQuery, signal),
     keepPreviousData: true,
   });
 
@@ -211,13 +225,16 @@ export const useInvestigationSections = ({
   const { refetch: refetchNotRated } = notRated;
   const { refetch: refetchClosed } = closed;
   const { refetch: refetchSeverityCounts } = severityCountsQuery;
+  const { refetch: refetchFailedSeverityCounts } = failedSeverityCountsQuery;
   const { refetch: refetchUnfilteredSeverityCounts } = unfilteredSeverityCountsQuery;
 
   // An investigation leaving the in-progress section landed in one of the others, so the rest are
-  // stale the moment one finishes. Two signals are needed to see that: a loaded id disappearing
+  // stale the moment one finishes; one entering it left one of the others, so they are stale then
+  // too. Two signals are needed to see that: a loaded id disappearing
   // catches one finishing while another starts in the same tick, which leaves the total flat; a
   // shrinking total catches one finishing past the loaded window, where the loaded ids never move.
   const inProgressInvestigations = inProgress.investigations;
+  const hasInProgressBaseline = useRef(false);
   const previousInProgress = useRef({
     query: filterKey,
     total: inProgress.matchTotal,
@@ -225,7 +242,8 @@ export const useInvestigationSections = ({
   });
 
   useEffect(() => {
-    if (inProgress.isPreviousData) {
+    // The first page arriving is not a change: there is nothing earlier to compare it with.
+    if (inProgress.isPreviousData || inProgress.isInitialLoading) {
       return;
     }
 
@@ -233,14 +251,26 @@ export const useInvestigationSections = ({
     const previous = previousInProgress.current;
     previousInProgress.current = { query: filterKey, total: inProgress.matchTotal, ids };
 
-    if (previous.query !== filterKey) {
+    if (previous.query !== filterKey || !hasInProgressBaseline.current) {
+      hasInProgressBaseline.current = true;
       return;
     }
 
-    const hasFinished =
+    // One leaving the in-progress section lands in another one. One entering it from another one
+    // (a retried investigation) is still listed there until that section is read again; new work
+    // is listed nowhere yet, so it needs no refetch.
+    const hasLeft =
       inProgress.matchTotal < previous.total || [...previous.ids].some((id) => !ids.has(id));
+    const listedElsewhere = toInvestigationIds([
+      ...critical.investigations,
+      ...high.investigations,
+      ...medium.investigations,
+      ...low.investigations,
+      ...notRated.investigations,
+    ]);
+    const hasEntered = [...ids].some((id) => !previous.ids.has(id) && listedElsewhere.has(id));
 
-    if (!hasFinished) {
+    if (!hasLeft && !hasEntered) {
       return;
     }
 
@@ -251,6 +281,7 @@ export const useInvestigationSections = ({
     refetchNotRated();
     refetchClosed();
     void refetchSeverityCounts();
+    void refetchFailedSeverityCounts();
     if (hasSearchQuery) {
       void refetchUnfilteredSeverityCounts();
     }
@@ -259,7 +290,13 @@ export const useInvestigationSections = ({
     hasSearchQuery,
     inProgress.matchTotal,
     inProgress.isPreviousData,
+    inProgress.isInitialLoading,
     inProgressInvestigations,
+    critical.investigations,
+    high.investigations,
+    medium.investigations,
+    low.investigations,
+    notRated.investigations,
     refetchCritical,
     refetchHigh,
     refetchMedium,
@@ -267,6 +304,7 @@ export const useInvestigationSections = ({
     refetchNotRated,
     refetchClosed,
     refetchSeverityCounts,
+    refetchFailedSeverityCounts,
     refetchUnfilteredSeverityCounts,
   ]);
 
@@ -292,6 +330,11 @@ export const useInvestigationSections = ({
     [severityCountsQuery.data]
   );
 
+  const failedSeverityCounts = useMemo(
+    () => toSeverityCounts(failedSeverityCountsQuery.data),
+    [failedSeverityCountsQuery.data]
+  );
+
   const unfilteredSeverityCounts = useMemo(() => {
     if (!hasSearchQuery) {
       return severityCounts;
@@ -311,10 +354,17 @@ export const useInvestigationSections = ({
       section.refetch();
     }
     void refetchSeverityCounts();
+    void refetchFailedSeverityCounts();
     if (hasSearchQuery) {
       void refetchUnfilteredSeverityCounts();
     }
-  }, [sections, refetchSeverityCounts, hasSearchQuery, refetchUnfilteredSeverityCounts]);
+  }, [
+    sections,
+    refetchSeverityCounts,
+    refetchFailedSeverityCounts,
+    hasSearchQuery,
+    refetchUnfilteredSeverityCounts,
+  ]);
 
   // Status toggles in the investigation flyout run on an isolated QueryClient, so closing a
   // finished investigation would not refresh this page's open/closed lists and counts otherwise.
@@ -323,6 +373,7 @@ export const useInvestigationSections = ({
   return {
     sections,
     severityCounts,
+    failedSeverityCounts,
     unfilteredSeverityCounts,
     areSeverityCountsLoading: severityCountsQuery.isInitialLoading,
     areUnfilteredSeverityCountsLoading:

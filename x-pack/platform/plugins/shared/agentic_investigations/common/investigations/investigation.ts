@@ -57,6 +57,12 @@ export const investigationIdSchema = z.string().min(1).max(MAX_ID_LENGTH);
 
 export const investigationIdParamsSchema = z.object({ id: investigationIdSchema });
 
+/** `true`/`false` from a query string, or a boolean from an in-process caller. */
+const booleanFilter = () =>
+  z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .optional();
+
 /** Filters shared by the list and the severity counts. All of them are ANDed. */
 export const investigationFiltersSchema = lazySchema(() =>
   z.object({
@@ -65,13 +71,13 @@ export const investigationFiltersSchema = lazySchema(() =>
     status: multiValued(z.enum(INVESTIGATION_METADATA_STATUSES)),
     /** `none` matches investigations whose severity has not been set. */
     severity: multiValued(z.enum([...INVESTIGATION_SEVERITIES, INVESTIGATION_SEVERITY_NONE])),
+    /** True: only investigations a worker is running for now (see `in_progress`). False: the rest. */
+    in_progress: booleanFilter(),
     /**
-     * True: only investigations a worker is running for now (see `in_progress`). False: the rest.
-     * `true`/`false` from a query string, or a boolean from an in-process caller.
+     * True: only investigations whose latest run did not succeed (see `last_run_status`). False:
+     * the rest. An investigation cannot be both in progress and failed.
      */
-    in_progress: z
-      .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
-      .optional(),
+    failed: booleanFilter(),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
     /** Impacted entity id or name, matched exactly. */
@@ -169,6 +175,9 @@ export interface InvestigationProposalSummary {
   decided_at?: string;
 }
 
+/** The terminal statuses of a run that did not finish its work. */
+export type InvestigationRunFailureStatus = 'failed' | 'timed_out' | 'cancelled';
+
 /** An investigation in a list: the conversation, its metadata, subjects, and impact. */
 export interface InvestigationSummary {
   /** The conversation id. */
@@ -189,6 +198,12 @@ export interface InvestigationSummary {
    * a terminal status, and neither it nor a run below it in its sub-workflow chain waits for input.
    */
   in_progress: boolean;
+  last_run_status?: InvestigationRunFailureStatus;
+  /**
+   * The error the latest unsuccessful run recorded. Absent when it recorded none. A listing reads
+   * it only for investigations that have no title yet, so use a single read for the reason.
+   */
+  failure_reason?: string;
   subjects: InvestigationSubjectResponse[];
   impact?: InvestigationImpactResponse;
   /**

@@ -77,6 +77,7 @@ const withInProgress =
     matchTotal,
     isPreviousData,
     refetchCritical,
+    criticalIds = [],
     refetchClosed = jest.fn(),
   }: {
     ids: string[];
@@ -84,6 +85,7 @@ const withInProgress =
     matchTotal?: number;
     isPreviousData?: boolean;
     refetchCritical: jest.Mock;
+    criticalIds?: string[];
     refetchClosed?: jest.Mock;
   }) =>
   (params: FetchInvestigationsParams) => {
@@ -94,7 +96,7 @@ const withInProgress =
       return sectionResult({ refetch: refetchClosed });
     }
     if (isCritical(params)) {
-      return sectionResult({ total: 3, refetch: refetchCritical });
+      return sectionResult({ ids: criticalIds, total: 3, refetch: refetchCritical });
     }
     return sectionResult();
   };
@@ -213,6 +215,12 @@ describe('useInvestigationSections', () => {
         version: '1',
       })
     );
+    expect(httpGet).toHaveBeenCalledWith(
+      '/internal/investigations/investigations/_severity_counts',
+      expect.objectContaining({
+        query: { in_progress: false, status: 'open', failed: true, query: 'checkout' },
+      })
+    );
   });
 
   it('fetches a no-search severity baseline while a query is active', async () => {
@@ -255,7 +263,8 @@ describe('useInvestigationSections', () => {
 
     await waitFor(() => expect(result.current.severityCounts.critical).toBe(3));
     expect(result.current.unfilteredSeverityCounts).toEqual(result.current.severityCounts);
-    expect(httpGet).toHaveBeenCalledTimes(1);
+    // The tier counts and the failed tier counts.
+    expect(httpGet).toHaveBeenCalledTimes(2);
   });
 
   it('falls back to filtered counts when the no-search baseline fails', async () => {
@@ -411,6 +420,21 @@ describe('useInvestigationSections', () => {
     expect(refetchCritical).not.toHaveBeenCalled();
   });
 
+  it('refetches the sections when a listed investigation moves into progress, as a retry does', () => {
+    const refetchCritical = jest.fn();
+    mockUseFetchInvestigations.mockImplementation(
+      withInProgress({ ids: [], criticalIds: ['failed-a'], refetchCritical })
+    );
+    const { rerender } = renderSections();
+
+    mockUseFetchInvestigations.mockImplementation(
+      withInProgress({ ids: ['failed-a'], criticalIds: ['failed-a'], refetchCritical })
+    );
+    rerender({});
+
+    expect(refetchCritical).toHaveBeenCalledTimes(1);
+  });
+
   it('refetches every section and the severity counts when the status signal bumps', async () => {
     const refetchBySeverity = {
       inProgress: jest.fn(),
@@ -465,6 +489,6 @@ describe('useInvestigationSections', () => {
     expect(refetchBySeverity.low).toHaveBeenCalledTimes(1);
     expect(refetchBySeverity.none).toHaveBeenCalledTimes(1);
     expect(refetchBySeverity.closed).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(2));
   });
 });

@@ -27,17 +27,40 @@ interface Descendant {
   chain: string[];
 }
 
+/** The ids among the given investigations that are in progress. */
+const findInProgressIds = async (
+  resolver: InProgressResolver,
+  conversations: InProgressCandidate[]
+): Promise<Set<string>> => {
+  const states = await resolver.findRunStates(request, SPACE_ID, conversations);
+  return new Set([...states].filter(([, { inProgress }]) => inProgress).map(([id]) => id));
+};
+
 const setup = ({
   statuses = {},
   descendants = [],
   withWorkflowsManagement = true,
+  details = {},
 }: {
   /** Status of each readable workflow execution, by id. Any other id reads as not found. */
   statuses?: Record<string, ExecutionStatus>;
   /** Readable runs below others in a sub-workflow chain. */
   descendants?: Descendant[];
   withWorkflowsManagement?: boolean;
+  /** `error` and `title` input of readable executions, by id. */
+  details?: Record<string, { error?: string; title?: string } | Error>;
 } = {}) => {
+  const getWorkflowExecution = jest.fn(async (id: string) => {
+    const detail = details[id];
+    if (detail instanceof Error) {
+      throw detail;
+    }
+    return {
+      id,
+      ...(detail?.error && { error: { type: 'Error', message: detail.error } }),
+      context: { inputs: { ...(detail?.title && { title: detail.title }) } },
+    };
+  });
   const getWorkflowExecutionStatuses = jest.fn(async (ids: string[]) =>
     ids
       .filter((id) => statuses[id] !== undefined)
@@ -66,12 +89,19 @@ const setup = ({
       withWorkflowsManagement
         ? ({
             getWorkflowExecutionStatuses,
+            getWorkflowExecution,
             getDescendantExecutionStatusCounts,
           } as unknown as WorkflowsServerPluginSetup['management'])
         : undefined,
     logger,
   });
-  return { resolver, getWorkflowExecutionStatuses, getDescendantExecutionStatusCounts, logger };
+  return {
+    resolver,
+    getWorkflowExecutionStatuses,
+    getWorkflowExecution,
+    getDescendantExecutionStatusCounts,
+    logger,
+  };
 };
 
 describe('InProgressResolver', () => {
@@ -89,7 +119,7 @@ describe('InProgressResolver', () => {
       },
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('running', { workflow_execution_ids: ['exec-running'] }),
       investigation('done', { workflow_execution_ids: ['exec-done', 'exec-failed'] }),
       investigation('handed-over', { workflow_execution_ids: ['exec-done', 'exec-waiting'] }),
@@ -103,7 +133,7 @@ describe('InProgressResolver', () => {
       statuses: { 'exec-approval': ExecutionStatus.WAITING_FOR_INPUT },
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('approval', { workflow_execution_ids: ['exec-approval'] }),
     ]);
 
@@ -116,7 +146,7 @@ describe('InProgressResolver', () => {
       statuses: { 'exec-1': ExecutionStatus.RUNNING },
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('closed', { status: 'closed', workflow_execution_ids: ['exec-1'] }),
       investigation('no-executions'),
       investigation('empty-executions', { workflow_execution_ids: [] }),
@@ -147,7 +177,7 @@ describe('InProgressResolver', () => {
       ],
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('parked', { workflow_execution_ids: ['worker-parked'] }),
       investigation('parked-async', { workflow_execution_ids: ['worker-async'] }),
     ]);
@@ -161,7 +191,7 @@ describe('InProgressResolver', () => {
       descendants: [{ id: 'child', status: ExecutionStatus.RUNNING, chain: ['worker'] }],
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('working', { workflow_execution_ids: ['worker'] }),
     ]);
 
@@ -176,7 +206,7 @@ describe('InProgressResolver', () => {
       descendants: [{ id: 'gate', status: ExecutionStatus.WAITING_FOR_INPUT, chain: ['other'] }],
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('follow-up', { workflow_execution_ids: ['follow-up'] }),
     ]);
 
@@ -189,7 +219,7 @@ describe('InProgressResolver', () => {
       descendants: [{ id: 'child', status: ExecutionStatus.COMPLETED, chain: ['worker'] }],
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('resuming', { workflow_execution_ids: ['worker'] }),
     ]);
 
@@ -200,7 +230,7 @@ describe('InProgressResolver', () => {
     // A child created without a refresh, or one that predates the execution chain.
     const { resolver } = setup({ statuses: { worker: ExecutionStatus.WAITING_FOR_CHILD } });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('starting', { workflow_execution_ids: ['worker'] }),
     ]);
 
@@ -217,7 +247,7 @@ describe('InProgressResolver', () => {
       descendants: [{ id: 'child', status: ExecutionStatus.RUNNING, chain: ['b'] }],
     });
 
-    await resolver.findInProgressIds(request, SPACE_ID, [
+    await findInProgressIds(resolver, [
       investigation('one', { workflow_execution_ids: ['a', 'done'] }),
       investigation('two', { workflow_execution_ids: ['b'] }),
     ]);
@@ -234,7 +264,7 @@ describe('InProgressResolver', () => {
       statuses: { done: ExecutionStatus.COMPLETED },
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('a', { workflow_execution_ids: ['done'] }),
     ]);
 
@@ -247,7 +277,7 @@ describe('InProgressResolver', () => {
       statuses: { shared: ExecutionStatus.COMPLETED, own: ExecutionStatus.RUNNING },
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('a', { workflow_execution_ids: ['shared'] }),
       investigation('b', { workflow_execution_ids: ['shared', 'own'] }),
     ]);
@@ -262,7 +292,7 @@ describe('InProgressResolver', () => {
   it('counts a workflow execution that cannot be read as finished', async () => {
     const { resolver } = setup({ statuses: { readable: ExecutionStatus.RUNNING } });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('missing', { workflow_execution_ids: ['deleted'] }),
       investigation('running', { workflow_execution_ids: ['deleted', 'readable'] }),
     ]);
@@ -274,7 +304,7 @@ describe('InProgressResolver', () => {
     const { resolver, getWorkflowExecutionStatuses, logger } = setup();
     getWorkflowExecutionStatuses.mockRejectedValue(new Error('index unavailable'));
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('a', { workflow_execution_ids: ['exec-1'] }),
     ]);
 
@@ -288,7 +318,7 @@ describe('InProgressResolver', () => {
     });
     getDescendantExecutionStatusCounts.mockRejectedValue(new Error('executions index unavailable'));
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('a', { workflow_execution_ids: ['exec-1'] }),
     ]);
 
@@ -303,7 +333,7 @@ describe('InProgressResolver', () => {
       withWorkflowsManagement: false,
     });
 
-    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+    const ids = await findInProgressIds(resolver, [
       investigation('a', { workflow_execution_ids: ['exec-1'] }),
     ]);
 
@@ -311,24 +341,148 @@ describe('InProgressResolver', () => {
     expect(getWorkflowExecutionStatuses).not.toHaveBeenCalled();
   });
 
-  it('checks one investigation', async () => {
-    const { resolver } = setup({
-      statuses: { running: ExecutionStatus.RUNNING, done: ExecutionStatus.COMPLETED },
+  describe('findRunStates', () => {
+    it('reports the latest run when it failed, timed out, or was cancelled', async () => {
+      const { resolver } = setup({
+        statuses: {
+          failed: ExecutionStatus.FAILED,
+          'timed-out': ExecutionStatus.TIMED_OUT,
+          cancelled: ExecutionStatus.CANCELLED,
+        },
+        details: { failed: { error: ' Sandbox allocate failed ', title: ' Checkout errors ' } },
+      });
+
+      const states = await resolver.findRunStates(request, SPACE_ID, [
+        investigation('a', { workflow_execution_ids: ['failed'] }),
+        investigation('b', { workflow_execution_ids: ['timed-out'] }),
+        investigation('c', { workflow_execution_ids: ['cancelled'] }),
+      ]);
+
+      expect(states.get('a')).toEqual({
+        inProgress: false,
+        lastUnsuccessfulRun: {
+          status: 'failed',
+          executionId: 'failed',
+          reason: 'Sandbox allocate failed',
+          title: 'Checkout errors',
+        },
+      });
+      expect(states.get('b')).toEqual({
+        inProgress: false,
+        lastUnsuccessfulRun: { status: 'timed_out', executionId: 'timed-out' },
+      });
+      expect(states.get('c')).toEqual({
+        inProgress: false,
+        lastUnsuccessfulRun: { status: 'cancelled', executionId: 'cancelled' },
+      });
     });
 
-    await expect(
-      resolver.isInProgress(
+    it('reports no failure when a later run succeeded or is still running', async () => {
+      const { resolver } = setup({
+        statuses: {
+          failed: ExecutionStatus.FAILED,
+          completed: ExecutionStatus.COMPLETED,
+          running: ExecutionStatus.RUNNING,
+        },
+      });
+
+      const states = await resolver.findRunStates(request, SPACE_ID, [
+        investigation('recovered', { workflow_execution_ids: ['failed', 'completed'] }),
+        investigation('retrying', { workflow_execution_ids: ['failed', 'running'] }),
+      ]);
+
+      expect(states.get('recovered')).toEqual({ inProgress: false });
+      expect(states.get('retrying')).toEqual({ inProgress: true });
+    });
+
+    it('skips executions that cannot be read when finding the latest run', async () => {
+      const { resolver } = setup({ statuses: { failed: ExecutionStatus.FAILED } });
+
+      const states = await resolver.findRunStates(request, SPACE_ID, [
+        investigation('a', { workflow_execution_ids: ['failed', 'unreadable'] }),
+      ]);
+
+      expect(states.get('a')?.lastUnsuccessfulRun?.status).toBe('failed');
+    });
+
+    it('does not report a failure for closed investigations', async () => {
+      const { resolver } = setup({ statuses: { failed: ExecutionStatus.FAILED } });
+
+      const states = await resolver.findRunStates(request, SPACE_ID, [
+        investigation('closed', { status: 'closed', workflow_execution_ids: ['failed'] }),
+      ]);
+
+      expect(states.size).toBe(0);
+    });
+
+    it('still reports the failure when the run details cannot be read', async () => {
+      const { resolver } = setup({
+        statuses: { failed: ExecutionStatus.FAILED },
+        details: { failed: new Error('boom') },
+      });
+
+      const states = await resolver.findRunStates(request, SPACE_ID, [
+        investigation('a', { workflow_execution_ids: ['failed'] }),
+      ]);
+
+      expect(states.get('a')).toEqual({
+        inProgress: false,
+        lastUnsuccessfulRun: { status: 'failed', executionId: 'failed' },
+      });
+    });
+
+    it('reads no run details with includeDetails: false, and adds them for the states given', async () => {
+      const { resolver, getWorkflowExecution } = setup({
+        statuses: { failed: ExecutionStatus.FAILED, other: ExecutionStatus.TIMED_OUT },
+        details: { failed: { error: 'boom', title: 'Checkout errors' } },
+      });
+      const candidates = [
+        investigation('a', { workflow_execution_ids: ['failed'] }),
+        investigation('b', { workflow_execution_ids: ['other'] }),
+      ];
+
+      const states = await resolver.findRunStates(request, SPACE_ID, candidates, {
+        includeDetails: false,
+      });
+
+      expect(getWorkflowExecution).not.toHaveBeenCalled();
+      expect(states.get('a')?.lastUnsuccessfulRun).toEqual({
+        status: 'failed',
+        executionId: 'failed',
+      });
+
+      const withDetails = await resolver.addRunDetails(
         request,
         SPACE_ID,
-        investigation('a', { workflow_execution_ids: ['running'] })
-      )
-    ).resolves.toBe(true);
-    await expect(
-      resolver.isInProgress(
+        new Map(states.has('a') ? [['a', { ...states.get('a'), inProgress: false }]] : [])
+      );
+
+      expect(getWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(withDetails.get('a')?.lastUnsuccessfulRun).toEqual({
+        status: 'failed',
+        executionId: 'failed',
+        reason: 'boom',
+        title: 'Checkout errors',
+      });
+      // The states it was given are left as they were.
+      expect(states.get('a')?.lastUnsuccessfulRun?.reason).toBeUndefined();
+    });
+
+    it('reads run details only for investigations whose latest run did not succeed', async () => {
+      const { resolver, getWorkflowExecution } = setup({
+        statuses: { failed: ExecutionStatus.FAILED, completed: ExecutionStatus.COMPLETED },
+      });
+
+      await resolver.findRunStates(request, SPACE_ID, [
+        investigation('a', { workflow_execution_ids: ['failed'] }),
+        investigation('b', { workflow_execution_ids: ['completed'] }),
+      ]);
+
+      expect(getWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(getWorkflowExecution).toHaveBeenCalledWith('failed', SPACE_ID, {
+        omitStepExecutions: true,
         request,
-        SPACE_ID,
-        investigation('b', { workflow_execution_ids: ['done'] })
-      )
-    ).resolves.toBe(false);
+      });
+    });
   });
 });

@@ -43,6 +43,7 @@ import {
   AutomationDailyLimitReachedError,
   InvalidInvestigationContextError,
   InvestigationNotFoundError,
+  InvestigationNotRetryableError,
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
 } from './errors';
@@ -87,6 +88,7 @@ const conversations = {
   bulkGet: jest.fn(),
   create: jest.fn(),
   patchMetadata: jest.fn(),
+  update: jest.fn(),
   addEvents: jest.fn(),
 };
 
@@ -2057,6 +2059,147 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
   });
 });
 
+describe('NightshiftInvestigationsClient.retry()', () => {
+  const runInputs = {
+    message: 'Why is checkout slow?',
+    investigation_id: 'inv-1',
+    subjects: [{ type: 'manual', id: 'inv-1' }],
+    context: { is_follow_up: false, source: 'manual', trigger_type: 'manual' },
+  };
+  const withLatestRun = (status: ExecutionStatus) =>
+    mockManagement.getWorkflowExecution.mockResolvedValue({
+      spaceId: SPACE_ID,
+      effectiveIdentity: INVESTIGATOR_IDENTITY,
+      id: 'exec-2',
+      workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+      status,
+      context: { inputs: runInputs },
+    });
+
+  beforeEach(() => {
+    mockManagement.getWorkflow.mockResolvedValue({
+      id: BOUND_WORKFLOW_ID,
+      enabled: true,
+      valid: true,
+      definition: BOUND_DEFINITION,
+    });
+    mockManagement.runWorkflow.mockResolvedValue('exec-3');
+  });
+
+  it('runs the latest failed run again on the same investigation, as a follow-up', async () => {
+    withConversations(
+      makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-1', 'exec-2'] })
+    );
+    withLatestRun(ExecutionStatus.FAILED);
+
+    await expect(makeClient().retry('inv-1')).resolves.toEqual({ investigation_id: 'inv-1' });
+
+    expect(mockManagement.getWorkflowExecution).toHaveBeenCalledWith(
+      'exec-2',
+      SPACE_ID,
+      expect.anything()
+    );
+    expect(mockManagement.runWorkflow.mock.calls[0][2]).toMatchObject({
+      message: 'Why is checkout slow?',
+      investigation_id: 'inv-1',
+      context: { is_follow_up: true, source: 'manual' },
+    });
+    expect(investigationQuotaCallback).not.toHaveBeenCalled();
+    // Recorded at once, so the investigation reads as in progress before the run records itself.
+    expect(conversations.patchMetadata).toHaveBeenCalledWith('inv-1', {
+      workflow_execution_ids: ['exec-1', 'exec-2', 'exec-3'],
+    });
+  });
+
+  it('reports the retry as a started run, as the run it retries started', async () => {
+    withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-2'] }));
+    mockManagement.getWorkflowExecution.mockResolvedValue({
+      spaceId: SPACE_ID,
+      effectiveIdentity: INVESTIGATOR_IDENTITY,
+      id: 'exec-2',
+      workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+      status: ExecutionStatus.TIMED_OUT,
+      context: {
+        inputs: {
+          ...runInputs,
+          context: {
+            ...runInputs.context,
+            source: 'significant_event',
+            trigger_type: 'automatic',
+            entry_point: 'automation',
+            nightshift_automation_id: 'automation-1',
+            event_id: 'event-1',
+          },
+        },
+      },
+    });
+    const telemetry = { reportInvestigationStarted: jest.fn() };
+
+    await makeClient({ telemetry: telemetry as never }).retry('inv-1');
+
+    // Under the new run, so its end event, which reads the same context, has a start to join.
+    expect(telemetry.reportInvestigationStarted).toHaveBeenCalledWith({
+      investigation_id: 'inv-1',
+      workflow_execution_id: 'exec-3',
+      trigger_type: 'automatic',
+      entry_point: 'automation',
+      subject_type: 'significant_event',
+      is_follow_up: true,
+      automation_id: 'automation-1',
+      event_id: 'event-1',
+      source_workflow_execution_id: undefined,
+    });
+  });
+
+  it('still starts the retry when recording the run fails', async () => {
+    withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-2'] }));
+    withLatestRun(ExecutionStatus.FAILED);
+    conversations.patchMetadata.mockRejectedValue(new Error('conflict'));
+
+    await expect(makeClient().retry('inv-1')).resolves.toEqual({ investigation_id: 'inv-1' });
+  });
+
+  it.each([
+    ['is closed', 'closed' as const, ExecutionStatus.FAILED],
+    ['is still running', 'open' as const, ExecutionStatus.RUNNING],
+    ['succeeded', 'open' as const, ExecutionStatus.COMPLETED],
+  ])('refuses an investigation whose latest run %s', async (_, status, executionStatus) => {
+    withConversations(makeConversation({ id: 'inv-1', status, workflowExecutionIds: ['exec-2'] }));
+    withLatestRun(executionStatus);
+
+    await expect(makeClient().retry('inv-1')).rejects.toThrow(InvestigationNotRetryableError);
+    expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['does not exist', () => withConversations(), {}, InvestigationNotFoundError],
+    [
+      'has no run recorded',
+      () => withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: [] })),
+      {},
+      InvestigationNotRetryableError,
+    ],
+    [
+      'cannot run because the infrastructure is unavailable',
+      () => withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-2'] })),
+      { isInfrastructureAvailable: jest.fn().mockResolvedValue(false) },
+      InvestigationUnavailableError,
+    ],
+    [
+      'cannot run because the service account is not set up',
+      () => withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-2'] })),
+      { isServiceAccountExecutionEnabled: () => false },
+      InvestigationUnavailableError,
+    ],
+  ])('refuses an investigation that %s', async (_, arrange, overrides, errorType) => {
+    arrange();
+    withLatestRun(ExecutionStatus.FAILED);
+
+    await expect(makeClient(overrides).retry('inv-1')).rejects.toThrow(errorType);
+    expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
+  });
+});
+
 describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
   const subjects = [
     { type: 'alert', id: 'alert-1', triggerType: 'automatic' },
@@ -2464,6 +2607,52 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
       });
     }
   );
+
+  // Agent Builder titles only an untitled conversation, so only a failure may title one.
+  it.each([
+    [
+      'titles an untitled investigation whose run failed',
+      'failure',
+      DEFAULT_CONVERSATION_TITLE,
+      true,
+    ],
+    ['keeps the title Agent Builder generated', 'failure', 'Checkout latency regression', false],
+    ['leaves a working run to Agent Builder', 'ensure', DEFAULT_CONVERSATION_TITLE, false],
+  ] as const)('%s', async (_, call, title, titled) => {
+    withExecution();
+    // Created by the start's caller, so the agent account this runs as is not its owner.
+    withConversations(makeConversation({ id: 'inv-1', title, owner: false }));
+    const client = makeClient();
+
+    await (call === 'failure'
+      ? client.ensureForFailure('inv-1', 'exec-1', 'Deadline exceeded')
+      : client.ensureOrCreate('inv-1', 'exec-1'));
+
+    // With converse access: the start created the conversation as its caller, not as the agent
+    // account this runs as, so an owner-only rename would be refused.
+    expect(conversations.update.mock.calls).toEqual(
+      titled ? [[{ id: 'inv-1', title: 'Latency is too high' }, { access: 'converse' }]] : []
+    );
+  });
+
+  it('titles a failed investigation started without a title with its question', async () => {
+    // The start panel sends no title, so the question it derived as the subject summary stands in.
+    withExecution({
+      inputs: {
+        investigation_id: 'inv-1',
+        subjects: [{ type: 'manual', id: 'manual', summary: 'Is checkout dropping requests?' }],
+      },
+    });
+    withConversations(
+      makeConversation({ id: 'inv-1', title: DEFAULT_CONVERSATION_TITLE, owner: false })
+    );
+
+    await makeClient().ensureForFailure('inv-1', 'exec-1', 'Deadline exceeded');
+
+    expect(conversations.update.mock.calls).toEqual([
+      [{ id: 'inv-1', title: 'Is checkout dropping requests?' }, { access: 'converse' }],
+    ]);
+  });
 
   describe('getNotCreatedNoticeContext', () => {
     const notificationDestinations = [

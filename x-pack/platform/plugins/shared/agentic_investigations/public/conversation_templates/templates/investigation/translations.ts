@@ -51,3 +51,60 @@ export const newResultCardAriaLabel = (title: string) =>
     defaultMessage: '{title}, new result',
     values: { title },
   });
+
+export const FAILED_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedLabel',
+  {
+    defaultMessage: 'Failed',
+  }
+);
+
+export const INCOMPLETE_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.investigations.incompleteLabel',
+  { defaultMessage: 'Incomplete' }
+);
+
+export const FAILED_CALLOUT_TITLE = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutTitle',
+  { defaultMessage: 'Investigation failed' }
+);
+
+export const FAILED_CALLOUT_BODY = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutBody',
+  { defaultMessage: "The agent couldn't run, so no results are available." }
+);
+
+export const INCOMPLETE_CALLOUT_TITLE = i18n.translate(
+  'xpack.agenticInvestigations.investigations.incompleteCalloutTitle',
+  { defaultMessage: 'Investigation incomplete' }
+);
+
+export const INCOMPLETE_CALLOUT_BODY = i18n.translate(
+  'xpack.agenticInvestigations.investigations.incompleteCalloutBody',
+  { defaultMessage: "The agent couldn't retrieve all results, so this output is incomplete." }
+);
+
+export const FAILED_CALLOUT_CLOSE = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutClose',
+  { defaultMessage: 'Close' }
+);
+
+export const FAILED_CALLOUT_RETRY = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutRetry',
+  { defaultMessage: 'Retry' }
+);
+
+export const FAILED_CALLOUT_RETRY_ERROR = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutRetryError',
+  { defaultMessage: 'Could not retry the investigation' }
+);
+
+export const FAILED_CALLOUT_RETRYING = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutRetrying',
+  { defaultMessage: 'Retrying…' }
+);
+
+export const FAILED_CALLOUT_RETRY_STARTED = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutRetryStarted',
+  { defaultMessage: 'Retrying the investigation' }
+);

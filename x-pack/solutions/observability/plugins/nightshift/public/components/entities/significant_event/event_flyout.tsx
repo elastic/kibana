@@ -14,6 +14,7 @@ import {
   type FlyoutFooterMenuPanel,
 } from '@kbn/flyout-template';
 import { i18n } from '@kbn/i18n';
+import { getInvestigationFailure } from '@kbn/agentic-investigations-plugin/common';
 import { useInvestigation } from '@kbn/investigation-output';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import type { SignificantEventResponse } from '@kbn/significant-events-schema';
@@ -310,6 +311,11 @@ export function EventFlyout({
   }, [agentBuilder, conversationId]);
   const latestInvestigationInProgress =
     isAwaitingStart || (subjectInvestigation?.in_progress ?? false);
+  // While a start is pending, the listed investigation is an older run: its failure no longer applies.
+  const latestInvestigationFailure =
+    subjectInvestigation && !isAwaitingStart
+      ? getInvestigationFailure(subjectInvestigation)
+      : undefined;
   const actionMenuPanels = useMemo<FlyoutFooterMenuPanel[]>(() => {
     const items: FlyoutFooterMenuItem[] = [];
     if (canManage) {
@@ -481,6 +487,7 @@ export function EventFlyout({
               <FlyoutTemplate.Body.Section title={INVESTIGATION_TITLE}>
                 <EventInvestigationCard
                   inProgress={latestInvestigationInProgress}
+                  failure={latestInvestigationFailure}
                   investigation={investigationDetails}
                   status={investigationStatus}
                   onOpen={handleInvestigationOpen}

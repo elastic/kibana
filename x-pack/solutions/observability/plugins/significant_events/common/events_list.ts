@@ -14,11 +14,12 @@ import type { PaginatedResponse } from './pagination';
 
 /**
  * Investigation progress of an event, read from the investigation of its alert: none, one that is
- * still running, or one that is not.
+ * still running, one whose latest run did not succeed, or one that is done.
  */
 export const SIGNIFICANT_EVENT_INVESTIGATION_STATES = [
   'not_started',
   'in_progress',
+  'failed',
   'completed',
 ] as const;
 export type SignificantEventInvestigationState =

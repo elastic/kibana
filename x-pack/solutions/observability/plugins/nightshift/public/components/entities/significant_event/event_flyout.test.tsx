@@ -555,19 +555,28 @@ describe('EventFlyout', () => {
   });
 
   it.each([
-    { inProgress: false, label: 'Completed' },
-    { inProgress: true, label: 'In progress' },
-  ])(
-    'labels the investigation card $label when in_progress is $inProgress',
-    ({ inProgress, label }) => {
-      mockSubjectInvestigation.mockReturnValue({ id: 'conv-1', in_progress: inProgress });
-      renderFlyout();
+    { investigation: { in_progress: false }, label: 'Completed' },
+    { investigation: { in_progress: true }, label: 'In progress' },
+    {
+      investigation: { in_progress: false, last_run_status: 'failed', metadata: {} },
+      label: 'Failed',
+    },
+    {
+      investigation: {
+        in_progress: false,
+        last_run_status: 'timed_out',
+        metadata: { summary: 'Latency rose after a deploy.' },
+      },
+      label: 'Incomplete',
+    },
+  ])('labels the investigation card $label for $investigation', ({ investigation, label }) => {
+    mockSubjectInvestigation.mockReturnValue({ id: 'conv-1', ...investigation });
+    renderFlyout();
 
-      expect(screen.getByTestId('nightshiftEventInvestigationCard')).toHaveTextContent(
-        `Investigation · ${label}`
-      );
-    }
-  );
+    expect(screen.getByTestId('nightshiftEventInvestigationCard')).toHaveTextContent(
+      `Investigation · ${label}`
+    );
+  });
 
   it('renders the summary section with the summary text', () => {
     renderFlyout();
