@@ -16,10 +16,12 @@ import {
   EuiPanel,
   EuiText,
   EuiToolTip,
+  useEuiFontSize,
   useEuiTheme,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { AiButton } from '@kbn/shared-ux-ai-components';
 
 interface ToolButtonProps {
   iconType: IconType;
@@ -101,6 +103,37 @@ function AddResourceButton({
   );
 }
 
+function BuildWithAiButton({ onClick, isDisabled }: { onClick: () => void; isDisabled: boolean }) {
+  const { euiTheme } = useEuiTheme();
+  const { fontSize } = useEuiFontSize('xs');
+  return (
+    <EuiToolTip
+      content={i18n.translate('xpack.streams.canvas.toolbar.buildWithAiTooltip', {
+        defaultMessage: 'Describe a pipeline and get a draft on the Map to review before you save',
+      })}
+      disableScreenReaderOutput
+    >
+      <AiButton
+        size="s"
+        iconType="sparkles"
+        iconSize="s"
+        onClick={onClick}
+        isDisabled={isDisabled}
+        data-test-subj="streamsCanvasBuildWithAi"
+        // The label matches the ones of the buttons next to it.
+        css={css`
+          font-size: ${fontSize};
+          font-weight: ${euiTheme.font.weight.medium};
+        `}
+      >
+        {i18n.translate('xpack.streams.canvas.toolbar.buildWithAi', {
+          defaultMessage: 'Build with AI',
+        })}
+      </AiButton>
+    </EuiToolTip>
+  );
+}
+
 export interface CanvasToolbarProps {
   onUndo: () => void;
   onRedo: () => void;
@@ -109,6 +142,8 @@ export interface CanvasToolbarProps {
   canUndo: boolean;
   canRedo: boolean;
   canAdd: boolean;
+  /** Opens the chat that drafts pipelines onto the Map. Left out when the chat is unavailable. */
+  onBuildWithAi?: () => void;
 }
 
 /**
@@ -123,6 +158,7 @@ export function CanvasToolbar({
   canUndo,
   canRedo,
   canAdd,
+  onBuildWithAi,
 }: CanvasToolbarProps) {
   const { euiTheme } = useEuiTheme();
 
@@ -202,6 +238,14 @@ export function CanvasToolbar({
             isDisabled={!canAdd}
           />
         </EuiFlexItem>
+        {onBuildWithAi && (
+          <>
+            <EuiFlexItem grow={false}>{verticalRule}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <BuildWithAiButton onClick={onBuildWithAi} isDisabled={!canAdd} />
+            </EuiFlexItem>
+          </>
+        )}
       </EuiFlexGroup>
     </EuiPanel>
   );

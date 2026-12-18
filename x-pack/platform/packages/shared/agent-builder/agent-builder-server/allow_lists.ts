@@ -128,6 +128,9 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   `${internalNamespaces.streams}.update_stream`,
   `${internalNamespaces.streams}.create_partition`,
   `${internalNamespaces.streams}.delete_stream`,
+  `${internalNamespaces.streams}.design_unit`,
+  `${internalNamespaces.streams}.get_unit`,
+  `${internalNamespaces.streams}.get_unit_stats`,
 
   // Custom content panels
   'custom_content_update_panel',
@@ -248,6 +251,7 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
 
   // Platform – Streams
   'streams-management',
+  'streams-map-pipelines',
   'significant-events-management',
   'significant-events-changepoint-analysis',
   'significant-events-ki-grounding',
@@ -379,6 +383,9 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
 
   // Platform – Dashboards
   'platform.dashboard.dashboard_state',
+
+  // Platform – Streams
+  'streams.unit',
 
   // Platform – Streams (significant events)
   'platform.sig_event',
