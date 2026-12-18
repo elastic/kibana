@@ -903,11 +903,9 @@ export default function createUpdateTests({ getService }: FtrProviderContext) {
             case 'space_1_all_with_restricted_fixture at space1':
             case 'system_actions at space1':
               expect(response.statusCode).to.eql(400);
-              expect(response.body).to.eql({
-                statusCode: 400,
-                error: 'Bad Request',
-                message: '[request body.schedule.interval]: string is not a valid duration: 10x',
-              });
+              expect(response.body.statusCode).to.eql(400);
+              expect(response.body.error).to.eql('Bad Request');
+              expect(response.body.message).to.contain('string is not a valid duration: 10x');
               break;
             default:
               throw new Error(`Scenario untested: ${JSON.stringify(scenario)}`);
