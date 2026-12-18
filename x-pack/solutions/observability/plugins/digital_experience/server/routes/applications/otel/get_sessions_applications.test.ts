@@ -9,7 +9,6 @@ import { LOCAL_INDICES } from '../../../../common/indices';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { WebApplicationSummary } from '../../../../common/types/applications';
-import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
 import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import { getSessionsApplications } from './get_sessions_applications';
 import { savedExperienceAggregationKey } from './sessions_search_requests';
@@ -27,6 +26,8 @@ const p75 = (value: number) => ({ values: [{ key: 75, value }] });
 
 const SEARCH_SPAN = 'get_digital_experience_otel_applications_from_sessions';
 const VITALS_SPAN = 'get_digital_experience_otel_application_vitals_from_sessions';
+const SAVED_EXPERIENCE_SPAN =
+  'get_digital_experience_otel_application_saved_experience_from_sessions';
 
 const terms = (...keys: string[]) => ({ buckets: keys.map((key) => ({ key })) });
 
@@ -53,21 +54,28 @@ const application = (key: string, overrides: Record<string, unknown> = {}) => ({
 /** The buckets of the page loads over time, of the sessions that started in the time range. */
 const startedInRange = (buckets: unknown[] = []) => ({ pageLoadsOverTime: { buckets } });
 
-const setup = (aggregations: unknown, vitalsAggregations: unknown = undefined) => {
-  const search = jest.fn(async (spanName: string) => ({
-    aggregations: spanName === VITALS_SPAN ? vitalsAggregations : aggregations,
+const setup = (
+  aggregations: unknown,
+  vitalsAggregations: unknown = undefined,
+  savedExperienceAggregations: unknown = undefined
+) => {
+  const search = jest.fn(async (spanName: string, _request?: unknown) => ({
+    aggregations:
+      spanName === VITALS_SPAN
+        ? vitalsAggregations
+        : spanName === SAVED_EXPERIENCE_SPAN
+          ? savedExperienceAggregations
+          : aggregations,
   }));
   return { tracedEsClient: { search } as unknown as TracedElasticsearchClient, search };
 };
 
 // `strict-app` saved a T of 2 s; every other application has the default.
-const apdexThresholdOf: ApdexThresholdResolver = Object.assign(
-  (serviceName: string) =>
-    serviceName === 'strict-app'
-      ? { thresholdMs: 2000, isDefault: false }
-      : { thresholdMs: 3000, isDefault: true },
-  { savedThresholds: new Map([['strict-app', 2000]]) }
-);
+const SAVED_THRESHOLDS = new Map([['strict-app', 2000]]);
+const apdexThresholdOf = (serviceName: string) =>
+  serviceName === 'strict-app'
+    ? { thresholdMs: 2000, isDefault: false }
+    : { thresholdMs: 3000, isDefault: true };
 
 /** The recorded sessions of each rating, each standing for `sessionsEach` sessions (1 / rate). */
 const ratings = (good: number, tolerating: number, frustrated: number, sessionsEach = 1) => ({
@@ -81,8 +89,16 @@ const ratings = (good: number, tolerating: number, frustrated: number, sessionsE
 /** Summaries that reach past the time range's start. */
 const SUMMARIES = { until: 10, lagThresholdMs: 1, from: 0, summarizedFrom: null };
 
+/** As the route reads them: the saved thresholds of the listed applications only. */
+const getListedThresholds = async (serviceNames: readonly string[]) =>
+  Object.assign(apdexThresholdOf, {
+    savedThresholds: new Map(
+      [...SAVED_THRESHOLDS].filter(([serviceName]) => serviceNames.includes(serviceName))
+    ),
+  });
+
 const PARAMS = {
-  apdexThresholdOf,
+  getApdexThresholds: getListedThresholds,
   summaries: Promise.resolve<SummariesReach | null>(SUMMARIES),
   indices: LOCAL_INDICES,
   start: 1,
@@ -186,15 +202,15 @@ describe('getSessionsApplications', () => {
       buckets: Array<ReturnType<typeof application>>,
       savedExperience: Record<string, unknown> = {}
     ) => {
-      const { tracedEsClient } = setup({
-        environments: terms(),
-        environmentNotDefined: { doc_count: 0 },
-        inEnvironment: {
-          applications: { buckets },
-          startedInRange: startedInRange(),
-          ...savedExperience,
+      const { tracedEsClient } = setup(
+        {
+          environments: terms(),
+          environmentNotDefined: { doc_count: 0 },
+          inEnvironment: { applications: { buckets }, startedInRange: startedInRange() },
         },
-      });
+        undefined,
+        savedExperience
+      );
       const { applications } = await getSessionsApplications({ tracedEsClient, ...PARAMS });
       return (applications as WebApplicationSummary[]).map(({ experience }) => experience);
     };
@@ -244,6 +260,54 @@ describe('getSessionsApplications', () => {
       ]);
     });
 
+    it('reads the saved thresholds of the listed applications only, and rates those with one at it in a search of their own', async () => {
+      const { tracedEsClient, search } = setup(
+        {
+          environments: terms(),
+          environmentNotDefined: { doc_count: 0 },
+          inEnvironment: {
+            applications: {
+              buckets: [application('shop-web'), application('strict-app')],
+            },
+            startedInRange: startedInRange(),
+          },
+        },
+        undefined,
+        { [savedExperienceAggregationKey(2000)]: { buckets: [] } }
+      );
+      const getApdexThresholds = jest.fn(getListedThresholds);
+
+      await getSessionsApplications({ tracedEsClient, ...PARAMS, getApdexThresholds });
+
+      expect(getApdexThresholds).toHaveBeenCalledWith(['shop-web', 'strict-app']);
+      const [, savedRequest] =
+        search.mock.calls.find(([spanName]) => spanName === SAVED_EXPERIENCE_SPAN) ?? [];
+      expect(savedRequest).toMatchObject({
+        query: {
+          bool: { filter: expect.arrayContaining([{ terms: { 'service.name': ['strict-app'] } }]) },
+        },
+        aggs: {
+          [savedExperienceAggregationKey(2000)]: {
+            terms: { field: 'service.name', include: ['strict-app'], size: 1 },
+          },
+        },
+      });
+    });
+
+    it('sends no search of saved ratings when no listed application saved a T', async () => {
+      const { tracedEsClient, search } = setup({
+        environments: terms(),
+        environmentNotDefined: { doc_count: 0 },
+        inEnvironment: {
+          applications: { buckets: [application('shop-web')] },
+          startedInRange: startedInRange(),
+        },
+      });
+      await getSessionsApplications({ tracedEsClient, ...PARAMS });
+
+      expect(search.mock.calls.map(([spanName]) => spanName)).not.toContain(SAVED_EXPERIENCE_SPAN);
+    });
+
     it('has no score for an application with its own T that has no bucket in the terms', async () => {
       expect(
         await experienceOf([application('strict-app', { experience: ratings(10, 0, 0) })], {
@@ -286,15 +350,19 @@ describe('getSessionsApplications', () => {
         },
       });
 
+      const getApdexThresholds = jest.fn(getListedThresholds);
       const { applications } = await getSessionsApplications({
         tracedEsClient,
         ...PARAMS,
+        getApdexThresholds,
         summaries: Promise.resolve(summaries),
       });
 
       expect((applications as WebApplicationSummary[]).map(({ experience }) => experience)).toEqual(
         [null, null]
       );
+      // Nothing is rated, so no threshold is read.
+      expect(getApdexThresholds).not.toHaveBeenCalled();
       // The other metrics of the rows are untouched.
       expect(applications[0]).toMatchObject({ serviceName: 'shop-web', pageLoads: { count: 1 } });
     });
