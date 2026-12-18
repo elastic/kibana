@@ -8,8 +8,15 @@
  */
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
+import {
+  setupResizeObserverMock,
+  cleanResizeObserverMock,
+  setupCanvasMock,
+  cleanCanvasMock,
+  renderChart,
+} from '@kbn/chart-test-jest-helpers';
 
 import type {
   GeometryValue,
@@ -164,6 +171,23 @@ jest.mock('./split_chart', () => {
   };
 });
 
+// Sized chart layout is enabled only for these renders, so other tests keep their unsized render.
+const renderChartWithDebugState = async (props: XYChartRenderProps) => {
+  setupCanvasMock();
+  setupResizeObserverMock();
+  jest.useFakeTimers();
+  try {
+    const { debugState } = await renderChart(props, XYChart, true);
+    return debugState;
+  } finally {
+    cleanup();
+    window._echDebugStateFlag = false;
+    jest.useRealTimers();
+    cleanResizeObserverMock();
+    cleanCanvasMock();
+  }
+};
+
 const getLastProps = <Props,>(component: React.ComponentType<Props>) =>
   jest.mocked(component).mock.lastCall?.[0];
 
@@ -287,22 +311,22 @@ describe('XYChart component', () => {
     };
   });
 
-  test('it renders line', () => {
+  test('it renders line', async () => {
     const { args } = sampleArgs();
 
-    renderWithI18n(
-      <XYChart
-        {...defaultProps}
-        args={{
-          ...args,
-          layers: [{ ...(args.layers[0] as DataLayerConfig), seriesType: 'line' }],
-        }}
-      />
-    );
-    const lineSeries = getRenderedProps(LineSeries);
-    expect(lineSeries).toHaveLength(2);
-    expect(lineSeries[0].yAccessors).toEqual(['a']);
-    expect(lineSeries[1].yAccessors).toEqual(['b']);
+    const debugState = await renderChartWithDebugState({
+      ...defaultProps,
+      args: {
+        ...args,
+        layers: [{ ...(args.layers[0] as DataLayerConfig), seriesType: 'line' }],
+      },
+    });
+    expect(debugState?.lines?.map(({ name }) => name)).toEqual([
+      'Foo - Label A',
+      'Bar - Label A',
+      'Foo - Label B',
+      'Bar - Label B',
+    ]);
   });
 
   describe('date range', () => {
@@ -1136,58 +1160,56 @@ describe('XYChart component', () => {
     checkIfLinesVisibilityIsApplied(false);
   });
 
-  test('it renders bar', () => {
+  test('it renders bar', async () => {
     const { args } = sampleArgs();
-    renderWithI18n(
-      <XYChart
-        {...defaultProps}
-        args={{
-          ...args,
-          layers: [{ ...(args.layers[0] as DataLayerConfig), seriesType: 'bar' }],
-        }}
-      />
-    );
-    const barSeries = getRenderedProps(BarSeries);
-    expect(barSeries).toHaveLength(2);
-    expect(barSeries[0].yAccessors).toEqual(['a']);
-    expect(barSeries[1].yAccessors).toEqual(['b']);
+    const debugState = await renderChartWithDebugState({
+      ...defaultProps,
+      args: {
+        ...args,
+        layers: [{ ...(args.layers[0] as DataLayerConfig), seriesType: 'bar' }],
+      },
+    });
+    expect(debugState?.bars?.map(({ name }) => name)).toEqual([
+      'Foo - Label A',
+      'Bar - Label A',
+      'Foo - Label B',
+      'Bar - Label B',
+    ]);
   });
 
-  test('it renders area', () => {
+  test('it renders area', async () => {
     const { args } = sampleArgs();
-    renderWithI18n(
-      <XYChart
-        {...defaultProps}
-        args={{
-          ...args,
-          layers: [{ ...(args.layers[0] as DataLayerConfig), seriesType: 'area' }],
-        }}
-      />
-    );
-    const areaSeries = getRenderedProps(AreaSeries);
-    expect(areaSeries).toHaveLength(2);
-    expect(areaSeries[0].yAccessors).toEqual(['a']);
-    expect(areaSeries[1].yAccessors).toEqual(['b']);
+    const debugState = await renderChartWithDebugState({
+      ...defaultProps,
+      args: {
+        ...args,
+        layers: [{ ...(args.layers[0] as DataLayerConfig), seriesType: 'area' }],
+      },
+    });
+    expect(debugState?.areas?.map(({ name }) => name)).toEqual([
+      'Foo - Label A',
+      'Bar - Label A',
+      'Foo - Label B',
+      'Bar - Label B',
+    ]);
   });
 
-  test('it renders horizontal bar', () => {
+  test('it renders horizontal bar', async () => {
     const { args } = sampleArgs();
-    renderWithI18n(
-      <XYChart
-        {...defaultProps}
-        args={{
-          ...args,
-          layers: [
-            { ...(args.layers[0] as DataLayerConfig), isHorizontal: true, seriesType: 'bar' },
-          ],
-        }}
-      />
-    );
-    const barSeries = getRenderedProps(BarSeries);
-    expect(barSeries).toHaveLength(2);
-    expect(barSeries[0].yAccessors).toEqual(['a']);
-    expect(barSeries[1].yAccessors).toEqual(['b']);
-    expect(getLastProps(Settings)?.rotation).toEqual(90);
+    const debugState = await renderChartWithDebugState({
+      ...defaultProps,
+      args: {
+        ...args,
+        layers: [{ ...(args.layers[0] as DataLayerConfig), isHorizontal: true, seriesType: 'bar' }],
+      },
+    });
+    expect(debugState?.bars?.map(({ name }) => name)).toEqual([
+      'Foo - Label A',
+      'Bar - Label A',
+      'Foo - Label B',
+      'Bar - Label B',
+    ]);
+    expect(debugState?.axes?.x[0].position).toEqual(Position.Left);
   });
 
   describe('adds bar width safeguard on sparse categorical charts', () => {
@@ -2036,29 +2058,27 @@ describe('XYChart component', () => {
     expect(areaSeries[1].stackAccessors).toHaveLength(1);
   });
 
-  test('it renders stacked horizontal bar', () => {
+  test('it renders stacked horizontal bar', async () => {
     const { args } = sampleArgs();
-    renderWithI18n(
-      <XYChart
-        {...defaultProps}
-        args={{
-          ...args,
-          layers: [
-            {
-              ...(args.layers[0] as DataLayerConfig),
-              seriesType: 'bar',
-              isStacked: true,
-              isHorizontal: true,
-            },
-          ],
-        }}
-      />
-    );
+    const debugState = await renderChartWithDebugState({
+      ...defaultProps,
+      args: {
+        ...args,
+        layers: [
+          {
+            ...(args.layers[0] as DataLayerConfig),
+            seriesType: 'bar',
+            isStacked: true,
+            isHorizontal: true,
+          },
+        ],
+      },
+    });
     const barSeries = getRenderedProps(BarSeries);
     expect(barSeries).toHaveLength(2);
     expect(barSeries[0].stackAccessors).toHaveLength(1);
     expect(barSeries[1].stackAccessors).toHaveLength(1);
-    expect(getLastProps(Settings)?.rotation).toEqual(90);
+    expect(debugState?.axes?.x[0].position).toEqual(Position.Left);
   });
 
   test('it renders stacked bar empty placeholder for no results', () => {
@@ -3229,7 +3249,7 @@ describe('XYChart component', () => {
     });
   });
 
-  test('it should apply the xTitle if is specified', () => {
+  test('it should apply the xTitle if is specified', async () => {
     const { args } = sampleArgs();
 
     args.xAxisConfig = {
@@ -3240,9 +3260,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
+    const debugState = await renderChartWithDebugState({ ...defaultProps, args: { ...args } });
 
-    expect(getRenderedProps(Axis)[0].title).toEqual('My custom x-axis title');
+    expect(debugState?.axes?.x[0].title).toEqual('My custom x-axis title');
   });
 
   test('it should hide the X axis title if the corresponding switch is off', () => {
@@ -3281,7 +3301,7 @@ describe('XYChart component', () => {
     });
   });
 
-  test('it should show the X axis gridlines if the setting is on', () => {
+  test('it should show the X axis gridlines if the setting is on', async () => {
     const { args } = sampleArgs();
 
     args.yAxisConfigs = [
@@ -3306,11 +3326,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
+    const debugState = await renderChartWithDebugState({ ...defaultProps, args: { ...args } });
 
-    expect(getRenderedProps(Axis)[0].gridLine).toMatchObject({
-      visible: true,
-    });
+    expect(debugState?.axes?.x[0].gridlines).not.toHaveLength(0);
   });
 
   test('it should format the boolean values correctly', () => {
