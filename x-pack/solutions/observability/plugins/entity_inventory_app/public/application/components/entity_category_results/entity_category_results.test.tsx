@@ -36,6 +36,9 @@ import {
   getTypeNotAvailableTitle,
 } from '../entity_states/translations';
 import { getUnsupportedMetricText } from '../entity_section/translations';
+import type { EntityInventoryEntityCategory } from '../../../types';
+
+type PageCategory = Exclude<EntityInventoryEntityCategory, 'all'>;
 
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
@@ -66,10 +69,10 @@ const NewRangeButton = () => {
 
 const renderResults = (
   inventoryApi: EntityInventoryApiClient,
-  entityTypeIdPrefix: string | null = 'host'
+  category: PageCategory | null = 'hosts'
 ) => {
   const history = createMemoryHistory();
-  const results = (prefix: string | null) => (
+  const results = (pageCategory: PageCategory | null) => (
     <I18nProvider>
       <EuiProvider>
         <EntityTablePreferencesProvider>
@@ -80,15 +83,15 @@ const renderResults = (
           >
             <EntityTypesProvider>
               <NewRangeButton />
-              <EntityCategoryResults entityTypeIdPrefix={prefix ?? undefined} />
+              <EntityCategoryResults category={pageCategory ?? undefined} />
             </EntityTypesProvider>
           </MockEntityInventoryProvider>
         </EntityTablePreferencesProvider>
       </EuiProvider>
     </I18nProvider>
   );
-  const { rerender, ...rest } = render(results(entityTypeIdPrefix));
-  return { ...rest, showType: (type: string) => rerender(results(type)) };
+  const { rerender, ...rest } = render(results(category));
+  return { ...rest, showCategory: (next: PageCategory) => rerender(results(next)) };
 };
 
 const renderScenario = (scenario: FixtureScenario) =>
@@ -328,20 +331,52 @@ describe('EntityCategoryResults', () => {
   });
 
   it('says the type is not available when it is not registered, without a retry', async () => {
-    renderResults(createFixtureEntityInventoryApiClient(), 'service');
+    const fixtureClient = createFixtureEntityInventoryApiClient();
+    const { types } = await fixtureClient.getTypes({});
+    const getTypes = async () => ({ types: types.filter(({ type }) => type === 'host') });
+    renderResults({ ...fixtureClient, getTypes }, 'kubernetes');
 
     expect(await screen.findByTestId('entityInventoryTypeNotAvailable')).toHaveTextContent(
-      getTypeNotAvailableTitle('service*')
+      getTypeNotAvailableTitle('Kubernetes')
     );
     expect(screen.queryByRole('button', { name: RETRY_LABEL })).not.toBeInTheDocument();
   });
 
+  it('leaves out a type whose id looks like the category but declares none', async () => {
+    const fixtureClient = createFixtureEntityInventoryApiClient();
+    const { types } = await fixtureClient.getTypes({});
+    const getTypes = async () => ({
+      types: [
+        ...types,
+        {
+          ...K8S_DEPLOYMENT_TYPE_FIXTURE,
+          type: 'k8s.statefulset',
+          name: 'K8s StatefulSet',
+          category: undefined,
+        },
+      ],
+    });
+    const getEntities = jest.fn(fixtureClient.getEntities);
+    renderResults({ ...fixtureClient, getTypes, getEntities }, 'kubernetes');
+
+    expect(await screen.findByTestId('entityInventoryTable')).toHaveAttribute(
+      'data-entity-type',
+      'k8s.deployment'
+    );
+    expect(screen.getAllByTestId('entityInventoryTable')).toHaveLength(1);
+    expect(getEntities).not.toHaveBeenCalledWith(
+      'k8s.statefulset',
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
   it('shows the columns and rows of the new type when the type changes', async () => {
-    const { showType } = renderResults(createFixtureEntityInventoryApiClient());
+    const { showCategory } = renderResults(createFixtureEntityInventoryApiClient());
     expect(await screen.findByTestId('dataGridHeaderCell-host.name')).toBeInTheDocument();
     expect(screen.getByTestId('dataGridHeaderCell-cloud.account.id')).toBeInTheDocument();
 
-    showType('k8s.deployment');
+    showCategory('kubernetes');
 
     await waitFor(() =>
       expect(screen.getByTestId('entityInventoryTable')).toHaveAttribute(
@@ -423,18 +458,18 @@ describe('EntityCategoryResults', () => {
     });
 
     it('survive a switch to another type and back', async () => {
-      const { showType } = renderResults(createFixtureEntityInventoryApiClient());
+      const { showCategory } = renderResults(createFixtureEntityInventoryApiClient());
       expect(await screen.findByTestId('dataGridHeaderCell-cloud.account.id')).toBeInTheDocument();
       hideColumn('cloud.account.id');
       await waitFor(() =>
         expect(screen.queryByTestId('dataGridHeaderCell-cloud.account.id')).not.toBeInTheDocument()
       );
 
-      showType('k8s.deployment');
+      showCategory('kubernetes');
       expect(
         await screen.findByTestId('dataGridHeaderCell-kubernetes.namespace')
       ).toBeInTheDocument();
-      showType('host');
+      showCategory('hosts');
 
       expect(await screen.findByTestId('dataGridHeaderCell-last_seen')).toBeInTheDocument();
       expect(screen.queryByTestId('dataGridHeaderCell-cloud.account.id')).not.toBeInTheDocument();

@@ -67,6 +67,7 @@ const withLabels = (
 
 export const HOST_TYPE_FIXTURE: InventoryType = {
   type: 'host',
+  category: 'hosts',
   name: 'Host',
   description:
     'A physical or virtual machine that runs workloads. Identified by host.id, falling back to host.name, then host.hostname.',
@@ -98,6 +99,7 @@ export const HOST_TYPE_FIXTURE: InventoryType = {
 
 export const K8S_DEPLOYMENT_TYPE_FIXTURE: InventoryType = {
   type: 'k8s.deployment',
+  category: 'kubernetes',
   name: 'K8s Deployment',
   description: 'A Kubernetes deployment, identified by namespace/name.',
   identityFields: ['kubernetes.namespace', 'kubernetes.deployment.name'],

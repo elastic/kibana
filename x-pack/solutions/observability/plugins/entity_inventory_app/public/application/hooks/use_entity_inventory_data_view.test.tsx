@@ -18,13 +18,21 @@ import { createPublicConfigMock, MockEntityInventoryProvider } from '../../mocks
 import { useEntityInventorySearch } from '../context/search_context';
 import { useEntityInventoryDataView } from './use_entity_inventory_data_view';
 
-const definition = (type: string, indexPatterns: string[]): InventoryType =>
-  inventoryType({ type, sources: indexPatterns.map((indexPattern) => ({ indexPattern })) });
+const definition = (
+  type: string,
+  category: InventoryType['category'],
+  indexPatterns: string[]
+): InventoryType =>
+  inventoryType({
+    type,
+    category,
+    sources: indexPatterns.map((indexPattern) => ({ indexPattern })),
+  });
 
 const TYPES = [
-  definition('host.one', ['logs-b-*', 'logs-a-*']),
-  definition('host.two', ['logs-a-*']),
-  definition('k8s.three', ['logs-c-*']),
+  definition('host.one', 'hosts', ['logs-b-*', 'logs-a-*']),
+  definition('host.two', 'hosts', ['logs-a-*']),
+  definition('k8s.three', 'kubernetes', ['logs-c-*']),
 ];
 
 let mockTypes: InventoryType[] = TYPES;

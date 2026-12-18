@@ -29,6 +29,7 @@ export const inventoryType = ({
 export const typesFixture: InventoryType[] = [
   inventoryType({
     type: 'host',
+    category: 'hosts',
     name: 'Host',
     sources: [{ indexPattern: 'metrics-hostmetricsreceiver.otel-*' }],
     columns: [
@@ -40,6 +41,7 @@ export const typesFixture: InventoryType[] = [
   }),
   inventoryType({
     type: 'k8s.deployment',
+    category: 'kubernetes',
     name: 'Deployment',
     sources: [{ indexPattern: 'metrics-k8sclusterreceiver.otel-*' }],
     columns: [
@@ -52,6 +54,7 @@ export const typesFixture: InventoryType[] = [
   }),
   inventoryType({
     type: 'k8s.pod',
+    category: 'kubernetes',
     name: 'Pod',
     sources: [{ indexPattern: 'metrics-k8sclusterreceiver.otel-*' }],
     columns: [

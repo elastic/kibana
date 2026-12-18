@@ -6,13 +6,14 @@
  */
 
 import type { PanelOpenerChildDefinition } from '@kbn/core-chrome-browser';
+import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ObservabilitySharedPluginStart } from '@kbn/observability-shared-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 
-export type EntityInventoryEntityCategory = 'all' | 'hosts' | 'kubernetes';
+export type EntityInventoryEntityCategory = 'all' | NonNullable<InventoryType['category']>;
 
 /** The `xpack.entityInventoryApp` settings exposed to the browser. */
 export interface EntityInventoryAppPublicConfig {
