@@ -36,6 +36,7 @@ describe('isRe2Pattern', () => {
   it.each([
     ['^Elevated (4|5)xx', true],
     ['^(?!Recovered)', false],
+    ['.{999}.{999}', false],
   ])('%s is %s', (pattern, expected) => {
     expect(isRe2Pattern(pattern)).toBe(expected);
   });

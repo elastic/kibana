@@ -63,7 +63,10 @@ export const triggerRowSchema = lazySchema(() =>
       .refine(
         ({ messageFilter, messageFilterMatchMode }) =>
           messageFilterMatchMode !== 'regex' || isRe2Pattern(messageFilter?.trim() ?? ''),
-        { message: 'messageFilter must be a valid RE2 regular expression', path: ['messageFilter'] }
+        {
+          message: 'messageFilter must be a valid RE2 regular expression that is not too complex',
+          path: ['messageFilter'],
+        }
       ),
   ])
 );

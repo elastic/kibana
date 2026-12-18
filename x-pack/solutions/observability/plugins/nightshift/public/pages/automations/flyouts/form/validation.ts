@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import { RE2JS } from 're2js';
 import {
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
+  MAX_REGEX_PROGRAM_SIZE,
   parsePresetSchedule,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { MAX_DAILY_LIMIT, UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
@@ -75,8 +76,12 @@ export const validationLabels = {
 export const getMessageFilterError = (trigger: TriggerFormValues): string | undefined => {
   if (!isSlackTrigger(trigger) || !trigger.messageFilterRegex) return undefined;
   try {
-    RE2JS.compile(trigger.messageFilter.trim());
-    return undefined;
+    if (RE2JS.compile(trigger.messageFilter.trim()).programSize() <= MAX_REGEX_PROGRAM_SIZE) {
+      return undefined;
+    }
+    return i18n.translate('xpack.nightshift.automations.flyout.messageFilterRegexTooComplex', {
+      defaultMessage: 'Regular expression is too complex. Use fewer or smaller repeats.',
+    });
   } catch (error) {
     return i18n.translate('xpack.nightshift.automations.flyout.messageFilterRegexInvalid', {
       defaultMessage: 'Invalid regular expression: {reason}',

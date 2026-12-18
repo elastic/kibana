@@ -153,6 +153,9 @@ export const NIGHTSHIFT_ASSISTANT_AGENT_ID = 'nightshift.assistant';
 /** Bound for investigation ids, concurrency keys, and other keyword-sized strings. */
 export const MAX_KEYWORD_LENGTH = 500;
 
+/** Bound for compiled RE2 message filters; matching time grows with program size times message length. */
+export const MAX_REGEX_PROGRAM_SIZE = 1000;
+
 export const DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID = 'manual';
 
 /** Counts of investigations at each severity tier, zero-filled for all four tiers. */

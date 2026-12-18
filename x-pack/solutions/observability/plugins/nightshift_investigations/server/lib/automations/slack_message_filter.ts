@@ -7,17 +7,20 @@
 
 import { RE2JS } from 're2js';
 import { evaluateKql } from '@kbn/eval-kql';
+import { MAX_REGEX_PROGRAM_SIZE } from '../../../common';
 import { buildSlackRowCondition, isSlackRow, type SlackRow } from './generate_workflow_yaml';
 import type { NightshiftTriggerRow } from './types';
 
 const regexFilterOf = ({ messageFilter, messageFilterMatchMode }: SlackRow): string | undefined =>
   messageFilterMatchMode === 'regex' ? messageFilter?.trim() || undefined : undefined;
 
-/** Whether `pattern` compiles as RE2, which runs in linear time and has no lookarounds or backreferences. */
+/**
+ * Whether `pattern` compiles as RE2, which runs in linear time and has no lookarounds or
+ * backreferences, into a program small enough to match synchronously.
+ */
 export const isRe2Pattern = (pattern: string): boolean => {
   try {
-    RE2JS.compile(pattern);
-    return true;
+    return RE2JS.compile(pattern).programSize() <= MAX_REGEX_PROGRAM_SIZE;
   } catch {
     return false;
   }
