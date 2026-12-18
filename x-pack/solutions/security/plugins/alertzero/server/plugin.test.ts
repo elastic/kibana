@@ -559,6 +559,8 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       ).toEqual(
         [
           'alertzero.investigation.summarize',
+          'alertzero.recallProposalDecisions',
+          'alertzero.rememberProposalDecision',
           'alertzero.reportWorkerOutcome',
           'alertzero.resolveProposals',
           'alertzero.resolveRemoteIndexTargets',

@@ -82,6 +82,11 @@ import { registerAttachments } from './agent_builder/attachments/register_attach
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
+import { getProposalDecisionMemoryStepDefinitions } from './step_types/proposal_decision_memory';
+import {
+  forgetReopenedProposalDecision,
+  PROPOSAL_DECISION_MEMORY_FLAG,
+} from './context_engine/proposal_decision_memory';
 import { makeReadDefaultIndex } from './step_types/read_default_index';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
@@ -121,6 +126,8 @@ export class AlertZeroPlugin implements Plugin<
   private workersService?: WorkersService;
   private conversationProposalsService?: ConversationProposalsService;
   private proposals?: AlertZeroStartDependencies['proposals'];
+  private contextEngine?: AlertZeroStartDependencies['contextEngine'];
+  private unregisterProposalReopenListener?: () => void;
   private agentBuilderConversations?: NonNullable<
     AlertZeroStartDependencies['agentBuilder']
   >['conversations'];
@@ -132,9 +139,10 @@ export class AlertZeroPlugin implements Plugin<
   private mitreDataClient?: MitreAttackDataClient;
   private fleetAgentService?: AgentService;
   private coreStart?: CoreStart;
-  private readonly workerFeatureFlagValues = createWorkerFeatureFlagValues(
-    WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags)
-  );
+  private readonly workerFeatureFlagValues = createWorkerFeatureFlagValues([
+    PROPOSAL_DECISION_MEMORY_FLAG,
+    ...WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags),
+  ]);
   private workerFeatureFlagValuesSubscription?: Subscription;
   /** Set at the end of `start`, which returns early when a required plugin or service accounts are missing. */
   private startFinished = false;
@@ -294,6 +302,15 @@ export class AlertZeroPlugin implements Plugin<
         this.readProposals(proposalIds, spaceId, request),
       readDefaultIndex: makeReadDefaultIndex(() => this.requireCoreStart(), this.kibanaVersion),
     });
+    for (const definition of getProposalDecisionMemoryStepDefinitions({
+      getContextEngine: () => this.contextEngine,
+      getProposals: () => this.workerContext.getProposalsPlugin(),
+      getPrincipal: (request) => this.requireCoreStart().security.authc.getPrincipal(request),
+      isEnabled: () => this.isProposalDecisionMemoryEnabled(),
+      logger: this.logger,
+    })) {
+      workflowsExtensions.registerStepDefinition(definition);
+    }
 
     features.registerKibanaFeature({
       id: ALERTZERO_FEATURE_ID,
@@ -378,6 +395,7 @@ export class AlertZeroPlugin implements Plugin<
   start(core: CoreStart, plugins: AlertZeroStartDependencies): AlertZeroPluginStart {
     this.taskManager = plugins.taskManager;
     this.coreStart = core;
+    this.contextEngine = plugins.contextEngine;
     this.workerFeatureFlagValuesSubscription = this.workerFeatureFlagValues.followCoreFeatureFlags(
       core.featureFlags
     );
@@ -400,12 +418,31 @@ export class AlertZeroPlugin implements Plugin<
 
     this.serviceAccountsEnabled = core.security.serviceAccounts.isEnabled();
 
-    const { agentBuilder, agenticInvestigations, proposals } = plugins;
+    const {
+      agentBuilder,
+      agenticInvestigations,
+      proposals,
+      contextEngine,
+      workflowsExecutionEngine,
+    } = plugins;
     // Optional dependencies allow the upgrade shell to load without starting feature work.
     // Service accounts are required the same way: with the flag off the plugin stays mounted
     // for the unavailable screen and does not install or schedule workers.
     if (!agentBuilder || !proposals || !agenticInvestigations || !this.serviceAccountsEnabled) {
       return this.alertZeroStartContract();
+    }
+    if (contextEngine && workflowsExecutionEngine) {
+      this.unregisterProposalReopenListener = proposals
+        .getProposalsService()
+        .registerReopenListener((proposal, spaceId) =>
+          forgetReopenedProposalDecision({
+            proposal,
+            spaceId,
+            contextEngine,
+            workflowsExecutionEngine,
+            isEnabled: () => this.isProposalDecisionMemoryEnabled(),
+          })
+        );
     }
     void ensureAgentSafe({ agentBuilder, spaceId: DEFAULT_SPACE_ID, logger: this.logger });
 
@@ -588,7 +625,12 @@ export class AlertZeroPlugin implements Plugin<
     return request.spaceId;
   }
 
+  private isProposalDecisionMemoryEnabled(): boolean {
+    return this.workerFeatureFlagValues.get(PROPOSAL_DECISION_MEMORY_FLAG);
+  }
+
   stop() {
+    this.unregisterProposalReopenListener?.();
     this.workerFeatureFlagValuesSubscription?.unsubscribe();
   }
 }

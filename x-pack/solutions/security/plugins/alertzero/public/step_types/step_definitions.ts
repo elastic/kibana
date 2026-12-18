@@ -6,6 +6,11 @@
  */
 
 import type { PublicStepDefinition } from '@kbn/workflows-extensions/public';
+import { createPublicStepDefinition } from '@kbn/workflows-extensions/public';
+import {
+  recallProposalDecisionsStep,
+  rememberProposalDecisionStep,
+} from '../../common/step_types/proposal_decision_memory';
 import { reportWorkerOutcomePublicStepDefinition } from './report_worker_outcome_step';
 import {
   triageMatchFpDecisionsPublicStepDefinition,
@@ -26,6 +31,7 @@ import { summarizeInvestigationPublicStepDefinition } from './summarize_investig
 import { packageReportPublicStepDefinition } from './package_report_step';
 import { remoteIndexTargetsPublicStepDefinition } from './remote_index_targets_step';
 import { resolveWorkerRunVerdictPublicStepDefinition } from './resolve_worker_run_verdict_step';
+import { AlertZeroStepIcon } from './alertzero_step_icon';
 
 /** Every AlertZero workflow step, as the server registers them. */
 export const alertZeroStepDefinitions: readonly PublicStepDefinition[] = [
@@ -45,4 +51,6 @@ export const alertZeroStepDefinitions: readonly PublicStepDefinition[] = [
   packageReportPublicStepDefinition,
   remoteIndexTargetsPublicStepDefinition,
   resolveWorkerRunVerdictPublicStepDefinition,
+  createPublicStepDefinition({ ...rememberProposalDecisionStep, icon: AlertZeroStepIcon }),
+  createPublicStepDefinition({ ...recallProposalDecisionsStep, icon: AlertZeroStepIcon }),
 ];

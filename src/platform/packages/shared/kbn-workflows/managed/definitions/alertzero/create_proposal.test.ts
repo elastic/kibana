@@ -17,6 +17,7 @@ interface WorkflowStep {
   name?: string;
   type?: string;
   condition?: string;
+  if?: string;
   with?: Record<string, unknown>;
   steps?: WorkflowStep[];
   else?: WorkflowStep[];
@@ -244,6 +245,27 @@ describe('AlertZero create proposal bridge', () => {
       const required = bridge.triggers.find(({ type }) => type === 'manual')?.inputs?.required;
       expect(required).not.toContain('proposalId');
     });
+  });
+
+  it('only remembers a settled Worker proposal and uses the ID returned by the gate', () => {
+    const remember = workerSteps().find(
+      ({ type }) => type === 'alertzero.rememberProposalDecision'
+    );
+    expect(remember?.with?.proposalId).toBe(
+      '{{ steps.create_proposal_as_worker.output.proposalId }}'
+    );
+    expect(callerSteps().some(({ type }) => type === remember?.type)).toBe(false);
+    for (const [decision, expected] of [
+      ['', false],
+      ['dismissed', true],
+      ['approved', true],
+    ]) {
+      expect(
+        evaluate(remember?.if, {
+          steps: { create_proposal_as_worker: { output: { decision } } },
+        })
+      ).toBe(expected);
+    }
   });
 
   describe('output parity with the gate', () => {

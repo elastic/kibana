@@ -15,6 +15,7 @@ import {
   ensureInheritedBindingCurrent,
   getWorkflowOriginalRequest,
   resolveInheritedWorkflowIdentity,
+  withManagedExecutionServiceAccount,
   withWorkflowExecutionIdentity,
 } from './service_account_execution';
 
@@ -81,6 +82,56 @@ describe('inherited workflow execution identity', () => {
     core.security.serviceAccounts.withScopedRequestForWorkload.mockImplementation(
       async (_params, run) => run(httpServerMock.createKibanaRequest())
     );
+  });
+
+  describe('reacquiring a managed child execution’s service account', () => {
+    const expected = {
+      id: 'child-execution',
+      workflowId: child.id,
+      spaceId: 'default',
+      serviceAccountId: 'account-a',
+    };
+    const execution = {
+      ...parent(),
+      ...expected,
+      effectiveIdentity: {
+        type: 'service_account' as const,
+        id: 'account-a',
+        inheritedFrom: { workloadId: 'parent' },
+      },
+    };
+
+    it('uses the original workload binding and the child execution ID', async () => {
+      const callback = jest.fn().mockResolvedValue('ran under binding');
+      await expect(
+        withManagedExecutionServiceAccount(core, execution, expected, callback)
+      ).resolves.toBe('ran under binding');
+      expect(core.security.serviceAccounts.withScopedRequestForWorkload).toHaveBeenCalledWith(
+        {
+          workloadType: 'workflow',
+          workloadId: 'parent',
+          expectedServiceAccountId: 'account-a',
+          spaceId: 'default',
+          executionId: 'child-execution',
+        },
+        callback
+      );
+    });
+
+    it.each([
+      { managed: false },
+      { spaceId: 'other' },
+      { workflowId: 'other' },
+      { effectiveIdentity: undefined },
+      { effectiveIdentity: { ...execution.effectiveIdentity, id: 'other' } },
+      { effectiveIdentity: { ...execution.effectiveIdentity, inheritedFrom: undefined } },
+    ])('refuses to acquire a request for a mismatched child: %j', async (override) => {
+      const callback = jest.fn();
+      await expect(
+        withManagedExecutionServiceAccount(core, { ...execution, ...override }, expected, callback)
+      ).resolves.toBeUndefined();
+      expect(core.security.serviceAccounts.withScopedRequestForWorkload).not.toHaveBeenCalled();
+    });
   });
 
   it('does not inherit by default, even inside an SA execution', async () => {

@@ -84,6 +84,11 @@ export interface WorkflowsExecutionEnginePluginStart {
   };
   executeWorkflow: ExecuteWorkflow;
   executeWorkflowAsServiceAccount: ExecuteWorkflowAsServiceAccount;
+  /** Runs as the service account inherited by a managed execution, while its binding still matches. */
+  withManagedExecutionServiceAccount<T>(
+    execution: { id: string; workflowId: string; spaceId: string; serviceAccountId: string },
+    run: (request: KibanaRequest) => Promise<T>
+  ): Promise<T | undefined>;
   executeWorkflowStep: ExecuteWorkflowStep;
   cancelWorkflowExecution: CancelWorkflowExecution;
   cancelAllActiveWorkflowExecutions: CancelAllActiveWorkflowExecutions;

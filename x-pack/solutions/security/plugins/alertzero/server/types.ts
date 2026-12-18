@@ -13,7 +13,10 @@ import type {
 } from '@kbn/agentic-investigations-plugin/server';
 import type { ProposalsPluginSetup, ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
-import type { ContextEnginePluginSetup } from '@kbn/context-engine-plugin/server';
+import type {
+  ContextEnginePluginSetup,
+  ContextEnginePluginStart,
+} from '@kbn/context-engine-plugin/server';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type {
   SearchInferenceEndpointsPluginSetup,
@@ -28,6 +31,7 @@ import type { TelemetryPluginStart } from '@kbn/telemetry-plugin/server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
+import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 
 import type { LicensingApiRequestHandlerContext } from '@kbn/licensing-plugin/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
@@ -101,6 +105,8 @@ export interface AlertZeroSetupDependencies {
 
 export interface AlertZeroStartDependencies {
   taskManager: TaskManagerStartContract;
+  contextEngine?: ContextEnginePluginStart;
+  workflowsExecutionEngine?: WorkflowsExecutionEnginePluginStart;
   security?: SecurityPluginStart;
   spaces?: SpacesPluginStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
