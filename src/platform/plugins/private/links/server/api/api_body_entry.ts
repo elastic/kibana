@@ -9,12 +9,14 @@
 
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
 import { transformIn, transformOut } from '../../common/api/transforms';
+import { LINKS_API_PATH } from '../../common/constants';
 import type { StoredLinksState } from '../links_saved_object';
 import type { LinksApiState } from '../types';
 import { updateRequestBodySchema } from './update/schemas';
 
 /** The `links` entry for Saved Objects Management's API body registry. */
 export const linksApiBodyEntry: ApiBodyEntry<LinksApiState, StoredLinksState> = {
+  apiPath: LINKS_API_PATH,
   getSchema: () => updateRequestBodySchema,
   // Same conversion as the public GET, with dashboard link destinations from the references.
   // Items saved through the API already hold the schema defaults the GET applies.

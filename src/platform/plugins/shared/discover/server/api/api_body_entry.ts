@@ -13,6 +13,7 @@ import {
 } from '@kbn/as-code-discover-schema';
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
+import { DISCOVER_SESSION_API_BASE_PATH } from '../../common/constants';
 import { transformDiscoverSessionIn, transformDiscoverSessionOut } from './transforms';
 import { assignStoredInlineDataViewIds } from './transforms/assign_stored_inline_data_view_ids';
 
@@ -21,6 +22,7 @@ export const createDiscoverSessionApiBodyEntry = (): ApiBodyEntry<
   DiscoverSessionApiData,
   DiscoverSessionAttributes
 > => ({
+  apiPath: DISCOVER_SESSION_API_BASE_PATH,
   getSchema: () => discoverSessionApiDataSchema,
   // Same as the public GET: content that fails validation is dropped and reported.
   toApi: ({ attributes, references }) => {

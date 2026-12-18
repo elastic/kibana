@@ -56,6 +56,9 @@ export const expectApiBodyEntryRoundTrip = <Body extends object, Attributes>(
   entry: ApiBodyEntry<Body, Attributes>,
   stored: Pick<SavedObject<Attributes>, 'attributes' | 'references'>
 ): Body => {
+  // A base path such as `/api/dashboards`, whose `PUT <apiPath>/{id}` accepts the body.
+  expect(entry.apiPath).toMatch(/^\/api\/[\w/-]*\w$/);
+
   const { body, warnings } = entry.toApi(stored);
   expect(warnings).toEqual([]);
 

@@ -217,6 +217,14 @@ apiTest.describe(
         expect(response.body.problems).toStrictEqual([]);
         const objects = (response.body.objects as ExportedObject[]).map(toTypeAndId);
         expect(objects).toHaveLength(5);
+        // Where each type's body goes: `PUT <path>/{id}` on its public API.
+        expect(response.body.api_paths).toStrictEqual({
+          dashboard: '/api/dashboards',
+          'index-pattern': '/api/data_views/v2',
+          tag: '/api/tags',
+          lens: '/api/visualizations',
+          search: '/api/discover_sessions',
+        });
         const position = (type: string, id: string) =>
           objects.findIndex((object) => object.type === type && object.id === id);
         for (const [type, id] of [
@@ -306,6 +314,8 @@ apiTest.describe(
         expect((response.body.objects as ExportedObject[]).map(toTypeAndId)).toStrictEqual([
           { type: 'dashboard', id: ESQL_DASHBOARD },
         ]);
+        // Only types in `objects` get a path; the reported Lens item isn't exported.
+        expect(response.body.api_paths).toStrictEqual({ dashboard: '/api/dashboards' });
         expect(response.body.problems).toStrictEqual([
           {
             type: 'lens',

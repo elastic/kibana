@@ -29,7 +29,12 @@ const EXPORT_RESPONSE: ExportReferencedObjectsResponse = {
       roots: ['sales'],
     },
   ],
+  api_paths: { dashboard: '/api/dashboards' },
 };
+
+// The Export file is `objects` and `problems` only, so it imports as it always has.
+const toExportFile = ({ objects, problems }: ExportReferencedObjectsResponse) =>
+  JSON.stringify({ objects, problems }, null, 2);
 
 // Shaped like core's HttpFetchError, which `isHttpFetchError` recognizes.
 const httpError = (status: number, message: string) =>
@@ -109,6 +114,7 @@ describe('ExportReferencedObjectsFlyout', () => {
             roots: ['sales'],
           },
         ],
+        api_paths: { 'index-pattern': '/api/data_views/v2', dashboard: '/api/dashboards' },
       }),
     });
 
@@ -120,15 +126,13 @@ describe('ExportReferencedObjectsFlyout', () => {
     expect(within(group).getAllByRole('listitem')).toHaveLength(2);
   });
 
-  it('downloads the export response unchanged, named after the dashboard', async () => {
+  it('downloads the Export file without the API paths, named after the dashboard', async () => {
     const { downloadExport } = renderFlyout();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Download' }));
 
-    expect(downloadExport).toHaveBeenCalledWith(
-      'Sales.json',
-      JSON.stringify(EXPORT_RESPONSE, null, 2)
-    );
+    expect(downloadExport).toHaveBeenCalledWith('Sales.json', toExportFile(EXPORT_RESPONSE));
+    expect(downloadExport.mock.calls[0][1]).not.toContain('api_paths');
   });
 
   it('shows the loading state and keeps Download disabled until the export arrives', async () => {
@@ -161,6 +165,7 @@ describe('ExportReferencedObjectsFlyout', () => {
           roots: ['ops'],
         },
       ],
+      api_paths: { dashboard: '/api/dashboards', 'index-pattern': '/api/data_views/v2' },
     };
     const { exportDashboards, downloadExport } = renderFlyout({
       dashboardIds: ['sales', 'ops'],
@@ -181,7 +186,7 @@ describe('ExportReferencedObjectsFlyout', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
     expect(downloadExport).toHaveBeenCalledTimes(1);
-    expect(downloadExport).toHaveBeenCalledWith('export.json', JSON.stringify(response, null, 2));
+    expect(downloadExport).toHaveBeenCalledWith('export.json', toExportFile(response));
   });
 
   it("shows the server's message for a 4xx error", async () => {

@@ -19,6 +19,9 @@ import type { ApiBodyEntry, ApiBodyWarning } from '../types';
 
 type DataViewBody = Omit<AsCodeSavedDataView, 'id'>;
 
+// The as-code data views API; its plugin doesn't export the path, and this plugin can't depend on it.
+const DATA_VIEWS_API_PATH = '/api/data_views/v2';
+
 const parseJson = <T>(value: string | undefined): T | undefined =>
   value ? JSON.parse(value) : undefined;
 
@@ -83,6 +86,7 @@ const getDroppedContent = ({
 
 /** Creates the `index-pattern` registry entry from the as-code data views transforms, since data views can't depend on this plugin. */
 export const createDataViewApiBodyEntry = (): ApiBodyEntry<DataViewBody, DataViewAttributes> => ({
+  apiPath: DATA_VIEWS_API_PATH,
   getSchema: () => savedDataViewSpecSchema.omit({ id: true }),
   reuseExistingInNewCopies: true,
   toApi: ({ attributes }) => ({

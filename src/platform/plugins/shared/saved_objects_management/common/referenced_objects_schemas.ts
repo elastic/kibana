@@ -40,6 +40,10 @@ export const exportReferencedObjectsResponseSchema = z.object({
       })
     )
     .meta({ description: 'What the export found but could not include, and why.' }),
+  api_paths: z.record(z.string(), z.string()).meta({
+    description:
+      "The base path of each exported type's public API, keyed by type. `PUT <path>/{id}` accepts the object's `data`.",
+  }),
 });
 
 const decisionSchema = z.object({

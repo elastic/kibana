@@ -10,6 +10,7 @@
 import { once } from 'lodash';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
+import { DASHBOARD_API_PATH } from '../../common/constants';
 import type { DashboardSavedObjectAttributes } from '../dashboard_saved_object';
 import { getDashboardStateSchema } from './dashboard_state_schemas';
 import { stripUnmappedKeys } from './scope_tooling';
@@ -24,6 +25,7 @@ export const createDashboardApiBodyEntry = (): ApiBodyEntry<
   const getSchema = once(() => getDashboardStateSchema(false));
 
   return {
+    apiPath: DASHBOARD_API_PATH,
     getSchema,
     toApi: ({ attributes, references }) => {
       const { dashboardState, warnings } = transformDashboardOut(

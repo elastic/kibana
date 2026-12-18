@@ -214,9 +214,11 @@ export const ExportReferencedObjectsFlyout = ({
                 // One root names the file; several share a generic name.
                 const rootTitle =
                   dashboardIds.length === 1 ? dashboardsById.get(dashboardIds[0]) : undefined;
+                // The Export file leaves out the API paths, so its shape is what `_import` takes.
+                const { objects, problems } = response;
                 downloadExport(
                   `${rootTitle ? getObjectTitle(rootTitle) : 'export'}.json`,
-                  JSON.stringify(response, null, 2)
+                  JSON.stringify({ objects, problems }, null, 2)
                 );
               }}
               data-test-subj="exportReferencedObjectsDownload"

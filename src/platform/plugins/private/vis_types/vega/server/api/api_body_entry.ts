@@ -9,14 +9,16 @@
 
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
 import { prettifyError } from '@kbn/zod';
-import type { StoredVegaLibraryItemState } from '../vega_saved_object';
 import type { VegaLibraryItemState } from '@kbn/vega-schemas';
+import { VEGA_API_PATH } from '../../common/constants';
+import type { StoredVegaLibraryItemState } from '../vega_saved_object';
 import { parseVegaApiState } from './get_cru_response_body';
 import { transformVegaIn } from './transforms/transform_vega_in';
 import { updateRequestBodySchema } from './update/schemas';
 
 /** The `vega` entry for Saved Objects Management's API body registry. */
 export const vegaApiBodyEntry: ApiBodyEntry<VegaLibraryItemState, StoredVegaLibraryItemState> = {
+  apiPath: VEGA_API_PATH,
   getSchema: () => updateRequestBodySchema,
   // Same as the public GET, which throws for a missing filter data view or an invalid stored item.
   toApi: ({ attributes, references }) => {

@@ -8,12 +8,14 @@
  */
 
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
+import { MARKDOWN_API_PATH } from '../../common/constants';
 import type { StoredMarkdownState } from '../markdown_saved_object';
 import { updateRequestBodySchema } from './update/schemas';
 import type { MarkdownUpdateRequestBody } from './update/types';
 
 /** The `markdown` entry for Saved Objects Management's API body registry. */
 export const markdownApiBodyEntry: ApiBodyEntry<MarkdownUpdateRequestBody, StoredMarkdownState> = {
+  apiPath: MARKDOWN_API_PATH,
   getSchema: () => updateRequestBodySchema,
   // Markdown library items are stored in their API shape and point to nothing.
   toApi: ({ attributes }) => ({ body: attributes, warnings: [] }),

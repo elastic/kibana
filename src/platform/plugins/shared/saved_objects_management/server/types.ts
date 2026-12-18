@@ -28,6 +28,8 @@ export interface ApiBodyWarning {
 
 /** How a saved object type converts between its stored shape and the body its public API accepts on PUT. */
 export interface ApiBodyEntry<Body extends object = object, Attributes = unknown> {
+  /** The base path of the type's public CRUD API, whose `PUT <apiPath>/{id}` accepts the body. */
+  apiPath: string;
   // Methods, not function properties, so entries of any type stay assignable to the default generics.
   /** Returns the type's public PUT request body schema; lazy, since some schemas need every plugin's setup. */
   getSchema(): z.ZodType<Body>;
