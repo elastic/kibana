@@ -217,9 +217,16 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
     validateAndSetConversationId,
   ]);
 
+  // Resets the {attachments} array after attachment(s) have been sent as part of a Conversation Round.
+  const resetAttachments = useCallback(() => {
+    setCurrentProps((prevProps) => ({ ...prevProps, attachments: undefined }));
+  }, []);
+
+  // The empty chat that replaces a deleted conversation starts from a clean composer, matching "New chat".
   const onDeleteConversation = useCallback(() => {
     setConversationId(undefined);
-  }, [setConversationId]);
+    resetAttachments();
+  }, [setConversationId, resetAttachments]);
 
   // Derived conversation ID
   const conversationId = useMemo(() => {
@@ -242,11 +249,6 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
     conversationsService: services.conversationsService,
     onDeleteConversation,
   });
-
-  // Resets the {attachments} array after attachment(s) have been sent as part of a Conversation Round.
-  const resetAttachments = useCallback(() => {
-    setCurrentProps((prevProps) => ({ ...prevProps, attachments: undefined }));
-  }, []);
 
   const upsertAttachments = useCallback((attachments: ConversationAttachment[]) => {
     if (attachments.length === 0) {
