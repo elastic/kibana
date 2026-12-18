@@ -208,6 +208,7 @@ export const ObservablesTable = ({
       <ObservablesUtilityBar
         caseData={caseData}
         totalObservables={list.total}
+        isFiltered={list.isFiltered}
         onExtractObservablesChanged={onExtractObservablesChanged}
         selectedObservables={selected}
         canRunWorkflow={canRunWorkflow}
