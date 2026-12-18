@@ -918,6 +918,76 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 % * Fix the alerting v2 query sandbox timestamp not changing from the first selected option [#281854]({{kib-pull}}281854).
 % * Mark the alerting v2 privileges as experimental in the **Roles** page [#288163]({{kib-pull}}288163).
 
+## 9.5.9 [kibana-9.5.9-release-notes]
+
+### Fixes [kibana-9.5.9-fixes]
+
+#### {{alerting-v1-system-short}} [kibana-9.5.9-fixes-classic-alerting]
+* Restrict access to reports to the user profile that created them. Before, someone with the same username in a different realm could list, download, and delete your reports, including the output of your scheduled reports. An API key can now access only the reports that it created. Reports that the key's owner created in {{kib}}, or that a different API key created, are no longer included. Reports from before this change stay accessible [#309520]({{kib-pull}}309520).
+* Prevent a rule, connector, or report ID that contains `/` or `..` from pointing the request that {{kib}} sends to a different API endpoint. {{kib}} now encodes these IDs in requests from the rules, connectors, and reporting pages [#310203]({{kib-pull}}310203).
+% !!DEFERRED!! Not in the latest BC. The 9.5 backport PR (#307262) is still open as of 2026-12-18. Re-verify against the next BC.
+% * Fix rule runs failing, and sending no notifications at all, when one of the rule's actions references a connector that was deleted. {{kib}} now skips the actions of the deleted connector with a warning and sends the remaining actions [#307022]({{kib-pull}}307022).
+% !!DEFERRED!! Not in the latest BC (9.5.9-7ae680ff, built from 9be5973c). The 9.5 backport (#305345) merged after the BC was cut. Re-verify against the next BC.
+% * Fix the anomaly detection jobs health rule failing when it checks many jobs, because the list of job IDs was too long for a single {{es}} request [#304645]({{kib-pull}}304645).
+
+% #### {{alerting-v2-system-short}} [kibana-9.5.9-fixes-universal-alerting]
+% !!DEFERRED!! Not in the latest BC (9.5.9-7ae680ff, built from 9be5973c). The 9.5 backport (#311919) merged after the BC was cut. Re-verify against the next BC, and uncomment the heading with the bullet.
+% * Fix a failed action policy request, such as a create or update that returns a `409` conflict error, invalidating the user-created API key that authenticated it about an hour later [#311734]({{kib-pull}}311734).
+
+% #### Cases [kibana-9.5.9-fixes-cases]
+% !!DEFERRED!! Not on the 9.5 branch. #307171 has no 9.5 backport PR as of 2026-12-18. Re-verify against the next BC, and uncomment the heading with the bullet.
+% * Fix the "N more activities" button on the **Activity** tab of large cases counting the last page of activities, which is already on screen. For example, a case with 45 activities showed "35 more" instead of "30 more" [#307171]({{kib-pull}}307171).
+
+#### Dashboards and Visualizations [kibana-9.5.9-fixes-dashboards-visualizations]
+* Fix {{esql}} time charts in Discover, visualizations, and dashboards hiding a complete bar, usually the last full one, when the time range includes a daylight saving time change [#307735]({{kib-pull}}307735).
+% !!DEFERRED!! Not in the latest BC. There is no 9.5 backport PR as of 2026-12-18. Re-verify against the next BC.
+% * Fix a flickering scrollbar on table panels in dashboards [#300733]({{kib-pull}}300733).
+
+#### Data ingestion and {{fleet}} [kibana-9.5.9-fixes-data-ingestion-fleet]
+* Require the privileges to write the assets that a custom package contains when you upload the package. After the upgrade, a role that could upload packages with {{kib}} assets, {{ml}} modules, ILM policies, or {{ml}} models gets a `403` error that lists the missing privileges until you grant them. {{kib}} assets include dashboards, visualizations, and data views. The privileges are write access to the saved object type, `ml:canCreateJob` for {{ml}} modules, and the `manage_ilm` and `manage_ml` cluster privileges. Installing packages from the package registry, including a self-hosted registry, isn't affected [#310482]({{kib-pull}}310482).
+* Limit the write access that each {{fleet}} sub-feature privilege grants through the saved objects API to the saved object types that the privilege manages. For example, a role with only **Agent policies: All** can no longer update {{fleet}} outputs, and a role with only **Settings: All** can no longer update agent policies. Read access doesn't change [#308342]({{kib-pull}}308342).
+* Fix {{fleet}} deleting ILM policies that it didn't create for an integration when you uninstall the integration, upgrade it, or retry a failed install. {{fleet}} now deletes an ILM policy only when the policy's `_meta` names the package. Other policies stay in place, and {{kib}} logs a warning that names them [#310990]({{kib-pull}}310990).
+* Fix saving an agent policy that uses **All spaces** showing an error next to the success message, because {{fleet}} failed to install the {{kib}} assets of its integrations. {{fleet}} now installs the assets in every space that doesn't have them yet [#310226]({{kib-pull}}310226).
+* Fix the agentless policies API returning `enabled: false` for inputs that are enabled, such as `aws-s3` inputs that the integration allows for agentless deployments. As a result, {{fleet}} showed no inputs or outputs for these policies [#310833]({{kib-pull}}310833).
+* Fix creating an agent binary download source with an ID that already exists and `is_default: true` removing the default from the current default download source. The request still fails with a `409` conflict error, and the current default stays the default [#310572]({{kib-pull}}310572).
+* Fix the rollback action and the agent rollback API rejecting an agent in the **Upgrade monitoring** state. You can now roll back the upgrade during monitoring, as bulk rollback already allowed [#311071]({{kib-pull}}311071).
+* Fix the agent actions menu staying open after you close the **Add / remove tags** popover. On the agent list, the menu stayed on top of the **Agent activity** flyout [#310259]({{kib-pull}}310259).
+* Use collector wording in the title and description of the JSON flyout that **View collector JSON** opens for an OpAMP collector. The flyout described the data as {{agent}} data [#309941]({{kib-pull}}309941).
+% !!DEFERRED!! Not in the latest BC. There is no 9.5 backport PR as of 2026-12-18. Re-verify against the next BC.
+% * Fix the agent policy form saving `0` when you enter letters or decimals for the inactivity or unenroll timeout. The form now shows an error [#310466]({{kib-pull}}310466).
+% !!DEFERRED!! Not in the latest BC. The 9.5 backport PR (#306739) is still open as of 2026-12-18. Re-verify against the next BC.
+% * Fix agents still receiving the old version-specific inputs of an integration policy after you upgrade to a package version without an agent version condition. Later edits to the policy didn't reach those agents [#306187]({{kib-pull}}306187).
+
+#### Data management [kibana-9.5.9-fixes-data-management]
+* Fix the node list of **View nodes with the selected attribute** in the ILM policy editor failing to load when the node attribute contains `/`, such as `rack:eu/west/1` [#311141]({{kib-pull}}311141).
+% !!DEFERRED!! Not in the latest BC (9.5.9-7ae680ff, built from 9be5973c). The 9.5 backport (#311908) merged after the BC was cut. Re-verify against the next BC.
+% * Fix cloning a managed index template or component template in Index Management copying its `managed` and `managed_by` metadata to the clone. Deleting the clone then showed a warning that {{es}} re-creates missing managed templates [#310643]({{kib-pull}}310643).
+
+#### Developer tools [kibana-9.5.9-fixes-developer-tools]
+* Fix copying from the Console output panel copying the `"""` blocks that **Triple quotes in output** shows, which aren't valid JSON. Console now copies valid JSON for JSON responses [#310806]({{kib-pull}}310806).
+* Fix lines overlapping in the Console editors when you set a large font size [#309149]({{kib-pull}}309149).
+
+#### Discover [kibana-9.5.9-fixes-discover]
+* Fix searching saved queries by name in the **Load query** popover ignoring non-ASCII characters. A search for `通信障害` returned every saved query, and a search for `café` also matched `cafe` [#310050]({{kib-pull}}310050).
+
+#### {{product.observability}} solution [kibana-9.5.9-fixes-observability-solution]
+For the {{product.observability}} 9.5.9 release information, refer to [{{product.observability}} Solution Release Notes](docs-content://release-notes/elastic-observability/index.md).
+
+#### {{elastic-sec}} solution [kibana-9.5.9-fixes-security-solution]
+For the {{elastic-sec}} 9.5.9 release information, refer to [{{elastic-sec}} Solution Release Notes](docs-content://release-notes/elastic-security/index.md).
+
+#### {{kib}} platform [kibana-9.5.9-fixes-kibana-platform]
+* Fix {{kib}} ignoring `server.keepaliveTimeout` for HTTP/1.x clients when `server.protocol` is `http2`. These connections used a shorter default of 5 seconds, which could close idle connections soon after the last response. The setting now applies [#310291]({{kib-pull}}310291).
+* Fix keyboard focus leaving the time range selector when you use the keyboard to open a panel, such as **Custom range**. **Tab** then moved focus to the page behind the popover, and **Esc** no longer closed it. Focus now moves into the panel that you open [#307559]({{kib-pull}}307559).
+* Fix KQL queries that {{kib}} builds from a value that contains `{` or `}`, such as `Policy{x}`, failing with a syntax error. {{kib}} now escapes curly braces in these values [#311323]({{kib-pull}}311323).
+
+% #### Machine learning and {{infer}} [kibana-9.5.9-fixes-machine-learning-inference]
+% !!DEFERRED!! Not in the latest BC. There is no 9.5 backport PR as of 2026-12-18. Re-verify against the next BC, and uncomment the heading with the bullet.
+% * Fix tool calling failing with newer OpenAI reasoning models, such as `gpt-5.6*`, `gpt-6-luna*`, and `gpt-6-sol*`, in Agent Builder and Workflows. {{kib}} now sends a reasoning effort of `none` when a request includes function tools [#306548]({{kib-pull}}306548).
+
+#### Workflows [kibana-9.5.9-fixes-workflows]
+* Fix the Agent Builder tools that run a workflow, or a single workflow step, running steps that can change data without asking for approval. In chat, the tools now ask first. In an `ai.agent` workflow step, where no one can approve, the agent stops at the request and the step doesn't run. Calls from MCP clients aren't affected [#299856]({{kib-pull}}299856).
+
 ## 9.5.8 [kibana-9.5.8-release-notes]
 
 ### Features and enhancements [kibana-9.5.8-features-enhancements]
@@ -943,26 +1013,14 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 * Fix alert documents staying `active` after no rule run tracks them anymore, such as duplicate documents of the same alert and documents that older {{kib}} versions left active. A rule run now untracks them without sending notifications [#307392]({{kib-pull}}307392).
 * Fix report jobs staying in the **Processing** status until they time out when the headless browser exits while it sets up the page. The jobs now fail right away [#304934]({{kib-pull}}304934).
 * Fix {{kib}} crashing with an `EPIPE` error when a headless browser that has started exits while {{kib}} is sending it a command [#304934]({{kib-pull}}304934).
-% !!DEFERRED!! Not in the latest BC (9.5.8-5b69f3dd, built from fd62fb58). The backport merged to 9.5 after the BC was cut. Re-verify against the next BC. When it lands, it needs a breaking-changes entry too, because an API key can no longer access reports that its owner created in {{kib}}.
-% * Restrict the reports that an API key can list, download, or delete to the reports that the same API key created. Reports that the key's owner created in {{kib}}, or that a different API key created, are no longer included. Reports that existed before the change stay accessible [#309520]({{kib-pull}}309520).
-% !!DEFERRED!! Not in the latest BC (9.5.8-5b69f3dd, built from fd62fb58). The backport merged to 9.5 after the BC was cut. Re-verify against the next BC.
-% * Prevent a rule, connector, or report ID that contains `/` or `..` from pointing the request that {{kib}} sends to a different API route. {{kib}} now encodes these IDs in requests from the rules, connectors, and reporting pages [#310203]({{kib-pull}}310203).
-% !!DEFERRED!! Not in the latest BC. The 9.5 backport PR (#307262) is still open. Re-verify against the next BC.
-% * Fix rule runs failing, and sending no notifications at all, when one of the rule's actions references a connector that was deleted. {{kib}} now skips the actions of the deleted connector with a warning and sends the remaining actions [#307022]({{kib-pull}}307022).
-% !!DEFERRED!! Not in the latest BC. The 9.5 backport PR (#305345) is still open. Re-verify against the next BC.
-% * Fix the anomaly detection jobs health rule failing when it checks many jobs, because the list of job IDs was too long for a single {{es}} request [#304645]({{kib-pull}}304645).
 
 #### Cases [kibana-9.5.8-fixes-cases]
 * Fix updating a case with `PATCH /api/cases` accepting a case template that belongs to a different solution. The request now fails with a `400` error when the template doesn't exist or belongs to a different solution [#305937]({{kib-pull}}305937).
-% !!DEFERRED!! Not on the 9.5 branch. #307171 has no 9.5 backport PR, only the 9.6 backport (#310524). Re-verify against the next BC.
-% * Fix the "N more activities" button on the **Activity** tab of large cases counting the last page of activities, which is already on screen. For example, a case with 45 activities showed "35 more" instead of "30 more" [#307171]({{kib-pull}}307171).
 
 #### Dashboards and Visualizations [kibana-9.5.8-fixes-dashboards-visualizations]
 * Fix ad hoc data views, such as the ones that {{esql}} visualizations create, appearing in the **Data view** list when you add a control [#307355]({{kib-pull}}307355).
 * Fix URL drilldown and TSVB markdown templates failing with a `not defined` or `unknown variable` error when they use block parameters, such as `{{#each items as |item|}}`, or `{{this}}` [#306742]({{kib-pull}}306742).
 * Fix keyboard focus stopping on the document count badge of each option in an options list control, even though screen readers hide the badge [#294203]({{kib-pull}}294203).
-% !!DEFERRED!! Not in the latest BC. There is no 9.5 backport PR as of 2026-12-14. Re-verify against the next BC.
-% * Fix a flickering scrollbar on table panels in dashboards [#300733]({{kib-pull}}300733).
 
 #### Data ingestion and {{fleet}} [kibana-9.5.8-fixes-data-ingestion-fleet]
 * Fix agent policies showing `0` unprivileged agents when agents run unprivileged. The FIPS agent count had the same problem [#309624]({{kib-pull}}309624).
@@ -990,16 +1048,6 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 * Log a warning when package policies fail to upgrade during an integration install or a custom integration update. Before, the install finished with no message [#307056]({{kib-pull}}307056).
 * Return a `400` error when a {{fleet}} agent list request sorts by a field that {{fleet}} doesn't support for agents, or when an agent report request exports or sorts on one. Queries that name an unsupported field or use a wildcard in a field name, such as `host*:value`, also return a `400` error on every path that lists agents. Sorting and searching on supported agent fields, wildcard values, and free-text searches work as before [#304105]({{kib-pull}}304105).
 * Limit free-text search in {{fleet}} agent queries to supported agent fields. A search term with no field name, such as `my-host` or `web-*`, no longer matches fields outside the agent mappings, such as `upgrade_details.metadata.reason`. Searches that name a field, and free-text searches on supported fields, return the same results as before [#307032]({{kib-pull}}307032).
-% !!DEFERRED!! Not in the latest BC (9.5.8-5b69f3dd, built from fd62fb58). The backport merged to 9.5 after the BC was cut. Re-verify against the next BC.
-% * Use "collector" instead of "agent" in the JSON flyout of OpAMP collectors [#309941]({{kib-pull}}309941).
-% !!DEFERRED!! Not in the latest BC (9.5.8-5b69f3dd, built from fd62fb58). The backport merged to 9.5 after the BC was cut. Re-verify against the next BC.
-% * Narrow {{fleet}} role privileges so that each sub-feature grants write access only to the saved object types that it manages [#308342]({{kib-pull}}308342).
-% !!DEFERRED!! Not in the latest BC. The 9.5 backport PR (#310962) merged on Dec 14, after the BC was cut. Re-verify against the next BC. When it lands, it needs a breaking-changes entry too, because roles that could upload custom packages now get a `403` error until you grant the missing privileges.
-% * Require the privileges to write the assets that a custom package contains when you upload it. After the upgrade, roles that could upload packages with {{kib}} assets, ML modules, ILM policies, or ML models get a `403` error that lists the missing privileges until you grant them. Installing packages from the package registry isn't affected [#310482]({{kib-pull}}310482).
-% !!DEFERRED!! Not in the latest BC. I found no 9.5 backport PR as of 2026-12-14. Re-verify against the next BC.
-% * Fix the agent policy form saving `0` when you enter letters or decimals for the inactivity or unenroll timeout. The form now shows an error [#310466]({{kib-pull}}310466).
-% !!DEFERRED!! Not in the latest BC. The 9.5 backport PR (#306739) is still open. Re-verify against the next BC.
-% * Fix agents still receiving the old version-specific inputs of an integration policy after you upgrade to a package version without an agent version condition. Later edits to the policy didn't reach those agents [#306187]({{kib-pull}}306187).
 
 #### Data management [kibana-9.5.8-fixes-data-management]
 * Fix the Ingest Pipelines processor form crashing when the `if` condition of a processor is a script object. The form now shows the script `source` and keeps `lang` and `params` when you save [#307660]({{kib-pull}}307660).
@@ -1020,14 +1068,10 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 * Fix role saves failing when an index privilege entry has more than 100 index names. Role arrays, such as index names, remote index names, and `run_as` users, now accept up to 1,000 entries [#306413]({{kib-pull}}306413).
 * Fix reindexing indices with large documents, such as `.ml-state-*`, failing in Upgrade Assistant with circuit breaker or memory errors. Upgrade Assistant now lowers the batch size based on the average document size [#306853]({{kib-pull}}306853).
 * Fix Upgrade Assistant treating a reindex as complete when {{es}} ends the `_reindex` task with a top-level error, such as a circuit breaker exception. Upgrade Assistant could then switch aliases to an empty index and delete the original index. The reindex now fails and keeps the original index [#306850]({{kib-pull}}306850).
-% !!DEFERRED!! Not in the latest BC (9.5.8-5b69f3dd, built from fd62fb58). The backport merged to 9.5 after the BC was cut. Re-verify against the next BC.
-% * Apply `server.keepaliveTimeout` to HTTP/1.x connections when `server.protocol` is `http2`. Before, these connections used the Node.js default of 5 seconds [#310291]({{kib-pull}}310291).
 
 #### Machine learning and {{infer}} [kibana-9.5.8-fixes-machine-learning-inference]
 * Fix Google Vertex AI rejecting requests with a `400` error when a tool or structured-output schema defines a string `const` value without a `type` [#307062]({{kib-pull}}307062).
 * Fix the index data visualizer showing an approximate document count, instead of the exact count, for some data sets of fewer than 100,000 documents [#301594]({{kib-pull}}301594).
-% !!DEFERRED!! Not in the latest BC. There is no 9.5 backport PR as of 2026-12-14. Re-verify against the next BC.
-% * Fix tool calling failing with newer OpenAI reasoning models, such as `gpt-5.6*`, `gpt-6-luna*`, and `gpt-6-sol*`, in Agent Builder and Workflows. {{kib}} now sends a reasoning effort of `none` when a request includes function tools [#306548]({{kib-pull}}306548).
 
 #### Workflows [kibana-9.5.8-fixes-workflows]
 * Fix the **Workflows** editor flagging valid Liquid map lookups with a variable key, such as `{{ inputs.payload.rules[ep.rule_id].name }}`, as invalid [#289418]({{kib-pull}}289418).
