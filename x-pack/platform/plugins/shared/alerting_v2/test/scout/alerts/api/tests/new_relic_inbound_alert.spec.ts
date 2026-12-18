@@ -54,6 +54,13 @@ const waitForIssueEvents = async (
 apiTest.describe('New Relic inbound alert events', { tag: testData.API_ENGINE_TAG }, () => {
   let connectorId: string;
   let ingestToken: string;
+  const issueIds: string[] = [];
+
+  const newIssueId = () => {
+    const issueId = randomUUID();
+    issueIds.push(issueId);
+    return issueId;
+  };
 
   apiTest.setTimeout(TEST_TIMEOUT_MS);
 
@@ -105,14 +112,20 @@ apiTest.describe('New Relic inbound alert events', { tag: testData.API_ENGINE_TA
         ignoreErrors: [404],
       });
     }
-    await apiServices.alertingV2.ruleEvents.cleanUp({ source: NEW_RELIC_SOURCE });
+    // Only the issues of this run: other suites and spaces share the data stream.
+    for (const issueId of issueIds) {
+      await apiServices.alertingV2.ruleEvents.cleanUp({
+        source: NEW_RELIC_SOURCE,
+        data: { issue_id: issueId },
+      });
+    }
   });
 
   apiTest(
     'creates an active alert event, then adds repeat and CLOSED notifications to the same series',
     async ({ apiClient, apiServices }) => {
       const { ruleEvents } = apiServices.alertingV2;
-      const issueId = randomUUID();
+      const issueId = newIssueId();
       const payload = buildIssuePayload(issueId);
 
       const response = await postHub(apiClient, payload);
@@ -154,13 +167,13 @@ apiTest.describe('New Relic inbound alert events', { tag: testData.API_ENGINE_TA
 
       expect(repeated).toMatchObject({
         group_hash: created.group_hash,
-        alert: { status: 'active' },
+        alert: { id: created.alert?.id, status: 'active' },
         data: { trigger: 'INCIDENT_ADDED' },
       });
       expect(closed).toMatchObject({
         group_hash: created.group_hash,
         status: 'recovered',
-        alert: { status: 'inactive' },
+        alert: { id: created.alert?.id, status: 'inactive' },
         data: { state: 'CLOSED' },
       });
     }
@@ -170,7 +183,7 @@ apiTest.describe('New Relic inbound alert events', { tag: testData.API_ENGINE_TA
     'orders alert events by the New Relic updatedAt so a late ACTIVATED does not reopen a CLOSED issue',
     async ({ apiClient, apiServices }) => {
       const { ruleEvents } = apiServices.alertingV2;
-      const issueId = randomUUID();
+      const issueId = newIssueId();
       const activatedAt = Date.now() - 120_000;
       const closedAt = activatedAt + 60_000;
 
@@ -204,6 +217,44 @@ apiTest.describe('New Relic inbound alert events', { tag: testData.API_ENGINE_TA
         alert: { status: 'inactive' },
         data: { state: 'CLOSED' },
       });
+      // The late ACTIVATED joins the closed episode, so no second, active episode is left.
+      expect(activated.alert?.id).toBe(closed.alert?.id);
+    }
+  );
+
+  apiTest(
+    'keeps notifications sent at the same time for one issue in one episode',
+    async ({ apiClient, apiServices }) => {
+      const { ruleEvents } = apiServices.alertingV2;
+      const issueId = newIssueId();
+      const activatedAt = Date.now() - 60_000;
+
+      const responses = await Promise.all([
+        postHub(apiClient, buildIssuePayload(issueId, { updatedAt: activatedAt })),
+        postHub(
+          apiClient,
+          buildIssuePayload(issueId, { trigger: 'INCIDENT_ADDED', updatedAt: activatedAt + 1 })
+        ),
+      ]);
+      for (const response of responses) {
+        expect(response).toHaveStatusCode(202);
+      }
+      await waitForIssueEvents(ruleEvents, issueId, 2);
+
+      expect(
+        await postHub(
+          apiClient,
+          buildIssuePayload(issueId, {
+            state: 'CLOSED',
+            trigger: 'INCIDENT_CLOSED',
+            updatedAt: activatedAt + 30_000,
+          })
+        )
+      ).toHaveStatusCode(202);
+      const [first, second, closed] = await waitForIssueEvents(ruleEvents, issueId, 3);
+
+      expect(second.alert?.id).toBe(first.alert?.id);
+      expect(closed).toMatchObject({ alert: { id: first.alert?.id, status: 'inactive' } });
     }
   );
 
@@ -224,7 +275,7 @@ apiTest.describe('New Relic inbound alert events', { tag: testData.API_ENGINE_TA
 
       // Positive control posted after the invalid one: once it is written, the invalid
       // notification has had the same chance to be processed.
-      const controlIssueId = randomUUID();
+      const controlIssueId = newIssueId();
       expect(await postHub(apiClient, buildIssuePayload(controlIssueId))).toHaveStatusCode(202);
       await waitForIssueEvents(ruleEvents, controlIssueId, 1);
 

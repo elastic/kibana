@@ -24,14 +24,14 @@ export interface RuleEventFilter {
   size?: number;
 }
 
-export interface RuleEventsCleanUpFilter {
-  ruleId?: string;
-  source?: string;
-}
-
 export interface RuleEventSourceFilter {
   /** Exact-match filters on `data.<key>` (the `data` field is flattened). */
   data?: Record<string, string>;
+}
+
+export interface RuleEventsCleanUpFilter extends RuleEventSourceFilter {
+  ruleId?: string;
+  source?: string;
 }
 
 /**
@@ -51,7 +51,7 @@ export interface RuleEventsApiService {
   seed: (events: AlertEvent[]) => Promise<void>;
   /**
    * Removes documents from the `.rule-events` data stream.
-   * Pass `ruleId` or `source` to delete only those events; omit both to wipe the stream.
+   * Pass `ruleId`, `source` or `data` to delete only those events; omit all to wipe the stream.
    */
   cleanUp: (filter?: RuleEventsCleanUpFilter) => Promise<void>;
 }
@@ -120,12 +120,13 @@ export const getRuleEventsApiService = ({
       return result.hits.hits[0]?._source;
     });
 
+  const toDataFilters = (data: RuleEventSourceFilter['data'] = {}) =>
+    Object.entries(data).map(([key, value]) => ({ term: { [`data.${key}`]: value } }));
+
   const findBySource: RuleEventsApiService['findBySource'] = (source, filter = {}) =>
     measurePerformanceAsync(log, 'ruleEvents.findBySource', async () => {
       await esClient.indices.refresh({ index: ALERT_EVENTS_DATA_STREAM });
-      const dataFilters = Object.entries(filter.data ?? {}).map(([key, value]) => ({
-        term: { [`data.${key}`]: value },
-      }));
+      const dataFilters = toDataFilters(filter.data);
       const result = await esClient.search<AlertEvent>({
         index: ALERT_EVENTS_DATA_STREAM,
         query: { bool: { filter: [{ term: { source } }, ...dataFilters] } },
@@ -152,6 +153,7 @@ export const getRuleEventsApiService = ({
       const filters = [
         ...(filter.ruleId ? [{ term: { 'rule.id': filter.ruleId } }] : []),
         ...(filter.source ? [{ term: { source: filter.source } }] : []),
+        ...toDataFilters(filter.data),
       ];
       await esClient.deleteByQuery(
         {

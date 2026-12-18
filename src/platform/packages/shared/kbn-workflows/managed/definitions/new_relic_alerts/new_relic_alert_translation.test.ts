@@ -38,6 +38,14 @@ describe('New Relic alert translation managed workflow', () => {
     );
   });
 
+  it('runs the notifications of one issue one at a time', () => {
+    expect(workflow.settings.concurrency).toEqual({
+      key: '{{ event.body.id }}',
+      strategy: 'queue',
+      max: 1,
+    });
+  });
+
   it('maps New Relic issue events into alert events and continues on invalid payloads', () => {
     expect(workflow).toEqual(
       expect.objectContaining({

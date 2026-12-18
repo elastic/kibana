@@ -4,6 +4,12 @@ enabled: true
 triggers:
   - type: new_relic.alert
     connector-id: "*"
+# One run at a time per issue: overlapping notifications would each open their own episode.
+settings:
+  concurrency:
+    key: "{{ event.body.id }}"
+    strategy: queue
+    max: 1
 steps:
   - name: create_new_relic_alert
     type: alerting.create_alert

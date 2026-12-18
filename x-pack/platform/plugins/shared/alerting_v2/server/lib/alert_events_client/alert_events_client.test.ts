@@ -127,7 +127,11 @@ describe('getGroupHash', () => {
 });
 
 const createClient = (
-  queryRows: Array<{ last_episode_id: string; last_episode_status: string }>,
+  queryRows: Array<{
+    last_episode_id: string;
+    last_episode_status: string;
+    last_timestamp?: string;
+  }>,
   spaceId = 'default'
 ) => {
   const storageService = createMockStorageServiceContract();
@@ -304,6 +308,48 @@ describe('AlertEventsClient.createAlertEvent episode lifecycle', () => {
     expect(result.alert_id).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
     );
+  });
+
+  it('adds a late active event to the recovered episode and publishes no status change', async () => {
+    const priorEpisodeId = '33333333-3333-3333-3333-333333333333';
+    const { client, publisher } = createClient([
+      {
+        last_episode_id: priorEpisodeId,
+        last_episode_status: alertEpisodeStatus.inactive,
+        last_timestamp: '2026-01-01T00:01:00.000Z',
+      },
+    ]);
+
+    const result = await client.createAlertEvent({
+      source: 'new_relic',
+      fingerprint: 'late-fp',
+      alert_status: ALERT_EPISODE_STATUS.ACTIVE,
+      timestamp: '2026-01-01T00:00:00.000Z',
+    });
+
+    expect(result.alert_id).toBe(priorEpisodeId);
+    expect(publisher.publishAlertStatusChanges).not.toHaveBeenCalled();
+  });
+
+  it('mints a new episode id when an active event is newer than the recovery', async () => {
+    const priorEpisodeId = '44444444-4444-4444-4444-444444444444';
+    const { client, publisher } = createClient([
+      {
+        last_episode_id: priorEpisodeId,
+        last_episode_status: alertEpisodeStatus.inactive,
+        last_timestamp: '2026-01-01T00:01:00.000Z',
+      },
+    ]);
+
+    const result = await client.createAlertEvent({
+      source: 'new_relic',
+      fingerprint: 'late-fp',
+      alert_status: ALERT_EPISODE_STATUS.ACTIVE,
+      timestamp: '2026-01-01T00:02:00.000Z',
+    });
+
+    expect(result.alert_id).not.toBe(priorEpisodeId);
+    expect(publisher.publishAlertStatusChanges).toHaveBeenCalledTimes(1);
   });
 
   it('leaves @timestamp unset when the caller does not supply one', async () => {
