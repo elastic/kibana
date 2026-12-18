@@ -51,7 +51,7 @@ const MOBILE_KUERY_PLACEHOLDER = i18n.translate(
 const MOBILE_SESSIONS_KUERY_PLACEHOLDER = i18n.translate(
   'xpack.digitalExperience.mobile.sessions.kuery.placeholder',
   {
-    defaultMessage: 'Search session ID, user, device or KQL',
+    defaultMessage: 'Session ID, user, device or KQL',
   }
 );
 
