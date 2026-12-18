@@ -272,7 +272,6 @@ describe('Default cell actions ', () => {
         <UnifiedDataTableContext.Provider
           value={{
             ...dataTableContextMock,
-            dataView: timeBasedDataView,
             dataSource: new DataViewSource(timeBasedDataView),
             getRowByIndex: () =>
               buildDataTableRecord(
@@ -330,7 +329,6 @@ describe('Default cell actions ', () => {
         <UnifiedDataTableContext.Provider
           value={{
             ...dataTableContextMock,
-            dataView: summaryDataView,
             dataSource: new DataViewSource(summaryDataView),
             getRowByIndex: () =>
               buildDataTableRecord(
