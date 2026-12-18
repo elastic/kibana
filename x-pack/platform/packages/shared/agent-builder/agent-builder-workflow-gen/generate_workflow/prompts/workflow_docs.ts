@@ -509,9 +509,9 @@ Omit \`connector-id\` only for public endpoints that need no auth, or when the
 user asks for it. Then set an absolute \`url\` instead of \`path\`. Never put
 secrets in \`headers\`, \`query\`, \`url\`, or \`consts\`.
 
-An http step returns \`{ status, statusText, headers, data }\`: read the response body as
-\`steps.<name>.output.data\` and the HTTP status as \`steps.<name>.output.status\`. For any other
-step, read only the output fields its step definition declares.
+A successful \`http\` step returns \`{ status, statusText, headers, data }\`. Read the response body
+from \`steps.<name>.output.data\` and the HTTP status from \`steps.<name>.output.status\`.
+On failure, the HTTP step sets \`steps.<name>.error\` instead of returning output.
 
 #### Conditional API Parameters
 
@@ -570,10 +570,8 @@ Allow workflow to proceed even if a step fails:
 
 ### Checking Step Status
 
-An \`if\` condition is KQL. A quoted value is an exact literal: \`field: "*Approve*"\` matches only that text.
-For a wildcard, leave the value unquoted: \`field: *Approve*\`.
-
-A step exposes \`steps.<name>.output\` and \`steps.<name>.error\`; there is no status field. After a step with \`continue: true\`, check \`error\` to see whether it failed:
+After a step runs with \`on-failure.continue: true\`, check \`steps.<name>.error\` for failure.
+There is no \`steps.<name>.status\` field.
 
 \`\`\`yaml
 - name: enrichment
