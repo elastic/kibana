@@ -8,6 +8,7 @@
 import { coreMock } from '@kbn/core/public/mocks';
 import { CustomContentTelemetryService } from './telemetry_service';
 import {
+  CUSTOM_CONTENT_AGENT_UPDATE_APPLIED,
   CUSTOM_CONTENT_EDIT_FLYOUT_OPENED,
   CUSTOM_CONTENT_PANEL_SAVED,
 } from './event_types';
@@ -48,6 +49,19 @@ describe('CustomContentTelemetryService', () => {
       has_esql_query: true,
       esql_query_count: 2,
       template_size_bytes: 10,
+    });
+  });
+
+  it('reports the number of queries in an agent update', () => {
+    service.trackAgentUpdateApplied({
+      hasEsqlQuery: false,
+      esqlQueryCount: 0,
+      templateSizeBytes: 5,
+    });
+    expect(reportEvent).toHaveBeenCalledWith(CUSTOM_CONTENT_AGENT_UPDATE_APPLIED, {
+      has_esql_query: false,
+      esql_query_count: 0,
+      template_size_bytes: 5,
     });
   });
 

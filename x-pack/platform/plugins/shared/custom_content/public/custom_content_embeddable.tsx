@@ -258,10 +258,19 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         template: 'referenceEquality',
       }),
       applySerializedState: (lastSaved) => {
+        const template = lastSaved?.template;
+        const esqlQueries = lastSaved?.esql_query ?? [];
+        if (isGenerating$.getValue() && template && template !== template$.getValue()) {
+          getTelemetry().trackAgentUpdateApplied({
+            hasEsqlQuery: esqlQueries.length > 0,
+            esqlQueryCount: esqlQueries.length,
+            templateSizeBytes: template.length,
+          });
+        }
         titleManager.reinitializeState(lastSaved ?? {});
         timeRangeManager.reinitializeState(lastSaved ?? {});
-        setEsqlQueries(lastSaved?.esql_query ?? []);
-        template$.next(lastSaved?.template);
+        setEsqlQueries(esqlQueries);
+        template$.next(template);
       },
     });
 
@@ -590,6 +599,10 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         }, [viewMode]);
 
         const handleGenerateWithChat = useCallback(async () => {
+          getTelemetry().trackGenerateWithChatClicked({
+            triggerSource: 'empty_panel',
+            hasExistingTemplate: false,
+          });
           isRetained = true;
           if (tracksOverlays(parentApi)) parentApi.clearOverlays();
           const action = await uiActions.getAction(ADD_TO_CHAT_ACTION_ID);
