@@ -25,26 +25,33 @@ const countColumn = {
   dataType: 'number',
 } as unknown as GenericIndexPatternColumn;
 
-const convertWithTimeField = (timeFieldName: string) =>
-  generateEsqlQuery(
-    [['col1', countColumn]],
-    mockLayer as unknown as FormBasedLayer,
-    { ...mockIndexPattern, timeFieldName } as unknown as IndexPattern,
-    mockUiSettings,
-    mockDateRange,
-    new Date('2021-01-02T00:00:00.000Z')
-  );
+const createIndexPattern = (timeFieldName: string) =>
+  ({ ...mockIndexPattern, timeFieldName }) as unknown as IndexPattern;
 
 describe('generateEsqlQuery time range WHERE clause', () => {
   it('omits the time range WHERE when the time field is @timestamp', () => {
-    const result = convertWithTimeField('@timestamp');
+    const result = generateEsqlQuery(
+      [['col1', countColumn]],
+      mockLayer as unknown as FormBasedLayer,
+      createIndexPattern('@timestamp'),
+      mockUiSettings,
+      mockDateRange,
+      new Date('2021-01-02T00:00:00.000Z')
+    );
 
     expect(result).toMatchObject({ success: true });
     expect(result.success && result.esql).not.toContain('_tstart');
   });
 
   it('keeps the time range WHERE for other time fields', () => {
-    const result = convertWithTimeField('order_date');
+    const result = generateEsqlQuery(
+      [['col1', countColumn]],
+      mockLayer as unknown as FormBasedLayer,
+      createIndexPattern('order_date'),
+      mockUiSettings,
+      mockDateRange,
+      new Date('2021-01-02T00:00:00.000Z')
+    );
 
     expect(result).toMatchObject({ success: true });
     expect(result.success && result.esql).toContain('WHERE order_date >= ?_tstart');
@@ -66,7 +73,7 @@ describe('generateEsqlQuery time range WHERE clause', () => {
         ['col2', countColumn],
       ],
       mockLayer as unknown as FormBasedLayer,
-      { ...mockIndexPattern, timeFieldName: '@timestamp' } as unknown as IndexPattern,
+      createIndexPattern('@timestamp'),
       mockUiSettings,
       mockDateRange,
       new Date('2021-01-02T00:00:00.000Z')
@@ -94,7 +101,7 @@ describe('generateEsqlQuery time range WHERE clause', () => {
         ['col2', countColumn],
       ],
       mockLayer as unknown as FormBasedLayer,
-      { ...mockIndexPattern, timeFieldName: '@timestamp' } as unknown as IndexPattern,
+      createIndexPattern('@timestamp'),
       mockUiSettings,
       mockDateRange,
       new Date('2021-01-02T00:00:00.000Z')
