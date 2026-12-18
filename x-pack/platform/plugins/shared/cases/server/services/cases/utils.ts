@@ -8,6 +8,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import { CASE_COMMENT_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../common/constants';
 import type { FindOptions } from '../../common/types';
 import { DEFAULT_PER_PAGE } from '../../routes/api';
+import { valueContainsQuery } from '../observables/utils';
 import type {
   ResolvedExtendedFieldFilter,
   ResolvedFieldLabelFilter,
@@ -148,14 +149,15 @@ export const constructSearchQuery = ({
       nestedFields.forEach((field) => {
         const path = field.split('.').slice(0, -1).join('.');
         if (searchFields?.includes(field) && path) {
-          // Observable values match their start, as the search of `cases-observables` objects
-          // does; other nested fields match the whole value.
-          const match = { [field]: { value: search, case_insensitive: true } };
+          // Observable values match anywhere, as the search of `cases-observables` objects does;
+          // other nested fields match the whole value.
           shouldClauses.push({
             nested: {
               path,
               query:
-                field === CASE_OBSERVABLE_VALUE_SEARCH_FIELD ? { prefix: match } : { term: match },
+                field === CASE_OBSERVABLE_VALUE_SEARCH_FIELD
+                  ? valueContainsQuery(field, search)
+                  : { term: { [field]: { value: search, case_insensitive: true } } },
             },
           });
         }

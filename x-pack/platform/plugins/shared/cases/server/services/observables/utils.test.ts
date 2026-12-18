@@ -12,8 +12,8 @@ import {
   getSortFields,
   getSortValues,
   getTotal,
+  includesIgnoringCase,
   isSortValues,
-  startsWithIgnoringCase,
   toObservable,
 } from './utils';
 
@@ -147,26 +147,42 @@ describe('compareSortValues', () => {
   });
 });
 
-describe('startsWithIgnoringCase', () => {
+describe('includesIgnoringCase', () => {
   it.each([
     ['host-a', 'HOST-', true],
     ['HOST-A', 'host-', true],
     ['host-a', 'host-ab', false],
     ['host-a', 'hosx', false],
+    // The search matches anywhere in the value, not only at its start.
+    ['svc-71.abcorp-cdn.net', 'abcorp-cdn', true],
+    ['svc-71.abcorp-cdn.net', 'ABCORP-CDN.NET', true],
+    ['svc-71.abcorp-cdn.net', '.net', true],
+    ['svc-71.abcorp-cdn.net', 'cdn.org', false],
+    ['10.0.0.8', '0.0.8', true],
+    ['10.0.0.8', '10.0.0.8', true],
+    ['10.0.0.8', '10.0.0.80', false],
+    ['10.0.0.8', '', true],
+    ['', 'a', false],
+    // A partial match before the real one does not stop the search.
+    ['aab', 'ab', true],
     // Each search character matches itself or its other case, as a case-insensitive query folds it.
     ['ÉCLAIR', 'é', true],
     ['éclat', 'É', true],
+    ['un ÉCLAIR', 'éc', true],
     // A trailing Σ in the search stays Σ here; lowercasing the whole search would make it a final ς.
     ['ΟΔΟΣΑ', 'ΟΔΟΣ', true],
     ['οδοσβ', 'ΟΔΟΣ', true],
     ['ΟΔΟΣΑ', 'οδος', true],
+    ['ΑΟΔΟΣ', 'οδος', true],
     // Lowercasing the value would turn İ into "i̇" and match a search for i.
-    ['İzmir', 'i', false],
+    ['İzmir', 'iz', false],
     ['istanbul', 'İ', true],
+    ['to istanbul', 'İST', true],
     // ß has no one-character uppercase, so it matches only itself.
     ['SSX', 'ß', false],
     ['straße', 'STRAß', true],
-  ])('%j starts with %j: %s', (value, prefix, expected) => {
-    expect(startsWithIgnoringCase(value, prefix)).toBe(expected);
+    ['die straße', 'aße', true],
+  ])('%j contains %j: %s', (value, search, expected) => {
+    expect(includesIgnoringCase(value, search)).toBe(expected);
   });
 });

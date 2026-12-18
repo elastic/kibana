@@ -20,6 +20,7 @@ import {
 } from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../common/types/observable';
+import { escapeWildcard } from '../../common/escape_wildcard';
 import type {
   CaseWithFieldObservables,
   ObservableKey,
@@ -205,20 +206,27 @@ const otherCase = (char: string): string | undefined => {
 };
 
 /**
- * Whether `value` starts with `prefix`, ignoring case the way a `case_insensitive` prefix query
- * does: each character of the prefix matches itself or its other case. Lowercasing whole strings
+ * Whether `value` contains `search`, ignoring case the way a `case_insensitive` wildcard query
+ * does: each character of the search matches itself or its other case. Lowercasing whole strings
  * would not match, since JavaScript lowercases by context and can expand a character.
  */
-export const startsWithIgnoringCase = (value: string, prefix: string): boolean => {
+export const includesIgnoringCase = (value: string, search: string): boolean => {
   const valueChars = [...value];
-  const prefixChars = [...prefix];
+  const searchChars = [...search];
+  const searchOtherCases = searchChars.map(otherCase);
 
-  return (
-    prefixChars.length <= valueChars.length &&
-    prefixChars.every(
-      (char, index) => valueChars[index] === char || valueChars[index] === otherCase(char)
-    )
-  );
+  for (let start = 0; start <= valueChars.length - searchChars.length; start++) {
+    if (
+      searchChars.every((char, index) => {
+        const valueChar = valueChars[start + index];
+        return valueChar === char || valueChar === searchOtherCases[index];
+      })
+    ) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 /** Compares keywords by their UTF-8 bytes, the order Elasticsearch sorts them in. */
@@ -295,11 +303,15 @@ export const caseObservablesQuery = (
 });
 
 /**
- * Matches the observables whose value starts with `prefix`, ignoring case. A value longer than the
- * mapping's `ignore_above` is not indexed, so it never matches.
+ * Matches the documents whose observable value `field` contains `search` anywhere, ignoring case
+ * one character at a time. A value longer than the field's `ignore_above`, where it has one, is not
+ * indexed, so it never matches.
  */
-export const valuePrefixQuery = (prefix: string): estypes.QueryDslQueryContainer => ({
-  prefix: { [observableField('value')]: { value: prefix, case_insensitive: true } },
+export const valueContainsQuery = (
+  field: string,
+  search: string
+): estypes.QueryDslQueryContainer => ({
+  wildcard: { [field]: { value: `*${escapeWildcard(search)}*`, case_insensitive: true } },
 });
 
 export interface CaseIdsAggregations {

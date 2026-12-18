@@ -177,7 +177,7 @@ export default ({ getService }: FtrProviderContext): void => {
       ]);
     });
 
-    it('filters both stores by type and by the start of the value, ignoring case', async () => {
+    it('filters both stores by type and by part of the value, ignoring case', async () => {
       const theCase = await createCaseWithBothStores();
 
       const { observables, total } = await findObservables({
@@ -188,6 +188,28 @@ export default ({ getService }: FtrProviderContext): void => {
 
       expect(total).to.be(4);
       expect(valuesOf(observables)).to.eql(['Host-C', 'host-a', 'host-b', 'host-é']);
+    });
+
+    it('matches the search anywhere in the value, in both stores', async () => {
+      const theCase = await createCaseWithBothStores();
+
+      const matches = async (search: string) => {
+        const { observables, total } = await findObservables({
+          supertest,
+          caseId: theCase.id,
+          params: { search, sortField: 'value', sortOrder: 'asc' },
+        });
+        expect(total).to.be(observables.length);
+        return valuesOf(observables);
+      };
+
+      expect(await matches('OST-')).to.eql(['Host-C', 'host-a', 'host-b', 'host-é']);
+      expect(await matches('0.0.')).to.eql(['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4']);
+      expect(await matches('.0.4')).to.eql(['10.0.0.4']);
+      expect(await matches('t-b')).to.eql(['host-b']);
+      // Wildcard characters in the search match only themselves.
+      expect(await matches('*')).to.eql([]);
+      expect(await matches('host-?')).to.eql([]);
     });
 
     it('ignores case the same way in both stores, one character at a time', async () => {
@@ -226,7 +248,10 @@ export default ({ getService }: FtrProviderContext): void => {
       expect(await matches('É')).to.eql(['ÉCLAIR', 'éclat']);
       expect(await matches('é')).to.eql(['ÉCLAIR', 'éclat']);
       expect(await matches('İ')).to.eql(['istanbul', 'İzmir']);
-      expect(await matches('i')).to.eql(['istanbul']);
+      expect(await matches('ZMI')).to.eql(['İzmir']);
+      expect(await matches('lai')).to.eql(['ÉCLAIR']);
+      // Lowercasing the value would turn İ into "i̇" and match a search for iz.
+      expect(await matches('iz')).to.eql([]);
     });
 
     it('pages through a tie between unindexed values at the same timestamp without skipping an object', async () => {

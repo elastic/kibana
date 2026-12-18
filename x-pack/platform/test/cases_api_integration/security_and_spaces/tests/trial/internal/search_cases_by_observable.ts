@@ -98,14 +98,20 @@ export default ({ getService }: FtrProviderContext): void => {
       await deleteAllCaseItems(es);
     });
 
-    it('finds the cases holding a value that starts with the search, in either store', async () => {
+    it('finds the cases holding a value that contains the search, in either store', async () => {
       const inField = await createCaseWithObservables({ fieldValues: ['10.0.0.8'] });
       const inType = await createCaseWithObservables({ typeValues: ['10.0.0.9'] });
-      await createCaseWithObservables({ typeValues: ['192.168.0.1'] });
+      const other = await createCaseWithObservables({ typeValues: ['192.168.0.1'] });
 
       expect(await searchIds('10.0.0')).to.eql([inField.id, inType.id].sort());
       expect(await searchIds('10.0.0.9')).to.eql([inType.id]);
-      expect(await searchIds('0.0.8')).to.eql([]);
+      expect(await searchIds('0.0.8')).to.eql([inField.id]);
+      expect(await searchIds('.0.9')).to.eql([inType.id]);
+      expect(await searchIds('68.0')).to.eql([other.id]);
+      expect(await searchIds('0.0.')).to.eql([inField.id, inType.id].sort());
+      // Wildcard characters in the search match only themselves.
+      expect(await searchIds('*')).to.eql([]);
+      expect(await searchIds('10.0.0.?')).to.eql([]);
       // The search is trimmed, as the cases list trims it.
       expect(await searchIds(' 10.0.0 ')).to.eql([inField.id, inType.id].sort());
     });
@@ -118,6 +124,7 @@ export default ({ getService }: FtrProviderContext): void => {
       const inType = await createCaseWithObservables({ typeKey: HOSTNAME, typeValues: ['WEB-02'] });
 
       expect(await searchIds('web-0')).to.eql([inField.id, inType.id].sort());
+      expect(await searchIds('EB-0')).to.eql([inField.id, inType.id].sort());
     });
 
     it('does not search the type when observable values are not searched', async () => {

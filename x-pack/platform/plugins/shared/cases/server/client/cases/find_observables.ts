@@ -23,7 +23,7 @@ import {
   compareIds,
   getSortValues,
   isSortValues,
-  startsWithIgnoringCase,
+  includesIgnoringCase,
 } from '../../services/observables/utils';
 import type { CasesClientArgs } from '../types';
 
@@ -115,7 +115,7 @@ const matchesFilters = (
   search: string | undefined
 ): boolean =>
   (typeKeys == null || typeKeys.has(typeKey)) &&
-  (search == null || startsWithIgnoringCase(value, search));
+  (search == null || includesIgnoringCase(value, search));
 
 /**
  * Lists a case's observables a page at a time across both stores. The case field holds few, so it
@@ -154,10 +154,10 @@ export const findObservables = async (
     const cursor =
       encodedCursor != null ? decodeCursor(encodedCursor, sortField, sortOrder) : undefined;
     const typeKeySet = typeKeys != null && typeKeys.length > 0 ? new Set(typeKeys) : undefined;
-    const searchPrefix = search != null && search.length > 0 ? search : undefined;
+    const valueSearch = search != null && search.length > 0 ? search : undefined;
 
     const fieldMatches = (theCase.attributes.observables ?? []).filter((observable) =>
-      matchesFilters(observable, typeKeySet, searchPrefix)
+      matchesFilters(observable, typeKeySet, valueSearch)
     );
     const fieldItems: PageItem[] = fieldMatches
       .map((observable) => ({

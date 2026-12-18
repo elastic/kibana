@@ -436,7 +436,7 @@ export class CasesService {
   }
 
   /**
-   * The cases whose `cases-observables` objects have a value starting with the search, when the
+   * The cases whose `cases-observables` objects have a value containing the search, when the
    * search covers observable values. The case field is matched by the case query itself.
    */
   private async getCaseIdsByObservableValue(
@@ -448,8 +448,8 @@ export class CasesService {
       return [];
     }
 
-    return this.observableService.getter.findCaseIdsByValuePrefix({
-      prefix: search,
+    return this.observableService.getter.findCaseIdsByValue({
+      search,
       owners,
       size: MAX_CASES_BY_OBSERVABLE_VALUE,
     });

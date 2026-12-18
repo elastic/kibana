@@ -47,7 +47,7 @@ import {
   sortValueFilters,
   throwOnErrors,
   toObservable,
-  valuePrefixQuery,
+  valueContainsQuery,
 } from '../utils';
 
 /** Hits one search reads when it walks every match. */
@@ -187,7 +187,7 @@ export class ObservableGetter {
         }
 
         if (search != null && search.length > 0) {
-          filters.push(valuePrefixQuery(search));
+          filters.push(valueContainsQuery(observableField('value'), search));
         }
 
         const query = caseObservablesQuery([caseId], filters);
@@ -288,33 +288,33 @@ export class ObservableGetter {
   }
 
   /**
-   * The ids of up to `size` cases in the request's space holding an object whose value starts with
-   * `prefix`, ignoring case, the cases holding the most matches first. Only objects of `owners`
+   * The ids of up to `size` cases in the request's space holding an object whose value contains
+   * `search`, ignoring case, the cases holding the most matches first. Only objects of `owners`
    * match when it is given, so none do when it is empty.
    */
-  public async findCaseIdsByValuePrefix({
-    prefix,
+  public async findCaseIdsByValue({
+    search,
     owners,
     size,
   }: {
-    prefix: string;
+    search: string;
     owners?: string[];
     size: number;
   }): Promise<string[]> {
-    if (prefix.length === 0 || owners?.length === 0) {
+    if (search.length === 0 || owners?.length === 0) {
       return [];
     }
 
     return logged(
       this.context.log,
-      `find up to ${size} cases by the start of an observable value`,
+      `find up to ${size} cases by part of an observable value`,
       async () => {
         const response = await this.search<CaseIdsAggregations>({
           size: 0,
           query: {
             bool: {
               filter: [
-                valuePrefixQuery(prefix),
+                valueContainsQuery(observableField('value'), search),
                 ...(owners != null ? [{ terms: { [observableField('owner')]: owners } }] : []),
               ],
             },

@@ -230,7 +230,7 @@ const searchFieldQuery: estypes.QueryDslQueryContainer[] = [
     nested: {
       path: 'cases.observables',
       query: {
-        prefix: { 'cases.observables.value': { value: search, case_insensitive: true } },
+        wildcard: { 'cases.observables.value': { value: `*${search}*`, case_insensitive: true } },
       },
     },
   },
@@ -290,6 +290,25 @@ describe('constructSearchQuery', () => {
       bool: {
         should: searchFieldQuery,
         minimum_should_match: 1,
+      },
+    });
+  });
+
+  it('matches the wildcard characters of a search for observable values literally', () => {
+    const result = constructSearchQuery({
+      search: 'a*b?c\\d',
+      searchFields: ['cases.observables.value'],
+      caseIds: [],
+    });
+
+    expect(result?.bool?.should).toContainEqual({
+      nested: {
+        path: 'cases.observables',
+        query: {
+          wildcard: {
+            'cases.observables.value': { value: '*a\\*b\\?c\\\\d*', case_insensitive: true },
+          },
+        },
       },
     });
   });
