@@ -78,7 +78,7 @@ describe('executeEsqlTool', () => {
       );
     });
 
-    it('passes neither when the space query timeout is not set and no timeout_seconds is given', async () => {
+    it('passes neither when the space query timeout override is off and no timeout_seconds is given', async () => {
       const tool = executeEsqlTool();
       await tool.handler(
         { query: 'FROM logs', limit: 100, include_frozen: false },

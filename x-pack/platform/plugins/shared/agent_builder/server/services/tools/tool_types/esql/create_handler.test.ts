@@ -263,7 +263,7 @@ describe('createHandler query timeout', () => {
     );
   });
 
-  it('sends no request options when the space query timeout is not set', async () => {
+  it('sends no request options when the space query timeout override is off', async () => {
     const handler = createHandler(config);
 
     await handler({}, mockContext as any);
