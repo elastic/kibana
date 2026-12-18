@@ -305,7 +305,7 @@ steps:
           report_id: "{{ foreach.item }}"
           not_applicable_reason: |-
             {%- if steps.resolve_run_outcome.output.outcome == 'not_applicable' -%}
-            {{ steps.technology_gate.output.why }}
+            no data for {% if steps.technology_gate.output.technology != blank %}{{ steps.technology_gate.output.technology }}{% else %}the report's technology{% endif %}
             {%- endif -%}
 
   # Telemetry: the sweep's outcome.

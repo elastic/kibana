@@ -180,7 +180,9 @@ describe('Hunt Watch Worker and the technology gate', () => {
       foreach: { item: 'report-1' },
       steps: {
         resolve_run_outcome: { output: { outcome: 'not_applicable' } },
-        technology_gate: { output: { why: 'no data for Fortinet FortiGate' } },
+        technology_gate: {
+          output: { outcome: 'no_data', technology: 'Fortinet FortiGate', checked: ['x'] },
+        },
       },
     };
 
