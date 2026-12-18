@@ -204,6 +204,11 @@ export const Content = ({
     return applyLogLevelHighlighting(withSearchHighlights, euiTheme, isDarkTheme);
   }, [value, fieldFormats, row.raw, field, euiTheme, isDarkTheme]);
 
+  const resolvedDataSource = useMemo(
+    () => dataSource ?? new DataViewSource(dataView),
+    [dataSource, dataView]
+  );
+
   const shouldRenderContent = !!field && !!value && highlightedValue !== undefined;
 
   return shouldRenderContent ? (
@@ -215,39 +220,28 @@ export const Content = ({
   ) : (
     <FormattedSourceDocument
       columnId={columnId}
-      dataView={dataView}
       fieldFormats={fieldFormats}
       shouldShowFieldHandler={shouldShowFieldHandler}
       isCompressed={isCompressed}
       row={row}
-      dataSource={dataSource}
+      dataSource={resolvedDataSource}
     />
   );
 };
 
 type FormattedSourceDocumentProps = Pick<
   ContentProps,
-  'columnId' | 'dataView' | 'fieldFormats' | 'isCompressed' | 'row' | 'shouldShowFieldHandler'
-> & { dataSource: DataSource | undefined };
+  'columnId' | 'fieldFormats' | 'isCompressed' | 'row' | 'shouldShowFieldHandler'
+> & { dataSource: DataSource };
 
-const FormattedSourceDocument = ({
-  row,
-  dataSource,
-  dataView,
-  ...props
-}: FormattedSourceDocumentProps) => {
+const FormattedSourceDocument = ({ row, ...props }: FormattedSourceDocumentProps) => {
   const formattedRow = useMemo(() => formatJsonDocumentForContent(row), [row]);
-  const resolvedDataSource = useMemo(
-    () => dataSource ?? new DataViewSource(dataView),
-    [dataSource, dataView]
-  );
 
   return (
     <SourceDocument
       maxEntries={50}
       row={formattedRow}
       useTopLevelObjectColumns={false}
-      dataSource={resolvedDataSource}
       {...props}
     />
   );

@@ -10,6 +10,7 @@
 import type { ReactNode } from 'react';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/common';
+import { DataViewSource } from '@kbn/data-source';
 import type { DataTableRecord } from '../types';
 import { formatFieldValueReact } from './format_value_react';
 
@@ -18,6 +19,7 @@ export function getFormattedFields<T>(
   fields: Array<keyof T>,
   { dataView, fieldFormats }: { dataView: DataView; fieldFormats: FieldFormatsStart }
 ): { [K in keyof T]?: ReactNode } {
+  const dataSource = new DataViewSource(dataView);
   const formatField = (field: keyof T): ReactNode => {
     const fieldStr = field as string;
     return doc.flattened[fieldStr] !== undefined && doc.flattened[fieldStr] !== null
@@ -25,7 +27,7 @@ export function getFormattedFields<T>(
           value: doc.flattened[fieldStr],
           hit: doc.raw,
           fieldFormats,
-          dataView,
+          dataSource,
           field: dataView.fields.getByName(fieldStr),
         })
       : undefined;

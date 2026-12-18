@@ -9,6 +9,7 @@
 
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/public';
+import { DataViewSource } from '@kbn/data-source';
 import type { DataTableRecord, LogDocumentOverview } from '../types';
 import * as fieldConstants from '../field_constants';
 import { formatFieldValueText } from './format_value';
@@ -18,6 +19,7 @@ export function getLogDocumentOverview(
   doc: DataTableRecord,
   { dataView, fieldFormats }: { dataView: DataView; fieldFormats: FieldFormatsStart }
 ): LogDocumentOverview {
+  const dataSource = new DataViewSource(dataView);
   const formatField = <T extends keyof LogDocumentOverview>(field: T) => {
     // Use fallback to check both ECS and OTel field names
     const result = getFieldValueWithFallback(doc.flattened, field);
@@ -30,7 +32,7 @@ export function getLogDocumentOverview(
         ? formatFieldValueText({
             value,
             fieldFormats,
-            dataView,
+            dataSource,
             field: dataView.fields.getByName(field),
           })
         : undefined

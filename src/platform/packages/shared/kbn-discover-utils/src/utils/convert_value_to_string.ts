@@ -8,11 +8,12 @@
  */
 
 import type { DataViewField } from '@kbn/data-views-plugin/public';
+import type { DataSource } from '@kbn/data-source';
 import { cellHasFormulas, createEscapeValue } from '@kbn/data-plugin/common';
 import { isMissingValue, NULL_PLACEHOLDER } from '@kbn/field-formats-common';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { DataTableRecord } from '../../types';
-import { formatFieldValueText, type FormatterOrigin } from './format_value';
+import { formatFieldValueText } from './format_value';
 
 interface ConvertedResult {
   formattedString: string;
@@ -65,19 +66,20 @@ export const convertSourceToString = ({
 });
 
 export const convertValueToString = ({
+  dataSource,
   dataViewField,
   flattenedValue,
   dataTableRecord,
   fieldFormats,
   options,
-  ...formatterOrigin
 }: {
+  dataSource: DataSource;
   dataViewField?: DataViewField;
   flattenedValue: unknown;
   dataTableRecord: DataTableRecord;
   fieldFormats: FieldFormatsStart;
   options?: CopyValueOptions;
-} & FormatterOrigin): ConvertedResult => {
+}): ConvertedResult => {
   const disableMultiline = (options?.compatibleWithMarkdown || options?.compatibleWithCSV) ?? false;
 
   if (dataViewField?.type === '_source') {
@@ -99,7 +101,7 @@ export const convertValueToString = ({
       const formattedValue = formatFieldValueText({
         value: subValue,
         fieldFormats,
-        ...formatterOrigin,
+        dataSource,
         field: dataViewField,
         options: { skipFormattingInStringifiedJSON: disableMultiline },
       });

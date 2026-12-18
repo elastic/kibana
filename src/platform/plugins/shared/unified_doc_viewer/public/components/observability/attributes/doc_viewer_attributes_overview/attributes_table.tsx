@@ -12,7 +12,7 @@ import { EuiDataGrid } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
 import React, { useMemo } from 'react';
-import { DataViewSource, type DataSource } from '@kbn/data-source';
+import type { DataSource } from '@kbn/data-source';
 import { getUnifiedDocViewerServices } from '../../../../plugin';
 import { FieldRow } from '../../../doc_viewer_table/field_row';
 import { TableCell } from '../../../doc_viewer_table/table_cell';
@@ -25,9 +25,9 @@ import type { AttributeField } from './attributes_overview';
 
 interface AttributesTableProps extends Pick<
   DocViewRenderProps,
-  'hit' | 'dataView' | 'filter' | 'onAddColumn' | 'onRemoveColumn' | 'columns'
+  'hit' | 'filter' | 'onAddColumn' | 'onRemoveColumn' | 'columns'
 > {
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   fields: AttributeField[];
   searchTerm: string;
   isEsqlMode: boolean;
@@ -35,7 +35,6 @@ interface AttributesTableProps extends Pick<
 
 export const AttributesTable = ({
   hit,
-  dataView,
   dataSource,
   fields,
   searchTerm,
@@ -61,11 +60,6 @@ export const AttributesTable = ({
     };
   }, [onRemoveColumn, onAddColumn, columns]);
 
-  const resolvedDataSource = useMemo(
-    () => dataSource ?? new DataViewSource(dataView),
-    [dataSource, dataView]
-  );
-
   const rows: FieldRow[] = useMemo(
     () =>
       fields.map(
@@ -77,10 +71,10 @@ export const AttributesTable = ({
             hit,
             fieldFormats,
             isPinned: false,
-            dataSource: resolvedDataSource,
+            dataSource,
           })
       ),
-    [fields, flattened, hit, fieldFormats, resolvedDataSource]
+    [fields, flattened, hit, fieldFormats, dataSource]
   );
 
   const fieldCellActionDefinitions = useMemo(

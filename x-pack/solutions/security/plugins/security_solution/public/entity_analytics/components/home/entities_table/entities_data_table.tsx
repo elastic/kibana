@@ -401,13 +401,13 @@ export const EntitiesDataTable = ({
     const nullSafeRenderers: CustomCellRenderer = Object.fromEntries(
       currentColumns.map((columnId) => [
         columnId,
-        ({ row, dataView: dv, fieldFormats: ff }: DataGridCellValueElementProps) => {
+        ({ row, dataView: dv, fieldFormats: ff, dataSource }: DataGridCellValueElementProps) => {
           const value = row.flattened[columnId];
           if (value === null || value === undefined) {
             return getEmptyTagValue();
           }
           const field = dv.fields.getByName(columnId);
-          return <>{formatFieldValueText({ value, fieldFormats: ff, dataView: dv, field })}</>;
+          return <>{formatFieldValueText({ value, fieldFormats: ff, dataSource, field })}</>;
         },
       ])
     );
@@ -421,6 +421,7 @@ export const EntitiesDataTable = ({
               row,
               dataView: dv,
               fieldFormats: ff,
+              dataSource,
             }: DataGridCellValueElementProps) => {
               const value = row.flattened[ENTITY_FIELDS.ENTITY_NAME];
               if (value === null || value === undefined) {
@@ -432,7 +433,7 @@ export const EntitiesDataTable = ({
               const formattedValue = formatFieldValueText({
                 value,
                 fieldFormats: ff,
-                dataView: dv,
+                dataSource,
                 field,
               });
 

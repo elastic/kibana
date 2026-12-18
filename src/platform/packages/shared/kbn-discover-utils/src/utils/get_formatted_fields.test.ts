@@ -6,6 +6,7 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
+import { DataViewSource } from '@kbn/data-source';
 import { getFormattedFields } from './get_formatted_fields';
 import { formatFieldValueReact } from './format_value_react';
 import type { DataTableRecord } from '../types';
@@ -18,6 +19,7 @@ jest.mock('./format_value_react', () => ({
 
 describe('getFormattedFields', () => {
   const mockDataView = {
+    id: 'data-view-id',
     fields: {
       getByName: jest.fn(),
     },
@@ -57,14 +59,14 @@ describe('getFormattedFields', () => {
       value: 'value1',
       hit: mockDoc.raw,
       fieldFormats: mockFieldFormats,
-      dataView: mockDataView,
+      dataSource: new DataViewSource(mockDataView),
       field: undefined,
     });
     expect(formatFieldValueReact).toHaveBeenCalledWith({
       value: 123,
       hit: mockDoc.raw,
       fieldFormats: mockFieldFormats,
-      dataView: mockDataView,
+      dataSource: new DataViewSource(mockDataView),
       field: undefined,
     });
   });

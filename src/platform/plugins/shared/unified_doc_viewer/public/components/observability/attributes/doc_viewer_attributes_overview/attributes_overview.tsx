@@ -6,6 +6,7 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
+import { DataViewSource } from '@kbn/data-source';
 import React, { useCallback, useMemo, useState } from 'react';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
 import type { EuiSwitchEvent } from '@elastic/eui';
@@ -61,6 +62,11 @@ export function AttributesOverview({
     () =>
       getShouldShowFieldHandler(Object.keys(flattened), dataView, isEsqlMode || showMultiFields),
     [flattened, dataView, isEsqlMode, showMultiFields]
+  );
+
+  const resolvedDataSource = useMemo(
+    () => dataSource ?? new DataViewSource(dataView),
+    [dataSource, dataView]
   );
 
   const attributesTitle = getAttributesTitle(hit);
@@ -234,9 +240,8 @@ export function AttributesOverview({
                     tooltipMessage={tooltipMessage}
                     fields={fields}
                     hit={hit}
-                    dataView={dataView}
                     columns={columns}
-                    dataSource={dataSource}
+                    dataSource={resolvedDataSource}
                     searchTerm={searchTerm}
                     onAddColumn={onAddColumn}
                     onRemoveColumn={onRemoveColumn}
