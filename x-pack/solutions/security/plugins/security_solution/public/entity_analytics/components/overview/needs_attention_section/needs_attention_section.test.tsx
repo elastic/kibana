@@ -299,17 +299,20 @@ describe('NeedsAttentionSection', () => {
         'Requires read access to risk scores',
         ['Newly high-risk', 'Risk movers'],
       ],
-    ])('says %s access is missing on exactly the signals that need it', (_, access, note, titles) => {
-      mockAccess(access);
-      renderSection();
+    ])(
+      'says %s access is missing on exactly the signals that need it',
+      (_, access, note, titles) => {
+        mockAccess(access);
+        renderSection();
 
-      titles.forEach((title) => {
-        const row = getRow(title);
-        expect(within(row).getByText(note)).toBeInTheDocument();
-        expect(within(row).getByText('N/A')).toBeInTheDocument();
-      });
-      expect(within(getRow('New & alerting')).queryByText(/Requires read access/)).toBeNull();
-    });
+        titles.forEach((title) => {
+          const row = getRow(title);
+          expect(within(row).getByText(note)).toBeInTheDocument();
+          expect(within(row).getByText('N/A')).toBeInTheDocument();
+        });
+        expect(within(getRow('New & alerting')).queryByText(/Requires read access/)).toBeNull();
+      }
+    );
   });
 
   describe('signals that can not be counted', () => {

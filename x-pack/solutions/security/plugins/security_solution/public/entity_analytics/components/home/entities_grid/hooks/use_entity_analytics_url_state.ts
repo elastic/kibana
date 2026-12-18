@@ -106,7 +106,8 @@ const getExpandedIds = (params: URLSearchParams): string[] => {
 
 const setExpandedIds = (params: URLSearchParams, ids: string[]) => {
   if (ids.length === 0) params.delete(ENTITY_ANALYTICS_URL_PARAMS.EXPANDED);
-  else params.set(ENTITY_ANALYTICS_URL_PARAMS.EXPANDED, encode(ids.slice(-MAX_EXPANDED_ENTITY_IDS)));
+  else
+    params.set(ENTITY_ANALYTICS_URL_PARAMS.EXPANDED, encode(ids.slice(-MAX_EXPANDED_ENTITY_IDS)));
 };
 
 // ── types ─────────────────────────────────────────────────────────────────────
@@ -227,10 +228,11 @@ export const useEntityAnalyticsUrlState = (): EntityAnalyticsUrlStateResult => {
         params.set(ENTITY_ANALYTICS_URL_PARAMS.ROWS_MODE, val);
         params.delete(ENTITY_ANALYTICS_URL_PARAMS.EXPANDED);
         if (val === 'resolved') {
-          const remaining = getParamValues(params.get(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY) ?? '').filter(
-            (field) => field !== ENTITY_GROUPING_OPTIONS.RESOLUTION
-          );
-          if (remaining.length) params.set(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY, remaining.join(','));
+          const remaining = getParamValues(
+            params.get(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY) ?? ''
+          ).filter((field) => field !== ENTITY_GROUPING_OPTIONS.RESOLUTION);
+          if (remaining.length)
+            params.set(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY, remaining.join(','));
           else params.delete(ENTITY_ANALYTICS_URL_PARAMS.GROUP_BY);
         }
         // A sort the new rows mode can't use (Records in individual rows) resets to the default.
