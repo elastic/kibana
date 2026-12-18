@@ -13,7 +13,6 @@ import type { FtrProviderContext } from '../../../api_integration/ftr_provider_c
 import { skipIfNoDockerRegistry } from '../../helpers';
 import { setupMockServer } from '../agents/helpers/mock_agentless_api';
 import { SpaceTestApiClient } from '../space_awareness/api_helper';
-import { cleanFleetIndices } from '../space_awareness/helpers';
 
 interface LegacyBlockResponse {
   status: number;
@@ -23,12 +22,9 @@ interface LegacyBlockResponse {
 }
 
 export default function (providerContext: FtrProviderContext) {
-  // Failing: See https://github.com/elastic/kibana/issues/299687
-  describe.skip('Legacy policy API blocks for agentless', () => {
+  describe('Legacy policy API blocks for agentless', () => {
     const { getService } = providerContext;
-    const es = getService('es');
     const supertest = getService('supertest');
-    const kibanaServer = getService('kibanaServer');
 
     skipIfNoDockerRegistry(providerContext);
 
@@ -58,8 +54,6 @@ export default function (providerContext: FtrProviderContext) {
       if (initialized) {
         return;
       }
-      await kibanaServer.savedObjects.cleanStandardList();
-      await cleanFleetIndices(es);
       await apiClient.setup();
 
       const agentlessPolicy = await apiClient.createAgentlessPolicy({
@@ -114,8 +108,12 @@ export default function (providerContext: FtrProviderContext) {
     });
 
     after(async () => {
-      await kibanaServer.savedObjects.cleanStandardList();
-      await cleanFleetIndices(es);
+      if (agentlessId) {
+        await apiClient.deleteAgentlessPolicy(agentlessId);
+      }
+      if (regularAgentPolicyId) {
+        await apiClient.deleteAgentPolicy(regularAgentPolicyId);
+      }
       await mockApiServer.close();
     });
 
