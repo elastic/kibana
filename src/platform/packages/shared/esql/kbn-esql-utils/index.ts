@@ -29,6 +29,8 @@ export {
   appendWhereClauseToESQLQuery,
   appendStatsByToQuery,
   appendLimitToQuery,
+  upsertSortInQuery,
+  getSortFromQuery,
   buildMetricsInfoQuery,
   getESQLQueryColumns,
   getESQLQueryColumnsRaw,

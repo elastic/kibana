@@ -248,6 +248,7 @@ export class SearchService implements Plugin<ISearchSetup, ISearchStart> {
         getRequestPreference: () => getEsPreference(uiSettings.get.bind(uiSettings)),
         // Read lazily: the CPS manager is only set once the plugin has started
         getProjectRouting: (override) => this.cpsManager?.getProjectRouting(override),
+        searchStream: this.searchInterceptor.searchStream.bind(this.searchInterceptor),
       }
     );
 
@@ -308,6 +309,7 @@ export class SearchService implements Plugin<ISearchSetup, ISearchStart> {
     return {
       aggs,
       search,
+      searchStream: this.searchInterceptor.searchStream.bind(this.searchInterceptor),
       hasResponseCacheForSession: (sessionId) =>
         this.searchInterceptor.hasResponseCacheForSession(sessionId),
       evictResponseCacheForSession: (sessionId) =>
@@ -316,6 +318,7 @@ export class SearchService implements Plugin<ISearchSetup, ISearchStart> {
       dslPaginated: ((params: IDslPaginatedSearchParams, options?: IDslPaginatedSearchOptions) =>
         this.searchMethodsService.dslPaginated(params, options)) as ISearchMethods['dslPaginated'],
       esql: (params, options) => this.searchMethodsService.esql(params, options),
+      esqlStream: (params, options) => this.searchMethodsService.esqlStream(params, options),
       eql: (params, options) => this.searchMethodsService.eql(params, options),
       sql: (params, options) => this.searchMethodsService.sql(params, options),
       showError: (e) => {

@@ -34,7 +34,15 @@ export const useFetchMoreRecords = (): UseFetchMoreRecordsResult => {
   const isMoreDataLoading = documentState.fetchStatus === FetchStatus.LOADING_MORE;
 
   const totalHits = totalHitsState.result || 0;
-  const canFetchMoreRecords = Boolean(documentState.pagination?.hasNextPage(totalHits));
+  // A streamed ES|QL result can be continued once its stream has finished (the status is
+  // COMPLETE) and the server said there are more pages, handing out the id to read them with.
+  const { esqlStream } = documentState;
+  const canFetchMoreEsqlRecords =
+    documentState.fetchStatus === FetchStatus.COMPLETE &&
+    Boolean(esqlStream?.streamId) &&
+    esqlStream?.complete === false;
+  const canFetchMoreRecords =
+    Boolean(documentState.pagination?.hasNextPage(totalHits)) || canFetchMoreEsqlRecords;
 
   const onFetchMoreRecords = useMemo(
     () =>
