@@ -1205,6 +1205,17 @@ const hasTrailingRangeCue = (text: string, quadEnd: number): boolean => {
   return CUE_D_RECORD.test(text);
 };
 
+/** Whether the value at `index` in `text` carries version wording (cues a to d) on its own line. */
+export const readsAsVersionAt = (text: string, index: number, length: number): boolean => {
+  const before = text.slice(text.lastIndexOf('\n', index - 1) + 1, index);
+  return (
+    CUE_A.test(before) ||
+    COMPARISON_OPERATOR_END.test(before) ||
+    CUE_C.test(before) ||
+    hasTrailingRangeCue(text, index + length)
+  );
+};
+
 /**
  * Maps the start offset of every IP occurrence that reads like a product version to the kind of
  * evidence: `direct` wording on the value, `inherited` from a joined or listed neighbour, or a

@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { MAX_IOC_TIER_BASIS_LENGTH } from '../../../common/threat_intel/contracts/enrichment';
 import type { IocType } from '../../../common/threat_intel';
 import type { ExtractedIoc, ExtractIocsResult, IocTier } from './extract_iocs';
+import { readsAsVersionAt } from './extract_iocs';
 
 const SEMANTIC_INDICATOR_PREFIX = 'semantic_indicator:';
 
@@ -303,10 +304,6 @@ const indexesOfIpValue = (context: string, value: string): number[] => {
 const ATTRIBUTION_NEAR_VALUE =
   /\b(?:c2|actor'?s?|beacon|payload|exfil|command[ -]?and[ -]?control|attacker|implant|malware|trojan)\b/i;
 
-// Local prose that ties an IP-shaped mention to a version.
-const VERSION_NEAR_VALUE =
-  /\b(?:versions?|fixed|affected|upgrade[ds]?|updated?|releases?|patch(?:ed)?|build|firmware|prior|before|through)\b/i;
-
 /**
  * Among several IP mentions in a two-window context, move off the first mention only when its
  * own prose reads as a version and a later mention's prose attributes it to the attacker.
@@ -319,7 +316,7 @@ const indexOfValueForShrink = (context: string, value: string): number => {
   if (indexes.length < 2) return first;
   const near = (index: number) =>
     context.slice(Math.max(0, index - 48), Math.min(context.length, index + value.length + 48));
-  if (!VERSION_NEAR_VALUE.test(near(first)) || ATTRIBUTION_NEAR_VALUE.test(near(first))) {
+  if (!readsAsVersionAt(context, first, value.length) || ATTRIBUTION_NEAR_VALUE.test(near(first))) {
     return first;
   }
   return indexes.find((index) => ATTRIBUTION_NEAR_VALUE.test(near(index))) ?? first;

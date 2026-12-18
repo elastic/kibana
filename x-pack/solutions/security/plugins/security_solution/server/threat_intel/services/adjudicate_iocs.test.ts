@@ -824,6 +824,18 @@ describe('version-flagged ip and cidr candidates', () => {
         'malware scanner',
       ],
       [
+        'keeps the later C2 window when the first side starts with Resolved in',
+        `Resolved in ${value} for all users. ${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
+        `C2 was updated to ${value}`,
+        'Resolved in',
+      ],
+      [
+        'keeps the later C2 window when the first side is a firmware shorthand',
+        `Shipped with fw ${value} for all users. ${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
+        `C2 was updated to ${value}`,
+        'fw',
+      ],
+      [
         'keeps the version mention and cuts the plain one of a one-window context',
         `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`,
         `Updated to ${value}`,
