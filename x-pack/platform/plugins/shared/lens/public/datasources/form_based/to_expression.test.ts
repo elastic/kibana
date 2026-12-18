@@ -9,7 +9,11 @@ import { coreMock } from '@kbn/core/public/mocks';
 import { UI_SETTINGS } from '@kbn/data-plugin/common';
 import { ENABLE_ESQL } from '@kbn/esql-utils';
 import type { ExpressionAstFunction } from '@kbn/expressions-plugin/common';
-import type { FormBasedPrivateState, IndexPattern } from '@kbn/lens-common';
+import type {
+  DateHistogramIndexPatternColumn,
+  FormBasedPrivateState,
+  IndexPattern,
+} from '@kbn/lens-common';
 import { createMockedIndexPattern } from './mocks';
 import { toExpression } from './to_expression';
 
@@ -100,15 +104,17 @@ describe('toExpression in ES|QL mode', () => {
   it('keeps the WHERE and the secondary field filter for a time-bound histogram on another date field', () => {
     const atTimestampIndexPattern = { ...indexPattern, timeFieldName: '@timestamp' };
 
+    const secondaryDateHistogram: DateHistogramIndexPatternColumn = {
+      label: 'event.created',
+      dataType: 'date',
+      isBucketed: true,
+      operationType: 'date_histogram',
+      sourceField: 'event.created',
+      params: { interval: 'auto' },
+    };
+
     const dataFunction = getDataFunction(1, atTimestampIndexPattern, {
-      col2: {
-        label: 'event.created',
-        dataType: 'date',
-        isBucketed: true,
-        operationType: 'date_histogram',
-        sourceField: 'event.created',
-        params: { interval: 'auto' },
-      },
+      col2: secondaryDateHistogram,
     });
 
     expect(dataFunction.function).toBe('esql');
