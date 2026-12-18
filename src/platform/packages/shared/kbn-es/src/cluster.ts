@@ -500,7 +500,7 @@ export class Cluster {
       // once the cluster is ready setup the realm
       if (!skipSecuritySetup) {
         // The setup below writes, which a node of an older major only accepts with compatibility headers.
-        const setupClient = await withEsCompatibilityHeaders(client);
+        const setupClient = await withEsCompatibilityHeaders(client, this.log);
         const nativeRealm = new NativeRealm({
           log: this.log,
           elasticPassword: options.password ?? 'changeme',

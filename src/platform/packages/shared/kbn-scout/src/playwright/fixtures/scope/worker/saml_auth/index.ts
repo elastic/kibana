@@ -173,7 +173,7 @@ export const samlAuthFixture = coreWorkerFixtures.extend<{}, { samlAuth: SamlAut
           log.debug(
             `Skipping hideAnnouncements update — already enforced by server-level override: ${detail}`
           );
-        } else if (await isOlderKibana(kbnClient)) {
+        } else if (await isOlderKibana(kbnClient).catch(() => false)) {
           log.debug(
             `Skipping hideAnnouncements update — rejected by a Kibana older than this branch: ${formatUnknownError(err)}`
           );

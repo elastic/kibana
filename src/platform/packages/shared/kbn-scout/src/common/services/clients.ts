@@ -66,7 +66,7 @@ export const getVersionCompatibleEsClient = (
   config: ScoutTestConfig,
   log: ScoutLogger
 ): Promise<EsClient> => {
-  versionCompatibleEsClient ??= withEsCompatibilityHeaders(getEsClient(config, log));
+  versionCompatibleEsClient ??= withEsCompatibilityHeaders(getEsClient(config, log), log);
   return versionCompatibleEsClient;
 };
 
