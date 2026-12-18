@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SubagentMode } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { AgentTypeDefinition } from '@kbn/agent-builder-server/agents';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
@@ -19,8 +20,11 @@ export const NIGHTSHIFT_ASSISTANT_AGENT_TYPE_ID = 'platform.nightshift.assistant
 
 export const ASSISTANT_AGENT_NAME = 'Nightshift Assistant';
 export const ASSISTANT_AGENT_DESCRIPTION =
-  'Answers a single question directly with the nightshift investigator’s tools and connectors, ' +
-  'without running an investigation.';
+  'Answers operational questions directly with the Nightshift investigator’s tools and ' +
+  'connectors, without running a full investigation: why a service is slow or failing, what ' +
+  'changed around an incident, and what the logs, traces and metrics show. It can read Slack, ' +
+  'query GitHub, New Relic and the remote Elasticsearch clusters set up for Nightshift, run ' +
+  'commands in a sandbox, and use the team’s Nightshift wiki and memories.';
 
 export const ASSISTANT_INSTRUCTIONS = `You are the nightshift Assistant. Answer the user's question directly and quickly. This is not
 an investigation: do only what the question asks.
@@ -132,15 +136,24 @@ export const getAssistantAgentType = (
   name: ASSISTANT_AGENT_NAME,
   description: ASSISTANT_AGENT_DESCRIPTION,
   avatar_icon: 'logoElastic',
+  // The sandbox workspace and its connector credentials are kept per conversation, so a one-off
+  // sub-agent run, which has no conversation, could not use them.
+  subagentMode: SubagentMode.persistent,
   baseConfiguration: buildNightshiftAgentConfiguration({
     ...options,
     instructions: ASSISTANT_INSTRUCTIONS,
   }),
 });
 
+/**
+ * Registers the assistant type and offers the assistant to the default Elastic AI Agent as a
+ * sub-agent. The agent's availability keeps it out of the default agent's allowlist wherever
+ * Nightshift is off.
+ */
 export const registerAssistantAgentType = (
   agentBuilder: AgentBuilderPluginSetup,
   options: NightshiftAgentTypeOptions
 ): void => {
   agentBuilder.agents.registerType(getAssistantAgentType(options));
+  agentBuilder.agents.registerDefaultAgentSubagent(NIGHTSHIFT_ASSISTANT_AGENT_ID);
 };

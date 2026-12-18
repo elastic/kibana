@@ -16,8 +16,10 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { isAllowedBuiltinAgent, isAllowedAgentType } from '@kbn/agent-builder-server/allow_lists';
 import {
+  agentBuilderDefaultAgentId,
   agentBuilderDefaultAiIndexId,
   chatAgentTypeId,
+  SELF_AGENT_ID,
   SYSTEM_USER_ID,
 } from '@kbn/agent-builder-common';
 import type { AgentConfiguration, AgentDefinition } from '@kbn/agent-builder-common';
@@ -152,6 +154,60 @@ describe('AgentsService', () => {
           'Built-in agent with id "test_agent" references unknown agent type "not-registered"'
         );
       });
+    });
+  });
+
+  describe('default agent sub-agents', () => {
+    const resolveFor = (
+      agentId: string,
+      configuration: AgentConfiguration,
+      register: string[] = ['nightshift-assistant']
+    ) => {
+      const serviceSetup = service.setup({ logger });
+      register.forEach((id) => serviceSetup.registerDefaultAgentSubagent(id));
+      return service.start(createStartDeps()).resolveAgentConfiguration({
+        agent: { id: agentId, type: chatAgentTypeId, configuration } as AgentDefinition,
+        request: httpServerMock.createKibanaRequest(),
+      });
+    };
+
+    it("adds registered sub-agents after the default agent's own ones", async () => {
+      const resolved = await resolveFor(agentBuilderDefaultAgentId, {
+        tools: [],
+        subagent_ids: [SELF_AGENT_ID, 'nightshift-assistant'],
+      });
+
+      expect(resolved.subagent_ids).toEqual([SELF_AGENT_ID, 'nightshift-assistant']);
+    });
+
+    it('adds registered sub-agents when the default agent has none', async () => {
+      const resolved = await resolveFor(agentBuilderDefaultAgentId, { tools: [] });
+
+      expect(resolved.subagent_ids).toEqual(['nightshift-assistant']);
+    });
+
+    it('leaves other agents untouched', async () => {
+      const resolved = await resolveFor('other-agent', { tools: [], subagent_ids: [] });
+
+      expect(resolved.subagent_ids).toEqual([]);
+    });
+
+    it('leaves the default agent untouched when nothing is registered', async () => {
+      const resolved = await resolveFor(
+        agentBuilderDefaultAgentId,
+        { tools: [], subagent_ids: [SELF_AGENT_ID] },
+        []
+      );
+
+      expect(resolved.subagent_ids).toEqual([SELF_AGENT_ID]);
+    });
+
+    it('rejects registering the default agent as its own sub-agent', () => {
+      const serviceSetup = service.setup({ logger });
+
+      expect(() => serviceSetup.registerDefaultAgentSubagent(agentBuilderDefaultAgentId)).toThrow(
+        'The default agent cannot be registered as its own sub-agent'
+      );
     });
   });
 

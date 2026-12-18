@@ -11,6 +11,7 @@ import {
   SELF_AGENT_ID,
   type AgentApprovals,
   type AgentConfiguration,
+  type SubagentMode,
 } from '@kbn/agent-builder-common';
 
 export interface ResolvedSubagent {
@@ -19,6 +20,8 @@ export interface ResolvedSubagent {
   description: string;
   inferenceFeatureId?: string;
   approvals?: AgentApprovals;
+  /** The only mode the sub-agent runs in, from its agent type. Unset, the caller picks. */
+  requiredMode?: SubagentMode;
 }
 
 const SELF_DESCRIPTION = 'This agent (self-fork).';
@@ -32,6 +35,7 @@ export interface SubagentRegistryLookup {
   get: (id: string) => Promise<
     | {
         description?: string;
+        type?: string;
         configuration?: Pick<AgentConfiguration, 'inference_feature_id' | 'approvals'>;
       }
     | undefined
@@ -55,10 +59,12 @@ export interface SubagentRegistryLookup {
 export const resolveAllowedSubagents = async ({
   configuredIds,
   agentRegistry,
+  getAgentTypeSubagentMode,
   logger,
 }: {
   configuredIds: string[];
   agentRegistry: SubagentRegistryLookup;
+  getAgentTypeSubagentMode?: (agentType: string) => SubagentMode | undefined;
   logger?: Logger;
 }): Promise<ResolvedSubagent[]> => {
   const deduped: string[] = [];
@@ -88,11 +94,13 @@ export const resolveAllowedSubagents = async ({
           }
           const inferenceFeatureId = def.configuration?.inference_feature_id;
           const approvals = def.configuration?.approvals;
+          const requiredMode = def.type ? getAgentTypeSubagentMode?.(def.type) : undefined;
           return {
             id,
             description: def.description ?? NO_DESCRIPTION,
             ...(inferenceFeatureId !== undefined ? { inferenceFeatureId } : {}),
             ...(approvals ? { approvals } : {}),
+            ...(requiredMode ? { requiredMode } : {}),
           };
         } catch (err) {
           logger?.debug(
