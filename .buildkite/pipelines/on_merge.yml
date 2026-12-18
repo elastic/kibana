@@ -48,6 +48,22 @@ steps:
   - wait: ~
     depends_on: pre_build
 
+  # Builds the serverless image while the tests run, so that the trigger at the end of this
+  # pipeline only has to promote it. If this fails, that trigger builds the image itself.
+  - command: '.buildkite/scripts/steps/artifacts/docker_image_trigger.sh build'
+    label: Trigger container image build
+    timeout_in_minutes: 10
+    soft_fail: true
+    agents:
+      image: family/kibana-minimal-ubuntu-2604
+      imageProject: elastic-images-prod
+      provider: gcp
+      machineType: n2-standard-2
+    retry:
+      automatic:
+        - exit_status: '*'
+          limit: 1
+
   - command: .buildkite/scripts/steps/on_merge_build_and_metrics.sh
     label: Build Kibana Distribution
     agents:
@@ -327,8 +343,8 @@ steps:
 
   - wait
 
-  - command: '.buildkite/scripts/steps/artifacts/docker_image_trigger.sh'
-    label: Trigger container image build
+  - command: '.buildkite/scripts/steps/artifacts/docker_image_trigger.sh promote'
+    label: Trigger container image promotion
     timeout_in_minutes: 10
     agents:
       image: family/kibana-minimal-ubuntu-2604
