@@ -20,6 +20,8 @@ export interface ReplayedMetrics {
   unit: RecordingFiles['unit'];
   /** The recorded stats, with series buckets moved to the replayed time. Series are included. */
   expectedStats: { components: unknown };
+  /** The same for the request of `componentsWithAllIncludes(unit)`. */
+  expectedStatsWithIncludes: { components: unknown };
   /** Removes this run's metrics. Call it in `afterAll`. */
   remove: () => Promise<void>;
 }
@@ -46,7 +48,7 @@ export const replayRecordedMetrics = async ({
   /** Put the newest document exactly on `anchor`. The series buckets then differ from the recording. */
   exactShift?: boolean;
 }): Promise<ReplayedMetrics> => {
-  const { unit, expectedStats, manifest, documents, metricTemplates } =
+  const { unit, expectedStats, expectedStatsWithIncludes, manifest, documents, metricTemplates } =
     loadRecordingFiles(recording);
 
   const { documents: rebased, shiftMs } = rebaseRecordedMetrics({
@@ -68,6 +70,9 @@ export const replayRecordedMetrics = async ({
     unit,
     expectedStats: {
       components: shiftSeriesStarts(expectedStats.components, shiftMs),
+    },
+    expectedStatsWithIncludes: {
+      components: shiftSeriesStarts(expectedStatsWithIncludes.components, shiftMs),
     },
     remove: () => deleteRecordedMetrics({ esClient, unitId }),
   };

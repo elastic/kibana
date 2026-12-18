@@ -6,10 +6,15 @@
  */
 
 import { flattenStats } from '../../test/fixtures_support/metrics/stats_paths';
+import { componentsWithAllIncludes } from '../../test/fixtures_support/stats_requests';
 import {
+  allSeriesOf,
+  deliverySeriesOf,
   negativeValuePaths,
   outOfRangePercentagePaths,
   replayUnitStats,
+  requestsSeriesOf,
+  seriesPointProblems,
   seriesProblems,
 } from './replay_unit_stats';
 import type { ReplayedUnitStats } from './replay_unit_stats';
@@ -43,6 +48,77 @@ describe('A unit whose destinations reject their API key', () => {
   describe('against the stats of the real stack', () => {
     it('matches every value and every series bucket', () => {
       expect(run.flatStats).toStrictEqual(flattenStats(run.replayed.expectedStats.components));
+    });
+  });
+
+  describe('with the include options', () => {
+    it('matches the answer of the real stack to a request with every option', async () => {
+      const { components } = await run.getStats({
+        components: componentsWithAllIncludes(run.replayed.unit),
+      });
+
+      expect(flattenStats(components)).toStrictEqual(
+        flattenStats(run.replayed.expectedStatsWithIncludes.components)
+      );
+    });
+
+    it('adds the delivery series only to the destination that asks for it', async () => {
+      const { components } = await run.getStats({
+        components: [
+          { kind: 'destination', id: 'es-dev', include: { delivery_series: true } },
+          { kind: 'destination', id: 'es-prod' },
+        ],
+      });
+
+      expect([
+        deliverySeriesOf(components, 'es-dev') !== undefined,
+        deliverySeriesOf(components, 'es-prod'),
+        requestsSeriesOf(components, 'input'),
+      ]).toStrictEqual([true, undefined, undefined]);
+    });
+
+    it.each(destinationIds)('shows %s healthy first, then rejecting every item', async (id) => {
+      const { components } = await run.getStats({
+        components: componentsWithAllIncludes(run.replayed.unit),
+      });
+      const points = deliverySeriesOf(components, id)?.points ?? [];
+      const firstFailing = points.findIndex(({ failed }) => failed > 0);
+      const last = points[points.length - 1];
+
+      expect(points[0]).toMatchObject({ failed: 0 });
+      expect(firstFailing).toBeGreaterThan(0);
+      // Once a bucket fails, no later bucket is fully healthy again.
+      expect(points.slice(firstFailing).filter(({ failed }) => failed === 0)).toStrictEqual([]);
+      // The last bucket rejects every item, and all of them for authentication.
+      expect(last.failed).toBe(last.total);
+      expect(last.authentication).toBe(last.failed);
+    });
+
+    it.each(destinationIds)('adds up the buckets of %s to its incoming total', async (id) => {
+      const { components } = await run.getStats({
+        components: componentsWithAllIncludes(run.replayed.unit),
+      });
+      const points = deliverySeriesOf(components, id)?.points ?? [];
+
+      expect(points.reduce((sum, { total }) => sum + total, 0)).toBe(
+        run.flatStats[`destinations.${id}.events.incoming.total.value`]
+      );
+    });
+
+    it('keeps every bucket of every series consistent', async () => {
+      const { components } = await run.getStats({
+        components: componentsWithAllIncludes(run.replayed.unit),
+      });
+      const series = allSeriesOf(components);
+
+      expect(Object.keys(series).sort()).toStrictEqual([
+        'destination es-dev',
+        'destination es-prod',
+        'source input',
+      ]);
+      expect(
+        Object.entries(series).flatMap(([name, one]) => seriesPointProblems(name, one))
+      ).toStrictEqual([]);
     });
   });
 

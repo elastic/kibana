@@ -84,6 +84,7 @@ describe('runRecord', () => {
   const createDeps = (overrides: Partial<RecordDeps> = {}) => {
     const written: Record<string, unknown> = {};
     const calls: string[] = [];
+    const statsRequests: Array<Parameters<RecordDeps['fetchStats']>[0]> = [];
     let clock = Date.parse('2026-12-18T15:20:03Z');
     const deps: RecordDeps = {
       now: () => {
@@ -108,7 +109,10 @@ describe('runRecord', () => {
         calls.push('save');
         return { count: 12 };
       },
-      fetchStats: async () => ({ components: { 'es-prod': { series: [1], value: 2 } } }),
+      fetchStats: async (request) => {
+        statsRequests.push(request);
+        return { components: request.components ? { withIncludes: true } : { plain: true } };
+      },
       exists: () => false,
       writeJson: (path, value) => {
         written[path] = value;
@@ -116,11 +120,11 @@ describe('runRecord', () => {
       log: () => undefined,
       ...overrides,
     };
-    return { deps, written, calls };
+    return { deps, written, calls, statsRequests };
   };
 
   it('captures around the run command and writes every file of a recording', async () => {
-    const { deps, written, calls } = createDeps();
+    const { deps, written, calls, statsRequests } = createDeps();
 
     await runRecord({ options, deps });
 
@@ -132,13 +136,27 @@ describe('runRecord', () => {
       'save',
     ]);
     expect(Object.keys(written).sort()).toStrictEqual(
-      ['distributor.json', 'expected_stats.json', 'manifest.json', 'unit.json'].map((file) =>
-        join(directory, file)
-      )
+      [
+        'distributor.json',
+        'expected_stats.json',
+        'expected_stats_with_includes.json',
+        'manifest.json',
+        'unit.json',
+      ].map((file) => join(directory, file))
     );
     expect(written[join(directory, 'expected_stats.json')]).toStrictEqual({
-      components: { 'es-prod': { series: [1], value: 2 } },
+      components: { plain: true },
     });
+    expect(written[join(directory, 'expected_stats_with_includes.json')]).toStrictEqual({
+      components: { withIncludes: true },
+    });
+    expect(statsRequests).toStrictEqual([
+      { window: expect.any(Object) },
+      {
+        window: expect.any(Object),
+        components: [{ kind: 'source', id: 'last', include: { requests_series: true } }],
+      },
+    ]);
   });
 
   it('writes the description that the user gave into the manifest', async () => {

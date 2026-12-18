@@ -10,7 +10,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { Client } from '@elastic/elasticsearch';
 import { parse } from 'yaml';
+import type { StreamsUnit } from '@kbn/streams-schema';
 import { RECORDINGS_DIR } from '../distributor/load_recording';
+import { componentsWithAllIncludes } from '../stats_requests';
 import { redactRecording } from '../distributor/recording';
 import type { DistributorRecording } from '../distributor/recording';
 import {
@@ -138,7 +140,11 @@ export interface RecordDeps {
   startCapture: (unitId: string) => Promise<void>;
   stopCapture: () => Promise<DistributorRecording>;
   saveMetrics: (args: { window: TimeWindow; directory: string }) => Promise<{ count: number }>;
-  fetchStats: (window: TimeWindow) => Promise<{ components: unknown }>;
+  /** The stats route's answer for the window. `components` limits the request, as in the route. */
+  fetchStats: (args: {
+    window: TimeWindow;
+    components?: StreamsUnit.StatsComponentRef[];
+  }) => Promise<{ components: unknown }>;
   exists: (path: string) => boolean;
   writeJson: (path: string, value: unknown) => void;
   log: (message: string) => void;
@@ -178,12 +184,19 @@ export const runRecord = async ({
   if (count === 0) {
     throw new Error(`No metrics for unit ${unitId} between ${window.start} and ${window.end}.`);
   }
-  const stats = await deps.fetchStats(window);
+  const stats = await deps.fetchStats({ window });
+  const statsWithIncludes = await deps.fetchStats({
+    window,
+    components: componentsWithAllIncludes(unit),
+  });
 
   deps.writeJson(join(directory, 'distributor.json'), redactRecording(distributor));
   deps.writeJson(join(directory, 'unit.json'), unit);
   deps.writeJson(join(directory, 'expected_stats.json'), {
     components: stats.components,
+  });
+  deps.writeJson(join(directory, 'expected_stats_with_includes.json'), {
+    components: statsWithIncludes.components,
   });
   deps.writeJson(join(directory, 'manifest.json'), {
     description:
@@ -193,7 +206,9 @@ export const runRecord = async ({
     window,
     metrics: { stream: UNIT_METRICS_STREAM, unitId, documents: count },
     distributor: { exchanges: distributor.exchanges.length },
-    expectedStats: 'The real _stats answer for the window, series included.',
+    expectedStats: 'The real _stats answer for the window, with no options in the request.',
+    expectedStatsWithIncludes:
+      'The real _stats answer for the same window, with every component named and every include option set.',
   });
   deps.log(`Wrote ${directory} (${count} metric documents).`);
 };
@@ -265,7 +280,7 @@ export const runRecordCommand = async (flags: RecordFlags): Promise<void> => {
             },
           },
         }),
-      fetchStats: async (window) =>
+      fetchStats: async ({ window, components }) =>
         JSON.parse(
           await post(
             `${kibanaUrl}/internal/streams/unit/${encodeURIComponent(unitId)}/_stats`,
@@ -275,7 +290,7 @@ export const runRecordCommand = async (flags: RecordFlags): Promise<void> => {
               'elastic-api-version': '1',
               authorization: basicAuth(options),
             },
-            { filter: { time_range: window } }
+            { filter: { time_range: window }, ...(components ? { components } : {}) }
           )
         ),
       exists: existsSync,

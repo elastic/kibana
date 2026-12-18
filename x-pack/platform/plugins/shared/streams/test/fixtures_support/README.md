@@ -14,7 +14,8 @@ A recording is a folder in `test/fixtures/recordings/<name>/`.
 | `unit.json` | The unit that the recording replays. |
 | `metrics/data.json.gz` | The documents of `metrics-streams.otel-default` in `es_archiver` format. |
 | `metrics/mappings.json` | The mappings of that stream when it was recorded. |
-| `expected_stats.json` | The answer of the real stats route for the same metrics, with series. |
+| `expected_stats.json` | The answer of the real stats route for the same metrics, for a request with no options. |
+| `expected_stats_with_includes.json` | The answer for the same window to a request that names every component and sets every `include` option (the delivery series of destinations and the requests series of sources). `componentsWithAllIncludes(unit)` builds that request. |
 | `manifest.json` | One sentence that says what state the recording holds, and where each part came from. |
 
 ## The recordings
@@ -73,7 +74,7 @@ expect(flattenStats(stats.components)).toStrictEqual(
 await replayed.remove();
 ```
 
-`expectedStats` includes the series. Replay rounds its time shift to the bucket width of the recorded series, so every document lands in the bucket where it was recorded, and `expectedStats` has its bucket starts moved by the same shift. Series compare bucket by bucket. Pass `exactShift: true` to put the newest document exactly on the anchor. The series buckets then differ from the recording, so only totals and rules apply.
+`expectedStatsWithIncludes` holds the second answer, with its series moved the same way. Send `{ filter, components: componentsWithAllIncludes(replayed.unit) }` to get the matching request. `expectedStats` includes the series. Replay rounds its time shift to the bucket width of the recorded series, so every document lands in the bucket where it was recorded, and `expectedStats` has its bucket starts moved by the same shift. Series compare bucket by bucket. Pass `exactShift: true` to put the newest document exactly on the anchor. The series buckets then differ from the recording, so only totals and rules apply.
 
 ### What a failure looks like
 
@@ -128,11 +129,17 @@ node scripts/scout run-tests --arch serverless --domain observability_complete \
 
 ### FTR test
 
-This runs the same checks through the FTR serverless runner. It is written and not yet run. The files are `test/api_integration_deployment_agnostic/apis/streams/unit_all_component_stats.ts` and a config next to the other streams serverless configs, registered in `.buildkite/ftr-manifests/ftr_base_serverless_configs.yml`. It covers the store, the strict miss and one stats comparison. It leaves the per-state numbers to the Jest integration tests. An FTR serverless run stops local dev Elasticsearch containers, like Scout.
+FTR tests are organized by endpoint. `apis/streams/unit_stats.ts` tests `POST /internal/streams/unit/{id}/_stats`, and a later `unit_health.ts` would test `_health` with the same setup. It is written and not yet run. The recording is setup. `helpers/replayed_unit.ts` stores the recorded unit through the real `PUT` route and a mock distributor, and loads the metrics. It asserts nothing. The config `oblt.streams_unit.feature_flag.serverless.config.ts` sets the distributor URL and the mock encryption key, and it is registered in `.buildkite/ftr-manifests/ftr_base_serverless_configs.yml`.
+
+The tests check what only real data shows, through the whole route:
+- The answer equals the one the real stack gave, for a request with no options and for one with every `include` option.
+- A narrower window counts fewer items, and a window before the recording reports no data.
+
+The status codes and the privileges have their own tests, and the per-state numbers stay in the Jest integration tests. An FTR serverless run stops local dev Elasticsearch containers, like Scout.
 
 ```sh
 node scripts/functional_tests \
-  --config x-pack/platform/test/api_integration_deployment_agnostic/configs/serverless/oblt.streams_unit_all_component_stats.feature_flag.serverless.config.ts
+  --config x-pack/platform/test/api_integration_deployment_agnostic/configs/serverless/oblt.streams_unit.feature_flag.serverless.config.ts
 ```
 
 ## Record a new one
@@ -156,7 +163,7 @@ The `--run` command is yours. It can be `streams_full_dev.sh traffic --count 30`
 - It waits for the last metrics to reach Elasticsearch (`--flush-seconds`, default 45).
 - It stops capture and writes `distributor.json`. It reads `unit.json` from the unit that the proxy saw.
 - It writes `metrics/` for the unit (`--unit-id`, default `default`) in the run window, rounded to 10 seconds.
-- It writes `expected_stats.json` from the real stats route for the same window.
+- It writes `expected_stats.json` and `expected_stats_with_includes.json` from the real stats route for the same window. It asks the route twice, once with no options and once with `componentsWithAllIncludes(unit)`.
 - It writes `manifest.json` with the `--description` you give, one sentence that says what state the recording holds.
 - It refuses to replace a recording unless you pass `--force`.
 
