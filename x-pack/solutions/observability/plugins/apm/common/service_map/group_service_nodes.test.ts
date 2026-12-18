@@ -10,6 +10,7 @@ import { isServiceGroupBoxNodeData, isServiceGroupNodeData, isServiceNodeData } 
 import { groupServiceNodes } from './group_service_nodes';
 import { createEdgeMarker, getEdgeId } from './utils';
 import { DEFAULT_EDGE_STYLE, GROUP_BOX_DRAG_HANDLE_CLASS_NAME } from './constants';
+import { EMPTY_STRATEGY_SCORE } from './test_fixtures';
 
 /** Illustration payload (service.namespace strategy). */
 const ILLUSTRATION_GROUPING: ServiceMapGrouping = {
@@ -29,6 +30,7 @@ const ILLUSTRATION_GROUPING: ServiceMapGrouping = {
     {
       source: 'service.namespace',
       passes: true,
+      ...EMPTY_STRATEGY_SCORE,
       groups: [
         { id: 'shared', kind: 'shared' },
         {
@@ -170,6 +172,7 @@ describe('groupServiceNodes', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [
             {
               id: 'namePrefix:app',
@@ -230,6 +233,7 @@ describe('groupServiceNodes', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [
             {
               id: 'namePrefix:app',
@@ -343,6 +347,7 @@ describe('groupServiceNodes', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [
             {
               id: 'namePrefix:service.namespace:svc',
@@ -378,12 +383,14 @@ describe('groupServiceNodes', () => {
         {
           source: 'calls',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [{ id: 'calls:a', kind: 'calls', busiestService: 'a' }],
           assignment: [0, 0, 0],
         },
         {
           source: 'namePrefix',
           passes: true,
+          ...EMPTY_STRATEGY_SCORE,
           groups: [
             { id: 'namePrefix:x', kind: 'attribute', attribute: 'namePrefix', value: 'x' },
             { id: 'namePrefix:y', kind: 'attribute', attribute: 'namePrefix', value: 'y' },

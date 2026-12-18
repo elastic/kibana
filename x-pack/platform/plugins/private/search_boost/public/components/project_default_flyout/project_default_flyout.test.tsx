@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -44,29 +45,29 @@ const dataStreamsProfile = (name: string, isBuiltin = true): DataStreamsBoostPro
 });
 
 const profiles: BoostProfile[] = [
-  indicesProfile('default_indices'),
+  indicesProfile(LABELED_PROFILE_NAME.defaultIndices),
   indicesProfile('catalog-fast', false),
   indicesProfile('archive-cheap', false),
-  dataStreamsProfile('default_data_streams_7d'),
+  dataStreamsProfile(LABELED_PROFILE_NAME.defaultDataStreams7d),
   {
-    ...dataStreamsProfile('data_streams_1d'),
+    ...dataStreamsProfile(LABELED_PROFILE_NAME.dataStreams1d),
     standard: { min_boost: 1, max_boost: 10, max_age: '1d' },
   },
-  dataStreamsProfile('data_streams_3d'),
+  dataStreamsProfile(LABELED_PROFILE_NAME.dataStreams3d),
   dataStreamsProfile('logs-recent-week', false),
 ];
 
 const dataStreamsProps = {
   type: 'data_streams',
   ruleName: 'default_data_streams',
-  selectedProfileName: 'default_data_streams_7d',
+  selectedProfileName: LABELED_PROFILE_NAME.defaultDataStreams7d,
 } as const;
 
 const defaultProps: ProjectDefaultFlyoutProps = {
   type: 'indices',
   ruleName: 'default_indices',
   profiles,
-  selectedProfileName: 'default_indices',
+  selectedProfileName: LABELED_PROFILE_NAME.defaultIndices,
   onCreateProfile: jest.fn(),
   onSave: jest.fn(),
   onClose: jest.fn(),
@@ -103,15 +104,15 @@ describe('ProjectDefaultFlyout', () => {
     renderFlyout(dataStreamsProps);
 
     expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('value'))).toEqual([
-      'data_streams_1d',
-      'data_streams_3d',
-      'default_data_streams_7d',
+      LABELED_PROFILE_NAME.dataStreams1d,
+      LABELED_PROFILE_NAME.dataStreams3d,
+      LABELED_PROFILE_NAME.defaultDataStreams7d,
       'custom',
     ]);
   });
 
   it('marks the out-of-the-box profile as default and checks the current one', () => {
-    renderFlyout({ ...dataStreamsProps, selectedProfileName: 'data_streams_1d' });
+    renderFlyout({ ...dataStreamsProps, selectedProfileName: LABELED_PROFILE_NAME.dataStreams1d });
 
     const [badge] = screen.getAllByTestId('searchBoostProjectDefaultBadge');
     expect(screen.getAllByTestId('searchBoostProjectDefaultBadge')).toHaveLength(1);
@@ -131,12 +132,15 @@ describe('ProjectDefaultFlyout', () => {
 
   it('hides a built-in profile that has no title and description', () => {
     renderFlyout({
-      profiles: [indicesProfile('default_indices'), indicesProfile('unlabeled_builtin')],
-      selectedProfileName: 'default_indices',
+      profiles: [
+        indicesProfile(LABELED_PROFILE_NAME.defaultIndices),
+        indicesProfile('unlabeled_builtin'),
+      ],
+      selectedProfileName: LABELED_PROFILE_NAME.defaultIndices,
     });
 
     expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('value'))).toEqual([
-      'default_indices',
+      LABELED_PROFILE_NAME.defaultIndices,
       'custom',
     ]);
     expect(screen.queryByRole('radio', { name: 'unlabeled_builtin' })).not.toBeInTheDocument();
@@ -145,7 +149,7 @@ describe('ProjectDefaultFlyout', () => {
   it('offers converted profiles in the custom dropdown, including built-in ones', async () => {
     renderFlyout({
       profiles: [
-        indicesProfile('default_indices'),
+        indicesProfile(LABELED_PROFILE_NAME.defaultIndices),
         indicesProfile('_converted_indices'),
         indicesProfile('_converted_custom', false),
         indicesProfile('catalog-fast', false),
@@ -164,14 +168,16 @@ describe('ProjectDefaultFlyout', () => {
     expect(screen.getByRole('option', { name: '_converted_indices' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '_converted_custom' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'catalog-fast' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'default_indices' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: LABELED_PROFILE_NAME.defaultIndices })
+    ).not.toBeInTheDocument();
   });
 
   it('reads the description of a managed profile with its name', () => {
     renderFlyout(dataStreamsProps);
 
     expect(screen.getByRole('radio', { name: /Last 3 days/ })).toHaveAccessibleName(
-      `Last 3 days ${getLabeledProfileMessage('data_streams_3d')?.description}`
+      `Last 3 days ${getLabeledProfileMessage(LABELED_PROFILE_NAME.dataStreams3d)?.description}`
     );
   });
 
@@ -181,7 +187,7 @@ describe('ProjectDefaultFlyout', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Last 3 days/ }));
     await userEvent.click(screen.getByTestId('searchBoostProjectDefaultSave'));
 
-    expect(onSave).toHaveBeenCalledWith('data_streams_3d');
+    expect(onSave).toHaveBeenCalledWith(LABELED_PROFILE_NAME.dataStreams3d);
   });
 
   it('checks the custom option with the current custom profile selected', () => {

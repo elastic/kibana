@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,7 +15,7 @@ import type { AppliesToFooterProps } from './applies_to_footer';
 import { AppliesToFooter } from './applies_to_footer';
 
 const indicesProfile: IndicesBoostProfile = {
-  name: 'default_indices',
+  name: LABELED_PROFILE_NAME.defaultIndices,
   is_builtin: true,
   type: 'indices',
   min_boost: 1,
@@ -25,7 +26,7 @@ const indicesProfile: IndicesBoostProfile = {
 };
 
 const dataStreamsProfile: DataStreamsBoostProfile = {
-  name: 'default_data_streams_7d',
+  name: LABELED_PROFILE_NAME.defaultDataStreams7d,
   is_builtin: true,
   type: 'data_streams',
   recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
