@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import type { AlertCounts, AlertCountsError } from '../../../common';
+import type { AlertCountsError, CombinedAlertCounts } from '../../../common';
 import { uncountedAlertsReason } from '../reasons';
 
 /** Whether counts can be shown, could not be loaded, or can never show (`unusable` and not failed). */
 type AlertCountsState = 'known' | 'failed' | 'unusable';
 
-const getAlertCountsState = ({ errors }: AlertCounts): AlertCountsState => {
+const getAlertCountsState = ({ errors }: CombinedAlertCounts): AlertCountsState => {
   if (errors.some(({ kind }) => kind === 'failed')) {
     return 'failed';
   }
@@ -37,9 +37,9 @@ const toPartialError = ({ indexPattern }: AlertCountsError): AlertCountsError =>
 });
 
 const getCombinedErrors = (
-  shown: readonly AlertCounts[],
-  failed: readonly AlertCounts[],
-  unusable: readonly AlertCounts[]
+  shown: readonly CombinedAlertCounts[],
+  failed: readonly CombinedAlertCounts[],
+  unusable: readonly CombinedAlertCounts[]
 ): AlertCountsError[] => {
   const shownErrors = shown.flatMap(({ errors }) => errors);
   // Without the unusable and other errors of the failed counts, which would make them read as unusable.
@@ -65,11 +65,12 @@ const getCombinedErrors = (
  * `partial`. The result is unusable only when both are, and failed when neither can be shown.
  */
 export const combineAlertCounts = (
-  classic: AlertCounts,
-  v2: AlertCounts | undefined
-): AlertCounts => {
+  classic: CombinedAlertCounts,
+  v2: CombinedAlertCounts | undefined
+): CombinedAlertCounts => {
   if (!v2) {
-    return classic;
+    const { byEntityId, inMaintenanceByEntityId, errors } = classic;
+    return { byEntityId, inMaintenanceByEntityId, errors };
   }
   const inState = (state: AlertCountsState) =>
     [classic, v2].filter((alertCounts) => getAlertCountsState(alertCounts) === state);
@@ -80,7 +81,6 @@ export const combineAlertCounts = (
     inMaintenanceByEntityId: sumByEntityId(
       shown.map(({ inMaintenanceByEntityId }) => inMaintenanceByEntityId)
     ),
-    query: classic.query,
     errors: getCombinedErrors(shown, inState('failed'), inState('unusable')),
   };
 };

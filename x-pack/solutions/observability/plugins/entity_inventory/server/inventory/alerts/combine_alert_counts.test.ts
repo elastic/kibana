@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import type { AlertCounts, AlertCountsError, ListQueryDiagnostic } from '../../../common';
+import type {
+  AlertCounts,
+  AlertCountsError,
+  CombinedAlertCounts,
+  ListQueryDiagnostic,
+} from '../../../common';
 import { uncountedAlertsReason } from '../reasons';
 import { combineAlertCounts } from './combine_alert_counts';
 
@@ -56,20 +61,21 @@ const v2Counts = (overrides: Partial<AlertCounts> = {}): AlertCounts => ({
   ...overrides,
 });
 
-const kindsOf = ({ errors }: AlertCounts) => errors.map(({ kind }) => kind);
+const kindsOf = ({ errors }: CombinedAlertCounts) => errors.map(({ kind }) => kind);
 
 describe('combineAlertCounts', () => {
-  it('returns the classic counts themselves when there are no v2 counts', () => {
-    const classic = classicCounts();
-
-    expect(combineAlertCounts(classic, undefined)).toBe(classic);
+  it('returns the classic counts without their query when there are no v2 counts', () => {
+    expect(combineAlertCounts(classicCounts(), undefined)).toEqual({
+      byEntityId: { 'host:a': 2, 'host:b': 4 },
+      inMaintenanceByEntityId: { 'host:a': 1 },
+      errors: [],
+    });
   });
 
   it('adds the counts of an entity that both systems count, and keeps the ones only one counts', () => {
     expect(combineAlertCounts(classicCounts(), v2Counts())).toEqual({
       byEntityId: { 'host:a': 5, 'host:b': 4, 'host:c': 1 },
       inMaintenanceByEntityId: { 'host:a': 3, 'host:c': 1 },
-      query: CLASSIC_QUERY,
       errors: [],
     });
   });
@@ -116,7 +122,6 @@ describe('combineAlertCounts', () => {
     expect(combined).toEqual({
       byEntityId: { 'host:a': 3, 'host:c': 1 },
       inMaintenanceByEntityId: { 'host:a': 2, 'host:c': 1 },
-      query: CLASSIC_QUERY,
       errors: [
         {
           indexPattern: '.alerts-*',
@@ -179,7 +184,7 @@ describe('combineAlertCounts', () => {
       expect(combined.byEntityId).toEqual(known.byEntityId);
       expect(combined.inMaintenanceByEntityId).toEqual(known.inMaintenanceByEntityId);
       expect(combined.errors).toEqual([]);
-      expect(combined.query).toBe(CLASSIC_QUERY);
+      expect(combined).not.toHaveProperty('query');
     }
   );
 

@@ -9,9 +9,10 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { EntityDefinitionsClient, RegisteredEntityDefinition } from '@kbn/entity-store/server';
 import type {
   AlertCounts,
-  AlertCountsBySystem,
+  AlertCountsDiagnostic,
   AlertCountsError,
   AttributeValuesResponse,
+  CombinedAlertCounts,
   DetailsResponse,
   GetTypesResponse,
   InventoryRow,
@@ -298,29 +299,35 @@ const restrictToRows = <T>(
 // Both maps are cut to the returned rows. `inMaintenanceByEntityId` stays a subset of
 // `byEntityId`: its entries are the alerts of the same entities that are in a maintenance window.
 const restrictAlertCountsToRows = (
-  alertCounts: AlertCounts,
+  { byEntityId, inMaintenanceByEntityId, errors }: AlertCounts,
   rows: InventoryRow[]
-): AlertCounts => ({
-  ...alertCounts,
-  byEntityId: restrictToRows(alertCounts.byEntityId, rows),
-  inMaintenanceByEntityId: restrictToRows(alertCounts.inMaintenanceByEntityId, rows),
+): CombinedAlertCounts => ({
+  byEntityId: restrictToRows(byEntityId, rows),
+  inMaintenanceByEntityId: restrictToRows(inMaintenanceByEntityId, rows),
+  errors,
 });
 
-// The counts of each system cut to the returned rows, then added into the one count of the response.
+const toAlertCountsDiagnostic = ({ query, errors }: AlertCounts): AlertCountsDiagnostic => ({
+  query,
+  errors,
+});
+
+// The counts of each system cut to the returned rows and added into the one count of the response,
+// beside the query and errors of each system.
 const toAlertCountsFields = (
   classic: AlertCounts,
   v2: AlertCounts | undefined,
   rows: InventoryRow[]
-): Pick<ListResponse, 'alertCounts' | 'alertCountsBySystem'> => {
-  const alertCountsBySystem: AlertCountsBySystem = {
-    classic: restrictAlertCountsToRows(classic, rows),
-    ...(v2 ? { v2: restrictAlertCountsToRows(v2, rows) } : {}),
-  };
-  return {
-    alertCounts: combineAlertCounts(alertCountsBySystem.classic, alertCountsBySystem.v2),
-    alertCountsBySystem,
-  };
-};
+): Pick<ListResponse, 'alertCounts' | 'alertCountsBySystem'> => ({
+  alertCounts: combineAlertCounts(
+    restrictAlertCountsToRows(classic, rows),
+    v2 ? restrictAlertCountsToRows(v2, rows) : undefined
+  ),
+  alertCountsBySystem: {
+    classic: toAlertCountsDiagnostic(classic),
+    ...(v2 ? { v2: toAlertCountsDiagnostic(v2) } : {}),
+  },
+});
 
 export class InventoryService {
   constructor(

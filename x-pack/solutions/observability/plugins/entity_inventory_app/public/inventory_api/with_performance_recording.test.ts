@@ -123,13 +123,12 @@ describe('withPerformanceRecording', () => {
   it('records the alert count query of each alert system of a _list call', async () => {
     const { client, recorder, instrumented } = setup({ enabled: true });
     const [classicQuery, v2Query] = QUERIES_FIXTURE;
-    const counts = { byEntityId: {}, inMaintenanceByEntityId: {}, errors: [] };
     client.getEntities.mockResolvedValueOnce({
       ...LIST_RESPONSE,
-      alertCounts: { ...counts, query: null },
+      alertCounts: { byEntityId: {}, inMaintenanceByEntityId: {}, errors: [] },
       alertCountsBySystem: {
-        classic: { ...counts, query: classicQuery },
-        v2: { ...counts, query: v2Query },
+        classic: { query: classicQuery, errors: [] },
+        v2: { query: v2Query, errors: [] },
       },
     });
 

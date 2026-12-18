@@ -9,7 +9,7 @@ import { act, renderHook } from '@testing-library/react';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { Toast } from '@kbn/core/public';
 import type {
-  AlertCounts,
+  CombinedAlertCounts,
   AlertCountsError,
   ListResponse,
 } from '@kbn/entity-inventory-plugin/common';
@@ -17,10 +17,9 @@ import { buildScenarioListResponse } from '../../__fixtures__/inventory_scenario
 import { MISSING_ALERTS_TOAST_TEXT, MISSING_ALERTS_TOAST_TITLE } from '../translations';
 import { hasMissingAlertCounts, useAlertCountsToast } from './use_alert_counts_toast';
 
-const counts = (kinds: Array<AlertCountsError['kind']> = []): AlertCounts => ({
+const counts = (kinds: Array<AlertCountsError['kind']> = []): CombinedAlertCounts => ({
   byEntityId: {},
   inMaintenanceByEntityId: {},
-  query: null,
   errors: kinds.map((kind) => ({ indexPattern: '.alerts-*', kind, status: null, reason: kind })),
 });
 
@@ -54,12 +53,15 @@ describe('hasMissingAlertCounts', () => {
     expect(hasMissingAlertCounts(getHostList())).toBe(false);
   });
 
-  it('reads the alert counts only, not the counts of each alert system', () => {
+  it('reads the alert counts only, not the errors of each alert system', () => {
     expect(
       hasMissingAlertCounts({
         ...getHostList(),
         alertCounts: counts(),
-        alertCountsBySystem: { classic: counts(), v2: counts(['failed']) },
+        alertCountsBySystem: {
+          classic: { query: null, errors: [] },
+          v2: { query: null, errors: counts(['failed']).errors },
+        },
       })
     ).toBe(false);
   });

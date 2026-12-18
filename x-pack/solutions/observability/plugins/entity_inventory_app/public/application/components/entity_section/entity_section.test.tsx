@@ -10,7 +10,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
-import type { AlertCounts, InventoryType, ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type {
+  CombinedAlertCounts,
+  InventoryType,
+  ListResponse,
+} from '@kbn/entity-inventory-plugin/common';
 import type { EntityInventoryApiClient } from '../../../inventory_api/client';
 import {
   HOST_TYPE_FIXTURE,
@@ -137,10 +141,9 @@ describe('EntitySection', () => {
   });
 
   describe('alert counts', () => {
-    const counts = (byEntityId: Record<string, number>): AlertCounts => ({
+    const counts = (byEntityId: Record<string, number>): CombinedAlertCounts => ({
       byEntityId,
       inMaintenanceByEntityId: {},
-      query: null,
       errors: [],
     });
 
@@ -154,7 +157,7 @@ describe('EntitySection', () => {
 
     const renderWithCounts = (
       list: ListResponse,
-      alertCounts: AlertCounts,
+      alertCounts: CombinedAlertCounts,
       alertCountsBySystem?: ListResponse['alertCountsBySystem']
     ) =>
       renderSection({
@@ -172,10 +175,13 @@ describe('EntitySection', () => {
     const [first, second] = [list.rows[5], list.rows[7]];
     const [firstId, secondId] = [String(first['entity.id']), String(second['entity.id'])];
 
-    it('shows the one alert count of the response, not the counts of each alert system', async () => {
+    it('shows the one alert count of the response, whatever the errors of each alert system', async () => {
       renderWithCounts(list, counts({ [firstId]: 5, [secondId]: 4 }), {
-        classic: counts({ [firstId]: 2, [secondId]: 4 }),
-        v2: counts({ [firstId]: 3 }),
+        classic: { query: null, errors: [] },
+        v2: {
+          query: null,
+          errors: [{ indexPattern: '.rule-events', kind: 'failed', status: 500, reason: 'failed' }],
+        },
       });
 
       expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();

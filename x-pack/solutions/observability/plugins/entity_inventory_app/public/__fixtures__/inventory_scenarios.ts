@@ -11,7 +11,8 @@
  */
 
 import type {
-  AlertCounts,
+  AlertCountsDiagnostic,
+  CombinedAlertCounts,
   ListProbeDiagnostic,
   ListQueryDiagnostic,
   ListResponse,
@@ -208,22 +209,22 @@ export const buildScenarioListResponse = (
  * The alert counts a list response carries when the request asks for them: the classic counts
  * only, as on a stack without alerting v2, or the counts of both systems, one of which may fail.
  * Each is the response the server sends: the counts of both systems added into `alertCounts`, and
- * each system's own counts in `alertCountsBySystem`.
+ * each system's own query and errors in `alertCountsBySystem`.
  */
 export type AlertCountsScenario = 'classicOnly' | 'bothSystems' | 'v2Failed' | 'classicFailed';
 
-const failedAlertCounts = (indexPattern: string): AlertCounts => ({
-  byEntityId: {},
-  inMaintenanceByEntityId: {},
+const KNOWN_DIAGNOSTIC: AlertCountsDiagnostic = { query: null, errors: [] };
+
+const failedDiagnostic = (indexPattern: string): AlertCountsDiagnostic => ({
   query: null,
   errors: [{ indexPattern, kind: 'failed', status: 500, reason: 'circuit_breaking_exception' }],
 });
 
 /** The counts the server shows when the counts of the other system failed. */
 const withUncountedAlerts = (
-  alertCounts: AlertCounts,
+  alertCounts: CombinedAlertCounts,
   failedIndexPattern: string
-): AlertCounts => ({
+): CombinedAlertCounts => ({
   ...alertCounts,
   errors: [
     ...alertCounts.errors,
@@ -256,31 +257,29 @@ export const buildScenarioAlertCounts = (
   const v2 = buildAlertCountsV2Fixture(rows);
   switch (scenario) {
     case 'classicOnly':
-      return { alertCounts: classic, alertCountsBySystem: { classic } };
+      return { alertCounts: classic, alertCountsBySystem: { classic: KNOWN_DIAGNOSTIC } };
     case 'bothSystems':
       return {
         alertCounts: {
-          ...classic,
           byEntityId: addCounts(classic.byEntityId, v2.byEntityId),
           inMaintenanceByEntityId: addCounts(
             classic.inMaintenanceByEntityId,
             v2.inMaintenanceByEntityId
           ),
+          errors: [],
         },
-        alertCountsBySystem: { classic, v2 },
+        alertCountsBySystem: { classic: KNOWN_DIAGNOSTIC, v2: KNOWN_DIAGNOSTIC },
       };
     case 'v2Failed':
       return {
         alertCounts: withUncountedAlerts(classic, '.rule-events'),
-        alertCountsBySystem: { classic, v2: failedAlertCounts('.rule-events') },
+        alertCountsBySystem: { classic: KNOWN_DIAGNOSTIC, v2: failedDiagnostic('.rule-events') },
       };
-    case 'classicFailed': {
-      const failedClassic = failedAlertCounts('.alerts-*');
+    case 'classicFailed':
       return {
-        alertCounts: { ...withUncountedAlerts(v2, '.alerts-*'), query: failedClassic.query },
-        alertCountsBySystem: { classic: failedClassic, v2 },
+        alertCounts: withUncountedAlerts(v2, '.alerts-*'),
+        alertCountsBySystem: { classic: failedDiagnostic('.alerts-*'), v2: KNOWN_DIAGNOSTIC },
       };
-    }
   }
 };
 

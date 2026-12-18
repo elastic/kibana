@@ -6,7 +6,7 @@
  */
 
 import type {
-  AlertCounts,
+  CombinedAlertCounts,
   GetTypesResponse,
   InventoryRow,
   InventoryType,
@@ -227,7 +227,7 @@ export const NORMAL_ROW_COUNT = 120;
  * Deterministic alert counts for `rows`: every third entity has from 1 to 4 active alerts, and the
  * rest have none, so they are absent, as the server leaves them out.
  */
-export const buildAlertCountsFixture = (rows: readonly InventoryRow[]): AlertCounts => ({
+export const buildAlertCountsFixture = (rows: readonly InventoryRow[]): CombinedAlertCounts => ({
   byEntityId: Object.fromEntries(
     rows
       .map((row, index) => [String(row['entity.id']), 1 + (index % 4)] as const)
@@ -235,7 +235,6 @@ export const buildAlertCountsFixture = (rows: readonly InventoryRow[]): AlertCou
   ),
   // The table does not show the alerts in a maintenance window yet.
   inMaintenanceByEntityId: {},
-  query: null,
   errors: [],
 });
 
@@ -243,14 +242,13 @@ export const buildAlertCountsFixture = (rows: readonly InventoryRow[]): AlertCou
  * Deterministic alerting v2 alert counts for `rows`: every second entity has from 1 to 3 active
  * alerts, so every sixth entity also has classic alerts and the others only have v2 ones.
  */
-export const buildAlertCountsV2Fixture = (rows: readonly InventoryRow[]): AlertCounts => ({
+export const buildAlertCountsV2Fixture = (rows: readonly InventoryRow[]): CombinedAlertCounts => ({
   byEntityId: Object.fromEntries(
     rows
       .map((row, index) => [String(row['entity.id']), 1 + (index % 3)] as const)
       .filter((_, index) => index % 2 === 0)
   ),
   inMaintenanceByEntityId: {},
-  query: null,
   errors: [],
 });
 

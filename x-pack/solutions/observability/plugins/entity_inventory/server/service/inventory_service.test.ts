@@ -1875,7 +1875,7 @@ describe('InventoryService.list with includeAlertCounts', () => {
       ])
     );
 
-    const { alertCounts, queries } = await service.list({
+    const { alertCounts, alertCountsBySystem, queries } = await service.list({
       type: 'k8s.deployment',
       window: WINDOW,
       limit: 10,
@@ -1890,9 +1890,11 @@ describe('InventoryService.list with includeAlertCounts', () => {
     // An entity the list did not return is left out of both maps.
     expect(alertCounts?.byEntityId).toEqual({ [CART]: 2 });
     expect(alertCounts?.inMaintenanceByEntityId).toEqual({ [CART]: 1 });
-    expect(alertCounts?.query).toMatchObject({ engine: 'FROM', rowCount: 2, took: 3 });
     expect(alertCounts?.errors).toEqual([]);
-    expect(alertCounts?.query?.error).toBeNull();
+    expect(alertCountsBySystem?.classic).toEqual({
+      query: expect.objectContaining({ engine: 'FROM', rowCount: 2, took: 3, error: null }),
+      errors: [],
+    });
     expect(queries.every(({ error }) => error === null)).toBe(true);
   });
 
@@ -1915,7 +1917,7 @@ describe('InventoryService.list with includeAlertCounts', () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answer(esClient, esError(503, 'search_phase_execution_exception', 'shards failed'));
 
-    const { rows, alertCounts, queries } = await service.list({
+    const { rows, alertCounts, alertCountsBySystem, queries } = await service.list({
       type: 'k8s.deployment',
       window: WINDOW,
       limit: 10,
@@ -1932,7 +1934,10 @@ describe('InventoryService.list with includeAlertCounts', () => {
         status: 503,
       }),
     ]);
-    expect(alertCounts?.query?.error).toMatchObject({ kind: 'failed', status: 503 });
+    expect(alertCountsBySystem?.classic.query?.error).toMatchObject({
+      kind: 'failed',
+      status: 503,
+    });
     expect(queries.every(({ error }) => error === null)).toBe(true);
   });
 
@@ -2006,7 +2011,7 @@ describe('InventoryService.list with includeAlertCounts', () => {
     const { service, esClient } = createService([withFieldEvaluations]);
     answer(esClient, alertResponse([[2, 0, CART]]));
 
-    const { rows, alertCounts, queries } = await service.list({
+    const { rows, alertCounts, alertCountsBySystem, queries } = await service.list({
       type: 'k8s.deployment',
       window: WINDOW,
       limit: 10,
@@ -2016,7 +2021,7 @@ describe('InventoryService.list with includeAlertCounts', () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(alertCounts?.byEntityId).toEqual({});
     expect(alertCounts?.inMaintenanceByEntityId).toEqual({});
-    expect(alertCounts?.query).toBeNull();
+    expect(alertCountsBySystem?.classic.query).toBeNull();
     expect(alertCounts?.errors).toHaveLength(1);
     expect(alertCounts?.errors[0]).toMatchObject({
       indexPattern: CLASSIC_ALERT_INDICES,
@@ -2104,7 +2109,9 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
 
     expect(esClient.esql.query.mock.calls.some(([{ query }]) => isV2Query(query))).toBe(false);
     expect(alertCounts?.byEntityId).toEqual({ [CART]: 2 });
-    expect(alertCountsBySystem).toEqual({ classic: alertCounts });
+    expect(alertCountsBySystem).toEqual({
+      classic: { query: expect.objectContaining({ engine: 'FROM', rowCount: 1 }), errors: [] },
+    });
   });
 
   it('counts v2 alerts of the listed entities beside the classic counts', async () => {
@@ -2137,10 +2144,11 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
       { rule_id_0: 'rule-1' },
       { rule_id_1: 'rule-2' },
     ]);
-    expect(alertCountsBySystem?.v2?.byEntityId).toEqual({ [CART]: 3 });
-    expect(alertCountsBySystem?.v2?.query).toMatchObject({ engine: 'FROM', rowCount: 2, took: 4 });
-    expect(alertCountsBySystem?.v2?.errors).toEqual([]);
-    expect(alertCountsBySystem?.classic.byEntityId).toEqual({});
+    expect(alertCountsBySystem?.v2).toEqual({
+      query: expect.objectContaining({ engine: 'FROM', rowCount: 2, took: 4 }),
+      errors: [],
+    });
+    // The classic count is empty, so the combined count is the v2 count of the listed entities.
     expect(alertCounts?.byEntityId).toEqual({ [CART]: 3 });
     expect(alertCounts?.errors).toEqual([]);
   });
@@ -2171,9 +2179,16 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
 
     expect(alertCounts?.byEntityId).toEqual({ [CART]: 5 });
     expect(alertCounts?.inMaintenanceByEntityId).toEqual({ [CART]: 1 });
-    expect(alertCounts?.query).toBe(alertCountsBySystem?.classic.query);
-    expect(alertCountsBySystem?.classic.byEntityId).toEqual({ [CART]: 2 });
-    expect(alertCountsBySystem?.v2?.byEntityId).toEqual({ [CART]: 3 });
+    expect(alertCounts).not.toHaveProperty('query');
+    // Each system's own diagnostics carry its query and errors, not its counts.
+    expect(alertCountsBySystem?.classic).toEqual({
+      query: expect.objectContaining({ rowCount: 2, took: 3 }),
+      errors: [],
+    });
+    expect(alertCountsBySystem?.v2).toEqual({
+      query: expect.objectContaining({ rowCount: 2, took: 4 }),
+      errors: [],
+    });
   });
 
   it('reports a failed v2 query in its own counts and shows the classic counts as partial', async () => {
@@ -2195,7 +2210,6 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
     });
 
     expect(rows.length).toBeGreaterThan(0);
-    expect(alertCountsBySystem?.v2?.byEntityId).toEqual({});
     expect(alertCountsBySystem?.v2?.errors).toEqual([
       expect.objectContaining({ indexPattern: V2_ALERT_INDEX, kind: 'failed' }),
     ]);
@@ -2232,7 +2246,6 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
     expect(alertCountsBySystem?.v2?.errors).toContainEqual(
       expect.objectContaining({ kind: 'limitReached' })
     );
-    expect(alertCountsBySystem?.v2?.byEntityId).toEqual({ [CART]: 7 });
     expect(alertCounts?.errors).toContainEqual(expect.objectContaining({ kind: 'limitReached' }));
     expect(alertCounts?.byEntityId).toEqual({ [CART]: 7 });
   });
@@ -2249,12 +2262,7 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
     });
 
     expect(esClient.esql.query.mock.calls.some(([{ query }]) => isV2Query(query))).toBe(false);
-    expect(alertCountsBySystem?.v2).toEqual({
-      byEntityId: {},
-      inMaintenanceByEntityId: {},
-      query: null,
-      errors: [],
-    });
+    expect(alertCountsBySystem?.v2).toEqual({ query: null, errors: [] });
   });
 
   it('reports a space with more rules than a count can be limited to, without a v2 query', async () => {
@@ -2272,7 +2280,7 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
     });
 
     expect(esClient.esql.query.mock.calls.some(([{ query }]) => isV2Query(query))).toBe(false);
-    expect(alertCountsBySystem?.v2?.byEntityId).toEqual({});
+    expect(alertCountsBySystem?.v2?.query).toBeNull();
     expect(alertCountsBySystem?.v2?.errors).toEqual([
       expect.objectContaining({ indexPattern: V2_ALERT_INDEX, kind: 'limitReached' }),
     ]);
@@ -2294,7 +2302,7 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
     });
 
     expect(rows.length).toBeGreaterThan(0);
-    expect(alertCountsBySystem?.v2?.byEntityId).toEqual({});
+    expect(alertCountsBySystem?.v2?.query).toBeNull();
     expect(alertCountsBySystem?.v2?.errors).toEqual([
       {
         indexPattern: V2_ALERT_INDEX,
