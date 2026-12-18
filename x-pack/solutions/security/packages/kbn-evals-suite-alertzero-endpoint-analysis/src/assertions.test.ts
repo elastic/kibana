@@ -125,12 +125,16 @@ describe('AlertZero L0 production contracts', () => {
     // run-as-mode: inherit is unreachable for an API caller), so the bridge's own origin
     // stamping is only guarded here. A bridge that forwards without the stamp would hide
     // the worker's proposals from AlertZero's origin-filtered queue.
-    const forward = flattenSteps(proposalBridgeDefinition.steps).find(
-      (step) => step.name === 'create_proposal'
+    const forwards = flattenSteps(proposalBridgeDefinition.steps).filter(
+      (step) =>
+        step.name === 'create_proposal_as_worker' || step.name === 'create_proposal_as_caller'
     );
-    expect(forward?.type).toBe('workflow.execute');
-    expect(forward?.with?.['workflow-id']).toBe(gateWorkflowId);
-    expect((forward?.with?.inputs as { origin?: string } | undefined)?.origin).toBe('alertzero');
+    expect(forwards).toHaveLength(2);
+    for (const forward of forwards) {
+      expect(forward.type).toBe('workflow.execute');
+      expect(forward.with?.['workflow-id']).toBe(gateWorkflowId);
+      expect((forward.with?.inputs as { origin?: string } | undefined)?.origin).toBe('alertzero');
+    }
   });
   it('accepts declared worker settings and rejects unsupported autonomy', () => {
     expect(() =>

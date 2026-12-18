@@ -125,13 +125,20 @@ export const assertAlertZeroContracts = () => {
   // AlertZero's queue rather than disappearing. L4 starts the gate directly (the bridge's
   // run-as-mode: inherit is unreachable for an API caller), so this contract is what
   // catches a regression that drops the stamp: without it, the live suite would pass.
-  const forward = flattenSteps(proposalBridgeDefinition.steps).find(
-    (step) => step.name === 'create_proposal'
+  // The bridge forwards by identity: a worker run inherits its service account, a caller run
+  // does not. Both forwards must reach the gate and stamp the origin.
+  const forwards = flattenSteps(proposalBridgeDefinition.steps).filter(
+    (step) => step.name === 'create_proposal_as_worker' || step.name === 'create_proposal_as_caller'
   );
-  if (forward?.type !== 'workflow.execute' || forward.with?.['workflow-id'] !== gateWorkflowId) {
-    throw new Error('AlertZero proposal bridge does not forward to the proposal gate');
+  if (forwards.length !== 2) {
+    throw new Error('AlertZero proposal bridge does not have both worker and caller forwards');
   }
-  if ((forward.with?.inputs as { origin?: string } | undefined)?.origin !== 'alertzero') {
-    throw new Error('AlertZero proposal bridge does not stamp origin: alertzero');
+  for (const forward of forwards) {
+    if (forward.type !== 'workflow.execute' || forward.with?.['workflow-id'] !== gateWorkflowId) {
+      throw new Error('AlertZero proposal bridge does not forward to the proposal gate');
+    }
+    if ((forward.with?.inputs as { origin?: string } | undefined)?.origin !== 'alertzero') {
+      throw new Error('AlertZero proposal bridge does not stamp origin: alertzero');
+    }
   }
 };
