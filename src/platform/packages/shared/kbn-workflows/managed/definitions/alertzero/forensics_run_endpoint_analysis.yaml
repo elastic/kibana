@@ -1343,8 +1343,8 @@ steps:
   # reads telemetry an attacker can write: a command line is enough. So the step
   # resolves the allowed hosts to their Elastic Defend agents in code and compares
   # every endpoint id against them:
-  #   - the analyzed host: proposed, and `autoApproveEligible` when the action is
-  #     a respond action, so the autonomy level decides;
+  #   - the analyzed host: proposed and `autoApproveEligible`, so the autonomy
+  #     level decides;
   #   - a host in the blast radius (named by the discovery's cited alerts, or
   #     reported as affected by the analysis): proposed, never auto-approved;
   #   - any other host: not proposed. `journal_rejected_targets` says so.
@@ -1423,7 +1423,7 @@ steps:
       converged_count: "${{ steps.resolve_proposal_slots.output.converged | size }}"
       already_open_count: "${{ steps.resolve_proposal_slots.output.alreadyOpenCount | default: 0 }}"
       # New proposals the target check allows to be approved without an analyst:
-      # respond actions on the analyzed host. The rest wait whatever the autonomy.
+      # actions on the analyzed host. The rest wait whatever the autonomy.
       auto_approve_count: "${{ steps.resolve_proposal_slots.output.proposals | where: 'autoApproveEligible', true | size }}"
       # What the target check kept. `0` when it kept nothing, or did not run.
       checked_count: "${{ steps.check_proposal_targets.output.proposals | size }}"
@@ -1432,6 +1432,8 @@ steps:
         ${{ steps.resolve_proposal_slots.output.mintSuppression == 'check_failed'
           or (steps.resolve_proposal_slots.error != nil and steps.resolve_proposal_slots.error != empty)
           or (steps.check_proposal_targets.error != nil and steps.check_proposal_targets.error != empty) }}
+      # Which of the two checks failed, so the notes can say what was not checked.
+      target_check_failed: "${{ steps.check_proposal_targets.error != nil and steps.check_proposal_targets.error != empty }}"
 
   # Written before any proposal starts. Each proposal posts its own comment as
   # soon as it reaches the approval gate, and those runs are asynchronous, so a
@@ -1469,8 +1471,8 @@ steps:
           Endpoint analysis of `{{ steps.resolve_host.output.host_name }}` is submitting {{ new_count }} containment proposal(s)
           {%- if steps.resolve_autonomy.output.level != 'supervised' %} for analyst approval.
           {%- elsif gated_count == 0 %} for auto-approval.
-          {%- elsif auto_approve_count > 0 %}: {{ auto_approve_count }} for auto-approval and {{ gated_count }} for analyst approval, because only response actions on `{{ steps.resolve_host.output.host_name }}` itself are approved automatically.
-          {%- else %} for analyst approval, because only response actions on `{{ steps.resolve_host.output.host_name }}` itself are approved automatically.
+          {%- elsif auto_approve_count > 0 %}: {{ auto_approve_count }} for auto-approval and {{ gated_count }} for analyst approval, because only actions on `{{ steps.resolve_host.output.host_name }}` itself are approved automatically.
+          {%- else %} for analyst approval, because only actions on `{{ steps.resolve_host.output.host_name }}` itself are approved automatically.
           {%- endif -%}
           {%- else -%}
           Endpoint analysis of `{{ steps.resolve_host.output.host_name }}` found containment worth proposing, but every proposal it would have raised already exists, so none was created.
@@ -1674,7 +1676,12 @@ steps:
       # the card names what to raise by hand. Blank when nothing went wrong.
       caveat: |-
         {%- capture caveat -%}
-        {%- if steps.resolve_proposal_counts.output.check_failed == true -%}
+        {%- if steps.resolve_proposal_counts.output.target_check_failed == true -%}
+        Containment was never proposed: endpoint analysis could not check which hosts these proposals would act on, so none was created. Their targets are unverified, so check each one before raising it by hand:
+        {% for action in steps.forensic_analysis.output.structured_output.recommendedActions %}
+        - {{ action.title }} (`{{ action.actionWorkflowId }}`)
+        {%- endfor %}
+        {%- elsif steps.resolve_proposal_counts.output.check_failed == true -%}
         Containment was never proposed: endpoint analysis could not check whether these proposals already exist, so none was created. Raise them by hand if they are still needed:
         {% for action in steps.forensic_analysis.output.structured_output.recommendedActions %}
         - {{ action.title }} (`{{ action.actionWorkflowId }}`)
@@ -1863,7 +1870,7 @@ steps:
         # `execution.url`: the gate runs in this run's space.
         message: |-
           {%- if steps.resolve_proposal_counts.output.check_failed == true -%}
-          Endpoint analysis of `{{ steps.resolve_host.output.host_name }}` finished and found containment worth proposing, but could not check whether those proposals already exist, so none was created:
+          Endpoint analysis of `{{ steps.resolve_host.output.host_name }}` finished and found containment worth proposing, but could not check {% if steps.resolve_proposal_counts.output.target_check_failed == true %}which hosts those proposals would act on, so none was created. Their targets are unverified{% else %}whether those proposals already exist, so none was created{% endif %}:
           {% for action in steps.forensic_analysis.output.structured_output.recommendedActions %}
           - {{ action.title }} (`{{ action.actionWorkflowId }}`)
           {%- endfor %}
@@ -1909,7 +1916,11 @@ steps:
           status: failed
           failure_reason: >-
             {%- if steps.resolve_proposal_counts.output.check_failed == true -%}
+            {%- if steps.resolve_proposal_counts.output.target_check_failed == true -%}
+            Could not check the proposal targets on investigation
+            {%- else -%}
             Could not check for existing proposals on investigation
+            {%- endif %}
             {{ steps.resolve_request.output.investigation_id }}, so none was created
             {%- if steps.resolve_proposals.output.close_gate_failed == true %}
             and could not raise the close question

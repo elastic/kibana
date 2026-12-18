@@ -2157,7 +2157,7 @@ describe('Endpoint analysis run', () => {
       expect(evaluate(autoApprove, when('supervised', true))).toBe(true);
       expect(evaluate(autoApprove, when('manual', true))).toBe(false);
       // The agent names the targets, and it reads telemetry an attacker can write. A proposal
-      // the target check did not confirm as a respond action on the analyzed host waits for an
+      // the target check did not confirm as an action on the analyzed host waits for an
       // analyst even at supervised, and so does one with no flag at all.
       expect(evaluate(autoApprove, when('supervised', false))).toBe(false);
       expect(evaluate(autoApprove, when('supervised'))).toBe(false);
@@ -2557,6 +2557,20 @@ describe('Endpoint analysis run', () => {
             '- Kill svc.exe (PID 1) on web-01 (`kill`)',
           ].join('\n')
         );
+        // A failed target check is a different failure: the targets were never verified.
+        expect(
+          render({
+            resolve_proposal_counts: { output: { check_failed: true, target_check_failed: true } },
+            forensic_analysis: { output: { structured_output: { recommendedActions: actions } } },
+          })
+        ).toBe(
+          [
+            'Containment was never proposed: endpoint analysis could not check which hosts these proposals would act on, so none was created. Their targets are unverified, so check each one before raising it by hand:',
+            '',
+            '- Isolate host web-01 (`isolate`)',
+            '- Kill svc.exe (PID 1) on web-01 (`kill`)',
+          ].join('\n')
+        );
         expect(
           render({
             resolve_proposal_counts: { output: { check_failed: false } },
@@ -2891,12 +2905,18 @@ describe('Endpoint analysis run', () => {
             steps: { resolve_proposal_slots: { error: { message: 'boom' } } },
           })
         ).toBe(true);
-        // The target check runs first. If it threw, nothing was proposed either.
         expect(
-          evaluate(counts.check_failed, {
-            steps: { check_proposal_targets: { error: { message: 'boom' } } },
+          evaluate(counts.target_check_failed, {
+            steps: { resolve_proposal_slots: { error: { message: 'boom' } } },
           })
-        ).toBe(true);
+        ).toBe(false);
+        // The target check runs first. If it threw, nothing was proposed either, and the
+        // notes say it was the targets that went unchecked.
+        const targetCheckThrew = {
+          steps: { check_proposal_targets: { error: { message: 'boom' } } },
+        };
+        expect(evaluate(counts.check_failed, targetCheckThrew)).toBe(true);
+        expect(evaluate(counts.target_check_failed, targetCheckThrew)).toBe(true);
       });
 
       it('writes one convergence note per recommendation another Proposal holds', () => {
@@ -2956,10 +2976,10 @@ describe('Endpoint analysis run', () => {
         );
         // The note must not promise auto-approval for a proposal that will wait for an analyst.
         expect(render(3, 0, 0, 'supervised', 1)).toBe(
-          `Endpoint analysis of \`web-01\` is submitting 3 containment proposal(s): 1 for auto-approval and 2 for analyst approval, because only response actions on \`web-01\` itself are approved automatically.${closeQuestion}`
+          `Endpoint analysis of \`web-01\` is submitting 3 containment proposal(s): 1 for auto-approval and 2 for analyst approval, because only actions on \`web-01\` itself are approved automatically.${closeQuestion}`
         );
         expect(render(2, 0, 0, 'supervised', 0)).toBe(
-          `Endpoint analysis of \`web-01\` is submitting 2 containment proposal(s) for analyst approval, because only response actions on \`web-01\` itself are approved automatically.${closeQuestion}`
+          `Endpoint analysis of \`web-01\` is submitting 2 containment proposal(s) for analyst approval, because only actions on \`web-01\` itself are approved automatically.${closeQuestion}`
         );
         // At manual every proposal is gated anyway, so the split is not worth a sentence.
         expect(render(2, 0, 0, 'manual', 0)).toBe(
@@ -3078,6 +3098,16 @@ describe('Endpoint analysis run', () => {
           },
         })
       ).toContain('could not check whether those proposals already exist');
+      expect(
+        liquid.parseAndRenderSync(lostMessage, {
+          steps: {
+            resolve_host: { output: { host_name: 'web-01' } },
+            resolve_proposal_counts: { output: { check_failed: true, target_check_failed: true } },
+          },
+        })
+      ).toContain(
+        'could not check which hosts those proposals would act on, so none was created. Their targets are unverified:'
+      );
       // Nothing was created, so the agent's own list is what the analyst raises by hand.
       expect(
         liquid.parseAndRenderSync(lostMessage, {
@@ -3276,6 +3306,11 @@ describe('Endpoint analysis run', () => {
       ).toBe(
         'Could not check for existing proposals on investigation inv-1, so none was created and could not raise the close question'
       );
+      expect(
+        reasonWith({
+          resolve_proposal_counts: { output: { check_failed: true, target_check_failed: true } },
+        })
+      ).toBe('Could not check the proposal targets on investigation inv-1, so none was created');
       expect(reasonWith({ resolve_proposal_dispatch: { output: { failed: 2 } } })).toBe(
         'Containment proposals did not reach the queue for investigation inv-1'
       );
