@@ -9,6 +9,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { translateKuery } from '../../../../common/kuery';
 import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
+import { getMobileSessionFilterOptions } from '../get_mobile_filter_options';
 import {
   buildListMobileSessionsRequest,
   buildMobileSessionsHistogramRequest,
@@ -240,6 +241,37 @@ describe('listMobileSessions', () => {
       sessionsWithErrors: 2,
       sessionsWithFailedRequests: 2,
     });
+  });
+
+  it('computes the facets from the same free-text match as the rows', async () => {
+    const translation = translateKuery('maya');
+    if ('issue' in translation) {
+      throw new Error(translation.issue);
+    }
+    const search = jest.fn().mockResolvedValue({
+      hits: { total: { value: 0 }, hits: [] },
+      aggregations: {
+        environments: { buckets: [] },
+        kpis: { doc_count: 0, total_users: { value: 0 } },
+        background_only_hidden: { doc_count: 0 },
+      },
+    });
+
+    await listMobileSessions(
+      { search } as unknown as ElasticsearchClient,
+      {} as unknown as TracedElasticsearchClient,
+      {
+        ...BASE_PARAMS,
+        kuery: translation.query,
+        indices: resolveIndices([]),
+        summariesFrom: Date.parse('2026-11-10T00:00:00.000Z'),
+        isPartial: false,
+      }
+    );
+
+    const { filters } = jest.mocked(getMobileSessionFilterOptions).mock.lastCall?.[0] ?? {};
+    expect(filters?.kuery).toEqual(withFreeTextTerms(translation.query));
+    expect(JSON.stringify(filters?.kuery)).not.toContain('multi_match');
   });
 });
 
