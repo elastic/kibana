@@ -49,7 +49,7 @@ export const RenderPanelContext = ({ data }: { data: CustomContentContextAttachm
   const { core, search } = getServices();
 
   const services = useMemo<CustomContentRendererServices>(
-    () => ({ http: core.http, uiSettings: core.uiSettings, search }),
+    () => ({ http: core.http, search }),
     [core, search]
   );
 

@@ -39,9 +39,9 @@ const refineContext = ({
 /**
  * Click to filter, asked for the ways a user asks for it: in a new panel, as a follow-up in the same
  * chat, through "Refine with chat" on an existing panel, and on a dashboard, plus once not asked for,
- * when it must not appear. The click only works on a column that is a field of the index, which is
- * what the second Refine case tests: its panel was made with an alias on that column, so the query
- * has to change too.
+ * when it must not appear. The second Refine case has an alias on the host column, which still
+ * filters on the field, so the template can add the buttons without a new query. The last case
+ * filters by a column that the query computes.
  */
 export const CUSTOM_CONTENT_CLICK_TO_FILTER_EXAMPLES: CustomContentDatasetExample[] = [
   {
@@ -100,5 +100,12 @@ export const CUSTOM_CONTENT_CLICK_TO_FILTER_EXAMPLES: CustomContentDatasetExampl
     },
     output: { data: 'query', limit: 10, noFilter: true },
     metadata: { useCase: 'click-to-filter-not-asked', dataSource: 'logs' },
+  },
+  {
+    input: {
+      question: `Create a custom panel with the number of requests in ${LOGS} by size class (small under 2000 bytes, medium under 6000 bytes, large above), as buttons. Clicking a size class filters the dashboard by it.`,
+    },
+    output: { data: 'query', filtersOnComputed: true },
+    metadata: { useCase: 'click-to-filter-computed-column', dataSource: 'logs' },
   },
 ];
