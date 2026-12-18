@@ -154,17 +154,23 @@ export async function createCookieSessionStorageFactory<T extends object>(
       // Iron's default is iterations=1, which OpenSSL's FIPS provider rejects with
       // "Deriving bits failed". 1000 is the SP 800-132 minimum and is sufficient given
       // encryptionKey is already required to be a 32+ char high-entropy value.
+      // Iron derives keys with PBKDF2-SHA1 unless `digestAlgorithm` is set, and FIPS 140-3
+      // providers that drop SHA-1 (such as the OpenSSL 3.6 FIPS provider) reject that.
+      // `digestAlgorithm` comes from patches/@hapi__iron@7.0.1.patch until iron releases it.
+      // Changing the digest invalidates cookies sealed by earlier versions, so users log in once.
       iron: {
         encryption: {
           saltBits: 256,
           algorithm: 'aes-256-cbc',
           iterations: 1000,
+          digestAlgorithm: 'sha256',
           minPasswordlength: 32,
         },
         integrity: {
           saltBits: 256,
           algorithm: 'sha256',
           iterations: 1000,
+          digestAlgorithm: 'sha256',
           minPasswordlength: 32,
         },
       },

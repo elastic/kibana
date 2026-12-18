@@ -24,6 +24,7 @@ export function getLocalFileDependencyPaths(
 ): string[] {
   const workspace = parse(workspaceYaml) as {
     overrides?: Record<string, string>;
+    patchedDependencies?: Record<string, string>;
   };
   const specifiers = [
     ...Object.values(pkg.dependencies ?? {}),
@@ -33,14 +34,21 @@ export function getLocalFileDependencyPaths(
     ...Object.values(workspace.overrides ?? {}),
   ];
 
+  // pnpm applies patchedDependencies during the in-build install, so the patch files have to be
+  // in the build dir too. Like the other local files, they're deleted once the install is done.
+  const patchFiles = Object.values(workspace.patchedDependencies ?? {}).map((patchPath) =>
+    toRepoRelativePath(`file:${patchPath}`)
+  );
+
   return [
-    ...new Set(
-      specifiers.flatMap((specifier) =>
+    ...new Set([
+      ...specifiers.flatMap((specifier) =>
         typeof specifier === 'string' && specifier.startsWith('file:')
           ? [toRepoRelativePath(specifier)]
           : []
-      )
-    ),
+      ),
+      ...patchFiles,
+    ]),
   ];
 }
 

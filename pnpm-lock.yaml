@@ -322,6 +322,9 @@ overrides:
 
 pnpmfileChecksum: sha256-JL9Z/8IecLxwanP1rhrhbsvFTvupuyak+iLixXT5Rmk=
 
+patchedDependencies:
+  '@hapi/iron@7.0.1': f96748db3da18ed476d6b8703785bf6f881c2881a0cf1621d2b6d3ee4afd506c
+
 importers:
 
   .:
@@ -28039,7 +28042,7 @@ snapshots:
       '@hapi/validate': 2.0.1
       lru-cache: 7.18.3
 
-  '@hapi/iron@7.0.1':
+  '@hapi/iron@7.0.1(patch_hash=f96748db3da18ed476d6b8703785bf6f881c2881a0cf1621d2b6d3ee4afd506c)':
     dependencies:
       '@hapi/b64': 6.0.1
       '@hapi/boom': 10.0.1
@@ -28090,7 +28093,7 @@ snapshots:
       '@hapi/bourne': 3.0.0
       '@hapi/cryptiles': 6.0.3
       '@hapi/hoek': 11.0.7
-      '@hapi/iron': 7.0.1
+      '@hapi/iron': 7.0.1(patch_hash=f96748db3da18ed476d6b8703785bf6f881c2881a0cf1621d2b6d3ee4afd506c)
       '@hapi/validate': 2.0.1
 
   '@hapi/subtext@8.1.6':
