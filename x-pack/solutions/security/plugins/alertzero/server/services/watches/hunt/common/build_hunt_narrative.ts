@@ -13,7 +13,6 @@ import type {
 import type { HuntModelTier } from '../types';
 import type { ValidatedBehavior } from '../tier2/types';
 import { isRetryableIncompleteReason } from './completeness';
-import { parseNoDataGapDetail } from './no_data_gap_detail';
 import { tier1SearchedEnvironment } from './searched_environment';
 import { TIER2_MODEL_TIERS, describeModelTiers } from './hunt_model_tiers';
 import { MAX_LISTED, code, codeList, listOf, plural } from './text_lists';
@@ -328,33 +327,20 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
     ...(result.tier2?.incomplete ?? []),
   ];
   const seen = new Set<string>();
-  const noData = result.has_confirmed_hit
-    ? undefined
-    : gaps.find(({ reason }) => reason === 'no_data_for_technology');
-  const noDataParts =
-    noData && result.completeness === 'incomplete_final'
-      ? parseNoDataGapDetail(noData.detail)
-      : undefined;
   const lines: string[] = [
-    noDataParts
-      ? `**Coverage: incomplete.** Behavior Hunt was skipped because this environment has no data for ${noDataParts.technology}. The report is retired, and this is not a statement that the environment is clean.`
-      : result.completeness === 'incomplete_retryable'
-        ? result.has_confirmed_hit
-          ? '**Coverage: incomplete, retryable.** The confirmed hit stands, but part of the search did not run for a transient reason, so this run is not a statement about everything the report describes.'
-          : '**Coverage: incomplete, retryable.** Part of the search did not run for a transient reason, so the report is not marked as hunted, stays eligible for a later sweep, and this run is not a statement that the environment is clean.'
-        : result.has_confirmed_hit
-          ? '**Coverage: incomplete.** The confirmed hit stands, but part of the search did not run, and repeating the run is not expected to change that; the report is retired without a full search.'
-          : '**Coverage: incomplete.** Part of the search did not run, and repeating the run is not expected to change that; the report is retired, but this run is not a statement that the environment is clean.',
+    result.completeness === 'incomplete_retryable'
+      ? result.has_confirmed_hit
+        ? '**Coverage: incomplete, retryable.** The confirmed hit stands, but part of the search did not run for a transient reason, so this run is not a statement about everything the report describes.'
+        : '**Coverage: incomplete, retryable.** Part of the search did not run for a transient reason, so the report is not marked as hunted, stays eligible for a later sweep, and this run is not a statement that the environment is clean.'
+      : result.has_confirmed_hit
+        ? '**Coverage: incomplete.** The confirmed hit stands, but part of the search did not run, and repeating the run is not expected to change that; the report is retired without a full search.'
+        : '**Coverage: incomplete.** Part of the search did not run, and repeating the run is not expected to change that; the report is retired, but this run is not a statement that the environment is clean.',
   ];
   for (const gap of gaps) {
     const key = `${gap.reason}:${gap.detail}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    lines.push(
-      noDataParts && gap === noData
-        ? `- Checked: ${noDataParts.checked}`
-        : `- ${gap.reason.replace(/_/g, ' ')}: ${gap.detail}`
-    );
+    lines.push(`- ${gap.reason.replace(/_/g, ' ')}: ${gap.detail}`);
   }
   // Name what a later run will pick up, so an analyst reading a recorded hit knows which part of
   // the report is still unsearched. Only retryable gaps, and only the techniques the run carries
@@ -564,9 +550,7 @@ const describeNothingSearchedBehaviors = (result: HuntCoordinatorCoreResult): st
     case 'no_tier2_targets':
       return 'Behavior Hunt could not select a data source to run on';
     case 'no_data_for_technology':
-      return `this environment has no data for ${
-        result.tier2_skip_detail ?? 'the technology the report is about'
-      }`;
+      return 'this environment has no data for the technology the report is about';
     case 'no_report_text':
       return 'the report has no body text for Behavior Hunt';
     case 'tier2_failed':

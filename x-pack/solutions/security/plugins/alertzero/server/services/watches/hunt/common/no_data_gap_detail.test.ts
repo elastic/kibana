@@ -5,29 +5,17 @@
  * 2.0.
  */
 
-import { buildNoDataGapDetail, parseNoDataGapDetail } from './no_data_gap_detail';
+import { buildNoDataGapDetail } from './no_data_gap_detail';
 
 describe('the no_data_for_technology gap detail', () => {
-  it('reads back what it was built from', () => {
-    const detail = buildNoDataGapDetail('Siemens RUGGEDCOM APE1808', [
-      'IOC Hunt found no match in any index',
-      "no dataset matched the report's vendor or product",
-    ]);
-
-    expect(parseNoDataGapDetail(detail)).toEqual({
-      technology: 'Siemens RUGGEDCOM APE1808',
-      checked:
-        "IOC Hunt found no match in any index; no dataset matched the report's vendor or product.",
-    });
-  });
-
-  it('keeps a technology that itself contains a period', () => {
-    expect(parseNoDataGapDetail(buildNoDataGapDetail('Acme Corp. IED 2.0', ['one check']))).toEqual(
-      { technology: 'Acme Corp. IED 2.0', checked: 'one check.' }
+  it('names the technology, then what was checked', () => {
+    expect(
+      buildNoDataGapDetail('Siemens RUGGEDCOM APE1808', [
+        'IOC Hunt found no match in any index',
+        "no dataset matched the report's vendor or product",
+      ])
+    ).toBe(
+      "Siemens RUGGEDCOM APE1808. Checked: IOC Hunt found no match in any index; no dataset matched the report's vendor or product."
     );
-  });
-
-  it('reads a detail without the separator as unparseable', () => {
-    expect(parseNoDataGapDetail('no data here')).toBeUndefined();
   });
 });

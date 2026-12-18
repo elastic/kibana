@@ -3838,7 +3838,7 @@ describe('huntCoordinator: a report about a technology this environment holds no
     expect(result.next_step).toContain('run a hunt on this report');
     expect(result.next_step).not.toMatch(/coverage item/i);
     expect(result.narrative).toContain(
-      'Behavior Hunt was skipped because this environment has no data for Siemens RUGGEDCOM APE1808.'
+      'Behavior Hunt was skipped: no data for Siemens RUGGEDCOM APE1808.'
     );
   });
 
@@ -3876,7 +3876,7 @@ describe('huntCoordinator: a report about a technology this environment holds no
     expect(result.completeness).toBe('incomplete_final');
     expect(result.narrative).toContain('Hunt Watch searched nothing for this report');
     expect(result.narrative).toContain(
-      'and this environment has no data for Siemens RUGGEDCOM APE1808.'
+      'this environment has no data for the technology the report is about.'
     );
   });
 

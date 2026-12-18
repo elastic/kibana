@@ -902,7 +902,7 @@ describe('runPackageReport', () => {
       ]);
     });
 
-    it('names the technology in the closure when the run also searched nothing', async () => {
+    it('closes a run that also searched nothing with the plain nothing-searched line', async () => {
       const result = await run([
         noDataGap,
         {
@@ -912,18 +912,7 @@ describe('runPackageReport', () => {
       ]);
 
       expect(result.status === 'packaged' && result.closureSummary).toBe(
-        'Hunt Watch searched nothing for this report. Behavior Hunt was skipped because this environment has no data for Siemens RUGGEDCOM APE1808. This is not a statement that the environment is clean.'
-      );
-    });
-
-    it('names the technology generically when the gap detail is not in the shape the coordinator writes', async () => {
-      const result = await run([
-        { ...noDataGap, detail: 'something else' },
-        { reason: 'nothing_searched', detail: 'no query ran.' },
-      ]);
-
-      expect(result.status === 'packaged' && result.closureSummary).toContain(
-        'no data for the technology the report is about.'
+        'Hunt Watch searched nothing for this report. This is not a statement that the environment is clean.'
       );
     });
 

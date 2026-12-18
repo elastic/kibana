@@ -1207,48 +1207,25 @@ describe('a hunt that skipped Behavior Hunt for want of data for the technology'
       ...overrides,
     });
 
-  it('keeps the full message when IOC Hunt searched, and names the reason in the coverage list and the Behavior Hunt section', () => {
+  it('lists the reason as an ordinary gap and names the technology in the Behavior Hunt section', () => {
     const narrative = buildHuntNarrative(noData(), ctx);
 
     expect(narrative).toContain('### Hunt Watch found no confirmed hits');
-    expect(narrative).toContain('**Coverage: incomplete.**');
-    expect(narrative).toContain(
-      `**Coverage: incomplete.** Behavior Hunt was skipped because this environment has no data for ${technology}. The report is retired, and this is not a statement that the environment is clean.`
-    );
-    expect(narrative).toContain(
-      "- Checked: IOC Hunt found no match; no dataset matched the report's vendor or product."
-    );
+    expect(narrative).toContain('**Coverage: incomplete.** Part of the search did not run');
+    expect(narrative).toContain(`- no data for technology: ${noDataGap.detail}`);
     expect(narrative).toContain(
       `Behavior Hunt was skipped: no data for ${technology}. To hunt it, onboard its logs, then run a hunt on this report.`
     );
-    expect(narrative).not.toContain('Part of the search did not run');
-    expect(narrative.match(/no dataset matched/g)).toHaveLength(1);
     expect(narrative).toContain('IOC Hunt found no documents matching those indicators');
   });
 
-  it('names the reason as the second clause of the short message when IOC Hunt had nothing to search', () => {
+  it('names the reason without the technology in the short message when IOC Hunt had nothing to search', () => {
     const narrative = buildHuntNarrative(noIndicator(), ctx);
 
     expect(narrative).toContain('### Hunt Watch searched nothing for this report');
     expect(narrative).toContain(
-      `The report has no indicator IOC Hunt could search, and this environment has no data for ${technology}.`
-    );
-  });
-
-  it('names no technology in the short message when the skip detail is absent', () => {
-    expect(buildHuntNarrative(noIndicator({ tier2_skip_detail: undefined }), ctx)).toContain(
       'this environment has no data for the technology the report is about.'
     );
-  });
-
-  it('falls back to the generic coverage lead when the gap detail is not in the shape the coordinator writes', () => {
-    const narrative = buildHuntNarrative(
-      noData({ incomplete: [{ ...noDataGap, detail: 'something else' }] }),
-      ctx
-    );
-
-    expect(narrative).toContain('Part of the search did not run');
-    expect(narrative).toContain('- no data for technology: something else');
   });
 
   it('never says the product is absent and never gives a clean verdict', () => {
