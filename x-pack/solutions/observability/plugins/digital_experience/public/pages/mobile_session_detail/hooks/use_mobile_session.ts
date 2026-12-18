@@ -8,20 +8,7 @@
 import { useAbortableAsync } from '@kbn/react-hooks';
 import type { MobileSessionDetailResponse } from '../../../../common/mobile/sessions';
 import { useApiClient } from '../../../hooks/use_api_client';
-
-const isNotFoundError = (error: unknown): boolean => {
-  if (!error || typeof error !== 'object') return false;
-  const candidate = error as {
-    status?: number;
-    response?: { status?: number };
-    body?: { statusCode?: number };
-  };
-  return (
-    candidate.status === 404 ||
-    candidate.response?.status === 404 ||
-    candidate.body?.statusCode === 404
-  );
-};
+import { isNotFoundError } from '../../../utils/is_not_found_error';
 
 export interface MobileSessionDetailState {
   detail: MobileSessionDetailResponse | undefined;

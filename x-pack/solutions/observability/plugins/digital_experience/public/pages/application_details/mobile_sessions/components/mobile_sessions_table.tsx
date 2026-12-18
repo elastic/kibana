@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import type { MouseEvent } from 'react';
 import {
   EuiBadge,
@@ -29,16 +29,21 @@ import type {
 import { ColumnSelector } from '../../../../components/column_selector';
 import { TruncatedCode } from '../../../../components/truncated_code';
 import type { Formatters } from '../../../../hooks/use_formatters';
+import { useVisibleColumns } from '../../../../hooks/use_visible_columns';
 import { ANONYMOUS_USER, PLATFORM_LABELS } from '../../../../labels';
 import { locationOf, shortSessionId } from '../../../../utils/describe_session';
-import { formatDurationMs } from '../../../../utils/format_duration';
+import { formatAppStart } from '../../../../utils/format_app_start';
 import { formatSessionDuration } from '../../../../utils/format_session_duration';
 import { formatStartTime } from '../../../../utils/format_start_time';
 import { SESSIONS_PAGE_SIZES } from '../../../../utils/sessions_list_query';
-import { MAX_LISTED_SESSIONS } from '../../../sessions/components/sessions_table';
+import {
+  MAX_LISTED_SESSIONS,
+  shouldSkipRowClick,
+} from '../../../sessions/components/sessions_table';
 import type { MobileSessionsListState } from '../hooks/use_mobile_sessions_query';
 
-const COLUMNS_STORAGE_KEY = 'xpack.digitalExperience.mobileSessions.visibleColumns';
+// The columns the user hid, as `useVisibleColumns` keeps them, so a column added later shows up.
+const HIDDEN_COLUMNS_STORAGE_KEY = 'xpack.digitalExperience.mobileSessions.hiddenColumns';
 
 const SORT_FIELDS = {
   startTime: 'start_time',
@@ -93,7 +98,7 @@ const COLUMN_LABELS: Record<MobileSessionsOptionalColumnId, string> = {
     defaultMessage: 'ANR / Hangs',
   }),
   errors: i18n.translate('xpack.digitalExperience.mobileSessions.table.errorsColumn', {
-    defaultMessage: 'Errors',
+    defaultMessage: 'Exceptions',
   }),
   failedRequests: i18n.translate(
     'xpack.digitalExperience.mobileSessions.table.failedRequestsColumn',
@@ -147,26 +152,17 @@ export const MOBILE_SESSIONS_OPTIONAL_COLUMNS: ReadonlyArray<{
   label: COLUMN_LABELS[id],
 }));
 
+const MOBILE_SESSIONS_OPTIONAL_COLUMN_IDS = MOBILE_SESSIONS_OPTIONAL_COLUMNS.map(({ id }) => id);
+
 const DEFAULT_VISIBLE_COLUMNS: readonly MobileSessionsOptionalColumnId[] = [
   'issues',
   'duration',
   'screens',
 ];
 
-const readStoredColumns = (): MobileSessionsOptionalColumnId[] => {
-  try {
-    const raw = localStorage.getItem(COLUMNS_STORAGE_KEY);
-    if (!raw) return [...DEFAULT_VISIBLE_COLUMNS];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [...DEFAULT_VISIBLE_COLUMNS];
-    const valid = parsed.filter(
-      (id): id is MobileSessionsOptionalColumnId => typeof id === 'string' && id in COLUMN_LABELS
-    );
-    return valid.length > 0 ? valid : [...DEFAULT_VISIBLE_COLUMNS];
-  } catch {
-    return [...DEFAULT_VISIBLE_COLUMNS];
-  }
-};
+const MOBILE_SESSIONS_HIDDEN_BY_DEFAULT = MOBILE_SESSIONS_OPTIONAL_COLUMN_IDS.filter(
+  (id) => !DEFAULT_VISIBLE_COLUMNS.includes(id)
+);
 
 function SessionIdCopy({ sessionId }: { sessionId: string }) {
   return (
@@ -330,10 +326,6 @@ function MobileIssuesCell({
   );
 }
 
-const isInteractiveTarget = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement &&
-  Boolean(target.closest('a, button, input, [role="button"], [data-test-subj="euiCopy"]'));
-
 export function MobileSessionsTable({
   sessions,
   total,
@@ -357,21 +349,14 @@ export function MobileSessionsTable({
   onPageChange: (page: number) => void;
   onPerPageChange: (perPage: number) => void;
 }) {
-  const [visibleColumns, setVisibleColumns] =
-    useState<MobileSessionsOptionalColumnId[]>(readStoredColumns);
-  const now = Date.now();
-
-  const handleColumnsChange = (next: MobileSessionsOptionalColumnId[]) => {
-    setVisibleColumns(next);
-    try {
-      localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota errors
-    }
-  };
+  const { visibleColumns, setVisibleColumns } = useVisibleColumns({
+    storageKey: HIDDEN_COLUMNS_STORAGE_KEY,
+    columnIds: MOBILE_SESSIONS_OPTIONAL_COLUMN_IDS,
+    hiddenByDefault: MOBILE_SESSIONS_HIDDEN_BY_DEFAULT,
+  });
 
   const columns = useMemo<Array<EuiBasicTableColumn<MobileSessionSummary>>>(() => {
-    const isVisible = (id: MobileSessionsOptionalColumnId) => visibleColumns.includes(id);
+    const isVisible = (id: MobileSessionsOptionalColumnId) => visibleColumns.has(id);
 
     const optionalMap: Record<
       MobileSessionsOptionalColumnId,
@@ -449,6 +434,10 @@ export function MobileSessionsTable({
       errors: {
         field: 'exceptionCount',
         name: COLUMN_LABELS.errors,
+        description: i18n.translate(
+          'xpack.digitalExperience.mobileSessions.table.errorsColumnDescription',
+          { defaultMessage: 'Exceptions the session reported, crashes included' }
+        ),
         sortable: true,
         align: RIGHT_ALIGNMENT,
         width: '84px',
@@ -484,15 +473,7 @@ export function MobileSessionsTable({
         name: COLUMN_LABELS.appStart,
         align: RIGHT_ALIGNMENT,
         width: '112px',
-        render: (session: MobileSessionSummary) => {
-          if (session.coldStartAvgMs !== null) {
-            return `${formatDurationMs(session.coldStartAvgMs)} (cold)`;
-          }
-          if (session.warmStartAvgMs !== null) {
-            return `${formatDurationMs(session.warmStartAvgMs)} (warm)`;
-          }
-          return <EmptyCellValue />;
-        },
+        render: (session: MobileSessionSummary) => formatAppStart(session) ?? <EmptyCellValue />,
       },
       environment: {
         field: 'environment',
@@ -540,7 +521,7 @@ export function MobileSessionsTable({
         field: 'endTime',
         name: COLUMN_LABELS.endTime,
         width: '150px',
-        render: (value: string) => formatStartTime(Date.parse(value), formatters.timeZone, now),
+        render: (value: string) => formatStartTime(Date.parse(value), formatters.timeZone),
       },
       events: {
         field: 'eventCount',
@@ -571,7 +552,7 @@ export function MobileSessionsTable({
               }}
               data-test-subj={`digitalExperienceMobileSessionLink-${session.sessionId}`}
             >
-              {formatStartTime(Date.parse(startTime), formatters.timeZone, now)}
+              {formatStartTime(Date.parse(startTime), formatters.timeZone)}
             </EuiLink>
             <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
               <EuiFlexItem grow={false}>
@@ -643,7 +624,7 @@ export function MobileSessionsTable({
         ({ id }) => optionalMap[id]
       ),
     ];
-  }, [visibleColumns, formatters, now, sessionHref, onNavigate]);
+  }, [visibleColumns, formatters, sessionHref, onNavigate]);
 
   const handleTableChange = ({ page, sort }: CriteriaWithPagination<MobileSessionSummary>) => {
     if (sort) {
@@ -692,8 +673,8 @@ export function MobileSessionsTable({
         <EuiFlexItem grow={false}>
           <ColumnSelector
             columns={MOBILE_SESSIONS_OPTIONAL_COLUMNS}
-            visibleColumns={new Set(visibleColumns)}
-            onChange={handleColumnsChange}
+            visibleColumns={visibleColumns}
+            onChange={setVisibleColumns}
           />
         </EuiFlexItem>
       </EuiFlexGroup>
@@ -709,8 +690,8 @@ export function MobileSessionsTable({
         rowProps={(session) => ({
           css: { cursor: 'pointer' },
           onClick: (event: MouseEvent) => {
-            if (isInteractiveTarget(event.target)) return;
-            if (event.metaKey || event.ctrlKey) {
+            if (shouldSkipRowClick(event)) return;
+            if (event.metaKey || event.ctrlKey || event.shiftKey) {
               window.open(sessionHref(session), '_blank', 'noopener,noreferrer');
               return;
             }

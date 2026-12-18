@@ -350,7 +350,8 @@ function SessionIdCopy({ sessionId }: { sessionId: string }) {
   );
 }
 
-const shouldSkipRowClick = (event: MouseEvent<HTMLElement>): boolean =>
+/** Whether a click on a row went to a link, button or field in it, which keeps the row shut. */
+export const shouldSkipRowClick = (event: MouseEvent<Element>): boolean =>
   event.target instanceof Element &&
   event.target.closest('a, button, input, [role="button"]') !== null;
 

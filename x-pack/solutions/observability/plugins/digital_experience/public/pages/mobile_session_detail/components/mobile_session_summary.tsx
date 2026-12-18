@@ -29,6 +29,7 @@ import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
 import type { Formatters } from '../../../hooks/use_formatters';
 import { ANONYMOUS_USER, PLATFORM_LABELS } from '../../../labels';
 import { locationOf } from '../../../utils/describe_session';
+import { formatAppStart } from '../../../utils/format_app_start';
 import { formatDurationMs } from '../../../utils/format_duration';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 
@@ -55,18 +56,7 @@ export function MobileSessionSummaryPanel({
       : session.release
     : null;
   const deviceDisplay = [session.deviceManufacturer, session.deviceModel].filter(Boolean).join(' ');
-  const appStartDisplay =
-    session.coldStartAvgMs !== null
-      ? i18n.translate('xpack.digitalExperience.mobileSessionDetail.coldStart', {
-          defaultMessage: '{duration} (cold)',
-          values: { duration: formatDurationMs(session.coldStartAvgMs) },
-        })
-      : session.warmStartAvgMs !== null
-        ? i18n.translate('xpack.digitalExperience.mobileSessionDetail.warmStart', {
-            defaultMessage: '{duration} (warm)',
-            values: { duration: formatDurationMs(session.warmStartAvgMs) },
-          })
-        : null;
+  const appStartDisplay = formatAppStart(session);
 
   const metadataItems = [
     {
@@ -224,7 +214,7 @@ export function MobileSessionSummaryPanel({
               title={formatters.formatNumber(session.exceptionCount)}
               description={i18n.translate(
                 'xpack.digitalExperience.mobileSessionDetail.stat.errors',
-                { defaultMessage: 'Exceptions' }
+                { defaultMessage: 'Exceptions (incl. crashes)' }
               )}
             />
           </EuiFlexItem>

@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useReducer, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
+import useLocalStorage from 'react-use/lib/useLocalStorage';
 import {
   EuiBadge,
   EuiButton,
@@ -45,14 +46,6 @@ import {
 import { useMobileSessionsQuery } from './hooks/use_mobile_sessions_query';
 
 const CHART_COLLAPSED_KEY = 'xpack.digitalExperience.mobileSessions.chartCollapsed';
-
-const readChartCollapsed = (): boolean => {
-  try {
-    return localStorage.getItem(CHART_COLLAPSED_KEY) === 'true';
-  } catch {
-    return false;
-  }
-};
 
 const DURATION_OPTIONS = [
   {
@@ -105,18 +98,14 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
     }
   }, [filtersKey, state.page, history, resetPage]);
 
-  const [chartCollapsed, setChartCollapsed] = useState(readChartCollapsed);
-  const toggleChart = useCallback(() => {
-    setChartCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(CHART_COLLAPSED_KEY, String(next));
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  }, []);
+  const [chartCollapsed = false, setChartCollapsed] = useLocalStorage<boolean>(
+    CHART_COLLAPSED_KEY,
+    false
+  );
+  const toggleChart = useCallback(
+    () => setChartCollapsed(!chartCollapsed),
+    [chartCollapsed, setChartCollapsed]
+  );
 
   const { data, isLoading, error, updatedAt } = useMobileSessions(
     serviceName,
