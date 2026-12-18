@@ -97,37 +97,57 @@ spaceTest.describe('Panel messages (dashboard)', { tag: LOCAL_TAGS }, () => {
     );
   });
 
-  spaceTest.beforeEach(async ({ browserAuth }) => {
-    await browserAuth.loginAsViewer();
-  });
-
   spaceTest.afterAll(async ({ scoutSpace }) => {
     await scoutSpace.savedObjects.cleanStandardList();
   });
 
-  spaceTest('each panel shows the message for its state', async ({ page, pageObjects }) => {
-    await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
+  spaceTest(
+    'each panel shows the message for its state',
+    async ({ browserAuth, page, pageObjects }) => {
+      await browserAuth.loginAsViewer();
+      await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
 
-    for (const { state, panelTitle, messageTestSubj, expectedTexts } of PANEL_MESSAGE_CASES) {
-      await spaceTest.step(`shows a message for ${state}`, async () => {
-        const message = pageObjects.dashboard
+      for (const { state, panelTitle, messageTestSubj, expectedTexts } of PANEL_MESSAGE_CASES) {
+        await spaceTest.step(`shows a message for ${state}`, async () => {
+          const panel = pageObjects.dashboard.getPanelHoverActionsLocator(panelTitle);
+          const message = panel.getByTestId(messageTestSubj);
+          await expect(message).toBeVisible();
+          for (const text of expectedTexts) {
+            await expect(message).toContainText(text);
+          }
+          // A viewer can't edit the panel, so the message offers no edit button.
+          await expect(panel.getByTestId(`${messageTestSubj}-edit`)).toBeHidden();
+        });
+      }
+
+      // The inspector covers the dashboard, so this runs after the panels are checked.
+      await spaceTest.step('view details opens the failed request in the inspector', async () => {
+        const [{ panelTitle, messageTestSubj }] = PANEL_MESSAGE_CASES;
+        await pageObjects.dashboard
           .getPanelHoverActionsLocator(panelTitle)
-          .getByTestId(messageTestSubj);
-        await expect(message).toBeVisible();
-        for (const text of expectedTexts) {
-          await expect(message).toContainText(text);
-        }
+          .getByTestId(`${messageTestSubj}-viewDetails`)
+          .click();
+        await expect(page.testSubj.locator('inspectorPanel')).toBeVisible();
       });
     }
+  );
 
-    // The inspector covers the dashboard, so this runs after the panels are checked.
-    await spaceTest.step('view details opens the failed request in the inspector', async () => {
+  spaceTest(
+    'an editor can open the visualization editor from the message',
+    async ({ browserAuth, page, pageObjects }) => {
+      await browserAuth.loginAsPrivilegedUser();
+      await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
+      await pageObjects.dashboard.switchToEditMode();
+
       const [{ panelTitle, messageTestSubj }] = PANEL_MESSAGE_CASES;
-      await pageObjects.dashboard
+      const editButton = pageObjects.dashboard
         .getPanelHoverActionsLocator(panelTitle)
-        .getByTestId(`${messageTestSubj}-viewDetails`)
-        .click();
-      await expect(page.testSubj.locator('inspectorPanel')).toBeVisible();
-    });
-  });
+        .getByTestId(`${messageTestSubj}-edit`);
+      await expect(editButton).toHaveText('Edit visualization');
+
+      await editButton.click();
+      // The Lens inline editor
+      await expect(page.testSubj.locator('customizeLens')).toBeVisible();
+    }
+  );
 });
