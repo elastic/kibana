@@ -24,30 +24,32 @@ const roleDescriptorsSchema = lazySchema(() =>
   z.record(boundedString({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }), z.looseObject({}))
 );
 const metadataSchema = lazySchema(() => z.looseObject({}));
-const accessSchema = z
-  .looseObject({
-    search: z
-      .array(
-        z.strictObject({
-          names: z.array(boundedString({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH })).max(100),
-          query: z.any().optional(),
-          field_security: z.any().optional(),
-          allow_restricted_indices: z.boolean().optional(),
-        })
-      )
-      .max(100)
-      .optional(),
-    replication: z
-      .array(
-        z.strictObject({
-          names: z.array(boundedString({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH })).max(100),
-          allow_restricted_indices: z.boolean().optional(),
-        })
-      )
-      .max(100)
-      .optional(),
-  })
-  .prefault({});
+const accessSchema = lazySchema(() =>
+  z
+    .looseObject({
+      search: z
+        .array(
+          z.strictObject({
+            names: z.array(boundedString({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH })).max(100),
+            query: z.any().optional(),
+            field_security: z.any().optional(),
+            allow_restricted_indices: z.boolean().optional(),
+          })
+        )
+        .max(100)
+        .optional(),
+      replication: z
+        .array(
+          z.strictObject({
+            names: z.array(boundedString({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH })).max(100),
+            allow_restricted_indices: z.boolean().optional(),
+          })
+        )
+        .max(100)
+        .optional(),
+    })
+    .prefault({})
+);
 
 export const restApiKeySchema = lazySchema(() =>
   z.strictObject({

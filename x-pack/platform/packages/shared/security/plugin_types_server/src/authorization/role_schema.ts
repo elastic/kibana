@@ -77,16 +77,18 @@ const globalPrivilegeEntrySchema = lazySchema(() =>
     })
 );
 
-const fieldSecuritySchema = z.partialRecord(
-  z.enum(['grant', 'except']),
-  z
-    .array(
-      roleString(
-        'security.role.field_security',
-        'The document fields that the role members have read access to.'
+const fieldSecuritySchema = lazySchema(() =>
+  z.partialRecord(
+    z.enum(['grant', 'except']),
+    z
+      .array(
+        roleString(
+          'security.role.field_security',
+          'The document fields that the role members have read access to.'
+        )
       )
-    )
-    .max(1000)
+      .max(1000)
+  )
 );
 
 const remoteClusterAliases = () =>
@@ -104,138 +106,143 @@ const remoteClusterAliases = () =>
  * Elasticsearch specific portion of the role definition.
  * See more details at https://www.elastic.co/guide/en/elasticsearch/reference/master/security-api.html#security-role-apis.
  */
-export const elasticsearchRoleSchema = z
-  .strictObject({
-    cluster: z
-      .array(
-        roleString(
-          'security.role.cluster_privilege',
-          'Cluster privileges that define the cluster level actions that users can perform.'
+export const elasticsearchRoleSchema = lazySchema(() =>
+  z
+    .strictObject({
+      cluster: z
+        .array(
+          roleString(
+            'security.role.cluster_privilege',
+            'Cluster privileges that define the cluster level actions that users can perform.'
+          )
         )
-      )
-      .max(1000)
-      .optional(),
-    remote_cluster: z
-      .array(
-        z
-          .strictObject({
-            privileges: z
-              .array(
-                roleString(
-                  'security.role.remote_cluster_privilege',
-                  'The cluster level privileges for the remote cluster. The allowed values are a subset of the cluster privileges.'
+        .max(1000)
+        .optional(),
+      remote_cluster: z
+        .array(
+          z
+            .strictObject({
+              privileges: z
+                .array(
+                  roleString(
+                    'security.role.remote_cluster_privilege',
+                    'The cluster level privileges for the remote cluster. The allowed values are a subset of the cluster privileges.'
+                  )
                 )
-              )
-              .min(1)
-              .max(1000),
-            clusters: remoteClusterAliases(),
-          })
-          .meta({
-            id: 'security_role_remote_cluster_privileges',
-            description: 'The remote cluster privileges entry.',
-          })
-      )
-      .max(1000)
-      .optional(),
-    indices: z
-      .array(
-        z
-          .strictObject({
-            names: z
-              .array(
-                roleString(
-                  'security.role.index_name',
-                  'The data streams, indices, and aliases to which the permissions in this entry apply. It supports wildcards (*).'
+                .min(1)
+                .max(1000),
+              clusters: remoteClusterAliases(),
+            })
+            .meta({
+              id: 'security_role_remote_cluster_privileges',
+              description: 'The remote cluster privileges entry.',
+            })
+        )
+        .max(1000)
+        .optional(),
+      indices: z
+        .array(
+          z
+            .strictObject({
+              names: z
+                .array(
+                  roleString(
+                    'security.role.index_name',
+                    'The data streams, indices, and aliases to which the permissions in this entry apply. It supports wildcards (*).'
+                  )
                 )
-              )
-              .min(1)
-              .max(1000),
-            field_security: fieldSecuritySchema.optional(),
-            privileges: z
-              .array(
-                roleString(
-                  'security.role.index_privilege',
-                  'The index level privileges that the role members have for the data streams and indices.'
+                .min(1)
+                .max(1000),
+              field_security: fieldSecuritySchema.optional(),
+              privileges: z
+                .array(
+                  roleString(
+                    'security.role.index_privilege',
+                    'The index level privileges that the role members have for the data streams and indices.'
+                  )
                 )
-              )
-              .min(1)
-              .max(1000),
-            query: roleString(
-              'security.role.index_query',
-              'A search query that defines the documents the role members have read access to. A document within the specified data streams and indices must match this query in order for it to be accessible by the role members.'
-            ).optional(),
-            allow_restricted_indices: z
-              .boolean()
-              .meta({
-                description:
-                  'Restricted indices are a special category of indices that are used internally to store configuration data and should not be directly accessed. Only internal system roles should normally grant privileges over the restricted indices. Toggling this flag is very strongly discouraged because it could effectively grant unrestricted operations on critical data, making the entire system unstable or leaking sensitive information. If for administrative purposes you need to create a role with privileges covering restricted indices, however, you can set this property to true. In that case, the names field covers the restricted indices too.',
-              })
-              .optional(),
-          })
-          .meta({
-            id: 'security_role_indices_privileges',
-            description: 'The indices privileges entry.',
-          })
-      )
-      .max(1000)
-      .optional(),
-    remote_indices: z
-      .array(
-        z
-          .strictObject({
-            clusters: remoteClusterAliases(),
-            names: z
-              .array(
-                roleString(
-                  'security.role.remote_index_name',
-                  'A list of remote aliases, data streams, or indices to which the permissions apply. It supports wildcards (*).'
+                .min(1)
+                .max(1000),
+              query: roleString(
+                'security.role.index_query',
+                'A search query that defines the documents the role members have read access to. A document within the specified data streams and indices must match this query in order for it to be accessible by the role members.'
+              ).optional(),
+              allow_restricted_indices: z
+                .boolean()
+                .meta({
+                  description:
+                    'Restricted indices are a special category of indices that are used internally to store configuration data and should not be directly accessed. Only internal system roles should normally grant privileges over the restricted indices. Toggling this flag is very strongly discouraged because it could effectively grant unrestricted operations on critical data, making the entire system unstable or leaking sensitive information. If for administrative purposes you need to create a role with privileges covering restricted indices, however, you can set this property to true. In that case, the names field covers the restricted indices too.',
+                })
+                .optional(),
+            })
+            .meta({
+              id: 'security_role_indices_privileges',
+              description: 'The indices privileges entry.',
+            })
+        )
+        .max(1000)
+        .optional(),
+      remote_indices: z
+        .array(
+          z
+            .strictObject({
+              clusters: remoteClusterAliases(),
+              names: z
+                .array(
+                  roleString(
+                    'security.role.remote_index_name',
+                    'A list of remote aliases, data streams, or indices to which the permissions apply. It supports wildcards (*).'
+                  )
                 )
-              )
-              .min(1)
-              .max(1000),
-            field_security: fieldSecuritySchema.optional(),
-            privileges: z
-              .array(
-                roleString(
-                  'security.role.remote_index_privilege',
-                  'The index level privileges that role members have for the specified indices.'
+                .min(1)
+                .max(1000),
+              field_security: fieldSecuritySchema.optional(),
+              privileges: z
+                .array(
+                  roleString(
+                    'security.role.remote_index_privilege',
+                    'The index level privileges that role members have for the specified indices.'
+                  )
                 )
-              )
-              .min(1)
-              .max(1000),
-            query: roleString(
-              'security.role.remote_index_query',
-              'A search query that defines the documents the role members have read access to. A document within the specified data streams and indices must match this query in order for it to be accessible by the role members. '
-            ).optional(),
-            allow_restricted_indices: z
-              .boolean()
-              .meta({
-                description:
-                  'Restricted indices are a special category of indices that are used internally to store configuration data and should not be directly accessed. Only internal system roles should normally grant privileges over the restricted indices. Toggling this flag is very strongly discouraged because it could effectively grant unrestricted operations on critical data, making the entire system unstable or leaking sensitive information. If for administrative purposes you need to create a role with privileges covering restricted indices, however, you can set this property to true. In that case, the names field will cover the restricted indices too.',
-              })
-              .optional(),
-          })
-          .meta({
-            id: 'security_role_remote_indices_privileges',
-            description: 'The remote indices privileges entry.',
-          })
-      )
-      .max(1000)
-      .optional(),
-    run_as: z
-      .array(
-        roleString('security.role.run_as', 'A username that members of this role can impersonate.')
-      )
-      .max(1000)
-      .optional(),
-    global: globalPrivilegeEntrySchema.optional(),
-  })
-  .meta({
-    id: 'security_role_elasticsearch',
-    description:
-      'The Elasticsearch cluster, index, and remote cluster security privileges for the role.',
-  })
-  .prefault({});
+                .min(1)
+                .max(1000),
+              query: roleString(
+                'security.role.remote_index_query',
+                'A search query that defines the documents the role members have read access to. A document within the specified data streams and indices must match this query in order for it to be accessible by the role members. '
+              ).optional(),
+              allow_restricted_indices: z
+                .boolean()
+                .meta({
+                  description:
+                    'Restricted indices are a special category of indices that are used internally to store configuration data and should not be directly accessed. Only internal system roles should normally grant privileges over the restricted indices. Toggling this flag is very strongly discouraged because it could effectively grant unrestricted operations on critical data, making the entire system unstable or leaking sensitive information. If for administrative purposes you need to create a role with privileges covering restricted indices, however, you can set this property to true. In that case, the names field will cover the restricted indices too.',
+                })
+                .optional(),
+            })
+            .meta({
+              id: 'security_role_remote_indices_privileges',
+              description: 'The remote indices privileges entry.',
+            })
+        )
+        .max(1000)
+        .optional(),
+      run_as: z
+        .array(
+          roleString(
+            'security.role.run_as',
+            'A username that members of this role can impersonate.'
+          )
+        )
+        .max(1000)
+        .optional(),
+      global: globalPrivilegeEntrySchema.optional(),
+    })
+    .meta({
+      id: 'security_role_elasticsearch',
+      description:
+        'The Elasticsearch cluster, index, and remote cluster security privileges for the role.',
+    })
+    .prefault({})
+);
 
 const spacesSchema = lazySchema(() =>
   z
