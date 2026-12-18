@@ -15,9 +15,29 @@ You can use this connector in **Agent Builder** and **Workflows**. The actions m
 
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change mail, if the application permissions allow them.
 
+## Prerequisites [microsoft-exchange-online-prerequisites]
+
+- An Exchange Online tenant in the Microsoft 365 global cloud.
+- An Enterprise license in {{kib}}.
+- A Microsoft Entra role that can create an app registration, such as Application Administrator, and a Privileged Role Administrator or Global Administrator to grant admin consent.
+- An Exchange administrator, if you want to limit the mailboxes the application can reach.
+
 ## Create connectors in {{kib}} [define-microsoft-exchange-online-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
+
+### Required permissions [microsoft-exchange-online-required-permissions]
+
+Grant `User.Read.All` in Microsoft Entra. Grant each other permission either in Microsoft Entra, for every mailbox, or as the Exchange application role of the same name, for example `Application Mail.Read`, to limit the mailboxes. Refer to [Limit the mailboxes the application can reach](#microsoft-exchange-online-mailbox-scope).
+
+| Permission | Required for |
+| ---------- | ------------ |
+| `User.Read.All` | `listMailboxes` and the connection test |
+| `Mail.Read` | `searchMessages`, `listMessages`, `getMessage`, `getMessageAsEml`, `listAttachments`, `getAttachment`, `listFolders` |
+| `Mail.ReadWrite` | `createFolder`, `moveMessage`, `deleteMessage`, `updateMessageStatus`, `reportMessage` |
+| `Mail.Send` | `sendMessage`. Granted in Microsoft Entra, it lets the application send as any user in the tenant. |
+| `MailboxSettings.Read` | `listMailboxRules`, `getMailboxRule` |
+| `MailboxSettings.ReadWrite` | `disableMailboxRule` |
 
 ### Get API credentials [microsoft-exchange-online-api-credentials]
 
@@ -33,7 +53,7 @@ The connector calls Microsoft Graph, so the application needs **Microsoft Graph*
 6. Add a credential:
     - For a client secret: select **Certificates & secrets** → **Client secrets**, select **New client secret**, and copy the secret's **Value**. The admin center shows it only once.
     - For a certificate: select **Certificates & secrets** → **Certificates**, select **Upload certificate**, and upload the public certificate. Keep the matching private key for {{kib}}.
-7. In {{kib}}, create the connector. In the **Token URL** field, enter `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token`, replacing `{tenant-id}` with your tenant ID. Enter the **Client ID**. Then enter the client secret, or upload the certificate and the private key.
+7. In {{kib}}, create the connector with the client ID, tenant ID, and credential from the previous steps. For the fields, refer to [Connector configuration](#microsoft-exchange-online-connector-configuration).
 
 For more information, refer to [Register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) and [Microsoft Graph permissions reference](https://learn.microsoft.com/en-us/graph/permissions-reference).
 
@@ -45,7 +65,7 @@ A mail permission granted in Microsoft Entra lets the application reach every ma
 2. The administrator assigns the Exchange application roles for the actions you use with `New-ManagementRoleAssignment`, scoped to those mailboxes: `Application Mail.Read`, `Application Mail.ReadWrite`, `Application Mail.Send`, `Application MailboxSettings.Read`, or `Application MailboxSettings.ReadWrite`.
 3. Remove the `Mail.*` and `MailboxSettings.*` permissions from the app registration in Microsoft Entra, if they were added. Microsoft combines both grants, so while the Microsoft Entra permission exists, the scoped role for the same permission doesn't limit anything.
 
-`User.Read.All` is granted only in Microsoft Entra and can't be limited to some mailboxes. The connection test and `listMailboxes` read the users of the whole tenant. Changes take from 30 minutes to 2 hours to apply. With the scope set up this way, a mailbox outside the scope returns a `403` error.
+`User.Read.All` is granted only in Microsoft Entra and can't be limited to some mailboxes. The connection test and `listMailboxes` read the users of the whole tenant. Changes to the Exchange role assignments take from 30 minutes to 2 hours to apply. After that, a mailbox outside the scope returns a `403` error.
 
 ### Connector configuration [microsoft-exchange-online-connector-configuration]
 
@@ -54,7 +74,7 @@ Microsoft Exchange Online connectors have the following configuration properties
 Authentication
 :   Both methods use an app registration in your tenant with application permissions and admin consent:
 
-    - **OAuth Client Credentials**: the **Token URL** (`https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token`), **Client ID**, and **Client secret**.
+    - **OAuth Client Credentials**: the **Token URL** (`https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token`, with `{tenant-id}` replaced by your tenant ID), **Client ID**, and **Client secret**. The token URL must use HTTPS.
     - **OAuth Client Credentials (Private Key JWT)**: the **Token URL**, **Client ID**, and an uploaded **Certificate (PEM)** and **Private key (PEM)**, instead of a client secret. Use the certificate you uploaded to the app registration. If the private key is encrypted, also enter the **Private key passphrase**. The connector signs the assertion with PS256 and identifies the certificate by its SHA-256 thumbprint.
 
     The connector calls the global Microsoft Graph service (`https://graph.microsoft.com/v1.0`) with the `https://graph.microsoft.com/.default` scope.
@@ -96,7 +116,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
     - `messageId` (required): The message ID.
 
 `getMessageAsEml`
-:   Exports one message as its raw MIME content (`.eml` text) in `eml`.
+:   Gets the raw MIME content of one message as `.eml` text in the `eml` field.
     - `mailbox` (required): The mailbox.
     - `messageId` (required): The message ID.
 
@@ -137,7 +157,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
     - `mailbox` (required): The mailbox.
     - `messageId` (required): The message ID.
     - `reportAction` (required): `phish`, `junk`, or `notJunk`.
-    - `moveMessage` (optional): Set to `true` to also move the message: `phish` and `junk` to **Junk Email**, `notJunk` to **Inbox**. The message moves right away and gets a new ID, which the result doesn't include. To find it, use `listMessages` with `folderId` set to `junkemail` (for `phish` and `junk`) or `inbox` (for `notJunk`) and the filter `internetMessageId eq '<internetMessageId>'`, taking the `internetMessageId` from `getMessage` or a list action. Without `folderId`, the filter can also match other copies of the message, such as the sender's copy in **Sent Items**. Defaults to `false`.
+    - `moveMessage` (optional): Set to `true` to also move the message: `phish` and `junk` to **Junk Email**, `notJunk` to **Inbox**. Defaults to `false`. The message moves right away and gets a new ID, which the result doesn't include. To find the new ID, take the `internetMessageId` from `getMessage` or a list action. Then call `listMessages` with `folderId` set to `junkemail` (for `phish` and `junk`) or `inbox` (for `notJunk`) and the filter `internetMessageId eq '<internetMessageId>'`. Without `folderId`, the filter can also match other copies of the message, such as the sender's copy in **Sent Items**., taking the `internetMessageId` from `getMessage` or a list action. Without `folderId`, the filter can also match other copies of the message, such as the sender's copy in **Sent Items**. Defaults to `false`.
 
 ### Folders, mail, and mailboxes
 
@@ -148,7 +168,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
     - `top` (optional): Page size, 1 to 1,000. Defaults to 10.
 
 `createFolder`
-:   Creates a top-level mail folder, for example a quarantine folder to move messages to. Returns the new folder, including its `id` and `displayName`. When a folder with that name already exists, the action fails with the Microsoft Graph error; use `listFolders` to find it.
+:   Creates a top-level mail folder, for example a quarantine folder to move messages to. Returns the new folder, including its `id` and `displayName`. When a folder with that name already exists, the action fails with the Microsoft Graph error. To find the existing folder, use `listFolders`.
     - `mailbox` (required): The mailbox.
     - `displayName` (required): The folder name.
 
@@ -163,7 +183,7 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
     With `Mail.Send` granted in Microsoft Entra, the application can send as any user in the tenant. To limit the mailboxes it can send from, refer to [Limit the mailboxes the application can reach](#microsoft-exchange-online-mailbox-scope).
 
 `listMailboxes`
-:   Lists the users of the tenant that have an email address: `id`, `displayName`, `mail`, `userPrincipalName`, and `accountEnabled`, with the total in `@odata.count`. A user with an address can still have no Exchange Online mailbox; mailbox actions then fail with `404`.
+:   Lists the users of the tenant that have an email address: `id`, `displayName`, `mail`, `userPrincipalName`, and `accountEnabled`, with the total in `@odata.count`. A user with an address can still have no Exchange Online mailbox. Mailbox actions then fail with `404`.
     - `filter` (optional): Extra OData filter, combined with `mail ne null`, for example `endsWith(mail,'@contoso.com')`.
     - `top` (optional): Page size, 1 to 999. Defaults to 100.
 
@@ -187,18 +207,5 @@ Folder inputs accept a folder ID from `listFolders` or a well-known folder name:
 
 - List actions return one page and, when more items exist, `@odata.nextLink`. To get more items, narrow the result with `filter`, `folderId`, or a more specific query, or increase `top`.
 - When Microsoft Graph returns an error, the action fails with the HTTP status, the Microsoft Graph error code, and its message.
-- Microsoft Graph limits how many requests an application can send to one mailbox. A throttled action fails with `429`; run it again after the time in the `Retry-After` header.
+- Microsoft Graph limits how many requests an application can send to one mailbox. A throttled action fails with `429`. Run it again after the time in the `Retry-After` header.
 - A response larger than `xpack.actions.maxResponseContentLength` (1 MB by default) fails. This can happen with `getMessageAsEml` and `getAttachment`. Check the size with `listAttachments` first, or increase the setting.
-
-## Required permissions [microsoft-exchange-online-required-permissions]
-
-Grant `User.Read.All` in Microsoft Entra. Grant each other permission either in Microsoft Entra, for every mailbox, or as the Exchange application role of the same name, for example `Application Mail.Read`, to limit the mailboxes. Refer to [Limit the mailboxes the application can reach](#microsoft-exchange-online-mailbox-scope).
-
-| Permission | Required for |
-| ---------- | ------------ |
-| `User.Read.All` | `listMailboxes` and the connection test |
-| `Mail.Read` | `searchMessages`, `listMessages`, `getMessage`, `getMessageAsEml`, `listAttachments`, `getAttachment`, `listFolders` |
-| `Mail.ReadWrite` | `createFolder`, `moveMessage`, `deleteMessage`, `updateMessageStatus`, `reportMessage` |
-| `Mail.Send` | `sendMessage`. Granted in Microsoft Entra, it lets the application send as any user in the tenant. |
-| `MailboxSettings.Read` | `listMailboxRules`, `getMailboxRule` |
-| `MailboxSettings.ReadWrite` | `disableMailboxRule` |

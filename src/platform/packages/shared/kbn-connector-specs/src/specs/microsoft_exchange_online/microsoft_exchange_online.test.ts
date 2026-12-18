@@ -74,6 +74,17 @@ describe('MicrosoftExchangeOnline', () => {
       expect(meta?.keyId).toEqual({ hidden: true });
     });
 
+    it('refuses a non-HTTPS token URL in both auth types', () => {
+      for (const t of MicrosoftExchangeOnline.auth?.types ?? []) {
+        if (typeof t !== 'object') continue;
+        const schema = t.overrides?.fields?.tokenUrl;
+        expect(schema).toBeDefined();
+        const parse = (value: string) => (schema as { safeParse: Function }).safeParse(value);
+        expect(parse('https://login.microsoftonline.com/t/oauth2/v2.0/token').success).toBe(true);
+        expect(parse('http://login.microsoftonline.com/t/oauth2/v2.0/token').success).toBe(false);
+      }
+    });
+
     it('recommends the client secret auth type', () => {
       const recommended = (MicrosoftExchangeOnline.auth?.types ?? []).filter(
         (t) => typeof t === 'object' && t.isRecommended

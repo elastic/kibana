@@ -16,6 +16,18 @@ import { messageActions } from './message_actions';
 
 const GRAPH_SCOPE = 'https://graph.microsoft.com/.default';
 
+/** The token request carries the application secret, so only HTTPS token URLs are accepted. */
+const tokenUrlSchema = lazySchema(() =>
+  z
+    .url()
+    .max(2048)
+    .refine((value) => URL.canParse(value) && new URL(value).protocol === 'https:', {
+      message: i18n.translate('connectorSpecs.microsoftExchangeOnline.auth.tokenUrl.httpsOnly', {
+        defaultMessage: 'The token URL must use HTTPS.',
+      }),
+    })
+);
+
 export const MicrosoftExchangeOnline: ConnectorSpec = {
   metadata: {
     id: '.microsoft_exchange_online',
@@ -38,6 +50,7 @@ export const MicrosoftExchangeOnline: ConnectorSpec = {
         isRecommended: true,
         defaults: { scope: GRAPH_SCOPE },
         overrides: {
+          fields: { tokenUrl: tokenUrlSchema },
           meta: {
             scope: { hidden: true },
             tokenUrl: {
@@ -61,6 +74,7 @@ export const MicrosoftExchangeOnline: ConnectorSpec = {
         type: 'oauth_client_credentials_private_key_jwt',
         defaults: { scope: GRAPH_SCOPE, algorithm: 'PS256', certificateBinding: 'x5t#S256' },
         overrides: {
+          fields: { tokenUrl: tokenUrlSchema },
           meta: {
             scope: { hidden: true },
             algorithm: { hidden: true },
