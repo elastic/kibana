@@ -514,6 +514,12 @@ apiTest.describe(
             roots: [WITH_LEGACY_VIS],
           },
         ]);
+        // A type with no registry entry is labelled by its raw type.
+        expect(response.body.type_labels).toStrictEqual({
+          'index-pattern': { singular: 'Data view', plural: 'Data views' },
+          dashboard: { singular: 'Dashboard', plural: 'Dashboards' },
+          visualization: { singular: 'visualization', plural: 'visualization' },
+        });
       }
     );
 

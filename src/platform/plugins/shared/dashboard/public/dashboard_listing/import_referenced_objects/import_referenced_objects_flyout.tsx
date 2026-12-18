@@ -50,6 +50,9 @@ type ImportWarning = ImportReferencedObjectsResponse['warnings'][number];
 type DecisionAction = NonNullable<ImportReferencedObjectsRequest['decisions']>[number]['action'];
 
 const toKey = ({ type, id }: SavedObjectTypeIdTuple) => `${type}:${id}`;
+// The response labels every type it lists; the raw type is only a fallback.
+const getTypeLabel = ({ type_labels: typeLabels }: ImportReferencedObjectsResponse, type: string) =>
+  typeLabels[type]?.singular ?? type;
 const toWarningKey = ({ from, reference }: ImportWarning) => `${toKey(from)}>${toKey(reference)}`;
 
 const mergeResponses = (
@@ -67,6 +70,7 @@ const mergeResponses = (
         [...first.warnings, ...decided.warnings].map((warning) => [toWarningKey(warning), warning])
       ).values(),
     ],
+    type_labels: { ...first.type_labels, ...decided.type_labels },
   };
 };
 
@@ -198,7 +202,11 @@ export const ImportReferencedObjectsFlyout = ({
       </>
     );
 
-  const renderConflicts = (conflicts: ImportResult[], pending: Map<string, DecisionAction>) => (
+  const renderConflicts = (
+    imported: ImportReferencedObjectsResponse,
+    conflicts: ImportResult[],
+    pending: Map<string, DecisionAction>
+  ) => (
     <>
       {renderImportError()}
       <KbnWarningCallout
@@ -213,7 +221,7 @@ export const ImportReferencedObjectsFlyout = ({
         return (
           <React.Fragment key={key}>
             <EuiRadioGroup
-              legend={{ children: `${type} ${id}` }}
+              legend={{ children: `${getTypeLabel(imported, type)} ${id}` }}
               name={`${conflictGroupPrefix}-${key}`}
               idSelected={optionId(pending.get(key) ?? 'skip')}
               onChange={(selected) =>
@@ -237,11 +245,13 @@ export const ImportReferencedObjectsFlyout = ({
     </>
   );
 
-  const renderResults = ({ success, results, warnings }: ImportReferencedObjectsResponse) => {
-    const imported = results.filter(
+  const renderResults = (imported: ImportReferencedObjectsResponse) => {
+    const { success, results, warnings } = imported;
+    const typeLabel = (type: string) => getTypeLabel(imported, type);
+    const written = results.filter(
       ({ status }) => status === 'created' || status === 'overwritten'
     );
-    const importedKeys = new Set(imported.map(toKey));
+    const importedKeys = new Set(written.map(toKey));
     // Only objects that were written can show a broken panel; a skipped or conflicting one is unchanged.
     const importedWarnings = warnings.filter(({ from }) => importedKeys.has(toKey(from)));
     const reused = results.filter(({ status }) => status === 'reused');
@@ -249,7 +259,7 @@ export const ImportReferencedObjectsFlyout = ({
     return (
       <>
         <Callout
-          title={strings.getResultsSummary(imported.length, results.length, reused.length)}
+          title={strings.getResultsSummary(written.length, results.length, reused.length)}
           data-test-subj="importReferencedObjectsSummary"
         />
         <EuiSpacer size="m" />
@@ -263,7 +273,7 @@ export const ImportReferencedObjectsFlyout = ({
               <ul>
                 {reused.map(({ type, id }) => (
                   <li key={`${type}:${id}`}>
-                    <strong>{type}</strong> {id}
+                    <strong>{typeLabel(type)}</strong> {id}
                   </li>
                 ))}
               </ul>
@@ -280,7 +290,14 @@ export const ImportReferencedObjectsFlyout = ({
             >
               <ul>
                 {importedWarnings.map((warning) => (
-                  <li key={toWarningKey(warning)}>{strings.getMissingReferenceText(warning)}</li>
+                  <li key={toWarningKey(warning)}>
+                    {strings.getMissingReferenceText({
+                      fromType: typeLabel(warning.from.type),
+                      fromId: warning.from.id,
+                      referenceType: typeLabel(warning.reference.type),
+                      referenceId: warning.reference.id,
+                    })}
+                  </li>
                 ))}
               </ul>
             </KbnWarningCallout>
@@ -292,7 +309,10 @@ export const ImportReferencedObjectsFlyout = ({
           items={results}
           rowHeader="id"
           columns={[
-            { field: 'type', name: strings.getTypeColumnName() },
+            {
+              name: strings.getTypeColumnName(),
+              render: ({ type }: ImportResult) => typeLabel(type),
+            },
             { field: 'id', name: strings.getIdColumnName() },
             {
               name: strings.getDestinationIdColumnName(),
@@ -370,6 +390,7 @@ export const ImportReferencedObjectsFlyout = ({
     if (!response) return renderForm();
     if (!decisions) return renderResults(response);
     return renderConflicts(
+      response,
       response.results.filter((result) => decisions.has(toKey(result))),
       decisions
     );

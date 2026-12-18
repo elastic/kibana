@@ -16,6 +16,7 @@ import type { ApiBodyEntry } from './types';
 
 const createEntry = (): ApiBodyEntry<{ title: string }, { title: string }> => ({
   apiPath: '/api/things',
+  getLabels: () => ({ singular: 'Thing', plural: 'Things' }),
   getSchema: () => z.object({ title: z.string() }),
   toApi: ({ attributes }) => ({ body: { title: attributes.title }, warnings: [] }),
   toStored: ({ title }) => ({ attributes: { title }, references: [] }),

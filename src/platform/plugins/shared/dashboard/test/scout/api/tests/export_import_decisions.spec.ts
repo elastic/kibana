@@ -147,6 +147,7 @@ apiTest.describe(
             { type: 'dashboard', id: SKIPPED, destination_id: SKIPPED, status: 'skipped' },
           ],
           warnings: [],
+          type_labels: { dashboard: { singular: 'Dashboard', plural: 'Dashboards' } },
         });
 
         expect(await getTitle(apiClient, OVERWRITTEN)).toBe(`Changed ${OVERWRITTEN}`);

@@ -22,6 +22,7 @@ import { getCurrentVirtualVersion, isSavedObjectErrorResult } from '@kbn/core/se
 import { createListStream } from '@kbn/utils';
 import { prettifyError } from '@kbn/zod';
 import type { ApiBodyRegistry } from '../api_body_registry';
+import { getTypeLabels } from './get_type_labels';
 import type {
   ImportReferencedObjectsRequest,
   ImportReferencedObjectsResponse,
@@ -356,9 +357,14 @@ export const importReferencedObjects = async ({
 
   // One result per requested object that this call handled, in request order.
   const orderedResults = objects.flatMap((object) => results.get(toKey(object)) ?? []);
+  const warningList = [...warnings.values()];
   return {
     success: orderedResults.every(({ status }) => status !== 'conflict' && status !== 'error'),
     results: orderedResults,
-    warnings: [...warnings.values()],
+    warnings: warningList,
+    type_labels: getTypeLabels(registry, [
+      ...orderedResults.map(({ type }) => type),
+      ...warningList.flatMap(({ from, reference }) => [from.type, reference.type]),
+    ]),
   };
 };

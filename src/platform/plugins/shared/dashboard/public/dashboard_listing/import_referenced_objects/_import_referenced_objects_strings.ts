@@ -102,18 +102,20 @@ export const importReferencedObjectsStrings = {
         'The objects that point to them were imported anyway, and the panels that use them show an error.',
     }),
   getMissingReferenceText: ({
-    from,
-    reference,
-  }: ImportReferencedObjectsResponse['warnings'][number]) =>
+    fromType,
+    fromId,
+    referenceType,
+    referenceId,
+  }: {
+    fromType: string;
+    fromId: string;
+    referenceType: string;
+    referenceId: string;
+  }) =>
     i18n.translate('dashboard.importReferencedObjects.missingReferenceText', {
       defaultMessage:
         '{fromType} {fromId} points to {referenceType} {referenceId}, which is in neither the file nor this space.',
-      values: {
-        fromType: from.type,
-        fromId: from.id,
-        referenceType: reference.type,
-        referenceId: reference.id,
-      },
+      values: { fromType, fromId, referenceType, referenceId },
     }),
   getResultsTableCaption: () =>
     i18n.translate('dashboard.importReferencedObjects.resultsTableCaption', {
@@ -155,7 +157,7 @@ export const importReferencedObjectsStrings = {
       error: i18n.translate('dashboard.importReferencedObjects.status.error', {
         defaultMessage: 'Error',
       }),
-    }[status]),
+    })[status],
   getConflictMessage: () =>
     i18n.translate('dashboard.importReferencedObjects.conflictMessage', {
       defaultMessage: 'Already exists, left unchanged.',

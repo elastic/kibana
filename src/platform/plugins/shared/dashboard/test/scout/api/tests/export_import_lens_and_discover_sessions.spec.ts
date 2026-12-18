@@ -225,6 +225,14 @@ apiTest.describe(
           lens: '/api/visualizations',
           search: '/api/discover_sessions',
         });
+        // Each type's human label, for the types in `objects` and `problems`.
+        expect(response.body.type_labels).toStrictEqual({
+          dashboard: { singular: 'Dashboard', plural: 'Dashboards' },
+          'index-pattern': { singular: 'Data view', plural: 'Data views' },
+          tag: { singular: 'Tag', plural: 'Tags' },
+          lens: { singular: 'Visualization', plural: 'Visualizations' },
+          search: { singular: 'Discover session', plural: 'Discover sessions' },
+        });
         const position = (type: string, id: string) =>
           objects.findIndex((object) => object.type === type && object.id === id);
         for (const [type, id] of [
@@ -260,6 +268,13 @@ apiTest.describe(
         expect(response.body.success).toBe(true);
         const results = response.body.results as ImportResult[];
         expect(results.every(({ status }) => status === 'created')).toBe(true);
+        expect(response.body.type_labels).toStrictEqual({
+          dashboard: { singular: 'Dashboard', plural: 'Dashboards' },
+          'index-pattern': { singular: 'Data view', plural: 'Data views' },
+          tag: { singular: 'Tag', plural: 'Tags' },
+          lens: { singular: 'Visualization', plural: 'Visualizations' },
+          search: { singular: 'Discover session', plural: 'Discover sessions' },
+        });
         const destinationId = (type: string, id: string) =>
           results.find((result) => result.type === type && result.id === id)?.destination_id ?? '';
 
@@ -316,6 +331,11 @@ apiTest.describe(
         ]);
         // Only types in `objects` get a path; the reported Lens item isn't exported.
         expect(response.body.api_paths).toStrictEqual({ dashboard: '/api/dashboards' });
+        // The Lens item is only a problem, and still gets its label.
+        expect(response.body.type_labels).toStrictEqual({
+          dashboard: { singular: 'Dashboard', plural: 'Dashboards' },
+          lens: { singular: 'Visualization', plural: 'Visualizations' },
+        });
         expect(response.body.problems).toStrictEqual([
           {
             type: 'lens',

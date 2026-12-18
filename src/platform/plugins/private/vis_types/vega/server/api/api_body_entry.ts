@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { i18n } from '@kbn/i18n';
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
 import { prettifyError } from '@kbn/zod';
 import type { VegaLibraryItemState } from '@kbn/vega-schemas';
@@ -19,6 +20,14 @@ import { updateRequestBodySchema } from './update/schemas';
 /** The `vega` entry for Saved Objects Management's API body registry. */
 export const vegaApiBodyEntry: ApiBodyEntry<VegaLibraryItemState, StoredVegaLibraryItemState> = {
   apiPath: VEGA_API_PATH,
+  getLabels: () => ({
+    singular: i18n.translate('visTypeVega.apiBodyEntry.singularLabel', {
+      defaultMessage: 'Vega',
+    }),
+    plural: i18n.translate('visTypeVega.apiBodyEntry.pluralLabel', {
+      defaultMessage: 'Vega',
+    }),
+  }),
   getSchema: () => updateRequestBodySchema,
   // Same as the public GET, which throws for a missing filter data view or an invalid stored item.
   toApi: ({ attributes, references }) => {

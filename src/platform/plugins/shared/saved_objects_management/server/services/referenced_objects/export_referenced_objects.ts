@@ -18,11 +18,13 @@ import type {
 import { createConcatStream, createPromiseFromStreams } from '@kbn/utils';
 import { prettifyError } from '@kbn/zod';
 import type { ApiBodyRegistry } from '../api_body_registry';
+import { getTypeLabels } from './get_type_labels';
 import type { ExportReferencedObjectsResponse } from '../../../common/referenced_objects_schemas';
 
 type ExportProblem = ExportReferencedObjectsResponse['problems'][number];
 
 const toKey = ({ type, id }: SavedObjectTypeIdTuple): string => `${type}:${id}`;
+const toType = ({ type }: { type: string }): string => type;
 
 const isExportDetails = (
   item: SavedObject | SavedObjectsExportResultDetails
@@ -86,7 +88,11 @@ export const exportReferencedObjects = async ({
   const missingReferences = exported.find(isExportDetails)?.missingReferences ?? [];
 
   const rootsByKey = getRootsByKey(roots, savedObjects);
-  const result: ExportReferencedObjectsResponse = { objects: [], problems: [], api_paths: {} };
+  const result: Omit<ExportReferencedObjectsResponse, 'type_labels'> = {
+    objects: [],
+    problems: [],
+    api_paths: {},
+  };
   const addProblem = (
     { type, id }: SavedObjectTypeIdTuple,
     reason: ExportProblem['reason'],
@@ -144,5 +150,8 @@ export const exportReferencedObjects = async ({
       addProblem({ type, id }, 'dropped_content', message)
     );
   }
-  return result;
+  return {
+    ...result,
+    type_labels: getTypeLabels(registry, [...result.objects, ...result.problems].map(toType)),
+  };
 };

@@ -6,6 +6,7 @@
  */
 
 import type { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
+import { i18n } from '@kbn/i18n';
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
 import { LENS_VIS_API_PATH } from '../../common/paths';
 import type { LensAttributes } from '../content_management';
@@ -19,6 +20,14 @@ export const createLensApiBodyEntry = (
   builder: LensConfigBuilder
 ): ApiBodyEntry<LensApiConfigLibItemNoESQL, LensAttributes> => ({
   apiPath: LENS_VIS_API_PATH,
+  getLabels: () => ({
+    singular: i18n.translate('xpack.lens.apiBodyEntry.singularLabel', {
+      defaultMessage: 'Visualization',
+    }),
+    plural: i18n.translate('xpack.lens.apiBodyEntry.pluralLabel', {
+      defaultMessage: 'Visualizations',
+    }),
+  }),
   getSchema: () => lensUpdateRequestBodySchema,
   // Same as the public GET, which upgrades the item to the latest content version first.
   // ES|QL charts throw, as they do on the GET.

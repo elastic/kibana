@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { i18n } from '@kbn/i18n';
 import { once } from 'lodash';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
@@ -26,6 +27,14 @@ export const createDashboardApiBodyEntry = (): ApiBodyEntry<
 
   return {
     apiPath: DASHBOARD_API_PATH,
+    getLabels: () => ({
+      singular: i18n.translate('dashboard.apiBodyEntry.singularLabel', {
+        defaultMessage: 'Dashboard',
+      }),
+      plural: i18n.translate('dashboard.apiBodyEntry.pluralLabel', {
+        defaultMessage: 'Dashboards',
+      }),
+    }),
     getSchema,
     toApi: ({ attributes, references }) => {
       const { dashboardState, warnings } = transformDashboardOut(

@@ -30,6 +30,12 @@ const EXPORT_RESPONSE: ExportReferencedObjectsResponse = {
     },
   ],
   api_paths: { dashboard: '/api/dashboards' },
+  type_labels: { dashboard: { singular: 'Dashboard', plural: 'Dashboards' } },
+};
+
+const DATA_VIEW_LABELS = {
+  'index-pattern': { singular: 'Data view', plural: 'Data views' },
+  dashboard: { singular: 'Dashboard', plural: 'Dashboards' },
 };
 
 // The Export file is `objects` and `problems` only, so it imports as it always has.
@@ -69,7 +75,7 @@ const renderFlyout = ({
 };
 
 describe('ExportReferencedObjectsFlyout', () => {
-  it('lists the objects the export contains', async () => {
+  it('lists the objects the export contains, by type label', async () => {
     const { exportDashboards } = renderFlyout();
 
     const table = await screen.findByTestId('exportReferencedObjectsTable');
@@ -78,6 +84,8 @@ describe('ExportReferencedObjectsFlyout', () => {
     expect(within(table).getByText('Sales')).toBeInTheDocument();
     // An object without a title is shown by its ID.
     expect(within(table).getAllByText('untitled')).toHaveLength(2);
+    expect(within(table).getAllByText('Dashboard')).toHaveLength(2);
+    expect(within(table).queryByText('dashboard')).not.toBeInTheDocument();
   });
 
   it('groups export problems by the dashboard that led to them', async () => {
@@ -86,7 +94,7 @@ describe('ExportReferencedObjectsFlyout', () => {
     const group = await screen.findByTestId('exportReferencedObjectsProblems-sales');
     expect(within(group).getByRole('heading', { name: 'Sales' })).toBeInTheDocument();
     expect(
-      within(group).getByText('dashboard sales: Panel schema not available for panel type: map')
+      within(group).getByText('Dashboard sales: Panel schema not available for panel type: map')
     ).toBeInTheDocument();
   });
 
@@ -115,6 +123,10 @@ describe('ExportReferencedObjectsFlyout', () => {
           },
         ],
         api_paths: { 'index-pattern': '/api/data_views/v2', dashboard: '/api/dashboards' },
+        type_labels: {
+          ...DATA_VIEW_LABELS,
+          visualization: { singular: 'visualization', plural: 'visualization' },
+        },
       }),
     });
 
@@ -123,7 +135,16 @@ describe('ExportReferencedObjectsFlyout', () => {
     expect(within(table).getByText('metrics-*')).toBeInTheDocument();
     const group = screen.getByTestId('exportReferencedObjectsProblems-sales');
     expect(within(group).getByRole('heading', { name: 'Sales' })).toBeInTheDocument();
-    expect(within(group).getAllByRole('listitem')).toHaveLength(2);
+    expect(
+      within(group)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    ).toEqual([
+      "Data view gone: Saved object [index-pattern/gone] is referenced but doesn't exist.",
+      // A type with no registry entry is labelled by its raw type.
+      "visualization legacy: Saved objects of type [visualization] can't be exported.",
+    ]);
+    expect(within(table).getAllByText('Data view')).toHaveLength(2);
   });
 
   it('downloads the Export file without the API paths, named after the dashboard', async () => {
@@ -166,6 +187,7 @@ describe('ExportReferencedObjectsFlyout', () => {
         },
       ],
       api_paths: { dashboard: '/api/dashboards', 'index-pattern': '/api/data_views/v2' },
+      type_labels: { ...DATA_VIEW_LABELS, map: { singular: 'map', plural: 'map' } },
     };
     const { exportDashboards, downloadExport } = renderFlyout({
       dashboardIds: ['sales', 'ops'],

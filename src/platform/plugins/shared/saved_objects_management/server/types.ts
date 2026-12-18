@@ -30,6 +30,8 @@ export interface ApiBodyWarning {
 export interface ApiBodyEntry<Body extends object = object, Attributes = unknown> {
   /** The base path of the type's public CRUD API, whose `PUT <apiPath>/{id}` accepts the body. */
   apiPath: string;
+  /** Returns the type's translated labels, such as "Data view" and "Data views", shown instead of the type. */
+  getLabels(): { singular: string; plural: string };
   // Methods, not function properties, so entries of any type stay assignable to the default generics.
   /** Returns the type's public PUT request body schema; lazy, since some schemas need every plugin's setup. */
   getSchema(): z.ZodType<Body>;

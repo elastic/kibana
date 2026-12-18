@@ -23,6 +23,10 @@ const EXPORT_FILE = new File([JSON.stringify({ objects: OBJECTS, problems: [] })
   type: 'application/json',
 });
 
+// Labels as the `_import` response returns them; a type without a registry entry keeps its raw type.
+const DASHBOARD_LABELS = { dashboard: { singular: 'Dashboard', plural: 'Dashboards' } };
+const DATA_VIEW_LABELS = { 'index-pattern': { singular: 'Data view', plural: 'Data views' } };
+
 const IMPORT_RESPONSE: ImportReferencedObjectsResponse = {
   success: false,
   results: [
@@ -40,6 +44,7 @@ const IMPORT_RESPONSE: ImportReferencedObjectsResponse = {
     },
   ],
   warnings: [],
+  type_labels: { ...DASHBOARD_LABELS, map: { singular: 'map', plural: 'map' } },
 };
 
 // Shaped like core's HttpFetchError, which `isHttpFetchError` recognizes.
@@ -107,7 +112,7 @@ describe('ImportReferencedObjectsFlyout', () => {
     expect(importObjects).toHaveBeenCalledWith({ objects: OBJECTS, mode: 'new_copies' });
   });
 
-  it('lists the existing objects that new copies reuse', async () => {
+  it('lists the existing objects that new copies reuse, by type label', async () => {
     renderFlyout({
       importObjects: jest.fn().mockResolvedValue({
         success: true,
@@ -122,6 +127,11 @@ describe('ImportReferencedObjectsFlyout', () => {
           { type: 'dashboard', id: 'sales', destination_id: 'sales-copy', status: 'created' },
         ],
         warnings: [],
+        type_labels: {
+          ...DASHBOARD_LABELS,
+          ...DATA_VIEW_LABELS,
+          tag: { singular: 'Tag', plural: 'Tags' },
+        },
       } satisfies ImportReferencedObjectsResponse),
     });
 
@@ -134,17 +144,18 @@ describe('ImportReferencedObjectsFlyout', () => {
       within(reused)
         .getAllByRole('listitem')
         .map((item) => item.textContent)
-    ).toEqual(['index-pattern logs', 'tag web']);
+    ).toEqual(['Data view logs', 'Tag web']);
     const table = screen.getByTestId('importReferencedObjectsResults');
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining('Reused'),
-      expect.stringContaining('Reused'),
-      expect.stringContaining('sales-copy'),
+      expect.stringMatching(/Data view.*Reused/),
+      expect.stringMatching(/Tag.*Reused/),
+      expect.stringMatching(/Dashboard.*sales-copy/),
     ]);
+    expect(within(table).queryByText('index-pattern')).not.toBeInTheDocument();
   });
 
-  it('lists each missing reference with the results', async () => {
+  it('lists each missing reference with the results, by type label', async () => {
     renderFlyout({
       importObjects: jest.fn().mockResolvedValue({
         success: true,
@@ -161,6 +172,11 @@ describe('ImportReferencedObjectsFlyout', () => {
             reference: { type: 'search', id: 'errors' },
           },
         ],
+        type_labels: {
+          ...DASHBOARD_LABELS,
+          ...DATA_VIEW_LABELS,
+          search: { singular: 'Discover session', plural: 'Discover sessions' },
+        },
       } satisfies ImportReferencedObjectsResponse),
     });
 
@@ -175,8 +191,8 @@ describe('ImportReferencedObjectsFlyout', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent)
     ).toEqual([
-      'dashboard sales points to index-pattern logs, which is in neither the file nor this space.',
-      'dashboard sales points to search errors, which is in neither the file nor this space.',
+      'Dashboard sales points to Data view logs, which is in neither the file nor this space.',
+      'Dashboard sales points to Discover session errors, which is in neither the file nor this space.',
     ]);
   });
 
@@ -192,11 +208,13 @@ describe('ImportReferencedObjectsFlyout', () => {
         success: false,
         results: [{ type: 'dashboard', id: 'ops', destination_id: 'ops', status: 'conflict' }],
         warnings: [warning],
+        type_labels: { ...DASHBOARD_LABELS, ...DATA_VIEW_LABELS },
       } satisfies ImportReferencedObjectsResponse)
       .mockResolvedValueOnce({
         success: true,
         results: [{ type: 'dashboard', id: 'ops', destination_id: 'ops', status: 'overwritten' }],
         warnings: [warning],
+        type_labels: { ...DASHBOARD_LABELS, ...DATA_VIEW_LABELS },
       } satisfies ImportReferencedObjectsResponse);
     renderFlyout({ importObjects });
 
@@ -221,11 +239,13 @@ describe('ImportReferencedObjectsFlyout', () => {
         success: false,
         results: [{ type: 'dashboard', id: 'ops', destination_id: 'ops', status: 'conflict' }],
         warnings: [warning],
+        type_labels: { ...DASHBOARD_LABELS, ...DATA_VIEW_LABELS },
       } satisfies ImportReferencedObjectsResponse)
       .mockResolvedValueOnce({
         success: true,
         results: [{ type: 'dashboard', id: 'ops', destination_id: 'ops', status: 'skipped' }],
         warnings: [],
+        type_labels: { ...DASHBOARD_LABELS, ...DATA_VIEW_LABELS },
       } satisfies ImportReferencedObjectsResponse);
     renderFlyout({ importObjects });
 
@@ -248,6 +268,7 @@ describe('ImportReferencedObjectsFlyout', () => {
           { type: 'index-pattern', id: 'logs', destination_id: 'logs', status: 'created' },
         ],
         warnings: [],
+        type_labels: { ...DASHBOARD_LABELS, ...DATA_VIEW_LABELS },
       } satisfies ImportReferencedObjectsResponse)
       .mockResolvedValueOnce({
         success: true,
@@ -256,6 +277,8 @@ describe('ImportReferencedObjectsFlyout', () => {
           { type: 'dashboard', id: 'ops', destination_id: 'ops-in-space', status: 'overwritten' },
         ],
         warnings: [],
+        // The second call labels only the types it handled.
+        type_labels: DASHBOARD_LABELS,
       } satisfies ImportReferencedObjectsResponse);
     const { onImportComplete } = renderFlyout({ importObjects });
 
@@ -265,8 +288,8 @@ describe('ImportReferencedObjectsFlyout', () => {
     expect(
       await screen.findByText('2 objects already exist. Choose what to do with each one.')
     ).toBeInTheDocument();
-    const sales = screen.getByRole('group', { name: 'dashboard sales' });
-    const ops = screen.getByRole('group', { name: 'dashboard ops' });
+    const sales = screen.getByRole('group', { name: 'Dashboard sales' });
+    const ops = screen.getByRole('group', { name: 'Dashboard ops' });
     expect(within(sales).getByLabelText('Skip')).toBeChecked();
     expect(within(ops).getByLabelText('Skip')).toBeChecked();
     await userEvent.click(within(ops).getByLabelText('Overwrite'));
@@ -283,9 +306,9 @@ describe('ImportReferencedObjectsFlyout', () => {
     const table = await screen.findByTestId('importReferencedObjectsResults');
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining('Skipped'),
-      expect.stringContaining('Overwritten'),
-      expect.stringContaining('Created'),
+      expect.stringMatching(/Dashboard.*Skipped/),
+      expect.stringMatching(/Dashboard.*Overwritten/),
+      expect.stringMatching(/Data view.*Created/),
     ]);
     expect(screen.getByText('2 of 3 objects imported')).toBeInTheDocument();
     expect(onImportComplete).toHaveBeenCalledTimes(2);
@@ -305,8 +328,8 @@ describe('ImportReferencedObjectsFlyout', () => {
     const table = await screen.findByTestId('importReferencedObjectsResults');
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining('Created'),
-      expect.stringContaining("Saved objects of type [map] can't be imported."),
+      expect.stringMatching(/Dashboard.*Created/),
+      expect.stringMatching(/map.*Saved objects of type \[map\] can't be imported\./),
     ]);
     expect(screen.getByText('1 of 2 objects imported')).toBeInTheDocument();
     expect(onImportComplete).toHaveBeenCalled();

@@ -243,6 +243,7 @@ apiTest.describe(
             status: 'created',
           })),
           warnings: [],
+          type_labels: { dashboard: { singular: 'Dashboard', plural: 'Dashboards' } },
         });
         for (const { id, data } of objects) {
           const { body } = await getDashboard(apiClient, DESTINATION_SPACE, id);
@@ -264,6 +265,7 @@ apiTest.describe(
             status: 'conflict',
           })),
           warnings: [],
+          type_labels: { dashboard: { singular: 'Dashboard', plural: 'Dashboards' } },
         });
         const { body: unchanged } = await getDashboard(apiClient, DESTINATION_SPACE, ids[0]);
         expect(unchanged.data.title).toBe('Export refs moved-1');
@@ -355,6 +357,11 @@ apiTest.describe(
             },
           ],
           warnings: [],
+          // A type with no registry entry is labelled by its raw type.
+          type_labels: {
+            dashboard: { singular: 'Dashboard', plural: 'Dashboards' },
+            map: { singular: 'map', plural: 'map' },
+          },
         });
       }
     );

@@ -58,6 +58,10 @@ export const expectApiBodyEntryRoundTrip = <Body extends object, Attributes>(
 ): Body => {
   // A base path such as `/api/dashboards`, whose `PUT <apiPath>/{id}` accepts the body.
   expect(entry.apiPath).toMatch(/^\/api\/[\w/-]*\w$/);
+  // Human labels, such as "Data view" and "Data views", shown instead of the saved object type.
+  const { singular, plural } = entry.getLabels();
+  expect(singular.trim()).not.toBe('');
+  expect(plural.trim()).not.toBe('');
 
   const { body, warnings } = entry.toApi(stored);
   expect(warnings).toEqual([]);

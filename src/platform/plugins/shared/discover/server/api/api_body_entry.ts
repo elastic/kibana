@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { i18n } from '@kbn/i18n';
 import {
   discoverSessionApiDataSchema,
   type DiscoverSessionApiData,
@@ -23,6 +24,14 @@ export const createDiscoverSessionApiBodyEntry = (): ApiBodyEntry<
   DiscoverSessionAttributes
 > => ({
   apiPath: DISCOVER_SESSION_API_BASE_PATH,
+  getLabels: () => ({
+    singular: i18n.translate('discover.apiBodyEntry.singularLabel', {
+      defaultMessage: 'Discover session',
+    }),
+    plural: i18n.translate('discover.apiBodyEntry.pluralLabel', {
+      defaultMessage: 'Discover sessions',
+    }),
+  }),
   getSchema: () => discoverSessionApiDataSchema,
   // Same as the public GET: content that fails validation is dropped and reported.
   toApi: ({ attributes, references }) => {

@@ -9,6 +9,19 @@
 
 import { z, savedObjectId, savedObjectType } from '@kbn/zod';
 
+const typeLabelsSchema = z.record(
+  z.string(),
+  z.object({
+    singular: z.string().meta({ description: 'The label for one object, such as `Data view`.' }),
+    plural: z
+      .string()
+      .meta({ description: 'The label for several objects, such as `Data views`.' }),
+  })
+);
+
+const describeTypeLabels = (types: string) =>
+  `The human label of every type in ${types}, keyed by type, such as \`Data view\` for \`index-pattern\`. A type without a registered label is labelled by the type itself.`;
+
 const exportedObjectSchema = z.object({
   type: savedObjectType().meta({ description: 'The saved object type.' }),
   id: savedObjectId().meta({ description: 'The saved object ID.' }),
@@ -43,6 +56,9 @@ export const exportReferencedObjectsResponseSchema = z.object({
   api_paths: z.record(z.string(), z.string()).meta({
     description:
       "The base path of each exported type's public API, keyed by type. `PUT <path>/{id}` accepts the object's `data`.",
+  }),
+  type_labels: typeLabelsSchema.meta({
+    description: describeTypeLabels('`objects` and `problems`'),
   }),
 });
 
@@ -120,6 +136,9 @@ export const importReferencedObjectsResponseSchema = z.object({
       reference: z.object({ type: z.string(), id: z.string() }),
     })
   ),
+  type_labels: typeLabelsSchema.meta({
+    description: describeTypeLabels('`results` and `warnings`'),
+  }),
 });
 
 export type ExportReferencedObjectsResponse = z.infer<typeof exportReferencedObjectsResponseSchema>;
@@ -127,3 +146,4 @@ export type ImportReferencedObjectsRequest = z.infer<
   ReturnType<typeof getImportReferencedObjectsRequestSchema>
 >;
 export type ImportReferencedObjectsResponse = z.infer<typeof importReferencedObjectsResponseSchema>;
+export type TypeLabels = z.infer<typeof typeLabelsSchema>;

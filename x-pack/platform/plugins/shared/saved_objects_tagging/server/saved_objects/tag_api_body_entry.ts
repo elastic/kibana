@@ -6,6 +6,7 @@
  */
 
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
+import { i18n } from '@kbn/i18n';
 import type { TagAttributes } from '../../common/types';
 import { getRandomColor } from '../../common';
 import { TAGS_API_PATH } from '../../common/api_constants';
@@ -15,6 +16,14 @@ import { tagRequestAttributesSchema, type TagRequestAttributes } from '../routes
 /** Creates the `tag` entry for Saved Objects Management's API body registry. */
 export const createTagApiBodyEntry = (): ApiBodyEntry<TagRequestAttributes, TagAttributes> => ({
   apiPath: TAGS_API_PATH,
+  getLabels: () => ({
+    singular: i18n.translate('xpack.savedObjectsTagging.apiBodyEntry.singularLabel', {
+      defaultMessage: 'Tag',
+    }),
+    plural: i18n.translate('xpack.savedObjectsTagging.apiBodyEntry.pluralLabel', {
+      defaultMessage: 'Tags',
+    }),
+  }),
   getSchema: () => tagRequestAttributesSchema,
   reuseExistingInNewCopies: true,
   // Same as the public GET: an empty description is left out.

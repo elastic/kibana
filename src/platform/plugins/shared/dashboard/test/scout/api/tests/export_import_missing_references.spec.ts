@@ -145,6 +145,11 @@ apiTest.describe(
           expect(response).toHaveStatusCode(200);
           expect(response.body.success).toBe(true);
           expect(response.body.warnings).toStrictEqual([missingDataViewWarning(dashboardId)]);
+          // The missing data view isn't in `results`, but its warning still gets a label.
+          expect(response.body.type_labels).toStrictEqual({
+            dashboard: { singular: 'Dashboard', plural: 'Dashboards' },
+            'index-pattern': { singular: 'Data view', plural: 'Data views' },
+          });
           for (const [result, id] of [
             [response.body.results[0], dashboardId],
             [response.body.results[1], cleanId],
@@ -205,6 +210,10 @@ apiTest.describe(
             },
           ],
           warnings: [missingDataViewWarning(dashboardId)],
+          type_labels: {
+            dashboard: { singular: 'Dashboard', plural: 'Dashboards' },
+            'index-pattern': { singular: 'Data view', plural: 'Data views' },
+          },
         });
 
         const dashboard = await request(

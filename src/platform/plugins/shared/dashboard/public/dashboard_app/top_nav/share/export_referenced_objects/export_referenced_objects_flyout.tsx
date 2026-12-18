@@ -132,7 +132,9 @@ export const ExportReferencedObjectsFlyout = ({
       );
     }
 
-    const { objects, problems } = state.response;
+    const { objects, problems, type_labels: typeLabels } = state.response;
+    // The response labels every type it lists; the raw type is only a fallback.
+    const typeLabel = (type: string) => typeLabels[type]?.singular ?? type;
     return (
       <>
         <EuiText size="s">
@@ -144,7 +146,10 @@ export const ExportReferencedObjectsFlyout = ({
           items={objects}
           rowHeader="id"
           columns={[
-            { field: 'type', name: strings.getTypeColumnName() },
+            {
+              name: strings.getTypeColumnName(),
+              render: ({ type }: ExportedObject) => typeLabel(type),
+            },
             {
               name: strings.getTitleColumnName(),
               render: (object: ExportedObject) => getObjectTitle(object),
@@ -170,7 +175,9 @@ export const ExportReferencedObjectsFlyout = ({
                     <ul>
                       {rootProblems.map(({ type, id, message }, index) => (
                         // Problems can repeat, such as one per dropped panel of the same type.
-                        <li key={index}>{strings.getProblemText({ type, id, message })}</li>
+                        <li key={index}>
+                          {strings.getProblemText({ type: typeLabel(type), id, message })}
+                        </li>
                       ))}
                     </ul>
                   </div>
@@ -214,7 +221,7 @@ export const ExportReferencedObjectsFlyout = ({
                 // One root names the file; several share a generic name.
                 const rootTitle =
                   dashboardIds.length === 1 ? dashboardsById.get(dashboardIds[0]) : undefined;
-                // The Export file leaves out the API paths, so its shape is what `_import` takes.
+                // The Export file leaves out the API paths and labels, so its shape is what `_import` takes.
                 const { objects, problems } = response;
                 downloadExport(
                   `${rootTitle ? getObjectTitle(rootTitle) : 'export'}.json`,

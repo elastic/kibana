@@ -87,6 +87,14 @@ const getDroppedContent = ({
 /** Creates the `index-pattern` registry entry from the as-code data views transforms, since data views can't depend on this plugin. */
 export const createDataViewApiBodyEntry = (): ApiBodyEntry<DataViewBody, DataViewAttributes> => ({
   apiPath: DATA_VIEWS_API_PATH,
+  getLabels: () => ({
+    singular: i18n.translate('savedObjectsManagement.dataView.apiBodyEntry.singularLabel', {
+      defaultMessage: 'Data view',
+    }),
+    plural: i18n.translate('savedObjectsManagement.dataView.apiBodyEntry.pluralLabel', {
+      defaultMessage: 'Data views',
+    }),
+  }),
   getSchema: () => savedDataViewSpecSchema.omit({ id: true }),
   reuseExistingInNewCopies: true,
   toApi: ({ attributes }) => ({
