@@ -29,6 +29,7 @@ dependsOn:
   - '@kbn/alerting-plugin'
   - '@kbn/features-plugin'
   - '@kbn/zod'
+  - '@kbn/config-schema'
 tags:
   - plugin
   - prod
