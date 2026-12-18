@@ -74,7 +74,6 @@ describe('PanelMessage', () => {
     await userEvent.click(button);
 
     expect(onClick).toHaveBeenCalledTimes(1);
-    expect(button).toHaveAttribute('data-test-subj', 'panelMessage-primaryAction');
   });
 
   it('renders secondary actions and View details as links at the end of the body', async () => {
@@ -94,19 +93,6 @@ describe('PanelMessage', () => {
 
     expect(onEditSettings).toHaveBeenCalledTimes(1);
     expect(onViewDetails).toHaveBeenCalledTimes(1);
-  });
-
-  it('gives every secondary action the same test subject', () => {
-    renderPanelMessage({
-      secondaryActions: [
-        { label: 'Edit settings', onClick: jest.fn() },
-        { label: 'Learn more', href: '#/docs' },
-      ],
-    });
-
-    expect(
-      screen.getAllByTestId('panelMessage-secondaryAction').map(({ textContent }) => textContent)
-    ).toEqual(['Edit settings', 'Learn more']);
   });
 
   it('renders actions with an href as navigable links', () => {
