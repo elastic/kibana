@@ -35,6 +35,7 @@ export const GAP_REASON_PHRASES: Record<HuntIncompleteReason, string> = {
   extraction_pending: 'extraction pending',
   index_not_searched: 'index not searched',
   hunt_unfinished: 'hunt did not finish',
+  no_data_for_technology: 'no data for this technology in this environment',
 };
 
 const isKnownReason = (reason: string): reason is HuntIncompleteReason =>

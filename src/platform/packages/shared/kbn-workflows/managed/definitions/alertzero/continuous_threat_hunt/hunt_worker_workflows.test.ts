@@ -287,7 +287,7 @@ describe('Hunt Watch worker chain', () => {
     });
 
     it('renders with no technology placeholder, const, or child input', () => {
-      expect(renderedWorker).not.toMatch(/technolog/i);
+      expect(renderedWorker).not.toMatch(/__WORKER_TECHNOLOG/i);
       expect(renderedWorker).not.toMatch(/__WORKER_[A-Z_]+__/);
       expect(stepIn(workerSteps, 'hunt')?.with?.inputs).not.toHaveProperty('technology');
       expect(hunt.triggers?.[0]?.inputs?.properties).not.toHaveProperty('technology');

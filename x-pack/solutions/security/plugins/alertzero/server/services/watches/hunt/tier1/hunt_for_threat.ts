@@ -458,6 +458,7 @@ export const huntForThreat = async (
     time_range,
     size,
     maxAssets = 50,
+    signal,
   } = params;
   // Alerts store ATT&CK ids as `T1078.004` on keyword fields, and the `terms`
   // clause is case-sensitive, so a caller's `t1078.004` would never match
@@ -542,7 +543,7 @@ export const huntForThreat = async (
   const perIocAgg = buildPerIocFiltersAgg(searchableIocs, namedIocClauses);
   const perClauseAgg = buildPerClauseFiltersAgg(searchableIocs, namedIocClauses);
 
-  const response = await esClient.search({
+  const searchRequest = {
     index: searchIndices,
     ignore_unavailable: true,
     allow_no_indices: true,
@@ -573,7 +574,10 @@ export const huntForThreat = async (
         },
       },
     },
-  });
+  } satisfies Parameters<ElasticsearchClient['search']>[0];
+  const response = signal
+    ? await esClient.search(searchRequest, { signal })
+    : await esClient.search(searchRequest);
 
   const aggs = response.aggregations as HuntAggregations | undefined;
 

@@ -26,6 +26,13 @@ import { tier2AllowedIndices, unqualifiedExclusions } from './common/cps_scope';
 import { resolveHuntScope } from './common/resolve_index_scope';
 import { needsModelDatasetMatch, resolveTier2Targets } from './common/resolve_tier2_targets';
 import type { Tier2TargetSource } from './common/resolve_tier2_targets';
+import { decideTechnologyApplicability } from './common/decide_technology_applicability';
+import {
+  buildIocGateInput,
+  buildPreSearchGateInput,
+  datasetMatchAnswerOf,
+} from './common/evaluate_technology_gate';
+import { buildNoDataGapDetail } from './common/no_data_gap_detail';
 import { generateRecommendations } from './common/build_recommendations';
 import { selectHuntCallModel } from './common/select_hunt_call_model';
 import { buildHuntHeadline, buildHuntNarrative } from './common/build_hunt_narrative';
@@ -34,12 +41,13 @@ import { blockedScopeGuidance } from './common/blocked_scope_guidance';
 import { isBlockedByPolicyOnly } from './common/partition_hunt_universe';
 import type { HuntNarrativeContext } from './common/build_hunt_narrative';
 import { isTier1SearchableIoc } from './tier1/attribute_hits';
-import { loadReportHuntContext, MAX_HUNT_REPORT_TEXT_CHARS } from './common/load_report_context';
+import { loadReportHuntContext } from './common/load_report_context';
 import type { ResolvedHuntScope } from './common/resolve_index_scope';
 import type { HuntScopeReportContext } from './common/match_hunt_datasets';
 import { SUMMARIZE_HIT_SOURCE_FIELDS, summarizeHit } from './common/summarize_hit';
 import { huntForThreat, emptyHuntForThreatResult } from './tier1/hunt_for_threat';
 import { tier1SearchedEnvironment } from './common/searched_environment';
+import { clampHuntReportText, decideTier2Skip } from './common/tier2_gating';
 import type { HuntBehaviorModels, HuntModels, HuntModelTier } from './types';
 import {
   TIER2_MODEL_TIERS,
@@ -70,6 +78,13 @@ export type HuntCoordinatorTier2SkipReason =
    */
   | 'no_tier2_targets'
   /**
+   * The report is about a technology this environment holds no data for (see
+   * `decideTechnologyApplicability`). Behavior Hunt was skipped on purpose, not for lack of a model
+   * or a target. Deterministic for this run, and unlike `no_tier2_targets` it names a final gap, so
+   * the report retires and packaging writes no coverage item for it.
+   */
+  | 'no_data_for_technology'
+  /**
    * Tier 1 mapped no searchable term and, under `on_hits`, the run had nothing for Tier 2
    * either: no report text and no vendor or product from the report. A run that has any of
    * those is not gated here, because `on_hits` gates on Tier 1 having run clean and Tier 1
@@ -94,6 +109,11 @@ export interface HuntCoordinatorParams {
   policySkippedPatterns?: string[];
   /** Cross-project search is on: unqualified patterns in the universe reach linked projects. */
   crossProjectSearch?: boolean;
+  /**
+   * The per-space technology gate setting. False turns the coordinator's own no-data decision off,
+   * so a run hunts as it did before the gate. Absent means on.
+   */
+  technologyGateEnabled?: boolean;
   text?: string;
   iocs?: HuntIoc[];
   techniques?: string[];
@@ -270,13 +290,6 @@ export interface HuntCoordinatorClients {
   mitreDataClient?: MitreAttackDataClient;
 }
 
-const clampHuntReportText = (value: string | undefined): string | undefined => {
-  if (value === undefined || value.length === 0) return undefined;
-  return value.length > MAX_HUNT_REPORT_TEXT_CHARS
-    ? value.slice(0, MAX_HUNT_REPORT_TEXT_CHARS)
-    : value;
-};
-
 /**
  * When Tier 1 finds nothing, Tier 2 still needs index patterns and sample field
  * names so the LLM can emit grounded ES|QL (independent-hit path). Pull a small
@@ -384,46 +397,6 @@ const buildArticleContext = (
 };
 
 /**
- * Whether Tier 2 sits this run out before any target is chosen, and why. Checked in order:
- *
- * 1. `never` always wins: `configured_never`.
- * 2. Tier 1 searched no indicator and matched nothing (a technique-id lookup on alert fields
- *    does not count, see `tier1SearchedEnvironment`): `always` runs Tier 2;
- *    `on_hits` runs it too when the run has Tier 2 input (report text, or a vendor or
- *    product from the report), because `on_hits` means "skip Tier 2 when Tier 1 ran
- *    clean" and Tier 1 never ran, so there is nothing to gate on. A real KEV report
- *    carries no IOCs and no techniques, only a vulnerability and text; without this rule
- *    it retired after a run that issued no query. Only a run with nothing for Tier 2
- *    either returns `no_searchable_input`.
- * 3. `on_hits` with no confirmed hit: `no_environment_hits`.
- *
- * `no_tier2_targets` is decided later, once the targets exist: it needs Tier 1's hits and,
- * as a fallback, the model, and neither belongs in a run that is skipped here.
- */
-const decideTier2Skip = ({
-  tier2When,
-  tier1,
-  hasTier2Input,
-}: {
-  tier2When: 'on_hits' | 'always' | 'never';
-  tier1: HuntForThreatResult;
-  /** True when the run has report text, or a vendor or product from the report context. */
-  hasTier2Input: boolean;
-}): HuntCoordinatorTier2SkipReason | null => {
-  if (tier2When === 'never') return 'configured_never';
-  if (!tier1SearchedEnvironment(tier1)) {
-    if (tier2When === 'always' || hasTier2Input) return null;
-    return 'no_searchable_input';
-  }
-  // Gate on the confirmed hit bar, not merely `environment_hits_found`: a match outside
-  // the window never sets it and must not burn a Tier 2 run.
-  if (tier2When === 'on_hits' && !tier1.has_confirmed_hit) {
-    return 'no_environment_hits';
-  }
-  return null;
-};
-
-/**
  * Skip reasons that mean Tier 2 was asked for and could not run, as opposed to not
  * being asked for at all. `configured_never`, `no_searchable_input`,
  * `no_environment_hits` and `no_tier2_targets` are the caller's own gating, or a
@@ -459,13 +432,23 @@ const coordinatorGaps = ({
   tier2Executed,
   skipReason,
   skipDetail,
+  skipGapDetail,
 }: {
   tier1: HuntForThreatResult;
   tier2Executed: boolean;
   skipReason?: HuntCoordinatorTier2SkipReason;
   skipDetail?: string;
+  /** The gap's own detail for a skip that is a gap in itself (`no_data_for_technology`). */
+  skipGapDetail?: string;
 }): HuntIncompleteness[] => {
   const gaps: HuntIncompleteness[] = [];
+
+  if (skipReason === 'no_data_for_technology') {
+    gaps.push({
+      reason: 'no_data_for_technology',
+      detail: skipGapDetail ?? 'This environment has no data for the technology.',
+    });
+  }
 
   if (skipReason && TIER2_REQUESTED_BUT_UNAVAILABLE.has(skipReason)) {
     gaps.push({
@@ -568,6 +551,7 @@ const huntCoordinatorCore = async (
     indexPatterns,
     policySkippedPatterns,
     crossProjectSearch = false,
+    technologyGateEnabled = true,
     trigger,
   } = params;
 
@@ -876,6 +860,7 @@ const huntCoordinatorCore = async (
     message,
     nextStep,
     skipDetail,
+    skipGapDetail,
     surfaceSkipDetail = false,
     // True only where Tier 2 was handed the report text before this run gave up on it.
     readReportText = false,
@@ -884,6 +869,7 @@ const huntCoordinatorCore = async (
     message: string;
     nextStep: string;
     skipDetail?: string;
+    skipGapDetail?: string;
     /** Carries `skipDetail` onto the result so the narrative can tell why `no_inference` happened. */
     surfaceSkipDetail?: boolean;
     readReportText?: boolean;
@@ -895,6 +881,7 @@ const huntCoordinatorCore = async (
       tier2Executed: false,
       skipReason: reason,
       skipDetail,
+      skipGapDetail,
     });
     const runAndSkipGaps = [...runGaps(readReportText), ...skipGaps];
     const completeness = huntCompletenessOf(runAndSkipGaps);
@@ -983,6 +970,54 @@ const huntCoordinatorCore = async (
       ...(coordinatorOwnGaps.length > 0 ? { incomplete: coordinatorOwnGaps } : {}),
       ...(excludedIocs ? { excluded_report_iocs: { count: excludedIocs.count } } : {}),
     };
+  }
+
+  // Whether this environment holds data for the technology the report is about. Every input is
+  // already computed, and a report that gets no Behavior Hunt saves its model spend. Only a
+  // positive "no data" skips; anything unclear hunts as today.
+  const technologies = reportContext?.technologies ?? { status: 'not_assessed' as const };
+  const applicability = !technologyGateEnabled
+    ? ({ outcome: 'unknown', why: 'the technology gate is turned off' } as const)
+    : decideTechnologyApplicability({
+        ...buildPreSearchGateInput({
+          reportContext,
+          techniques,
+          trigger,
+          callerSuppliedInputs:
+            callerText !== undefined || callerIocs !== undefined || callerTechniques !== undefined,
+          crossProjectSearch,
+          scope,
+          scopeGapCount: scopeGaps.length,
+        }),
+        ioc: buildIocGateInput(
+          tier1Raw,
+          inputGaps(true).map(({ reason }) => reason)
+        ),
+        datasetMatch: datasetMatchAnswerOf(targets),
+      });
+  if (reportId !== undefined && technologies.status === 'named') {
+    logger.info(
+      `hunt_coordinator: technology applicability for report ${reportId} (${technologies.label}): ${
+        applicability.outcome
+      } - ${
+        applicability.outcome === 'applicable'
+          ? applicability.basis
+          : applicability.outcome === 'unknown'
+            ? applicability.why
+            : applicability.checked.join('; ')
+      }`
+    );
+  }
+  if (applicability.outcome === 'no_data') {
+    const { technology, checked } = applicability;
+    return tier1Only({
+      reason: 'no_data_for_technology',
+      message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no data for this technology in this environment: ${technology}).`,
+      nextStep: `This environment has no data for the technology the report is about (${technology}), so Behavior Hunt was skipped and the report is retired. To hunt it, onboard its logs, then run a hunt on this report.`,
+      skipDetail: technology,
+      skipGapDetail: buildNoDataGapDetail(technology, checked),
+      surfaceSkipDetail: true,
+    });
   }
 
   // Nothing to point Tier 2 at is not a failure to run it: every signal came up empty,

@@ -14,6 +14,7 @@ import {
   ALERTZERO_HUNT_FIND_OR_CREATE_INVESTIGATION_WORKFLOW_ID,
   ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW_ID,
   ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW_ID,
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID,
   ALERTZERO_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import {
@@ -25,6 +26,7 @@ import {
   HuntIncompleteness,
   SYSTEM_SECURITY_HUNT_PACKAGE_REPORT_ID,
   SYSTEM_SECURITY_HUNT_PROPOSAL_GATE_ID,
+  TECHNOLOGY_GATE_URL,
   WRITE_HUNT_EVIDENCE_URL,
   WriteHuntEvidenceRequestBody,
   WriteHuntEvidenceResponse,
@@ -410,6 +412,32 @@ describe(ALERTZERO_HUNT_FIND_OR_CREATE_INVESTIGATION_WORKFLOW_ID, () => {
   });
 });
 
+describe(ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID, () => {
+  it('is untagged, calls the gate route with the version it registers, and sends a body it accepts', () => {
+    const workflow = parseChild(ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID);
+    const request = stepNamed(workflow, 'check_technology');
+    const { headers, body, path } = request.with as {
+      headers: Record<string, string>;
+      body: Record<string, string>;
+      path: string;
+    };
+
+    expect(workflow.tags ?? []).toEqual([]);
+    expect(path).toBe(`/s/{{ workflow.spaceId }}${TECHNOLOGY_GATE_URL}`);
+    expect(headers['elastic-api-version']).toBe(API_VERSIONS.internal.v1);
+    expect(Object.keys(body).sort()).toEqual(['report_id', 'tier2_when', 'trigger']);
+  });
+
+  it('exposes the outcome, technology, reason and what was checked, for the execution history', () => {
+    expect(outputNames(parseChild(ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID)).sort()).toEqual([
+      'checked',
+      'outcome',
+      'technology',
+      'why',
+    ]);
+  });
+});
+
 describe(ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW_ID, () => {
   it('emits a packaging summary for the Worker conclusion', () => {
     const workflow = parseChild(ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW_ID);
@@ -542,13 +570,14 @@ describe('Hunt Watch public exports (kbn-alertzero-common)', () => {
   // No `kibana.request` step in any of the five hunt YAMLs calls a route path that
   // isn't one of the exported constants above -- a stale or hand-typed path string
   // would otherwise only 404 at runtime, on the first sweep that reaches that step.
-  describe('every kibana.request step across the five hunt YAMLs', () => {
+  describe('every kibana.request step across the six hunt YAMLs', () => {
     const KNOWN_ROUTE_PATHS = new Set<string>([
       HUNT_INDEX_SCOPE_URL,
       CANDIDATES_URL,
       HUNT_COORDINATOR_URL,
       FIND_OR_CREATE_INVESTIGATION_URL,
       WRITE_HUNT_EVIDENCE_URL,
+      TECHNOLOGY_GATE_URL,
       // main's own public package, not alertzero's -- Hunt Watch calls it but does not
       // own it, so it is not one of this package's exports.
       '/internal/proposals',
@@ -586,6 +615,7 @@ describe('Hunt Watch public exports (kbn-alertzero-common)', () => {
       parseChild(ALERTZERO_HUNT_WORKFLOW_ID),
       parseChild(ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW_ID),
       parseChild(ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW_ID),
+      parseChild(ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID),
     ]
       .flatMap((workflow) => requestSteps(workflow))
       .map((step) => step.with?.path)

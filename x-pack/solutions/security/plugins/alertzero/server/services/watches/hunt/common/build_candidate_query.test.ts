@@ -13,6 +13,7 @@ import { buildCandidateQuery } from './build_candidate_query';
 import { NOTHING_TO_HUNT_FILTER } from './nothing_to_hunt_filter';
 import { buildHuntInvestigationConversationId } from './hunt_investigation_id';
 import { buildHuntSpaceFilterTerms } from './space_filter';
+import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
 import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 
 const logger = loggingSystemMock.createLogger();
@@ -327,7 +328,23 @@ describe('buildCandidateQuery', () => {
                       { term: { 'evidence.space_id': 'hunt-a' } },
                       { exists: { field: 'evidence.last_hunted_at' } },
                     ],
-                    must_not: [{ term: { 'evidence.coverage_pending': true } }],
+                    must_not: [
+                      { term: { 'evidence.coverage_pending': true } },
+                      {
+                        bool: {
+                          filter: [
+                            { term: { 'evidence.last_hunt_status': 'not_applicable' } },
+                            {
+                              range: {
+                                'evidence.hunt_skip_version': {
+                                  lt: CURRENT_TECHNOLOGY_GATE_VERSION,
+                                },
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    ],
                   },
                 },
               },
@@ -347,7 +364,7 @@ describe('buildCandidateQuery', () => {
       // The gate excludes a hunted report only when its flag is not set, so a report without the
       // flag, including every one hunted before the flag existed, stays retired.
       expect(JSON.stringify(searchBodyOf(esClient).query)).toContain(
-        '"must_not":[{"term":{"evidence.coverage_pending":true}}]'
+        '"must_not":[{"term":{"evidence.coverage_pending":true}},'
       );
     });
 

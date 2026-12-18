@@ -21,6 +21,8 @@ export interface HuntForThreatParams {
   /** Overrides the scope's row_limit for this run. */
   size?: number;
   maxAssets?: number;
+  /** Stops the search when the caller's deadline passes. */
+  signal?: AbortSignal;
 }
 
 /**

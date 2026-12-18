@@ -57,6 +57,13 @@ describe('huntCompletenessOf', () => {
     expect(completedSuccessfully(huntCompletenessOf([gap(reason)]))).toBe(true);
   });
 
+  it('treats no_data_for_technology as final: it retires the report and is not a clean verdict', () => {
+    // A pin: the retryable set is an allowlist, so this passes before the reason is used.
+    expect(huntCompletenessOf([gap('no_data_for_technology')])).toBe('incomplete_final');
+    expect(completedSuccessfully(huntCompletenessOf([gap('no_data_for_technology')]))).toBe(true);
+    expect(retryableReasonsOf([gap('no_data_for_technology')])).toEqual([]);
+  });
+
   it('lets extraction_pending win over nothing_searched, so an unenriched report is not retired', () => {
     const completeness = huntCompletenessOf([gap('nothing_searched'), gap('extraction_pending')]);
     expect(completeness).toBe('incomplete_retryable');

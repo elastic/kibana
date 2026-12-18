@@ -109,6 +109,11 @@ triggers:
         tier2_invoked:
           type: boolean
           description: Whether the hunt ran Behavior Hunt, including a Behavior Hunt that failed. Read only for product telemetry. The Worker sends false when unknown, such as a hunt that never reached the coordinator.
+        skip:
+          type: boolean
+          description: >-
+            True when the technology gate ruled the report not applicable. The child does no work, sends no
+            `hunt_report_completed` event and answers `not_applicable`. Absent or false packages as before.
       required:
         - reportId
         - investigationConversationId
@@ -302,7 +307,9 @@ steps:
     type: data.set
     with:
       package_status: |-
-        {%- if inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
+        {%- if inputs.skip == true -%}
+        not_applicable
+        {%- elsif inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
         run_incomplete
         {%- elsif steps.decide_and_package.output.status != 'packaged' -%}
         run_incomplete
@@ -318,7 +325,8 @@ steps:
         success
         {%- endif -%}
       package_reason: |-
-        {%- if inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
+        {%- if inputs.skip == true -%}
+        {%- elsif inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
         no Investigation available (find_or_create failed upstream; packaging was not called)
         {%- elsif steps.decide_and_package.output.status == 'run_incomplete' -%}
         {{ steps.decide_and_package.output.reason }}
@@ -357,7 +365,9 @@ steps:
         {% assign coveredCount = convergedCount | plus: alreadyOpen -%}
         {% assign unfinished = inputs.coverageGaps | where: 'reason', 'hunt_unfinished' | size -%}
         {% if unfinished > 0 %}{% assign no_hit_lead = 'The hunt did not finish, so it is unknown whether the environment has a hit.' %}{% else %}{% assign no_hit_lead = 'No confirmed hits this run.' %}{% endif -%}
-        {% if variables.package_status != 'success' and packaged.status != 'packaged' -%}
+        {% if inputs.skip == true -%}
+        Nothing to package: the report was not hunted because the environment has no data for its technology.
+        {% elsif variables.package_status != 'success' and packaged.status != 'packaged' -%}
         Packaging did not complete: {{ variables.package_reason }}. No proposals were created and the Investigation stays open{% if inputs.huntStatus == 'partial' and inputs.hasConfirmedHit != true %}; a later sweep hunts this report again{% else %} for a retry{% endif %}.
         {% elsif inputs.hasConfirmedHit == true and unfinished > 0 -%}
         The hunt did not finish, but the report keeps the confirmed hit an earlier run recorded, so packaging left this Investigation, its Proposals and its coverage knowledge as that run left them.
@@ -398,6 +408,7 @@ steps:
   # Telemetry: what the hunt and packaging came to for this report.
   - name: report_report_completed
     type: alertzero.reportWorkerOutcome
+    if: "${{ inputs.skip != true }}"
     on-failure:
       continue: true
     with:
