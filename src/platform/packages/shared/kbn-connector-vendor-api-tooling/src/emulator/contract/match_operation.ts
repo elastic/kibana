@@ -11,7 +11,7 @@ import { escapeRegExp } from 'lodash';
 import { getAtPointer, refToPointer } from '../schema/json_pointer';
 import { isRecord } from '../schema/schema_walk';
 import type { ContractOperation, OperationParameter, OperationServer } from './operation';
-import { TEMPLATE_VARIABLE, URL_ORIGIN } from './url_templates';
+import { splitUrlOrigin, TEMPLATE_VARIABLE } from './url_templates';
 
 export interface OperationMatch {
   readonly operation: ContractOperation;
@@ -87,7 +87,7 @@ const toMatchTarget = ({ relative }: ServerPrefix, url: URL): string =>
  * template. Only the origin is matched case-insensitively, since paths are case-sensitive.
  */
 export const compileUrlMatcher = ({ url, variables }: OperationServer): ((url: URL) => boolean) => {
-  const [, origin, path = url] = URL_ORIGIN.exec(url) ?? [];
+  const { origin, path } = splitUrlOrigin(url);
   const originRegExp =
     origin === undefined
       ? undefined

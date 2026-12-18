@@ -11,7 +11,7 @@ import { compileUrlMatcher } from '../contract/match_operation';
 import { isRecord } from '../schema/schema_walk';
 import type { ContractOperation, OperationServer, ServerVariable } from '../contract/operation';
 import type { OpenApiDocument } from '../schema/types';
-import { TEMPLATE_VARIABLE, URL_ORIGIN } from '../contract/url_templates';
+import { splitUrlOrigin, TEMPLATE_VARIABLE } from '../contract/url_templates';
 
 /** RFC 7523's grant type, which service accounts (e.g. Google's) use to trade a signed JWT. */
 export const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
@@ -114,7 +114,7 @@ const resolveTokenUrl = (
     return [{ url: withoutQuery(url), variables }];
   }
   // Relative servers such as `/v1` have no origin, and their token URLs match on the path only.
-  const [, origin = '', basePath = base] = URL_ORIGIN.exec(base) ?? [];
+  const { origin = '', path: basePath } = splitUrlOrigin(base);
   if (url.startsWith('//')) {
     // A server such as `/v1` has no scheme to take, and the URL only matches by host with one. A
     // scheme that is a variable, `{protocol}://…`, is each value it allows.

@@ -13,5 +13,13 @@
  */
 export const TEMPLATE_VARIABLE = /\{([^{}]+)\}/;
 
-/** An absolute URL, or template, split into its origin and the rest. */
-export const URL_ORIGIN = /^([a-z][a-z\d+.-]*:\/\/[^/?#]*)(.*)$/i;
+const URL_ORIGIN = /^[a-z][a-z\d+.-]*:\/\/[^/?#]*/i;
+
+/**
+ * Splits an absolute URL, or template, into its origin and the rest. A relative one has no
+ * origin. Matches the origin as a prefix only, so a long input cannot make the match backtrack.
+ */
+export const splitUrlOrigin = (url: string): { origin?: string; path: string } => {
+  const [origin] = URL_ORIGIN.exec(url) ?? [];
+  return origin === undefined ? { path: url } : { origin, path: url.slice(origin.length) };
+};
