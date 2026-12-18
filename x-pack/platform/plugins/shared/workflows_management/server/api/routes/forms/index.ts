@@ -11,6 +11,8 @@ import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows-forms-plu
 import { WORKFLOW_FORM_API_PATH, WORKFLOW_FORM_PATH } from '@kbn/workflows-forms-plugin/common';
 import { registerFormManagementRoutes } from './form_management_routes';
 import { isLicenseValid } from '../../../availability/is_license_valid';
+import { FORM_SUBMITTED_EVENT_TYPE, FORM_VIEWED_EVENT_TYPE } from '../../../forms/form_events';
+import type { FormRequestEvent } from '../../../forms/form_events';
 import {
   createFormRateLimits,
   getFormKey,
@@ -29,7 +31,7 @@ import {
   getFormShell,
   submitForm,
 } from '../../../forms/form_submission';
-import { FORM_SUBMISSION_COUNTERS } from '../../../forms/form_usage_collector';
+import { FORM_SUBMISSION_COUNTER_TYPES } from '../../../forms/form_usage_collector';
 import type { WorkflowsRequestHandlerContext } from '../../../types';
 import { EXTERNAL_RESUME_HTML_HEADERS } from '../executions/external_resume_route_helpers';
 import type { RouteDependencies } from '../types';
@@ -69,6 +71,13 @@ const isAvailable = async (context: WorkflowsRequestHandlerContext): Promise<boo
   return isWorkflowsAvailable && license.isAvailable && license.isActive && isLicenseValid(license);
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The number of fields a form declares. */
+const countFields = (inputs: unknown): number =>
+  isRecord(inputs) && isRecord(inputs.properties) ? Object.keys(inputs.properties).length : 0;
+
 /** Turns a form result into a JSON response. Every miss gets the same 404 body. */
 const respondJson = (response: KibanaResponseFactory, result: FormResult): IKibanaResponse => {
   switch (result.status) {
@@ -100,8 +109,16 @@ const respondJson = (response: KibanaResponseFactory, result: FormResult): IKiba
 
 /** Registers the form routes. Only with `workflowsManagement.forms.enabled`. */
 export function registerFormRoutes(routeDeps: RouteDependencies) {
-  const { router, httpResources, workflowsService, audit, logger, config, usageCounter } =
-    routeDeps;
+  const {
+    router,
+    httpResources,
+    workflowsService,
+    audit,
+    logger,
+    config,
+    usageCounter,
+    analytics,
+  } = routeDeps;
   registerFormManagementRoutes(routeDeps);
 
   const limits = createFormRateLimits(config.forms);
@@ -149,9 +166,26 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
     if (kind === 'view' && result.status === 'shell') {
       return result;
     }
-    const counterName = kind === 'submit' ? FORM_SUBMISSION_COUNTERS[result.status] : undefined;
-    if (counterName) {
-      usageCounter?.incrementCounter({ counterName });
+    // A served shell returned above: its load reports the view, so a visit counts once.
+    if (kind !== 'submit') {
+      analytics.reportEvent<FormRequestEvent>(FORM_VIEWED_EVENT_TYPE, {
+        workflowId: ref?.workflowId,
+        outcome: result.outcome,
+        fieldCount:
+          result.status === 'definition' ? countFields(result.definition.inputs) : undefined,
+      });
+    }
+    if (kind === 'submit') {
+      const counterType = FORM_SUBMISSION_COUNTER_TYPES[result.outcome];
+      if (counterType) {
+        usageCounter?.incrementCounter({ counterName: 'form_submission', counterType });
+      }
+      analytics.reportEvent<FormRequestEvent>(FORM_SUBMITTED_EVENT_TYPE, {
+        workflowId: ref?.workflowId,
+        outcome: result.outcome,
+        fieldCount: isRecord(request.body) ? Object.keys(request.body).length : undefined,
+        invalidFieldCount: result.status === 'invalid' ? result.issues.length : undefined,
+      });
     }
     audit.logFormRequest(request, {
       kind,

@@ -147,7 +147,10 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
         { version, refresh: 'wait_for' }
       );
       audit.logFormSecretRotated(request, ref);
-      this.deps.usageCounter?.incrementCounter({ counterName: 'form_secret_rotated' });
+      this.deps.usageCounter?.incrementCounter({
+        counterName: 'form_secret',
+        counterType: 'rotated',
+      });
       return secret;
     } catch (error) {
       audit.logFormSecretRotated(request, { ...ref, error });
@@ -166,7 +169,10 @@ export class WorkflowFormsClientImpl implements WorkflowFormsClient {
       (error, previous) => {
         this.deps.audit.logFormAccessChanged(this.deps.request, { ...ref, access, error });
         if (access === null && previous?.access != null) {
-          this.deps.usageCounter?.incrementCounter({ counterName: 'form_unpublished' });
+          this.deps.usageCounter?.incrementCounter({
+            counterName: 'form',
+            counterType: 'unpublished',
+          });
         }
       },
       async () => {

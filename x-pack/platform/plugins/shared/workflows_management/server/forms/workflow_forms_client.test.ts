@@ -260,8 +260,8 @@ describe('WorkflowFormsClient', () => {
       await client.setAccess(key, null);
 
       expect(jest.mocked(usageCounter.incrementCounter).mock.calls).toEqual([
-        [{ counterName: 'form_secret_rotated' }],
-        [{ counterName: 'form_unpublished' }],
+        [{ counterName: 'form_secret', counterType: 'rotated' }],
+        [{ counterName: 'form', counterType: 'unpublished' }],
       ]);
     });
 

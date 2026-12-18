@@ -29,7 +29,9 @@ import {
 } from './connectors/workflows';
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
+import { registerFormEventTypes } from './forms/form_events';
 import { registerFormsUsageCollector } from './forms/form_usage_collector';
+import { registerFormsUsageTask, scheduleFormsUsageTask } from './forms/form_usage_task';
 import { WorkflowFormsService } from './forms/workflow_forms_service';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
@@ -101,6 +103,15 @@ export class WorkflowsPlugin implements Plugin<
         encryptedSavedObjects: plugins.encryptedSavedObjects,
         usageCounter,
       });
+      registerFormEventTypes(core.analytics);
+      if (plugins.taskManager) {
+        registerFormsUsageTask({
+          taskManager: plugins.taskManager,
+          getStartServices: core.getStartServices,
+          canEncrypt: plugins.encryptedSavedObjects.canEncrypt,
+          logger: this.logger.get('forms'),
+        });
+      }
       if (plugins.usageCollection) {
         registerFormsUsageCollector({
           usageCollection: plugins.usageCollection,
@@ -210,6 +221,9 @@ export class WorkflowsPlugin implements Plugin<
     this.workflowsService?.setStopping(false);
 
     stepSchemas.initialize(plugins.workflowsExtensions);
+    if (this.config.forms.enabled) {
+      void scheduleFormsUsageTask(plugins.taskManager, this.logger.get('forms'));
+    }
 
     if (this.api) {
       this.availabilityUpdater = new AvailabilityUpdater({
