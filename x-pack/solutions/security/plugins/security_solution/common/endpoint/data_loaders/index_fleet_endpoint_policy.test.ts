@@ -113,6 +113,24 @@ describe('indexFleetEndpointPolicy', () => {
     expect(requestsTo(request, AGENT_POLICY_API_ROUTES.DELETE_PATTERN)).toHaveLength(1);
   });
 
+  it('reuses the integration policy a lost response already committed, and deletes nothing', async () => {
+    const { kbnClient, request } = createKbnClient({
+      createPackagePolicy: async () => {
+        throw httpError(409, 'Conflict');
+      },
+      listPackagePolicies: async () => ({
+        data: { items: [{ id: 'package-policy-1', policy_ids: [AGENT_POLICY_ID] }] },
+      }),
+    });
+
+    const response = await index(kbnClient, createLog());
+
+    expect(response.integrationPolicies).toEqual([
+      { id: 'package-policy-1', policy_ids: [AGENT_POLICY_ID] },
+    ]);
+    expect(requestsTo(request, AGENT_POLICY_API_ROUTES.DELETE_PATTERN)).toHaveLength(0);
+  });
+
   it('rethrows the create error, not the delete error, when deleting the agent policy fails too', async () => {
     const { kbnClient } = createKbnClient({
       createPackagePolicy: async () => {
