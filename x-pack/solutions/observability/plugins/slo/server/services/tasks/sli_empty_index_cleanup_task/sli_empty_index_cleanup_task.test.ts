@@ -192,8 +192,23 @@ describe('SliEmptyIndexCleanupTask', () => {
         new errors.RequestAbortedError('Request aborted')
       );
       const { task } = await startTask();
+      const abortController = new AbortController();
+      abortController.abort();
 
-      await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
+      await expect(task.runTask(createTaskInstance(), abortController.signal)).resolves.toEqual({
+        state: {},
+      });
+    });
+
+    it('reports a failed run when a request is aborted without the run being cancelled', async () => {
+      const error = new errors.RequestAbortedError('Response too large');
+      mockRunSliEmptyIndexCleanup.mockRejectedValue(error);
+      const { task } = await startTask();
+
+      await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({
+        state: {},
+        error,
+      });
     });
   });
 });

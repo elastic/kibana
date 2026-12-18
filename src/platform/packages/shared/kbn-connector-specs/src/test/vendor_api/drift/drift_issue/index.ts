@@ -12,9 +12,9 @@
  * check concluded is worked out once by `conclusionsOf`; everything here is layout.
  */
 
-import type { ConnectorDrift } from '../detect_drift';
+import type { ConnectorDrift } from '../drift_types';
 import { markerOf } from '../issue_marker';
-import { OVERLAY } from '../../spec/load_vendor_specs';
+import { OVERLAY } from '../../common/vendor_api_files';
 import type { DriftConclusions } from './drift_conclusions';
 import { conclusionsOf } from './drift_conclusions';
 import {
@@ -29,9 +29,6 @@ import { summaryOf } from './issue_summary';
 import { additionsSectionOf, correctionsSection } from './issue_vendor_sections';
 import { moveCommand, newerVersionMarkers, newerVersionsOf } from './newer_version_issue';
 import { specChanges } from './spec_changes';
-
-export { specChanges } from './spec_changes';
-
 // GitHub rejects issue bodies longer than 65536 characters.
 const MAX_BODY_LENGTH = 60000;
 
