@@ -497,7 +497,6 @@ describe('Options List Control Api', () => {
   });
 
   describe('unsaved changes for sorting and search technique', () => {
-    const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
     const savedState = optionsListDSLControlSchema.parse({
       values_source: ControlValuesSource.FIELD,
       data_view_id: 'myDataViewId',
@@ -546,16 +545,14 @@ describe('Options List Control Api', () => {
       const { initialState, onUpdate } = getEditorParams();
 
       onUpdate({ ...initialState, search_technique: 'prefix' });
-      await flush();
-      expect(api.serializeState().search_technique).toBe('prefix');
+      await waitFor(() => expect(api.serializeState().search_technique).toBe('prefix'));
       expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(true);
 
       onUpdate({
         ...initialState,
         search_technique: DEFAULT_DSL_OPTIONS_LIST_STATE.search_technique,
       });
-      await flush();
-      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
+      await waitFor(async () => expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false));
     });
   });
 
@@ -634,7 +631,6 @@ describe('Options List Control Api', () => {
   });
 
   describe('clearing the selections', () => {
-    const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
     const fieldControlState = optionsListDSLControlSchema.parse({
       values_source: ControlValuesSource.FIELD,
       data_view_id: 'savedDataViewId',
@@ -689,7 +685,6 @@ describe('Options List Control Api', () => {
           getLastSavedStateForChild: () => lastSavedState,
         },
       });
-      await flush();
       return api;
     };
 
@@ -702,35 +697,40 @@ describe('Options List Control Api', () => {
         await api.onEdit();
         const { initialState, onUpdate } = getEditorParams();
         onUpdate({ ...initialState, ...edit });
-        await flush();
-        return api.serializeState().selected_options;
+        // not every edited key is serialized (e.g. `field_name` for a query), so only wait on those that are
+        const serializedKeys = Object.keys(api.serializeState());
+        const serializedEdit = Object.fromEntries(
+          Object.entries(edit).filter(([key]) => serializedKeys.includes(key))
+        );
+        await waitFor(() => expect(api.serializeState()).toMatchObject(serializedEdit));
+        return api;
       };
+      const selectedOptions = (api: Awaited<ReturnType<typeof saveEditor>>) =>
+        api.serializeState().selected_options;
 
       test('clears them for another field', async () => {
-        expect(await saveEditor(fieldControlState, { field_name: 'otherField' })).toEqual([]);
+        const api = await saveEditor(fieldControlState, { field_name: 'otherField' });
+        await waitFor(() => expect(selectedOptions(api)).toEqual([]));
       });
 
       test('clears them for a query that returns another column', async () => {
-        expect(
-          await saveEditor(queryControlState, {
-            esql_query: 'FROM logs | KEEP otherColumn',
-            field_name: 'otherColumn',
-          })
-        ).toEqual([]);
+        const api = await saveEditor(queryControlState, {
+          esql_query: 'FROM logs | KEEP otherColumn',
+          field_name: 'otherColumn',
+        });
+        await waitFor(() => expect(selectedOptions(api)).toEqual([]));
       });
 
       test('keeps them when the source and the field stay the same', async () => {
-        expect(await saveEditor(fieldControlState, { title: 'Another title' })).toEqual([
-          'saved option',
-        ]);
+        const api = await saveEditor(fieldControlState, { title: 'Another title' });
+        expect(selectedOptions(api)).toEqual(['saved option']);
       });
 
       test('keeps them when only the text of the query changes', async () => {
-        expect(
-          await saveEditor(queryControlState, {
-            esql_query: 'FROM logs | KEEP savedColumn | SORT savedColumn',
-          })
-        ).toEqual(['saved option']);
+        const api = await saveEditor(queryControlState, {
+          esql_query: 'FROM logs | KEEP savedColumn | SORT savedColumn',
+        });
+        expect(selectedOptions(api)).toEqual(['saved option']);
       });
     });
 
@@ -741,7 +741,7 @@ describe('Options List Control Api', () => {
       ) => {
         const api = await buildControl(initialState, lastSavedState);
         await api.applySerializedState(lastSavedState);
-        await flush();
+        await waitFor(() => expect(api.serializeState()).toMatchObject(lastSavedState));
         return api.serializeState();
       };
 
