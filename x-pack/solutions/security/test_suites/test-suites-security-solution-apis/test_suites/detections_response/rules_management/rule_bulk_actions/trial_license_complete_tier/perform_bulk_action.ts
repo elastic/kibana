@@ -164,6 +164,18 @@ export default ({ getService }: FtrProviderContext): void => {
   const createSlackConnector = () => createConnector(getSlackAction());
 
   describe('@ess @serverless perform_bulk_action', () => {
+    // Enabled rules can run before the bulk action. Alerting tags a rule that has no UIAM API key
+    // when it runs, and the rules captured at creation predate that tag.
+    const withoutMissingUiamApiKeyTag = (
+      results: BulkEditActionResults
+    ): BulkEditActionResults => ({
+      ...results,
+      updated: results.updated.map((rule) => ({
+        ...rule,
+        tags: stripMissingUiamApiKeyTag(rule.tags),
+      })),
+    });
+
     beforeEach(async () => {
       await deleteAllRules(supertest, log);
       await esArchiver.load('x-pack/platform/test/fixtures/es_archives/auditbeat/hosts');
@@ -2949,7 +2961,7 @@ export default ({ getService }: FtrProviderContext): void => {
             },
           ])
         );
-        expect(body.attributes.results).toEqual({
+        expect(withoutMissingUiamApiKeyTag(body.attributes.results)).toEqual({
           updated: [expect.objectContaining(createdRule2)],
           created: [],
           deleted: [],
