@@ -22,6 +22,7 @@ import { mapValues } from 'lodash';
 import { registerDataProviders } from './agent_builder/register_data_provider';
 import { getSloClientWithRequest } from './client';
 import { registerSloUsageCollector } from './lib/collectors/register';
+import { registerAlertContextProvider } from './lib/nightshift/register_alert_context_provider';
 import { registerAlertsEmbeddable } from './lib/embeddables/register_alerts_embeddable';
 import { registerBurnRateEmbeddable } from './lib/embeddables/register_burn_rate_embeddable';
 import { registerErrorBudgetEmbeddable } from './lib/embeddables/register_error_budget_embeddable';
@@ -201,13 +202,25 @@ export class SLOPlugin implements Plugin<
     }) as SLORoutesDependencies['plugins'];
 
     registerDataProviders({ core, plugins, logger: this.logger });
+    registerAlertContextProvider({
+      core,
+      nightshiftInvestigations: plugins.nightshiftInvestigations,
+      logger: this.logger.get('nightshift'),
+    });
 
     const resourceInstallState = new ResourceInstallState({
       installerFactory: async (retryOptions) => {
         const [coreStart] = await core.getStartServices();
+        const settingsRepository = new DefaultSLOGlobalSettingsRepository(
+          new SavedObjectsClient(
+            coreStart.savedObjects.createInternalRepository([SO_SLO_GLOBAL_SETTINGS_TYPE])
+          ),
+          this.logger
+        );
         return new DefaultResourceInstaller(
           coreStart.elasticsearch.client.asInternalUser,
           this.logger,
+          { settingsRepository, now: () => new Date() },
           retryOptions
         );
       },
@@ -350,6 +363,7 @@ export class SLOPlugin implements Plugin<
     });
 
     this.resourcesReconcileTask = new ResourcesReconcileTask({
+      core,
       taskManager: plugins.taskManager,
       logFactory: this.initContext.logger,
       resourceInstallState,

@@ -393,6 +393,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     // undefined → static template: opened directly with the provisioner off, or through the
     // hook's missing-context fallback (with fallback telemetry) with it on.
     integrations,
+    connectorName,
     getLaunchStackParams: isCallbackAvailable ? getLaunchStackParams : undefined,
   });
 

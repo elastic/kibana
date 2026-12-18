@@ -7,6 +7,7 @@
 
 import { join } from 'path';
 import { coreMock } from '@kbn/core/server/mocks';
+import { CA_CERT_PATH } from '@kbn/dev-utils';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { PackageRegistryConfig } from './config';
 import { config } from './config';
@@ -36,6 +37,37 @@ describe('PackageRegistryPlugin', () => {
       )
     );
     expect(isAirGapped).toBe(false);
+  });
+
+  describe('ssl', () => {
+    it('verifies fully with the default trust store, and takes one authority or a list', () => {
+      expect(config.schema.validate({}).ssl).toEqual({ verificationMode: 'full' });
+      expect(
+        config.schema.validate({ ssl: { certificateAuthorities: '/ca.pem' } }).ssl
+          .certificateAuthorities
+      ).toBe('/ca.pem');
+      expect(
+        config.schema.validate({ ssl: { certificateAuthorities: ['/a.pem', '/b.pem'] } }).ssl
+          .certificateAuthorities
+      ).toEqual(['/a.pem', '/b.pem']);
+    });
+
+    it('rejects an unknown verification mode and an empty list of authorities', () => {
+      expect(() => config.schema.validate({ ssl: { verificationMode: 'partial' } })).toThrow();
+      expect(() => config.schema.validate({ ssl: { certificateAuthorities: [] } })).toThrow();
+    });
+
+    it('stops at start when an authority file cannot be read', () => {
+      expect(() =>
+        createPlugin({ ssl: { certificateAuthorities: '/does/not/exist.pem' } })
+      ).toThrow(
+        'Unable to read the certificate authority at /does/not/exist.pem (xpack.packageRegistry.ssl.certificateAuthorities): ENOENT'
+      );
+    });
+
+    it('starts with a readable authority file', () => {
+      expect(() => createPlugin({ ssl: { certificateAuthorities: [CA_CERT_PATH] } })).not.toThrow();
+    });
   });
 
   it('gives the same contract at setup and start', () => {

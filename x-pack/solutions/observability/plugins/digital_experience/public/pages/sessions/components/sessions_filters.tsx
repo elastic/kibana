@@ -71,7 +71,13 @@ const CONFIG: FacetConfig<SessionFacetName> = {
 };
 
 const FILTER_BADGES: ReadonlyArray<{
-  param: 'frustrationTarget' | 'frustrationPage' | 'duration' | 'withReplay' | 'withoutUser';
+  param:
+    | 'frustrationTarget'
+    | 'frustrationPage'
+    | 'visitedPage'
+    | 'duration'
+    | 'withReplay'
+    | 'withoutUser';
   dataTestSubj: string;
   ebtElement: string;
   label: (value: string) => string;
@@ -117,6 +123,16 @@ const FILTER_BADGES: ReadonlyArray<{
     label: (page) =>
       i18n.translate('xpack.digitalExperience.sessions.filters.frustrationPageBadge', {
         defaultMessage: 'Page: {page}',
+        values: { page },
+      }),
+  },
+  {
+    param: 'visitedPage',
+    dataTestSubj: 'digitalExperienceSessionsVisitedPage',
+    ebtElement: SESSIONS_EBT_ELEMENTS.VISITED_PAGE_FILTER,
+    label: (page) =>
+      i18n.translate('xpack.digitalExperience.sessions.filters.visitedPageBadge', {
+        defaultMessage: 'Viewed: {page}',
         values: { page },
       }),
   },

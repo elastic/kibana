@@ -43,12 +43,3 @@ export const INTO_OPTIONS: readonly IntoOption[] = [
     }),
   },
 ];
-
-/**
- * The options in the format that `validateMap` reads. The translated descriptions are left out:
- * `validateMap` does not use them, and a single quote in one would break the format.
- */
-export const INTO_MAP_DEFINITION = INTO_OPTIONS.map(
-  ({ name, valueType, values }) =>
-    `{name='${name}', ${values.length > 0 ? `values=[${values.join(', ')}], ` : ''}type=[${valueType}]}`
-).join('');

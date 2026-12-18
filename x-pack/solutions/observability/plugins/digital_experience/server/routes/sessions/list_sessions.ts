@@ -75,6 +75,11 @@ export interface SessionListFilters {
   frustrationTarget?: string;
   /** Path of a page with a frustration signal. */
   frustrationPage?: string;
+  /**
+   * A page the session viewed, among its first `SESSIONS_JOURNEY_SIZE` pages, as Top pages names
+   * it: the route the app reports, or the path of its URL without one.
+   */
+  visitedPage?: string;
   /** Inclusive lower bound of the session duration. */
   minDurationMs?: number;
   /** Exclusive upper bound of the session duration. */
@@ -145,6 +150,40 @@ const searchFilter = (query: string | undefined): QueryDslQueryContainer[] => {
   ];
 };
 
+/**
+ * The fields an entry page matches: the path the session started on, or its route, as Top pages
+ * names a page, so a page of Top pages opens the sessions that started on it.
+ */
+const ENTRY_PAGE_FIELDS = [SESSION_FACET_FIELDS.entryPages, 'entry_route'] as const;
+
+const matchesEntryPage = (values: string[]): QueryDslQueryContainer => ({
+  bool: {
+    should: ENTRY_PAGE_FIELDS.map((field) => ({ terms: { [field]: values } })),
+    minimum_should_match: 1,
+  },
+});
+
+const entryPageClauses = (selection: string | FilterValue[]): QueryDslQueryContainer[] => {
+  if (typeof selection === 'string') return [matchesEntryPage([selection])];
+  const { include, exclude } = partitionFilterValues(selection);
+  return [
+    ...(include.length ? [matchesEntryPage(include)] : []),
+    ...(exclude.length ? [{ bool: { must_not: [matchesEntryPage(exclude)] } }] : []),
+  ];
+};
+
+/**
+ * A facet's values and the count of each selected value. An entry page is counted as the list
+ * matches it, by its path or its route, so a route opened from Top pages isn't counted as 0.
+ */
+const facetAggregationsOf = (name: FacetName, selection?: string | FilterValue[]) => {
+  const aggs = facetAggregations(SESSION_FACET_FIELDS[name], FACET_SIZE, selection);
+  if (name !== 'entryPages' || !aggs.selected || !selection) return aggs;
+  const keys = typeof selection === 'string' ? [selection] : selection.map(({ value }) => value);
+  const filters = Object.fromEntries(keys.map((key) => [key, matchesEntryPage([key])]));
+  return { ...aggs, selected: { filters: { filters, keyed: false } } };
+};
+
 const facetFilters = (
   facets: ListSessionsParams['facets'] = {},
   exclude?: FacetName
@@ -152,6 +191,7 @@ const facetFilters = (
   (Object.keys(SESSION_FACET_FIELDS) as FacetName[]).flatMap<QueryDslQueryContainer>((name) => {
     const selection = facets[name];
     if (name === exclude || !selection) return [];
+    if (name === 'entryPages') return entryPageClauses(selection);
     const field = SESSION_FACET_FIELDS[name];
     if (typeof selection === 'string') return [{ term: { [field]: selection } }];
     const { include, exclude: excluded } = partitionFilterValues(selection);
@@ -184,6 +224,7 @@ const sessionFilters = (
     withoutUser,
     frustrationTarget,
     frustrationPage,
+    visitedPage,
     minDurationMs,
     maxDurationMs,
     ...issues
@@ -195,6 +236,7 @@ const sessionFilters = (
   ...(withoutUser ? [WITHOUT_USER] : []),
   ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
   ...(frustrationPage ? [{ term: { frustration_pages: frustrationPage } }] : []),
+  ...(visitedPage ? [{ term: { journey_routes: visitedPage } }] : []),
   ...(minDurationMs !== undefined || maxDurationMs !== undefined
     ? [
         {
@@ -257,7 +299,7 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
       {
         // Each facet ignores its own selection so its other values stay selectable.
         filter: inEnvironment(listedFilter(params, name)),
-        aggs: facetAggregations(SESSION_FACET_FIELDS[name], FACET_SIZE, params.facets?.[name]),
+        aggs: facetAggregationsOf(name, params.facets?.[name]),
       },
     ])
   );
