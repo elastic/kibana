@@ -29,7 +29,6 @@ jest.mock('./tag_assets', () => ({
 jest.mock('../../..', () => ({
   appContextService: {
     getExperimentalFeatures: jest.fn().mockReturnValue({
-      enableAgentStatusAlerting: false,
       enableSloTemplates: false,
     }),
     getSavedObjects: jest.fn().mockReturnValue({

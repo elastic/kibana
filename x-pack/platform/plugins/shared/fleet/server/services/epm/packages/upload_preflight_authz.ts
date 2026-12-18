@@ -329,12 +329,6 @@ function filterToInstalledSavedObjectTypes(
   const features = appContextService.getExperimentalFeatures();
   const installed = new Set<string>();
   for (const type of types ?? []) {
-    if (
-      type === KibanaSavedObjectType.alertingRuleTemplate &&
-      !features.enableAgentStatusAlerting
-    ) {
-      continue;
-    }
     if (type === KibanaSavedObjectType.sloTemplate && !features.enableSloTemplates) {
       continue;
     }

@@ -11,7 +11,6 @@ const _allowedExperimentalValues = {
   enablePackageRollback: true,
   enableAutoInstallContentPackages: true,
   enableOtelIntegrations: true,
-  enableAgentStatusAlerting: true,
   enableAgentPrivilegeLevelChange: true,
   installIntegrationsKnowledge: true,
   enableFleetOrphanedPolicySweep: true, // When enabled, the policy-revisions cleanup task also sweeps .fleet-policies docs for deleted agent policies.
