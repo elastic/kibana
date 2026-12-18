@@ -54,7 +54,10 @@ components:
         - format
       properties:
         id:
-          description: The original workflow id.
+          description: >
+            Stable id for the stored story. It is built from the vendor, the Kibana space, and the
+            story slug. The Tines guid is appended only when another story in the space already uses
+            that slug.
           $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         vendor:
           description: The original workflow vendor identifier.

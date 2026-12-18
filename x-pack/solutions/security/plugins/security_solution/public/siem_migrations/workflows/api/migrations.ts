@@ -21,6 +21,7 @@ import {
 } from '../../../../common/siem_migrations/workflows/constants';
 import type {
   CreateTinesWorkflowMigrationWorkflowsRequestBody,
+  CreateTinesWorkflowMigrationWorkflowsResponse,
   CreateWorkflowMigrationRequestBody,
   CreateWorkflowMigrationResponse,
   GetWorkflowMigrationTranslationStatsResponse,
@@ -100,8 +101,8 @@ export const addTinesWorkflowsToMigration = async ({
   body,
   signal,
 }: WithSignal<WorkflowMigrationIdParams> &
-  Body<CreateTinesWorkflowMigrationWorkflowsRequestBody>) => {
-  return KibanaServices.get().http.post<void>(
+  Body<CreateTinesWorkflowMigrationWorkflowsRequestBody>): Promise<CreateTinesWorkflowMigrationWorkflowsResponse> => {
+  return KibanaServices.get().http.post<CreateTinesWorkflowMigrationWorkflowsResponse>(
     replaceParams(SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH, { migration_id: migrationId }),
     {
       version: VERSION,

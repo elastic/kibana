@@ -20,8 +20,16 @@ import type { WorkflowMigrationWorkflow } from '../../../../../common/siem_migra
 import { SiemMigrationsDataItemClient } from '../../common/data/siem_migrations_data_item_client';
 import type { SiemMigrationFilters } from '../../../../../common/siem_migrations/types';
 import type { SiemMigrationSort } from '../../common/data/types';
+import { MAX_ES_SEARCH_SIZE } from '../../common/data/constants';
 import { dsl } from './dsl_queries';
 import { getSortingOptions } from './sort';
+
+export interface SpaceWorkflowStoryRef {
+  readonly documentId: string;
+  readonly originalWorkflowId: string;
+  readonly title: string;
+  readonly data: string;
+}
 
 export class WorkflowMigrationsDataWorkflowsClient extends SiemMigrationsDataItemClient<WorkflowMigrationWorkflow> {
   protected type = 'workflow' as const;
@@ -66,6 +74,43 @@ export class WorkflowMigrationsDataWorkflowsClient extends SiemMigrationsDataIte
         failed: (aggs.failed as AggregationsFilterAggregate)?.doc_count ?? 0,
       },
     };
+  }
+
+  /** Returns stories already stored in this space so ingest can reuse their stable ids. */
+  public async getSpaceStories(): Promise<SpaceWorkflowStoryRef[]> {
+    const index = await this.getIndexName();
+    const result = await this.esClient
+      .search<Pick<WorkflowMigrationWorkflow, 'original_workflow'>>({
+        index,
+        size: MAX_ES_SEARCH_SIZE,
+        query: { match_all: {} },
+        sort: [{ '@timestamp': 'asc' }],
+        _source: ['original_workflow.id', 'original_workflow.title', 'original_workflow.data'],
+      })
+      .catch((error) => {
+        this.logger.error(`Error searching workflow migrations in space: ${error.message}`);
+        throw error;
+      });
+
+    return this.processResponseHits(result).flatMap((item) => {
+      const { original_workflow: originalWorkflow } = item;
+      if (
+        originalWorkflow == null ||
+        originalWorkflow.id.length === 0 ||
+        originalWorkflow.title.length === 0 ||
+        typeof originalWorkflow.data !== 'string'
+      ) {
+        return [];
+      }
+      return [
+        {
+          documentId: item.id,
+          originalWorkflowId: originalWorkflow.id,
+          title: originalWorkflow.title,
+          data: originalWorkflow.data,
+        },
+      ];
+    });
   }
 
   /** Returns `tines` when the migration has at least one stored story. */

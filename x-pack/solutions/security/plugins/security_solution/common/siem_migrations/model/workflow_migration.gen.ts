@@ -73,9 +73,12 @@ export type OriginalWorkflowFormat = z.infer<typeof OriginalWorkflowFormat>;
 export const OriginalWorkflow = lazySchema(() =>
   z.object({
     /**
-     * The original workflow id.
-     */
-    id: NonEmptyString.describe('The original workflow id.'),
+      * Stable id for the stored story. It is built from the vendor, the Kibana space, and the story slug. The Tines guid is appended only when another story in the space already uses that slug.
+
+      */
+    id: NonEmptyString.describe(
+      'Stable id for the stored story. It is built from the vendor, the Kibana space, and the story slug. The Tines guid is appended only when another story in the space already uses that slug.\n'
+    ),
     /**
      * The original workflow vendor identifier.
      */

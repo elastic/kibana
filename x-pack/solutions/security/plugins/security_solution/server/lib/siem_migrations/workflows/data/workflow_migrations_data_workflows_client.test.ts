@@ -96,4 +96,41 @@ describe('WorkflowMigrationsDataWorkflowsClient', () => {
       );
     });
   });
+
+  describe('getSpaceStories', () => {
+    it('returns story ids stored in the space without filtering by migration', async () => {
+      esClient.asInternalUser.search = jest.fn().mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: 'doc-1',
+              _source: {
+                original_workflow: {
+                  id: 'tines-default-triage',
+                  title: 'Triage',
+                  data: '{"guid":"guid-a"}',
+                },
+              },
+            },
+          ],
+        },
+      });
+
+      await expect(client.getSpaceStories()).resolves.toEqual([
+        {
+          documentId: 'doc-1',
+          originalWorkflowId: 'tines-default-triage',
+          title: 'Triage',
+          data: '{"guid":"guid-a"}',
+        },
+      ]);
+      expect(esClient.asInternalUser.search).toHaveBeenCalledWith({
+        index: '.kibana-siem-workflow-migrations-workflows',
+        size: 10000,
+        query: { match_all: {} },
+        sort: [{ '@timestamp': 'asc' }],
+        _source: ['original_workflow.id', 'original_workflow.title', 'original_workflow.data'],
+      });
+    });
+  });
 });

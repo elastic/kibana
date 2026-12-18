@@ -9,20 +9,38 @@ import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import type { WorkflowMigrationWorkflow } from '../../../../../../../common/siem_migrations/model/workflow_migration.gen';
 import { SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH } from '../../../../../../../common/siem_migrations/workflows/constants';
+import type { SiemMigrationResourceBase } from '../../../../../../../common/siem_migrations/model/common.gen';
 import {
   CreateTinesWorkflowMigrationWorkflowsRequestBody,
   CreateTinesWorkflowMigrationWorkflowsRequestParams,
 } from '../../../../../../../common/siem_migrations/model/api/workflows/workflow_migration.gen';
+import { collectResourceNames } from '../../../../../../../common/siem_migrations/parsers/tines/parser';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import type { CreateMigrationItemInput } from '../../../../common/data/siem_migrations_data_item_client';
+import type { SiemMigrationsDataResourcesClient } from '../../../../common/data/siem_migrations_data_resources_client';
 import { SiemMigrationAuditLogger } from '../../../../common/api/util/audit';
 import { withLicense } from '../../../../common/api/util/with_license';
 import { withExistingMigration } from '../../../../common/api/util/with_existing_migration_id';
-import { collectStories } from '../../../../../../../common/siem_migrations/parsers/tines/parser';
+import { StableWorkflowIdError } from '../../../util/stable_workflow_id';
 import { transformTinesStoryToOriginalWorkflow } from '../../../vendors/tines/transforms';
+import { assignStableWorkflowIds } from '../../../vendors/tines/assign_stable_ids';
 import { authz } from '../../util/authz';
 
 type CreateMigrationWorkflowInput = CreateMigrationItemInput<WorkflowMigrationWorkflow>;
+
+const readMissingResources = async (
+  resources: SiemMigrationsDataResourcesClient,
+  migrationId: string
+): Promise<SiemMigrationResourceBase[]> => {
+  const batches = resources.searchBatches(migrationId, { filters: { hasContent: false } });
+  const missingResources: SiemMigrationResourceBase[] = [];
+  let page = await batches.next();
+  while (page.length > 0) {
+    missingResources.push(...page.map(({ type, name }) => ({ type, name })));
+    page = await batches.next();
+  }
+  return missingResources;
+};
 
 export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
   router: SecuritySolutionPluginRouter,
@@ -48,8 +66,7 @@ export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
       withLicense(
         withExistingMigration(async (context, req, res): Promise<IKibanaResponse> => {
           const { migration_id: migrationId } = req.params;
-          const stories = req.body.flatMap(collectStories);
-          if (stories.length === 0) {
+          if (req.body.length === 0) {
             return res.noContent();
           }
 
@@ -57,31 +74,84 @@ export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
             context.securitySolution,
             'workflows'
           );
+          let storyCount = 0;
           try {
             const ctx = await context.resolve(['securitySolution']);
+            const spaceId = ctx.securitySolution.getSpaceId();
             const workflowsMigrationsClient =
               ctx.securitySolution.siemMigrations.getWorkflowsClient();
+            const existing = await workflowsMigrationsClient.data.items.getSpaceStories();
+            const assigned = assignStableWorkflowIds(req.body, {
+              spaceId,
+              existing: existing.map(({ originalWorkflowId, title, data }) => ({
+                originalWorkflowId,
+                title,
+                data,
+              })),
+            });
+            storyCount = assigned.length;
+            if (storyCount === 0) {
+              return res.noContent();
+            }
+
             await siemMigrationAuditLogger.logAddWorkflows({
               migrationId,
-              count: stories.length,
+              count: storyCount,
             });
 
-            const workflows = stories.map<CreateMigrationWorkflowInput>((story) => ({
-              migration_id: migrationId,
-              original_workflow: transformTinesStoryToOriginalWorkflow(story),
-            }));
-            await workflowsMigrationsClient.data.items.create(workflows);
+            const existingDocumentId = new Map(
+              existing.map((item) => [item.originalWorkflowId, item.documentId])
+            );
+            const toCreate: CreateMigrationWorkflowInput[] = [];
+            const toUpdate: Array<{
+              id: string;
+              original_workflow: WorkflowMigrationWorkflow['original_workflow'];
+            }> = [];
+            for (const { story, stableId } of assigned) {
+              const originalWorkflow = transformTinesStoryToOriginalWorkflow(story, stableId);
+              const documentId = existingDocumentId.get(stableId);
+              if (documentId != null) {
+                toUpdate.push({ id: documentId, original_workflow: originalWorkflow });
+              } else {
+                toCreate.push({ migration_id: migrationId, original_workflow: originalWorkflow });
+              }
+            }
 
-            return res.ok();
+            if (toCreate.length > 0) {
+              await workflowsMigrationsClient.data.items.create(toCreate);
+            }
+            if (toUpdate.length > 0) {
+              await workflowsMigrationsClient.data.items.update(toUpdate);
+            }
+
+            const { resources } = collectResourceNames(assigned.map(({ story }) => story));
+            if (resources.length > 0) {
+              await workflowsMigrationsClient.data.resources.create(
+                resources.map((resource) => ({
+                  migration_id: migrationId,
+                  type: 'resource' as const,
+                  name: resource.name,
+                }))
+              );
+            }
+
+            const missingResources = await readMissingResources(
+              workflowsMigrationsClient.data.resources,
+              migrationId
+            );
+            return res.ok({ body: missingResources });
           } catch (error) {
             logger.error(
               `Error creating Tines workflows for migration ID ${migrationId}: ${error}`
             );
             await siemMigrationAuditLogger.logAddWorkflows({
               migrationId,
-              count: stories.length,
+              count: storyCount,
               error,
             });
+            if (error instanceof StableWorkflowIdError) {
+              return res.badRequest({ body: error.message });
+            }
             return res.customError({ statusCode: 500, body: error.message });
           }
         })
