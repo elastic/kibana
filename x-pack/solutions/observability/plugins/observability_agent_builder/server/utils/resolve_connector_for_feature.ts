@@ -8,7 +8,7 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { Logger } from '@kbn/core/server';
 import type { InferenceConnector } from '@kbn/inference-common';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 
 export async function resolveConnectorForFeature({
   searchInferenceEndpoints,
@@ -16,7 +16,7 @@ export async function resolveConnectorForFeature({
   request,
   logger,
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
   featureId: string;
   request: KibanaRequest;
   logger: Logger;

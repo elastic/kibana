@@ -43,8 +43,8 @@ import type {
   WorkflowsExtensionsServerPluginStart,
 } from '@kbn/workflows-extensions/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
 } from '@kbn/search-inference-endpoints/server';
 import type {
   TaskManagerSetupContract,
@@ -62,7 +62,7 @@ export interface StreamsServer {
   inference: InferenceServerStart;
   licensing: LicensingPluginStart;
   isServerless: boolean;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
   workflowsManagement?: WorkflowsServerPluginSetup;
   agentBuilder?: AgentBuilderPluginStart;
@@ -98,7 +98,7 @@ export interface StreamsPluginSetupDependencies {
   globalSearch?: GlobalSearchPluginSetup;
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
   workflowsManagement?: WorkflowsServerPluginSetup;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginSetup;
+  searchInferenceEndpoints?: InferenceManagementPluginSetup;
 }
 
 export interface StreamsPluginStartDependencies {
@@ -115,6 +115,6 @@ export interface StreamsPluginStartDependencies {
   agentBuilder?: AgentBuilderPluginStart;
   agentBuilderSml?: AgentBuilderSmlPluginStart;
   spaces?: SpacesPluginStart;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
 }
