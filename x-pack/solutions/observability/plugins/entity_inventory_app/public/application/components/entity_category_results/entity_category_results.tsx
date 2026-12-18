@@ -53,7 +53,7 @@ export const EntityCategoryResults = ({
   const pageTypes = category
     ? availableEntityTypes.filter((entityType) => entityType.category === category)
     : availableEntityTypes;
-  const isCategoryUnmatched = Boolean(category) && pageTypes.length === 0;
+  const unmatchedCategory = category && pageTypes.length === 0 ? category : undefined;
 
   return (
     <EuiFlexGroup direction="column" gutterSize="m">
@@ -67,9 +67,9 @@ export const EntityCategoryResults = ({
           <EntitySection entityType={entityType} onTruncatedChange={setIsTruncated} />
         </EuiFlexItem>
       ))}
-      {category && isCategoryUnmatched && (
+      {unmatchedCategory && (
         <EuiFlexItem grow={false}>
-          <EntityTableTypeNotAvailable entityType={getCategoryLabel(category)} />
+          <EntityTableTypeNotAvailable entityType={getCategoryLabel(unmatchedCategory)} />
         </EuiFlexItem>
       )}
     </EuiFlexGroup>
