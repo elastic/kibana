@@ -120,7 +120,7 @@ export const deriveLastHuntStatus = ({
  * A third mode, `params.not_applicable`, is the technology gate's stamp: the environment has no
  * data for the report's technology, so no hunt runs. It writes `not_applicable`, the three
  * `hunt_skip_*` fields and a settled ledger, and it changes nothing on an element that already
- * carries a stamp, so a real hunt always wins. The one exception is a skip stamp from an older
+ * carries a stamp or recorded any hunt work (searched or pending techniques, pending coverage), so a real hunt always wins. The one exception is a skip stamp from an older
  * gate version (`staleSkip`): a restamp overwrites it, and a real hunt treats it as unsettled so
  * its retries and its give-up still count. A real hunt that stamps clears the three skip fields.
  */
@@ -142,7 +142,10 @@ boolean wrote = false;
 for (def el : targets) {
   boolean staleSkip = el.last_hunt_status == 'not_applicable' && (el.hunt_skip_version == null || ((Number) el.hunt_skip_version).intValue() < params.current_gate_version);
   if (params.not_applicable) {
-    if (el.last_hunted_at != null && !staleSkip) { continue; }
+    boolean hunted = (el.last_hunted_at != null && !staleSkip) || el.coverage_pending == true
+      || (el.hunted_technique_ids instanceof List && !el.hunted_technique_ids.isEmpty())
+      || (el.pending_technique_ids instanceof List && !el.pending_technique_ids.isEmpty());
+    if (hunted) { continue; }
     wrote = true;
     el.last_hunted_at = params.last_hunted_at;
     el.last_hunt_status = 'not_applicable';
@@ -179,7 +182,7 @@ for (def el : targets) {
   boolean settledByRetries = retries >= params.max_retries;
   if (settledByRetries) { pending = false; }
   el.hunt_retry_count = retries;
-  boolean keepResult = keepHit || (settledByRetries && el.last_hunted_at != null && !staleSkip);
+  boolean keepResult = keepHit || (settledByRetries && el.last_hunted_at != null && el.last_hunt_status != 'not_applicable');
   if (params.stamp || settledByCap || settledByRetries) {
     el.last_hunted_at = params.last_hunted_at;
     if (!keepResult) {

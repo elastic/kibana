@@ -1044,18 +1044,20 @@ describe('writeHuntEvidence against Elasticsearch', () => {
       expect(await element(reportId)).toEqual(before);
     });
 
-    it('stamps a report whose earlier hunt ended retryable and never stamped', async () => {
+    it('does nothing to a report whose earlier hunt ended retryable with work recorded', async () => {
       const reportId = await newReport();
       await write(reportId, {
         runId: 'hunt-run',
         hasConfirmedHit: false,
         completeness: 'incomplete_retryable',
         searchedTechniqueIds: ['T1001'],
+        pendingTechniqueIds: ['T1002'],
       });
+      const before = await element(reportId);
 
-      expect(await stamp(reportId)).toEqual({ recorded: true });
+      expect(await stamp(reportId)).toEqual({ recorded: false });
 
-      expect((await element(reportId))?.last_hunt_status).toBe('not_applicable');
+      expect(await element(reportId)).toEqual(before);
     });
 
     it('does nothing to a stamped report that still has coverage pending', async () => {
@@ -1122,6 +1124,28 @@ describe('writeHuntEvidence against Elasticsearch', () => {
       expect(await stamp(reportId, 'again')).toEqual({ recorded: false });
 
       expect((await element(reportId))?.last_hunt_run_id).toBe('old-gate-run');
+    });
+
+    it('lets a real re-hunt of a current skip stamp retire as incomplete, clearing the gate record', async () => {
+      const reportId = await newReport([
+        { ...olderSkip(), hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION },
+      ]);
+      const retryable = (runId: string) => ({
+        runId,
+        hasConfirmedHit: false,
+        completeness: 'incomplete_retryable' as const,
+        searchedTechniqueIds: ['T1001'],
+      });
+      for (let run = 1; run <= MAX_HUNT_RETRY_ATTEMPTS; run++) {
+        await write(reportId, retryable(`run-${run}`));
+      }
+
+      const stored = await element(reportId);
+      expect(stored).toEqual(
+        expect.objectContaining({ last_hunt_status: 'incomplete', last_hunt_run_id: 'run-3' })
+      );
+      expect(stored?.hunt_skip_reason).toBeUndefined();
+      expect(stored?.hunt_skip_version).toBeUndefined();
     });
 
     it('lets a re-hunt of a stale skip give up and retire as incomplete, so it stops being picked', async () => {
