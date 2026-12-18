@@ -51,6 +51,20 @@ describe('GuidedApiWizard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     window.localStorage.clear();
+    http.get.mockResolvedValue([{ inference_id: '.elser-2-elastic', service: 'elastic' }]);
+  });
+
+  it('notes that an ML node has to start when no endpoint uses the Elastic Inference Service', async () => {
+    http.get.mockResolvedValue([
+      { inference_id: '.elser-2-elasticsearch', service: 'elasticsearch' },
+    ]);
+    renderWizard();
+
+    expect(screen.queryByText(/We will spin up a ML node/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/We will spin up a ML node/)).toBeInTheDocument();
+    expect(http.get).toHaveBeenCalledWith('/internal/data_visualizer/inference_endpoints', {
+      version: '1',
+    });
   });
 
   it('shows the generate example and waits for a run before searching', async () => {

@@ -14,7 +14,7 @@ import { RequestExample } from '../request_example';
 import type { RequestView } from '../request_example';
 
 interface GuidedApiRequestExampleProps {
-  description: string;
+  description: ReactNode;
   code: Record<Language, string>;
   api: string;
   elasticsearchUrl: string;

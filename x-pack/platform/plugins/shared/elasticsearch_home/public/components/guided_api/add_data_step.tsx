@@ -6,8 +6,10 @@
  */
 
 import React from 'react';
+import type { ReactNode } from 'react';
 import {
   EuiButton,
+  EuiCode,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
@@ -16,7 +18,9 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { useTelemetryId } from '../../context';
+import { useHasEisEndpoint } from '../../hooks/use_has_eis_endpoint';
 import { ApiKeySplitButton } from '../api_key_split_button';
 import {
   GENERATE_EMBEDDINGS_API,
@@ -34,7 +38,7 @@ import { HelpPills } from './help_pills';
 interface MethodContent {
   id: GuidedApiMethod;
   label: string;
-  description: string;
+  description: ReactNode;
   code: Record<Language, string>;
   api: string;
 }
@@ -57,18 +61,27 @@ export const AddDataStep = ({
   onRun,
 }: AddDataStepProps) => {
   const getTelemetryId = useTelemetryId();
+  const { hasEisEndpoint, isLoading } = useHasEisEndpoint();
+  const showMlNodeNote = !isLoading && !hasEisEndpoint;
+  const mlNodeNote = i18n.translate('xpack.elasticsearchHome.guidedApiWizard.mlNodeNote', {
+    defaultMessage:
+      "We will spin up a ML node to run inference on. It'll take some time, and the first request might time out.",
+  });
   const methods: MethodContent[] = [
     {
       id: 'generate',
       label: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.generateEmbeddingsTabLabel', {
         defaultMessage: 'Generate embeddings',
       }),
-      description: i18n.translate(
-        'xpack.elasticsearchHome.guidedApiWizard.generateEmbeddingsDescription',
-        {
-          defaultMessage:
-            'Use the semantic_text field type and automatically generate embeddings from your content.',
-        }
+      description: (
+        <>
+          <FormattedMessage
+            id="xpack.elasticsearchHome.guidedApiWizard.generateEmbeddingsDescription"
+            defaultMessage="Use the {fieldType} field type and automatically generate embeddings from your content."
+            values={{ fieldType: <EuiCode>semantic_text</EuiCode> }}
+          />
+          {showMlNodeNote && ` ${mlNodeNote}`}
+        </>
       ),
       code: GENERATE_EMBEDDINGS_INGEST_CODE,
       api: GENERATE_EMBEDDINGS_API,
@@ -78,12 +91,12 @@ export const AddDataStep = ({
       label: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.storeEmbeddingsTabLabel', {
         defaultMessage: 'Store embeddings',
       }),
-      description: i18n.translate(
-        'xpack.elasticsearchHome.guidedApiWizard.storeEmbeddingsDescription',
-        {
-          defaultMessage:
-            'Store embeddings you have already computed in a dense_vector field, alongside the text they describe.',
-        }
+      description: (
+        <FormattedMessage
+          id="xpack.elasticsearchHome.guidedApiWizard.storeEmbeddingsDescription"
+          defaultMessage="Store embeddings you have already computed in a {fieldType} field, alongside the text they describe."
+          values={{ fieldType: <EuiCode>dense_vector</EuiCode> }}
+        />
       ),
       code: STORE_EMBEDDINGS_INGEST_CODE,
       api: STORE_EMBEDDINGS_API,
