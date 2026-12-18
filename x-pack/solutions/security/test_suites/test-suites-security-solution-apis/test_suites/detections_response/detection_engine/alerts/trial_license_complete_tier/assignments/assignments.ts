@@ -13,6 +13,10 @@ import {
   DETECTION_ENGINE_QUERY_SIGNALS_URL,
 } from '@kbn/security-solution-plugin/common/constants';
 import type { DetectionAlert } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import {
+  ALERT_SELECTION_OVER_LIMIT_ERROR_CODE,
+  MAX_ALERTS_PER_QUERY_REQUEST,
+} from '@kbn/security-solution-plugin/common/api/detection_engine';
 
 import {
   createAlertsIndex,
@@ -236,7 +240,7 @@ export default ({ getService }: FtrProviderContext) => {
           const alertIds = alerts.hits.hits.map((alert) => alert._id!);
           const alertId = alertIds[0];
 
-          await supertest
+          const { body: updateResponse } = await supertest
             .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
             .set('kbn-xsrf', 'true')
             .send(
@@ -247,6 +251,9 @@ export default ({ getService }: FtrProviderContext) => {
               })
             )
             .expect(200);
+
+          expect(updateResponse.affected_count).to.eql(1);
+          expect(updateResponse.errors).to.eql([]);
 
           const { body }: { body: estypes.SearchResponse<DetectionAlert> } = await supertest
             .post(DETECTION_ENGINE_QUERY_SIGNALS_URL)
@@ -672,6 +679,8 @@ export default ({ getService }: FtrProviderContext) => {
             .expect(200);
 
           expect(body.updated).to.eql(alertIds.length);
+          expect(body.affected_count).to.eql(alertIds.length);
+          expect(body.errors).to.eql([]);
           const alerts = await getAssignees(alertIds);
           expect(alerts.length).to.eql(alertIds.length);
           alerts.forEach(({ assignees }) => expect(assignees).to.eql(['user-1', 'user-2']));
@@ -743,6 +752,105 @@ export default ({ getService }: FtrProviderContext) => {
             .expect(200);
 
           expect(body.updated).to.eql(0);
+          expect(body.affected_count).to.eql(0);
+        });
+
+        it('should report the updated alerts and the failed alert when a part of the alerts fails', async () => {
+          // Elasticsearch answers a partial update with an error status. The analyst must still
+          // see which alerts changed, so the route reports the two groups.
+          const { ruleId, alertIds } = await createAlertsForRule();
+          const {
+            hits: {
+              hits: [alert],
+            },
+          } = await es.search({
+            index: '.alerts-security.alerts-*',
+            size: 1,
+            query: { term: { 'kibana.alert.rule.uuid': ruleId } },
+          });
+          // An alert in a backing index that rejects writes is an alert that the update cannot change.
+          const blockedIndex = `${alert._index}-blocked`;
+          const blockedAlertId = 'alert-in-blocked-index';
+          await es.index({
+            index: blockedIndex,
+            id: blockedAlertId,
+            document: alert._source,
+            refresh: true,
+          });
+
+          try {
+            await es.indices.updateAliases({
+              actions: [
+                {
+                  add: {
+                    index: blockedIndex,
+                    alias: '.alerts-security.alerts-default',
+                    is_hidden: true,
+                  },
+                },
+              ],
+            });
+            await es.indices.addBlock({ index: blockedIndex, block: 'write' });
+
+            const { body } = await supertest
+              .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+              .set('kbn-xsrf', 'true')
+              .send(
+                setAlertAssignees({
+                  assigneesToAdd: ['user-1'],
+                  assigneesToRemove: [],
+                  query: { bool: { filter: [{ term: { 'kibana.alert.rule.uuid': ruleId } }] } },
+                })
+              )
+              .expect(200);
+
+            expect(body.affected_count).to.eql(alertIds.length);
+            expect(body.errors.length).to.eql(1);
+            expect(body.errors[0].id).to.eql(blockedAlertId);
+            expect(body.errors[0].status_code).to.eql(403);
+            const alerts = await getAssignees(alertIds);
+            alerts.forEach(({ assignees }) => expect(assignees).to.eql(['user-1']));
+          } finally {
+            // `deleteAllAlerts` cannot delete from an index that rejects writes.
+            await es.indices.delete({ index: blockedIndex });
+          }
+        });
+
+        it('should give an error code and update nothing when the query matches more alerts than the limit', async () => {
+          // One request updates all the matched alerts, so the route rejects a selection that is
+          // too large. The UI reads the code to tell the analyst to make the selection smaller.
+          const { alertIds } = await createAlertsForRule();
+          const {
+            hits: {
+              hits: [{ _index: alertsIndex }],
+            },
+          } = await es.search({ index: '.alerts-security.alerts-*', size: 1 });
+          await es.bulk({
+            refresh: true,
+            operations: Array.from({ length: MAX_ALERTS_PER_QUERY_REQUEST + 1 }, () => [
+              { index: { _index: alertsIndex } },
+              { '@timestamp': new Date().toISOString() },
+            ]).flat(),
+          });
+
+          const { body } = await supertest
+            .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+            .set('kbn-xsrf', 'true')
+            .send(
+              setAlertAssignees({
+                assigneesToAdd: ['user-1'],
+                assigneesToRemove: [],
+                query: { match_all: {} },
+              })
+            )
+            .expect(400);
+
+          expect(body.attributes).to.eql({
+            code: ALERT_SELECTION_OVER_LIMIT_ERROR_CODE,
+            limit: MAX_ALERTS_PER_QUERY_REQUEST,
+          });
+          const alerts = await getAssignees(alertIds);
+          alerts.forEach(({ assignees }) => expect(assignees ?? []).to.eql([]));
         });
       });
     });
