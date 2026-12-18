@@ -27,6 +27,7 @@ import type {
   TimeRangeTransformOptions,
   TimeRangeBoundsOption,
 } from '../types';
+import { resolveDateFormat } from '../format/resolve_date_format';
 import { isValidTimeRange } from '../utils';
 import {
   ENGLISH_GRAMMAR,
@@ -164,12 +165,14 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
     presets = [],
     delimiter,
     inputDateFormats = [],
+    dateFormat,
     roundRelativeTime,
     locale,
     displayNow,
   } = options ?? {};
   const compiled = getCompiledGrammar(locale ?? i18n.getLocale());
-  const formats = [...inputDateFormats, ...ABSOLUTE_FORMATS];
+  const customFormats = resolveDateFormat(dateFormat)?.parseFormats ?? [];
+  const formats = [...customFormats, ...inputDateFormats, ...ABSOLUTE_FORMATS];
   // Anchor both bounds to the same instant
   const forceNow = new Date(displayNow ?? Date.now());
 

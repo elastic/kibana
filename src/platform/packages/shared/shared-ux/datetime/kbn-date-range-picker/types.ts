@@ -79,10 +79,20 @@ export interface TimeRangeTransformOptions {
   delimiter?: string;
   /**
    * Additional moment format strings accepted when parsing absolute dates typed
-   * by the user. Tried before the built-in formats. Display always uses the
-   * picker's own format, see {@link TimeRangeFormatOptions}.
+   * by the user. Tried before the built-in formats. Does not affect display,
+   * see `dateFormat`.
    */
   inputDateFormats?: string[];
+  /**
+   * Moment format used for absolute dates instead of the picker's own, e.g. a
+   * customized Kibana `dateFormat` setting. The button and list labels show it
+   * as written. Inputs and the tooltip add the time, seconds or milliseconds it
+   * lacks, so a range is never shortened. Dates typed in it also parse.
+   *
+   * Ignored when a date written with it can't be read back exactly, e.g. a
+   * format without a year.
+   */
+  dateFormat?: string;
   /**
    * Controls rounding of relative time range bounds (strings containing
    * `now`); bare `now` bounds are unaffected.
@@ -102,7 +112,7 @@ export interface TimeRangeTransformOptions {
   displayNow?: number;
   /**
    * Sub-minute precision applied when formatting absolute timestamps for display.
-   * Never affects the resolved range bounds.
+   * Never affects the resolved range bounds. Ignored while `dateFormat` is used.
    * @default 's'
    */
   timePrecision?: TimePrecision;
@@ -120,7 +130,7 @@ export interface TimeRangeTransformOptions {
  * Options accepted by the display formatters. Deliberately excludes
  * `inputDateFormats` and `roundRelativeTime`: those only shape parsing, and
  * the button, presets list, and tooltip must never pick up a consumer's input
- * format (the part-level display parser only understands the built-in one).
+ * format. Only `dateFormat` changes how absolute dates are shown.
  */
 export type TimeRangeFormatOptions = Omit<
   TimeRangeTransformOptions,
