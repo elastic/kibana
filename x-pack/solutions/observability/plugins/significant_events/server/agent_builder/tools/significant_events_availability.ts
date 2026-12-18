@@ -7,16 +7,17 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { ToolAvailabilityConfig, ToolAvailabilityResult } from '@kbn/agent-builder-server';
-import {
-  isNightshiftSupportedSpace,
-  NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
-} from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE } from '@kbn/nightshift-shared';
+import { nightshiftSpaceGate } from '../../lib/assert_nightshift_space';
 import type { SignificantEventsServer } from '../../types';
 import { assertSignificantEventsAccess } from '../../routes/utils/assert_significant_events_access';
 import {
   assertCanChangeSources,
   assertCanManageSignificantEvents,
 } from '../../routes/utils/assert_can_manage_significant_events';
+
+/** How long a space's cached answer lasts, in seconds. */
+const SPACE_GATE_CACHE_TTL_SECONDS = 30;
 
 /**
  * Hides a tool while significant events are not accessible. With `requireManagePrivilege`, it is
@@ -41,8 +42,10 @@ export const createSignificantEventsAvailability = ({
 }): ToolAvailabilityConfig => ({
   // The privilege check depends on the user, so its result cannot be cached per space.
   cacheMode: requireManagePrivilege || requireSourceChangePrivilege ? 'none' : 'space',
+  // Short, so a `nightshift.multiSpace.enabled` change shows up in a space's tool list quickly.
+  cacheTtl: SPACE_GATE_CACHE_TTL_SECONDS,
   handler: async ({ request, spaceId }): Promise<ToolAvailabilityResult> => {
-    if (!isNightshiftSupportedSpace(spaceId)) {
+    if (!(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
       return { status: 'unavailable', reason: NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE };
     }
     try {

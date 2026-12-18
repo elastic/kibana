@@ -9,7 +9,7 @@ import { createHash } from 'crypto';
 import { castArray } from 'lodash';
 import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import type { MobileCrashGroupDocument, MobileCrashGroupKind } from './mobile_crash_groups_index';
-import { platformOf } from './mobile_summary_documents';
+import { platformOf, screenNamesOf } from './mobile_summary_documents';
 import type { EsqlRow } from './summary_documents';
 import { attributeColumn } from './summary_queries';
 
@@ -93,6 +93,7 @@ export const toMobileCrashGroupDocuments = (
         app: { installation_id: stringOrNull(row.installation_id) },
         environment: stringOrNull(row.environment),
         platform: platformOf(osName),
+        screen_names: screenNamesOf(row.screen_names),
       },
     ];
   });

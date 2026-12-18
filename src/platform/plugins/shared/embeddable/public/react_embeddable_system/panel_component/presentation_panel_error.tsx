@@ -149,7 +149,18 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     return apiCanForceRefresh(parentApi) ? () => parentApi.forceRefresh() : undefined;
   }, [api]);
 
-  const panelMessageProps = resolvePanelMessage(error, { refreshDashboard });
+  const panelMessageProps = resolvePanelMessage(error, {
+    editAction:
+      isEditable && label && handleErrorClick
+        ? {
+            label,
+            'aria-label': ariaLabel,
+            onClick: handleErrorClick,
+            'data-test-subj': 'dataSourceNotFoundMessage-edit',
+          }
+        : undefined,
+    refreshDashboard,
+  });
   const searchErrorDisplay = renderSearchError(error);
 
   const actions = searchErrorDisplay?.actions ?? [];

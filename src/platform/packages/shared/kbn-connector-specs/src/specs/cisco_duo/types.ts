@@ -44,10 +44,6 @@ export const ListUsersInputSchema = lazySchema(() =>
     .object({
       username: z.string().max(256).optional().describe('Filter by exact username.'),
       email: z.string().max(256).optional().describe('Filter by exact email address.'),
-      status: z
-        .enum(['active', 'bypass', 'disabled', 'locked out', 'pending deletion'])
-        .optional()
-        .describe('Filter by account status.'),
       limit: z
         .number()
         .int()

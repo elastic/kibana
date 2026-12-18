@@ -23,6 +23,17 @@ import {
 } from '../../../../endpoint/services/policy_management/presentation/present_get_policy';
 import { presentComparePolicies } from '../../../../endpoint/services/policy_management/presentation/present_compare_policies';
 import { presentAssessPolicyChange } from '../../../../endpoint/services/policy_management/presentation/present_assess_policy_change';
+import {
+  assertEligibleAssessment,
+  getPolicyChangeProposalDigest,
+} from '../../../../endpoint/services/policy_management/services/policy_change_applicability';
+import { PolicyBlockedChangeError } from '../../../../endpoint/services/policy_management/services/policy_errors';
+import { renderAssessPolicyChangeConfirmationMarkdown } from '../../../../endpoint/services/policy_management/presentation/apply_policy_change_confirmation';
+import { capPresentedIdentityString } from '../../../../endpoint/services/policy_management/presentation/trim_policy_result';
+import {
+  expectedVersionInputSchema,
+  policyIdentifierInputSchema,
+} from '../../../../../common/workflows/step_types/endpoint/policies/input_schemas';
 import { presentApplyPolicyChangeResult } from '../../../../endpoint/services/policy_management/presentation/present_apply_policy_change_result';
 import { presentPolicyRolloutStatus } from '../../../../endpoint/services/policy_management/presentation/present_get_policy_rollout_status';
 import { presentPolicyError } from '../../../../endpoint/services/policy_management/presentation/present_policy_error';
@@ -141,9 +152,41 @@ export const createGetEndpointPolicyRolloutStatusStepDefinition = (
 export const createAssessEndpointPolicyChangeStepDefinition = (
   service: EndpointAppContextService
 ) =>
-  createPolicyStep(assessEndpointPolicyChangeStepCommonDefinition, service, async (input, pm) => ({
-    result: presentAssessPolicyChange(await pm.assessPolicyChange(input)),
-  }));
+  createPolicyStep(
+    assessEndpointPolicyChangeStepCommonDefinition,
+    service,
+    async ({ includeApprovalContent, ...input }, pm) => {
+      const dto = await pm.assessPolicyChange(input);
+      if (!includeApprovalContent) {
+        return { result: presentAssessPolicyChange(dto) };
+      }
+      const { assessment } = dto;
+      const { id, version } = assessment.policy.snapshot.identity;
+      let approvable =
+        policyIdentifierInputSchema.safeParse(id).success &&
+        expectedVersionInputSchema.safeParse(version).success &&
+        version.trim().length > 0 &&
+        !capPresentedIdentityString(id).truncated &&
+        !capPresentedIdentityString(version).truncated;
+      if (approvable) {
+        try {
+          assertEligibleAssessment(assessment);
+        } catch (error) {
+          if (!(error instanceof PolicyBlockedChangeError)) {
+            throw error;
+          }
+          approvable = false;
+        }
+      }
+      return {
+        result: presentAssessPolicyChange(dto, {
+          confirmationMarkdown: renderAssessPolicyChangeConfirmationMarkdown(dto),
+          approvable,
+          approvedProposalDigest: getPolicyChangeProposalDigest(assessment),
+        }),
+      };
+    }
+  );
 
 export const createApplyEndpointPolicyChangeStepDefinition = (service: EndpointAppContextService) =>
   createPolicyStep(

@@ -15,6 +15,9 @@ import { moduleMigrationRule } from './module_migration.mts';
 const HOOK_FORM_LIB_DEPRECATION =
   '`hook_form_lib` is deprecated and will no longer be supported. Consider using `react-hook-form` for new and existing forms.';
 
+const TABLE_LIST_VIEW_DEPRECATION =
+  'TableListView components are deprecated. Use Content List from `@kbn/content-list` for new listings.';
+
 export const kibanaRules: DummyRuleMap = {
   '@kbn/eslint/no_async_promise_body': 'error',
   '@kbn/eslint/no_abort_signal_timeout': 'error',
@@ -59,6 +62,21 @@ export const kibanaOverrides: OxlintOverride[] = [
             {
               name: '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib',
               message: HOOK_FORM_LIB_DEPRECATION,
+            },
+            {
+              name: '@kbn/content-management-table-list-view',
+              importNames: ['TableListView'],
+              message: TABLE_LIST_VIEW_DEPRECATION,
+            },
+            {
+              name: '@kbn/content-management-table-list-view-table',
+              importNames: ['TableListViewTable', 'TableListViewProvider', 'TableListViewKibanaProvider'],
+              message: TABLE_LIST_VIEW_DEPRECATION,
+            },
+            {
+              name: '@kbn/content-management-tabbed-table-list-view',
+              importNames: ['TabbedTableListView'],
+              message: TABLE_LIST_VIEW_DEPRECATION,
             },
           ],
           patterns: [
