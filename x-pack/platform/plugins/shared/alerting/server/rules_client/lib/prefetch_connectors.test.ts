@@ -26,7 +26,7 @@ describe('prefetchConnectors', () => {
 
   beforeEach(() => {
     getBulk.mockReset();
-    logger.debug.mockClear();
+    logger.warn.mockClear();
   });
 
   it('returns an empty map when no action ids are present', async () => {
@@ -66,8 +66,8 @@ describe('prefetchConnectors', () => {
     const result = await prefetchConnectors({ getBulk }, [{ actions: [{ id: 'a' }] }], logger);
 
     expect(result).toBeUndefined();
-    expect(logger.debug).toHaveBeenCalledWith(
-      expect.stringContaining('batched connector prefetch failed')
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Failed to prefetch 1 connectors for 1 rules in bulk rule operation. Error: es down'
     );
   });
 });

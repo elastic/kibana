@@ -53,7 +53,12 @@ export async function prefetchConnectors(
     );
     return new Map(results.map((r) => [r.id, r]));
   } catch (err) {
-    logger.debug(`batched connector prefetch failed: ${err.message}`);
+    // Log warning. If this becomes a common occurrence we should consider retrying per connector,
+    // which will still end up cheaper than skipping prefetch and letting actionsClient.getBulk()
+    // be performed per rule.
+    logger.warn(
+      `Failed to prefetch ${unionIds.size} connectors for ${rules.length} rules in bulk rule operation. ${err}`
+    );
     return undefined;
   }
 }
