@@ -6,16 +6,25 @@
  */
 
 import { esql } from '@elastic/esql';
+import type { ESQLAstExpression } from '@elastic/esql/types';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import { orderBy, uniqBy } from 'lodash';
+import { orderBy, uniq, uniqBy } from 'lodash';
 import { esqlTimeRange } from './esql_time_range';
 
 export interface CategorizeWithSampleRow {
   count: number;
   pattern: string;
   sample: string;
+  group?: string | null;
 }
+
+export interface CategorizeGroupField {
+  field: string;
+  values?: string[];
+}
+
+const GROUP_COLUMN = 'group_key';
 
 // Token form feeds `MATCH(field, tokens, {operator: "AND"})` exclusion in the two-pass flow.
 export type CategorizeOutputFormat = 'regex' | 'tokens';
@@ -32,6 +41,17 @@ const MAX_CATEGORIZE_ROWS = 1000;
 // Dotted paths become column-segment arrays, which `esql.col(...)` needs for nesting.
 export function columnPath(field: string): string | string[] {
   return field.includes('.') ? field.split('.') : field;
+}
+
+/** Builds the STATS BY group key; `MV_MIN` so multivalued fields do not fan out into extra groups. */
+export function buildCategorizeGroupExpression(fields: CategorizeGroupField[]): ESQLAstExpression {
+  const [first, ...rest] = fields.map(({ field, values }) => {
+    const value = esql.exp`MV_MIN(${esql.col(columnPath(field))}::keyword)`;
+    return values
+      ? esql.exp`CASE(${value} IN (${values.map((accepted) => esql.str(accepted))}), ${value})`
+      : value;
+  });
+  return rest.length === 0 ? first : esql.exp`COALESCE(${[first, ...rest]})`;
 }
 
 /**
@@ -51,6 +71,7 @@ export function buildCategorizeWithSampleQuery({
   start,
   end,
   kql,
+  groupBy = [],
 }: {
   indices: string | string[];
   field: string;
@@ -63,6 +84,7 @@ export function buildCategorizeWithSampleQuery({
   excludeTokens?: string[];
   countThreshold?: number;
   order?: 'ASC' | 'DESC';
+  groupBy?: CategorizeGroupField[];
 }): string {
   const fieldCol = esql.col(columnPath(field));
 
@@ -89,10 +111,16 @@ export function buildCategorizeWithSampleQuery({
     query = query.pipe`SAMPLE ${esql.num(samplingProbability)}`;
   }
 
-  let stats =
+  const categorize =
     outputFormat === 'tokens'
-      ? query.pipe`STATS count = COUNT(*), sample = TOP(${fieldCol}::keyword, 1, "desc") BY pattern = CATEGORIZE(${fieldCol}, {"output_format": "tokens"})`
-      : query.pipe`STATS count = COUNT(*), sample = TOP(${fieldCol}::keyword, 1, "desc") BY pattern = CATEGORIZE(${fieldCol})`;
+      ? esql.exp`CATEGORIZE(${fieldCol}, {"output_format": "tokens"})`
+      : esql.exp`CATEGORIZE(${fieldCol})`;
+  let stats =
+    groupBy.length > 0
+      ? query.pipe`STATS count = COUNT(*), sample = TOP(${fieldCol}::keyword, 1, "desc") BY pattern = ${categorize}, ${esql.col(
+          GROUP_COLUMN
+        )} = ${buildCategorizeGroupExpression(groupBy)}`
+      : query.pipe`STATS count = COUNT(*), sample = TOP(${fieldCol}::keyword, 1, "desc") BY pattern = ${categorize}`;
 
   if (countThreshold !== undefined) {
     stats = stats.where`count > ${esql.num(countThreshold)}`;
@@ -110,6 +138,7 @@ export function parseCategorizeWithSampleRows(
   const countIndex = response.columns.findIndex((column) => column.name === 'count');
   const sampleIndex = response.columns.findIndex((column) => column.name === 'sample');
   const patternIndex = response.columns.findIndex((column) => column.name === 'pattern');
+  const groupIndex = response.columns.findIndex((column) => column.name === GROUP_COLUMN);
 
   if (countIndex === -1 || sampleIndex === -1 || patternIndex === -1) {
     return [];
@@ -125,7 +154,16 @@ export function parseCategorizeWithSampleRows(
       return [];
     }
 
-    return [{ count, pattern, sample: typeof sample === 'string' ? sample : '' }];
+    const group = groupIndex === -1 ? undefined : row[groupIndex];
+
+    return [
+      {
+        count,
+        pattern,
+        sample: typeof sample === 'string' ? sample : '',
+        ...(groupIndex === -1 ? {} : { group: typeof group === 'string' ? group : null }),
+      },
+    ];
   });
 }
 
@@ -135,6 +173,7 @@ export function parseCategorizeWithSampleRows(
  * random sample always sees. Pass 2 `NOT MATCH`-excludes the head and
  * recategorizes the small residual at near-full probability, so rare patterns are
  * counted exactly. Counts are normalized back to population estimates.
+ * With `groupBy`, pass 1 is unthresholded and noise is applied to pattern totals in memory.
  */
 export async function categorizeWithNoiseExclusion({
   esClient,
@@ -145,6 +184,7 @@ export async function categorizeWithNoiseExclusion({
   start,
   end,
   kql,
+  groupBy = [],
   noiseFraction = NOISE_FRACTION_DEFAULT,
   maxDocsToSample = CATEGORIZE_MAX_DOCS_TO_SAMPLE,
 }: {
@@ -157,13 +197,15 @@ export async function categorizeWithNoiseExclusion({
   start?: number;
   end?: number;
   kql?: string;
+  groupBy?: CategorizeGroupField[];
   noiseFraction?: number;
   maxDocsToSample?: number;
 }): Promise<CategorizeWithSampleRow[]> {
   const p1 = samplingProbability;
   const run = (operationName: string, query: string) =>
     esClient.esql(operationName, { query }) as unknown as Promise<ESQLSearchResponse>;
-  const scope = { indices, field, start, end, kql };
+  const scope = { indices, field, start, end, kql, groupBy };
+  const isGrouped = groupBy.length > 0;
 
   // In sampled space a `noiseFraction` pattern appears at `noiseFraction*total*p1` docs.
   const sampledThreshold = noiseFraction * total * p1;
@@ -172,14 +214,20 @@ export async function categorizeWithNoiseExclusion({
     ...scope,
     samplingProbability: p1,
     outputFormat: 'tokens',
-    countThreshold: sampledThreshold,
+    ...(isGrouped ? { order: 'DESC' } : { countThreshold: sampledThreshold }),
   });
+  const sampledRows = parseCategorizeWithSampleRows(
+    await run('categorize_noise_exclusion_head', headQuery)
+  );
   const headRows = normalizeCounts(
-    parseCategorizeWithSampleRows(await run('categorize_noise_exclusion_head', headQuery)),
+    isGrouped ? keepPatternsAbove(sampledRows, sampledThreshold) : sampledRows,
     p1
   );
 
   if (headRows.length === 0) {
+    if (isGrouped) {
+      return dedupeByPattern(normalizeCounts(sampledRows, p1));
+    }
     // No head to strip; a plain sampled categorize is the cheapest safe option.
     // DESC: unthresholded, so ASC silently truncates to the rarest 1000 on wide streams.
     const plainQuery = buildCategorizeWithSampleQuery({
@@ -196,7 +244,9 @@ export async function categorizeWithNoiseExclusion({
     );
   }
 
-  const excludeTokens = headRows.map((row) => row.pattern).filter((pattern) => pattern.length > 0);
+  const excludeTokens = uniq(headRows.map((row) => row.pattern)).filter(
+    (pattern) => pattern.length > 0
+  );
   const headDocs = headRows.reduce((sum, row) => sum + row.count, 0);
   // Zero is no reason to skip pass 2: a multivalued field counts a document once per value.
   const residual = Math.max(0, total - headDocs);
@@ -226,11 +276,22 @@ function normalizeCounts(
   return rows.map((row) => ({ ...row, count: Math.round(row.count / samplingProbability) }));
 }
 
+function keepPatternsAbove(
+  rows: CategorizeWithSampleRow[],
+  threshold: number
+): CategorizeWithSampleRow[] {
+  const totals = new Map<string, number>();
+  for (const { pattern, count } of rows) {
+    totals.set(pattern, (totals.get(pattern) ?? 0) + count);
+  }
+  return rows.filter(({ pattern }) => (totals.get(pattern) ?? 0) > threshold);
+}
+
 function dedupeByPattern(rows: CategorizeWithSampleRow[]): CategorizeWithSampleRow[] {
   // Sort desc first so the higher-count representative wins when an approximate
   // `NOT MATCH` lets a head remnant through pass 2.
   return uniqBy(
     orderBy(rows, (row) => row.count, 'desc'),
-    (row) => row.pattern
+    (row) => (row.group === undefined ? row.pattern : JSON.stringify([row.pattern, row.group]))
   );
 }
