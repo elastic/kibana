@@ -336,7 +336,10 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
    - *matches no operation*: the path or method is wrong, or the spec lacks the endpoint. If the vendor's
      docs document it, add an overlay action (below). If the endpoint is real but documented nowhere
      machine-readable, list it in `unmatched` in `manifest.json`, with a `reason` that links the docs page
-     or a follow-up issue. Use `{name}` for the variable path segments.
+     or a follow-up issue. Use `{name}` for the variable path segments. If the vendor removed the
+     endpoint, drop the action or move it to the replacement; if that has to wait, list it with
+     `"status": "removed"` and a `reason` that links the issue tracking the fix, so the drift check
+     reports the action as failing instead of not checked.
    - *has scope 'read' but sent …*: the action is `read` but sends a `POST`/`PUT`/`PATCH`/`DELETE`. If
      the vendor documents that operation as a query (a search sent as `POST`), add it to the action's
      `queries` in `fixtures.json`; otherwise the scope is wrong.

@@ -18,6 +18,7 @@ import {
   getValuesTruncatedHint,
 } from '../translations';
 import { useAttributeValues } from '../hooks/use_attribute_values';
+import type { AttributeValuesParams } from '../hooks/use_attribute_values';
 import { matchesSearch } from '../utils/matches_search';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -28,6 +29,7 @@ interface AttributeFilterProps {
   types: string[];
   filters: Record<string, string[]>;
   timeRange: TimeRange;
+  searchBar?: AttributeValuesParams['searchBar'];
   selected: string[];
   onChange: (selected: string[]) => void;
 }
@@ -38,6 +40,7 @@ export function AttributeFilter({
   types,
   filters,
   timeRange,
+  searchBar,
   selected,
   onChange,
 }: AttributeFilterProps) {
@@ -60,6 +63,7 @@ export function AttributeFilter({
     selected,
     timeRange,
     search: isSearchEmpty ? '' : search,
+    searchBar,
   });
   const isSearchPending = canSearchOnServer && !isSearchEmpty && searchText !== search;
   const isBusy = isLoading || isSearchPending;
