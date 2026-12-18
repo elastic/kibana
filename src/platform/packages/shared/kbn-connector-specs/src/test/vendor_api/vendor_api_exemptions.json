@@ -130,5 +130,10 @@
     "category": "permanent",
     "apiType": "no_public_spec",
     "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
+  },
+  ".qualys": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Qualys publishes no public OpenAPI or Swagger spec for the VM/PC XML APIs this connector calls (/api/N.0/fo/... and /msp/...). They are documented only in the PDF Qualys VM/PC API User Guide and DTD files (https://docs.qualys.com/en/vm/api/), and answer in XML, so there is no vendor spec file to record against."
   }
 }
