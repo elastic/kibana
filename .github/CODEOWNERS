@@ -1150,6 +1150,7 @@ x-pack/platform/packages/shared/kbn-evals-extensions @elastic/nightshift-context
 x-pack/platform/packages/shared/kbn-evals-runner @elastic/nightshift-context-and-research-team
 x-pack/platform/packages/shared/kbn-evals-suite-alerting-v2 @elastic/rna-project-team
 x-pack/platform/packages/shared/kbn-evals-suite-automatic-import @elastic/siem-conduit
+x-pack/platform/packages/shared/kbn-evals-suite-context-engine-memory @elastic/context-eng
 x-pack/platform/packages/shared/kbn-evals-suite-smoke-tests @elastic/nightshift-context-and-research-team
 x-pack/platform/packages/shared/kbn-evals-suite-streams @elastic/streams-ui
 x-pack/platform/packages/shared/kbn-event-stacktrace @elastic/obs-signals-traces-team @elastic/obs-signals-logs-team

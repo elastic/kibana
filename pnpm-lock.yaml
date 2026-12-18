@@ -5766,6 +5766,9 @@ importers:
       '@kbn/evals-suite-automatic-import':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-evals-suite-automatic-import
+      '@kbn/evals-suite-context-engine-memory':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-evals-suite-context-engine-memory
       '@kbn/evals-suite-detection-watch-rule-coverage':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-coverage
@@ -9365,6 +9368,8 @@ importers:
   x-pack/platform/packages/shared/kbn-evals-suite-alerting-v2: {}
 
   x-pack/platform/packages/shared/kbn-evals-suite-automatic-import: {}
+
+  x-pack/platform/packages/shared/kbn-evals-suite-context-engine-memory: {}
 
   x-pack/platform/packages/shared/kbn-evals-suite-smoke-tests: {}
 
