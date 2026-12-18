@@ -301,6 +301,28 @@ describe('UserMessageText', () => {
       expect(screen.getByText(/look at this/)).toBeInTheDocument();
     });
 
+    it('renders mentions, file names and picture names as hollow badges', () => {
+      renderWithProvider(
+        <UserMessageText text="[@Julian Rosado](mention://u_julian_0?kind=user) [a.md](text://a.md) [p.png](image://p.png)" />
+      );
+
+      ['@Julian Rosado', 'a.md', 'p.png'].forEach((label) => {
+        expect(screen.getByText(label).closest('.euiBadge')).toBeInTheDocument();
+      });
+    });
+
+    it('darkens a mention badge while it is hovered', () => {
+      renderWithProvider(
+        <UserMessageText text="[@Julian Rosado](mention://u_julian_0?kind=user) look" />
+      );
+
+      expect(screen.getByText('@Julian Rosado').closest('.euiBadge')).toHaveStyleRule(
+        'background-color',
+        expect.any(String),
+        { target: ':hover' }
+      );
+    });
+
     it.each(['@dashboard/logs-*,metrics-*', '@dashboard/a `code` b', '@dashboard/~~old~~ sales'])(
       'renders markdown characters in a command badge label literally: %s',
       (label) => {

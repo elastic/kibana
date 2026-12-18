@@ -11,6 +11,7 @@ import {
   parseSchemeAndPath,
   decodeBadgeName,
   escapeCommandBadgeLabels,
+  separateAttachmentBadges,
 } from './user_message_markdown_plugins';
 
 describe('ALLOWED_LINK_PROTOCOLS', () => {
@@ -113,5 +114,23 @@ describe('escapeCommandBadgeLabels', () => {
     expect(escapeCommandBadgeLabels('Use *this* [/Summarize](skill://skill-1) **now**')).toBe(
       'Use *this* [/Summarize](skill://skill-1) **now**'
     );
+  });
+});
+
+describe('separateAttachmentBadges', () => {
+  it('adds a space between typed text and an attachment badge', () => {
+    expect(separateAttachmentBadges('the source[a.md](text://a.md?id=1)')).toBe(
+      'the source [a.md](text://a.md?id=1)'
+    );
+  });
+
+  it('leaves badges that already have a space or start the text', () => {
+    const text = '[a.md](text://a.md?id=1) and [b.png](image://b.png)';
+    expect(separateAttachmentBadges(text)).toBe(text);
+  });
+
+  it('does not touch other badge links', () => {
+    const text = 'hi[@Agent](mention://agent)';
+    expect(separateAttachmentBadges(text)).toBe(text);
   });
 });

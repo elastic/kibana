@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import { AttachmentBadge } from './attachment_badge';
 
-const styles = { attachmentBadgeWrapper: css``, attachmentBadgeInner: css`` };
+const styles = { hollowBadge: css``, attachmentBadgeInner: css`` };
 
 const mockLabelWidths = ({
   scrollWidth,
@@ -62,7 +62,9 @@ describe('AttachmentBadge', () => {
     renderBadge('a-very-long-screenshot-name.png');
 
     // EUI opens the tooltip on focus only for a focused element, so use a real focus.
-    act(() => screen.getByText('a-very-long-screenshot-name.png').parentElement!.focus());
+    act(() =>
+      screen.getByText('a-very-long-screenshot-name.png').closest<HTMLElement>('.euiBadge')!.focus()
+    );
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent('a-very-long-screenshot-name.png');
   });

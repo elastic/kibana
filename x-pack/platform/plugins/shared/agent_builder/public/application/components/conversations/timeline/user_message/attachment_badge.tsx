@@ -6,13 +6,13 @@
  */
 
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { EuiIcon, EuiToolTip } from '@elastic/eui';
+import { EuiBadge, EuiToolTip } from '@elastic/eui';
 import type { UserMessageTextStyles } from './use_user_message_text_styles';
 
 export interface AttachmentBadgeProps {
   name: string;
   iconType: 'image' | 'document';
-  styles: Pick<UserMessageTextStyles, 'attachmentBadgeWrapper' | 'attachmentBadgeInner'>;
+  styles: Pick<UserMessageTextStyles, 'hollowBadge' | 'attachmentBadgeInner'>;
   onHoverAttachment?: (name: string | null) => void;
 }
 
@@ -41,18 +41,19 @@ export const AttachmentBadge: React.FC<AttachmentBadgeProps> = ({
 
   return (
     <EuiToolTip content={isTruncated ? name : undefined} disableScreenReaderOutput>
-      <span
-        css={styles.attachmentBadgeWrapper}
+      <EuiBadge
+        color="hollow"
+        iconType={iconType}
+        css={styles.hollowBadge}
         tabIndex={0}
         onMouseEnter={handleMouseEnter}
         onFocus={measureTruncation}
         onMouseLeave={() => onHoverAttachment?.(null)}
       >
-        <EuiIcon type={iconType} size="s" aria-hidden={true} />
         <span ref={labelRef} className="attachment-badge-label" css={styles.attachmentBadgeInner}>
           {name}
         </span>
-      </span>
+      </EuiBadge>
     </EuiToolTip>
   );
 };
