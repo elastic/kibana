@@ -1137,9 +1137,11 @@ export class TaskStore {
             validate,
           });
           const updatedFields = apiKeySOFieldsMap.get(taskInstance.id);
-          const apiKey = updatedFields?.apiKey || doc?.apiKey;
-          const uiamApiKey = updatedFields?.uiamApiKey || doc?.uiamApiKey;
-          const userScope = updatedFields?.userScope || doc?.userScope;
+          // Regenerated keys replace the whole stored set. Falling back to the old key, or merging
+          // into the stored attributes, would keep a key the grant didn't produce, which was queued
+          // for invalidation above.
+          const { apiKey, uiamApiKey, userScope } = updatedFields ?? doc;
+          const replaceAttributes = !mergeAttributes || updatedFields !== undefined;
           const { credential, encryptedCredential, unrecognizedCost } = doc;
           // The encryption-aware client can't rewrite such a task: a merged update re-encrypts the
           // API key without credential in its AAD, and a full replace encrypts encryptedCredential
@@ -1164,16 +1166,16 @@ export class TaskStore {
               ...(userScope ? { userScope } : {}),
               // A full replace drops every attribute it doesn't send. credential is in the AAD, so it
               // and encryptedCredential must be copied unchanged or decryption fails.
-              ...(!mergeAttributes && credential !== undefined ? { credential } : {}),
-              ...(!mergeAttributes && encryptedCredential !== undefined
+              ...(replaceAttributes && credential !== undefined ? { credential } : {}),
+              ...(replaceAttributes && encryptedCredential !== undefined
                 ? { encryptedCredential }
                 : {}),
               // A cost tier only a newer version of Kibana knows is kept for that version to read.
-              ...(!mergeAttributes && doc.cost === undefined && unrecognizedCost !== undefined
+              ...(replaceAttributes && doc.cost === undefined && unrecognizedCost !== undefined
                 ? { cost: unrecognizedCost }
                 : {}),
             },
-            mergeAttributes,
+            mergeAttributes: !replaceAttributes,
           });
         } catch (e) {
           this.logger.error(
@@ -1488,6 +1490,40 @@ export class TaskStore {
       taskInstance,
     ]);
     return tasksWithDecryptedApiKeys[0];
+  }
+
+  /**
+   * Gets a task and its decrypted API keys from one read of the task document, so the keys always
+   * belong to the attributes returned with them.
+   *
+   * @param {string} id
+   * @returns {Promise<ConcreteTaskInstance>}
+   */
+  public async getWithDecryptedApiKeys(id: string): Promise<ConcreteTaskInstance> {
+    return this.executionContextRunner.run(() => this._getWithDecryptedApiKeys(id), {
+      id: 'get-with-decrypted-api-keys',
+    });
+  }
+
+  private async _getWithDecryptedApiKeys(id: string): Promise<ConcreteTaskInstance> {
+    if (!this.esoClient || !this.canEncryptSo()) {
+      throw new Error(
+        'Unable to read the task API keys because the Encrypted Saved Objects plugin has not been registered or is missing encryption key.'
+      );
+    }
+    try {
+      const savedObject =
+        await this.esoClient.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
+          TASK_SO_NAME,
+          id
+        );
+      return savedObjectToConcreteTaskInstance(savedObject);
+    } catch (e) {
+      if (!SavedObjectsErrorHelpers.isNotFoundError(e)) {
+        this.errors$.next(e);
+      }
+      throw e;
+    }
   }
 
   /**

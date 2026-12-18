@@ -69,7 +69,8 @@ export type {
   TaskManagerStartContract,
 } from './plugin';
 
-export { TaskAlreadyRunningError } from './lib/errors';
+export { TaskAlreadyRunningError, TaskFakeRequestError } from './lib/errors';
+export type { FakeRequestForTaskExpectation } from './lib/get_fake_request_for_task';
 
 export { EVENT_LOG_ACTIONS, EVENT_LOG_PROVIDER } from './constants';
 
