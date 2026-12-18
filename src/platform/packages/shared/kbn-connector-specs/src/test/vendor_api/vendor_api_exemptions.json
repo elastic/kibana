@@ -4,11 +4,6 @@
     "apiType": "no_public_spec",
     "reason": "CISA publishes only a static JSON file of the Known Exploited Vulnerabilities catalog (https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json) with a JSON Schema for the file (known_exploited_vulnerabilities_schema.json). There is no OpenAPI/Swagger description and no API: one unauthenticated GET of the file, with no parameters, is the only request the connector sends."
   },
-  ".cisco_duo": {
-    "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "Duo publishes no machine-readable OpenAPI/Swagger spec. The Admin API and Auth API are documented in HTML only (https://duo.com/docs/adminapi, https://duo.com/docs/authapi). There is no vendor-published spec file to record against."
-  },
   ".cisco_fmc": {
     "category": "permanent",
     "apiType": "no_public_spec",

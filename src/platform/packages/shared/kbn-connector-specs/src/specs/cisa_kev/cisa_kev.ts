@@ -32,22 +32,20 @@ const isCatalog = (data: unknown): data is KevCatalog =>
 
 // Every action reads the whole feed once: CISA publishes no per-CVE or filtered route.
 const fetchCatalog = async (ctx: ActionContext, action: string): Promise<KevCatalog> => {
-  const { data } = await ctx.client.get<unknown>(FEED_URL, { maxContentLength: FEED_MAX_BYTES });
+  // Never lower a larger limit the stack or a workflow step already allows.
+  const maxContentLength = Math.max(ctx.client.defaults.maxContentLength ?? 0, FEED_MAX_BYTES);
+  const { data } = await ctx.client.get<unknown>(FEED_URL, { maxContentLength });
   if (!isCatalog(data)) {
     throw new Error(`${action} failed: the CISA feed did not return the KEV catalog`);
   }
   return data;
 };
 
-// CISA's schema requires no entry field: a missing value reads as empty text, so it never
-// matches a filter and sorts in a fixed place instead of throwing.
-const text = (value: string | undefined): string => (typeof value === 'string' ? value : '');
-
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 // Newest first, then by CVE ID; the feed itself is not sorted.
 const newestFirst = (a: KevEntry, b: KevEntry): number =>
-  compareText(text(b.dateAdded), text(a.dateAdded)) || compareText(text(a.cveID), text(b.cveID));
+  compareText(b.dateAdded, a.dateAdded) || compareText(a.cveID, b.cveID);
 
 const toPage = (catalog: KevCatalog, matches: KevEntry[], offset: number, limit: number) => {
   const entries = [...matches].sort(newestFirst).slice(offset, offset + limit);
@@ -70,7 +68,7 @@ export const CisaKev: ConnectorSpec = {
       defaultMessage:
         'Check CVEs against the CISA Known Exploited Vulnerabilities catalog and list entries by vendor, product, or date added.',
     }),
-    minimumLicense: 'gold',
+    minimumLicense: 'enterprise',
     isTechnicalPreview: true,
     supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
@@ -124,8 +122,8 @@ export const CisaKev: ConnectorSpec = {
         const product = input.product?.toLowerCase();
         const matches = catalog.vulnerabilities.filter(
           (entry) =>
-            (vendor === undefined || text(entry.vendorProject).toLowerCase().includes(vendor)) &&
-            (product === undefined || text(entry.product).toLowerCase().includes(product))
+            (vendor === undefined || entry.vendorProject.toLowerCase().includes(vendor)) &&
+            (product === undefined || entry.product.toLowerCase().includes(product))
         );
         return toPage(catalog, matches, input.offset, input.limit);
       },
@@ -135,13 +133,14 @@ export const CisaKev: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'List CISA KEV catalog entries that CISA added between startDate and endDate (YYYY-MM-DD, both days included; endDate defaults to today in UTC). ' +
+        'List CISA KEV catalog entries that CISA added between startDate and endDate (YYYY-MM-DD, both days included; endDate defaults to today in UTC, or to startDate when startDate is later). ' +
         'Use it to find recently added known exploited vulnerabilities. ' +
         'Returns entries newest first, at most limit entries (default 25, max 30), plus count (the number of matches) and truncated (true when more matches follow this page). ' +
         'To page, call again with offset raised by limit while truncated is true.',
       input: QueryByDateAddedInputSchema,
       handler: async (ctx, input: QueryByDateAddedInput) => {
-        const endDate = input.endDate ?? todayUtc();
+        const endDate =
+          input.endDate ?? (todayUtc() > input.startDate ? todayUtc() : input.startDate);
         if (input.startDate > endDate) {
           throw new Error(
             `queryByDateAdded failed: startDate ${input.startDate} is after endDate ${endDate}`
@@ -149,7 +148,7 @@ export const CisaKev: ConnectorSpec = {
         }
         const catalog = await fetchCatalog(ctx, 'queryByDateAdded');
         const matches = catalog.vulnerabilities.filter(
-          (entry) => text(entry.dateAdded) >= input.startDate && text(entry.dateAdded) <= endDate
+          (entry) => entry.dateAdded >= input.startDate && entry.dateAdded <= endDate
         );
         return toPage(catalog, matches, input.offset, input.limit);
       },

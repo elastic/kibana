@@ -56,12 +56,12 @@ The CISA KEV connector exposes the following actions:
     `offset` is the number of matches to skip (default 0, maximum 10000). To get the next page, raise `offset` by `limit`. For example, use `limit` 30 and `offset` 30 for the second page. An `offset` at or past `count` returns no entries.
 
 `queryByDateAdded`
-:   Lists the catalog entries that CISA added from `startDate` to `endDate` (`YYYY-MM-DD`), both dates included. `endDate` defaults to the current date in UTC. The action returns an error when `startDate` is after `endDate`.
+:   Lists the catalog entries that CISA added from `startDate` to `endDate` (`YYYY-MM-DD`), both dates included. `endDate` defaults to the current date in UTC, or to `startDate` when that is later. The action returns an error when you set an `endDate` that is before `startDate`.
 
     The action returns the matching entries in `entries`, newest first, with `count` and `truncated` as in `queryByVendorProduct`. It takes the same `limit` and `offset` inputs.
 
 `getCatalog`
-:   Returns the whole catalog: `catalogVersion`, `dateReleased`, `count`, and every entry in `vulnerabilities`. The catalog is about 1.9 MB and grows over time.
+:   Returns the whole catalog: `catalogVersion`, `dateReleased`, `count`, and every entry in `vulnerabilities`. The catalog is about 1.9 MB and grows over time. Each request accepts a response of up to 10 MiB, or the larger limit that your {{kib}} configuration or workflow step sets.
 
 Each catalog entry has the fields that CISA publishes: `cveID`, `vendorProject`, `product`, `vulnerabilityName`, `dateAdded`, `shortDescription`, `requiredAction`, `dueDate`, `knownRansomwareCampaignUse`, `forensicTriage`, `notes`, and `cwes`. Every action also returns `catalogVersion` and `dateReleased`, the version of the catalog that the result is based on.
 

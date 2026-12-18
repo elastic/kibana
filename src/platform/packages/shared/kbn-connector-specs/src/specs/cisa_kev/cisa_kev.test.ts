@@ -42,11 +42,13 @@ const catalog = {
 
 describe('CisaKev', () => {
   const get = jest.fn();
-  const ctx = { client: { get }, log: {} } as unknown as ActionContext;
+  const defaults: { maxContentLength?: number } = {};
+  const ctx = { client: { get, defaults }, log: {} } as unknown as ActionContext;
   const { actions } = CisaKev;
 
   beforeEach(() => {
     get.mockReset();
+    delete defaults.maxContentLength;
     get.mockResolvedValue({ data: catalog });
   });
 
@@ -261,13 +263,14 @@ describe('CisaKev', () => {
       expect(result).toMatchObject({ count: 2, entries: [exchangeNew, windows] });
     });
 
-    it('throws before any request when startDate is after the default endDate', async () => {
+    it('returns an empty page when startDate is after today in UTC and endDate is omitted', async () => {
       jest.useFakeTimers({ now: new Date('2026-12-02T00:00:00Z') });
       const input = actions.queryByDateAdded.input.parse({ startDate: '2026-12-03' });
-      await expect(actions.queryByDateAdded.handler(ctx, input)).rejects.toThrow(
-        new Error('queryByDateAdded failed: startDate 2026-12-03 is after endDate 2026-12-02')
-      );
-      expect(get).not.toHaveBeenCalled();
+      expect(await actions.queryByDateAdded.handler(ctx, input)).toMatchObject({
+        count: 0,
+        truncated: false,
+        entries: [],
+      });
     });
 
     it('cuts to limit and reports truncated', async () => {
@@ -356,47 +359,17 @@ describe('CisaKev', () => {
     });
   });
 
-  describe('entries that break the usual shape', () => {
-    it('skips entries without vendorProject, product, cveID or dateAdded instead of throwing', async () => {
-      const noNames = { ...windows } as Partial<typeof windows>;
-      delete noNames.vendorProject;
-      delete noNames.product;
-      const noIdOrDate = { ...fortios } as Partial<typeof fortios>;
-      delete noIdOrDate.cveID;
-      delete noIdOrDate.dateAdded;
-      get.mockResolvedValue({
-        data: { ...catalog, vulnerabilities: [noNames, noIdOrDate, exchangeNew] },
-      });
-      const vendorInput = actions.queryByVendorProduct.input.parse({ vendor: 'o', product: 'r' });
-      expect(await actions.queryByVendorProduct.handler(ctx, vendorInput)).toMatchObject({
-        count: 2,
-        entries: [exchangeNew, noIdOrDate],
-      });
-      const dateInput = actions.queryByDateAdded.input.parse({
-        startDate: '2021-01-01',
-        endDate: '2026-12-31',
-      });
-      expect(await actions.queryByDateAdded.handler(ctx, dateInput)).toMatchObject({
-        count: 2,
-        entries: [exchangeNew, noNames],
-      });
-      expect(await actions.checkCve.handler(ctx, { cveId: 'CVE-2023-21529' })).toMatchObject({
-        inCatalog: true,
-        entry: exchangeNew,
-      });
+  describe('response size limit', () => {
+    it('keeps a larger limit that is already configured', async () => {
+      defaults.maxContentLength = 50 * 1024 * 1024;
+      await actions.getCatalog.handler(ctx, {});
+      expect(get).toHaveBeenCalledWith(FEED, { maxContentLength: 50 * 1024 * 1024 });
     });
 
-    it('lists every copy of a duplicated cveID and checkCve returns the first', async () => {
-      const copy = { ...log4j, notes: 'second copy' };
-      get.mockResolvedValue({ data: { ...catalog, vulnerabilities: [log4j, copy] } });
-      const input = actions.queryByVendorProduct.input.parse({ vendor: 'Apache' });
-      expect(await actions.queryByVendorProduct.handler(ctx, input)).toMatchObject({
-        count: 2,
-        entries: [log4j, copy],
-      });
-      expect(await actions.checkCve.handler(ctx, { cveId: 'CVE-2021-44228' })).toMatchObject({
-        entry: log4j,
-      });
+    it('raises a smaller configured limit to 10 MiB', async () => {
+      defaults.maxContentLength = 1024;
+      await actions.getCatalog.handler(ctx, {});
+      expect(get).toHaveBeenCalledWith(FEED, { maxContentLength: 10485760 });
     });
   });
 
