@@ -10,10 +10,8 @@
 export { getNamespacesBoolFilter, getSearchDsl } from './search_dsl';
 export {
   validateAndConvertAggregations,
+  getUnsupportedFindAggsReason,
   hasTopHits,
   removeAclFromTopHits,
-  AGGREGATION_CONTAINER_KEYS,
-  FIELD_PATH_VALUE_KEYS,
-  FIELD_PATH_MAP_KEYS,
 } from './aggregations';
 export { validateConvertFilterToKueryNode } from './utils';

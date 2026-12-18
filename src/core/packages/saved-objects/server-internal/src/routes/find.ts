@@ -10,6 +10,7 @@
 import path from 'node:path';
 import { schema } from '@kbn/config-schema';
 import type { RouteAccess, RouteDeprecationInfo } from '@kbn/core-http-server';
+import { getUnsupportedFindAggsReason } from '@kbn/core-saved-objects-api-server-internal';
 import type { SavedObjectConfig } from '@kbn/core-saved-objects-base-server-internal';
 import {
   MAX_SAVED_OBJECT_ID_LENGTH,
@@ -26,7 +27,6 @@ import type { Logger } from '@kbn/logging';
 import type { InternalSavedObjectRouter } from '../internal_types';
 import { catchAndReturnBoomErrors, throwOnHttpHiddenTypes } from './utils';
 import { logWarnOnExternalRequest } from './utils';
-import { getUnsupportedFindAggsReason } from './validate_find_aggs';
 
 interface RouteDependencies {
   config: SavedObjectConfig;

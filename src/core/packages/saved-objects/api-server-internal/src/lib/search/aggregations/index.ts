@@ -7,10 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export {
-  validateAndConvertAggregations,
-  AGGREGATION_CONTAINER_KEYS,
-  FIELD_PATH_VALUE_KEYS,
-  FIELD_PATH_MAP_KEYS,
-} from './validation';
+export { validateAndConvertAggregations } from './validation';
+export { getUnsupportedFindAggsReason } from './validate_find_aggs';
 export { hasTopHits, removeAclFromTopHits } from './remove_acl_from_top_hits';
