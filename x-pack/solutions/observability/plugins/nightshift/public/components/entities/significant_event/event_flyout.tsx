@@ -435,6 +435,7 @@ export function EventFlyout({
         size={size}
         type={type}
         ownFocus={type === 'overlay' ? false : undefined}
+        role="region"
         session="start"
         historyKey={historyKey}
         resizable
