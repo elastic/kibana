@@ -40,5 +40,5 @@ export const useExternalSourceForm = ({ initialValues, onSubmit }: UseExternalSo
   );
   const { isValid, isDirty } = methods.formState;
 
-  return { methods, handleSubmit, canSubmit: isEditMode ? isValid && isDirty : isValid };
+  return { methods, handleSubmit, isDirty, canSubmit: isEditMode ? isValid && isDirty : isValid };
 };

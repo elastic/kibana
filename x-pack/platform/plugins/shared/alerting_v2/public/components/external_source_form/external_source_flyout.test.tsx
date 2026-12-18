@@ -379,6 +379,66 @@ describe('ExternalSourceFlyout', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  describe('closing with unsaved changes', () => {
+    const getCloseModal = () => screen.queryByTestId('confirmExternalSourceCloseModal');
+
+    it('closes right away when nothing changed', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { onClose } = renderFlyout(EXISTING_SOURCE);
+
+      await user.click(screen.getByTestId('externalSourceCancelButton'));
+
+      expect(getCloseModal()).not.toBeInTheDocument();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks before discarding an edit and keeps the changes when the user continues editing', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { onClose } = renderFlyout(EXISTING_SOURCE);
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), ' EU');
+      await user.click(screen.getByTestId('externalSourceCancelButton'));
+
+      const modal = screen.getByTestId('confirmExternalSourceCloseModal');
+      expect(modal).toHaveTextContent('Discard unsaved changes to source?');
+      expect(onClose).not.toHaveBeenCalled();
+
+      await user.click(within(modal).getByRole('button', { name: 'Continue editing' }));
+
+      expect(getCloseModal()).not.toBeInTheDocument();
+      expect(screen.getByTestId('externalSourceNameInput')).toHaveValue('Production Datadog EU');
+      expect(onClose).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it('closes once the user confirms discarding the changes', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { http, onClose, onDone } = renderFlyout(EXISTING_SOURCE);
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), ' EU');
+      await user.click(screen.getByTestId('externalSourceCancelButton'));
+      await user.click(
+        within(screen.getByTestId('confirmExternalSourceCloseModal')).getByRole('button', {
+          name: 'Discard changes',
+        })
+      );
+
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onDone).not.toHaveBeenCalled();
+      expect(http.patch).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it('asks before discarding a source that is not connected yet', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { onClose } = renderFlyout();
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), 'Production Datadog');
+      await user.click(screen.getByTestId('externalSourceCancelButton'));
+
+      expect(getCloseModal()).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    }, 30_000);
+  });
+
   describe('editing an external source', () => {
     const getKindOption = (kind: string) =>
       within(screen.getByTestId(`externalSourceKindInput-${kind}`)).getByRole('radio');

@@ -18,12 +18,13 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { useCreateExternalSource } from '../../hooks/use_create_external_source';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
 import { useGetExternalSourceWebhookUrl } from '../../hooks/use_get_external_source_webhook_url';
 import { useUpdateExternalSource } from '../../hooks/use_update_external_source';
+import { ConfirmExternalSourceClose } from './confirm_external_source_close';
 import { ExternalSourceCredentials } from './external_source_credentials';
 import { ExternalSourceForm } from './external_source_form';
 import { toCreatePayload, toUpdatePayload } from './form_utils';
@@ -46,6 +47,7 @@ export const ExternalSourceFlyout = ({ source, onClose, onDone }: ExternalSource
   const { mutateAsync: updateExternalSource, isLoading: isUpdating } = useUpdateExternalSource();
   const getWebhookUrl = useGetExternalSourceWebhookUrl();
   const isSaving = isCreating || isUpdating;
+  const [isConfirmingClose, setIsConfirmingClose] = useState(false);
 
   const save = useCallback(
     async (values: ExternalSourceFormValues) => {
@@ -61,7 +63,7 @@ export const ExternalSourceFlyout = ({ source, onClose, onDone }: ExternalSource
     [source, createExternalSource, updateExternalSource, onDone]
   );
 
-  const { methods, handleSubmit, canSubmit } = useExternalSourceForm({
+  const { methods, handleSubmit, isDirty, canSubmit } = useExternalSourceForm({
     initialValues: source,
     onSubmit: save,
   });
@@ -70,84 +72,96 @@ export const ExternalSourceFlyout = ({ source, onClose, onDone }: ExternalSource
     if (isSaving) {
       return;
     }
+    if (isDirty) {
+      setIsConfirmingClose(true);
+      return;
+    }
     onClose();
   };
 
   return (
-    <EuiFlyout
-      onClose={handleClose}
-      aria-labelledby={FLYOUT_TITLE_ID}
-      size="s"
-      ownFocus
-      outsideClickCloses={isSaving ? false : undefined}
-      hideCloseButton={isSaving}
-      data-test-subj="externalSourceFlyout"
-    >
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m" id={FLYOUT_TITLE_ID}>
-          <h2 data-test-subj="externalSourceFlyoutTitle">
-            {isEditMode ? (
-              <FormattedMessage
-                id="xpack.alertingV2.externalSources.flyout.editTitle"
-                defaultMessage="Edit source"
-              />
-            ) : (
-              <FormattedMessage
-                id="xpack.alertingV2.externalSources.flyout.title"
-                defaultMessage="Connect source"
-              />
-            )}
-          </h2>
-        </EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <FormProvider {...methods}>
-          <ExternalSourceForm isDisabled={isSaving} isEditMode={isEditMode} />
-        </FormProvider>
-        {source && (
-          <>
-            <EuiHorizontalRule margin="l" />
-            <ExternalSourceCredentials webhookUrl={getWebhookUrl(source)} />
-          </>
-        )}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween">
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              onClick={handleClose}
-              isDisabled={isSaving}
-              data-test-subj="externalSourceCancelButton"
-            >
-              <FormattedMessage
-                id="xpack.alertingV2.externalSources.flyout.cancel"
-                defaultMessage="Cancel"
-              />
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              fill
-              onClick={handleSubmit}
-              isLoading={isSaving}
-              isDisabled={!canSubmit}
-              data-test-subj="externalSourceSubmitButton"
-            >
+    <>
+      <EuiFlyout
+        onClose={handleClose}
+        aria-labelledby={FLYOUT_TITLE_ID}
+        size="s"
+        ownFocus
+        outsideClickCloses={isSaving ? false : undefined}
+        hideCloseButton={isSaving}
+        data-test-subj="externalSourceFlyout"
+      >
+        <EuiFlyoutHeader hasBorder>
+          <EuiTitle size="m" id={FLYOUT_TITLE_ID}>
+            <h2 data-test-subj="externalSourceFlyoutTitle">
               {isEditMode ? (
                 <FormattedMessage
-                  id="xpack.alertingV2.externalSources.flyout.save"
-                  defaultMessage="Save"
+                  id="xpack.alertingV2.externalSources.flyout.editTitle"
+                  defaultMessage="Edit source"
                 />
               ) : (
                 <FormattedMessage
-                  id="xpack.alertingV2.externalSources.flyout.connect"
-                  defaultMessage="Connect"
+                  id="xpack.alertingV2.externalSources.flyout.title"
+                  defaultMessage="Connect source"
                 />
               )}
-            </EuiButton>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+            </h2>
+          </EuiTitle>
+        </EuiFlyoutHeader>
+        <EuiFlyoutBody>
+          <FormProvider {...methods}>
+            <ExternalSourceForm isDisabled={isSaving} isEditMode={isEditMode} />
+          </FormProvider>
+          {source && (
+            <>
+              <EuiHorizontalRule margin="l" />
+              <ExternalSourceCredentials webhookUrl={getWebhookUrl(source)} />
+            </>
+          )}
+        </EuiFlyoutBody>
+        <EuiFlyoutFooter>
+          <EuiFlexGroup justifyContent="spaceBetween">
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                onClick={handleClose}
+                isDisabled={isSaving}
+                data-test-subj="externalSourceCancelButton"
+              >
+                <FormattedMessage
+                  id="xpack.alertingV2.externalSources.flyout.cancel"
+                  defaultMessage="Cancel"
+                />
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                fill
+                onClick={handleSubmit}
+                isLoading={isSaving}
+                isDisabled={!canSubmit}
+                data-test-subj="externalSourceSubmitButton"
+              >
+                {isEditMode ? (
+                  <FormattedMessage
+                    id="xpack.alertingV2.externalSources.flyout.save"
+                    defaultMessage="Save"
+                  />
+                ) : (
+                  <FormattedMessage
+                    id="xpack.alertingV2.externalSources.flyout.connect"
+                    defaultMessage="Connect"
+                  />
+                )}
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiFlyoutFooter>
+      </EuiFlyout>
+      {isConfirmingClose && (
+        <ConfirmExternalSourceClose
+          onCancel={() => setIsConfirmingClose(false)}
+          onConfirm={onClose}
+        />
+      )}
+    </>
   );
 };
