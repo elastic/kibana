@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { SavedObject } from '@kbn/core/server';
+import { Frequency } from '@kbn/rrule';
+import { SavedObjectsErrorHelpers, type SavedObject } from '@kbn/core/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import { createMockConnector } from '@kbn/actions-plugin/server/application/connector/mocks';
 import { RuleChangeTrackingAction } from '@kbn/alerting-types';
@@ -14,7 +15,10 @@ import { getBeforeSetup, setGlobalDate } from '../../../../rules_client/tests/li
 import { RulesClient } from '../../../../rules_client/rules_client';
 import { getRulesClientMockParams } from '../../../../test_utils';
 import { bulkMarkApiKeysForInvalidation } from '../../../../invalidate_pending_api_keys/bulk_mark_api_keys_for_invalidation';
-import { bulkMigrateLegacyActions } from '../../../../rules_client/lib';
+import {
+  bulkMigrateLegacyActions,
+  deleteLegacyActionsForRules,
+} from '../../../../rules_client/lib';
 import { validateScheduleLimit } from '../get_schedule_frequency';
 import { RuleAuditAction } from '../../../../rules_client/common/audit_events';
 import { WriteOperations, AlertingAuthorizationEntity } from '../../../../authorization';
@@ -36,6 +40,13 @@ jest.mock('../get_schedule_frequency', () => ({
 jest.mock('../../../../rules_client/lib/siem_legacy_actions/migrate_legacy_actions', () => ({
   bulkMigrateLegacyActions: jest.fn(),
 }));
+
+jest.mock(
+  '../../../../rules_client/lib/siem_legacy_actions/transform_and_delete_legacy_actions',
+  () => ({
+    deleteLegacyActionsForRules: jest.fn(),
+  })
+);
 
 const {
   rulesClientParams,
@@ -174,6 +185,17 @@ describe('bulkUpdateRules', () => {
       });
   };
 
+  const mockGetRules = (...rules: Array<SavedObject<Partial<RawRule>>>) => {
+    encryptedSavedObjects.getDecryptedAsInternalUser.mockReset();
+    encryptedSavedObjects.getDecryptedAsInternalUser.mockImplementation(async (type, id) => {
+      const found = rules.find((rule) => rule.id === id);
+      if (!found) {
+        throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
+      }
+      return found as never;
+    });
+  };
+
   beforeEach(async () => {
     getBeforeSetup(rulesClientParams, taskManager, ruleTypeRegistry);
     (auditLogger.log as jest.Mock).mockClear();
@@ -181,6 +203,7 @@ describe('bulkUpdateRules', () => {
     (validateScheduleLimit as jest.Mock).mockReset();
     (bulkMigrateLegacyActions as jest.Mock).mockReset();
     (bulkMigrateLegacyActions as jest.Mock).mockResolvedValue([]);
+    (deleteLegacyActionsForRules as jest.Mock).mockReset();
     rulesClient = new RulesClient(rulesClientParams);
     actionsClient = (await rulesClientParams.getActionsClient()) as jest.Mocked<ActionsClient>;
     actionsClient.getBulk.mockResolvedValue([
@@ -494,9 +517,66 @@ describe('bulkUpdateRules', () => {
       expect(rulesClientParams.createAPIKey).toHaveBeenCalledTimes(10);
       expect(bulkMigrateLegacyActions).toHaveBeenCalledTimes(1);
     });
+
+    test('counts the new interval of an enabled rule that moves from rrule to interval', async () => {
+      mockPit([
+        so('id-1', {
+          enabled: true,
+          schedule: { rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] } },
+        }),
+      ]);
+      (validateScheduleLimit as jest.Mock).mockResolvedValueOnce(null);
+
+      await rulesClient.bulkUpdateRules({
+        rules: [item('id-1', { schedule: { interval: '5m' } })],
+      });
+
+      expect(validateScheduleLimit).toHaveBeenCalledWith(
+        expect.objectContaining({ prevInterval: [], updatedInterval: ['5m'] })
+      );
+    });
   });
 
   describe('legacy actions migration', () => {
+    test('deletes the migrated legacy actions only for the rules that were saved', async () => {
+      (bulkMigrateLegacyActions as jest.Mock).mockResolvedValue(['id-1', 'id-2']);
+      mockPit([so('id-1'), so('id-2')]);
+      unsecuredSavedObjectsClient.bulkCreate.mockResolvedValue(
+        buildBulkResponse([
+          { id: 'id-1' },
+          { id: 'id-2', error: { message: 'boom', statusCode: 500 } },
+        ])
+      );
+
+      await rulesClient.bulkUpdateRules({ rules: [item('id-1'), item('id-2')] });
+
+      expect(deleteLegacyActionsForRules).toHaveBeenCalledTimes(1);
+      expect(deleteLegacyActionsForRules).toHaveBeenCalledWith(expect.anything(), ['id-1']);
+    });
+
+    test('keeps the legacy actions of a conflicted rule until the retry saves it', async () => {
+      (bulkMigrateLegacyActions as jest.Mock).mockResolvedValue(['id-1', 'id-2']);
+      mockPit([so('id-1', { version: '1' } as never), so('id-2', { version: '1' } as never)]);
+      mockGetRules(so('id-2', { version: '2' } as never));
+      unsecuredSavedObjectsClient.bulkCreate
+        .mockResolvedValueOnce(
+          buildBulkResponse([
+            { id: 'id-1' },
+            { id: 'id-2', error: { message: 'conflict', statusCode: 409 } },
+          ])
+        )
+        .mockResolvedValueOnce(buildBulkResponse([{ id: 'id-2' }]));
+
+      await rulesClient.bulkUpdateRules({ rules: [item('id-1'), item('id-2')] });
+
+      expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledTimes(2);
+      expect(deleteLegacyActionsForRules).toHaveBeenCalledTimes(1);
+      expect(deleteLegacyActionsForRules).toHaveBeenCalledWith(expect.anything(), ['id-1', 'id-2']);
+      expect(
+        (unsecuredSavedObjectsClient.bulkCreate as jest.Mock).mock.invocationCallOrder[1]
+      ).toBeLessThan((deleteLegacyActionsForRules as jest.Mock).mock.invocationCallOrder[0]);
+    });
+
     test('migrate throw: log and continue, earlier batch ids kept', async () => {
       mockPit(
         nSos(10),
@@ -613,10 +693,8 @@ describe('bulkUpdateRules', () => {
     });
 
     test('409 reloads only conflicted ids and retries the same payload', async () => {
-      mockPit(
-        [so('id-1', { version: '1' } as never), so('id-2', { version: '1' } as never)],
-        [so('id-2', { version: '2' } as never)]
-      );
+      mockPit([so('id-1', { version: '1' } as never), so('id-2', { version: '1' } as never)]);
+      mockGetRules(so('id-2', { version: '2' } as never));
       unsecuredSavedObjectsClient.bulkCreate
         .mockResolvedValueOnce(
           buildBulkResponse([
@@ -639,8 +717,57 @@ describe('bulkUpdateRules', () => {
       ).toBe('id-2');
     });
 
+    test('409 retry reads the latest version in real time, not through the point-in-time search', async () => {
+      // The search still returns the version before the executor write; only a GET sees version 2.
+      mockPit([so('id-1')]);
+      mockGetRules({ ...so('id-1'), version: '2' });
+      unsecuredSavedObjectsClient.bulkCreate
+        .mockResolvedValueOnce(
+          buildBulkResponse([{ id: 'id-1', error: { message: 'conflict', statusCode: 409 } }])
+        )
+        .mockResolvedValueOnce(buildBulkResponse([{ id: 'id-1' }]));
+
+      const result = await rulesClient.bulkUpdateRules({ rules: [item('id-1')] });
+
+      expect(result.successfulIds).toEqual(['id-1']);
+      expect(result.errors).toEqual([]);
+      expect(
+        encryptedSavedObjects.createPointInTimeFinderDecryptedAsInternalUser
+      ).toHaveBeenCalledTimes(1);
+      expect(encryptedSavedObjects.getDecryptedAsInternalUser).toHaveBeenCalledTimes(1);
+      expect(encryptedSavedObjects.getDecryptedAsInternalUser).toHaveBeenCalledWith(
+        'alert',
+        'id-1',
+        expect.anything()
+      );
+      const retried = unsecuredSavedObjectsClient.bulkCreate.mock.calls[1][0] as Array<{
+        id: string;
+        version?: string;
+      }>;
+      expect(retried[0].version).toBe('2');
+    });
+
+    test('409 retry reports a per-rule error when the reload fails', async () => {
+      mockPit([so('id-1')]);
+      encryptedSavedObjects.getDecryptedAsInternalUser.mockReset();
+      encryptedSavedObjects.getDecryptedAsInternalUser.mockRejectedValue(
+        Object.assign(new Error('decrypt failed'), { output: { statusCode: 500 } })
+      );
+      unsecuredSavedObjectsClient.bulkCreate.mockResolvedValueOnce(
+        buildBulkResponse([{ id: 'id-1', error: { message: 'conflict', statusCode: 409 } }])
+      );
+
+      const result = await rulesClient.bulkUpdateRules({ rules: [item('id-1')] });
+
+      expect(result.successfulIds).toEqual([]);
+      expect(result.errors).toEqual([
+        { message: 'decrypt failed', status: 500, rule: { id: 'id-1', name: 'name-id-1' } },
+      ]);
+    });
+
     test('gives up after OCC retries are exhausted', async () => {
       mockPit([so('id-1')]);
+      mockGetRules(so('id-1'));
       unsecuredSavedObjectsClient.bulkCreate.mockResolvedValue(
         buildBulkResponse([{ id: 'id-1', error: { message: 'conflict', statusCode: 409 } }])
       );
@@ -661,7 +788,8 @@ describe('bulkUpdateRules', () => {
     });
 
     test('409 then missing on reload is a per-item error', async () => {
-      mockPit([so('id-1'), so('id-2')], []);
+      mockPit([so('id-1'), so('id-2')]);
+      mockGetRules();
       unsecuredSavedObjectsClient.bulkCreate.mockResolvedValueOnce(
         buildBulkResponse([
           { id: 'id-1' },

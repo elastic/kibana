@@ -69,8 +69,7 @@ export const PostHog: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // 'workflows' is added in a follow-up PR once this type reaches Production-NonCanary everywhere.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {
@@ -188,7 +187,7 @@ export const PostHog: ConnectorSpec = {
       isTool: true,
       scope: 'destroy',
       description:
-        'Move a PostHog error-tracking issue to a new status (active, resolved, archived, suppressed, or pending_release). The core lifecycle action the connector exists to drive.',
+        'Move a PostHog error-tracking issue to a new status (active, resolved, or suppressed). The core lifecycle action the connector exists to drive.',
       input: PostHogUpdateIssueStatusInputSchema,
       handler: async (ctx, input: PostHogUpdateIssueStatusInput) => {
         try {
@@ -348,7 +347,7 @@ export const PostHog: ConnectorSpec = {
             params: {
               date_from: input.dateFrom,
               date_to: input.dateTo,
-              person_id: input.personId,
+              person_uuid: input.personId,
               limit: input.limit,
             },
           });

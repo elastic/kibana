@@ -15,12 +15,21 @@ import {
 } from '@kbn/cases-plugin/common/types/domain';
 import { setTimeout as setTimeoutAsync } from 'timers/promises';
 
+import { OBSERVABLE_TYPE_IPV4 } from '@kbn/cases-plugin/common/constants';
+import type { Case } from '@kbn/cases-plugin/common/types/domain';
 import {
   createUsersAndRoles,
   deleteUsersAndRoles,
 } from '../../../../cases_api_integration/common/lib/authentication';
+import { addObservable, seedObservables } from '../../../../cases_api_integration/common/lib/api';
 import type { FtrProviderContext } from '../../../ftr_provider_context';
 import { users, roles, casesAllUser, casesAllUser2 } from '../common';
+
+const LOGSTASH_ES_ARCHIVE = 'x-pack/platform/test/fixtures/es_archives/logstash_functional';
+const LENS_BASIC_KBN_ARCHIVE =
+  'x-pack/platform/test/functional/fixtures/kbn_archives/lens/lens_basic.json';
+// Title of the XY Lens saved object in LENS_BASIC_KBN_ARCHIVE
+const LENS_BASIC_XY_VIS_TITLE = 'lnsXYvis';
 
 export default ({ getPageObject, getService }: FtrProviderContext) => {
   const header = getPageObject('header');
@@ -30,6 +39,8 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
   const retry = getService('retry');
   const comboBox = getService('comboBox');
   const browser = getService('browser');
+  const esArchiver = getService('esArchiver');
+  const kibanaServer = getService('kibanaServer');
 
   const hasFocus = async (testSubject: string) => {
     const targetElement = await testSubjects.find(testSubject);
@@ -202,11 +213,7 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
       });
     });
 
-    // FLAKY: https://github.com/elastic/kibana/issues/207704
-    // TODO before unskipping: update stale selectors inside this block —
-    // case-view-status-action-button, header-page-supplements, and
-    // case-view-status-dropdown are absent from the redesign DOM.
-    describe.skip('draft comments', () => {
+    describe('draft comments', () => {
       createOneCaseBeforeEachDeleteAllAfterEach(getPageObject, getService);
 
       it('persists new comment when status is updated in dropdown', async () => {
@@ -221,10 +228,8 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
         await find.byCssSelector(
           '[data-test-subj*="status-update-action"] [data-test-subj="case-status-badge-in-progress"]'
         );
-        // validates dropdown tag
-        await testSubjects.existOrFail(
-          'case-view-status-dropdown > case-status-badge-popover-button-in-progress'
-        );
+        // validates the status badge in the app header
+        expect(await testSubjects.getVisibleText('case-view-status-badge')).to.be('In progress');
 
         await testSubjects.click('submit-comment');
 
@@ -247,21 +252,21 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
         await testSubjects.click('case-view-status-action-button');
         await header.waitUntilLoadingHasFinished();
 
-        await testSubjects.existOrFail(
-          'header-page-supplements > case-status-badge-popover-button-closed',
-          {
-            timeout: 5000,
-          }
-        );
+        await retry.waitFor('status badge to read Closed', async () => {
+          return (await testSubjects.getVisibleText('case-view-status-badge')) === 'Closed';
+        });
 
         // validate user action
         await find.byCssSelector(
           '[data-test-subj*="status-update-action"] [data-test-subj="case-status-badge-closed"]'
         );
-        // validates dropdown tag
-        await testSubjects.existOrFail(
-          'case-view-status-dropdown >case-status-badge-popover-button-closed'
+        // validates the status badge in the app header
+        expect(await testSubjects.getVisibleText('case-view-status-badge')).to.be('Closed');
+
+        const draftArea = await find.byCssSelector(
+          '[data-test-subj="add-comment"] textarea.euiMarkdownEditorTextArea'
         );
+        expect(await draftArea.getVisibleText()).equal('Test comment from automation');
 
         await testSubjects.click('submit-comment');
 
@@ -474,14 +479,22 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
       });
     });
 
-    // FLAKY: https://github.com/elastic/kibana/issues/288565
-    describe.skip('Lens visualization', () => {
+    describe('Lens visualization', () => {
       before(async () => {
-        await cases.testResources.installKibanaSampleData('logs');
+        await esArchiver.loadIfNeeded(LOGSTASH_ES_ARCHIVE);
+        await kibanaServer.importExport.load(LENS_BASIC_KBN_ARCHIVE);
+        // The inserted lens block records the global time filter, and the
+        // chart only renders when that range holds data.
+        await kibanaServer.uiSettings.update({
+          'timepicker:timeDefaults':
+            '{ "from": "2015-09-19T06:31:44.000Z", "to": "2015-09-23T18:31:44.000Z"}',
+        });
       });
 
       after(async () => {
-        await cases.testResources.removeKibanaSampleData('logs');
+        await kibanaServer.uiSettings.unset('timepicker:timeDefaults');
+        await kibanaServer.importExport.unload(LENS_BASIC_KBN_ARCHIVE);
+        await esArchiver.unload(LOGSTASH_ES_ARCHIVE);
       });
 
       createOneCaseBeforeDeleteAllAfter(getPageObject, getService);
@@ -506,7 +519,7 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
         );
         await addVisualizationButton.click();
 
-        await cases.singleCase.findAndSaveVisualization('[Logs] Bytes distribution');
+        await cases.singleCase.findAndSaveVisualization(LENS_BASIC_XY_VIS_TITLE);
 
         await header.waitUntilLoadingHasFinished();
 
@@ -547,7 +560,7 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
         );
         await addVisualizationButton.click();
 
-        await cases.singleCase.findAndSaveVisualization('[Logs] Bytes distribution');
+        await cases.singleCase.findAndSaveVisualization(LENS_BASIC_XY_VIS_TITLE);
 
         await header.waitUntilLoadingHasFinished();
 
@@ -563,13 +576,18 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
       });
 
       it('adds lens visualization in new comment', async () => {
-        await cases.singleCase.addVisualizationToNewComment('[Logs] Bytes distribution');
+        // The case is shared, so earlier comments may already hold a chart
+        const chartSelector =
+          '[data-test-subj="comment-comment-comment"] [data-test-subj="xyVisChart"]';
+        const chartsBefore = (await find.allByCssSelector(chartSelector)).length;
+
+        await cases.singleCase.addVisualizationToNewComment(LENS_BASIC_XY_VIS_TITLE);
 
         await header.waitUntilLoadingHasFinished();
 
-        const newComment = await find.byCssSelector('[data-test-subj*="comment-create-action"]');
-
-        await newComment.findByCssSelector('[data-test-subj="xyVisChart"]');
+        await retry.try(async () => {
+          expect((await find.allByCssSelector(chartSelector)).length).to.be(chartsBefore + 1);
+        });
       });
     });
 
@@ -752,6 +770,127 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
 
           await cases.navigation.navigateToSingleCase('cases', theCase.id, 'fake');
           await testSubjects.existOrFail('case-view-tab-title-activity');
+        });
+      });
+    });
+
+    describe('Observables', () => {
+      const es = getService('es');
+      const supertest = getService('supertest');
+      const FIELD_VALUES = ['10.0.0.1', '10.0.0.2', '10.0.0.3'];
+      // Older than the observables added to the case field, so they sort after them, newest first.
+      const TYPE_OBSERVABLES = Array.from({ length: 60 }, (_, index) => ({
+        id: `type-observable-${index}`,
+        typeKey: 'observable-type-hostname',
+        value: `host-${String(index).padStart(2, '0')}`,
+        createdAt: new Date(Date.UTC(2020, 0, 1, 0, index)).toISOString(),
+      }));
+      let theCase: Case;
+
+      const pageRange = () => testSubjects.getVisibleText('cases-observables-table-page-range');
+      const values = async () =>
+        Promise.all(
+          (await testSubjects.findAll('cases-observables-table-value')).map((cell) =>
+            cell.getVisibleText()
+          )
+        );
+
+      before(async () => {
+        await cases.navigation.navigateToApp();
+        theCase = await cases.api.createCase();
+
+        for (const value of FIELD_VALUES) {
+          await addObservable({
+            supertest,
+            caseId: theCase.id,
+            params: { observable: { typeKey: OBSERVABLE_TYPE_IPV4.key, value, description: null } },
+          });
+        }
+
+        await seedObservables({
+          es,
+          caseId: theCase.id,
+          observables: TYPE_OBSERVABLES,
+          owner: theCase.owner,
+        });
+      });
+
+      beforeEach(async () => {
+        await cases.navigation.navigateToSingleCase('cases', theCase.id, 'attachments');
+        await header.waitUntilLoadingHasFinished();
+        await testSubjects.existOrFail('cases-observables-table');
+      });
+
+      after(async () => {
+        await cases.api.deleteAllCases();
+      });
+
+      it('lists the newest observables of both stores first and counts every one', async () => {
+        expect(await testSubjects.getVisibleText('case-view-attachment-badge-observables')).to.be(
+          '63'
+        );
+        expect(await pageRange()).to.be('1–50 of 63');
+        expect((await values()).slice(0, 4)).to.eql([
+          '10.0.0.3',
+          '10.0.0.2',
+          '10.0.0.1',
+          'host-59',
+        ]);
+      });
+
+      it('moves to the next page and back', async () => {
+        await testSubjects.click('cases-observables-table-next-page');
+
+        await retry.try(async () => {
+          expect(await pageRange()).to.be('51–63 of 63');
+        });
+        expect((await values())[0]).to.be('host-12');
+        expect(await testSubjects.isEnabled('cases-observables-table-next-page')).to.be(false);
+
+        await testSubjects.click('cases-observables-table-previous-page');
+
+        await retry.try(async () => {
+          expect(await pageRange()).to.be('1–50 of 63');
+        });
+      });
+
+      it('shows fewer rows per page', async () => {
+        await testSubjects.click('cases-observables-table-page-size');
+        await testSubjects.click('cases-observables-table-page-size-10');
+
+        await retry.try(async () => {
+          expect(await pageRange()).to.be('1–10 of 63');
+        });
+      });
+
+      it('sorts by value', async () => {
+        await find.clickByCssSelector('[data-test-subj="tableHeaderCell_value_0"] button');
+
+        await retry.try(async () => {
+          expect((await values()).slice(0, 2)).to.eql(['10.0.0.1', '10.0.0.2']);
+        });
+      });
+
+      it('filters by type', async () => {
+        await testSubjects.click('cases-observables-type-filter-button');
+        await testSubjects.click(
+          `cases-observables-type-filter-option-${OBSERVABLE_TYPE_IPV4.key}`
+        );
+        await browser.pressKeys(browser.keys.ESCAPE);
+
+        await retry.try(async () => {
+          expect(await pageRange()).to.be('1–3 of 3');
+        });
+      });
+
+      it('searches by the start of the value, ignoring case', async () => {
+        await cases.casesFilesTable.searchByFileName('HOST-5');
+
+        await retry.try(async () => {
+          expect(await testSubjects.getVisibleText('case-view-attachment-badge-observables')).to.be(
+            '10'
+          );
+          expect(await pageRange()).to.be('1–10 of 10');
         });
       });
     });

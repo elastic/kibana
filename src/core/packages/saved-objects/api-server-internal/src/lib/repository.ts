@@ -74,9 +74,15 @@ import {
   type IKibanaMigrator,
   type ISavedObjectTypeRegistryInternal,
 } from '@kbn/core-saved-objects-base-server-internal';
+import type {
+  SavedObjectsFindResponseWithAcl,
+  SavedObjectsRepositoryFindInternalOptions,
+  SavedObjectsRepositoryGetInternalOptions,
+  SavedObjectWithAcl,
+} from './internal_options';
 import { PointInTimeFinder } from './point_in_time_finder';
 import { createRepositoryEsClient, type RepositoryEsClient } from './repository_es_client';
-import type { RepositoryHelpers } from './apis/helpers';
+import { runInAuditScope, type RepositoryHelpers } from './apis/helpers';
 import {
   type ApiExecutionContext,
   performCreate,
@@ -368,9 +374,17 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   /**
    * {@inheritDoc ISavedObjectsRepository.find}
    */
+  find<T = unknown, A = unknown>(
+    options: SavedObjectsFindOptions,
+    internalOptions: SavedObjectsRepositoryFindInternalOptions & { includeAcl: true }
+  ): Promise<SavedObjectsFindResponseWithAcl<T, A>>;
+  find<T = unknown, A = unknown>(
+    options: SavedObjectsFindOptions,
+    internalOptions?: SavedObjectsRepositoryFindInternalOptions
+  ): Promise<SavedObjectsFindResponse<T, A>>;
   async find<T = unknown, A = unknown>(
     options: SavedObjectsFindOptions,
-    internalOptions: SavedObjectsFindInternalOptions = {}
+    internalOptions: SavedObjectsRepositoryFindInternalOptions = {}
   ): Promise<SavedObjectsFindResponse<T, A>> {
     const timer = this.serverTiming?.start('so-find');
     try {
@@ -416,12 +430,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsBulkResponse<T>> {
     const timer = this.serverTiming?.start('so-bulk-get');
     try {
-      return await performBulkGet(
-        {
-          objects,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performBulkGet(
+          {
+            objects,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -437,12 +454,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsBulkResolveResponse<T>> {
     const timer = this.serverTiming?.start('so-bulk-resolve');
     try {
-      return await performBulkResolve(
-        {
-          objects,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performBulkResolve(
+          {
+            objects,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -452,20 +472,37 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   /**
    * {@inheritDoc ISavedObjectsRepository.get}
    */
+  get<T = unknown>(
+    type: string,
+    id: string,
+    options: SavedObjectsGetOptions | undefined,
+    internalOptions: SavedObjectsRepositoryGetInternalOptions & { includeAcl: true }
+  ): Promise<SavedObjectWithAcl<T>>;
+  get<T = unknown>(
+    type: string,
+    id: string,
+    options?: SavedObjectsGetOptions,
+    internalOptions?: SavedObjectsRepositoryGetInternalOptions
+  ): Promise<SavedObject<T>>;
   async get<T = unknown>(
     type: string,
     id: string,
-    options: SavedObjectsGetOptions = {}
+    options: SavedObjectsGetOptions = {},
+    internalOptions: SavedObjectsRepositoryGetInternalOptions = {}
   ): Promise<SavedObject<T>> {
     const timer = this.serverTiming?.start('so-get', type);
     try {
-      return await performGet(
-        {
-          type,
-          id,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performGet(
+          {
+            type,
+            id,
+            options,
+            internalOptions,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -482,13 +519,16 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsResolveResponse<T>> {
     const timer = this.serverTiming?.start('so-resolve', type);
     try {
-      return await performResolve(
-        {
-          type,
-          id,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performResolve(
+          {
+            type,
+            id,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -529,12 +569,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ) {
     const timer = this.serverTiming?.start('so-collect-refs');
     try {
-      return await performCollectMultiNamespaceReferences(
-        {
-          objects,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performCollectMultiNamespaceReferences(
+          {
+            objects,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();

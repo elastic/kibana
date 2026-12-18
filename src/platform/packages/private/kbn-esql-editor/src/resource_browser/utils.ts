@@ -9,9 +9,15 @@
 
 import { Parser, isSource } from '@elastic/esql';
 import type { monaco } from '@kbn/code-editor';
-import type { CommandRange, SourceCommandContext, LocatedSourceItem } from './types';
+import { BROWSER_POPOVER_WIDTH } from '@kbn/esql-resource-browser';
+import type {
+  BrowserPopoverPosition,
+  CommandRange,
+  SourceCommandContext,
+  LocatedSourceItem,
+} from './types';
 import { IndicesBrowserOpenMode } from './types';
-import { SUPPORTED_COMMANDS } from './constants';
+import { BROWSER_POPOVER_VERTICAL_OFFSET, SUPPORTED_COMMANDS } from './constants';
 
 export const getRangeFromOffsets = (
   model: monaco.editor.ITextModel,
@@ -320,4 +326,31 @@ export const computeInsertionText = ({
     at,
     text: `${needsLeadingComma ? ',' : ''}${sourceName}${needsTrailingComma ? ',' : ''}`,
   };
+};
+
+/**
+ * Where to open a browser popover: under the cursor, moved to its left (and no further than the
+ * left edge of the editor) when it would not fit before the right edge of the editor. Nothing
+ * when the editor has no cursor.
+ */
+export const getBrowserPopoverPosition = (
+  editor: monaco.editor.IStandaloneCodeEditor
+): BrowserPopoverPosition | undefined => {
+  const cursorPosition = editor.getPosition();
+  if (!cursorPosition) return undefined;
+
+  const editorCoords = editor.getDomNode()?.getBoundingClientRect();
+  const editorPosition = editor.getScrolledVisiblePosition(cursorPosition);
+  if (!editorCoords || !editorPosition) return undefined;
+
+  const top = editorCoords.top + (editorPosition.top ?? 0) + BROWSER_POPOVER_VERTICAL_OFFSET;
+  let left = editorCoords.left + (editorPosition.left ?? 0);
+
+  // Open to the left of the cursor when the popover would run past the right edge of the editor,
+  // but never further left than the editor itself, however narrow it is
+  if (left + BROWSER_POPOVER_WIDTH > editorCoords.right) {
+    left = Math.max(editorCoords.left, left - BROWSER_POPOVER_WIDTH);
+  }
+
+  return { top, left };
 };

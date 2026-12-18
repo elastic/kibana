@@ -7,36 +7,29 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-/* eslint "no-restricted-syntax": [
-            "error",
-            {
-                "selector": "CallExpression[callee.object.name='console'][callee.property.name!=/^(warn|error)$/]",
-                "message": "Debug logging to stdout in this file will attempt to upload the log message as yaml to buildkite, which might result in pipeline syntax error. Use emitPipeline() to upload steps, or log to stderr."
-            }
-        ] */
-
 import { runPreBuild } from './pre_build.ts';
+import { postFrequentCancellationsTip } from './frequent_cancellations_tip.ts';
 import { getEvalTriggerStep } from '../../../pipelines/evals/eval_pipeline.ts';
-import { loadBuildkiteJson } from '../../../pipeline-utils/load_buildkite_json.ts';
+import type { PrSkipRules } from '#pipeline-utils';
 import {
   areChangesSkippable,
   doAnyChangesMatch,
   getAffectedPackages,
   getAgentImageConfig,
   emitPipeline,
-  getPipeline,
   getPrChangesCached,
+  getPrSkipRules,
   isScoutTestPath,
   isScoutTestsOnlyDiff,
   registerCancelKeys,
   flushCancelOnGateFailureMetadata,
-  type GetPipelineOptions,
   prHasFIPSLabel,
   doAllChangesMatch,
   isAutomatedVersionBumpPR,
 } from '#pipeline-utils';
 import {
   agentBuilderSmokeTestsSteps,
+  apiContracts,
   aiInfraGenAiSteps,
   buildFipsImage,
   buildCloudFipsImageSteps,
@@ -45,6 +38,7 @@ import {
   checkNextDocs,
   checkOasSnapshot,
   checkSavedObjects,
+  codeQuality,
   cpsTests,
   deployCloudSteps,
   deployProjectSteps,
@@ -52,9 +46,11 @@ import {
   fleetCypressSteps,
   ftrBenchSteps,
   jestBenchSteps,
+  kbnHandlebars,
   localCheck,
   pageLoadBenchSteps,
   postBuildSteps,
+  promptChanges,
   prBaseEnv,
   prBaseSteps,
   renderSteps,
@@ -63,6 +59,7 @@ import {
   responseOpsSteps,
   scoutFleetRealAgentSteps,
   storybooks,
+  syncModelLabels,
   verifyFipsEnabled,
   warmStartMemoryBenchSteps,
   workflowsOomTestingSteps,
@@ -83,23 +80,20 @@ import {
   scoutEdrRealFleetSteps,
 } from '#pipeline-utils/step-library';
 
-const prConfigs =
-  loadBuildkiteJson<typeof import('../../../pull_requests.json')>('pull_requests.json');
-
-const prConfig = prConfigs.jobs.find((job) => job.pipelineSlug === 'kibana-pull-request');
 const emptyStep = `steps: []`;
-const cancelable: GetPipelineOptions = { cancelOnGateFailure: true };
 const cancelOnGate = { cancelOnGateFailure: true } as const;
 
-if (!prConfig) {
-  console.error(`'kibana-pull-request' pipeline not found in .buildkite/pull_requests.json`);
+let skipRules: PrSkipRules;
+
+try {
+  skipRules = getPrSkipRules();
+} catch (error) {
+  console.error(error.message);
   process.exit(1);
 }
 
 const GITHUB_PR_LABELS = process.env.GITHUB_PR_LABELS ?? '';
 const ALL_UI_TEST_SUITES = GITHUB_PR_LABELS.includes('ci:all-ui-test-suites');
-const REQUIRED_PATHS = prConfig.always_require_ci_on_changed!.map((r) => new RegExp(r, 'i'));
-const SKIPPABLE_PR_MATCHERS = prConfig.skip_ci_on_only_changed!.map((r) => new RegExp(r, 'i'));
 
 // this covers external dependency changes, which the package graph below cannot see.
 const STORYBOOK_BUILD_CRITICAL_PATHS = [
@@ -127,6 +121,13 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
       strategy: 'git',
       includeDownstream: true,
       ignoreUncategorizedChanges: true,
+      // limits.yml and docs inside @kbn/rspack-optimizer cannot affect Storybook builds.
+      ignorePatterns: [
+        '**/README*',
+        '**/*.md',
+        '**/CHANGELOG*',
+        'packages/kbn-rspack-optimizer/limits.yml',
+      ],
       changedFiles: prChanges.flatMap((change) =>
         change.previous_filename ? [change.filename, change.previous_filename] : [change.filename]
       ),
@@ -152,12 +153,15 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
       return;
     }
 
-    const skippable = await areChangesSkippable(SKIPPABLE_PR_MATCHERS, REQUIRED_PATHS);
+    const skippable = await areChangesSkippable(skipRules.skippable, skipRules.required);
 
     if (skippable) {
       emitPipeline([emptyStep]);
       return;
     }
+
+    // Runs alongside the pipeline generation below, so it doesn't delay the build.
+    const frequentCancellationsTip = postFrequentCancellationsTip();
 
     // Scout-test-only diffs can't change OAS, API contracts, or Saved Objects, so skip those checks below.
     const prChanges = await getPrChangesCached();
@@ -188,6 +192,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     if (await doAllChangesMatch(/^renovate\.json$/)) {
       pipeline.push(renderSteps(renovateValidation(), { header: true }));
       console.warn('Isolated changes to renovate.json. Skipping main PR pipeline.');
+      await frequentCancellationsTip;
       emitPipeline(pipeline);
       return;
     }
@@ -199,7 +204,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     // Gated together: check_api_contracts depends_on check_oas_snapshot.
     if (!scoutTestsOnly) {
       pipeline.push(renderSteps(checkOasSnapshot(), cancelOnGate));
-      pipeline.push(getPipeline('.buildkite/pipelines/pull_request/api_contracts.yml', cancelable));
+      pipeline.push(renderSteps(apiContracts(), cancelOnGate));
     }
 
     // Register steps from the base steps that should still be canceled on gate failure.
@@ -221,19 +226,17 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     if (
       await doAnySuiteRelevantChangesMatch([
         /^src\/platform\/packages\/private\/kbn-handlebars/,
-        /^\.buildkite\/pipelines\/pull_request\/kbn_handlebars\.yml/,
+        /^\.buildkite\/pipeline-utils\/step-library\/steps\/kbn_handlebars\.ts/,
       ])
     ) {
-      pipeline.push(
-        getPipeline('.buildkite/pipelines/pull_request/kbn_handlebars.yml', cancelable)
-      );
+      pipeline.push(renderSteps(kbnHandlebars(), cancelOnGate));
     }
 
     if (
       (await doAnySuiteRelevantChangesMatch([
         /^src\/platform\/plugins\/shared\/data/,
         /^x-pack\/platform\/plugins\/shared\/actions/,
-        /^x-pack\/platform\/plugins\/shared\/alerting/,
+        /^x-pack\/platform\/plugins\/shared\/alerting\//,
         /^x-pack\/platform\/plugins\/shared\/event_log/,
         /^x-pack\/platform\/plugins\/shared\/rule_registry/,
         /^x-pack\/platform\/plugins\/shared\/task_manager/,
@@ -335,7 +338,6 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     if (
       GITHUB_PR_LABELS.includes('ci:build-cloud-image') &&
-      !GITHUB_PR_LABELS.includes('ci:deploy-cloud') &&
       !GITHUB_PR_LABELS.includes('ci:cloud-deploy') &&
       !GITHUB_PR_LABELS.includes('ci:cloud-redeploy')
     ) {
@@ -344,7 +346,6 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     if (
       GITHUB_PR_LABELS.includes('ci:build-cloud-fips-image') &&
-      !GITHUB_PR_LABELS.includes('ci:deploy-cloud') &&
       !GITHUB_PR_LABELS.includes('ci:cloud-deploy') &&
       !GITHUB_PR_LABELS.includes('ci:cloud-redeploy')
     ) {
@@ -352,7 +353,6 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     }
 
     if (
-      GITHUB_PR_LABELS.includes('ci:deploy-cloud') ||
       GITHUB_PR_LABELS.includes('ci:cloud-deploy') ||
       GITHUB_PR_LABELS.includes('ci:cloud-redeploy')
     ) {
@@ -438,7 +438,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
         /^package.json/,
         /^src\/platform\/packages\/shared\/kbn-securitysolution-.*/,
         /^x-pack\/solutions\/security\/packages\/kbn-securitysolution-.*/,
-        /^x-pack\/platform\/plugins\/shared\/alerting/,
+        /^x-pack\/platform\/plugins\/shared\/alerting\//,
         /^x-pack\/platform\/plugins\/shared\/data_views\/common/,
         /^x-pack\/solutions\/security\/plugins\/lists/,
         /^x-pack\/platform\/plugins\/shared\/rule_registry\/common/,
@@ -518,7 +518,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
         /^x-pack\/platform\/packages\/shared\/kbn-elastic-assistant/,
         /^x-pack\/platform\/packages\/shared\/kbn-elastic-assistant-common/,
         /^x-pack\/solutions\/security\/packages/,
-        /^x-pack\/platform\/plugins\/shared\/alerting/,
+        /^x-pack\/platform\/plugins\/shared\/alerting\//,
         /^x-pack\/platform\/plugins\/shared\/cases/,
         /^x-pack\/platform\/plugins\/shared\/data_views\/common/,
         /^x-pack\/solutions\/security\/plugins\/elastic_assistant/,
@@ -583,7 +583,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
         /^x-pack\/platform\/packages\/shared\/kbn-elastic-assistant/,
         /^x-pack\/platform\/packages\/shared\/kbn-elastic-assistant-common/,
         /^x-pack\/solutions\/security\/packages/,
-        /^x-pack\/platform\/plugins\/shared\/alerting/,
+        /^x-pack\/platform\/plugins\/shared\/alerting\//,
         /^x-pack\/platform\/plugins\/shared\/cases/,
         /^x-pack\/platform\/plugins\/shared\/data_views\/common/,
         /^x-pack\/solutions\/security\/plugins\/elastic_assistant/,
@@ -652,7 +652,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     }
 
     if (
-      // Scout suite: changes to its own Scout tests must still trigger it.
+      // Scout suite: changes to its own Scout tests, and to the default-root page objects they import, must still trigger it.
       (await doAnyChangesMatch([
         /^fleet_packages\.json/,
         /^x-pack\/solutions\/security\/plugins\/security_solution\/public\/management/,
@@ -667,6 +667,8 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
         /^x-pack\/solutions\/security\/plugins\/security_solution\/public\/flyout_v2\/document\/main\/components\/response_section/,
         /^x-pack\/solutions\/security\/plugins\/security_solution\/public\/common\/components\/response_actions/,
         /^x-pack\/solutions\/security\/plugins\/security_solution\/test\/scout_edr_real_fleet/,
+        /^x-pack\/solutions\/security\/plugins\/security_solution\/test\/scout\/edr_response_actions\/ui\/fixtures\/page_objects\/endpoint_list_page\.ts/,
+        /^x-pack\/solutions\/security\/plugins\/security_solution\/test\/scout\/edr_policy\/ui\/fixtures\/page_objects\/policy_settings\.ts/,
         /^src\/platform\/packages\/shared\/kbn-scout\/src\/servers\/configs\/config_sets\/edr_real_fleet/,
         /^\.buildkite\/pipeline-utils\/step-library\/steps\/security_solution\/scout_edr_real_fleet\.ts/,
         /^\.buildkite\/pipelines\/security_solution\/scout_edr_real_fleet\.yml/,
@@ -689,15 +691,20 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     // On matching labels, hand LLM evals to the dedicated `kibana-evals-pr-llm-evals` pipeline via a
     // fire-and-forget trigger step (not inline) so their runtime is off the PR's critical path.
-    const evalsTrigger = getEvalTriggerStep(GITHUB_PR_LABELS);
+    const evalsTrigger = getEvalTriggerStep(
+      GITHUB_PR_LABELS,
+      prChanges.flatMap((change) =>
+        change.previous_filename ? [change.filename, change.previous_filename] : [change.filename]
+      ),
+      // GitHub lists at most 3,000 files for a PR (see `doAnyChangesMatch`).
+      prChanges.length >= 3000
+    );
     if (evalsTrigger) {
       pipeline.push(evalsTrigger);
     }
 
     if (GITHUB_PR_LABELS.includes('ci:sync-model-labels')) {
-      pipeline.push(
-        getPipeline('.buildkite/pipelines/pull_request/sync_model_labels.yml', cancelable)
-      );
+      pipeline.push(renderSteps(syncModelLabels(), cancelOnGate));
     }
 
     if (
@@ -719,12 +726,10 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
         /^x-pack\/solutions\/security\/plugins\/elastic_assistant\/server\/lib\/prompt\/tool_prompts\.ts$/,
         /^x-pack\/solutions\/security\/plugins\/elastic_assistant\/server\/lib\/prompt\/defend_insight_prompts\.ts$/,
         /^x-pack\/solutions\/security\/plugins\/elastic_assistant\/server\/lib\/prompt\/prompts\.ts$/,
-        /^\.buildkite\/pipelines\/pull_request\/prompt_changes\.yml/,
+        /^\.buildkite\/pipeline-utils\/step-library\/steps\/prompt_changes\.ts/,
       ])
     ) {
-      pipeline.push(
-        getPipeline('.buildkite/pipelines/pull_request/prompt_changes.yml', cancelable)
-      );
+      pipeline.push(renderSteps(promptChanges(), cancelOnGate));
     }
 
     // Run Saved Objects checks systematically
@@ -737,8 +742,8 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
       GITHUB_PR_LABELS.includes('ci:workflow-oom-test') ||
       // Scout suite: changes to its own Scout tests must still trigger it.
       (await doAnyChangesMatch([
-        /^src\/platform\/plugins\/shared\/workflows_management\/common\/schema/,
-        /^src\/platform\/plugins\/shared\/workflows_management\/server\/.*internal_actions/,
+        /^x-pack\/platform\/plugins\/shared\/workflows_management\/common\/schema/,
+        /^x-pack\/platform\/plugins\/shared\/workflows_management\/server\/.*internal_actions/,
         /^src\/platform\/packages\/shared\/workflows\//,
         /^\.buildkite\/pipeline-utils\/step-library\/steps\/workflows_oom_testing\.ts/,
         /^\.buildkite\/scripts\/steps\/test\/scout\/workflows_oom_testing\.sh/,
@@ -769,13 +774,14 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     }
 
     if (GITHUB_PR_LABELS.includes('ci:run-code-quality')) {
-      pipeline.push(getPipeline('.buildkite/pipelines/pull_request/code_quality.yml', cancelable));
+      pipeline.push(renderSteps(codeQuality(), cancelOnGate));
     }
 
     // post_build is not cancelable — cleanup/reporting should always run
     pipeline.push(renderSteps(postBuildSteps()));
 
     flushCancelOnGateFailureMetadata();
+    await frequentCancellationsTip;
     emitPipeline(pipeline);
   } catch (ex) {
     console.error('Error while generating the pipeline steps: ' + ex.message, ex);

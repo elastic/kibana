@@ -14,12 +14,11 @@ export type DependencySentenceId =
   | 'contextEngineAttack'
   | 'contextEngineEndpoint'
   | 'contextEngineHunt'
-  | 'alertAnalysisOff'
-  | 'alertAnalysisWorkflowMissing'
   | 'attackDiscoveryOff'
   | 'attackDiscoveryUnavailable'
   | 'defendMissing'
   | 'threatWorkflowOff'
+  | 'threatEnrichOff'
   | 'unverified'
   | 'unverifiedThreatWorkflow';
 
@@ -35,7 +34,7 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
       return (
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.contextEngineCoverageSentence"
-          defaultMessage="{label} is off, so Rule Coverage can't process coverage records from Continuous Threat Hunt."
+          defaultMessage="{label} is needed to receive detection gaps from Continuous Threat Hunt."
           values={{ label }}
         />
       );
@@ -43,7 +42,7 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
       return (
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.contextEngineAttackSentence"
-          defaultMessage="{label} is off, so Attack Discovery findings won't reach Endpoint Analysis."
+          defaultMessage="{label} is needed for Endpoint Analysis to analyze these attacks."
           values={{ label }}
         />
       );
@@ -51,7 +50,7 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
       return (
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.contextEngineEndpointSentence"
-          defaultMessage="{label} is off, so Endpoint Analysis can't read or update investigation records."
+          defaultMessage="{label} is needed to read and update investigations."
           values={{ label }}
         />
       );
@@ -59,23 +58,7 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
       return (
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.contextEngineHuntSentence"
-          defaultMessage="{label} is off, so Continuous Threat Hunt can't write coverage records for Rule Coverage."
-          values={{ label }}
-        />
-      );
-    case 'alertAnalysisOff':
-      return (
-        <FormattedMessage
-          id="xpack.alertzero.workerDependencies.alertAnalysisOffSentence"
-          defaultMessage="{label} is off, so Alert Triage can't analyze alerts."
-          values={{ label }}
-        />
-      );
-    case 'alertAnalysisWorkflowMissing':
-      return (
-        <FormattedMessage
-          id="xpack.alertzero.workerDependencies.alertAnalysisWorkflowMissingSentence"
-          defaultMessage="{label} is missing or disabled, so Alert Triage can't analyze alerts."
+          defaultMessage="{label} is needed for Rule Coverage to review the gaps this Worker finds."
           values={{ label }}
         />
       );
@@ -83,7 +66,7 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
       return (
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.attackDiscoveryOffSentence"
-          defaultMessage="{label} are off, so Attack Discovery can't generate discoveries."
+          defaultMessage="{label} are needed to find potential attacks."
           values={{ label }}
         />
       );
@@ -99,7 +82,7 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
       return (
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.defendMissingSentence"
-          defaultMessage="{label} is not set up, so Endpoint Analysis can't investigate hosts."
+          defaultMessage="{label} is needed to investigate hosts."
           values={{ label }}
         />
       );
@@ -107,7 +90,15 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
       return (
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.threatWorkflowOffSentence"
-          defaultMessage="{label} workflow is off, so Continuous Threat Hunt may have no reports to investigate."
+          defaultMessage="The {label} workflow is needed to get new threat reports."
+          values={{ label }}
+        />
+      );
+    case 'threatEnrichOff':
+      return (
+        <FormattedMessage
+          id="xpack.alertzero.workerDependencies.threatEnrichOffSentence"
+          defaultMessage="The {label} workflow is needed to search for indicators from new reports."
           values={{ label }}
         />
       );
@@ -115,7 +106,7 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
       return (
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.unverifiedSentence"
-          defaultMessage="{label} could not be verified. Try again or ask an administrator to check access."
+          defaultMessage="Couldn't check {label}. Try again, or ask an administrator to check your access."
           values={{ label }}
         />
       );
@@ -123,7 +114,7 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
       return (
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.unverifiedThreatWorkflowSentence"
-          defaultMessage="{label} workflow could not be verified. Try again or ask an administrator to check access and restore it if missing."
+          defaultMessage="Couldn't check the {label} workflow. Try again, or ask an administrator to check your access and restore the workflow if it's missing."
           values={{ label }}
         />
       );

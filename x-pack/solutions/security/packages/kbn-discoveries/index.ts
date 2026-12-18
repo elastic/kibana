@@ -12,7 +12,9 @@ export { getLlmType } from './impl/lib/helpers/get_llm_type';
 export {
   extractJson,
   getFormatInstructionsFromZodV4Schema,
+  getModelRefusalErrorMessage,
   getStructuredGenerationPrompt,
+  handleModelRefusal,
 } from './impl/lib/langchain';
 export {
   getGenerateNode,
@@ -77,14 +79,18 @@ export {
   replaceAnonymizedValuesWithOriginalValues,
 } from './impl/attack_discovery/anonymization';
 export {
+  aliasAlertIds,
   ATTACK_DISCOVERY_GRAPH_RUN_NAME,
   ATTACK_DISCOVERY_TAG,
   getAnonymizedAlerts,
   getAttackDiscoveriesGenerationSchema,
   getCombinedAttackDiscoveryPrompt,
   getDefaultAttackDiscoveryGraph,
+  restoreAlertIds,
+  restoreAlertIdsInDocuments,
 } from './impl/attack_discovery/graphs';
 export type {
+  AliasedAlerts,
   AttackDiscoveryPrompts,
   AttackDiscoveryTemplateCompletion,
   AttackDiscoveryTemplatePhase,
@@ -93,6 +99,7 @@ export type {
   DefaultAttackDiscoveryGraph,
   GenerationPrompts,
   GetDefaultAttackDiscoveryGraphParams,
+  RestoreAliasesStats,
 } from './impl/attack_discovery/graphs';
 export {
   ATTACK_DISCOVERY_TEMPLATE_ID,
@@ -135,6 +142,7 @@ export {
   writeAttackDiscoveryEvent,
 } from './impl/attack_discovery/persistence/event_logging';
 export type { EventLogRefresher } from './impl/attack_discovery/persistence/event_logging';
+export type { ElasticAssistantStart } from './impl/attack_discovery/generation/types';
 
 // Defend Insights
 export {

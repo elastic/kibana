@@ -8,17 +8,21 @@
 import React, { useMemo } from 'react';
 import {
   EuiToolTip,
-  EuiIcon,
   getDefaultEuiMarkdownParsingPlugins,
   getDefaultEuiMarkdownProcessingPlugins,
 } from '@elastic/eui';
 import type { PluggableList } from 'unified';
 import { sortedCommandDefinitions } from '../../conversation_input/message_editor/command_menu';
-import { IMAGE_ATTACHMENT_SCHEME } from '../../conversation_input/message_editor/image_placeholder';
+import { unescapeLinkText } from '../../conversation_input/message_editor/command_badge/command_badge_serializer';
+import {
+  ATTACHMENT_KINDS,
+  isPlaceholderKind,
+} from '../../conversation_input/message_editor/attachment_placeholder';
 import {
   createConversationMarkdownComponents,
   esqlLanguagePlugin,
 } from '../response/markdown_plugins';
+import { AttachmentBadge } from './attachment_badge';
 import {
   useUserMessageTextStyles,
   type UserMessageTextStyles,
@@ -35,7 +39,7 @@ export const ALLOWED_LINK_PROTOCOLS = [
   'http:',
   'mailto:',
   ...sortedCommandDefinitions.map((definition) => `${definition.scheme}:`),
-  `${IMAGE_ATTACHMENT_SCHEME}:`,
+  ...ATTACHMENT_KINDS.map((kind) => `${kind}:`),
 ];
 
 export const parseSchemeAndPath = (href: string): { scheme: string; path: string } | undefined => {
@@ -52,7 +56,7 @@ export const decodeBadgeName = (path: string): string => {
   }
 };
 
-const BADGE_LINK_PATTERN = /\[([^\]]+)\]\((\w+):\/\/([^)]*)\)/g;
+const BADGE_LINK_PATTERN = /\[((?:\\.|[^\]\\])+)\]\((\w+):\/\/([^)]*)\)/g;
 // Characters EUI's markdown parser (GFM mode) can backslash-escape.
 const ESCAPABLE_MARKDOWN_CHARACTERS = /[\\`*{}[\]()#+\-.!_>~|]/g;
 
@@ -60,12 +64,15 @@ const ESCAPABLE_MARKDOWN_CHARACTERS = /[\\`*{}[\]()#+\-.!_>~|]/g;
 export const escapeCommandBadgeLabels = (text: string): string =>
   text.replace(BADGE_LINK_PATTERN, (link, label: string, scheme: string, rest: string) =>
     COMMAND_SCHEMES.has(scheme)
-      ? `[${label.replace(ESCAPABLE_MARKDOWN_CHARACTERS, '\\$&')}](${scheme}://${rest})`
+      ? `[${unescapeLinkText(label).replace(
+          ESCAPABLE_MARKDOWN_CHARACTERS,
+          '\\$&'
+        )}](${scheme}://${rest})`
       : link
   );
 
 interface UseUserMessageMarkdownPluginsArgs {
-  onHoverImage?: (name: string | null) => void;
+  onHoverAttachment?: (name: string | null) => void;
   onLinkClick: (href: string, e: React.MouseEvent<HTMLAnchorElement>) => void;
 }
 
@@ -77,7 +84,7 @@ interface UserMessageMarkdownPlugins {
 
 /** Markdown plugins for user messages. Badge links render as badges. */
 export const useUserMessageMarkdownPlugins = ({
-  onHoverImage,
+  onHoverAttachment,
   onLinkClick,
 }: UseUserMessageMarkdownPluginsArgs): UserMessageMarkdownPlugins => {
   const styles = useUserMessageTextStyles();
@@ -102,22 +109,15 @@ export const useUserMessageMarkdownPlugins = ({
         const { href, children } = props;
         const parsed = href ? parseSchemeAndPath(href) : undefined;
 
-        if (parsed?.scheme === IMAGE_ATTACHMENT_SCHEME) {
+        if (parsed && isPlaceholderKind(parsed.scheme)) {
           const name = decodeBadgeName(parsed.path);
           return (
-            <EuiToolTip content={name} disableScreenReaderOutput>
-              <span
-                css={styles.imageBadgeWrapper}
-                tabIndex={0}
-                onMouseEnter={onHoverImage ? () => onHoverImage(name) : undefined}
-                onMouseLeave={onHoverImage ? () => onHoverImage(null) : undefined}
-              >
-                <EuiIcon type="image" size="s" aria-hidden={true} />
-                <span className="image-badge-label" css={styles.imageBadgeInner}>
-                  {name}
-                </span>
-              </span>
-            </EuiToolTip>
+            <AttachmentBadge
+              name={name}
+              iconType={parsed.scheme === 'image' ? 'image' : 'document'}
+              styles={styles}
+              onHoverAttachment={onHoverAttachment}
+            />
           );
         }
 
@@ -142,7 +142,7 @@ export const useUserMessageMarkdownPlugins = ({
         [rehypeToReactPlugin, rehypeToReactOptions],
       ] as PluggableList,
     };
-  }, [styles, onHoverImage, onLinkClick]);
+  }, [styles, onHoverAttachment, onLinkClick]);
 
   return { parsingPluginList, processingPluginList, styles };
 };

@@ -8,6 +8,7 @@
 import { createServer, type Server } from 'http';
 import type { ApiClientFixture, ApiClientResponse, KbnClient } from '@kbn/scout-oblt';
 import { COMMON_HEADERS } from './constants';
+import { spacePath, type InvestigationRequestOptions } from './helpers';
 
 /**
  * Helpers for the investigation write path. Investigations are Agent Builder conversations read
@@ -18,20 +19,23 @@ import { COMMON_HEADERS } from './constants';
 const START_PATH = 'internal/nightshift/investigations';
 const SLACK_THREAD_PATH = 'internal/nightshift/investigations/_slack_thread';
 const SHARED_INVESTIGATIONS_PATH = 'internal/investigations/investigations';
-const WORKFLOWS_PATH = '/api/workflows';
+export const WORKFLOWS_PATH = '/api/workflows';
 const WORKFLOWS_API_VERSION = '2023-10-31';
-const INVESTIGATION_WORKFLOW_ID = 'system-nightshift-investigation';
+export const INVESTIGATION_WORKFLOW_ID = 'system-nightshift-investigation';
 
 const SHARED_API_HEADERS = { ...COMMON_HEADERS, 'elastic-api-version': '1' } as const;
-const WORKFLOWS_HEADERS = { ...COMMON_HEADERS, 'elastic-api-version': WORKFLOWS_API_VERSION };
+export const WORKFLOWS_HEADERS = {
+  ...COMMON_HEADERS,
+  'elastic-api-version': WORKFLOWS_API_VERSION,
+};
 
 const POLL_INTERVAL_MS = 1_000;
-const POLL_TIMEOUT_MS = 150_000;
+export const POLL_TIMEOUT_MS = 150_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Polls `read` until `done` accepts its result, failing with `label` after the timeout. */
-const pollUntil = async <T>(
+export const pollUntil = async <T>(
   label: string,
   read: () => Promise<T>,
   done: (value: T) => boolean
@@ -70,9 +74,10 @@ export interface SharedInvestigation {
 export const startInvestigation = (
   apiClient: ApiClientFixture,
   cookieHeader: Record<string, string>,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  { spaceId }: InvestigationRequestOptions = {}
 ): Promise<ApiClientResponse> =>
-  apiClient.post(START_PATH, {
+  apiClient.post(spacePath(START_PATH, spaceId), {
     headers: { ...COMMON_HEADERS, ...cookieHeader },
     body,
     responseType: 'json',
@@ -81,9 +86,10 @@ export const startInvestigation = (
 export const getSharedInvestigation = (
   apiClient: ApiClientFixture,
   cookieHeader: Record<string, string>,
-  id: string
+  id: string,
+  { spaceId }: InvestigationRequestOptions = {}
 ): Promise<ApiClientResponse> =>
-  apiClient.get(`${SHARED_INVESTIGATIONS_PATH}/${id}`, {
+  apiClient.get(spacePath(`${SHARED_INVESTIGATIONS_PATH}/${id}`, spaceId), {
     headers: { ...SHARED_API_HEADERS, ...cookieHeader },
     responseType: 'json',
   });
@@ -121,11 +127,12 @@ export const waitForInvestigation = async (
 export const waitForInvestigationInProgress = async (
   apiClient: ApiClientFixture,
   cookieHeader: Record<string, string>,
-  id: string
+  id: string,
+  options: InvestigationRequestOptions = {}
 ): Promise<SharedInvestigation> => {
   const response = await pollUntil(
     `investigation ${id} in progress`,
-    () => getSharedInvestigation(apiClient, cookieHeader, id),
+    () => getSharedInvestigation(apiClient, cookieHeader, id, options),
     ({ statusCode, body }) =>
       statusCode === 200 &&
       (body as SharedInvestigation).subjects.length >= 1 &&
@@ -163,15 +170,40 @@ export const findOrCreateSlackThread = (
  */
 export const NIGHTSHIFT_SCOUT_LLM_PORT = 8095;
 
+const LISTEN_ATTEMPTS = 20;
+const LISTEN_RETRY_DELAY_MS = 500;
+
+/**
+ * Listens on the Scout LLM port. The port is fixed and shared by every suite's LLM endpoint, so a
+ * port still busy for a moment is retried briefly before failing.
+ */
+export const listenOnScoutLlmPort = async (server: Server): Promise<void> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(NIGHTSHIFT_SCOUT_LLM_PORT, '127.0.0.1', () => {
+          server.off('error', reject);
+          resolve();
+        });
+      });
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || attempt >= LISTEN_ATTEMPTS) {
+        throw error;
+      }
+      await sleep(LISTEN_RETRY_DELAY_MS);
+    }
+  }
+};
+
 /**
  * An LLM endpoint that accepts connections and never answers, so the investigation agent stays
  * on its first model call and the investigation stays in progress without a real LLM.
  */
 export const startUnresponsiveLlm = async (): Promise<{ close: () => void }> => {
   const server: Server = createServer(() => {});
-  await new Promise<void>((resolve) =>
-    server.listen(NIGHTSHIFT_SCOUT_LLM_PORT, '127.0.0.1', resolve)
-  );
+  await listenOnScoutLlmPort(server);
   return {
     close: () => {
       server.closeAllConnections();
@@ -183,22 +215,23 @@ export const startUnresponsiveLlm = async (): Promise<{ close: () => void }> => 
 /** Cancels every run of a workflow, by default the investigation workflow. */
 export const cancelWorkflowRuns = async (
   kbnClient: KbnClient,
-  workflowId = INVESTIGATION_WORKFLOW_ID
+  workflowId = INVESTIGATION_WORKFLOW_ID,
+  { spaceId }: InvestigationRequestOptions = {}
 ): Promise<void> => {
   await kbnClient.request({
     method: 'POST',
-    path: `${WORKFLOWS_PATH}/workflow/${workflowId}/executions/cancel`,
+    path: `${spaceId ? `/s/${spaceId}` : ''}${WORKFLOWS_PATH}/workflow/${workflowId}/executions/cancel`,
     headers: WORKFLOWS_HEADERS,
     ignoreErrors: [404],
   });
 };
 
-interface WorkflowExecution {
+export interface WorkflowExecution {
   id: string;
   status: string;
 }
 
-const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled', 'timed_out', 'skipped'];
+export const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled', 'timed_out', 'skipped'];
 
 /**
  * Cancels the investigation's runs, so a follow-up queued behind a run stuck on the unresponsive

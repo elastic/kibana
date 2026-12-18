@@ -30,25 +30,9 @@ export async function mockPackagePoliciesEmpty(page: ScoutPage) {
 // Cloud connectors
 // ---------------------------------------------------------------------------
 
-export interface MockCloudConnector {
-  id: string;
-  name: string;
-  cloudProvider: 'aws' | 'azure' | 'gcp';
-  vars: Record<string, unknown>;
-}
-
-function buildMockConnector(
-  id: string,
-  name: string,
-  cloudProvider: 'aws' | 'azure' | 'gcp',
-  vars: Record<string, unknown>
-): MockCloudConnector {
-  return { id, name, cloudProvider, vars };
-}
-
 /**
  * Intercepts GET /api/fleet/cloud_connectors and returns an empty list.
- * Lets POST/PUT/DELETE pass through (or be caught by mockCloudConnectorsCreate).
+ * Lets POST/PUT/DELETE pass through.
  */
 export async function mockCloudConnectorsEmpty(page: ScoutPage) {
   await page.route(/\/api\/fleet\/cloud_connectors/, async (route, request) => {
@@ -57,44 +41,6 @@ export async function mockCloudConnectorsEmpty(page: ScoutPage) {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ items: [], total: 0 }),
-      });
-    } else {
-      await route.continue();
-    }
-  });
-}
-
-/**
- * Intercepts POST /api/fleet/cloud_connectors, captures the request body,
- * and returns a mock connector. GET requests return an empty list.
- */
-export async function mockCloudConnectorsCreate(
-  page: ScoutPage,
-  onCapture: (body: Record<string, unknown>) => void
-) {
-  await page.route(/\/api\/fleet\/cloud_connectors/, async (route, request) => {
-    if (request.method() === 'GET') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ items: [], total: 0 }),
-      });
-    } else if (request.method() === 'POST') {
-      const body = request.postDataJSON() as Record<string, unknown>;
-      onCapture(body);
-      const mockId = `mock-connector-${Date.now()}`;
-      const connector = buildMockConnector(
-        mockId,
-        (body.name as string) ?? 'mock-connector',
-        (body.cloudProvider as 'aws' | 'azure' | 'gcp') ?? 'aws',
-        (body.vars as Record<string, unknown>) ?? {}
-      );
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          item: { ...connector, id: mockId, created_at: new Date().toISOString() },
-        }),
       });
     } else {
       await route.continue();

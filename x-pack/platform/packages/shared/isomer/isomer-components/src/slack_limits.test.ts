@@ -16,10 +16,10 @@ import type {
   SlackBlock,
   SlackRichTextBlockElement,
   SlackRichTextInline,
-  SlackSectionBlock,
-  SlackTableBlock,
 } from '@elastic/isomer-sdk/slack';
 import { SLACK_LIMITS } from '@elastic/isomer-sdk/slack';
+
+import type { SlackSectionBlock, SlackTableBlock } from './lib';
 
 import { componentsPack } from './pack';
 import type { CodeNode, FieldsNode, LinkNode, TableNode } from './primitives';
@@ -54,7 +54,7 @@ const firstField = (blocks: SlackBlock[]) =>
 
 const sectionText = (blocks: SlackBlock[]) => {
   const [block] = blocks;
-  return block?.type === 'section' ? block.text?.text ?? '' : '';
+  return block?.type === 'section' ? (block.text?.text ?? '') : '';
 };
 
 const fieldsNode = (fill: string): FieldsNode => ({

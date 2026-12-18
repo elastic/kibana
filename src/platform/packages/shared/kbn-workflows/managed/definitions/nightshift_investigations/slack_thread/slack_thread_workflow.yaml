@@ -142,6 +142,8 @@ steps:
 
               {{ event.text }}
             investigation_id: '{{ steps.find_investigation.output.investigation_id }}'
+            context:
+              entry_point: slack
         on-failure:
           continue: true
 
@@ -219,8 +221,6 @@ steps:
           threadTs: '{{ event.threadId | default: event.messageId }}'
           text: '{{ variables.result_text }}'
           blocks: '${{ variables.result_blocks }}'
-        on-failure:
-          continue: true
 
       - name: set_result_message
         type: data.set

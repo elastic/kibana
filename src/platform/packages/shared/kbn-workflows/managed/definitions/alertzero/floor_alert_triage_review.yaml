@@ -367,12 +367,14 @@ steps:
   # One value per outcome so every branch below is a single comparison (if-conditions
   # take no filters, and `and`/`or` have no precedence). `decision` and `status` are
   # separate axes (D48): an approved close ends `succeeded`, a dismissal ends with
-  # `decision: dismissed`, and an unanswered deadline ends `expired` with no decision.
+  # `decision: dismissed`, and an unanswered deadline ends `expired` with no decision. A gate
+  # that stopped before its deadline ends `aborted`, also with no decision, so it takes the
+  # expired branch.
   - name: resolve_proposal_outcome
     type: data.set
     with:
       proposal_outcome: >-
-        {% if steps.create_fp_proposal.output.status == 'succeeded' %}approved{% elsif steps.create_fp_proposal.output.decision == 'dismissed' %}dismissed{% elsif steps.create_fp_proposal.output.status == 'expired' %}expired{% else %}unknown{% endif %}
+        {% if steps.create_fp_proposal.output.status == 'succeeded' %}approved{% elsif steps.create_fp_proposal.output.decision == 'dismissed' %}dismissed{% elsif steps.create_fp_proposal.output.status == 'expired' or steps.create_fp_proposal.output.status == 'aborted' %}expired{% else %}unknown{% endif %}
 
   - name: handle_approved
     type: if
@@ -399,6 +401,32 @@ steps:
         type: data.set
         with:
           failed_retag_count: "${{ steps.retag_approved_leftovers.output.failed | default: 0 }}"
+
+      # The proposal API does not expose the close action's output, so the comment cannot read how
+      # many alerts were already closed. The close sets `false_positive`, so a live alert that is
+      # closed with another reason was closed by an analyst first. The comment about them is
+      # posted only when there are some. If this search fails the comment is left out.
+      - name: count_analyst_closed
+        type: elasticsearch.search
+        on-failure:
+          retry:
+            max-attempts: 3
+            delay: 5s
+          continue: true
+        with:
+          index: ".alerts-security.alerts-{{ workflow.spaceId }}"
+          size: 0
+          track_total_hits: true
+          query:
+            bool:
+              filter:
+                - terms:
+                    _id: "${{ variables.live_alert_ids }}"
+                - term:
+                    kibana.alert.workflow_status: closed
+              must_not:
+                - term:
+                    kibana.alert.workflow_reason: false_positive
 
       # Everything the analyst approved has already happened by this point: the alerts are
       # closed and the proposal is `succeeded`. Failing the run on the bookkeeping patch
@@ -435,15 +463,49 @@ steps:
           investigation_id: "{{ inputs.conversation_id }}"
           close_reason: false_positive
 
-      - name: post_comment_outcome_approved
+      # The Investigation and the proposal card already show who approved and what closed, so
+      # the only thing worth a comment is a re-tag that did not finish: some alerts may still
+      # carry az:false_positive although the approval did not close them.
+      - name: post_comment_retag_incomplete_approved
         type: ai.conversation.add_user_message
+        if: "${{ steps.retag_approved_leftovers.error != blank or variables.failed_retag_count > 0 }}"
         on-failure:
           continue: true
         with:
           author_name: "{{ consts.author_name }}"
           conversation_id: "{{ inputs.conversation_id }}"
           message: >-
-            Proposal {{ steps.get_proposal.output.decision | default: 'approved' }}{% if steps.get_proposal.output.decidedBy %} by @{{ steps.get_proposal.output.decidedBy.username }}{% endif %}. {{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} closed as false positive.{% if steps.retag_approved_leftovers.output.matched > 0 %} {{ steps.retag_approved_leftovers.output.matched }} open alert{% if steps.retag_approved_leftovers.output.matched != 1 %}s{% endif %} that {% if steps.retag_approved_leftovers.output.matched != 1 %}were{% else %}was{% endif %} not part of the approved closure {% if steps.retag_approved_leftovers.output.matched != 1 %}were{% else %}was{% endif %} re-tagged az:inconclusive.{% endif %}{% if steps.retag_approved_leftovers.error != blank or variables.failed_retag_count > 0 %} ⚠️ Re-tagging the alerts that were not part of the approved closure did not fully succeed, so some may still be tagged az:false_positive.{% endif %}
+            ⚠️ Re-tagging the alerts that were not part of the approved closure did not fully succeed, so some may still be tagged az:false_positive.
+
+      # The approval closes the Investigation as a false positive, so say when some of the alerts
+      # were not closed by it. They kept the reason the analyst gave. The approver is not named.
+      - name: post_comment_already_closed_approved
+        type: ai.conversation.add_user_message
+        if: "${{ steps.count_analyst_closed.output.hits.total.value > 0 }}"
+        on-failure:
+          continue: true
+        with:
+          author_name: "{{ consts.author_name }}"
+          conversation_id: "{{ inputs.conversation_id }}"
+          message: >-
+            {{ steps.count_analyst_closed.output.hits.total.value }} of {{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} {% if steps.count_analyst_closed.output.hits.total.value == 1 %}was{% else %}were{% endif %} already closed by an analyst before this proposal was approved, so the approval did not change {% if steps.count_analyst_closed.output.hits.total.value == 1 %}it{% else %}them{% endif %}. {% if steps.count_analyst_closed.output.hits.total.value == 1 %}It keeps{% else %}They keep{% endif %} the close reason the analyst chose, not false positive.
+
+      # Remember the exact patterns the analyst approved, so later alerts can be matched
+      # without the model. The alerts are closed already: a store that is off, denied or down
+      # must not fail a finished approval, and the step reports why instead of throwing.
+      # It reads the live revision's alerts, so a failed live read stores nothing.
+      - name: store_fp_decisions_after_approval
+        type: alertzero.triage.storeFpDecisions
+        if: "${{ steps.get_live_revision.error == blank }}"
+        on-failure:
+          continue: true
+        with:
+          outcome: approved
+          alert_ids: "${{ variables.live_alert_ids }}"
+          autonomy: "${{ inputs.autonomy | default: 'manual' }}"
+          proposal_id: "{{ steps.create_fp_proposal.output.proposalId }}"
+          investigation_id: "{{ inputs.conversation_id }}"
+          approver: "{{ steps.get_proposal.output.decidedBy.username }}"
 
   - name: handle_dismissed
     type: if
@@ -487,6 +549,21 @@ steps:
             with:
               failed_retag_count: "${{ steps.retag_dismissed_alerts.output.failed | default: variables.fp_candidate_count }}"
 
+          # A dismissed pattern is not proposed again for a while. Same failure tolerance as the
+          # approval's store: the dismissal has landed.
+          - name: store_fp_decisions_after_dismissal
+            type: alertzero.triage.storeFpDecisions
+            if: "${{ steps.get_live_revision.error == blank }}"
+            on-failure:
+              continue: true
+            with:
+              outcome: dismissed
+              alert_ids: "${{ variables.live_alert_ids }}"
+              autonomy: "${{ inputs.autonomy | default: 'manual' }}"
+              proposal_id: "{{ steps.create_fp_proposal.output.proposalId }}"
+              investigation_id: "{{ inputs.conversation_id }}"
+              approver: "{{ steps.get_proposal.output.decidedBy.username }}"
+
           # Same failure tolerance as close_investigation_after_approval: the decision has
           # landed, so a failed bookkeeping patch must not fail the run.
           - name: close_investigation_after_dismissal
@@ -526,7 +603,7 @@ steps:
               author_name: "{{ consts.author_name }}"
               conversation_id: "{{ inputs.conversation_id }}"
               message: >-
-                Proposal {{ steps.get_proposal.output.decision | default: 'dismissed' }}{% if steps.get_proposal.output.decidedBy %} by @{{ steps.get_proposal.output.decidedBy.username }}{% endif %} (reason: {{ steps.get_proposal.output.dismissReason | default: 'not specified' }}). {% if variables.failed_retag_count > 0 %}{{ variables.fp_candidate_count | minus: variables.failed_retag_count }} of {{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} re-tagged {{ variables.dismissed_tag }}; {{ variables.failed_retag_count }} failed after retries and {% if variables.failed_retag_count == 1 %}needs{% else %}need{% endif %} manual re-tagging.{% else %}{{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} re-tagged {{ variables.dismissed_tag }}.{% endif %}{% if steps.get_proposal.output.rationale != blank %} Rationale: "{{ steps.get_proposal.output.rationale | truncate: 500 | escape }}".{% endif %}{% if steps.get_live_revision.error != blank %} The live revision could not be read, so joined alerts may still be tagged az:false_positive; this Investigation stays open.{% endif %}
+                Proposal {{ steps.get_proposal.output.decision | default: 'dismissed' }} (reason: {{ steps.get_proposal.output.dismissReason | default: 'not specified' }}). {% if variables.failed_retag_count > 0 %}{{ variables.fp_candidate_count | minus: variables.failed_retag_count }} of {{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} re-tagged {{ variables.dismissed_tag }}; {{ variables.failed_retag_count }} failed after retries and {% if variables.failed_retag_count == 1 %}needs{% else %}need{% endif %} manual re-tagging.{% else %}{{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} re-tagged {{ variables.dismissed_tag }}.{% endif %}{% if steps.get_proposal.output.rationale != blank %} Rationale: "{{ steps.get_proposal.output.rationale | truncate: 500 | escape }}".{% endif %}{% if steps.get_live_revision.error != blank %} The live revision could not be read, so joined alerts may still be tagged az:false_positive; this Investigation stays open.{% endif %}
         else:
           - name: retag_dismissed_read_failed
             type: alertzero.triage.retagProposalAlerts
@@ -560,9 +637,10 @@ steps:
                 This Investigation stays open for manual follow-up.
 
   # Expiry is not a dismissal: nobody rejected the verdict, so the alerts keep `az:model_fp`. They
-  # leave `az:false_positive`, which nothing would revisit. The gate also settles as expired when
-  # an approved close failed and its re-parked retry ran out of time, and that failed attempt
-  # may have closed some alerts, so the comment below does not claim they are all open.
+  # leave `az:false_positive`, which nothing would revisit. The gate also settles as expired or
+  # aborted when an approved close failed and its re-parked retry ran out of time or attempts,
+  # and that failed attempt may have closed some alerts, so the comment below does not claim
+  # they are all open.
   - name: handle_expired
     type: if
     condition: "${{ variables.proposal_outcome == 'expired' }}"
@@ -620,11 +698,11 @@ steps:
           author_name: "{{ consts.author_name }}"
           conversation_id: "{{ inputs.conversation_id }}"
           message: >-
-            The closure proposal expired before a closure was completed. {% if variables.failed_retag_count > 0 %}{{ variables.fp_candidate_count | minus: variables.failed_retag_count }} of {{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} re-tagged az:inconclusive; {{ variables.failed_retag_count }} failed after retries and {% if variables.failed_retag_count == 1 %}needs{% else %}need{% endif %} manual re-tagging.{% else %}{{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} {% if variables.fp_candidate_count == 1 %}is{% else %}are{% endif %} re-tagged az:inconclusive.{% endif %} If a closure attempt partially succeeded before the proposal expired, some may already be closed, so check each alert's workflow_status rather than assuming {% if variables.fp_candidate_count == 1 %}it is{% else %}they are{% endif %} still open.{% if steps.get_live_revision.error != blank %} The live revision could not be read, so joined alerts may still be tagged az:false_positive; this Investigation stays open.{% endif %}
+            The closure proposal {% if steps.create_fp_proposal.output.status == 'aborted' %}was aborted{% else %}expired{% endif %} before a closure was completed. {% if variables.failed_retag_count > 0 %}{{ variables.fp_candidate_count | minus: variables.failed_retag_count }} of {{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} re-tagged az:inconclusive; {{ variables.failed_retag_count }} failed after retries and {% if variables.failed_retag_count == 1 %}needs{% else %}need{% endif %} manual re-tagging.{% else %}{{ variables.fp_candidate_count }} alert{% if variables.fp_candidate_count != 1 %}s{% endif %} {% if variables.fp_candidate_count == 1 %}is{% else %}are{% endif %} re-tagged az:inconclusive.{% endif %} If a closure attempt partially succeeded before the proposal {% if steps.create_fp_proposal.output.status == 'aborted' %}was aborted{% else %}expired{% endif %}, some may already be closed, so check each alert's workflow_status rather than assuming {% if variables.fp_candidate_count == 1 %}it is{% else %}they are{% endif %} still open.{% if steps.get_live_revision.error != blank %} The live revision could not be read, so joined alerts may still be tagged az:false_positive; this Investigation stays open.{% endif %}
 
-  # Defensive branch. The gate settles as succeeded, dismissed or expired: a failed close
-  # action is recorded `failed`, cloned and re-parked for another decision, and an
-  # exhausted attempt budget settles as `expired`, so this review never sees `failed`.
+  # Defensive branch. The gate settles as succeeded, dismissed, expired or aborted: a failed
+  # close action is recorded `failed`, cloned and re-parked for another decision, and an
+  # exhausted attempt budget settles as `aborted`, so this review never sees `failed`.
   # Anything else means the gate contract changed. Leave the Investigation open so an
   # analyst looks at it.
   - name: handle_unknown_outcome
@@ -663,7 +741,8 @@ steps:
           message: >-
             ⚠️ The closure proposal ended in an unexpected state (status: "{{ steps.create_fp_proposal.output.status | default: 'unknown' }}"). Some of the {{ variables.fp_candidate_count }} candidate alert{% if variables.fp_candidate_count != 1 %}s{% endif %} may already be closed if a closure attempt partially succeeded before this outcome — check each alert's workflow_status rather than assuming all remain open. {% if variables.failed_retag_count > 0 %}{{ variables.fp_candidate_count | minus: variables.failed_retag_count }} of {{ variables.fp_candidate_count }} were re-tagged az:inconclusive; {{ variables.failed_retag_count }} failed after retries and {% if variables.failed_retag_count == 1 %}needs{% else %}need{% endif %} manual re-tagging.{% else %}The candidates were re-tagged az:inconclusive.{% endif %} This Investigation stays open for review.
 
-  # Telemetry: how the closure proposal settled, once its outcome has been applied.
+  # Telemetry: how the closure proposal settled, once its outcome has been applied. An `aborted`
+  # gate took the expired branch, but is reported as its own outcome.
   - name: report_closure_resolved
     type: alertzero.reportWorkerOutcome
     on-failure:
@@ -671,7 +750,9 @@ steps:
     with:
       event: alert_triage_closure_resolved
       outcome: |-
-        {%- if variables.proposal_outcome == 'approved' or variables.proposal_outcome == 'dismissed' or variables.proposal_outcome == 'expired' -%}
+        {%- if variables.proposal_outcome == 'expired' and steps.create_fp_proposal.output.status == 'aborted' -%}
+        aborted
+        {%- elsif variables.proposal_outcome == 'approved' or variables.proposal_outcome == 'dismissed' or variables.proposal_outcome == 'expired' -%}
         {{ variables.proposal_outcome }}
         {%- else -%}
         unknown

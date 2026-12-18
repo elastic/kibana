@@ -11,6 +11,7 @@ import type {
   AggregateQuery,
   ExecutionContextSearch,
   Filter,
+  ProjectRouting,
   Query,
   TimeRange,
 } from '@kbn/es-query';
@@ -28,6 +29,7 @@ import type { AllowedXYOverrides } from '@kbn/expression-xy-plugin/common';
 import type { AllowedPartitionOverrides } from '@kbn/expression-partition-vis-plugin/common';
 import type { AllowedGaugeOverrides } from '@kbn/expression-gauge-plugin/common';
 import type { Reference } from '@kbn/content-management-utils';
+import type { PublishesDiscoverParams } from '@kbn/discover-utils';
 import type {
   PublishesDataSources,
   PublishingSubject,
@@ -49,6 +51,7 @@ import type { InspectorOptions } from '@kbn/inspector-plugin/public';
 import type { DefaultInspectorAdapters, RenderMode } from '@kbn/expressions-plugin/common';
 import type { Ast } from '@kbn/interpreter';
 import type { SerializedDrilldowns } from '@kbn/embeddable-plugin/server';
+import type { LensXYOverlayProvidersConfig } from '../xy_overlay_providers/types';
 import type {
   IndexPatternMap,
   IndexPatternRef,
@@ -157,7 +160,7 @@ interface LensWithReferences {
   references?: Reference[];
 }
 
-export interface ViewInDiscoverCallbacks extends LensApiProps {
+export interface ViewInDiscoverCallbacks extends LensApiProps, PublishesDiscoverParams {
   canViewUnderlyingData$: PublishingSubject<boolean>;
   loadViewUnderlyingData: () => void;
   getViewUnderlyingDataArgs: () => ViewUnderlyingDataArgs | undefined;
@@ -311,6 +314,10 @@ export type LensComponentProps = Simplify<
        * Callback invoked with the Lens embeddable API once it is available
        */
       onApiAvailable?: (api: unknown) => void;
+      /**
+       * Runtime-only switches for registered XY overlay providers, never persisted
+       */
+      xyOverlayProviders?: LensXYOverlayProvidersConfig;
     }
 >;
 
@@ -341,6 +348,8 @@ export type LensRendererProps = Omit<LensRendererPrivateProps, 'hide_title' | 't
   hidePanelTitles?: boolean;
   timeRange?: TimeRange;
   parentApi?: unknown;
+  /** CPS project routing for the chart searches, unless the parent API publishes one. */
+  projectRouting?: ProjectRouting;
 };
 
 /**

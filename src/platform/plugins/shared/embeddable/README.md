@@ -84,6 +84,7 @@ The table below lists optional publishing package interfaces. Embeddables may im
 | PublishesBlockingError | Interface for publishing unrecoverable errors | Embeddable panel to display error state |
 | PublishesDataLoading | Interface for publishing when embeddable is loading | Auto refresh |  
 | PublishesDataSources | Interface for accessing the data sources (data views or ES\|QL datasets) an embeddable uses | Unified search bar type ahead, ACTION_CUSTOMIZE_PANEL, ACTION_EXPLORE_DATA |
+| PublishesDiscoverParams | Interface for publishing the params Discover opens a panel with (`@kbn/discover-utils`) | ACTION_OPEN_IN_DISCOVER |
 | PublishesDescription | Interface for accessing embeddable description | Panel title bar tooltip content, ACTION_CUSTOMIZE_PANEL |
 | PublishesWritableDescription | Interface for setting embeddable description | ACTION_CUSTOMIZE_PANEL |
 | PublishesRendered | Interface for publishing rendered complete | |
@@ -103,7 +104,7 @@ These interfaces may be used by actions to imperatively interact with specific e
 | Interface | Description | Used by |
 | --------- | ----------- | --------- |
 | HasVisualizeConfig | Interface for accessing Visualize embeddable state | ACTION_EDIT_IN_LENS, CONVERT_LEGACY_MARKDOWN_ACTION_ID, ACTION_DEPRECATION_BADGE |
-| LensApiCallbacks | Inteface implements Lens API | ADD_TO_EXISTING_CASE_ACTION_ID, ACTION_OPEN_IN_DISCOVER |
+| LensApiCallbacks | Inteface implements Lens API | ADD_TO_EXISTING_CASE_ACTION_ID |
 | PublishesSavedSearch | Interface for accessing Discover session embeddable state | generateCsvReport | 
 
 ### Embeddable panel
@@ -133,7 +134,7 @@ The table below lists the UiActions registered to embeddable panel triggers.
 | ACTION_EXPLORE_DATA | Explore underlying data | ON_OPEN_PANEL_MENU | PublishesDataSources |
 | ACTION_EXPORT_CSV | Exports raw data table to CSV | ON_OPEN_PANEL_MENU | HasInspectorAdapters |
 | openInspector | Opens inspector flyout | ON_OPEN_PANEL_MENU | HasInspectorAdapters |
-| ACTION_OPEN_IN_DISCOVER | Opens Discover application with  Lens embeddable data request context | ON_OPEN_PANEL_MENU | LensApiCallbacks |
+| ACTION_OPEN_IN_DISCOVER | Opens the panel's data in a new Discover tab | ON_OPEN_PANEL_MENU | PublishesDiscoverParams |
 | deletePanel | Removes embeddable from page | ON_OPEN_PANEL_MENU | |
 | ACTION_SHOW_CONFIG_PANEL | Opens read-only view of embeddable configuration | ON_OPEN_PANEL_MENU | HasReadOnlyCapabilities |
 | unlinkFromLibrary | Converts by-reference panel to by-value panel | ON_OPEN_PANEL_MENU | HasLibraryTransforms |
@@ -349,3 +350,26 @@ embeddableServerSetup.registerEmbeddableServerDefinition(
   }
 });
 ```
+
+### Panel type migrations (server)
+
+Dashboard and Canvas migrate stored panels from one embeddable type to other types **when they are
+read**. The stored saved object is not changed until it is saved with the migrated panel.
+
+- **Registration**: add `getReplacementPanel` to the source type's server definition, passed to
+  `registerEmbeddableServerDefinition`. The owner of the source type dispatches to other target types
+  itself.
+- **Replacement**: `getReplacementPanel(config)` is synchronous and receives one panel's config, as
+  the source type's `transformOut` returns it, or the stored config when the type has no
+  `transformOut`. Return `{ type, config }` to replace the panel with the given target `type`, or
+  `undefined` to leave it unchanged. If `getReplacementPanel` throws, Dashboard drops the panel with
+  a warning, and Canvas logs a warning and keeps the element as its stored type.
+- **Validation**: Dashboard validates a migrated panel against its target type's schema, if it has
+  one. A migrated panel whose target type has no schema is kept without validation, the same as any
+  other panel without a schema: Dashboard REST endpoints drop it, but the Dashboard app keeps it.
+  Canvas does not validate panel configs.
+- **One step per read**: only the migration for the panel's stored type runs. If the target type also
+  has a migration, it does not run until the dashboard is saved with the migrated panel and read
+  again. Migrate directly to the final type instead of registering a chain (`A → B` and `B → C`).
+- **Lookup**: containers get `getReplacementPanel` from `embeddableStart.getTransforms(type)`, with the
+  type's other transforms.

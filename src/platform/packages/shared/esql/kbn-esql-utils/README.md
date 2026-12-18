@@ -27,12 +27,12 @@ not full ES|QL parsing.
 - `appendStatsByToQuery` - Add `stats by` aggregation syntax.
 
 ### Running queries
-- `getESQLResults` - Execute an ES|QL query through the provided client.
 - `formatESQLColumns` - Format ES|QL columns for UI consumption.
 - `getStartEndParams` - Extract time range params used by the query.
 
 ### Callbacks (editor integrations)
 - `getESQLSources` - Fetch sources for the editor.
+- `getESQLSourcesByName` - Fetch only the sources that exist among the given names, for validation.
 - `getEsqlColumns` - Fetch columns for a query.
 - `getEditorExtensions` - Provide editor extensions for ES|QL.
 

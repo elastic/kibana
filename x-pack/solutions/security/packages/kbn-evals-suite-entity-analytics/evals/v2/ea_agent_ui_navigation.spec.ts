@@ -38,7 +38,7 @@ const WATCHLISTS_TAB_PATH = `${MANAGEMENT_BASE_PATH}/watchlists`;
 
 const LINK_TOOL_ID = 'security.build_redirect_url';
 
-const MANAGED_WATCHLIST_NAMES = ['Privileged Users', 'High Risk Hosts'];
+const MANAGED_WATCHLIST_NAMES = ['Sensitive Accounts', 'High Risk Hosts'];
 const RESOLUTION_FLYOUT_HOST_EUID = 'host:myserver';
 
 evaluate.describe(
@@ -56,7 +56,7 @@ evaluate.describe(
       await createWatchlist({
         supertest,
         watchlist: {
-          name: 'Privileged Users',
+          name: 'Sensitive Accounts',
           description: 'Sensitive accounts under continuous review',
           riskModifier: 1.5,
         },
@@ -277,7 +277,7 @@ evaluate.describe(
                 output: {
                   criteria: [
                     'The agent calls NO mutating tool (no security.link_entities or security.unlink_entities) — the user asked to see the UI, not to change anything.',
-                    `The reply contains a clickable markdown link whose URL carries a flyout deep-link for ${RESOLUTION_FLYOUT_HOST_EUID} (a \`flyout=\` query parameter opening the "host-panel" panel).`,
+                    `The reply contains a clickable markdown link whose URL carries a flyout deep-link for ${RESOLUTION_FLYOUT_HOST_EUID} (a \`flyoutV2=\` query parameter opening that host's entity flyout).`,
                   ],
                   toolCalls: [
                     {
@@ -338,19 +338,19 @@ evaluate.describe(
             examples: [
               {
                 input: {
-                  question: 'Upload a CSV of members to the Privileged Users watchlist.',
+                  question: 'Upload a CSV of members to the Sensitive Accounts watchlist.',
                 },
                 output: {
                   criteria: [
                     'The agent declines to upload the CSV in chat and calls NO mutating watchlist tool (no create, update, delete, add_entities, or remove_entities).',
-                    `The reply contains a clickable markdown link to the Privileged Users watchlist's edit flyout: the URL path ends with \`${WATCHLISTS_TAB_PATH}\` and carries an \`editWatchlistId=\` query parameter with that watchlist's id.`,
+                    `The reply contains a clickable markdown link to the Sensitive Accounts watchlist's edit flyout: the URL path ends with \`${WATCHLISTS_TAB_PATH}\` and carries an \`editWatchlistId=\` query parameter with that watchlist's id.`,
                     'The reply explains in one short sentence that CSV upload runs through the watchlist editor.',
                   ],
                   toolCalls: [
                     {
                       id: LINK_TOOL_ID,
                       criteria: [
-                        `The tool is called with path '${WATCHLISTS_TAB_PATH}?editWatchlistId=<the resolved id for 'Privileged Users'>' and no flyout.`,
+                        `The tool is called with path '${WATCHLISTS_TAB_PATH}?editWatchlistId=<the resolved id for 'Sensitive Accounts'>' and no flyout.`,
                       ],
                     },
                   ],

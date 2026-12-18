@@ -1,0 +1,22 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types",
+    "jsx": "react",
+    "types": ["jest", "node", "react", "@kbn/ambient-ui-types", "@emotion/react/types/css-prop"]
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["target/**/*"],
+  "kbn_references": [
+    "@kbn/core-http-browser",
+    "@kbn/core-notifications-browser",
+    "@kbn/core-notifications-browser-mocks",
+    "@kbn/core-ui-settings-browser",
+    "@kbn/i18n",
+    "@kbn/i18n-react",
+    "@kbn/react-query",
+    "@kbn/secrets",
+    "@kbn/ui-callout",
+    "@kbn/user-profile-components"
+  ]
+}

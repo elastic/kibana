@@ -16,7 +16,18 @@ export type { ComposeDiscoverFlyoutProps } from './flyout/compose_discover';
 export type { ComposeDiscoverMode } from './flyout/compose_discover/types';
 
 // Rule Builder registry
-export { RULE_BUILDER_REGISTRY } from './flyout/compose_discover/rule_builder';
+export { RuleBuilderRegistry } from './flyout/compose_discover/rule_builder';
+export type {
+  RuleBuilderRegistryContract,
+  RuleBuilderCreateCard,
+  RuleBuilderDefinition,
+  RuleBuilderCreateOption,
+  RuleBuilderParseStateArgs,
+  RuleBuilderStepProps,
+  RuleBuilderRecoveryStepProps,
+  BuilderStateProps,
+  BuilderStateUpdateOptions,
+} from './flyout/compose_discover/rule_builder';
 export type { BuilderState } from './flyout/compose_discover/rule_builder';
 
 // Compose Discover sandbox — embeddable ES|QL editor + results panel (props-only)
@@ -159,3 +170,7 @@ export { LinkedActionPoliciesStep } from './flyout/compose_discover/compose_disc
 // Form fields
 export { ScheduleField } from './form/fields/schedule_field';
 export { LookbackWindow } from './form/fields/lookback_window';
+export { KindSelect } from './form/fields/kind_select';
+export { RoutingTagsInput } from './form/fields/routing_tags_input';
+export type { RoutingTagsInputProps } from './form/fields/routing_tags_input';
+export { validateTags } from './form/fields/tags_field';

@@ -6,6 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import pMap from 'p-map';
 import { withSpan } from '@kbn/apm-utils';
 import type { SavedObject, SavedObjectsBulkCreateObject } from '@kbn/core/server';
@@ -41,6 +42,7 @@ import type {
   BulkCreateRulesResult,
   PreparedRule,
 } from './types';
+import { prefetchConnectors } from '../../../../rules_client/lib/prefetch_connectors';
 import { prepareRule } from './utils';
 import { invalidateKeys, type ApiKeyEntry } from '../common_utils/invalidate_keys';
 import { logRuleChanges } from '../common_utils/log_rule_changes';
@@ -169,21 +171,25 @@ async function preValidate<Params extends RuleParams>({
         context.ruleTypeRegistry.ensureRuleTypeEnabled(data.alertTypeId);
         validateRuleTypeParams(data.params, ruleType.validate.params);
 
-        const intervalInMs = parseDuration(data.schedule.interval);
-        if (
-          intervalInMs < context.minimumScheduleIntervalInMs &&
-          context.minimumScheduleInterval.enforce
-        ) {
+        // The minimum interval does not apply to rrule schedules, which have no single interval.
+        const intervalInMs = isIntervalSchedule(data.schedule)
+          ? parseDuration(data.schedule.interval)
+          : undefined;
+        const isBelowMinimumInterval =
+          intervalInMs != null && intervalInMs < context.minimumScheduleIntervalInMs;
+
+        if (isBelowMinimumInterval && context.minimumScheduleInterval.enforce) {
           throw Boom.badRequest(
             `Error creating rule: the interval is less than the allowed minimum interval of ${context.minimumScheduleInterval.value}`
           );
         }
-        if (
-          intervalInMs < context.minimumScheduleIntervalInMs &&
-          !context.minimumScheduleInterval.enforce
-        ) {
+        if (isBelowMinimumInterval && !context.minimumScheduleInterval.enforce) {
           logger.warn(
-            `Rule schedule interval (${data.schedule.interval}) for "${ruleType.id}" rule type with ID "${id}" is less than the minimum value (${context.minimumScheduleInterval.value}). Running rules at this interval may impact alerting performance. Set "xpack.alerting.rules.minimumScheduleInterval.enforce" to true to prevent creation of these rules.`
+            `Rule schedule interval (${
+              isIntervalSchedule(data.schedule) ? data.schedule.interval : ''
+            }) for "${ruleType.id}" rule type with ID "${id}" is less than the minimum value (${
+              context.minimumScheduleInterval.value
+            }). Running rules at this interval may impact alerting performance. Set "xpack.alerting.rules.minimumScheduleInterval.enforce" to true to prevent creation of these rules.`
           );
         }
 
@@ -231,9 +237,13 @@ async function preValidate<Params extends RuleParams>({
   );
 
   // Phase A3: schedule-limit circuit breaker across all enabled rules upfront.
+  // TODO: rrule schedules are not counted towards the schedule limit yet, see
+  // https://github.com/elastic/kibana-team/issues/2683
   const updatedInterval = [...validated.values()]
     .filter((v) => v.rule.data.enabled)
-    .map((v) => v.rule.data.schedule.interval);
+    .flatMap((v) =>
+      isIntervalSchedule(v.rule.data.schedule) ? [v.rule.data.schedule.interval] : []
+    );
 
   if (updatedInterval.length > 0) {
     const overflow = await withSpan(
@@ -283,6 +293,17 @@ async function runBatch<Params extends RuleParams>({
   const invalidKeys: ApiKeyEntry[] = [];
   const errors: BulkOperationError[] = [];
 
+  // Ensure there is one batched connector fetch instead of N per-rule lookups.
+  const connectorsById = await withSpan(
+    { name: 'bulkCreateRules.runBatch.prefetchConnectors', type: 'rules' },
+    () =>
+      prefetchConnectors(
+        actionsClient,
+        batch.map(({ rule }) => rule.data),
+        logger
+      )
+  );
+
   // Phase B1: per-rule prepare (high latency validation + API key generation).
   await withSpan({ name: 'bulkCreateRules.runBatch.pMap.prepareRule', type: 'rules' }, () =>
     pMap(
@@ -297,6 +318,7 @@ async function runBatch<Params extends RuleParams>({
           rule,
           apiKeys,
           invalidKeys,
+          connectorsById,
         });
         if (prepared) preparedRules.set(id, prepared);
         else if (error) errors.push(error);
@@ -323,7 +345,14 @@ async function runBatch<Params extends RuleParams>({
 
   if (enabledRules.length > 0) {
     try {
-      const scheduledTasks = await bulkScheduleTask(context, enabledRules);
+      const scheduledTasks = await withSpan(
+        {
+          name: 'bulkCreateRules.runBatch.bulkScheduleTask',
+          type: 'rules',
+          labels: { count: String(enabledRules.length) },
+        },
+        () => bulkScheduleTask(context, enabledRules)
+      );
       scheduledTasks.forEach((t) => taskIds.add(t.id));
 
       // Silent per-task drops: bulkSchedule's `taskInstanceToAttributes` logs+skips

@@ -50,6 +50,7 @@ dependsOn:
   - '@kbn/deeplinks-ml'
   - '@kbn/content-management-utils'
   - '@kbn/embeddable-plugin'
+  - '@kbn/es-errors'
   - '@kbn/es-query'
   - '@kbn/es-types'
   - '@kbn/es-ui-shared-plugin'
@@ -63,7 +64,6 @@ dependsOn:
   - '@kbn/inspector-plugin'
   - '@kbn/json-schemas'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/lens-plugin'
   - '@kbn/license-management-plugin'
   - '@kbn/licensing-plugin'
@@ -71,6 +71,7 @@ dependsOn:
   - '@kbn/maps-plugin'
   - '@kbn/ml-agg-utils'
   - '@kbn/ml-anomaly-utils'
+  - '@kbn/ml-cancellable-search'
   - '@kbn/ml-server-schemas'
   - '@kbn/ml-category-validator'
   - '@kbn/ml-creation-wizard-utils'
@@ -164,6 +165,10 @@ dependsOn:
   - '@kbn/core-rendering-browser'
   - '@kbn/app-header'
   - '@kbn/ui-callout'
+  - '@kbn/date-range-picker'
+  - '@kbn/date-range-picker-presets'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

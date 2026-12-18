@@ -8,13 +8,10 @@
 import type { AppMountParameters, CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import { appCategories, appIds } from '@kbn/management-cards-navigation';
+import { appIds } from '@kbn/management-cards-navigation';
 import { QueryClient, MutationCache, QueryCache } from '@kbn/react-query';
 import type { Subscription } from 'rxjs';
-import { combineLatest, map, of } from 'rxjs';
-import { AIChatExperience } from '@kbn/ai-assistant-common';
-import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
-import { docLinks } from '../common/doc_links';
+import { of } from 'rxjs';
 import type {
   ServerlessSearchPluginSetup,
   ServerlessSearchPluginSetupDependencies,
@@ -25,15 +22,12 @@ import { getErrorCode, getErrorMessage, isKibanaServerError } from './utils/get_
 import { createNavigationTree } from './navigation_tree';
 import { WEB_CRAWLERS_LABEL } from '../common/i18n_string';
 
-export class ServerlessSearchPlugin
-  implements
-    Plugin<
-      ServerlessSearchPluginSetup,
-      ServerlessSearchPluginStart,
-      ServerlessSearchPluginSetupDependencies,
-      ServerlessSearchPluginStartDependencies
-    >
-{
+export class ServerlessSearchPlugin implements Plugin<
+  ServerlessSearchPluginSetup,
+  ServerlessSearchPluginStart,
+  ServerlessSearchPluginSetupDependencies,
+  ServerlessSearchPluginStartDependencies
+> {
   private managementCardsSubscription?: Subscription;
 
   public setup(
@@ -75,6 +69,7 @@ export class ServerlessSearchPlugin
       id: 'serverlessHomeRedirect',
       title: homeTitle,
       appRoute: '/app/elasticsearch',
+      exactRoute: true,
       euiIconType: 'logoElastic',
       category: DEFAULT_APP_CATEGORIES.enterpriseSearch,
       visibleIn: [],
@@ -83,27 +78,6 @@ export class ServerlessSearchPlugin
         coreStart.chrome.docTitle.change(homeTitle);
         coreStart.application.navigateToApp('searchHomepage');
         return () => {};
-      },
-    });
-
-    const connectorsTitle = i18n.translate('xpack.serverlessSearch.app.connectors.title', {
-      defaultMessage: 'Connectors',
-    });
-
-    core.application.register({
-      id: 'serverlessConnectors',
-      title: connectorsTitle,
-      appRoute: '/app/connectors',
-      euiIconType: 'logoElastic',
-      category: DEFAULT_APP_CATEGORIES.enterpriseSearch,
-      visibleIn: ['globalSearch'],
-      async mount({ element, history }: AppMountParameters) {
-        const { renderApp } = await import('./application/connectors');
-        const [coreStart, services] = await core.getStartServices();
-        coreStart.chrome.docTitle.change(connectorsTitle);
-        docLinks.setDocLinks(coreStart.docLinks.links);
-
-        return await renderApp(element, coreStart, { history, ...services }, queryClient);
       },
     });
 
@@ -118,7 +92,6 @@ export class ServerlessSearchPlugin
         const { renderApp } = await import('./application/web_crawlers');
         const [coreStart, services] = await core.getStartServices();
         coreStart.chrome.docTitle.change(WEB_CRAWLERS_LABEL);
-        docLinks.setDocLinks(coreStart.docLinks.links);
 
         return await renderApp(element, coreStart, { history, ...services }, queryClient);
       },
@@ -132,45 +105,18 @@ export class ServerlessSearchPlugin
     services: ServerlessSearchPluginStartDependencies
   ): ServerlessSearchPluginStart {
     const { serverless, navigation, management, security } = services;
-    const aiAssistantIsEnabled = core.application.capabilities.observabilityAIAssistant?.show;
 
-    const chatExperience$ = core.settings.client.get$<AIChatExperience>(AI_CHAT_EXPERIENCE_TYPE);
-
-    const navigationTree$ = combineLatest([of(core.application), chatExperience$]).pipe(
-      map(([application, chatExperience]) => {
-        const showAiAssistant = chatExperience !== AIChatExperience.Agent;
-        return createNavigationTree({
-          ...application,
-          core,
-          showAiAssistant,
-          showPerformanceLink: Boolean(application.capabilities.serverlessSearch?.manageCluster),
-        });
+    const navigationTree$ = of(
+      createNavigationTree({
+        ...core.application,
+        core,
+        showPerformanceLink: Boolean(core.application.capabilities.serverlessSearch?.manageCluster),
       })
     );
-    navigation.initNavigation('es', navigationTree$);
+    navigation.initNavigation('es', navigationTree$, 'serverlessSearch');
 
     this.managementCardsSubscription = serverless
-      .getNavigationCards$(
-        security.authz.isRoleManagementEnabled(),
-        aiAssistantIsEnabled
-          ? {
-              observabilityAiAssistantManagement: {
-                category: appCategories.OTHER,
-                title: i18n.translate('xpack.serverlessSearch.aiAssistantManagementTitle', {
-                  defaultMessage: 'AI Assistant',
-                }),
-                description: i18n.translate(
-                  'xpack.serverlessSearch.aiAssistantManagementDescription',
-                  {
-                    defaultMessage:
-                      'Manage knowledge base and control assistant behavior, including response language.',
-                  }
-                ),
-                icon: 'sparkles',
-              },
-            }
-          : undefined
-      )
+      .getNavigationCards$(security.authz.isRoleManagementEnabled())
       .subscribe((extendCardNavDefinitions) => {
         management.setupCardsNavigation({
           enabled: true,

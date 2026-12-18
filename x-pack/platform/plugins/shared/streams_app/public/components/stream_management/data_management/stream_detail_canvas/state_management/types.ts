@@ -5,42 +5,64 @@
  * 2.0.
  */
 
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { CoreStart } from '@kbn/core/public';
 import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit, UnitRepository } from '../../../../../services/unit_repository';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
+import type { RoutingSignalEdits } from '../../../../../services/unit_changes';
+import type {
+  ProcessingDiagnostic,
+  RoutingDiagnostic,
+} from '../../../../../services/unit_diagnostics';
 import type {
   ProcessingFlyoutActorRef,
   ProcessingSaveRequest,
   ProcessingStepPosition,
 } from '../../../../stream_processing_flyout/state_management/processing_flyout_machine';
-import type { DestinationsActorRef } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
+import type {
+  RoutingFlyoutActorRef,
+  RoutingFlyoutTarget,
+  RoutingSaveRequest,
+} from '../../../../stream_routing_flyout/state_management/routing_flyout_machine';
+import type {
+  DestinationsActorRef,
+  DestinationsTimeDeps,
+} from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
 import type { SourcesActorRef } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
 import type { SourceApiKeyGenerationDeps } from '../../../../streams_layout/sources/source_api_keys';
 import type { SourceEnvironmentLoader } from '../../../../streams_layout/sources/source_environment';
 
-/** Undo steps for a source or destination create, driven by the canvas save transitions. */
+/** What each Undo step stores besides the graph. */
+export interface CanvasEditSnapshot {
+  unit: Unit;
+  nodePositions: Record<string, XYPosition>;
+  routingSignalEdits?: RoutingSignalEdits;
+}
+
 export interface CanvasCreateHistoryHandlers {
-  hold: () => void;
+  record: () => void;
   /** Clear the stack after a successful persist so undo cannot restore revoked keys. */
   reset: () => void;
-  discard: () => void;
 }
 
 export interface CanvasCreateHistoryRef {
   current: CanvasCreateHistoryHandlers;
 }
 
-export interface CanvasStateServiceDeps {
+export interface CanvasStateServiceDeps extends DestinationsTimeDeps {
   core: CoreStart;
   urlStateStorageContainer: IKbnUrlStateStorage;
   apiKeyGenerationDeps: SourceApiKeyGenerationDeps;
   loadSourceEnvironment?: SourceEnvironmentLoader;
   loadUnitDefinition: UnitRepository['load'];
   persistUnitDefinition: UnitRepository['persist'];
-  validateUnitDefinition?: (unit: Unit) => Promise<void>;
+  validateUnitDefinition?: (input: UnitValidationInput) => Promise<void>;
+}
+
+export interface UnitValidationInput {
+  unit: Unit;
 }
 
 export type CanvasFlyoutKind = 'destination' | 'index';
@@ -59,9 +81,6 @@ export const defaultCanvasUrlState: CanvasUrlInput = {
   query: null,
 };
 
-export type RouteEditModes = 'processing' | 'routing';
-export type RouteEdit = [string, RouteEditModes];
-
 export interface CanvasProcessingFlyout {
   slot: ProcessingNodeRef;
   ref: ProcessingFlyoutActorRef;
@@ -69,22 +88,39 @@ export interface CanvasProcessingFlyout {
   line?: UnitLine;
 }
 
+export interface CanvasSaveResult {
+  unit: Unit;
+}
+
+export interface CanvasRoutingFlyout {
+  /** A new routing node on a line, or an existing routing node. */
+  target: RoutingFlyoutTarget;
+  /** Unset when the target cannot be configured. */
+  ref?: RoutingFlyoutActorRef;
+}
+
 export interface CanvasState {
   urlState: CanvasUrlInput;
   unit: Unit;
   nextUnit: Unit;
-  savingUnit?: Unit;
-  savingComponentIds?: string[];
-  savingComponentKind?: 'source' | 'destination';
-  savingComponentIntent?: 'create' | 'delete' | 'connect' | 'processing';
-  savingSecrets?: StreamsUnit.Secrets;
-  editingRoute: Partial<RouteEdit>;
+  draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets }>;
+  routingFlyout?: CanvasRoutingFlyout;
+  flyoutStagedUnit?: Unit;
   processingFlyout?: CanvasProcessingFlyout;
-  /** Staged unit to return to when a processing flyout save fails. */
-  processingRollbackUnit?: Unit;
-  /** Processor ids written for the flyout's steps, in step order, while they save. */
-  processingSaveIds?: string[];
   nodePositions: Record<string, XYPosition>;
+  /** Diagnostics of the last failed save that point at routing nodes of `nextUnit`. */
+  routingDiagnostics?: RoutingDiagnostic[];
+  processingDiagnostics?: ProcessingDiagnostic[];
+  /** Ids that were on the Map since the last save or load, see `getReservedIds`. */
+  reservedIds?: readonly string[];
+  /** A Save failed without a Kibana response, so the stored unit may differ from `unit`. */
+  saveOutcomeUnknown?: boolean;
+  /** Signal edits applied in the routing flyout since the last load or save, see `diffUnits`. */
+  routingSignalEdits?: RoutingSignalEdits;
+  /** Why the last Discard failed to load the stored unit. */
+  discardError?: Error;
+  /** The last Discard loaded a stored unit other than `unit`, so an unanswered Save may have landed. */
+  savedUnitChangedOnDiscard?: boolean;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;
@@ -106,30 +142,31 @@ export type CanvasUrlEvent =
       intent: 'create' | 'delete';
       secrets?: StreamsUnit.Secrets;
     }
-  | {
-      type: 'unit.changed';
-      unitDefinition: Unit;
-      intent: 'connect';
-    }
   | { type: 'unit.stage'; unitDefinition: Unit }
+  /** Undo or Redo puts back a unit with the routing signal edits recorded next to it. */
+  | { type: 'unit.restore'; unitDefinition: Unit; routingSignalEdits?: RoutingSignalEdits }
+  /** Raised once an edit is stored, so guards see the unit it left. */
+  | { type: 'unit.edited' }
   | { type: 'unit.save' }
+  | { type: 'unit.discard' }
   | { type: 'unit.reload' }
+  /** The review check found the unit invalid: mark the nodes its diagnostics point at. */
+  | { type: 'unit.check.invalid'; diagnostics: StreamsUnit.Diagnostic[] }
   | { type: 'nodes.positions.change'; positions: Record<string, XYPosition> }
+  | { type: 'nodes.positions.restore'; positions: Record<string, XYPosition> }
   | { type: 'xstate.done.actor.loadUnitDefinition'; output: Unit }
   | { type: 'xstate.error.actor.loadUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.validateUnitDefinition'; output: void }
   | { type: 'xstate.error.actor.validateUnitDefinition'; error: unknown }
-  | {
-      type: 'xstate.done.actor.persistUnitDefinition';
-      output: { unitDefinition: Unit };
-    }
+  | { type: 'xstate.done.actor.persistUnitDefinition'; output: CanvasSaveResult }
   | { type: 'xstate.error.actor.persistUnitDefinition'; error: unknown }
   | { type: 'flyout.open'; flyoutName: string; flyoutKind?: CanvasFlyoutKind }
   | { type: 'flyout.tab'; flyoutTab: string }
   | { type: 'flyout.close' }
   | { type: 'search.change'; query: string }
-  | { type: 'routing.edit.open'; edgeId: string; mode: RouteEditModes }
-  | { type: 'routing.edit.close' }
+  | { type: 'routing.open'; target: RoutingFlyoutTarget; readOnly?: boolean }
+  | { type: 'routing.close' }
+  | RoutingSaveRequest
   | {
       type: 'processing.open';
       slot: ProcessingNodeRef;

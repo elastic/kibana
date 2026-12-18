@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { ACL_MAPPING } from '@kbn/ols';
 import { getSortingParams, MAX_FIND_SORT_FIELDS } from './sorting_params';
 
 const MAPPINGS = {
@@ -318,7 +319,7 @@ describe('searchDsl/getSortParams', () => {
           { field: 'type', order: 'asc' },
           { field: 'title', order: 'asc' },
         ])
-      ).toThrowError(/Unable to sort multiple types by field title/);
+      ).toThrow(/Unable to sort multiple types by field title/);
     });
 
     it('rejects an unknown field in the list', () => {
@@ -327,7 +328,7 @@ describe('searchDsl/getSortParams', () => {
           { field: 'title', order: 'asc' },
           { field: 'missing', order: 'asc' },
         ])
-      ).toThrowError(/Unknown sort field missing/);
+      ).toThrow(/Unknown sort field missing/);
     });
 
     it('rejects a duplicate field', () => {
@@ -336,7 +337,7 @@ describe('searchDsl/getSortParams', () => {
           { field: 'title', order: 'asc' },
           { field: 'title', order: 'desc' },
         ])
-      ).toThrowError(/Duplicate sort field title/);
+      ).toThrow(/Duplicate sort field title/);
     });
 
     it('rejects an empty field name', () => {
@@ -344,7 +345,7 @@ describe('searchDsl/getSortParams', () => {
         getSortingParams(MAPPINGS, 'saved', undefined, undefined, undefined, [
           { field: '', order: 'asc' },
         ])
-      ).toThrowError(/non-empty field/);
+      ).toThrow(/non-empty field/);
     });
 
     it('rejects more than the maximum number of fields', () => {
@@ -355,7 +356,7 @@ describe('searchDsl/getSortParams', () => {
 
       expect(() =>
         getSortingParams(MAPPINGS, 'saved', undefined, undefined, undefined, overLimit)
-      ).toThrowError(new RegExp(`more than ${MAX_FIND_SORT_FIELDS} fields`));
+      ).toThrow(new RegExp(`more than ${MAX_FIND_SORT_FIELDS} fields`));
     });
 
     it('rejects combining sort with sortField or sortOrder', () => {
@@ -363,12 +364,12 @@ describe('searchDsl/getSortParams', () => {
         getSortingParams(MAPPINGS, 'saved', 'title', undefined, undefined, [
           { field: 'type', order: 'asc' },
         ])
-      ).toThrowError(/cannot be combined with sortField or sortOrder/);
+      ).toThrow(/cannot be combined with sortField or sortOrder/);
       expect(() =>
         getSortingParams(MAPPINGS, 'saved', undefined, 'desc', undefined, [
           { field: 'type', order: 'asc' },
         ])
-      ).toThrowError(/cannot be combined with sortField or sortOrder/);
+      ).toThrow(/cannot be combined with sortField or sortOrder/);
     });
 
     it('rejects _id because Elasticsearch disables fielddata on it', () => {
@@ -377,10 +378,8 @@ describe('searchDsl/getSortParams', () => {
           { field: 'title', order: 'desc' },
           { field: '_id', order: 'asc' },
         ])
-      ).toThrowError(/Cannot sort by _id/);
-      expect(() => getSortingParams(MAPPINGS, 'saved', '_id', 'asc')).toThrowError(
-        /Cannot sort by _id/
-      );
+      ).toThrow(/Cannot sort by _id/);
+      expect(() => getSortingParams(MAPPINGS, 'saved', '_id', 'asc')).toThrow(/Cannot sort by _id/);
     });
 
     it('rejects _shard_doc unless a point in time is open', () => {
@@ -388,10 +387,38 @@ describe('searchDsl/getSortParams', () => {
         getSortingParams(MAPPINGS, 'saved', undefined, undefined, undefined, [
           { field: '_shard_doc', order: 'asc' },
         ])
-      ).toThrowError(/_shard_doc requires a point in time/);
-      expect(() => getSortingParams(MAPPINGS, 'saved', '_shard_doc', 'asc')).toThrowError(
+      ).toThrow(/_shard_doc requires a point in time/);
+      expect(() => getSortingParams(MAPPINGS, 'saved', '_shard_doc', 'asc')).toThrow(
         /_shard_doc requires a point in time/
       );
+    });
+  });
+
+  describe('the stored ACL', () => {
+    const mappingsWithAcl = { properties: { ...MAPPINGS.properties, acl: ACL_MAPPING } };
+
+    it.each(['acl.owner.id', 'acl.general.access', 'acl.entries.added_at'])(
+      'refuses to sort one type by %s',
+      (sortField) => {
+        expect(() => getSortingParams(mappingsWithAcl as any, 'saved', sortField)).toThrow(
+          `Unable to sort by field ${sortField}`
+        );
+      }
+    );
+
+    it('refuses to sort several types by an ACL field', () => {
+      expect(() =>
+        getSortingParams(mappingsWithAcl as any, ['saved', 'pending'], 'acl.owner.id')
+      ).toThrow('Unable to sort by field acl.owner.id');
+    });
+
+    it('refuses an ACL field in the sort array', () => {
+      expect(() =>
+        getSortingParams(mappingsWithAcl as any, 'saved', undefined, undefined, undefined, [
+          { field: 'title' },
+          { field: 'acl.owner.id', order: 'asc' },
+        ])
+      ).toThrow('Unable to sort by field acl.owner.id');
     });
   });
 });

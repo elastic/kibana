@@ -8,36 +8,28 @@
 import type { CoreStart, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { NightshiftModelBlockedError } from '@kbn/significant-events-schema';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { z } from '@kbn/zod/v4';
-import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
-import { MAX_KEYWORD_LENGTH } from '../../common';
+import {
+  resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
+import { resolveModelStepCommonDefinition } from '../../common/workflows/steps/resolve_model';
 
 export const resolveModelStepDefinition = ({
   getInference,
+  getSearchInferenceEndpoints,
   getSavedObjects,
   getUiSettings,
   logger,
 }: {
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   logger: Logger;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.resolveModel',
-    label: 'Resolve Nightshift model',
-    category: StepCategory.Ai,
-    description: 'Validates and resolves the model used by a Nightshift investigation step.',
-    inputSchema: z.object({
-      step: z.literal('investigation'),
-      connector_id: z.string().max(MAX_KEYWORD_LENGTH).optional(),
-      round_connector_id: z.string().max(MAX_KEYWORD_LENGTH).optional(),
-    }),
-    outputSchema: z.object({
-      connector_id: z.string(),
-    }),
+    ...resolveModelStepCommonDefinition,
     handler: async (context) => {
       const inference = getInference();
       const savedObjects = getSavedObjects();
@@ -50,6 +42,7 @@ export const resolveModelStepDefinition = ({
         const connectorId = await resolveNightshiftModelForRequest({
           request: context.contextManager.getFakeRequest(),
           inference,
+          searchInferenceEndpoints: getSearchInferenceEndpoints(),
           savedObjects,
           uiSettings,
           step: context.input.step,
@@ -57,7 +50,7 @@ export const resolveModelStepDefinition = ({
           roundConnectorId: context.input.round_connector_id,
           onFallback: (reason) =>
             logger.warn(
-              `Nightshift round model is unavailable, using the default: ${reason.message}`
+              `Nightshift round model is unavailable, using the configured model: ${reason.message}`
             ),
         });
 

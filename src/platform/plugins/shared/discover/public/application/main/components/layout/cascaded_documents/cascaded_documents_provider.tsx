@@ -31,8 +31,10 @@ export type CascadedDocumentsDataGridUiStateMap = Record<
   Partial<UnifiedDataTableRestorableState>
 >;
 
-export interface CascadedDocumentsContext
-  extends Pick<CascadedDocumentsState, 'availableCascadeGroups' | 'selectedCascadeGroups'> {
+export interface CascadedDocumentsContext extends Pick<
+  CascadedDocumentsState,
+  'availableCascadeGroups' | 'selectedCascadeGroups'
+> {
   cascadedDocumentsFetcher: CascadedDocumentsFetcher;
   cascadedLeafDataSource: DataSource | undefined;
   esqlQuery: AggregateQuery;
@@ -64,6 +66,8 @@ export const CascadedDocumentsProvider = cascadedDocumentsContext.Provider;
 
 const SUPPORTED_CASCADE_GROUPING_COUNT = 1;
 
+export const MAX_AGGREGATE_FILTER_VALUES = 20;
+
 export const isCascadedDocumentsVisible = (
   availableCascadeGroups: CascadedDocumentsContext['availableCascadeGroups'],
   query: DiscoverAppState['query']
@@ -71,7 +75,7 @@ export const isCascadedDocumentsVisible = (
   const isEsqlQuery = isOfAggregateQueryType(query);
   const isValidState = Boolean(
     availableCascadeGroups.length > 0 &&
-      availableCascadeGroups.length <= SUPPORTED_CASCADE_GROUPING_COUNT
+    availableCascadeGroups.length <= SUPPORTED_CASCADE_GROUPING_COUNT
   );
 
   return isEsqlQuery && isValidState;

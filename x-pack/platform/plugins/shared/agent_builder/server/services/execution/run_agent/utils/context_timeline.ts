@@ -8,6 +8,7 @@
 import type {
   AssistantResponse,
   AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   Conversation,
   ConversationRoundStep,
   ExecutionAbortedEvent,
@@ -22,12 +23,14 @@ import {
   TimelineEventType,
   interruptionOfTerminal,
   isAttachmentEvent,
+  isNoticeEvent,
   isCurrentFormatAttachmentEvent,
   isCustomConversationEvent,
   isEventsNativeVersion,
   isExecutionTerminalEvent,
   isTimelineEvent,
-  isUserMessageEvent,
+  isMessageEvent,
+  isThreadEvent,
   lastExecutionTerminal,
   parseExecutionId,
   pendingPromptRequest,
@@ -39,6 +42,7 @@ import {
   isRoundDerivedEventId,
   roundsToEvents,
 } from '../../../conversation/client/rounds_to_events';
+import { keepStoredAgentMessages } from '../../../conversation/client/round_writes';
 
 export type {
   ProcessedStandaloneEvent,
@@ -59,7 +63,7 @@ export type AnyTimelineEvent = TimelineEvent | ProcessedTimelineEvent | Conversa
  */
 type UserMessageOf<E extends AnyTimelineEvent> = Extract<
   E,
-  { type: TimelineEventType.userMessage }
+  { type: TimelineEventType.userMessage } | { type: TimelineEventType.agentMessage }
 >;
 /**
  * The standalone events of a timeline element type: `ProcessedStandaloneEvent` for the processed
@@ -98,8 +102,11 @@ export type TimelineEntry<E extends AnyTimelineEvent = TimelineEvent> =
   | TimelineStandaloneUserMessage<E>
   | TimelineStandaloneEvent<E>;
 
-/** Folding gives a round one execution id; a resume's attachment events keep theirs unless re-stamped. */
-const foldedExecution = (event: AttachmentTimelineEvent): AttachmentTimelineEvent => {
+/**
+ * Folding gives a round one execution id; a resume's attachment events and skill loads keep theirs
+ * unless re-stamped.
+ */
+const foldedExecution = <E extends NoticeTimelineEvent>(event: E): E => {
   const parsed = event.execution_id ? parseExecutionId(event.execution_id) : undefined;
   return parsed ? { ...event, execution_id: timelineExecutionId(parsed.roundId, 0) } : event;
 };
@@ -124,19 +131,26 @@ export const eventsForContext = (conversation: Conversation): ContextTimelineEve
   }
   const timelineEvents = conversation.events.filter(isTimelineEvent);
   const custom = conversation.events.filter(isCustomConversationEvent);
-  const attachmentEvents = timelineEvents.filter(isAttachmentEvent).map(foldedExecution);
-  const folded = roundsToEvents({ ...conversation, rounds: eventsToRounds(timelineEvents) });
+  const noticeEvents = timelineEvents.filter(isNoticeEvent).map(foldedExecution);
+  // A round carries no agent authorship, so folding rebuilds an agent's message as the owner's
+  // `user_message`; the stored message, and its run's trigger type, stand in for the rebuilt ones.
+  const folded = keepStoredAgentMessages(
+    timelineEvents,
+    roundsToEvents({ ...conversation, rounds: eventsToRounds(timelineEvents) })
+  );
   const positions = new Map(conversation.events.map((event, index) => [event.id, index]));
   const position = (id: string) => positions.get(id) ?? Number.MAX_SAFE_INTEGER;
-  // Folding drops the standalone messages, the attachment events and the executions that never
-  // terminated, so re-add the first two and restore the order they were stored in. Timestamps
+  // Folding drops the standalone messages, the attachment events, the skill loads and the
+  // executions that never terminated, so re-add all but the last and restore the order they were
+  // stored in. Timestamps
   // come first because folding also synthesizes events that were never stored; stored position
   // then breaks ties, keeping a message and a round sent in the same second apart. Interrupted
   // executions fold into rounds like any other, so nothing else is re-added.
   return [
     ...folded,
     ...standaloneUserMessages(timelineEvents),
-    ...attachmentEvents,
+    ...noticeEvents,
+    ...timelineEvents.filter(isThreadEvent),
     ...custom,
   ].sort(
     (left, right) =>
@@ -217,7 +231,9 @@ export const executionSteps = <E extends AnyTimelineEvent>(
   const terminal = events.find((event): event is E & ExecutionTerminalEvent =>
     isExecutionTerminalEvent(event)
   );
-  return terminal?.type === TimelineEventType.executionTerminated ? terminal.data.steps ?? [] : [];
+  return terminal?.type === TimelineEventType.executionTerminated
+    ? (terminal.data.steps ?? [])
+    : [];
 };
 
 /**
@@ -230,7 +246,7 @@ export const groupTimelineRounds = <E extends AnyTimelineEvent>(
 ): Array<TimelineRound<E>> => {
   const rounds: Array<TimelineRound<E>> = [];
   for (const execution of groupTimelineExecutions(timeline)) {
-    const userMessage = execution.triggers.find(isUserMessageEvent);
+    const userMessage = execution.triggers.find(isMessageEvent);
     const terminal = execution.events.find((event): event is E & ExecutionTerminalEvent =>
       isExecutionTerminalEvent(event)
     );
@@ -301,7 +317,7 @@ export const standaloneUserMessages = <E extends AnyTimelineEvent>(
   );
   return timeline.filter(
     (event): event is E & UserMessageOf<E> =>
-      isUserMessageEvent(event) &&
+      isMessageEvent(event) &&
       !event.execution_id &&
       !triggerIds.has(event.id) &&
       !isRoundDerivedEventId(event.id)
@@ -309,11 +325,7 @@ export const standaloneUserMessages = <E extends AnyTimelineEvent>(
 };
 
 const userMessageIds = (timeline: ReadonlyArray<AnyTimelineEvent>): Set<string> =>
-  new Set(
-    timeline
-      .filter((event) => event.type === TimelineEventType.userMessage)
-      .map((event) => event.id)
-  );
+  new Set(timeline.filter((event) => isMessageEvent(event)).map((event) => event.id));
 
 /** True when `event` is a `chat_input` attachment event linked to a message present in `messageIds`. */
 const isLinkedInput = (event: AttachmentTimelineEvent, messageIds: ReadonlySet<string>): boolean =>
@@ -322,15 +334,16 @@ const isLinkedInput = (event: AttachmentTimelineEvent, messageIds: ReadonlySet<s
   messageIds.has(event.trigger_event_id);
 
 /**
- * The events owned by no execution: custom events, and attachment events with no execution that
- * no present message owns. Legacy `chat_input` events are left out: legacy refs render them.
+ * The events owned by no execution: custom events, thread events, and attachment events with no
+ * execution that no present message owns. Legacy `chat_input` events are left out: legacy refs
+ * render them.
  */
 export const standaloneEvents = <E extends AnyTimelineEvent>(
   timeline: E[]
 ): Array<StandaloneEventOf<E>> => {
   const messageIds = userMessageIds(timeline);
   return timeline.filter((event) => {
-    if (isCustomConversationEvent(event)) {
+    if (isCustomConversationEvent(event) || isThreadEvent(event)) {
       return true;
     }
     if (!isAttachmentEvent(event) || event.execution_id) {

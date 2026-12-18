@@ -16,6 +16,7 @@ import {
   CasesSchema,
   ConfigurationSchema,
   ConfigurationsSchema,
+  UnifiedAttachmentsSchema,
   UserActionsSchema,
 } from '../../common/types/domain';
 import { isAlertAttachmentType, isAttackAttachmentType } from '../../common/utils/attachments';
@@ -39,6 +40,7 @@ import type {
   Cases,
   Configuration,
   Configurations,
+  UnifiedAttachments,
   User,
   UserActions,
 } from '../../common/types/domain';
@@ -57,9 +59,9 @@ export const covertToSnakeCase = (obj: Record<string, unknown>) =>
 
 export const createToasterPlainError = (message: string) => new ToasterError([message]);
 
-export const decodeWithToasterError = <T>(schema: ZodType<unknown>, value: T): NonNullable<T> => {
+export const decodeWithToasterError = <T>(schema: ZodType<T>, value: unknown): T => {
   const result = schema.safeParse(value);
-  if (result.success) return result.data as NonNullable<T>;
+  if (result.success) return result.data;
   throw new ToasterError([stringifyZodError(result.error)]);
 };
 
@@ -76,6 +78,9 @@ export const decodeCasesResponse = (respCase?: Cases) =>
 
 export const decodeCasesWithUpdateSummaryResponse = (response?: CasesPatchResponse) =>
   decodeWithToasterError(PatchCasesResponseSchema, response);
+
+export const decodeUnifiedAttachmentsResponse = (respAttachments?: UnifiedAttachments) =>
+  decodeWithToasterError(UnifiedAttachmentsSchema, respAttachments);
 
 export const decodeCaseConfigurationsResponse = (respCase?: Configurations) =>
   decodeWithToasterError(ConfigurationsSchema, respCase);

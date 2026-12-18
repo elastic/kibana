@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useFormContext, useFormState } from 'react-hook-form';
 import { Parser, isColumn } from '@elastic/esql';
 import { useQuery } from '@kbn/react-query';
@@ -13,6 +13,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { getEsqlColumns } from '@kbn/esql-utils';
 import { EuiComboBox, EuiFormRow, EuiSelect, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
+import { getRuleProjectRouting } from '../../../utils/get_rule_project_routing';
 import type { ComposeDiscoverAction, ComposeDiscoverState } from '../types';
 import type { FormValues } from '../../../form/types';
 import { EsqlQuerySummarySection, getEsqlSummaryState } from './esql_query_summary_section';
@@ -24,14 +25,16 @@ interface AlertConditionStepProps {
   state: ComposeDiscoverState;
   dispatch: React.Dispatch<ComposeDiscoverAction>;
   services: RuleFormServices;
-  isEditing: boolean;
+  preserveInitialGrouping: boolean;
+  lastGroupingQueryRef: React.MutableRefObject<string | null>;
 }
 
 export function AlertConditionStep({
   state,
   dispatch,
   services,
-  isEditing,
+  preserveInitialGrouping,
+  lastGroupingQueryRef,
 }: AlertConditionStepProps) {
   const { setValue, watch } = useFormContext<FormValues>();
   // Rules are registered by always-mounted QueryFieldRules in ComposeDiscoverForm.
@@ -78,6 +81,7 @@ export function AlertConditionStep({
       const cols = await getEsqlColumns({
         esqlQuery: committedQuery,
         search: services.data.search.search,
+        projectRouting: getRuleProjectRouting(committedQuery, services.cps),
       });
       return cols.map((c) => c.name);
     },
@@ -86,23 +90,12 @@ export function AlertConditionStep({
     keepPreviousData: true,
   });
 
-  /*
-   * Auto-populate group fields from the STATS BY clause whenever the committed
-   * query changes. Re-derives on every new Apply so switching indices updates
-   * the group fields instead of leaving stale values from the previous query.
-   * In edit mode the first non-empty query is the saved rule: seed the ref
-   * during render so that query is never treated as a change. Capturing an
-   * empty first paint (the flyout remounts before watch() has the query)
-   * would otherwise re-seed and drop the user's group fields.
-   */
-  const autoPopulatedForRef = useRef<string | null>(null);
-  if (isEditing && autoPopulatedForRef.current === null && committedQuery) {
-    autoPopulatedForRef.current = committedQuery;
-  }
   useEffect(() => {
-    if (!state.queryCommitted || !committedQuery) return;
-    if (autoPopulatedForRef.current === committedQuery) return;
-    autoPopulatedForRef.current = committedQuery;
+    if (!committedQuery || lastGroupingQueryRef.current === committedQuery) return;
+    const isFirstQuery = lastGroupingQueryRef.current === null;
+    lastGroupingQueryRef.current = committedQuery;
+    if (isFirstQuery && preserveInitialGrouping) return;
+
     try {
       const { root } = Parser.parse(committedQuery);
       const statsCmd = [...root.commands].reverse().find((c) => c.name === 'stats');
@@ -119,7 +112,7 @@ export function AlertConditionStep({
     } catch {
       // Non-parseable query -- skip auto-populate
     }
-  }, [state.queryCommitted, committedQuery, setValue]);
+  }, [committedQuery, lastGroupingQueryRef, preserveInitialGrouping, setValue]);
 
   return (
     <>

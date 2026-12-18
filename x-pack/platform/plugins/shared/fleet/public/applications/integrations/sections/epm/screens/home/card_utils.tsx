@@ -38,11 +38,7 @@ import type {
 } from '../../../../../../../common/types';
 
 import type { DynamicPage, DynamicPagePathValues, StaticPage } from '../../../../constants';
-import {
-  isPackageUnverified,
-  isPackageUpdatable,
-  ExperimentalFeaturesService,
-} from '../../../../services';
+import { isPackageUnverified, isPackageUpdatable } from '../../../../services';
 
 import type { PackageListItem } from '../../../../types';
 import { COLLECTION_QUERYPARAM } from '../../../../../../services/collections';
@@ -115,6 +111,9 @@ export interface IntegrationCardItem {
   type?: string;
   supportsAgentless?: boolean;
   signalTypes?: string[];
+  // Whether the package has something to configure on an agent (see `shouldAddIntegrationFromCatalog`).
+  // Only set for catalog packages, not for custom integrations or UI links.
+  addIntegrationFromCatalog?: boolean;
 }
 
 export const mapToCard = ({
@@ -145,6 +144,7 @@ export const mapToCard = ({
   let isReauthorizationRequired = false;
   let isDeprecated = false;
   let deprecationInfo: DeprecationInfo | undefined;
+  let addIntegrationFromCatalog: boolean | undefined;
 
   if (item.type === 'ui_link') {
     uiInternalPathUrl = item.id.includes('language_client.')
@@ -174,14 +174,13 @@ export const mapToCard = ({
     }
 
     // Packages without an add-integration flow (content, documentation-only, assets-only) keep
-    // linking to the overview page. The rest go to the add-integration page when the feature flag is on.
-    const { enableIntegrationTileClickToAdd } = ExperimentalFeaturesService.get();
+    // linking to the overview page. The rest go to the add-integration page.
     // Catalog tiles carry the classification, computed before `policy_templates` is stripped from them.
-    const addIntegrationFromCatalog =
+    addIntegrationFromCatalog =
       ('addIntegrationFromCatalog' in item ? item.addIntegrationFromCatalog : undefined) ??
       shouldAddIntegrationFromCatalog(item);
     const url =
-      !enableIntegrationTileClickToAdd || !canAddIntegration || !addIntegrationFromCatalog
+      !canAddIntegration || !addIntegrationFromCatalog
         ? getHref('integration_details_overview', {
             pkgkey: `${item.name}-${version}`,
             ...(item.integration ? { integration: item.integration } : {}),
@@ -228,6 +227,10 @@ export const mapToCard = ({
 
   if ('supportsAgentless' in item && item.supportsAgentless) {
     cardResult.supportsAgentless = true;
+  }
+
+  if (addIntegrationFromCatalog !== undefined) {
+    cardResult.addIntegrationFromCatalog = addIntegrationFromCatalog;
   }
 
   const signalTypes = getSignalTypes(item);

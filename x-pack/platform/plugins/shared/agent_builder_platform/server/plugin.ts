@@ -22,20 +22,24 @@ import { registerSkills } from './skills';
 import { createConnectorSmlType } from './sml_types/connector';
 import { createConnectorLifecycleHandler } from './connector_lifecycle/connector_lifecycle_handler';
 import { setAgentBuilderDashboard } from './dashboard/install_dashboard';
+import { createBinaryConverters } from './attachment_types/binary/converters';
+import type { DocumentExtractionAvailability } from './attachment_types/binary/extraction/extraction_availability';
+import { createDocumentExtractionAvailability } from './attachment_types/binary/extraction/extraction_availability';
+import { registerBinarySupportedTypesRoute } from './routes/binary_supported_types';
 
-export class AgentBuilderPlatformPlugin
-  implements
-    Plugin<
-      AgentBuilderPlatformPluginSetup,
-      AgentBuilderPlatformPluginStart,
-      PluginSetupDependencies,
-      PluginStartDependencies
-    >
-{
+export class AgentBuilderPlatformPlugin implements Plugin<
+  AgentBuilderPlatformPluginSetup,
+  AgentBuilderPlatformPluginStart,
+  PluginSetupDependencies,
+  PluginStartDependencies
+> {
   private logger: Logger;
+  private documentExtractionAvailability?: DocumentExtractionAvailability;
+  private readonly isServerless: boolean;
 
   constructor(context: PluginInitializerContext<PluginConfig>) {
     this.logger = context.logger.get();
+    this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
   }
 
   setup(
@@ -45,11 +49,31 @@ export class AgentBuilderPlatformPlugin
     registerTools({
       coreSetup,
       setupDeps,
+      isServerless: this.isServerless,
+    });
+    const getEsClient = async () => {
+      const [coreStart] = await coreSetup.getStartServices();
+      return coreStart.elasticsearch.client.asInternalUser;
+    };
+    const documentExtractionLogger = this.logger.get('document-extraction');
+    const extractionAvailability = createDocumentExtractionAvailability({
+      logger: documentExtractionLogger,
+    });
+    this.documentExtractionAvailability = extractionAvailability;
+    const binaryConverters = createBinaryConverters({
+      getEsClient,
+      extractionAvailability,
+      logger: documentExtractionLogger,
     });
     registerAttachmentTypes({
       coreSetup,
       setupDeps,
+      binaryConverters,
       logger: this.logger,
+    });
+    registerBinarySupportedTypesRoute({
+      router: coreSetup.http.createRouter(),
+      binaryConverters,
     });
     registerConversationTemplates({ setupDeps });
     registerConversationEventTypes({ setupDeps });
@@ -60,6 +84,7 @@ export class AgentBuilderPlatformPlugin
     registerSkills(setupDeps.agentBuilder, getActionsStart, this.logger);
 
     const connectorSmlType = createConnectorSmlType({
+      getActionsStart,
       getActionSavedObjectsClient: async (request) => {
         const [coreStart] = await coreSetup.getStartServices();
         return coreStart.savedObjects.getScopedClient(request, { includedHiddenTypes: ['action'] });
@@ -83,6 +108,8 @@ export class AgentBuilderPlatformPlugin
   }
 
   start(coreStart: CoreStart): AgentBuilderPlatformPluginStart {
+    this.documentExtractionAvailability?.start(coreStart.elasticsearch.client.asInternalUser);
+
     return {
       tracingFeatures: {
         setDashboard: ({ enabled, spaceId }) =>
@@ -91,5 +118,7 @@ export class AgentBuilderPlatformPlugin
     };
   }
 
-  stop() {}
+  stop() {
+    this.documentExtractionAvailability?.stop();
+  }
 }

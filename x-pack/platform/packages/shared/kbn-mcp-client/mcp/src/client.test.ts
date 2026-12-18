@@ -136,7 +136,7 @@ describe('McpClient', () => {
       getServerCapabilities: jest.fn(),
     };
 
-    mockTransport = {} as StreamableHTTPClientTransport;
+    mockTransport = { start: jest.fn() } as unknown as StreamableHTTPClientTransport;
 
     (Client as jest.MockedClass<typeof Client>).mockImplementation(
       () => mockClient as unknown as Client
@@ -245,7 +245,10 @@ describe('McpClient', () => {
 
       const result = await client.connect();
 
-      expect(mockClient.connect).toHaveBeenCalledWith(mockTransport);
+      expect(mockClient.connect).toHaveBeenCalledTimes(1);
+      const [[transport]] = mockClient.connect.mock.calls;
+      await transport.start();
+      expect(mockTransport.start).toHaveBeenCalled();
       expect(result).toEqual({
         connected: true,
         capabilities: mockCapabilities,
@@ -344,6 +347,17 @@ describe('McpClient', () => {
       await expect(client.connect()).rejects.toThrow(
         'Error connecting to MCP server: fetch failed (cause: unable to get local issuer certificate)'
       );
+    });
+
+    it('keeps the original error as cause', async () => {
+      const client = new McpClient(mockLogger, clientDetails);
+      const error = new Error('Request timed out');
+      mockClient.connect.mockRejectedValue(error);
+
+      await expect(client.connect()).rejects.toMatchObject({
+        message: 'Error connecting to MCP server: Request timed out',
+        cause: error,
+      });
     });
 
     it('handles non-Error objects', async () => {
@@ -631,6 +645,19 @@ describe('McpClient', () => {
       expect(mockLogger.debug).toHaveBeenCalledWith(
         'Calling tool test-tool on MCP server test-client, 1.0.0'
       );
+    });
+
+    it('forwards _meta when provided', async () => {
+      const client = await createConnectedClient();
+      mockClient.callTool.mockResolvedValue({ isError: false, content: [] });
+
+      await client.callTool({ name: 'test-tool', arguments: {}, _meta: { user: 'alice' } });
+
+      expect(mockClient.callTool).toHaveBeenCalledWith({
+        name: 'test-tool',
+        arguments: {},
+        _meta: { user: 'alice' },
+      });
     });
 
     it('filters out non-text content parts', async () => {

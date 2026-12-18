@@ -13,6 +13,7 @@ import { useQuery } from '@kbn/react-query';
 import { agentStatusesToSummary } from '../../../../../../../common/services';
 
 import type { AgentPolicy } from '../../../../types';
+import type { RequestError } from '../../../../hooks';
 import {
   useGetAgentPolicies,
   sendGetAgentStatus,
@@ -25,6 +26,7 @@ import {
   sendGetAgentTagsForRq,
   sendBulkGetAgentPoliciesForRq,
   useAgentlessResources,
+  useRestartAgentAction,
 } from '../../../../hooks';
 import { AgentStatusKueryHelper } from '../../../../services';
 import {
@@ -42,6 +44,19 @@ import { useSessionAgentListState, defaultAgentListState } from './use_session_a
 
 const REFRESH_INTERVAL_MS = 30000;
 const MAX_AGENT_ACTIONS = 100;
+const MAX_QUERY_RETRIES = 3;
+
+// A 4xx response other than 429 (rate limited, transient) is a user error (e.g. an invalid KQL
+// query): repeating the same request cannot succeed
+const isUserRequestError = (error: unknown) => {
+  const statusCode = (error as RequestError | null | undefined)?.statusCode;
+  return statusCode !== undefined && statusCode >= 400 && statusCode < 500 && statusCode !== 429;
+};
+
+// Do not retry user errors: retrying cannot succeed and toasts repeatedly
+const shouldRetryAgentsRequest = (failureCount: number, error: unknown) =>
+  !isUserRequestError(error) && failureCount < MAX_QUERY_RETRIES;
+
 /** Allow to fetch full agent policy using a cache */
 function useFullAgentPolicyFetcher() {
   const authz = useAuthz();
@@ -108,6 +123,7 @@ export function useFetchAgentsData() {
   const history = useHistory();
   const { urlParams, toUrlParams } = useUrlParams();
   const { showAgentless } = useAgentlessResources();
+  const { isRestartAgentActionEnabled } = useRestartAgentAction();
   const defaultKuery: string = (urlParams.kuery as string) || '';
   const urlHasInactive = (urlParams.showInactive as string) === 'true';
   const isUsingParams = defaultKuery || urlHasInactive;
@@ -324,6 +340,7 @@ export function useFetchAgentsData() {
             showUpgradeable,
             getStatusSummary: true,
             withMetrics: true,
+            withPendingRestart: isRestartAgentActionEnabled,
           }),
           sendGetAgentStatus({
             kuery: AgentStatusKueryHelper.buildKueryForInactiveAgents(),
@@ -358,11 +375,14 @@ export function useFetchAgentsData() {
         );
         const policies = await fullAgentPolicyFecher.fetchPolicies(policyIds);
 
-        const agentPoliciesIndexedById = policies.reduce((acc, agentPolicy) => {
-          acc[agentPolicy.id] = agentPolicy;
+        const agentPoliciesIndexedById = policies.reduce(
+          (acc, agentPolicy) => {
+            acc[agentPolicy.id] = agentPolicy;
 
-          return acc;
-        }, {} as { [k: string]: AgentPolicy });
+            return acc;
+          },
+          {} as { [k: string]: AgentPolicy }
+        );
         const agentsStatus = agentStatusesToSummary(statusSummary);
 
         const newAllTags = [...agentTagsResponse.items];
@@ -418,7 +438,12 @@ export function useFetchAgentsData() {
         throw error;
       }
     },
-    refetchInterval: REFRESH_INTERVAL_MS,
+    retry: shouldRetryAgentsRequest,
+    // Stop polling while the last fetch failed with a user error, otherwise an invalid query left in the
+    // search bar would show a new error toast every interval. Changing the query uses a new query key
+    // (fresh state without error), and a successful refetch clears the error, so polling then resumes.
+    refetchInterval: (_data, query) =>
+      isUserRequestError(query.state.error) ? false : REFRESH_INTERVAL_MS,
   });
 
   const agentsStatus = data?.agentsStatus;

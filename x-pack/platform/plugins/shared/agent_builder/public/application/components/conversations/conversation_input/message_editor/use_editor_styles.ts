@@ -8,28 +8,32 @@
 import { css } from '@emotion/react';
 import { euiTextTruncate, useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import {
-  IMAGE_PLACEHOLDER_ATTRIBUTE,
-  IMAGE_PLACEHOLDER_ICON_ATTRIBUTE,
-  IMAGE_PLACEHOLDER_REMOVE_ATTRIBUTE,
-} from './image_placeholder';
+  ATTACHMENT_PLACEHOLDER_ATTRIBUTE,
+  ATTACHMENT_PLACEHOLDER_LABEL_CLASS_NAME,
+  ATTACHMENT_PLACEHOLDER_ICON_ATTRIBUTE,
+  ATTACHMENT_PLACEHOLDER_REMOVE_ATTRIBUTE,
+} from './attachment_placeholder';
 import {
-  imageUploadProgressFillStyles,
-  imageUploadProgressTrackColorStyles,
-} from '../image_upload_styles';
+  attachmentUploadProgressFillStyles,
+  attachmentUploadProgressTrackColorStyles,
+} from '../attachment_upload_styles';
 
-/** Returns CSS for the image placeholder chip inside the contenteditable editor. */
-export const useImagePlaceholderStyles = () => {
+/** Returns CSS for the attachment placeholder chip inside the contenteditable editor. */
+export const useAttachmentPlaceholderStyles = () => {
   const { euiTheme } = useEuiTheme();
-  const xsFontStyles = useEuiFontSize('m');
+  const labelFontStyles = useEuiFontSize('s');
   return css`
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}] {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] {
       display: inline-flex;
       align-items: center;
       gap: ${euiTheme.size.xs};
       color: ${euiTheme.colors.textPrimary};
       background-color: ${euiTheme.colors.backgroundBasePrimary};
-      border-radius: ${euiTheme.size.xs};
-      margin: 0 ${euiTheme.size.xs};
+      border-radius: ${euiTheme.size.s} / ${euiTheme.size.xs};
+      margin: 0;
+      border: 0 solid transparent;
+      border-inline-width: ${euiTheme.size.xs};
+      background-clip: padding-box;
       max-width: 24ch;
       padding: 0 ${euiTheme.size.s} 0 ${euiTheme.size.xs};
       cursor: default;
@@ -40,17 +44,17 @@ export const useImagePlaceholderStyles = () => {
       overflow: hidden;
       height: 20px;
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}]:hover {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}]:hover {
       background-color: ${euiTheme.colors.backgroundLightPrimary};
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}] > [${IMAGE_PLACEHOLDER_ICON_ATTRIBUTE}] {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] > [${ATTACHMENT_PLACEHOLDER_ICON_ATTRIBUTE}] {
       display: inline-flex;
       flex-shrink: 0;
       align-self: center;
       width: ${euiTheme.size.m};
       height: ${euiTheme.size.m};
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}] > [${IMAGE_PLACEHOLDER_REMOVE_ATTRIBUTE}] {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] > [${ATTACHMENT_PLACEHOLDER_REMOVE_ATTRIBUTE}] {
       display: none;
       cursor: pointer;
       flex-shrink: 0;
@@ -58,44 +62,35 @@ export const useImagePlaceholderStyles = () => {
       width: ${euiTheme.size.m};
       height: ${euiTheme.size.m};
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}]:hover > [${IMAGE_PLACEHOLDER_ICON_ATTRIBUTE}] {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}]:hover > [${ATTACHMENT_PLACEHOLDER_ICON_ATTRIBUTE}] {
       display: none;
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}]:hover > [${IMAGE_PLACEHOLDER_REMOVE_ATTRIBUTE}] {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}]:hover > [${ATTACHMENT_PLACEHOLDER_REMOVE_ATTRIBUTE}] {
       display: inline-flex;
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}] > .image-placeholder-label {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] > .${ATTACHMENT_PLACEHOLDER_LABEL_CLASS_NAME} {
       min-width: 0;
       ${euiTextTruncate('100%')}
       color: ${euiTheme.colors.textPrimary};
-      ${xsFontStyles}
+      ${labelFontStyles}
       font-weight: ${euiTheme.font.weight.regular};
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}] > .image-placeholder-progress-track {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] > .attachment-placeholder-progress-track {
       display: none;
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}][data-uploading='true'] {
-      width: calc(${euiTheme.size.l} * 3);
-      background-color: ${euiTheme.colors.backgroundBaseSubdued};
-    }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}][data-uploading='true'] > * {
-      visibility: hidden;
-    }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}][data-uploading='true'] > .image-placeholder-progress-track {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}][data-uploading='true'] > .attachment-placeholder-progress-track {
       display: block;
-      visibility: visible;
       position: absolute;
-      top: 50%;
-      left: ${euiTheme.size.xs};
-      right: ${euiTheme.size.xs};
+      bottom: 0;
+      left: 0;
+      right: 0;
       height: ${euiTheme.border.width.thick};
-      transform: translateY(-50%);
-      ${imageUploadProgressTrackColorStyles(euiTheme)}
+      ${attachmentUploadProgressTrackColorStyles(euiTheme)}
     }
-    [${IMAGE_PLACEHOLDER_ATTRIBUTE}][data-uploading='true']
-      > .image-placeholder-progress-track
-      > .image-placeholder-progress-fill {
-      ${imageUploadProgressFillStyles(euiTheme)}
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}][data-uploading='true']
+      > .attachment-placeholder-progress-track
+      > .attachment-placeholder-progress-fill {
+      ${attachmentUploadProgressFillStyles(euiTheme)}
     }
   `;
 };

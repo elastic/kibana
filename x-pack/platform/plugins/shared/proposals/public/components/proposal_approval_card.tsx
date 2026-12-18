@@ -23,6 +23,7 @@ import {
 } from '@kbn/proposals-common';
 import {
   useApproveProposal,
+  isDecisionShown,
   useDismissProposal,
   useIsApprovingProposal,
   useIsDecliningProposal,
@@ -38,7 +39,8 @@ import { useCurrentUserProfile } from '../hooks/use_current_user_profile';
  * here, where the plugin can read `isHttpFetchError`; the shared package only ever sees the
  * resulting message. A 409 covers all of those: `assertDecidable` rejects a non-`pending` proposal
  * (decided, expired, or otherwise settled) with the same conflict, so the message stays deliberately
- * generic rather than naming one cause.
+ * generic rather than naming one cause. It asks for no refresh: the decision hooks refetch the
+ * proposal on a 409, so the card already shows its current status beside it.
  */
 const toFriendlyError = (error: unknown): Error => {
   if (isHttpFetchError(error)) {
@@ -46,7 +48,7 @@ const toFriendlyError = (error: unknown): Error => {
       return new Error(
         i18n.translate('xpack.proposals.proposalCard.conflictError', {
           defaultMessage:
-            'This proposal is no longer available to decide. Refresh the page to see its current status.',
+            'This proposal changed while you were deciding. Check its current status and try again if it is still open.',
         })
       );
     }
@@ -88,7 +90,7 @@ export const ProposalApprovalCard = memo<ProposalApprovalCardProps>(({ proposalI
   const { euiTheme } = useEuiTheme();
   const titleId = useGeneratedHtmlId({ prefix: 'ApprovalChatCard' });
   const {
-    services: { application },
+    services: { application, http },
   } = useKibana<CoreStart>();
   const canDecide = application.capabilities.proposals?.[PROPOSALS_UI_CAPABILITY_DECIDE] === true;
 
@@ -97,8 +99,9 @@ export const ProposalApprovalCard = memo<ProposalApprovalCardProps>(({ proposalI
   const dismissMutation = useDismissProposal();
   const reopenMutation = useReopenProposal();
   const isReopening = useIsReopeningProposal(proposalId);
-  const isApproving = useIsApprovingProposal(proposalId);
-  const isDeclining = useIsDecliningProposal(proposalId);
+  const decisionShown = isDecisionShown(proposalQuery.data);
+  const isApproving = useIsApprovingProposal(proposalId, decisionShown);
+  const isDeclining = useIsDecliningProposal(proposalId, decisionShown);
   const isSubmitting = isApproving ? 'applying' : isDeclining ? 'declining' : undefined;
   const { data: currentUserProfile } = useCurrentUserProfile();
 
@@ -198,6 +201,7 @@ export const ProposalApprovalCard = memo<ProposalApprovalCardProps>(({ proposalI
         onDismiss={isPending && !isReplaced ? handleDismiss : undefined}
         onReopen={handleReopen}
         isReopening={isReopening}
+        basePath={http.basePath}
         data-test-subj={`proposalCard-${proposalId}`}
       />
       {isReplaced && (

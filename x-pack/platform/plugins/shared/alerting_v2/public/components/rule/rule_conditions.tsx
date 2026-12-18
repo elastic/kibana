@@ -6,7 +6,6 @@
  */
 
 import { EuiCodeBlock, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
-import { formatDuration } from '@kbn/alerting-plugin/common';
 import { RULE_KIND_LABELS } from '@kbn/alerting-v2-constants';
 import {
   getBreachEsqlQuery,
@@ -17,6 +16,7 @@ import {
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
+import { formatDuration } from '../../utils/format_duration';
 import {
   EMPTY_VALUE,
   formatAlertDelay,
@@ -69,6 +69,7 @@ export const RuleConditions: React.FC<RuleConditionsProps> = ({ rule, variant = 
   const isSummary = variant === 'summary';
   const dataSource = getIndexPatternFromESQLQuery(getRootEsqlQuery(rule.query)) || EMPTY_VALUE;
   const recoveryCondition = getRecoverEsqlSegment(rule.recovery);
+  const reasonTemplate = rule.reason?.template;
   const { base, breach } = rule.query;
   // A signal breaches on nothing, so a segment is part of the single query it
   // runs rather than a condition of its own.
@@ -90,6 +91,17 @@ export const RuleConditions: React.FC<RuleConditionsProps> = ({ rule, variant = 
       description: rule.grouping?.fields?.length ? rule.grouping.fields.join(', ') : EMPTY_VALUE,
       'data-test-subj': 'alertingV2RuleDetailsGroupBy',
     },
+    ...(isAlertKind
+      ? [
+          {
+            title: i18n.translate('xpack.alertingV2.ruleDetails.reasonTemplate', {
+              defaultMessage: 'Reason template',
+            }),
+            description: reasonTemplate ? <span dir="auto">{reasonTemplate}</span> : EMPTY_VALUE,
+            'data-test-subj': 'alertingV2RuleDetailsReason',
+          },
+        ]
+      : []),
     {
       title: i18n.translate('xpack.alertingV2.ruleDetails.timeField', {
         defaultMessage: 'Time field',

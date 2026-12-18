@@ -9,9 +9,8 @@ import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import { EuiComboBox, EuiFormRow } from '@elastic/eui';
 import type { FieldSpec } from '@kbn/data-views-plugin/common';
 import { i18n } from '@kbn/i18n';
-import React, { useEffect, useState } from 'react';
-import { Controller, useFormContext } from 'react-hook-form';
-import type { Option } from '../../helpers/create_options';
+import React from 'react';
+import { Controller, useFormContext, useFormState } from 'react-hook-form';
 import { createOptionsFromFields } from '../../helpers/create_options';
 import type { CreateSLOForm } from '../../types';
 
@@ -27,11 +26,8 @@ const placeholder = i18n.translate('xpack.slo.sloEdit.timestampField.placeholder
 
 export function TimestampFieldSelector({ fields, isDisabled, isLoading }: Props) {
   const { control, getFieldState } = useFormContext<CreateSLOForm>();
-  const [options, setOptions] = useState<Option[]>(createOptionsFromFields(fields));
-
-  useEffect(() => {
-    setOptions(createOptionsFromFields(fields));
-  }, [fields]);
+  const formState = useFormState({ control, name: 'indicator.params.timestampField' });
+  const options = createOptionsFromFields(fields);
 
   return (
     <EuiFormRow
@@ -39,7 +35,7 @@ export function TimestampFieldSelector({ fields, isDisabled, isLoading }: Props)
       label={i18n.translate('xpack.slo.sloEdit.timestampField.label', {
         defaultMessage: 'Timestamp field',
       })}
-      isInvalid={getFieldState('indicator.params.timestampField').invalid}
+      isInvalid={getFieldState('indicator.params.timestampField', formState).invalid}
     >
       <Controller
         name={'indicator.params.timestampField'}
@@ -51,7 +47,6 @@ export function TimestampFieldSelector({ fields, isDisabled, isLoading }: Props)
               {...field}
               fullWidth
               compressed
-              async
               placeholder={placeholder}
               aria-label={placeholder}
               isClearable
@@ -67,11 +62,6 @@ export function TimestampFieldSelector({ fields, isDisabled, isLoading }: Props)
               }}
               singleSelection={{ asPlainText: true }}
               options={options}
-              onSearchChange={(searchValue: string) => {
-                setOptions(
-                  createOptionsFromFields(fields, ({ value }) => value.includes(searchValue))
-                );
-              }}
               selectedOptions={
                 !!fields && !!field.value ? [{ value: field.value, label: field.value }] : []
               }

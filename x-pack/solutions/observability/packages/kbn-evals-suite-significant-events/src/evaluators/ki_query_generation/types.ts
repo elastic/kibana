@@ -46,7 +46,6 @@ export interface KIQueryGenerationEvaluationExample {
   >;
   output: {
     expected_categories?: string[];
-    expect_stats?: boolean;
     /** Eval-only deterministic outcome contract, e.g. expect_queries: false for an empty stream. */
     expect_queries?: boolean;
   } & Record<string, unknown>;
@@ -57,9 +56,8 @@ interface KIQueryGenerationTaskOutput {
   queries: Query[];
   toolUsage?: SignificantEventsToolUsage;
   traceId?: string | null;
-  /** Resolved KI source and grounding mode for this task's run. */
+  /** Resolved KI source for this task's run. */
   ki_source?: 'canonical' | 'snapshot' | 'auto' | 'none';
-  grounding_mode?: 'baseline' | 'grounded';
   /** Reasoning-loop diagnostics from the shared agent, for treatment verification. */
   reasoning_diagnostics?: ReasoningPromptDiagnostics;
   sample_logs?: string[];
@@ -74,7 +72,7 @@ export const getQueriesFromOutput = (output: KIQueryGenerationOutput | undefined
   if (!output) {
     return [];
   }
-  return Array.isArray(output) ? output : output.queries ?? [];
+  return Array.isArray(output) ? output : (output.queries ?? []);
 };
 
 export const getToolUsageFromOutput = (

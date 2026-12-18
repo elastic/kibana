@@ -19,7 +19,6 @@
     "@kbn/coloring",
     "@kbn/data-plugin",
     "@kbn/embeddable-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/test-jest-helpers",
     "@kbn/chart-icons",
     "@kbn/analytics",
@@ -31,6 +30,7 @@
     "@kbn/chart-test-jest-helpers",
     "@kbn/field-formats-common",
     "@kbn/visualizations-common",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": [
     "target/**/*",

@@ -47,6 +47,34 @@ export class FilterBar {
     this.codeEditor = new KibanaCodeEditorWrapper(page);
   }
 
+  /**
+   * Opens the filter editor and returns the visible field options (virtualized lists only mount
+   * a subset), then closes the editor.
+   */
+  async getFilterEditorFields(): Promise<string[]> {
+    await this.page.testSubj.click('addFilter');
+    const fields = await this.page.components
+      .comboBox('filterFieldSuggestionList')
+      .getAllVisibleOptions();
+    await this.page.testSubj.click('cancelSaveFilter');
+    await expect(this.page.testSubj.locator('addFilterPopover')).toBeHidden();
+    return fields;
+  }
+
+  /**
+   * Opens the filter editor and returns the data views offered by its data view picker (only shown
+   * when the dashboard uses multiple data views), then closes the editor.
+   */
+  async getFilterEditorDataViews(): Promise<string[]> {
+    await this.page.testSubj.click('addFilter');
+    const dataViews = await this.page.components
+      .comboBox('filterIndexPatternsSelect')
+      .getAllVisibleOptions();
+    await this.page.testSubj.click('cancelSaveFilter');
+    await expect(this.page.testSubj.locator('addFilterPopover')).toBeHidden();
+    return dataViews;
+  }
+
   async addFilter(options: FilterCreationOptions) {
     const previousCount = await this.getFilterCount();
     await this.page.testSubj.click('addFilter');
