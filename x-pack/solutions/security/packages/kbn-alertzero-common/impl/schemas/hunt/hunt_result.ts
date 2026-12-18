@@ -6,12 +6,7 @@
  */
 
 import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
-import {
-  HuntIncompleteReason,
-  HuntIoc,
-  HuntIocType,
-  HuntUnlinkedMatch,
-} from '../components/hunt.gen';
+import { HuntIoc, HuntIocType, HuntUnlinkedMatch } from '../components/hunt.gen';
 
 /**
  * `hunt_result` payload the hunt writes onto a Significant Security Event attachment.
@@ -203,8 +198,13 @@ const huntResultBehaviorExecutionSchema = lazySchema(() =>
      * that dropped `_index`) is "could not tell", while a plain `hit: false` is "nothing
      * there". Only the second is evidence of a clean environment, so a reader that cannot
      * tell them apart will record a hunt as clean that never reached a verdict.
+     *
+     * Bounded string rather than the `HuntIncompleteReason` enum: producers emit that enum, and
+     * the coordinator route still validates it there, but a persisted SSE must keep loading
+     * when a later build adds a reason this build does not name. A strict enum on the read
+     * path would skip the whole finding (the attachment schema's failure mode) instead.
      */
-    inconclusive_reason: HuntIncompleteReason.optional(),
+    inconclusive_reason: z.string().min(1).max(64).optional(),
   })
 );
 

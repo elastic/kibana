@@ -371,10 +371,11 @@ export const runPackageReport = async ({
   });
   const confirmedFindingsShort =
     state !== undefined && expectedSseCount !== undefined && state.sseCount < expectedSseCount;
+  const findingHosts = readUnconfirmedFindingHosts({ attachments, reportId, runId });
   const matches = collectUnconfirmedMatches({
     behaviors: coordinator.behaviors,
     corroboratedTechniques: state?.corroboratedTechniques,
-    findingHosts: readUnconfirmedFindingHosts({ attachments, reportId, runId }),
+    findingHosts,
   });
   const matchHandling = decideMatchHandling({
     huntStatus,
@@ -382,6 +383,19 @@ export const runPackageReport = async ({
     confirmedFindingsMissing: (hasConfirmedHit && state === undefined) || confirmedFindingsShort,
     matchCount: matches.length,
   });
+  // Same shortfall idea as `expectedSseCount` for confirmed findings: `attach_unconfirmed_sse`
+  // continues on failure, so packaging must not mint a review recommendation (or close a
+  // no-hit run as reviewed) when a Needs review finding never landed.
+  const attachedUnconfirmedCount = Object.keys(findingHosts).length;
+  const unconfirmedFindingsShort =
+    (matchHandling === 'review_without_hit' || matchHandling === 'review_beside_hit') &&
+    matches.length > attachedUnconfirmedCount;
+  if (unconfirmedFindingsShort) {
+    return {
+      status: 'run_incomplete',
+      reason: `Hunt prepared ${matches.length} Needs review finding(s) but only ${attachedUnconfirmedCount} were found for runId=${runId}; the remainder failed to attach`,
+    };
+  }
 
   if (matchHandling === 'review_without_hit') {
     return packageMatchReview({

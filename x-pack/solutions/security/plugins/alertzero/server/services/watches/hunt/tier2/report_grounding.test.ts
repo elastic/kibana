@@ -695,6 +695,10 @@ describe('assertEsqlGroundedInReport', () => {
         'FROM logs-aws.* | EVAL label = "AssumeRole" | RENAME label AS tag | WHERE tag == "AssumeRole"',
       ],
       [
+        'a constant alias renamed with the assignment form',
+        'FROM logs-aws.* | EVAL label = "AssumeRole" | RENAME tag = label | WHERE tag == "AssumeRole"',
+      ],
+      [
         'a constant alias wrapped in a function',
         'FROM logs-aws.* | EVAL label = "AssumeRole" | WHERE TO_UPPER(label) == "ASSUMEROLE"',
       ],
@@ -1011,6 +1015,23 @@ describe('esqlHuntsExtractedIoc', () => {
   ])('on %s, says %p for the address', (_name, filter, expected) => {
     expect(esqlHuntsExtractedIoc(`${FROM} ${filter}`, { iocValues: ['10.1.1.1'] })).toBe(expected);
   });
+
+  it.each([
+    [
+      'AS form',
+      'FROM logs-* | EVAL label = "evil-example.org" | RENAME label AS dns.question.name | WHERE dns.question.name == "evil-example.org"',
+    ],
+    [
+      'assignment form',
+      'FROM logs-* | EVAL label = "evil-example.org" | RENAME dns.question.name = label | WHERE dns.question.name == "evil-example.org"',
+    ],
+  ])(
+    'does not take a constant renamed onto a document column (%s) for the indicator',
+    (_form, query) => {
+      // Every row satisfies the WHERE; accepting it would confirm a hit with no document filter.
+      expect(hunts(query)).toBe(false);
+    }
+  );
 });
 
 describe('UNGROUNDED_QUERY_FIXTURES', () => {

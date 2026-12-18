@@ -652,24 +652,60 @@ describe('runPackageReport', () => {
       );
 
       it('writes the coverage items of a run with no hit, with a packaging line that says a recommendation was proposed', async () => {
-        const coordinator = {
-          coverageGaps: unlinked,
-          behaviors: [
-            ['T1543.002', 'process', 2],
-            ['T1098.004', 'file', 1],
-          ].map(([technique, dataset, rows]) => ({
-            technique_id: technique as string,
-            confidence: 0.8,
-            validated_esql: `FROM logs-endpoint.events.${dataset}-* | LIMIT 25`,
+        const behaviors = [
+          matchBehavior({
+            technique_id: 'T1543.002',
+            validated_esql: 'FROM logs-endpoint.events.process-* | LIMIT 25',
             execution: {
               executed: true,
-              row_count: rows as number,
+              row_count: 2,
               hit: false,
               inconclusive_reason: 'unlinked_to_report',
             },
-          })),
+          }),
+          matchBehavior({
+            technique_id: 'T1098.004',
+            technique_name: 'Account Manipulation: SSH Authorized Keys',
+            title: 'Hunt: SSH Authorized Keys (T1098.004)',
+            validated_esql: 'FROM logs-endpoint.events.file-* | LIMIT 25',
+            execution: {
+              executed: true,
+              row_count: 1,
+              hit: false,
+              inconclusive_reason: 'unlinked_to_report',
+            },
+          }),
+        ];
+        const huntResult: HuntCoordinatorCoreResult = {
+          ...matchRunResult('matches only'),
+          run_id: runId,
+          tier2: {
+            status: 'behaviors_proposed',
+            behaviors,
+            incomplete: unlinked,
+          },
         };
-        await runNoHit({ coordinator, depOverrides: { writeCoverageKis } });
+        const coordinator = {
+          coverageGaps: unlinked,
+          behaviors: behaviors.map((behavior) =>
+            pick(behavior, [
+              'technique_id',
+              'technique_name',
+              'title',
+              'evidence_quote',
+              'confidence',
+              'severity',
+              'validated_esql',
+              'execution',
+            ])
+          ),
+        };
+        const { unconfirmed } = findingAttachments(huntResult, reportId);
+        await runNoHit({
+          coordinator,
+          attachments: unconfirmed,
+          depOverrides: { writeCoverageKis },
+        });
 
         const unsearched = dedupeCoverageGaps(unlinked);
         const noFindingsSubjects = deriveCleanCoverageSubjects({
@@ -1766,6 +1802,32 @@ describe('runPackageReport', () => {
       });
     });
 
+    it('stays incomplete when a Needs review finding did not attach, even though the coordinator still lists the match', async () => {
+      const { confirmed } = findingsOf(CONFIRMED_PLUS_MATCH);
+
+      const result = await packageRun({
+        result: CONFIRMED_PLUS_MATCH,
+        attachments: confirmed,
+      });
+
+      expect(result).toEqual({
+        status: 'run_incomplete',
+        reason: `Hunt prepared 1 Needs review finding(s) but only 0 were found for runId=${CONFIRMED_PLUS_MATCH.run_id}; the remainder failed to attach`,
+      });
+    });
+
+    it('stays incomplete when a no-hit run prepared Needs review findings that did not attach', async () => {
+      const result = await packageRun({
+        result: MATCHES_ONLY,
+        attachments: [],
+      });
+
+      expect(result).toEqual({
+        status: 'run_incomplete',
+        reason: `Hunt prepared 1 Needs review finding(s) but only 0 were found for runId=${MATCHES_ONLY.run_id}; the remainder failed to attach`,
+      });
+    });
+
     describe('on a run that will be retried', () => {
       it('packages a confirmed hit beside a match exactly as it packages the same run with no match', async () => {
         const { confirmed } = findingsOf(CONFIRMED_PLUS_MATCH);
@@ -2032,12 +2094,13 @@ describe('runPackageReport', () => {
         );
       });
 
-      it('still lists a match whose finding was not read, with its row count and no hosts', async () => {
-        const result = await packaged({ result: MATCHES_ONLY, attachments: [] });
+      it('lists a match from its finding hosts when the finding did attach', async () => {
+        const result = await packaged({ result: MATCHES_ONLY });
 
         const [review] = reviewProposals(result.proposals);
-        expect(review.comment).toContain(`- ${MATCH_LABEL}: Needs review, at least 100 rows.`);
-        expect(review.comment).not.toContain(MATCH_HOST);
+        expect(review.comment).toContain(
+          `- ${MATCH_LABEL}: Needs review, at least 100 rows on ${MATCH_HOST}.`
+        );
         expect(result.closureSummary).toBe(CLOSURE);
       });
 

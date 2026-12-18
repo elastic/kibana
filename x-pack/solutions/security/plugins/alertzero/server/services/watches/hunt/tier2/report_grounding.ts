@@ -257,11 +257,17 @@ const collectConstantColumns = (
   for (const command of query.commands) {
     if (command.name === 'rename') {
       for (const arg of command.args) {
-        // `RENAME old AS new` parses as an `as` function, source first and target second.
+        // `RENAME old AS new` parses as `as` (source first); `RENAME new = old` parses as `=`
+        // (target first). Both must carry a constant source onto the new name, or a WHERE on
+        // the renamed column reads as a document filter while every row satisfies it.
         const assignment = asFunction(arg);
-        if (!assignment || assignment.name !== 'as' || assignment.args.length < 2) continue;
-        const source = columnNameOf(assignment.args[0]);
-        const target = columnNameOf(assignment.args[1]);
+        if (!assignment || assignment.args.length < 2) continue;
+        const source = columnNameOf(
+          assignment.name === '=' ? assignment.args[1] : assignment.args[0]
+        );
+        const target = columnNameOf(
+          assignment.name === '=' ? assignment.args[0] : assignment.args[assignment.args.length - 1]
+        );
         if (source && target && constants.has(source)) constants.add(target);
       }
       continue;
