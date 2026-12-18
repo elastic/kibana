@@ -72,6 +72,18 @@ describe('createCaptureExchange', () => {
     });
   });
 
+  it('redacts a single-record body of a JSON type that is not application/json', () => {
+    const { request: captured } = capture(
+      request({
+        headers: { 'content-type': 'application/x-ndjson' },
+        body: '{"client_secret":"secret","name":"a"}\n',
+      }),
+      ok
+    );
+
+    expect(captured.body).toEqual({ client_secret: REDACTED, name: 'a' });
+  });
+
   it('parses and redacts form bodies, such as OAuth token requests', () => {
     const { request: captured } = capture(
       request({

@@ -429,6 +429,7 @@ export const restrictedImportsOverrides: OxlintOverride[] = [
     files: [
       'src/platform/packages/shared/kbn-connector-specs/server.ts',
       'src/platform/packages/shared/kbn-connector-specs/**/*.test.{ts,tsx}',
+      'src/platform/packages/shared/kbn-connector-specs/src/test/**/*.ts',
     ],
     rules: {
       'no-restricted-imports': ['error', { paths: RESTRICTED_IMPORTS }],

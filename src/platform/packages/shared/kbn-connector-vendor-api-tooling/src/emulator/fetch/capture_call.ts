@@ -15,7 +15,6 @@ import {
   FORM_MEDIA_TYPE,
   getHeader,
   getMediaType,
-  isJsonMediaType,
   toParameterRecord,
 } from '../contract/http_fields';
 
@@ -184,7 +183,9 @@ const toStructuredBody = (body: unknown, contentType = ''): unknown => {
   if (getMediaType(contentType) === FORM_MEDIA_TYPE) {
     return toParameterRecord(new URLSearchParams(body));
   }
-  if (isJsonMediaType(contentType)) {
+  // Any type that says JSON, such as application/x-ndjson, so redaction covers more bodies than
+  // the strict check a spec's request body needs.
+  if (/json/i.test(contentType)) {
     try {
       return JSON.parse(body);
     } catch {

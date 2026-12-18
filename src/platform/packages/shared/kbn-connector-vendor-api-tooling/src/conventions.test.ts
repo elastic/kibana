@@ -332,4 +332,14 @@ describe('@kbn/connector-vendor-api-tooling conventions', () => {
 
     expect(violations).toEqual([]);
   });
+
+  // kbn-connector-specs can't import this package (it would be a cycle), so its auth network test
+  // keeps a copy of the helper that builds sample auth secrets.
+  it('keeps the specs copy of the sample auth secrets identical', () => {
+    const read = (...parts: string[]) => fs.readFileSync(path.join(...parts), 'utf8');
+
+    expect(
+      read(PACKAGE, '..', 'kbn-connector-specs', 'src', 'test', 'sample_auth_secrets.ts')
+    ).toBe(read(SRC, 'record_connectors', 'contract', 'sample_auth_secrets.ts'));
+  });
 });
