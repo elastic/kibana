@@ -1,0 +1,1589 @@
+{
+  ".ds-metrics-streams.otel-default-2026.12.04-000006": {
+    "mappings": {
+      "dynamic": "false",
+      "_data_stream_timestamp": {
+        "enabled": true
+      },
+      "dynamic_templates": [
+        {
+          "complex_attributes": {
+            "path_match": [
+              "resource.attributes.*",
+              "scope.attributes.*",
+              "attributes.*"
+            ],
+            "path_unmatch": "*.geo.location",
+            "match_mapping_type": "object",
+            "mapping": {
+              "type": "flattened"
+            }
+          }
+        },
+        {
+          "histogram": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "histogram",
+              "type": "histogram"
+            }
+          }
+        },
+        {
+          "exponential_histogram": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "histogram",
+              "type": "exponential_histogram"
+            }
+          }
+        },
+        {
+          "counter_long": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "counter",
+              "type": "long"
+            }
+          }
+        },
+        {
+          "gauge_long": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "gauge",
+              "type": "long"
+            }
+          }
+        },
+        {
+          "counter_double": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "counter",
+              "type": "double"
+            }
+          }
+        },
+        {
+          "gauge_double": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "gauge",
+              "type": "double"
+            }
+          }
+        },
+        {
+          "summary": {
+            "mapping": {
+              "default_metric": "value_count",
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "metrics": [
+                "sum",
+                "value_count"
+              ],
+              "type": "aggregate_metric_double"
+            }
+          }
+        },
+        {
+          "summary_minmax": {
+            "mapping": {
+              "default_metric": "value_count",
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "metrics": [
+                "sum",
+                "value_count",
+                "min",
+                "max"
+              ],
+              "type": "aggregate_metric_double"
+            }
+          }
+        },
+        {
+          "ecs_ip": {
+            "path_match": [
+              "ip",
+              "*.ip",
+              "*_ip"
+            ],
+            "match_mapping_type": "string",
+            "mapping": {
+              "type": "ip"
+            }
+          }
+        },
+        {
+          "all_strings_to_keywords": {
+            "match_mapping_type": "string",
+            "mapping": {
+              "ignore_above": 1024,
+              "type": "keyword"
+            }
+          }
+        }
+      ],
+      "date_detection": false,
+      "properties": {
+        "@timestamp": {
+          "type": "date",
+          "ignore_malformed": false
+        },
+        "_metric_names_hash": {
+          "type": "keyword",
+          "time_series_dimension": true
+        },
+        "attributes": {
+          "type": "passthrough",
+          "time_series_dimension": true,
+          "priority": 20,
+          "dynamic": "true",
+          "properties": {
+            "db.collection.name": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "direction": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "http.response.status_code": {
+              "type": "long",
+              "time_series_dimension": true
+            },
+            "outcome": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "source.id": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "status_code": {
+              "type": "long",
+              "time_series_dimension": true
+            },
+            "streams.route.target.index": {
+              "type": "long",
+              "time_series_dimension": true
+            },
+            "streams.signal": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "streams.source.id": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "streams.source.type": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "x-elastic-target-id": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "x-elastic-target-type": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            }
+          }
+        },
+        "cloud": {
+          "properties": {
+            "service": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.cloud.platform"
+                }
+              }
+            }
+          }
+        },
+        "container": {
+          "properties": {
+            "image": {
+              "properties": {
+                "tag": {
+                  "type": "alias",
+                  "path": "resource.attributes.container.image.tags"
+                }
+              }
+            }
+          }
+        },
+        "data_stream": {
+          "properties": {
+            "dataset": {
+              "type": "constant_keyword",
+              "value": "streams.otel"
+            },
+            "namespace": {
+              "type": "constant_keyword",
+              "value": "default"
+            },
+            "type": {
+              "type": "constant_keyword",
+              "value": "metrics"
+            }
+          }
+        },
+        "dropped_attributes_count": {
+          "type": "long"
+        },
+        "event": {
+          "properties": {
+            "dataset": {
+              "type": "alias",
+              "path": "data_stream.dataset"
+            }
+          }
+        },
+        "host": {
+          "properties": {
+            "architecture": {
+              "type": "alias",
+              "path": "resource.attributes.host.arch"
+            },
+            "os": {
+              "properties": {
+                "full": {
+                  "type": "alias",
+                  "path": "resource.attributes.os.description"
+                },
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.os.name"
+                },
+                "platform": {
+                  "type": "alias",
+                  "path": "resource.attributes.os.type"
+                },
+                "version": {
+                  "type": "alias",
+                  "path": "resource.attributes.os.version"
+                }
+              }
+            }
+          }
+        },
+        "kubernetes": {
+          "properties": {
+            "container": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.container.name"
+                }
+              }
+            },
+            "cronjob": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.cronjob.name"
+                }
+              }
+            },
+            "daemonset": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.daemonset.name"
+                }
+              }
+            },
+            "deployment": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.deployment.name"
+                }
+              }
+            },
+            "job": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.job.name"
+                }
+              }
+            },
+            "namespace": {
+              "type": "alias",
+              "path": "resource.attributes.k8s.namespace.name"
+            },
+            "node": {
+              "properties": {
+                "hostname": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.node.hostname"
+                },
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.node.name"
+                },
+                "uid": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.node.uid"
+                }
+              }
+            },
+            "pod": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.pod.name"
+                },
+                "uid": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.pod.uid"
+                }
+              }
+            },
+            "replicaset": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.replicaset.name"
+                }
+              }
+            },
+            "statefulset": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.statefulset.name"
+                }
+              }
+            }
+          }
+        },
+        "metrics": {
+          "type": "passthrough",
+          "priority": 10,
+          "dynamic": "true",
+          "properties": {
+            "streams.destination.bytes": {
+              "type": "long",
+              "meta": {
+                "unit": "By"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.destination.duration": {
+              "type": "exponential_histogram",
+              "meta": {
+                "unit": "s"
+              },
+              "time_series_metric": "histogram"
+            },
+            "streams.destination.items": {
+              "type": "long",
+              "meta": {
+                "unit": "1"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.route.bytes": {
+              "type": "long",
+              "meta": {
+                "unit": "By"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.route.items": {
+              "type": "long",
+              "meta": {
+                "unit": "{item}"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.source.discard.bytes": {
+              "type": "long",
+              "meta": {
+                "unit": "By"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.source.discard.items": {
+              "type": "long",
+              "meta": {
+                "unit": "{item}"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.source.duration": {
+              "type": "exponential_histogram",
+              "meta": {
+                "unit": "s"
+              },
+              "time_series_metric": "histogram"
+            },
+            "streams.source.items": {
+              "type": "long",
+              "meta": {
+                "unit": "{item}"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.source.requests": {
+              "type": "long",
+              "meta": {
+                "unit": "{request}"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.step.bytes": {
+              "type": "long",
+              "meta": {
+                "unit": "By"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.step.duration": {
+              "type": "exponential_histogram",
+              "meta": {
+                "unit": "s"
+              },
+              "time_series_metric": "histogram"
+            },
+            "streams.step.items": {
+              "type": "long",
+              "meta": {
+                "unit": "{item}"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.unit.uptime": {
+              "type": "double",
+              "meta": {
+                "unit": "s"
+              },
+              "time_series_metric": "counter"
+            }
+          }
+        },
+        "orchestrator": {
+          "properties": {
+            "cluster": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.cluster.name"
+                }
+              }
+            }
+          }
+        },
+        "process": {
+          "properties": {
+            "executable": {
+              "type": "alias",
+              "path": "resource.attributes.process.executable.path"
+            }
+          }
+        },
+        "resource": {
+          "properties": {
+            "attributes": {
+              "type": "passthrough",
+              "time_series_dimension": true,
+              "priority": 40,
+              "dynamic": "true",
+              "properties": {
+                "cloud.platform": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "container.image.tags": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "deployment.environment": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "host.arch": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "host.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.cluster.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.container.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.cronjob.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.daemonset.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.deployment.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.job.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.namespace.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.node.hostname": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.node.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.node.uid": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.pod.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.pod.uid": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.replicaset.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.statefulset.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "os.description": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "os.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "os.type": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "os.version": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "process.executable.path": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "process.runtime.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "process.runtime.version": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "service.instance.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "streams.config.hash": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "target.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "telemetry.sdk.language": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "unit.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                }
+              }
+            },
+            "dropped_attributes_count": {
+              "type": "long"
+            },
+            "schema_url": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
+          }
+        },
+        "scope": {
+          "properties": {
+            "attributes": {
+              "type": "passthrough",
+              "time_series_dimension": true,
+              "priority": 30,
+              "dynamic": "true",
+              "properties": {
+                "streams.destination.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "streams.destination.type": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "streams.pipeline.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "streams.route.index": {
+                  "type": "long",
+                  "time_series_dimension": true
+                },
+                "streams.signal": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "streams.step.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                }
+              }
+            },
+            "dropped_attributes_count": {
+              "type": "long"
+            },
+            "name": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "schema_url": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "version": {
+              "type": "version"
+            }
+          }
+        },
+        "service": {
+          "properties": {
+            "environment": {
+              "type": "alias",
+              "path": "resource.attributes.deployment.environment"
+            },
+            "language": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.telemetry.sdk.language"
+                }
+              }
+            },
+            "node": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.service.instance.id"
+                }
+              }
+            },
+            "runtime": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.process.runtime.name"
+                },
+                "version": {
+                  "type": "alias",
+                  "path": "resource.attributes.process.runtime.version"
+                }
+              }
+            }
+          }
+        },
+        "start_timestamp": {
+          "type": "date"
+        },
+        "temporality": {
+          "type": "keyword",
+          "time_series_dimension": true
+        },
+        "unit": {
+          "type": "keyword",
+          "ignore_above": 1024,
+          "time_series_dimension": true
+        }
+      }
+    }
+  },
+  ".ds-metrics-streams.otel-default-2026.11.04-000001": {
+    "mappings": {
+      "dynamic": "false",
+      "_data_stream_timestamp": {
+        "enabled": true
+      },
+      "dynamic_templates": [
+        {
+          "complex_attributes": {
+            "path_match": [
+              "resource.attributes.*",
+              "scope.attributes.*",
+              "attributes.*"
+            ],
+            "path_unmatch": "*.geo.location",
+            "match_mapping_type": "object",
+            "mapping": {
+              "type": "flattened"
+            }
+          }
+        },
+        {
+          "histogram": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "histogram",
+              "type": "histogram"
+            }
+          }
+        },
+        {
+          "exponential_histogram": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "histogram",
+              "type": "exponential_histogram"
+            }
+          }
+        },
+        {
+          "counter_long": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "counter",
+              "type": "long"
+            }
+          }
+        },
+        {
+          "gauge_long": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "gauge",
+              "type": "long"
+            }
+          }
+        },
+        {
+          "counter_double": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "counter",
+              "type": "double"
+            }
+          }
+        },
+        {
+          "gauge_double": {
+            "mapping": {
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "time_series_metric": "gauge",
+              "type": "double"
+            }
+          }
+        },
+        {
+          "summary": {
+            "mapping": {
+              "default_metric": "value_count",
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "metrics": [
+                "sum",
+                "value_count"
+              ],
+              "type": "aggregate_metric_double"
+            }
+          }
+        },
+        {
+          "summary_minmax": {
+            "mapping": {
+              "default_metric": "value_count",
+              "meta": {
+                "unit": "{{unit}}"
+              },
+              "metrics": [
+                "sum",
+                "value_count",
+                "min",
+                "max"
+              ],
+              "type": "aggregate_metric_double"
+            }
+          }
+        },
+        {
+          "ecs_ip": {
+            "path_match": [
+              "ip",
+              "*.ip",
+              "*_ip"
+            ],
+            "match_mapping_type": "string",
+            "mapping": {
+              "type": "ip"
+            }
+          }
+        },
+        {
+          "all_strings_to_keywords": {
+            "match_mapping_type": "string",
+            "mapping": {
+              "ignore_above": 1024,
+              "type": "keyword"
+            }
+          }
+        }
+      ],
+      "date_detection": false,
+      "properties": {
+        "@timestamp": {
+          "type": "date",
+          "ignore_malformed": false
+        },
+        "_metric_names_hash": {
+          "type": "keyword",
+          "time_series_dimension": true
+        },
+        "attributes": {
+          "type": "passthrough",
+          "time_series_dimension": true,
+          "priority": 20,
+          "dynamic": "true",
+          "properties": {
+            "db.collection.name": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "direction": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "error.type": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "exporter": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "failure_store": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "http.response.status_code": {
+              "type": "long",
+              "time_series_dimension": true
+            },
+            "outcome": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "source.id": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "status_code": {
+              "type": "long",
+              "time_series_dimension": true
+            },
+            "streams.route.index": {
+              "type": "long",
+              "time_series_dimension": true
+            },
+            "streams.route.target.discard": {
+              "type": "boolean",
+              "time_series_dimension": true
+            },
+            "streams.route.target.index": {
+              "type": "long",
+              "time_series_dimension": true
+            },
+            "streams.signal": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "streams.source.type": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "x-elastic-target-id": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "x-elastic-target-type": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            }
+          }
+        },
+        "cloud": {
+          "properties": {
+            "service": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.cloud.platform"
+                }
+              }
+            }
+          }
+        },
+        "container": {
+          "properties": {
+            "image": {
+              "properties": {
+                "tag": {
+                  "type": "alias",
+                  "path": "resource.attributes.container.image.tags"
+                }
+              }
+            }
+          }
+        },
+        "data_stream": {
+          "properties": {
+            "dataset": {
+              "type": "constant_keyword",
+              "value": "streams.otel"
+            },
+            "namespace": {
+              "type": "constant_keyword",
+              "value": "default"
+            },
+            "type": {
+              "type": "constant_keyword",
+              "value": "metrics"
+            }
+          }
+        },
+        "dropped_attributes_count": {
+          "type": "long"
+        },
+        "event": {
+          "properties": {
+            "dataset": {
+              "type": "alias",
+              "path": "data_stream.dataset"
+            }
+          }
+        },
+        "host": {
+          "properties": {
+            "architecture": {
+              "type": "alias",
+              "path": "resource.attributes.host.arch"
+            },
+            "os": {
+              "properties": {
+                "full": {
+                  "type": "alias",
+                  "path": "resource.attributes.os.description"
+                },
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.os.name"
+                },
+                "platform": {
+                  "type": "alias",
+                  "path": "resource.attributes.os.type"
+                },
+                "version": {
+                  "type": "alias",
+                  "path": "resource.attributes.os.version"
+                }
+              }
+            }
+          }
+        },
+        "kubernetes": {
+          "properties": {
+            "container": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.container.name"
+                }
+              }
+            },
+            "cronjob": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.cronjob.name"
+                }
+              }
+            },
+            "daemonset": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.daemonset.name"
+                }
+              }
+            },
+            "deployment": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.deployment.name"
+                }
+              }
+            },
+            "job": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.job.name"
+                }
+              }
+            },
+            "namespace": {
+              "type": "alias",
+              "path": "resource.attributes.k8s.namespace.name"
+            },
+            "node": {
+              "properties": {
+                "hostname": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.node.hostname"
+                },
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.node.name"
+                },
+                "uid": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.node.uid"
+                }
+              }
+            },
+            "pod": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.pod.name"
+                },
+                "uid": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.pod.uid"
+                }
+              }
+            },
+            "replicaset": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.replicaset.name"
+                }
+              }
+            },
+            "statefulset": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.statefulset.name"
+                }
+              }
+            }
+          }
+        },
+        "metrics": {
+          "type": "passthrough",
+          "priority": 10,
+          "dynamic": "true",
+          "properties": {
+            "streams.destination.bytes": {
+              "type": "long",
+              "meta": {
+                "unit": "By"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.destination.duration": {
+              "type": "exponential_histogram",
+              "meta": {
+                "unit": "s"
+              },
+              "time_series_metric": "histogram"
+            },
+            "streams.destination.items": {
+              "type": "long",
+              "meta": {
+                "unit": "1"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.route.bytes": {
+              "type": "long",
+              "meta": {
+                "unit": "By"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.route.items": {
+              "type": "long",
+              "meta": {
+                "unit": "{item}"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.source.duration": {
+              "type": "exponential_histogram",
+              "meta": {
+                "unit": "s"
+              },
+              "time_series_metric": "histogram"
+            },
+            "streams.source.items": {
+              "type": "long",
+              "meta": {
+                "unit": "{item}"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.source.requests": {
+              "type": "long",
+              "meta": {
+                "unit": "{request}"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.step.bytes": {
+              "type": "long",
+              "meta": {
+                "unit": "By"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.step.duration": {
+              "type": "exponential_histogram",
+              "meta": {
+                "unit": "s"
+              },
+              "time_series_metric": "histogram"
+            },
+            "streams.step.items": {
+              "type": "long",
+              "meta": {
+                "unit": "{item}"
+              },
+              "time_series_metric": "counter"
+            },
+            "streams.unit.uptime": {
+              "type": "double",
+              "meta": {
+                "unit": "s"
+              },
+              "time_series_metric": "counter"
+            }
+          }
+        },
+        "orchestrator": {
+          "properties": {
+            "cluster": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.k8s.cluster.name"
+                }
+              }
+            }
+          }
+        },
+        "process": {
+          "properties": {
+            "executable": {
+              "type": "alias",
+              "path": "resource.attributes.process.executable.path"
+            }
+          }
+        },
+        "resource": {
+          "properties": {
+            "attributes": {
+              "type": "passthrough",
+              "time_series_dimension": true,
+              "priority": 40,
+              "dynamic": "true",
+              "properties": {
+                "cloud.platform": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "container.image.tags": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "deployment.environment": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "host.arch": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "host.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.cluster.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.container.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.cronjob.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.daemonset.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.deployment.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.job.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.namespace.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.node.hostname": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.node.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.node.uid": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.pod.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.pod.uid": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.replicaset.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "k8s.statefulset.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "os.description": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "os.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "os.type": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "os.version": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "process.executable.path": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "process.runtime.name": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "process.runtime.version": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "service.instance.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "streams.config.hash": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "target.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "telemetry.sdk.language": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "unit.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                }
+              }
+            },
+            "dropped_attributes_count": {
+              "type": "long"
+            },
+            "schema_url": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
+          }
+        },
+        "scope": {
+          "properties": {
+            "attributes": {
+              "type": "passthrough",
+              "time_series_dimension": true,
+              "priority": 30,
+              "dynamic": "true",
+              "properties": {
+                "streams.destination.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "streams.pipeline.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "streams.route.index": {
+                  "type": "long",
+                  "time_series_dimension": true
+                },
+                "streams.signal": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                },
+                "streams.step.id": {
+                  "type": "keyword",
+                  "ignore_above": 1024,
+                  "time_series_dimension": true
+                }
+              }
+            },
+            "dropped_attributes_count": {
+              "type": "long"
+            },
+            "name": {
+              "type": "keyword",
+              "ignore_above": 1024,
+              "time_series_dimension": true
+            },
+            "schema_url": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "version": {
+              "type": "version"
+            }
+          }
+        },
+        "service": {
+          "properties": {
+            "environment": {
+              "type": "alias",
+              "path": "resource.attributes.deployment.environment"
+            },
+            "language": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.telemetry.sdk.language"
+                }
+              }
+            },
+            "node": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.service.instance.id"
+                }
+              }
+            },
+            "runtime": {
+              "properties": {
+                "name": {
+                  "type": "alias",
+                  "path": "resource.attributes.process.runtime.name"
+                },
+                "version": {
+                  "type": "alias",
+                  "path": "resource.attributes.process.runtime.version"
+                }
+              }
+            }
+          }
+        },
+        "start_timestamp": {
+          "type": "date"
+        },
+        "temporality": {
+          "type": "keyword",
+          "time_series_dimension": true
+        },
+        "unit": {
+          "type": "keyword",
+          "ignore_above": 1024,
+          "time_series_dimension": true
+        }
+      }
+    }
+  }
+}
