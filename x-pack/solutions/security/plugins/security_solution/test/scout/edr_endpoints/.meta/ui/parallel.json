@@ -1,5 +1,5 @@
 {
-  "sha1": "2abb5e6e2d36c3172ec4a70a7ba536d213714878",
+  "sha1": "65d7356dd3dc3ea0d5db72997b45036eda13b728",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -418,7 +418,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_sorting.spec.ts",
-        "line": 67,
+        "line": 69,
         "column": 15
       }
     },
@@ -433,7 +433,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_sorting.spec.ts",
-        "line": 88,
+        "line": 90,
         "column": 13
       }
     },
@@ -448,7 +448,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_sorting.spec.ts",
-        "line": 119,
+        "line": 121,
         "column": 47
       }
     }
