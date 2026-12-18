@@ -836,6 +836,18 @@ describe('version-flagged ip and cidr candidates', () => {
         'fw',
       ],
       [
+        'keeps the later C2 window when the first side is a list under an affected-versions lead-in',
+        `Affected versions:\n- Product ${value}\n${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
+        `C2 was updated to ${value}`,
+        'Product',
+      ],
+      [
+        'keeps the later C2 window when the first side is under an affected-versions heading',
+        `## Affected versions\nProduct ${value} is affected.\n${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
+        `C2 was updated to ${value}`,
+        'Product',
+      ],
+      [
         'keeps the version mention and cuts the plain one of a one-window context',
         `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`,
         `Updated to ${value}`,

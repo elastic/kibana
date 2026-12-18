@@ -1205,14 +1205,36 @@ const hasTrailingRangeCue = (text: string, quadEnd: number): boolean => {
   return CUE_D_RECORD.test(text);
 };
 
-/** Whether the value at `index` in `text` carries version wording (cues a to d) on its own line. */
+/** A list or table line under an affected-versions lead-in, or a line under such a heading. */
+const hasInheritedVersionLeadIn = (text: string, index: number): boolean => {
+  const lineStart = text.lastIndexOf('\n', index - 1) + 1;
+  const lineEnd = text.indexOf('\n', index);
+  const current = text.slice(lineStart, lineEnd === -1 ? text.length : lineEnd);
+  const inList = LIST_ITEM.test(current) || TABLE_ROW.test(current);
+  let end = lineStart - 1;
+  for (let covered = 0; end >= 0 && covered <= LEAD_IN_CAP; covered++) {
+    const start = text.lastIndexOf('\n', end - 1) + 1;
+    const line = text.slice(start, end).trimEnd();
+    if (line === '') return false;
+    const heading = matchStructuredHeading(line);
+    if (heading !== null) return AFFECTED_PATTERN.test(heading[1]);
+    if (!(LIST_ITEM.test(line) || TABLE_ROW.test(line))) {
+      return inList && line.endsWith(':') && AFFECTED_PATTERN.test(line);
+    }
+    end = start - 1;
+  }
+  return false;
+};
+
+/** Whether the value at `index` in `text` carries version wording (cues a to d) or inherits it. */
 export const readsAsVersionAt = (text: string, index: number, length: number): boolean => {
   const before = text.slice(text.lastIndexOf('\n', index - 1) + 1, index);
   return (
     CUE_A.test(before) ||
     COMPARISON_OPERATOR_END.test(before) ||
     CUE_C.test(before) ||
-    hasTrailingRangeCue(text, index + length)
+    hasTrailingRangeCue(text, index + length) ||
+    hasInheritedVersionLeadIn(text, index)
   );
 };
 
