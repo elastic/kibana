@@ -44,6 +44,18 @@ describe('KeyValueFilterList', () => {
     expect(component.getByTestId('accordion_title_icon')).toBeInTheDocument();
     expectTextsInDocument(component, ['title']);
   });
+  it('does not duplicate the title in the accordion button accessible name', () => {
+    const component = renderWithTheme(
+      <KeyValueFilterList
+        title="title"
+        icon="warning"
+        keyValueList={[{ key: 'foo', value: 'foo value', isFilterable: true }]}
+        onClickFilter={jest.fn}
+      />
+    );
+    expect(component.getByRole('button', { name: 'title' })).toBeInTheDocument();
+    expect(component.getByTestId('accordion_title_icon')).toHaveAttribute('aria-hidden', 'true');
+  });
   it('hides icon and only shows title on accordion', () => {
     const component = renderWithTheme(
       <KeyValueFilterList
