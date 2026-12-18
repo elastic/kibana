@@ -5,18 +5,9 @@
  * 2.0.
  */
 
-import Boom from '@hapi/boom';
 import type { IScopedClusterClient } from '@kbn/core/server';
 import type { MLSavedObjectService } from '../../saved_objects';
 import { MLModelNotFound } from '../../lib/ml_client';
-
-/** The maximum number of distinct model ids a single pipeline may reference. */
-export const MAX_PIPELINE_MODEL_IDS = 100;
-
-// Model ids, deployment ids and model aliases use lowercase alphanumerics, '.', '_' and '-'.
-// Elastic-provided models start with '.', e.g. '.elser_model_2'.
-const MODEL_ID_PATTERN = /^[a-z0-9_.-]+$/;
-const MODEL_ID_MAX_LENGTH = 1000;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && Array.isArray(value) === false;
@@ -36,24 +27,12 @@ const collectFromProcessor = (processor: unknown, modelIds: Set<string>): void =
   }
 
   for (const [processorType, config] of Object.entries(processor)) {
-    if (processorType === 'pipeline') {
-      throw Boom.badRequest('Pipeline processors are not supported');
-    }
-
     if (isRecord(config) === false) {
       continue;
     }
 
-    if (processorType === 'inference') {
-      const { model_id: modelId } = config;
-      if (
-        typeof modelId !== 'string' ||
-        modelId.length > MODEL_ID_MAX_LENGTH ||
-        MODEL_ID_PATTERN.test(modelId) === false
-      ) {
-        throw Boom.badRequest('Inference processors must reference a valid model id');
-      }
-      modelIds.add(modelId);
+    if (processorType === 'inference' && typeof config.model_id === 'string') {
+      modelIds.add(config.model_id);
     }
 
     if (processorType === 'foreach') {
@@ -73,11 +52,6 @@ export const getInferenceModelIdsFromPipeline = (pipeline: unknown): string[] =>
   if (isRecord(pipeline)) {
     collectFromProcessors(pipeline.processors, modelIds);
     collectFromProcessors(pipeline.on_failure, modelIds);
-  }
-  if (modelIds.size > MAX_PIPELINE_MODEL_IDS) {
-    throw Boom.badRequest(
-      `Pipelines cannot reference more than ${MAX_PIPELINE_MODEL_IDS} distinct models`
-    );
   }
   return [...modelIds];
 };

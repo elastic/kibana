@@ -115,10 +115,6 @@ export default ({ getService }: FtrProviderContext) => {
           404
         );
       });
-
-      it('returns 400 for a pipeline processor', async () => {
-        await simulate({ processors: [{ pipeline: { name: 'any_pipeline' } }] }, 400);
-      });
     });
 
     describe('POST trained_models/create_inference_pipeline', () => {

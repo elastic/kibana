@@ -10,11 +10,7 @@ import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import type { MLSavedObjectService } from '../../saved_objects';
-import {
-  checkPipelineModelsInSpace,
-  getInferenceModelIdsFromPipeline,
-  MAX_PIPELINE_MODEL_IDS,
-} from './pipeline_model_ids';
+import { checkPipelineModelsInSpace, getInferenceModelIdsFromPipeline } from './pipeline_model_ids';
 
 const inference = (modelId: unknown) => ({ inference: { model_id: modelId } });
 
@@ -62,35 +58,10 @@ describe('getInferenceModelIdsFromPipeline', () => {
     ]);
   });
 
-  test('rejects pipeline processors', () => {
-    expect(() =>
-      getInferenceModelIdsFromPipeline({
-        processors: [{ set: { on_failure: [{ pipeline: { name: 'other' } }] } }],
-      })
-    ).toThrow('Pipeline processors are not supported');
-  });
-
-  test.each([
-    ['a missing model id', undefined],
-    ['a non-string model id', 123],
-    ['a wildcard', 'model_*'],
-    ['a comma separated list', 'model_a,model_b'],
-    ['quotes', 'model" OR "x'],
-    ['uppercase characters', 'Model_A'],
-    ['an empty string', ''],
-  ])('rejects %s', (_description, modelId) => {
-    expect(() => getInferenceModelIdsFromPipeline({ processors: [inference(modelId)] })).toThrow(
-      'Inference processors must reference a valid model id'
-    );
-  });
-
-  test('rejects pipelines referencing too many distinct models', () => {
-    const processors = Array.from({ length: MAX_PIPELINE_MODEL_IDS + 1 }, (_v, i) =>
-      inference(`model_${i}`)
-    );
-    expect(() => getInferenceModelIdsFromPipeline({ processors })).toThrow(
-      `Pipelines cannot reference more than ${MAX_PIPELINE_MODEL_IDS} distinct models`
-    );
+  test('ignores inference processors without a string model id', () => {
+    expect(
+      getInferenceModelIdsFromPipeline({ processors: [inference(undefined), inference(123)] })
+    ).toEqual([]);
   });
 });
 
