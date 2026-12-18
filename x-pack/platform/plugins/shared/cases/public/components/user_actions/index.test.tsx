@@ -349,6 +349,42 @@ describe('UserActions (redesign)', () => {
       expect(fetchNextPage).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['"Load N more"', 'cases-show-more-user-actions'],
+      ['"Expand all"', 'case-user-actions-expand-all'],
+    ])('retries the failed page when %s is clicked while show all is on', async (_, control) => {
+      const fetchNextPage = jest.fn();
+      const onShowAllActivities = jest.fn();
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: {
+          pages: [{ userActions: buildTitleActions('infinite', PER_PAGE), total: TOTAL }],
+        },
+        isLoading: false,
+        isError: true,
+        hasNextPage: true,
+        fetchNextPage,
+        isFetchingNextPage: false,
+      });
+
+      renderWithTestingProviders(
+        <ActivityCollapseProvider>
+          <ActivityCollapseControls />
+          <UserActions
+            {...defaultProps}
+            userActionsStats={bigCaseStats}
+            userActivityQueryParams={{ ...userActivityQueryParams, perPage: 100, showAll: true }}
+            onShowAllActivities={onShowAllActivities}
+          />
+        </ActivityCollapseProvider>
+      );
+
+      await userEvent.click(await screen.findByTestId(control));
+
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+      expect(fetchNextPage).toHaveBeenCalledWith({ cancelRefetch: false });
+      expect(onShowAllActivities).not.toHaveBeenCalled();
+    });
+
     describe('"Showing X of Y" count', () => {
       const renderWithControls = () =>
         renderWithTestingProviders(
@@ -514,6 +550,25 @@ describe('UserActions (redesign)', () => {
         );
       };
 
+      // Show all has its first page and is fetching the next one; the last-page query is off.
+      const loadFirstShowAllPage = () => {
+        useInfiniteFindCaseUserActionsMock.mockReturnValue({
+          data: { pages: [buildPage([firstOld, secondOld])] },
+          isLoading: false,
+          hasNextPage: true,
+          fetchNextPage: jest.fn(),
+          isFetchingNextPage: true,
+        });
+        rerender(
+          <UserActions
+            {...defaultProps}
+            onShowAllActivities={onShowAllActivities}
+            userActivityQueryParams={showAllParams}
+            userActionsStats={{ ...userActionsStats }}
+          />
+        );
+      };
+
       // A new stats object stands in for the query update that re-renders the memoized feed.
       const finishLoading = () => {
         mockShowAllLoaded();
@@ -539,8 +594,25 @@ describe('UserActions (redesign)', () => {
         );
       };
 
-      return { showAll, showAllWithoutClick, finishLoading };
+      return { showAll, showAllWithoutClick, loadFirstShowAllPage, finishLoading };
     };
+
+    it('keeps the newest activities on screen until show all has every page', async () => {
+      mockPagedFeed();
+      const { showAll, loadFirstShowAllPage, finishLoading } = renderFeed();
+      await screen.findByText('Latest comment');
+
+      await showAll();
+      loadFirstShowAllPage();
+      expect(await screen.findByText('Second old comment')).toBeInTheDocument();
+      expect(screen.getByText('Latest comment')).toBeInTheDocument();
+      expect(screen.getByTestId('cases-show-more-user-actions')).toBeDisabled();
+
+      finishLoading();
+      expect(await screen.findByText('Third old comment')).toBeInTheDocument();
+      expect(screen.getAllByText('Latest comment')).toHaveLength(1);
+      expect(screen.queryByTestId('cases-show-more-user-actions')).not.toBeInTheDocument();
+    });
 
     it('keeps activities collapsed, their row elements and focus when "Load N more" shows all', async () => {
       mockPagedFeed();

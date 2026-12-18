@@ -13,7 +13,7 @@ import type { AddCommentRefObject } from '../add_comment';
 import type { UserActionMarkdownRefObject } from './markdown_form';
 import type { UserActionBuilderArgs } from './types';
 import type { RelatedRemovalOptions } from '../../client/attachment_framework/types';
-import { NEW_COMMENT_ID } from './constants';
+import { ADD_COMMENT_ACTION_ID, NEW_COMMENT_ID } from './constants';
 import { useDeleteComment } from '../../containers/use_delete_comment';
 import { useRefreshCaseViewPage } from '../case_view/use_on_refresh_case_view_page';
 
@@ -138,18 +138,10 @@ export const useUserActionsHandler = (): UseUserActionsHandler => {
         ref.addQuote(quote);
       }
 
-      const commentEditor = document.getElementById('add-comment-permLink');
-      if (commentEditor != null) {
-        const yOffset = -120;
-        const y = commentEditor.getBoundingClientRect().top + window.pageYOffset + yOffset;
-        window.scrollTo({
-          top: y,
-          behavior: 'smooth',
-        });
-        commentEditor.getElementsByTagName('textarea')[0].focus();
-      }
+      // The feed scrolls to the outlined editor row, below the sticky header.
+      document.getElementById('add-comment-permLink')?.getElementsByTagName('textarea')[0]?.focus();
 
-      handleOutlineComment('add-comment');
+      handleOutlineComment(ADD_COMMENT_ACTION_ID);
     },
     [handleOutlineComment]
   );

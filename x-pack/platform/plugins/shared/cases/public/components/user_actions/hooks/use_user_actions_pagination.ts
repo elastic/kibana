@@ -77,6 +77,7 @@ export const useUserActionsPagination = ({
     infinitePages,
     hasNextPage,
     isFetchingNextPage,
+    fetchNextPage,
     isPreviousData: Boolean(isPreviousData),
     remainingActionCount,
     total,

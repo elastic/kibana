@@ -10,6 +10,7 @@ import { renderHook } from '@testing-library/react';
 
 import type { EuiCommentPropsWithActionId } from '../types';
 import { useCommentsList } from './use_comments_list';
+import { ADD_COMMENT_ACTION_ID } from '../constants';
 
 describe('useCommentsList', () => {
   const infiniteAction: EuiCommentPropsWithActionId = {
@@ -58,6 +59,8 @@ describe('useCommentsList', () => {
 
     expect(result.current).toHaveLength(3);
     expect(result.current[2]['data-test-subj']).toBe('add-comment');
+    // Quoting outlines this row, and the list scrolls to the outlined row.
+    expect(result.current[2].linkId).toBe(ADD_COMMENT_ACTION_ID);
   });
 
   it('includes both show-more and add-comment when both conditions are met', () => {

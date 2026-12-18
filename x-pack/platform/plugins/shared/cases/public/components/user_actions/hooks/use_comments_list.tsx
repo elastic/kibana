@@ -66,6 +66,7 @@ export const useCommentsList = ({
     if (shouldShowCommentEditor) {
       items.push({
         actionId: ADD_COMMENT_ACTION_ID,
+        linkId: ADD_COMMENT_ACTION_ID,
         username: (
           <UserToolTip userInfo={currentUserProfile}>
             <Username userInfo={currentUserProfile} />

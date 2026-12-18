@@ -69,6 +69,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     isLoadingInfiniteUserActions,
     hasNextPage: hasNextInfinitePage,
     isFetchingNextPage: isFetchingNextInfinitePage,
+    fetchNextPage,
     isPreviousData: isLoadingShowAll,
     remainingActionCount: notLoadedByInfiniteQueryCount,
     total: totalFilteredUserActions,
@@ -94,14 +95,25 @@ export const UserActions = React.memo((props: UserActionsProps) => {
       lastPage,
     });
 
-  // Show all turns the last-page query off, so keep its rows until the new list arrives.
+  // Show all turns the last-page query off, so keep its rows until the infinite query has every page.
+  // They all belong to its final page, so no row shows twice.
+  const isLoadingAllPages = Boolean(userActivityQueryParams.showAll) && hasNextPage;
   const shownLastPagePagesRef = useRef(currentLastPagePages);
   useEffect(() => {
-    if (!isLoadingShowAll) {
+    if (!isLoadingAllPages) {
       shownLastPagePagesRef.current = currentLastPagePages;
     }
-  }, [isLoadingShowAll, currentLastPagePages]);
-  const lastPagePages = isLoadingShowAll ? shownLastPagePagesRef.current : currentLastPagePages;
+  }, [isLoadingAllPages, currentLastPagePages]);
+  const lastPagePages = isLoadingAllPages ? shownLastPagePagesRef.current : currentLastPagePages;
+
+  // Show all is already on when one of its pages failed, so asking again retries that page.
+  const showAllActivities = useCallback(() => {
+    if (userActivityQueryParams.showAll) {
+      void fetchNextPage({ cancelRefetch: false });
+    } else {
+      onShowAllActivities();
+    }
+  }, [userActivityQueryParams.showAll, fetchNextPage, onShowAllActivities]);
 
   const { getCanAddUserComments } = useUserPermissions();
   const shouldShowCommentEditor = getCanAddUserComments(userActivityQueryParams);
@@ -178,8 +190,8 @@ export const UserActions = React.memo((props: UserActionsProps) => {
   const [lastRowBeforeLoad, setLastRowBeforeLoad] = useState<string | null>(null);
   const handleLoadMore = useCallback(() => {
     setLastRowBeforeLoad(builtInfiniteActions.at(-1)?.actionId ?? null);
-    onShowAllActivities();
-  }, [builtInfiniteActions, onShowAllActivities]);
+    showAllActivities();
+  }, [builtInfiniteActions, showAllActivities]);
   const clearRowToFocus = useCallback(() => setLastRowBeforeLoad(null), []);
 
   const rowToFocus = useMemo(() => {
@@ -252,7 +264,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
           handleManageQuote={handleManageQuote}
           actionsHandler={actionsHandler}
           hasHiddenActivities={hasNextPage}
-          onShowAllActivities={onShowAllActivities}
+          onShowAllActivities={showAllActivities}
           rowToFocus={rowToFocus}
           onRowFocusDone={clearRowToFocus}
         />
