@@ -136,9 +136,14 @@ test.describe(
       // The first 150 seconds contain minutes 0, 1 and 2. Firefox occurs at minutes 1 and 4.
       const timeline = page.getByTestId('digitalExperienceErrorTimeline');
       await expect(timeline).toContainText('Peak · 3 errors');
-      await page.getByTestId('digitalExperienceErrorsFilter-browser').click();
-      await page.getByTestId('digitalExperienceErrorsFilter-browserOption-Firefox').click();
-      await page.keyboard.press('Escape');
+      // How many quick filters fit depends on the width, so the browser is picked in the flyout.
+      await page.getByTestId('digitalExperienceErrorsAllFilters').click();
+      await page.getByTestId('digitalExperienceErrorsFiltersFlyoutOverlay').click();
+      const flyout = page.getByTestId('digitalExperienceErrorsFiltersFlyout');
+      await flyout.getByRole('button', { name: 'Browser', exact: true, expanded: false }).click();
+      await page.getByTestId('digitalExperienceErrorsFiltersFlyout-browserOption-Firefox').click();
+      await page.getByTestId('digitalExperienceErrorsFiltersApply').click();
+      await expect(flyout).toBeHidden();
       await expect(timeline).toContainText('Peak · 1 error');
     });
 
