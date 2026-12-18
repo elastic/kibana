@@ -13,7 +13,10 @@ import type {
 } from '@kbn/agentic-investigations-plugin/server';
 import type { ProposalsPluginSetup, ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
-import type { ContextEnginePluginSetup } from '@kbn/context-engine-plugin/server';
+import type {
+  ContextEnginePluginSetup,
+  ContextEnginePluginStart,
+} from '@kbn/context-engine-plugin/server';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type {
   SearchInferenceEndpointsPluginSetup,
@@ -101,6 +104,7 @@ export interface AlertZeroSetupDependencies {
 
 export interface AlertZeroStartDependencies {
   taskManager: TaskManagerStartContract;
+  contextEngine?: ContextEnginePluginStart;
   security?: SecurityPluginStart;
   spaces?: SpacesPluginStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;

@@ -17,6 +17,8 @@ interface WorkflowStep {
   name?: string;
   type?: string;
   condition?: string;
+  if?: string;
+  'on-failure'?: { continue?: boolean };
   with?: Record<string, unknown>;
   steps?: WorkflowStep[];
   else?: WorkflowStep[];
@@ -244,6 +246,35 @@ describe('AlertZero create proposal bridge', () => {
       const required = bridge.triggers.find(({ type }) => type === 'manual')?.inputs?.required;
       expect(required).not.toContain('proposalId');
     });
+  });
+
+  it('only remembers a settled Worker proposal and uses the ID returned by the gate', () => {
+    const remember = workerSteps().find(
+      ({ type }) => type === 'alertzero.rememberProposalDecision'
+    );
+    expect(remember).toMatchObject({
+      'on-failure': { continue: true },
+      with: { proposalId: '{{ steps.create_proposal_as_worker.output.proposalId }}' },
+    });
+    expect(workerSteps().map(({ name }) => name)).toEqual([
+      'create_proposal_as_worker',
+      'remember_proposal_decision',
+      'output_worker_result',
+    ]);
+    expect(callerSteps().some(({ type }) => type === remember?.type)).toBe(false);
+  });
+
+  it.each([
+    ['', false],
+    ['dismissed', true],
+    ['approved', true],
+  ])('guards remembering decision %j', (decision, expected) => {
+    const remember = workerSteps().find(({ name }) => name === 'remember_proposal_decision');
+    expect(
+      evaluate(remember?.if, {
+        steps: { create_proposal_as_worker: { output: { decision } } },
+      })
+    ).toBe(expected);
   });
 
   describe('output parity with the gate', () => {

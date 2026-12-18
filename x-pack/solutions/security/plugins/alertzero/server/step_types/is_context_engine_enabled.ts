@@ -9,8 +9,7 @@ import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 
 /**
- * Resolves the Context Engine advanced setting for the space a step is running in, gating the
- * coverage Knowledge Items the packaging step writes into the Context Engine's own backing index.
+ * Resolves the Context Engine advanced setting for the space a step is running in.
  *
  * Per request rather than per space id: the setting is space-scoped and read through the
  * request's own client, so the calling user's privileges apply here as they do to the rest of

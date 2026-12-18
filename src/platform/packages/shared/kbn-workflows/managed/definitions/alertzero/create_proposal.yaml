@@ -7,9 +7,10 @@ description: >
   queue filters on `origin` by exact equality, and a wrong value hides the
   proposal from the analyst who was meant to see it.
 
-  Deliberately thin for now. It exists so AlertZero has one place to add
-  behaviour that must happen around every proposal it raises, rather than
-  repeating it at each call site.
+  Provides one place for behavior shared by all AlertZero proposals. Records
+  analysts' manual decisions on Worker proposals in the Worker's Context Engine
+  session memory when `alertzero.proposalDecisionMemory` is on and session
+  memory is on in the space.
 enabled: true
 tags:
   - security
@@ -170,6 +171,15 @@ steps:
             autoApprove: "${{ steps.resolve_auto_approve.output.value }}"
             proposalId: "${{ inputs.proposalId }}"
             origin: alertzero
+
+      # A blank decision means the proposal expired.
+      - name: remember_proposal_decision
+        type: alertzero.rememberProposalDecision
+        if: "${{ steps.create_proposal_as_worker.output.decision != blank }}"
+        on-failure:
+          continue: true
+        with:
+          proposalId: "{{ steps.create_proposal_as_worker.output.proposalId }}"
 
       # `{{ }}` here, matching how the gate emits these same three values, so an
       # unset one reaches the caller as `''` exactly as it does today.

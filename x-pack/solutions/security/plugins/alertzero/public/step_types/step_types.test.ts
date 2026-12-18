@@ -20,6 +20,10 @@ import {
   TRIAGE_TAG_PATTERN_KEYS_STEP_ID,
 } from '../../common/step_types/alert_triage';
 import { PACKAGE_REPORT_STEP_ID } from '../../common/step_types/package_report';
+import {
+  RECALL_PROPOSAL_DECISIONS_STEP_ID,
+  REMEMBER_PROPOSAL_DECISION_STEP_ID,
+} from '../../common/step_types/proposal_decision_memory';
 import { REMOTE_INDEX_TARGETS_STEP_ID } from '../../common/step_types/remote_index_targets';
 import { RESOLVE_PROPOSALS_STEP_ID } from '../../common/step_types/resolve_proposals';
 import { RESOLVE_WORKER_RUN_VERDICT_STEP_ID } from '../../common/step_types/resolve_worker_run_verdict';
@@ -67,6 +71,8 @@ describe('AlertZero public step definitions', () => {
       PACKAGE_REPORT_STEP_ID,
       REMOTE_INDEX_TARGETS_STEP_ID,
       RESOLVE_WORKER_RUN_VERDICT_STEP_ID,
+      REMEMBER_PROPOSAL_DECISION_STEP_ID,
+      RECALL_PROPOSAL_DECISIONS_STEP_ID,
     ]);
   });
 

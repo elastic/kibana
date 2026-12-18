@@ -145,6 +145,9 @@ const loadAlertsOutputSchema = lazySchema(() =>
         'Alerts with `_id`, `_index` and the fields Alert Analysis and the pattern keys read, in the shape Alert Analysis takes.'
       ),
     missing_alert_ids: z.array(z.string()).describe('Ids that no longer match an alert.'),
+    closure_refusal_recall_query: z
+      .string()
+      .describe('User and host names for recall of closure refusals.'),
     esql_omitted: z
       .boolean()
       .describe(

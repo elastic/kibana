@@ -68,11 +68,8 @@ import { ConversationProposalsService } from './services/conversation_proposals/
 import { WatchWorkflowsManagementClientImpl } from './services/watches/watch_workflows_management_client';
 import { ScanFailuresService } from './services/scan_failures/scan_failures_service';
 import { createHuntServices } from './services/watches/hunt';
-import {
-  WORKER_SERVER_DEFINITIONS,
-  createWorkerFeatureFlagValues,
-  type WorkerServerContext,
-} from './workers';
+import { ALERTZERO_FEATURE_FLAGS, type WorkerServerContext } from './workers';
+import { createAlertZeroFeatureFlagValues } from './feature_flags';
 import { listActionsTool } from './agent_builder_tools/list_actions_tool';
 import { isSpaceSupported } from './lib/is_space_supported';
 import { createAssertAlertZeroAccess } from './agent_builder_tools/assert_alertzero_access';
@@ -121,6 +118,7 @@ export class AlertZeroPlugin implements Plugin<
   private workersService?: WorkersService;
   private conversationProposalsService?: ConversationProposalsService;
   private proposals?: AlertZeroStartDependencies['proposals'];
+  private contextEngine?: AlertZeroStartDependencies['contextEngine'];
   private agentBuilderConversations?: NonNullable<
     AlertZeroStartDependencies['agentBuilder']
   >['conversations'];
@@ -132,10 +130,9 @@ export class AlertZeroPlugin implements Plugin<
   private mitreDataClient?: MitreAttackDataClient;
   private fleetAgentService?: AgentService;
   private coreStart?: CoreStart;
-  private readonly workerFeatureFlagValues = createWorkerFeatureFlagValues(
-    WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags)
-  );
-  private workerFeatureFlagValuesSubscription?: Subscription;
+  private readonly alertZeroFeatureFlagValues =
+    createAlertZeroFeatureFlagValues(ALERTZERO_FEATURE_FLAGS);
+  private alertZeroFeatureFlagValuesSubscription?: Subscription;
   /** Set at the end of `start`, which returns early when a required plugin or service accounts are missing. */
   private startFinished = false;
   private readonly workerContext: WorkerServerContext;
@@ -168,6 +165,8 @@ export class AlertZeroPlugin implements Plugin<
       getActionsService: () => this.requireActionsService(),
       getConversations: () => this.requireAgentBuilderConversations(),
       getProposalsPlugin: () => this.requireProposals(),
+      getContextEngine: () => this.contextEngine,
+      getPrincipal: (request) => this.requireCoreStart().security.authc.getPrincipal(request),
       getInference: () => this.inference,
       getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
       getMitreDataClient: () => this.mitreDataClient,
@@ -181,7 +180,7 @@ export class AlertZeroPlugin implements Plugin<
           throw new Error('AlertZero has not finished starting');
         }
       },
-      getFeatureFlag: (flag) => this.workerFeatureFlagValues.get(flag),
+      getFeatureFlag: (flag) => this.alertZeroFeatureFlagValues.get(flag),
     };
   }
 
@@ -378,9 +377,9 @@ export class AlertZeroPlugin implements Plugin<
   start(core: CoreStart, plugins: AlertZeroStartDependencies): AlertZeroPluginStart {
     this.taskManager = plugins.taskManager;
     this.coreStart = core;
-    this.workerFeatureFlagValuesSubscription = this.workerFeatureFlagValues.followCoreFeatureFlags(
-      core.featureFlags
-    );
+    this.contextEngine = plugins.contextEngine;
+    this.alertZeroFeatureFlagValuesSubscription =
+      this.alertZeroFeatureFlagValues.followCoreFeatureFlags(core.featureFlags);
     this.fleetAgentService = plugins.fleet?.agentService;
     this.proposals = plugins.proposals;
     this.agentBuilderConversations = plugins.agentBuilder?.conversations;
@@ -589,6 +588,6 @@ export class AlertZeroPlugin implements Plugin<
   }
 
   stop() {
-    this.workerFeatureFlagValuesSubscription?.unsubscribe();
+    this.alertZeroFeatureFlagValuesSubscription?.unsubscribe();
   }
 }

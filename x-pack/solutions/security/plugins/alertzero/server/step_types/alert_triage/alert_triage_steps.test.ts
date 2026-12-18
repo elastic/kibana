@@ -236,6 +236,7 @@ describe('triage load alerts step', () => {
       // An alert deleted between planning and the batch is reported, not silently dropped.
       missing_alert_ids: ['a-2'],
       esql_omitted: false,
+      closure_refusal_recall_query: '',
     });
   });
 
@@ -257,7 +258,28 @@ describe('triage load alerts step', () => {
       alerts: [{ _id: 'a-1', _index: 'idx' }],
       missing_alert_ids: [],
       esql_omitted: true,
+      closure_refusal_recall_query: '',
     });
+  });
+
+  it('builds a bounded closure recall query from distinct users and hosts in the loaded alerts', async () => {
+    const alerts = [
+      { 'user.name': ['svc-deploy'], 'host.name': 'web-01' },
+      { user: { name: 'svc-deploy' }, host: { name: 'web-02' } },
+      ...Array.from({ length: 60 }, (_, index) => ({
+        'host.name': `another-${index}-${'x'.repeat(60)}`,
+      })),
+    ];
+    const { output } = await loadWith(jest.fn().mockResolvedValue({ alerts, missingIds: [] }));
+    const subject = output?.closure_refusal_recall_query ?? '';
+    expect(subject.length).toBeLessThanOrEqual(1024);
+    expect(subject.split('\n').slice(1, 4)).toEqual([
+      'user.name: "svc-deploy"',
+      'host.name: "web-01"',
+      'host.name: "web-02"',
+    ]);
+    expect(subject.match(/svc-deploy/g)).toHaveLength(1);
+    expect(subject).toMatch(/Additional entity names omitted/);
   });
 
   it('fails the batch when it is over the byte cap even without the ES|QL columns', async () => {

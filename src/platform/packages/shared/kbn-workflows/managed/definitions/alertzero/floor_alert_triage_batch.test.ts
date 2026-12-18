@@ -12,7 +12,10 @@ import { ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID } from './floor_alert_analys
 import FLOOR_ALERT_ANALYSIS_YAML from './floor_alert_analysis.yaml';
 import FLOOR_ALERT_TRIAGE_BATCH_YAML from './floor_alert_triage_batch.yaml';
 import FLOOR_ALERT_TRIAGE_REVIEW_YAML from './floor_alert_triage_review.yaml';
-import { ConcurrencySettingsSchema } from '../../../spec/schema';
+import { createWorkflowLiquidEngine } from '../../../common/utils';
+import { buildFieldsZodValidator } from '../../../spec/lib/build_fields_zod_validator';
+import { getInputsFromDefinition } from '../../../spec/lib/field_conversion';
+import { ConcurrencySettingsSchema, WorkflowSchema } from '../../../spec/schema';
 
 interface YamlStep {
   name: string;
@@ -143,6 +146,64 @@ describe('Alert Triage batch workflow', () => {
   });
 
   describe('classification contract (batch → Alert Triage classification)', () => {
+    it('sends valid inputs when recall was skipped or failed', () => {
+      const inputs = stepByName('classify_alerts').with?.inputs as Record<string, unknown>;
+      const validator = buildFieldsZodValidator(
+        getInputsFromDefinition(WorkflowSchema.parse(analysis))
+      );
+      const engine = createWorkflowLiquidEngine();
+      const alert = {
+        _id: 'alert-1',
+        _index: '.internal.alerts-security.alerts-default-000001',
+        '@timestamp': '2026-09-23T10:00:00.000Z',
+        kibana: { alert: { rule: { uuid: 'rule-1' } } },
+      };
+      for (const recall of [undefined, { error: { message: 'Recall failed' } }]) {
+        const context = {
+          steps: {
+            load_alerts: { output: { alerts: [alert], esql_omitted: false } },
+            recall_closure_refusals: recall,
+          },
+          inputs: { confidence_floor: 0.85 },
+          consts: { author_name: 'Alert Triage worker' },
+        };
+        const rendered = Object.fromEntries(
+          Object.entries(inputs).map(([name, value]) => {
+            if (typeof value !== 'string') return [name, value];
+            const expression = /^\$\{\{(.*)\}\}$/.exec(value)?.[1];
+            return [
+              name,
+              expression
+                ? engine.evalValueSync(expression.trim(), context)
+                : engine.parseAndRenderSync(value, context),
+            ];
+          })
+        );
+        expect(rendered.priorClosureRefusals).toBeUndefined();
+        expect(validator.safeParse(rendered).success).toBe(true);
+      }
+    });
+
+    it('passes earlier closure refusals to classification without a session filter and continues on recall failure', () => {
+      const recall = stepByName('recall_closure_refusals');
+      expect(recall).toMatchObject({
+        type: 'alertzero.recallProposalDecisions',
+        if: '${{ steps.load_alerts.output.closure_refusal_recall_query != blank }}',
+        'on-failure': { continue: true },
+      });
+      expect(recall.with).toEqual({
+        subject: '${{ steps.load_alerts.output.closure_refusal_recall_query }}',
+        decision: 'dismissed',
+        actionWorkflowId: 'system-alertzero-action-close-alerts-fp',
+      });
+      const classify = stepByName('classify_alerts');
+      expect(batchSteps.indexOf(recall)).toBeLessThan(batchSteps.indexOf(classify));
+      expect(classify.with?.inputs).toHaveProperty(
+        'priorClosureRefusals',
+        '${{ steps.recall_closure_refusals.output.text }}'
+      );
+    });
+
     it('passes only inputs the classification workflow declares', () => {
       const declared = Object.keys(manualInputs(analysis)?.properties ?? {});
       const passed = Object.keys(

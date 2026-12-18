@@ -6,6 +6,7 @@
  */
 
 import { alertTriageServerDefinition } from '../alert_triage/worker_server';
+import { PROPOSAL_DECISION_MEMORY_FLAG } from '../feature_flags';
 import { continuousThreatHuntServerDefinition } from '../services/watches/hunt/worker_server';
 import type { WorkerServerDefinition } from './types';
 
@@ -15,10 +16,9 @@ export const WORKER_SERVER_DEFINITIONS: readonly WorkerServerDefinition[] = [
   continuousThreatHuntServerDefinition,
 ];
 
-export { createWorkerFeatureFlagValues } from './feature_flags';
-export type {
-  WorkerFeatureFlag,
-  WorkerServerContext,
-  WorkerServerDefinition,
-  WorkerStepDefinition,
-} from './types';
+export const ALERTZERO_FEATURE_FLAGS = [
+  PROPOSAL_DECISION_MEMORY_FLAG,
+  ...WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags),
+];
+
+export type { WorkerServerContext, WorkerServerDefinition, WorkerStepDefinition } from './types';
