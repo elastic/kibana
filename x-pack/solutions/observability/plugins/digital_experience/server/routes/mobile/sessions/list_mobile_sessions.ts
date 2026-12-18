@@ -24,6 +24,7 @@ import { bucketKeys, type TermsAggregation } from '../../../lib/helpers/aggregat
 import { environmentFilter, sortEnvironments } from '../../../lib/helpers/environment';
 import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
 import { numberOr, stringOrNull, totalHitsOf } from '../../../lib/helpers/values';
+import { containsQuery, summarySearchQuery } from '../../../lib/helpers/wildcard';
 import { mobileFilterClauses } from '../../../lib/mobile/summary_queries';
 import type { MobileSessionDocument } from '../../../services/sessions/mobile_sessions_index';
 import { histogramIntervalOf, previousPeriodOf } from '../../sessions/list_sessions';
@@ -91,21 +92,20 @@ const NOT_BACKGROUND_ONLY: estypes.QueryDslQueryContainer = {
   bool: { must_not: [BACKGROUND_ONLY] },
 };
 
-const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
-
-/** Matches a term anywhere in `search` and `app.installation_id` (for pre-existing summaries). */
-const searchClause = (term: string): estypes.QueryDslQueryContainer => {
-  const pattern = `*${escapeWildcard(term.trim().toLowerCase())}*`;
-  return {
-    bool: {
-      should: [
-        { wildcard: { search: { value: pattern } } },
-        { wildcard: { 'app.installation_id': { value: pattern, case_insensitive: true } } },
-      ],
-      minimum_should_match: 1,
-    },
-  };
-};
+/**
+ * Matches a term anywhere in `search` and `app.installation_id`. The second only serves summaries
+ * built before the install ID went into `search`, and scans a keyword field, so it goes when a
+ * version bump rebuilds them.
+ */
+const searchClause = (term: string): estypes.QueryDslQueryContainer => ({
+  bool: {
+    should: [
+      summarySearchQuery(term),
+      containsQuery('app.installation_id', term.trim().toLowerCase()),
+    ],
+    minimum_should_match: 1,
+  },
+});
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
