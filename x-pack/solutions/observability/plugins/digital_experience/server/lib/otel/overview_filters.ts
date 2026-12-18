@@ -131,10 +131,11 @@ export const REGION_FIELD = 'digital_experience_geo_region';
 export const CITY_FIELD = 'digital_experience_geo_city';
 
 const GEO_SUBDIVISION_SCRIPT = `
-  String firstNonEmpty(List fields) {
+  // A Painless function can't read the script's variables, so it takes the doc values itself
+  String firstNonEmpty(def docValues, List fields) {
     for (def field : fields) {
-      if (doc.containsKey(field) && doc[field].size() > 0) {
-        String value = doc[field].value.toString().trim();
+      if (docValues.containsKey(field) && docValues[field].size() > 0) {
+        String value = docValues[field].value.toString().trim();
         if (value != '' && value != 'null') {
           return value;
         }
@@ -143,16 +144,16 @@ const GEO_SUBDIVISION_SCRIPT = `
     return '';
   }
 
-  String primary = firstNonEmpty(params.primary);
+  String primary = firstNonEmpty(doc, params.primary);
   if (primary != '') {
     StringBuilder out = new StringBuilder(primary);
     if (params.region.size() > 0) {
-      String region = firstNonEmpty(params.region);
+      String region = firstNonEmpty(doc, params.region);
       if (region != '' && !region.equals(primary)) {
         out.append(', ').append(region);
       }
     }
-    String country = firstNonEmpty(params.country);
+    String country = firstNonEmpty(doc, params.country);
     if (country != '') {
       out.append(', ').append(country);
     }
