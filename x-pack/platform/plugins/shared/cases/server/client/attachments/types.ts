@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import type { ConversationWithPermissions } from '@kbn/agent-builder-common';
 import type { KueryNode } from '@kbn/es-query';
 import type { Readable } from 'stream';
 import type { ReplaySubject } from 'rxjs';
 import type { AttachmentType } from '../../../common';
 import type { UnifiedAttachmentsFindQueryParams } from '../../../common/types/api';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
+import type { ChatExpansionMode } from '../../attachment_framework/chat_attachment_translator_registry';
 
 /**
  * The arguments needed for creating a new attachment to a case.
@@ -30,6 +32,16 @@ export interface AddArgs {
    * Defaults to the type of `comment`.
    */
   triggerAttachmentType?: string;
+  /**
+   * Opt-in server-side expansion of a `chat` attachment into supported child attachments.
+   * Defaults to `'none'`.
+   */
+  chatExpansionMode?: ChatExpansionMode;
+}
+
+export interface LiveChatAttachments {
+  conversationId: string;
+  attachments: NonNullable<ConversationWithPermissions['attachments']>;
 }
 
 export interface BulkCreateArgs {
@@ -38,6 +50,17 @@ export interface BulkCreateArgs {
    * Unified payloads only.
    */
   attachments: UnifiedAttachmentPayload[];
+  /**
+   * Controls server-side expansion of `chat` attachments into supported child attachments.
+   * Defaults to `'none'`.
+   */
+  chatExpansionMode?: ChatExpansionMode;
+  /**
+   * Live attachment state of the conversation that is currently running (e.g. attachments that a
+   * tool created in the same round and that are not persisted yet). When it matches a `chat`
+   * attachment's conversation, it overrides the persisted attachments with the same id.
+   */
+  liveChatAttachments?: LiveChatAttachments;
 }
 
 /**

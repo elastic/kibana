@@ -30,8 +30,26 @@ describe('hasDocReferences', () => {
     expect(hasDocReferences({ externalReferenceId: 'ext-1' })).toBe(true);
   });
 
-  it('returns true for a unified attachment with attachmentId (e.g. entity)', () => {
+  it('returns true for a unified attachment with attachmentId (e.g. entity or chat)', () => {
     expect(hasDocReferences({ attachmentId: 'user:alice@host@default' })).toBe(true);
+    expect(hasDocReferences({ type: 'chat', attachmentId: 'conv-1', data: {} })).toBe(true);
+  });
+
+  it('returns false for saved-object-backed attachments carrying metadata.soType', () => {
+    expect(
+      hasDocReferences({
+        type: 'dashboard',
+        attachmentId: 'dash-1',
+        metadata: { title: 'My Dashboard', soType: 'dashboard' },
+      })
+    ).toBe(false);
+    expect(
+      hasDocReferences({
+        type: 'discover.session',
+        attachmentId: 'search-1',
+        metadata: { title: 'Discover', soType: 'search' },
+      })
+    ).toBe(false);
   });
 
   it('returns false when no document reference field is present', () => {
@@ -112,6 +130,34 @@ describe('useCheckDocumentAttachments', () => {
 
     expect(useFindCasesContainingAllSelectedDocuments).toHaveBeenCalledWith(
       [entityId],
+      ['case-1', 'case-2']
+    );
+  });
+
+  it('extracts chat and entity attachmentIds while excluding saved-object-backed attachments', () => {
+    const getAttachments = jest.fn().mockReturnValue([
+      { type: 'chat', attachmentId: 'conv-1', data: { conversationId: 'conv-1' } },
+      {
+        type: 'security.entity',
+        attachmentId: 'user:alice@host@default',
+        metadata: { index: '.entities.*' },
+      },
+      {
+        type: 'dashboard',
+        attachmentId: 'dash-1',
+        metadata: { title: 'Dashboard', soType: 'dashboard' },
+      },
+      {
+        type: 'discover.session',
+        attachmentId: 'search-1',
+        metadata: { title: 'Discover', soType: 'search' },
+      },
+    ]);
+
+    renderHook(() => useCheckDocumentAttachments({ cases, getAttachments }));
+
+    expect(useFindCasesContainingAllSelectedDocuments).toHaveBeenCalledWith(
+      ['conv-1', 'user:alice@host@default'],
       ['case-1', 'case-2']
     );
   });

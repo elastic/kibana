@@ -17,6 +17,7 @@ import { isSavedObjectErrorResult } from '@kbn/core/server';
 import {
   isAlertAttachmentType,
   isAttackAttachmentType,
+  isChatAttachmentType,
   isEventAttachmentType,
 } from '../../../common/utils/attachments';
 import type { AttachmentAttributes, Case } from '../../../common/types/domain';
@@ -355,10 +356,15 @@ export class CaseCommentModel {
 
     const dedupedAttachments: CommentRequestWithId = [];
     const idsAlreadySeen = new Set();
-    // Attack ids are document ids from a different index than alerts and events, so they get
-    // their own intra-request set — an attack must never be dropped because an alert in the same
-    // request happened to share its id.
-    const attackIdsAlreadySeen = new Set<string>();
+    // Reference types that carry exactly one id, are deduped by id only, and are unified-only.
+    // Each type gets its own intra-request set — an attack or chat must never be dropped because
+    // an alert (or another type) in the same request happened to share its id.
+    const singleReferenceTypes: Array<{
+      label: string;
+      matches: (type: string) => boolean;
+      attachedToCase: Set<string>;
+      seen: Set<string>;
+    }> = [];
 
     // Dedup helper for unified alert/event attachments. The unified contract for
     // metadata.index is "scalar broadcast OR 1-to-1 array of matching length"; an array
@@ -422,32 +428,56 @@ export class CaseCommentModel {
     const { getter } = this.params.services.attachmentService;
     const hasAlerts = attachments.some((attachment) => isAlertAttachmentType(attachment.type));
     const hasEvents = attachments.some((attachment) => isEventAttachmentType(attachment.type));
-    const requestedAttackIds = [
+    const requestedIdsFor = (matches: (type: string) => boolean) => [
       ...new Set(
         attachments.flatMap((attachment) =>
-          isAttackAttachmentType(attachment.type) && 'attachmentId' in attachment
+          matches(attachment.type) && 'attachmentId' in attachment
             ? getIDsAndIndicesAsArrays(attachment).ids
             : []
         )
       ),
     ];
+    const requestedAttackIds = requestedIdsFor(isAttackAttachmentType);
+    const requestedChatIds = requestedIdsFor(isChatAttachmentType);
 
     // Only look up the id types the request carries.
-    const [alertsAttachedToCase, eventsAttachedToCase, attacksAttachedToCase] = await Promise.all([
-      hasAlerts ? getter.getAllAlertIds({ caseId: this.caseInfo.id }) : new Set<string>(),
-      hasEvents
-        ? getter.getAllEventIds({
-            caseId: this.caseInfo.id,
-            owner: this.caseInfo.attributes.owner,
-          })
-        : new Set<string>(),
-      requestedAttackIds.length > 0
-        ? getter.getAttachedAttackIds({
-            caseId: this.caseInfo.id,
-            attackIds: requestedAttackIds,
-          })
-        : new Set<string>(),
-    ]);
+    const [alertsAttachedToCase, eventsAttachedToCase, attacksAttachedToCase, chatsAttachedToCase] =
+      await Promise.all([
+        hasAlerts ? getter.getAllAlertIds({ caseId: this.caseInfo.id }) : new Set<string>(),
+        hasEvents
+          ? getter.getAllEventIds({
+              caseId: this.caseInfo.id,
+              owner: this.caseInfo.attributes.owner,
+            })
+          : new Set<string>(),
+        requestedAttackIds.length > 0
+          ? getter.getAttachedAttackIds({
+              caseId: this.caseInfo.id,
+              attackIds: requestedAttackIds,
+            })
+          : new Set<string>(),
+        requestedChatIds.length > 0
+          ? getter.getAttachedChatIds({
+              caseId: this.caseInfo.id,
+              chatIds: requestedChatIds,
+            })
+          : new Set<string>(),
+      ]);
+
+    singleReferenceTypes.push(
+      {
+        label: 'Attack',
+        matches: isAttackAttachmentType,
+        attachedToCase: attacksAttachedToCase,
+        seen: new Set<string>(),
+      },
+      {
+        label: 'Chat',
+        matches: isChatAttachmentType,
+        attachedToCase: chatsAttachedToCase,
+        seen: new Set<string>(),
+      }
+    );
 
     attachments.forEach((attachment) => {
       if (isAlertAttachmentType(attachment.type)) {
@@ -461,20 +491,23 @@ export class CaseCommentModel {
         return;
       }
 
-      if (isAttackAttachmentType(attachment.type)) {
+      const singleReference = singleReferenceTypes.find(({ matches }) => matches(attachment.type));
+      if (singleReference) {
         if (!('attachmentId' in attachment)) {
-          throw Boom.badRequest(`Attack attachment is missing required field 'attachmentId'`);
+          throw Boom.badRequest(
+            `${singleReference.label} attachment is missing required field 'attachmentId'`
+          );
         }
 
-        // An attack carries exactly one id, so there is nothing to filter *within* the
+        // These types carry exactly one id, so there is nothing to filter *within* the
         // attachment: it is either already on the case and dropped whole, or kept untouched.
         // Running it through `dedupeUnifiedAttachment` would also widen `attachmentId` to an
-        // array, which the attack payload schema rejects.
+        // array, which these payload schemas reject.
         const { ids } = getIDsAndIndicesAsArrays(attachment);
         const isDuplicate = ids.some(
-          (id) => attacksAttachedToCase.has(id) || attackIdsAlreadySeen.has(id)
+          (id) => singleReference.attachedToCase.has(id) || singleReference.seen.has(id)
         );
-        ids.forEach((id) => attackIdsAlreadySeen.add(id));
+        ids.forEach((id) => singleReference.seen.add(id));
 
         if (!isDuplicate) {
           dedupedAttachments.push(attachment);

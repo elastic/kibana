@@ -63,6 +63,7 @@ import type { UnifiedAttachmentPayload } from '../common/types/domain';
 import type { DashboardAttachmentPayload } from '../common/types/domain/attachment/dashboard/v2';
 import type { MapAttachmentPayload } from '../common/types/domain/attachment/map/v2';
 import type { DiscoverSessionAttachmentPayload } from '../common/types/domain/attachment/saved_object/v2';
+import type { ChatAttachmentPayload } from '../common/types/domain/attachment/chat/v2';
 
 export interface CasesPublicSetupDependencies {
   files: FilesSetup;
@@ -194,7 +195,8 @@ export type SupportedCaseAttachment =
   // generic `UnifiedAttachmentPayload` shape.
   | DashboardAttachmentPayload
   | MapAttachmentPayload
-  | DiscoverSessionAttachmentPayload;
+  | DiscoverSessionAttachmentPayload
+  | ChatAttachmentPayload;
 
 export type CaseAttachments = SupportedCaseAttachment[];
 export type CaseAttachmentWithoutOwner = DistributiveOmit<SupportedCaseAttachment, 'owner'>;

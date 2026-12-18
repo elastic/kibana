@@ -89,6 +89,11 @@ describe('Attack attachment', () => {
       getIcon: expect.any(Function),
       getLabel: expect.any(Function),
       getCountLabel: expect.any(Function),
+      chatAttachmentPreview: {
+        agentBuilderTypes: ['security.attack_discovery'],
+        iconType: 'bolt',
+        order: 20,
+      },
       getRelatedRemoval: expect.any(Function),
       schema: AttackAttachmentPayloadSchema,
       getCreationActivity: expect.any(Function),

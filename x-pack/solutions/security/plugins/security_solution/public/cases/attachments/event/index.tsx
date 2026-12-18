@@ -18,6 +18,7 @@ import {
   toStringArray,
 } from '@kbn/cases-plugin/common';
 import { UserActionTitle } from '@kbn/cases-components';
+import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import { SecurityEventAttachmentPayloadSchema } from '../../../../common/cases/attachments/event';
 import { getNonEmptyField } from './utils';
 import {
@@ -99,6 +100,11 @@ export const getEventType = () =>
     id: SECURITY_EVENT_ATTACHMENT_TYPE,
     getLabel: () => EVENT_DISPLAY_NAME,
     getCountLabel: ({ count }) => EVENTS_COUNT(count),
+    chatAttachmentPreview: {
+      agentBuilderTypes: [SecurityAgentBuilderAttachments.significantSecurityEvent],
+      iconType: 'bell',
+      order: 40,
+    },
     getIcon: () => 'bell',
     schema: SecurityEventAttachmentPayloadSchema,
     getCreationActivity,

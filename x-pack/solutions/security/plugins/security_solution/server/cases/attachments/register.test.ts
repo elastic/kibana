@@ -45,6 +45,8 @@ describe('registerCaseAttachments', () => {
 
   const buildFramework = () => ({
     registerAttachment: jest.fn(),
+    registerChatAttachmentTranslator: jest.fn(),
+    registerChatAlertFinalizer: jest.fn(),
   });
 
   it('registers the unified security.endpoint attachment with the zod payload schema', () => {

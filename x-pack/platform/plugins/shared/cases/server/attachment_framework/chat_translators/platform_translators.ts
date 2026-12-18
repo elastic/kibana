@@ -1,0 +1,100 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { DASHBOARD_ATTACHMENT_TYPE as DASHBOARD_AGENT_BUILDER_TYPE } from '@kbn/agent-builder-dashboards-common';
+import {
+  DASHBOARD_ATTACHMENT_TYPE,
+  DASHBOARD_SO_TYPE,
+  DISCOVER_SESSION_AGENT_BUILDER_TYPE,
+  DISCOVER_SESSION_ATTACHMENT_TYPE,
+  DISCOVER_SESSION_SO_TYPE,
+  MAX_TITLE_LENGTH,
+} from '../../../common/constants';
+import type {
+  ChatAttachmentItem,
+  ChatAttachmentTranslator,
+  ChatAttachmentTranslatorRegistry,
+} from '../chat_attachment_translator_registry';
+import type { SkippedChatAttachment, TranslatedCaseAttachment } from '../chat_translation_types';
+
+interface SavedObjectTranslatorRule {
+  caseAttachmentType: typeof DISCOVER_SESSION_ATTACHMENT_TYPE | typeof DASHBOARD_ATTACHMENT_TYPE;
+  soType: typeof DISCOVER_SESSION_SO_TYPE | typeof DASHBOARD_SO_TYPE;
+}
+
+const SAVED_OBJECT_RULES: Readonly<Record<string, SavedObjectTranslatorRule>> = {
+  [DISCOVER_SESSION_AGENT_BUILDER_TYPE]: {
+    caseAttachmentType: DISCOVER_SESSION_ATTACHMENT_TYPE,
+    soType: DISCOVER_SESSION_SO_TYPE,
+  },
+  [DASHBOARD_AGENT_BUILDER_TYPE]: {
+    caseAttachmentType: DASHBOARD_ATTACHMENT_TYPE,
+    soType: DASHBOARD_SO_TYPE,
+  },
+};
+
+/**
+ * By-reference Agent Builder attachments carry the saved object id in the top-level `origin`; the
+ * versioned `data` only holds the content (e.g. the dashboard configuration), never the id.
+ */
+const extractSavedObjectRef = (
+  attachment: ChatAttachmentItem
+): { id: string; title: string } | null => {
+  const id = attachment.origin?.trim();
+  if (!id) {
+    return null;
+  }
+  const data = attachment.data;
+  const rawTitle =
+    data && typeof data === 'object' && typeof (data as { title?: unknown }).title === 'string'
+      ? (data as { title: string }).title.trim()
+      : '';
+  const title = rawTitle ? rawTitle.slice(0, MAX_TITLE_LENGTH) : id.slice(0, MAX_TITLE_LENGTH);
+  return { id, title };
+};
+
+export const platformChatAttachmentsTranslator: ChatAttachmentTranslator = {
+  id: 'cases.platform',
+  supportedTypes: Object.keys(SAVED_OBJECT_RULES),
+  translate: async (attachments) => {
+    const translated: TranslatedCaseAttachment[] = [];
+    const skipped: SkippedChatAttachment[] = [];
+    const seenKeys = new Set<string>();
+
+    for (const attachment of attachments) {
+      const rule = SAVED_OBJECT_RULES[attachment.type];
+      if (rule) {
+        const ref = extractSavedObjectRef(attachment);
+        if (!ref) {
+          skipped.push({
+            id: attachment.id,
+            type: attachment.type,
+            reason: 'missing_saved_object_id',
+          });
+        } else {
+          const key = `${rule.caseAttachmentType}:${ref.id}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            translated.push({
+              type: rule.caseAttachmentType,
+              attachmentId: ref.id,
+              metadata: { title: ref.title, soType: rule.soType },
+            });
+          }
+        }
+      }
+    }
+
+    return { attachments: translated, skipped };
+  },
+};
+
+export const registerPlatformChatAttachmentTranslators = (
+  registry: ChatAttachmentTranslatorRegistry
+): void => {
+  registry.registerTranslator(platformChatAttachmentsTranslator);
+};

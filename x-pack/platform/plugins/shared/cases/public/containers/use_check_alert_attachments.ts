@@ -21,6 +21,7 @@ interface DocumentReference {
   eventId?: string | string[];
   externalReferenceId?: string | string[];
   attachmentId?: string | string[];
+  metadata?: { soType?: string } | null;
 }
 
 export const hasDocReferences = <T>(arg: T): arg is T & DocumentReference => {
@@ -29,6 +30,18 @@ export const hasDocReferences = <T>(arg: T): arg is T & DocumentReference => {
   }
 
   const candidate = arg as DocumentReference;
+  // Saved-object-backed attachments (e.g. dashboard, discover.session, map) store their target
+  // ID in saved object `references` rather than `attributes.attachmentId`, so the document
+  // dedup endpoint cannot match them and including them would prevent cases from being disabled.
+  if (
+    candidate.metadata &&
+    typeof candidate.metadata === 'object' &&
+    typeof candidate.metadata.soType === 'string' &&
+    candidate.metadata.soType.length > 0
+  ) {
+    return false;
+  }
+
   const idFields = ['alertId', 'eventId', 'externalReferenceId', 'attachmentId'] as const;
 
   for (const fieldName of idFields) {

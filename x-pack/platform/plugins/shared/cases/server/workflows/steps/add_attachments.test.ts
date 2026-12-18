@@ -18,7 +18,7 @@ const createContext = (input: unknown, config: Record<string, unknown> = {}) =>
 
 const buildRegistry = () => {
   const registry = new UnifiedAttachmentTypeRegistry();
-  registerInternalAttachments(registry);
+  registerInternalAttachments(registry, { hasAgentBuilderPluginEnabled: true });
   return registry;
 };
 
@@ -139,5 +139,54 @@ describe('addAttachmentsStepDefinition', () => {
       connectorId: createCaseResponseFixture.connector.id,
       pushType: 'automatic',
     });
+  });
+
+  it('accepts chat attachments and injects case owner onto bulkCreateAndGetCase', async () => {
+    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = jest.fn().mockResolvedValue({
+      cases: { get },
+      attachments: { bulkCreateAndGetCase },
+    } as unknown as CasesClient);
+    const definition = addAttachmentsStepDefinition(buildRegistry(), getCasesClient)!;
+
+    const chatInput = {
+      case_id: 'case-1',
+      attachments: [{ type: 'chat', attachmentId: 'conv-123' }],
+    };
+
+    expect(definition.inputSchema.safeParse(chatInput).success).toBe(true);
+
+    await definition.handler(createContext(chatInput));
+
+    expect(bulkCreateAndGetCase).toHaveBeenCalledWith({
+      caseId: 'case-1',
+      attachments: [
+        {
+          type: 'chat',
+          attachmentId: 'conv-123',
+          owner: createCaseResponseFixture.owner,
+        },
+      ],
+    });
+  });
+
+  it('passes the chat expansion mode and live chat attachments through to bulkCreateAndGetCase', async () => {
+    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = jest.fn().mockResolvedValue({
+      cases: { get },
+      attachments: { bulkCreateAndGetCase },
+    } as unknown as CasesClient);
+    const definition = addAttachmentsStepDefinition(buildRegistry(), getCasesClient)!;
+    const liveChatAttachments = { conversationId: 'conv-1', attachments: [] };
+
+    await definition.handler(
+      createContext({ ...input, chat_expansion_mode: 'alerts_only' }, { liveChatAttachments })
+    );
+
+    expect(bulkCreateAndGetCase).toHaveBeenCalledWith(
+      expect.objectContaining({ chatExpansionMode: 'alerts_only', liveChatAttachments })
+    );
   });
 });

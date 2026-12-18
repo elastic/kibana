@@ -18,6 +18,7 @@ import { createCasesToolAvailability } from '../utils/get_cases_tool_availabilit
 const buildMockAttachments = () => ({
   add: jest.fn().mockResolvedValue({ id: 'att-1' }),
   getActive: jest.fn().mockReturnValue([]),
+  getAll: jest.fn().mockReturnValue([]),
   get: jest.fn(),
   delete: jest.fn(),
   update: jest.fn(),
@@ -208,6 +209,180 @@ describe('manageAttachmentsTool', () => {
     expect(attachments.add).toHaveBeenCalledTimes(1);
     const { results } = result as unknown as { results: Array<{ data: Record<string, unknown> }> };
     expect(results[0].data.attachment_ids).toEqual(['att-1']);
+  });
+
+  it('attaches current conversation with alerts_only expansion_mode via attach_chat mode', async () => {
+    const theCase = {
+      id: 'case-existing-1',
+      title: 'Existing Case',
+      description: 'desc',
+      status: 'open',
+      severity: 'medium',
+      owner: 'securitySolution',
+      tags: [],
+      assignees: [],
+      totalAlerts: 1,
+      totalComment: 1,
+      connector: { id: 'none', name: 'none', type: '.none', fields: null },
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: null,
+    };
+    casesClient.cases.get.mockResolvedValue(theCase as never);
+    casesClient.attachments.bulkCreateAndGetCase.mockResolvedValue(theCase as never);
+
+    const attachments = buildMockAttachments();
+    const getCasesClient = jest.fn().mockResolvedValue(casesClient);
+    const tool = manageAttachmentsTool(
+      getCasesClient,
+      buildRegistry([{ id: 'comment', schema: commentSchema }]),
+      true
+    );
+    const toolContext = {
+      ...buildToolContext(attachments),
+      runContext: {
+        stack: [
+          {
+            type: 'agent',
+            agentId: 'alertzero',
+            agentName: 'AlertZero',
+            conversationId: 'conv-42',
+          },
+        ],
+      },
+    } as unknown as ToolHandlerContext;
+
+    const result = await tool.handler(
+      {
+        mode: 'attach_chat',
+        case_id: 'case-existing-1',
+        expansion_mode: 'alerts_only',
+      } as never,
+      toolContext
+    );
+
+    expect(casesClient.attachments.bulkCreateAndGetCase).toHaveBeenCalledWith({
+      caseId: 'case-existing-1',
+      attachments: [
+        {
+          type: 'chat',
+          owner: 'securitySolution',
+          attachmentId: 'conv-42',
+        },
+      ],
+      chatExpansionMode: 'alerts_only',
+      liveChatAttachments: { conversationId: 'conv-42', attachments: [] },
+    });
+    expect(getCasesClient).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        actionSource: expect.objectContaining({ type: 'agent', id: 'alertzero' }),
+      })
+    );
+    expect(attachments.add).toHaveBeenCalledTimes(1);
+    const { results } = result as unknown as { results: Array<{ data: Record<string, unknown> }> };
+    expect(results[0].data.attachment_ids).toEqual(['att-1']);
+  });
+
+  it('does not overlay the running conversation attachments when attaching a different conversation', async () => {
+    const theCase = { id: 'case-1', owner: 'securitySolution' };
+    casesClient.cases.get.mockResolvedValue(theCase as never);
+    casesClient.attachments.bulkCreateAndGetCase.mockResolvedValue({
+      ...theCase,
+      title: 't',
+      description: 'd',
+      status: 'open',
+      severity: 'low',
+      tags: [],
+      assignees: [],
+      totalAlerts: 0,
+      totalComment: 0,
+      connector: { id: 'none', name: 'none', type: '.none', fields: null },
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: null,
+    } as never);
+    const tool = manageAttachmentsTool(
+      jest.fn().mockResolvedValue(casesClient),
+      buildRegistry([{ id: 'comment', schema: commentSchema }]),
+      true
+    );
+    const toolContext = {
+      ...buildToolContext(buildMockAttachments()),
+      runContext: {
+        stack: [
+          {
+            type: 'agent',
+            agentId: 'alertzero',
+            agentName: 'AlertZero',
+            conversationId: 'conv-cur',
+          },
+        ],
+      },
+    } as unknown as ToolHandlerContext;
+
+    await tool.handler(
+      { mode: 'attach_chat', case_id: 'case-1', conversation_id: 'conv-other' } as never,
+      toolContext
+    );
+
+    const [args] = casesClient.attachments.bulkCreateAndGetCase.mock.calls[0];
+    expect(args.liveChatAttachments).toBeUndefined();
+    expect(args).toEqual(
+      expect.objectContaining({
+        caseId: 'case-1',
+        chatExpansionMode: 'all',
+        attachments: [{ type: 'chat', attachmentId: 'conv-other', owner: 'securitySolution' }],
+      })
+    );
+  });
+
+  it('overlays the live attachments when attaching the running conversation with the requested expansion mode', async () => {
+    const theCase = { id: 'case-1', owner: 'securitySolution' };
+    casesClient.cases.get.mockResolvedValue(theCase as never);
+    casesClient.attachments.bulkCreateAndGetCase.mockResolvedValue({
+      ...theCase,
+      title: 't',
+      description: 'd',
+      status: 'open',
+      severity: 'low',
+      tags: [],
+      assignees: [],
+      totalAlerts: 0,
+      totalComment: 0,
+      connector: { id: 'none', name: 'none', type: '.none', fields: null },
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: null,
+    } as never);
+    const tool = manageAttachmentsTool(
+      jest.fn().mockResolvedValue(casesClient),
+      buildRegistry([{ id: 'comment', schema: commentSchema }]),
+      true
+    );
+    const liveAttachments = buildMockAttachments();
+    const toolContext = {
+      ...buildToolContext(liveAttachments),
+      runContext: {
+        stack: [
+          {
+            type: 'agent',
+            agentId: 'alertzero',
+            agentName: 'AlertZero',
+            conversationId: 'conv-cur',
+          },
+        ],
+      },
+    } as unknown as ToolHandlerContext;
+
+    await tool.handler(
+      { mode: 'attach_chat', case_id: 'case-1', expansion_mode: 'alerts_only' } as never,
+      toolContext
+    );
+
+    expect(casesClient.attachments.bulkCreateAndGetCase).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chatExpansionMode: 'alerts_only',
+        liveChatAttachments: { conversationId: 'conv-cur', attachments: expect.anything() },
+      })
+    );
   });
 });
 

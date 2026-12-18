@@ -36,6 +36,7 @@ import type { PublicMethodsOf } from '@kbn/utility-types';
 import { spaceIdToNamespace } from '@kbn/spaces-plugin/server/lib/utils/namespace';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 import type { FilesStart } from '@kbn/files-plugin/server';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/server';
 import type { IUsageCounter } from '@kbn/usage-collection-plugin/server/usage_counters/usage_counter';
 import { KIBANA_SYSTEM_USERNAME } from '../../common/constants';
 import { Authorization } from '../authorization/authorization';
@@ -55,6 +56,7 @@ import { AuthorizationAuditLogger } from '../authorization';
 import type { CasesClient } from '.';
 import { createCasesClient } from '.';
 import type { UnifiedAttachmentTypeRegistry } from '../attachment_framework/unified_attachment_registry';
+import type { ChatAttachmentTranslatorRegistry } from '../attachment_framework/chat_attachment_translator_registry';
 import type { CasesClientArgs, CasesServices, CasesClientSource } from './types';
 import type { ActionSource } from '../../common/types/domain';
 import { getDefaultActionSource } from '../common/get_default_action_source';
@@ -84,6 +86,8 @@ interface CasesClientFactoryArgs {
   notifications: NotificationsPluginStart;
   ruleRegistry: RuleRegistryPluginStartContract;
   unifiedAttachmentTypeRegistry: UnifiedAttachmentTypeRegistry;
+  chatAttachmentTranslatorRegistry?: ChatAttachmentTranslatorRegistry;
+  agentBuilderStart?: AgentBuilderPluginStart;
   publicBaseUrl?: IBasePath['publicBaseUrl'];
   filesPluginStart: FilesStart;
   usageCounter?: IUsageCounter;
@@ -224,6 +228,9 @@ export class CasesClientFactory {
       authorization: auth,
       actionsClient: await this.options.actionsPluginStart.getActionsClientWithRequest(request),
       unifiedAttachmentTypeRegistry: this.options.unifiedAttachmentTypeRegistry,
+      chatAttachmentTranslatorRegistry: this.options.chatAttachmentTranslatorRegistry,
+      agentBuilderStart: this.options.agentBuilderStart,
+      esClient: scopedClusterClient,
       securityStartPlugin: this.options.securityPluginStart,
       publicBaseUrl: this.options.publicBaseUrl,
       spaceId,

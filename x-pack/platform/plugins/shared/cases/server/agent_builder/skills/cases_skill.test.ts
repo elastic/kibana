@@ -54,6 +54,14 @@ describe('buildCasesSkill', () => {
     it('does not include the find-a-template-by-name section', () => {
       expect(skill.content).not.toContain('Finding a template by name');
     });
+
+    it('documents transforming an investigation conversation into a new case and attaching to an existing case', () => {
+      expect(skill.content).toContain('Transforming an investigation conversation into a new case');
+      expect(skill.content).toContain('from_current_conversation: true');
+      expect(skill.content).toContain('Attaching a conversation to an existing case');
+      expect(skill.content).toContain('attach_chat');
+      expect(skill.content).toContain('expansion_mode: "alerts_only"');
+    });
   });
 
   describe('with templates enabled', () => {

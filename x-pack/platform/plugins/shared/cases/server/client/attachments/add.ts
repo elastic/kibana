@@ -21,8 +21,11 @@ import type { AttachmentSavedObjectTransformedV2 } from '../../common/types/atta
 import type { AddArgs } from './types';
 import { validateUnifiedAttachments } from './validators';
 import { validateMaxUserActions } from '../../common/validators';
+import { CHAT_ATTACHMENT_TYPE } from '../../../common/constants';
 import { extractAndAddObservables } from './extract_observables';
 import { emitAttachmentsAddedEvent } from './trigger_utils';
+import { expandChatAttachmentsOnWrite } from './expand_chat_attachments';
+import { persistBulkAttachments } from './bulk_create';
 
 const createAttachment = async (
   addArgs: AddArgs,
@@ -41,7 +44,38 @@ const createAttachment = async (
   } = clientArgs;
 
   try {
-    const query = decodeWithExcessOrThrowZod(UnifiedAttachmentPayloadSchema)(comment);
+    const rawQuery = decodeWithExcessOrThrowZod(UnifiedAttachmentPayloadSchema)(comment);
+    const expandedAttachments =
+      rawQuery.type === CHAT_ATTACHMENT_TYPE
+        ? await expandChatAttachmentsOnWrite({
+            attachments: [rawQuery],
+            caseId,
+            operation: Operations.createComment,
+            clientArgs,
+            expansionMode: addArgs.chatExpansionMode,
+          })
+        : [rawQuery];
+
+    if (expandedAttachments.length > 1) {
+      const { model, attachmentsWithIds, createdAttachments } = await persistBulkAttachments({
+        caseId,
+        attachments: expandedAttachments,
+        operation: Operations.createComment,
+        getTriggerAttachmentType: (type) =>
+          type === CHAT_ATTACHMENT_TYPE ? (triggerAttachmentType ?? type) : type,
+        clientArgs,
+      });
+
+      const primaryChatId = attachmentsWithIds[0].id;
+      const createdChat = createdAttachments.find(({ id }) => id === primaryChatId);
+
+      return {
+        model,
+        createdAttachment: createdChat,
+      };
+    }
+
+    const query = expandedAttachments[0];
 
     await validateMaxUserActions({ caseId, userActionService, userActionsToAdd: 1 });
 

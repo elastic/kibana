@@ -30,6 +30,10 @@ export const ATTACH_MENU_SAVED_OBJECT = i18n.translate(
   }
 );
 
+export const ATTACH_MENU_CHAT = i18n.translate('xpack.cases.caseView.attach.menu.chat', {
+  defaultMessage: 'Chat',
+});
+
 export const ATTACH_TIMELINE_SUCCESS_TITLE = (objectTitle: string): string =>
   i18n.translate('xpack.cases.caseView.attach.timeline.successAddedToCase', {
     defaultMessage: 'Added timeline {objectTitle} to case',

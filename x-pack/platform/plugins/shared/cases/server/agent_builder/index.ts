@@ -52,12 +52,16 @@ export function registerCasesAgentBuilderTools(
   logger: Logger
 ): void {
   const availability = createCasesToolAvailability(coreSetup, logger);
+  const getAgentBuilderStart = async () => {
+    const [, pluginsStart] = await coreSetup.getStartServices();
+    return pluginsStart.agentBuilder;
+  };
   agentBuilder.tools.register({
     ...searchCasesTool(coreSetup, getCasesClient),
     availability,
   });
   agentBuilder.tools.register({
-    ...manageCasesTool(getCasesClient, templatesEnabled),
+    ...manageCasesTool(getCasesClient, templatesEnabled, attachmentsEnabled, getAgentBuilderStart),
     availability,
   });
   agentBuilder.tools.register({ ...getAttachmentsTool(getCasesClient), availability });

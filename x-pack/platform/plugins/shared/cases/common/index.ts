@@ -37,6 +37,7 @@ export { CaseSeverity } from './types/domain';
 
 export {
   APP_ID,
+  MAX_ALERTS_PER_CASE,
   FEATURE_ID,
   FEATURE_ID_V2,
   CASES_URL,
@@ -70,6 +71,7 @@ export {
   SECURITY_ENTITY_ATTACHMENT_TYPE,
   SECURITY_TIMELINE_ATTACHMENT_TYPE,
   SECURITY_ATTACK_ATTACHMENT_TYPE,
+  CHAT_ATTACHMENT_TYPE,
   MANAGE_TEMPLATES_CAPABILITY,
   ML_ANOMALY_SWIMLANE_ATTACHMENT_TYPE,
   ML_ANOMALY_CHARTS_ATTACHMENT_TYPE,
@@ -91,11 +93,13 @@ export type { SingleCaseMetricsResponse, CasesMetricsResponse } from './types/ap
 export { CASE_VIEW_PAGE_TABS } from './types';
 
 export { getSavedObjectsTypes } from './utils/saved_object_types';
+export { extractChatAssigneeUids, trimAndTruncate } from './utils/chat';
 
 export {
   isEventAttachmentType,
   isAlertAttachmentType,
   isAttackAttachmentType,
+  isChatAttachmentType,
   isLegacyAttachmentRequest,
   isUnifiedEventAttachment,
   isUnifiedAlertAttachment,

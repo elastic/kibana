@@ -13,9 +13,11 @@ import type { CaseUI } from '../../../../common/ui/types';
 import { UploadFileModal } from '../../attachments/file/upload_file_modal';
 import { getFilesFromComments } from '../../attachments/file/utils';
 import { AttachSavedObjectModalLazy } from '../../attachments/common/saved_object/attach_saved_object_modal_lazy';
+import { AttachChatModalLazy } from '../../attachments/chat/attach_chat_modal_lazy';
 import { useCasesContext } from '../../cases_context/use_cases_context';
 import { useTimelineContext } from '../../timeline_context/use_timeline_context';
 import { useCasesConfig, KibanaServices } from '../../../common/lib/kibana';
+import { useAgentBuilderAvailability } from '../../../agent_builder/use_agent_builder_availability';
 import { useCreateAttachments } from '../../../containers/use_create_attachments';
 import { useCasesToast } from '../../../common/use_cases_toast';
 import { useRefreshCaseViewPage } from '../use_on_refresh_case_view_page';
@@ -32,7 +34,7 @@ export interface CaseViewAttachButtonProps {
   fill?: boolean;
 }
 
-type ActiveModal = 'file' | 'timeline' | 'savedObject' | null;
+type ActiveModal = 'file' | 'timeline' | 'savedObject' | 'chat' | null;
 
 const CaseViewAttachButtonComponent: React.FC<CaseViewAttachButtonProps> = ({
   caseData,
@@ -43,6 +45,7 @@ const CaseViewAttachButtonComponent: React.FC<CaseViewAttachButtonProps> = ({
   const timelineContext = useTimelineContext();
   const SelectTimelineModal = timelineContext?.components?.SelectTimelineModal;
   const { attachmentsEnabled } = useCasesConfig();
+  const { isAgentBuilderAvailable } = useAgentBuilderAvailability();
   const { mutate: createAttachments } = useCreateAttachments();
   const { showSuccessToast } = useCasesToast();
   const refreshCaseViewPage = useRefreshCaseViewPage();
@@ -109,6 +112,12 @@ const CaseViewAttachButtonComponent: React.FC<CaseViewAttachButtonProps> = ({
     setActiveModal('savedObject');
   }, [closePopover, trackAttachMenuItemClicked]);
 
+  const openChat = useCallback(() => {
+    trackAttachMenuItemClicked('chat');
+    closePopover();
+    setActiveModal('chat');
+  }, [closePopover, trackAttachMenuItemClicked]);
+
   const existingFiles = useMemo(
     () => getFilesFromComments(caseData.comments, caseData.owner),
     [caseData.comments, caseData.owner]
@@ -144,10 +153,27 @@ const CaseViewAttachButtonComponent: React.FC<CaseViewAttachButtonProps> = ({
                 },
               ]
             : []),
+          ...(attachmentsFlagEnabled && isAgentBuilderAvailable
+            ? [
+                {
+                  name: i18n.ATTACH_MENU_CHAT,
+                  onClick: openChat,
+                  'data-test-subj': 'case-view-attach-menu-chat',
+                },
+              ]
+            : []),
         ],
       },
     ],
-    [openFile, openTimeline, showTimeline, openSavedObject, attachmentsFlagEnabled]
+    [
+      openFile,
+      openTimeline,
+      showTimeline,
+      openSavedObject,
+      openChat,
+      attachmentsFlagEnabled,
+      isAgentBuilderAvailable,
+    ]
   );
 
   if (!permissions.createComment) {
@@ -188,6 +214,7 @@ const CaseViewAttachButtonComponent: React.FC<CaseViewAttachButtonProps> = ({
       {activeModal === 'savedObject' && (
         <AttachSavedObjectModalLazy caseData={caseData} onClose={closeModal} />
       )}
+      {activeModal === 'chat' && <AttachChatModalLazy caseData={caseData} onClose={closeModal} />}
     </>
   );
 };

@@ -6,7 +6,7 @@
  */
 
 import type React from 'react';
-import type { EuiCommentProps, EuiButtonProps, EuiThemeComputed } from '@elastic/eui';
+import type { EuiCommentProps, EuiButtonProps, EuiThemeComputed, IconType } from '@elastic/eui';
 import type { z } from '@kbn/zod/v4';
 import type {
   UnifiedReferenceAttachmentPayload,
@@ -172,6 +172,17 @@ export interface RelatedRemovalChoice {
   removeWithRelatedLabel: string;
 }
 
+export interface ChatAttachmentPreview {
+  /** Agent Builder attachment types that map to this Cases attachment type in chat preview cards. */
+  agentBuilderTypes: readonly string[];
+  /** EUI icon displayed on the chat preview count badge. */
+  iconType: IconType;
+  /** Whether the count badge should render with danger emphasis. */
+  isDanger?: boolean;
+  /** Optional sort order for preview badges; lower values appear first. */
+  order?: number;
+}
+
 export interface AttachmentType<Props> {
   id: string;
   getIcon: (props: Props) => EuiCommentProps['timelineAvatar'];
@@ -180,6 +191,8 @@ export interface AttachmentType<Props> {
   getRemovalActivity?: (props: Props) => AttachmentRemovalActivity<Props>;
   /** Counted noun for `count` attachments of this type, e.g. "2 files". Lowercase except brand names. */
   getCountLabel?: (props: CountProps) => string;
+  /** Optional Agent Builder chat preview badge configuration for the Attach Chat modal. */
+  chatAttachmentPreview?: ChatAttachmentPreview;
   /**
    * Lets the removal prompt offer to keep the attachments the server would remove with `count`
    * attachments of this type, e.g. the alerts an attack brought to the case.

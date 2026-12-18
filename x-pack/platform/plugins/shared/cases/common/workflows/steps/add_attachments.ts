@@ -75,6 +75,12 @@ export const buildAddAttachmentsStepCommonDefinition = (
 export const buildAddAttachmentsInputSchema = (members: z.ZodObject[]) =>
   CasesStepCaseIdSchema.extend({
     attachments: z.array(composeAttachmentUnion(members)).min(1).max(MAX_BULK_CREATE_ATTACHMENTS),
+    chat_expansion_mode: z
+      .enum(['all', 'alerts_only', 'none'])
+      .optional()
+      .describe(
+        'Only used for `chat` attachments. `all` also attaches the supported attachments of the chat, `alerts_only` only its alerts, `none` (default) attaches just the chat.'
+      ),
   });
 
 export type AddAttachmentsStepInput = z.infer<ReturnType<typeof buildAddAttachmentsInputSchema>>;

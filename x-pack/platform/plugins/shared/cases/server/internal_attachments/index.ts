@@ -14,9 +14,17 @@ import {
   dashboardAttachmentType,
   mapAttachmentType,
   discoverSessionAttachmentType,
+  chatAttachmentType,
 } from '../attachment_framework/attachments';
 
-export const registerInternalAttachments = (unifiedRegistry: UnifiedAttachmentTypeRegistry) => {
+export interface RegisterInternalAttachmentsOptions {
+  hasAgentBuilderPluginEnabled?: boolean;
+}
+
+export const registerInternalAttachments = (
+  unifiedRegistry: UnifiedAttachmentTypeRegistry,
+  { hasAgentBuilderPluginEnabled = false }: RegisterInternalAttachmentsOptions = {}
+) => {
   unifiedRegistry.register(fileAttachmentType);
   unifiedRegistry.register(lensAttachmentType);
   unifiedRegistry.register(commentAttachmentType);
@@ -24,4 +32,7 @@ export const registerInternalAttachments = (unifiedRegistry: UnifiedAttachmentTy
   unifiedRegistry.register(dashboardAttachmentType);
   unifiedRegistry.register(mapAttachmentType);
   unifiedRegistry.register(discoverSessionAttachmentType);
+  if (hasAgentBuilderPluginEnabled) {
+    unifiedRegistry.register(chatAttachmentType);
+  }
 };

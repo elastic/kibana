@@ -7,8 +7,21 @@
 
 import { z } from '@kbn/zod/v4';
 import { platformCoreCasesTools, ToolType } from '@kbn/agent-builder-common';
-import type { BuiltinToolDefinition } from '@kbn/agent-builder-server/tools';
+import { getAgentFromRunContext } from '@kbn/agent-builder-server';
+import type { BuiltinToolDefinition, ToolHandlerContext } from '@kbn/agent-builder-server/tools';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/server';
 import type { KibanaRequest } from '@kbn/core-http-server';
+import {
+  CHAT_ATTACHMENT_TYPE,
+  MAX_ASSIGNEES_PER_CASE,
+  MAX_ATTACHMENT_ID_LENGTH,
+  MAX_TITLE_LENGTH,
+} from '../../../common/constants';
+import {
+  extractConversationMetadata,
+  formatConversationCaseDescription,
+} from '../../attachment_framework/chat_attachment_translator_registry';
+import { toLegacyCaseResponse } from '../../common/attachments';
 import { createCaseStepCommonDefinition } from '../../../common/workflows/steps/create_case';
 import { updateCaseStepCommonDefinition } from '../../../common/workflows/steps/update_case';
 import { updateCasesStepCommonDefinition } from '../../../common/workflows/steps/update_cases';
@@ -28,15 +41,13 @@ import { unassignCaseStepDefinition } from '../../workflows/steps/unassign_case'
 import { addTagsStepDefinition } from '../../workflows/steps/add_tags';
 import { setCustomFieldStepDefinition } from '../../workflows/steps/set_custom_field';
 import { setExtendedFieldsStepDefinition } from '../../workflows/steps/set_extended_fields';
-import type { CasesClient } from '../../client';
-import { invokeStepHandler } from '../utils/invoke_step';
+import type { GetCasesClientFn } from '../../client/types';
+import { getAgentActionSource, invokeStepHandler } from '../utils/invoke_step';
 import {
   CASES_TOOL_TEXT_INSTRUCTION,
   CASES_SOLUTION_CONTEXT_INSTRUCTION,
 } from '../utils/tool_instructions';
 import { emitFromStepResult, injectAttachmentIds } from '../attachments/emit_attachments';
-
-type GetCasesClientFn = (request: KibanaRequest) => Promise<CasesClient>;
 
 const BASE_MODES = [
   'create',
@@ -54,7 +65,7 @@ const EXTENDED_FIELDS_MODE = 'set_extended_fields' as const;
 
 const BASE_MODE_DESCRIPTION =
   'Required fields per mode:\n' +
-  '- create: title, owner (+ optional connector_id)\n' +
+  '- create: owner + title (or `from_current_conversation: true` to pre-fill title, description, assignees and attach the chat + all supported attachments from the current conversation) (+ optional connector_id, conversation_id)\n' +
   '- create_from_template: owner, case_template_id\n' +
   '- update: case_id, updates (version auto-resolved)\n' +
   '- update_bulk: cases (array of {case_id, updates, version?}) — use for ≥2 cases\n' +
@@ -95,6 +106,19 @@ const buildManageCasesSchema = (isTemplatesEnabled: boolean) => {
       .string()
       .optional()
       .describe('External connector ID for the case. Optional for create mode.'),
+    from_current_conversation: z
+      .boolean()
+      .optional()
+      .describe(
+        'For create mode: when true, pre-fills title, description (from summary/description), and assignees from the current Agent Builder conversation (e.g. an investigation) and attaches the chat link plus all supported attachments to the new case.'
+      ),
+    conversation_id: z
+      .string()
+      .max(MAX_ATTACHMENT_ID_LENGTH)
+      .optional()
+      .describe(
+        'For create mode: optional conversation ID to transform into a new case (overrides the current conversation when provided).'
+      ),
     // Override tags to clarify it replaces the full tag list (vs tags_to_add which appends):
     tags: createCaseStepCommonDefinition.inputSchema.shape.tags.describe(
       'Tags to set on the case. Used in create mode (replaces entire tag list).'
@@ -104,9 +128,149 @@ const buildManageCasesSchema = (isTemplatesEnabled: boolean) => {
 
 type ManageCasesSchema = ReturnType<typeof buildManageCasesSchema>;
 
+const resolveTargetConversationId = ({
+  conversationId,
+  fromCurrentConversation,
+  toolContext,
+}: {
+  conversationId?: string;
+  fromCurrentConversation?: boolean;
+  toolContext: Parameters<BuiltinToolDefinition<ManageCasesSchema>['handler']>[1];
+}): string | undefined => {
+  if (!fromCurrentConversation && !conversationId) {
+    return undefined;
+  }
+
+  const agentEntry =
+    toolContext.runContext != null ? getAgentFromRunContext(toolContext.runContext) : undefined;
+  const targetConversationId = conversationId ?? agentEntry?.conversationId;
+  if (!targetConversationId) {
+    throw new Error(
+      'No active conversation found to create a case from; provide `conversation_id`.'
+    );
+  }
+  return targetConversationId;
+};
+
+const prefillCaseInputFromConversation = async ({
+  input,
+  conversationId,
+  request,
+  getAgentBuilderStart,
+}: {
+  input: Record<string, unknown>;
+  conversationId: string;
+  request: KibanaRequest;
+  getAgentBuilderStart?: () => Promise<AgentBuilderPluginStart | undefined>;
+}): Promise<void> => {
+  const agentBuilderStart = await getAgentBuilderStart?.();
+  if (!agentBuilderStart) {
+    return;
+  }
+
+  const conversationsClient = await agentBuilderStart.conversations.getScopedClient({ request });
+  const conversation = await conversationsClient.get(conversationId);
+  const metadata = extractConversationMetadata(conversation);
+
+  if (
+    (typeof input.title !== 'string' || input.title.trim().length === 0) &&
+    conversation.title?.trim()
+  ) {
+    input.title = conversation.title.trim().slice(0, MAX_TITLE_LENGTH);
+  }
+
+  if (typeof input.description !== 'string' || input.description.trim().length === 0) {
+    const formattedDesc = formatConversationCaseDescription({
+      summary: metadata.summary,
+      description: metadata.description,
+    });
+    if (formattedDesc) {
+      input.description = formattedDesc;
+    }
+  }
+
+  if (input.assignees === undefined && metadata.assignees.length > 0) {
+    input.assignees = metadata.assignees.slice(0, MAX_ASSIGNEES_PER_CASE).map((uid) => ({ uid }));
+  }
+};
+
+const attachConversationToCreatedCase = async ({
+  createdResult,
+  conversationId,
+  toolContext,
+  getCasesClientFn,
+}: {
+  createdResult: Awaited<ReturnType<typeof invokeStepHandler>>;
+  conversationId: string;
+  toolContext: ToolHandlerContext;
+  getCasesClientFn: GetCasesClientFn;
+}) => {
+  const createdCase = (
+    createdResult.results[0]?.data as { case?: { id?: string; owner?: string } } | undefined
+  )?.case;
+  if (!createdCase?.id || !createdCase?.owner) {
+    return createdResult;
+  }
+
+  const currentConversationId =
+    toolContext.runContext != null
+      ? getAgentFromRunContext(toolContext.runContext)?.conversationId
+      : undefined;
+
+  try {
+    const casesClient = await getCasesClientFn(toolContext.request, {
+      actionSource: getAgentActionSource(toolContext),
+    });
+    const updatedCase = await casesClient.attachments.bulkCreateAndGetCase({
+      caseId: createdCase.id,
+      attachments: [
+        {
+          type: CHAT_ATTACHMENT_TYPE,
+          owner: createdCase.owner,
+          attachmentId: conversationId,
+        },
+      ],
+      chatExpansionMode: 'all',
+      // The live attachments belong to the running conversation only.
+      liveChatAttachments:
+        currentConversationId === conversationId
+          ? { conversationId, attachments: toolContext.attachments.getAll() }
+          : undefined,
+    });
+    return {
+      results: [
+        {
+          type: 'other' as const,
+          data: { case: toLegacyCaseResponse(updatedCase) },
+        },
+      ],
+    };
+  } catch (error) {
+    // The case already exists: return it with the failure so that the caller does not retry
+    // `create` and end up with a duplicate case.
+    const message = error instanceof Error ? error.message : String(error);
+    toolContext.logger.warn(
+      `Case ${createdCase.id} was created but attaching conversation ${conversationId} failed: ${message}`
+    );
+    return {
+      results: [
+        {
+          type: 'other' as const,
+          data: {
+            ...(createdResult.results[0]?.data as Record<string, unknown>),
+            chat_attachment_error: `The case was created, but the conversation could not be attached: ${message}. Do not create the case again; use the attach_chat mode of manage_attachments to retry.`,
+          },
+        },
+      ],
+    };
+  }
+};
+
 export const manageCasesTool = (
   getCasesClientFn: GetCasesClientFn,
-  isTemplatesEnabled: boolean
+  isTemplatesEnabled: boolean,
+  isAttachmentsEnabled: boolean,
+  getAgentBuilderStart?: () => Promise<AgentBuilderPluginStart | undefined>
 ): BuiltinToolDefinition<ManageCasesSchema> => {
   const manageCasesSchema = buildManageCasesSchema(isTemplatesEnabled);
   const createStepDef = createCaseStepDefinition(getCasesClientFn);
@@ -146,18 +310,60 @@ export const manageCasesTool = (
     tags: ['cases'],
     excludeFromMcp: true,
     handler: async (args, toolContext) => {
-      const { mode, connector_id, tags_to_add, case_id, assignees, ...rest } = args;
+      const {
+        mode,
+        connector_id,
+        tags_to_add,
+        case_id,
+        assignees,
+        from_current_conversation,
+        conversation_id,
+        ...rest
+      } = args;
+
+      const runCreateMode = async () => {
+        const input: Record<string, unknown> = { ...rest };
+        if (case_id !== undefined) input.case_id = case_id;
+        if (assignees !== undefined) input.assignees = assignees;
+        const config: Record<string, unknown> = {};
+        if (connector_id) config['connector-id'] = connector_id;
+
+        const targetConversationId = resolveTargetConversationId({
+          conversationId: conversation_id,
+          fromCurrentConversation: from_current_conversation,
+          toolContext,
+        });
+
+        if (targetConversationId && !isAttachmentsEnabled) {
+          throw new Error(
+            'Creating a case from a conversation is disabled. Enable `xpack.cases.attachments` to use `from_current_conversation` or `conversation_id`.'
+          );
+        }
+
+        if (targetConversationId) {
+          await prefillCaseInputFromConversation({
+            input,
+            conversationId: targetConversationId,
+            request: toolContext.request,
+            getAgentBuilderStart,
+          });
+        }
+
+        const createdResult = await invokeStepHandler(createStepDef, input, toolContext, config);
+        return targetConversationId
+          ? attachConversationToCreatedCase({
+              createdResult,
+              conversationId: targetConversationId,
+              toolContext,
+              getCasesClientFn,
+            })
+          : createdResult;
+      };
 
       const runStep = async () => {
         switch (mode) {
-          case 'create': {
-            const input: Record<string, unknown> = { ...rest };
-            if (case_id !== undefined) input.case_id = case_id;
-            if (assignees !== undefined) input.assignees = assignees;
-            const config: Record<string, unknown> = {};
-            if (connector_id) config['connector-id'] = connector_id;
-            return invokeStepHandler(createStepDef, input, toolContext, config);
-          }
+          case 'create':
+            return runCreateMode();
           case 'create_from_template':
             return invokeStepHandler(createFromTemplateStepDef, { ...rest }, toolContext);
           case 'update':

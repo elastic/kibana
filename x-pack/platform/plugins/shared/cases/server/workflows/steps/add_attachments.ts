@@ -13,6 +13,8 @@ import {
 } from '../../../common/workflows/steps/add_attachments';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import { toLegacyCaseResponse } from '../../common/attachments';
+import { LIVE_CHAT_ATTACHMENTS_STEP_CONFIG_KEY } from '../../common/constants';
+import type { LiveChatAttachments } from '../../client/attachments/types';
 import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
 import type { CasesClient } from '../../client';
 import { createCasesStepHandler, safeParseCaseForWorkflowOutput, withCaseOwner } from './utils';
@@ -43,7 +45,7 @@ export const addAttachmentsStepDefinition = (
     ...definition,
     handler: createCasesStepHandler(
       getCasesClient,
-      async (client, input: AddAttachmentsStepInput) => {
+      async (client, input: AddAttachmentsStepInput, config: Record<string, unknown>) => {
         return withCaseOwner(client, input.case_id, async (owner) => {
           const attachments = input.attachments.map((attachment) => ({
             ...(attachment as Record<string, unknown>),
@@ -53,6 +55,14 @@ export const addAttachmentsStepDefinition = (
           const updatedCase = await client.attachments.bulkCreateAndGetCase({
             caseId: input.case_id,
             attachments,
+            ...(input.chat_expansion_mode ? { chatExpansionMode: input.chat_expansion_mode } : {}),
+            ...(config?.[LIVE_CHAT_ATTACHMENTS_STEP_CONFIG_KEY]
+              ? {
+                  liveChatAttachments: config[
+                    LIVE_CHAT_ATTACHMENTS_STEP_CONFIG_KEY
+                  ] as LiveChatAttachments,
+                }
+              : {}),
           });
           // The output schema mirrors the public (legacy) wire shape, so convert
           // back before validating.
