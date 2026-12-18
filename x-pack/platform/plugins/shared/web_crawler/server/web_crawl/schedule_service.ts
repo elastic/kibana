@@ -538,6 +538,13 @@ export const updateSchedule = async (
     throw conflictError();
   }
 
+  const previous = await withMappedWorkflowError(() =>
+    active.workflowsManagement.getWorkflow(scheduleId, spaceId, request)
+  );
+  if (!previous) {
+    throw notFoundError(scheduleId);
+  }
+
   const values = await buildTemplateValues(deps.esClient, input);
   const enabled = input.enabled ?? true;
   const expectedDocumentVersion = input.expectedVersion ?? owned.documentVersion;
@@ -579,19 +586,32 @@ export const updateSchedule = async (
       throw invalidScheduleError();
     }
   } catch (error) {
-    if (!isEqual(owned.values, values)) {
-      await active.workflowsClient.managedWorkflows
-        .install(MANAGED_WORKFLOW_OWNER, WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID, {
+    try {
+      if (!isEqual(owned.values, values)) {
+        await active.workflowsClient.managedWorkflows.install(
+          MANAGED_WORKFLOW_OWNER,
+          WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID,
+          {
+            spaceId,
+            workflowId: scheduleId,
+            values: owned.values,
+            expectedDocumentVersion: installed.documentVersion,
+          }
+        );
+      }
+      // A failed update may have removed the task, and this recreates it for the restored document
+      if (!isForbiddenWorkflowError(error)) {
+        await active.workflowsManagement.updateWorkflow(
+          scheduleId,
+          { enabled: previous.enabled },
           spaceId,
-          workflowId: scheduleId,
-          values: owned.values,
-          expectedDocumentVersion: installed.documentVersion,
-        })
-        .catch((rollbackError) => {
-          deps.logger.debug(
-            `Could not restore scheduled crawl ${scheduleId} after failed update: ${describeError(rollbackError)}`
-          );
-        });
+          request
+        );
+      }
+    } catch (rollbackError) {
+      deps.logger.warn(
+        `Could not restore scheduled crawl ${scheduleId} after failed update: ${describeError(rollbackError)}`
+      );
     }
     throw mapWorkflowError(error);
   }

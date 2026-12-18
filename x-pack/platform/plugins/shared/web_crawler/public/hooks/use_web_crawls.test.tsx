@@ -17,7 +17,11 @@ import {
   createWebCrawl,
   webCrawlerContextWrapper,
 } from '../test_utils';
-import { WEB_CRAWL_POLL_INTERVAL_MS, useWebCrawls } from './use_web_crawls';
+import {
+  WEB_CRAWL_EXPECTED_START_MS,
+  WEB_CRAWL_POLL_INTERVAL_MS,
+  useWebCrawls,
+} from './use_web_crawls';
 
 const SETTLE_MS = 100;
 
@@ -239,6 +243,28 @@ describe('useWebCrawls', () => {
 
       await advancePollInterval();
       expect(http.get).toHaveBeenCalledTimes(3);
+    });
+
+    it('polls for an expected crawl until it shows up or the wait runs out', async () => {
+      mockList(completedCrawl);
+      const { result } = renderWebCrawls();
+      await settle();
+      expect(http.get).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        result.current.expectCrawl();
+      });
+      await settle();
+      expect(http.get).toHaveBeenCalledTimes(2);
+
+      await advancePollInterval();
+      expect(http.get).toHaveBeenCalledTimes(3);
+
+      await advance(WEB_CRAWL_EXPECTED_START_MS);
+      const callsAfterWait = http.get.mock.calls.length;
+      await advancePollInterval();
+      await advancePollInterval();
+      expect(http.get).toHaveBeenCalledTimes(callsAfterWait);
     });
   });
 });

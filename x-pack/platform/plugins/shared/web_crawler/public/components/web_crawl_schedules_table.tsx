@@ -26,6 +26,9 @@ export interface WebCrawlSchedulesTableProps {
   schedules: WebCrawlSchedule[];
   isLoading: boolean;
   isActing: boolean;
+  canEdit: boolean;
+  canRun: boolean;
+  canDelete: boolean;
   getIndexUrl: (indexName: string, tab?: string) => string | undefined;
   onEdit: (schedule: WebCrawlSchedule) => void;
   onRun: (schedule: WebCrawlSchedule) => void;
@@ -37,6 +40,9 @@ export const WebCrawlSchedulesTable = ({
   schedules,
   isLoading,
   isActing,
+  canEdit,
+  canRun,
+  canDelete,
   getIndexUrl,
   onEdit,
   onRun,
@@ -121,6 +127,7 @@ export const WebCrawlSchedulesTable = ({
           icon: 'pencil',
           type: 'icon',
           isPrimary: true,
+          available: () => canEdit,
           enabled: () => !isActing,
           onClick: onEdit,
           'data-test-subj': 'webCrawlSchedulesEdit',
@@ -135,6 +142,7 @@ export const WebCrawlSchedulesTable = ({
           icon: 'play',
           type: 'icon',
           isPrimary: true,
+          available: () => canRun,
           enabled: ({ enabled }) => enabled && !isActing,
           onClick: onRun,
           'data-test-subj': 'webCrawlSchedulesRun',
@@ -158,6 +166,7 @@ export const WebCrawlSchedulesTable = ({
                 }),
           icon: ({ enabled }) => (enabled ? 'pause' : 'check'),
           type: 'icon',
+          available: () => canEdit,
           enabled: () => !isActing,
           onClick: onToggleEnabled,
           'data-test-subj': 'webCrawlSchedulesToggle',
@@ -172,6 +181,7 @@ export const WebCrawlSchedulesTable = ({
           icon: 'trash',
           color: 'danger',
           type: 'icon',
+          available: () => canDelete,
           enabled: () => !isActing,
           onClick: onDelete,
           'data-test-subj': 'webCrawlSchedulesDelete',

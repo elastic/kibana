@@ -472,6 +472,27 @@ describe('schedule_service', () => {
           expectedDocumentVersion: 4,
         }
       );
+      expect(workflowsManagement.updateWorkflow).toHaveBeenCalledTimes(1);
+    });
+
+    it('reschedules the previous state when updateWorkflow fails after install', async () => {
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(createInstanceState({ documentVersion: 3 }))
+        .mockResolvedValueOnce(createInstanceState({ documentVersion: 4 }));
+      workflowsManagement.updateWorkflow.mockRejectedValueOnce(new Error('Task Manager is down'));
+
+      await expect(
+        updateSchedule(getDeps(), request, SCHEDULE_ID, { ...BASE_INPUT, enabled: false })
+      ).rejects.toThrow('Task Manager is down');
+
+      expect(workflowsClient.managedWorkflows.install).toHaveBeenCalledTimes(1);
+      expect(workflowsManagement.updateWorkflow).toHaveBeenNthCalledWith(
+        2,
+        SCHEDULE_ID,
+        { enabled: true },
+        SPACE_ID,
+        request
+      );
     });
 
     it('returns 404 when the caller cannot read the schedule target index', async () => {

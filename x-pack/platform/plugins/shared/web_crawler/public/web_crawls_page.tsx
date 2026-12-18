@@ -49,6 +49,7 @@ export const WebCrawlsPage = () => {
     crawlAgain,
     actionErrorMessage,
     isActing,
+    expectCrawl,
   } = useWebCrawls();
   const {
     isAvailable: isSchedulingAvailable,
@@ -65,6 +66,10 @@ export const WebCrawlsPage = () => {
     deleteSchedule,
     isActing: isActingSchedule,
     actionErrorMessage: scheduleActionErrorMessage,
+    canCreate: canCreateSchedule,
+    canEdit: canEditSchedule,
+    canRun: canRunSchedule,
+    canDelete: canDeleteSchedule,
     getWorkflowUrl,
   } = useWebCrawlSchedules();
   const { endpoints: inferenceEndpoints, errorMessage: endpointsErrorMessage } =
@@ -150,7 +155,7 @@ export const WebCrawlsPage = () => {
         <WebCrawlsTable
           crawls={crawls}
           isLoading={isLoading}
-          canSchedule={isSchedulingAvailable}
+          canSchedule={isSchedulingAvailable && canCreateSchedule}
           isActing={isActing}
           getIndexUrl={getIndexUrl}
           getWorkflowUrl={getWorkflowUrl}
@@ -185,9 +190,12 @@ export const WebCrawlsPage = () => {
                 schedules={schedules}
                 isLoading={isLoadingSchedules}
                 isActing={isActingSchedule}
+                canEdit={canEditSchedule}
+                canRun={canRunSchedule}
+                canDelete={canDeleteSchedule}
                 getIndexUrl={getIndexUrl}
                 onEdit={(schedule) => setScheduleFlyout({ mode: 'edit', schedule })}
-                onRun={({ id }) => runSchedule(id)}
+                onRun={({ id }) => runSchedule(id, expectCrawl)}
                 onToggleEnabled={({ id, enabled }) => setScheduleEnabled(id, !enabled)}
                 onDelete={({ id }) => deleteSchedule(id)}
               />

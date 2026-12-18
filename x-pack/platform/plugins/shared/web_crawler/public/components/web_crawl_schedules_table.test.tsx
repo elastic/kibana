@@ -28,6 +28,9 @@ describe('WebCrawlSchedulesTable', () => {
         schedules={schedules}
         isLoading={false}
         isActing={false}
+        canEdit
+        canRun
+        canDelete
         getIndexUrl={getIndexUrl}
         onEdit={onEdit}
         onRun={onRun}
@@ -47,6 +50,16 @@ describe('WebCrawlSchedulesTable', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     getIndexUrl.mockImplementation((indexName: string) => `/app/indices/${indexName}`);
+  });
+
+  it('hides the actions the user may not take', () => {
+    renderTable([createWebCrawlSchedule()], { canEdit: false, canDelete: false });
+
+    expect(screen.getByTestId('webCrawlSchedulesRun')).toBeInTheDocument();
+    expect(screen.queryByTestId('webCrawlSchedulesEdit')).not.toBeInTheDocument();
+    openActionsMenu();
+    expect(screen.queryByTestId('webCrawlSchedulesToggle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('webCrawlSchedulesDelete')).not.toBeInTheDocument();
   });
 
   it('renders schedule details and wires edit, run, toggle, and delete actions', async () => {

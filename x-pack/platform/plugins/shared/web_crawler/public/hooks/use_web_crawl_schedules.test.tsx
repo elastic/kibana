@@ -181,6 +181,71 @@ describe('useWebCrawlSchedules', () => {
     });
   });
 
+  describe('running', () => {
+    it('reports a queued run once the server accepted it', async () => {
+      const { result } = renderSchedules();
+      await waitFor(() => expect(result.current.schedules).toHaveLength(2));
+      http.post.mockResolvedValue({ executionId: 'exec-1' });
+      const onQueued = jest.fn();
+
+      act(() => {
+        result.current.runSchedule('sched/1', onQueued);
+      });
+
+      await waitFor(() => expect(onQueued).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not report a run the server rejected', async () => {
+      const { result } = renderSchedules();
+      await waitFor(() => expect(result.current.schedules).toHaveLength(2));
+      http.post.mockRejectedValue(createHttpError('Run failed', 500));
+      const onQueued = jest.fn();
+
+      act(() => {
+        result.current.runSchedule('sched/1', onQueued);
+      });
+
+      await waitFor(() => expect(result.current.actionErrorMessage).toBe('Run failed'));
+      expect(onQueued).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('permissions', () => {
+    it('allows no schedule changes with read-only Workflows access', () => {
+      const { result } = renderSchedules();
+
+      expect(result.current).toEqual(
+        expect.objectContaining({
+          canCreate: false,
+          canEdit: false,
+          canRun: false,
+          canDelete: false,
+        })
+      );
+    });
+
+    it('maps each action to its Workflows capability', () => {
+      const { result } = renderSchedules({
+        capabilities: { createWorkflow: true, updateWorkflow: true, executeWorkflow: true },
+      });
+
+      expect(result.current).toEqual(
+        expect.objectContaining({
+          canCreate: true,
+          canEdit: true,
+          canRun: true,
+          canDelete: false,
+        })
+      );
+    });
+
+    it('needs the update capability to create a schedule', () => {
+      const { result } = renderSchedules({ capabilities: { createWorkflow: true } });
+
+      expect(result.current.canCreate).toBe(false);
+    });
+  });
+
   describe('getWorkflowUrl', () => {
     it('links to custom workflows when the Workflows app and read capability are available', () => {
       const { result } = renderSchedules();

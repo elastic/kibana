@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { useState } from 'react';
 import { pick } from 'lodash';
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -19,6 +20,7 @@ import type { WebCrawl, WebCrawlListResponse, WebCrawlStartRequest } from '../..
 import type { WebCrawlerServices } from '../types';
 
 export const WEB_CRAWL_POLL_INTERVAL_MS = 3000;
+export const WEB_CRAWL_EXPECTED_START_MS = 30000;
 export const WEB_CRAWLS_QUERY_KEY = [PLUGIN_ID, 'webCrawls'];
 
 export type WebCrawlHttpError = IHttpFetchError<ResponseErrorBody>;
@@ -49,6 +51,7 @@ export const useWebCrawls = () => {
   const { http } = useKibana<WebCrawlerServices>().services;
   const queryClient = useQueryClient();
   const refreshCrawls = () => queryClient.invalidateQueries({ queryKey: LIST_QUERY_KEY });
+  const [expectCrawlUntil, setExpectCrawlUntil] = useState(0);
   const postCrawl = (request: WebCrawlStartRequest) =>
     http.post<WebCrawl>(WEB_CRAWLS_PATH, { body: JSON.stringify(request) });
 
@@ -61,7 +64,9 @@ export const useWebCrawls = () => {
     queryFn: () => http.get<WebCrawlListResponse>(WEB_CRAWLS_PATH),
     retry: false,
     refetchInterval: (list) =>
-      list?.crawls.some(({ status }) => status === 'running') ? WEB_CRAWL_POLL_INTERVAL_MS : false,
+      list?.crawls.some(({ status }) => status === 'running') || Date.now() < expectCrawlUntil
+        ? WEB_CRAWL_POLL_INTERVAL_MS
+        : false,
   });
 
   const start = useMutation<WebCrawl, WebCrawlHttpError, WebCrawlStartRequest>({
@@ -86,6 +91,11 @@ export const useWebCrawls = () => {
     stopCrawl: (id: string) => act(() => http.post(toCrawlPath(WEB_CRAWL_CANCEL_PATH, id))),
     deleteCrawl: (id: string) => act(() => http.delete(toCrawlPath(WEB_CRAWL_PATH, id))),
     crawlAgain: (crawl: WebCrawl) => act(() => postCrawl(toStartRequest(crawl))),
+    // A queued workflow run takes a while to show up as a crawl, so we poll for it
+    expectCrawl: () => {
+      setExpectCrawlUntil(Date.now() + WEB_CRAWL_EXPECTED_START_MS);
+      return refreshCrawls();
+    },
     isActing: action.isLoading,
     actionErrorMessage: getWebCrawlErrorMessage(action.error),
   };

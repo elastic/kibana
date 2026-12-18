@@ -43,11 +43,11 @@ export const useWebCrawlSchedules = () => {
   const { application, chrome, http } = useKibana<WebCrawlerServices>().services;
   const queryClient = useQueryClient();
   const refreshSchedules = () => queryClient.invalidateQueries({ queryKey: SCHEDULES_QUERY_KEY });
-  const refreshCrawls = () => queryClient.invalidateQueries({ queryKey: WEB_CRAWLS_QUERY_KEY });
 
+  const capabilities = application.capabilities[WORKFLOWS_FEATURE_ID];
   const canOpenWorkflows =
-    chrome.navLinks.has(WORKFLOWS_APP_ID) &&
-    application.capabilities[WORKFLOWS_FEATURE_ID]?.readWorkflow === true;
+    chrome.navLinks.has(WORKFLOWS_APP_ID) && capabilities?.readWorkflow === true;
+  const canEdit = capabilities?.updateWorkflow === true;
 
   const {
     data,
@@ -103,17 +103,21 @@ export const useWebCrawlSchedules = () => {
           { body: JSON.stringify({ enabled }) }
         )
       ),
-    runSchedule: (id: string) =>
+    runSchedule: (id: string, onQueued?: () => unknown) =>
       act(async () => {
         const result = await http.post<WebCrawlScheduleRunResponse>(
           toSchedulePath(WEB_CRAWL_SCHEDULE_RUN_PATH, id)
         );
-        await refreshCrawls();
+        await onQueued?.();
         return result;
       }),
     deleteSchedule: (id: string) =>
       act(() => http.delete(toSchedulePath(WEB_CRAWL_SCHEDULE_PATH, id))),
     isActing: action.isLoading,
+    canCreate: canEdit && capabilities?.createWorkflow === true,
+    canEdit,
+    canRun: capabilities?.executeWorkflow === true,
+    canDelete: capabilities?.deleteWorkflow === true,
     actionErrorMessage: getWebCrawlErrorMessage(action.error),
     getWorkflowUrl: (workflowId: string): string | undefined =>
       canOpenWorkflows && !workflowId.startsWith(`${WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX}-`)
