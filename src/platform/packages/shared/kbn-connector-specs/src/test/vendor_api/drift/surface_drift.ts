@@ -19,6 +19,15 @@ import { renderCoverageAnnotation, summarizeDriftCoverage } from './drift_covera
 import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from './issue_marker';
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import { renderRefreshPr } from './refresh_issue/refresh_pr';
+import {
+  isRuntimeOnly,
+  renderRuntimeIssue,
+  reportsRuntime,
+  runtimeSection,
+  withRuntimeSection,
+} from '../runtime_signal/runtime_issue';
+import type { RuntimeReport } from '../runtime_signal/runtime_report';
+import { runtimeOutcomeOf } from '../runtime_signal/runtime_report';
 import type { VendorApiLog } from '../record/update_vendor_api';
 import { errorMessage } from '../values';
 
@@ -87,6 +96,11 @@ export interface DriftSummary {
 
 export interface SurfaceDriftOptions {
   readonly report: readonly DriftReportEntry[];
+  /**
+   * What the runtime check found. An issue opens on either report's findings and closes only when
+   * both are healthy; without this report, or when it is unavailable, runtime says nothing.
+   */
+  readonly runtime?: RuntimeReport;
   readonly tracker: IssueTracker;
   readonly repo: string;
   /** Reads the issues, but logs what it would write instead of writing it. */
@@ -118,7 +132,8 @@ const unsettledByReleasePage = ({ sources }: ConnectorDrift, issue: DriftIssue):
   );
 
 /**
- * Turns a drift report into GitHub issues: one per connector that needs one, found again by the
+ * Turns a drift report, and the runtime report if there is one, into GitHub issues: one per
+ * connector that needs one, found again by the
  * marker in its body, updated or reopened when the findings change, and closed once the
  * connector no longer needs one or is gone. Connectors that need a refresh are listed for the
  * refresh PR, including those whose only issue is a newer version, and with the sources it moves
@@ -126,6 +141,7 @@ const unsettledByReleasePage = ({ sources }: ConnectorDrift, issue: DriftIssue):
  */
 export const surfaceDrift = async ({
   report,
+  runtime,
   tracker,
   repo,
   dryRun,
@@ -150,12 +166,32 @@ export const surfaceDrift = async ({
   const refreshed: ConnectorDrift[] = [];
   const adopt: Record<string, Record<string, string>> = {};
   const adoptedVersions: Record<string, NewerVersionCheck['sources']> = {};
-  for (const entry of report) {
-    if (isFailed(entry)) {
-      actions.push({ connector: entry.connector, action: 'failed', error: entry.error });
-      continue;
+  const driftOf = new Map(report.map((entry) => [entry.connector, entry]));
+  const runtimeOf = new Map(
+    runtime?.status === 'ok' ? runtime.connectors.map((entry) => [entry.connector, entry]) : []
+  );
+  // A connector only the runtime report names is surfaced too, if it has artifacts.
+  const connectors = [
+    ...new Set([
+      ...report.map(({ connector }) => connector),
+      ...[...runtimeOf.keys()].filter((connector) => knownConnectors.has(connector)),
+    ]),
+  ];
+  for (const connector of connectors) {
+    const entry = driftOf.get(connector);
+    const runtimeOutcome = runtime ? runtimeOutcomeOf(runtime, connector) : 'unknown';
+    const runtimeEntry = runtimeOf.get(connector);
+    const runtimeNow =
+      runtime && runtimeEntry && runtimeOutcome === 'finding'
+        ? { entry: runtimeEntry, report: runtime }
+        : undefined;
+    if (entry && isFailed(entry)) {
+      actions.push({ connector, action: 'failed', error: entry.error });
+      if (!runtimeNow) {
+        continue;
+      }
     }
-    const { connector, outcome } = entry;
+    const drift = entry && !isFailed(entry) ? entry : undefined;
     // The open one first, then the latest.
     const [existing] = issues
       .filter(({ body }) => body.includes(markerOf(connector)))
@@ -166,47 +202,105 @@ export const surfaceDrift = async ({
       // With the latest specs fine, a newer version the connector passes against is moved to in
       // the refresh PR. One it doesn't pass against, or one whose version the connector sends
       // itself, which moving would change, gets an issue instead; neither holds back a refresh.
-      const { newer } = entry;
-      const adopting = outcome !== 'issue' && newer?.validates === true && !newer.sentByConnector;
-      const newerIssue = outcome !== 'issue' && newer !== undefined && !adopting;
-      if (adopting && newer.drift) {
-        adopt[connector] = Object.fromEntries(
-          Object.entries(newer.sources).map(([source, { url }]) => [source, url])
-        );
-        adoptedVersions[connector] = newer.sources;
-        // The newer versions are compared with the latest specs, which are the committed ones
-        // unless the connector refreshes; then its PR describes that refresh, and lists the moves.
-        refreshed.push(outcome === 'refresh' ? entry : newer.drift);
-      } else if (outcome === 'refresh') {
-        refreshed.push(entry);
+      const newer = drift?.newer;
+      const adopting =
+        drift !== undefined &&
+        drift.outcome !== 'issue' &&
+        newer?.validates === true &&
+        !newer.sentByConnector;
+      const newerIssue =
+        drift !== undefined && drift.outcome !== 'issue' && newer !== undefined && !adopting;
+      if (drift) {
+        if (adopting && newer.drift) {
+          adopt[connector] = Object.fromEntries(
+            Object.entries(newer.sources).map(([source, { url }]) => [source, url])
+          );
+          adoptedVersions[connector] = newer.sources;
+          // The newer versions are compared with the latest specs, which are the committed ones
+          // unless the connector refreshes; then its PR describes that refresh, and lists the moves.
+          refreshed.push(drift.outcome === 'refresh' ? drift : newer.drift);
+        } else if (drift.outcome === 'refresh') {
+          refreshed.push(drift);
+        }
       }
-      if (outcome !== 'issue' && !newerIssue) {
-        if (existing?.state === 'open' && unsettledByReleasePage(entry, existing)) {
-          actions.push({ connector, action: 'inconclusive', issue: existing });
-        } else if (existing?.state === 'open') {
-          const finding = adopting
-            ? `\`${connector}\` passing against the newer vendor version, which the refresh PR moves to`
-            : outcome === 'refresh'
-              ? `only changes for \`${connector}\` that the refresh PR picks up`
-              : `\`${connector}\` healthy`;
-          await write(`close #${existing.number} (found ${finding})`, async () => {
-            await tracker.comment(
-              existing.number,
-              `The drift check found ${finding}${build}; closing.`
-            );
-            await tracker.update(existing.number, { state: 'closed' });
-          });
-          actions.push({ connector, action: 'closed', issue: existing });
+      const driftNeedsIssue = drift !== undefined && (drift.outcome === 'issue' || newerIssue);
+
+      if (!driftNeedsIssue && !runtimeNow) {
+        if (existing?.state === 'open') {
+          // An unknown result leaves the issue alone only for a check the issue reports on: a
+          // connector too quiet for the runtime check must not hold open an issue about drift.
+          const driftUnsettled =
+            !isRuntimeOnly(existing.body) &&
+            (drift === undefined || unsettledByReleasePage(drift, existing));
+          const runtimeUnsettled = reportsRuntime(existing.body) && runtimeOutcome === 'unknown';
+          if (driftUnsettled || runtimeUnsettled) {
+            actions.push({ connector, action: 'inconclusive', issue: existing });
+          } else {
+            const found: string[] = [];
+            if (drift) {
+              found.push(
+                `drift check found ${
+                  adopting
+                    ? `\`${connector}\` passing against the newer vendor version, which the refresh PR moves to`
+                    : drift.outcome === 'refresh'
+                      ? `only changes for \`${connector}\` that the refresh PR picks up`
+                      : `\`${connector}\` healthy`
+                }`
+              );
+            }
+            if (reportsRuntime(existing.body)) {
+              found.push(`runtime check found \`${connector}\` healthy`);
+            }
+            const finding = found.join(' and the ');
+            await write(`close #${existing.number} (${finding})`, async () => {
+              await tracker.comment(existing.number, `The ${finding}${build}; closing.`);
+              await tracker.update(existing.number, { state: 'closed' });
+            });
+            actions.push({ connector, action: 'closed', issue: existing });
+          }
         } else {
-          actions.push({ connector, action: adopting ? 'refresh' : outcome });
+          actions.push({
+            connector,
+            action:
+              drift && drift.outcome !== 'issue' ? (adopting ? 'refresh' : drift.outcome) : 'none',
+          });
         }
         continue;
       }
 
       // A connector that passes against the latest specs gets an issue only about its newer
-      // version: what fails against it, or that the version it sends needs moving too.
-      const render = outcome === 'issue' ? renderDriftIssue : renderNewerVersionIssue;
-      const { title, body } = render(entry, { owners: ownersOf(connector), buildUrl });
+      // version: what fails against it, or that the version it sends needs moving too. One with
+      // nothing for the drift check to report gets an issue for its runtime failures alone.
+      const options = { owners: ownersOf(connector), buildUrl };
+      let rendered: { title: string; body: string };
+      if (drift && driftNeedsIssue) {
+        const render = drift.outcome === 'issue' ? renderDriftIssue : renderNewerVersionIssue;
+        const { title, body } = render(drift, options);
+        rendered = {
+          title,
+          body: runtimeNow
+            ? withRuntimeSection(body, runtimeSection(runtimeNow.entry, runtimeNow.report.windows))
+            : body,
+        };
+      } else if (runtimeNow) {
+        rendered = renderRuntimeIssue(runtimeNow.entry, runtimeNow.report, options);
+      } else {
+        continue;
+      }
+      const { title, body } = rendered;
+      // The checks that found something, which the comments name.
+      const checks =
+        driftNeedsIssue && runtimeNow
+          ? 'drift and runtime checks'
+          : driftNeedsIssue
+            ? 'drift check'
+            : 'runtime check';
+      const again =
+        driftNeedsIssue && runtimeNow
+          ? 'drifting and failing at runtime again'
+          : driftNeedsIssue
+            ? 'drifting again'
+            : 'failing at runtime again';
       const teamLabels = teamLabelsOf(connector);
       if (!existing) {
         let created: DriftIssue | undefined;
@@ -223,7 +317,7 @@ export const surfaceDrift = async ({
           await tracker.update(existing.number, { title, body, state: 'open' });
           await tracker.comment(
             existing.number,
-            `The drift check found \`${connector}\` drifting again${build}; reopening.`
+            `The ${checks} found \`${connector}\` ${again}${build}; reopening.`
           );
         });
         actions.push({ connector, action: 'reopened', issue: existing });
@@ -232,7 +326,7 @@ export const surfaceDrift = async ({
           await tracker.update(existing.number, { title, body });
           await tracker.comment(
             existing.number,
-            `The drift check found new findings for \`${connector}\`${build}; the description is updated.`
+            `The ${checks} found new findings for \`${connector}\`${build}; the description is updated.`
           );
         });
         actions.push({ connector, action: 'updated', issue: existing });

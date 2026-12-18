@@ -1,0 +1,265 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { DRIFT_ISSUE_LABEL } from './issue_marker';
+import { drifted, healthy } from './drift_fixtures';
+import { renderDriftIssue } from './drift_issue';
+import type { DriftIssue, IssueTracker } from './surface_drift';
+import { surfaceDrift } from './surface_drift';
+import { DEFAULT_THRESHOLDS } from '../runtime_signal/evaluate_runtime';
+import {
+  renderRuntimeIssue,
+  withRuntimeSection,
+  runtimeSection,
+} from '../runtime_signal/runtime_issue';
+import type { ConnectorRuntime, RuntimeReport } from '../runtime_signal/runtime_report';
+
+const OWNERS = ['elastic/response-ops'];
+const BUILD = 'https://buildkite.com/build/1';
+
+const failing = (connector: string): ConnectorRuntime => ({
+  connector,
+  outcome: 'finding',
+  findings: [{ kind: 'handler', subAction: 'search', rate: 0.03, deployments: 4 }],
+  suppressed: [],
+  checkedSubActions: 2,
+});
+
+const quiet = (connector: string): ConnectorRuntime => ({
+  connector,
+  outcome: 'healthy',
+  findings: [],
+  suppressed: [],
+  checkedSubActions: 2,
+});
+
+const reportOf = (
+  connectors: ConnectorRuntime[],
+  status: RuntimeReport['status'] = 'ok'
+): RuntimeReport => ({
+  generatedAt: '2026-12-18T10:00:00Z',
+  status,
+  windows: { recentDays: 7, baselineDays: 0, baselineUsable: false },
+  thresholds: DEFAULT_THRESHOLDS,
+  connectors,
+});
+
+const createTracker = (initial: DriftIssue[] = []) => {
+  const issues = [...initial];
+  const comments: Array<[number, string]> = [];
+  const tracker: IssueTracker = {
+    list: jest.fn(async () => issues),
+    create: jest.fn(async ({ title, body, labels }) => {
+      const issue: DriftIssue = {
+        number: 100 + issues.length,
+        state: 'open',
+        title,
+        body,
+        url: 'url',
+        labels,
+      };
+      issues.push(issue);
+      return issue;
+    }),
+    update: jest.fn(async (number, changes) => {
+      const index = issues.findIndex((issue) => issue.number === number);
+      issues[index] = { ...issues[index], ...changes };
+    }),
+    comment: jest.fn(async (number, body) => {
+      comments.push([number, body]);
+    }),
+    addLabels: jest.fn(async () => {}),
+  };
+  return { tracker, issues, comments };
+};
+
+const surface = (
+  tracker: IssueTracker,
+  report: Parameters<typeof surfaceDrift>[0]['report'],
+  runtime?: RuntimeReport,
+  known = ['.acme']
+) =>
+  surfaceDrift({
+    report,
+    runtime,
+    tracker,
+    repo: 'elastic/kibana',
+    dryRun: false,
+    ownersOf: () => OWNERS,
+    knownConnectors: new Set(known),
+    buildUrl: BUILD,
+    log: { info: () => {}, warning: () => {} },
+  });
+
+const driftIssue = (number: number, state: 'open' | 'closed' = 'open'): DriftIssue => ({
+  number,
+  state,
+  ...renderDriftIssue(drifted, { owners: OWNERS, buildUrl: BUILD }),
+  url: `url/${number}`,
+  labels: [DRIFT_ISSUE_LABEL],
+});
+
+const runtimeIssue = (number: number, state: 'open' | 'closed' = 'open'): DriftIssue => ({
+  number,
+  state,
+  ...renderRuntimeIssue(failing('.acme'), reportOf([failing('.acme')]), {
+    owners: OWNERS,
+    buildUrl: BUILD,
+  }),
+  url: `url/${number}`,
+  labels: [DRIFT_ISSUE_LABEL],
+});
+
+describe('surfaceDrift with the runtime report', () => {
+  it('files a runtime-only issue for a connector whose specs are fine', async () => {
+    const { tracker, issues } = createTracker();
+    const { actions } = await surface(tracker, [healthy], reportOf([failing('.acme')]));
+
+    expect(actions).toEqual([
+      { connector: '.acme', action: 'created', issue: expect.objectContaining({ number: 100 }) },
+    ]);
+    expect(issues[0].title).toBe('[Connectors][Validation] `.acme`: 1 action fails at runtime');
+    expect(issues[0].body).toContain('| `search` | Error in connector code | 1-5% |');
+    expect(issues[0].body).toContain('cc @elastic/response-ops');
+  });
+
+  it('shows rate bands only, never counts or deployments', async () => {
+    const { tracker, issues } = createTracker();
+    await surface(tracker, [healthy], reportOf([failing('.acme')]));
+
+    expect(issues[0].body).not.toMatch(/\d+ deployments?|deployments?: ?\d/i);
+    expect(issues[0].body).not.toMatch(/\b4\b/);
+    expect(issues[0].body).not.toContain('0.03');
+  });
+
+  it('shows the rise of a vendor rejection against its baseline band', () => {
+    const rising: ConnectorRuntime = {
+      ...failing('.acme'),
+      findings: [
+        { kind: 'vendor_4xx', subAction: 'get', rate: 0.12, baselineRate: 0.02, deployments: 5 },
+      ],
+    };
+    expect(runtimeSection(rising, { recentDays: 7 }).join('\n')).toContain(
+      '| `get` | Vendor rejects the request (4xx) | 10-25% (before: 1-5%) |'
+    );
+  });
+
+  it('adds the runtime section to a drift issue, before the line mentioning the owners', async () => {
+    const { tracker, issues } = createTracker();
+    await surface(tracker, [{ ...drifted, connector: '.acme' }], reportOf([failing('.acme')]));
+
+    const [{ body }] = issues;
+    expect(body).toContain('### Runtime failures');
+    expect(body.indexOf('### Runtime failures')).toBeLessThan(body.indexOf('cc @'));
+    expect(body.trimEnd().split('\n').at(-1)).toBe('cc @elastic/response-ops');
+  });
+
+  it('names both checks when a drift issue gains runtime failures', async () => {
+    const { tracker, issues, comments } = createTracker([driftIssue(7)]);
+    const { actions } = await surface(tracker, [drifted], reportOf([failing('.acme')]));
+
+    expect(actions[0]).toMatchObject({ action: 'updated' });
+    expect(comments[0][1]).toContain('The drift and runtime checks found new findings');
+    expect(issues[0].body).toContain('### Runtime failures');
+  });
+
+  it('leaves a runtime-only issue unchanged while it keeps failing', async () => {
+    const { tracker } = createTracker([runtimeIssue(7)]);
+    const { actions } = await surface(tracker, [healthy], reportOf([failing('.acme')]));
+
+    expect(actions[0]).toMatchObject({ action: 'unchanged' });
+    expect(tracker.comment).not.toHaveBeenCalled();
+  });
+
+  it('closes a runtime issue only when both checks are healthy, naming both', async () => {
+    const { tracker, issues, comments } = createTracker([runtimeIssue(7)]);
+    const { actions } = await surface(tracker, [healthy], reportOf([quiet('.acme')]));
+
+    expect(actions[0]).toMatchObject({ action: 'closed' });
+    expect(issues[0].state).toBe('closed');
+    expect(comments[0][1]).toBe(
+      'The drift check found `.acme` healthy and the runtime check found `.acme` healthy in https://buildkite.com/build/1; closing.'
+    );
+  });
+
+  it('keeps a runtime issue open while the runtime check is unavailable or says nothing', async () => {
+    for (const runtime of [reportOf([], 'unavailable'), reportOf([]), undefined]) {
+      const { tracker, issues } = createTracker([runtimeIssue(7)]);
+      const { actions } = await surface(tracker, [healthy], runtime);
+
+      expect(actions[0]).toMatchObject({ action: 'inconclusive' });
+      expect(issues[0].state).toBe('open');
+    }
+  });
+
+  it('closes a drift issue when the runtime check says nothing about a quiet connector', async () => {
+    const { tracker, issues } = createTracker([driftIssue(7)]);
+    const { actions } = await surface(tracker, [healthy], reportOf([]));
+
+    expect(actions[0]).toMatchObject({ action: 'closed' });
+    expect(issues[0].state).toBe('closed');
+  });
+
+  it('keeps a drift issue open on runtime failures once the drift is gone, as a runtime issue', async () => {
+    const { tracker, issues } = createTracker([driftIssue(7)]);
+    const { actions } = await surface(tracker, [healthy], reportOf([failing('.acme')]));
+
+    expect(actions[0]).toMatchObject({ action: 'updated' });
+    expect(issues[0].state).toBe('open');
+    expect(issues[0].title).toContain('fails at runtime');
+  });
+
+  it('reopens a closed issue for runtime failures, naming the check', async () => {
+    const { tracker, issues, comments } = createTracker([runtimeIssue(7, 'closed')]);
+    const { actions } = await surface(tracker, [healthy], reportOf([failing('.acme')]));
+
+    expect(actions[0]).toMatchObject({ action: 'reopened' });
+    expect(issues[0].state).toBe('open');
+    expect(comments[0][1]).toContain('The runtime check found `.acme` failing at runtime again');
+  });
+
+  it('surfaces a connector only the runtime report names, if it has artifacts', async () => {
+    const { tracker, issues } = createTracker();
+    await surface(tracker, [], reportOf([failing('.acme'), failing('.gone')]));
+
+    expect(issues.map(({ title }) => title)).toEqual([
+      '[Connectors][Validation] `.acme`: 1 action fails at runtime',
+    ]);
+  });
+
+  it('closes the runtime issue of a connector missing from the drift report when it recovers', async () => {
+    const { tracker, issues } = createTracker([runtimeIssue(7)]);
+    const { actions } = await surface(tracker, [], reportOf([quiet('.acme')]));
+
+    expect(actions[0]).toMatchObject({ action: 'closed' });
+    expect(issues[0].state).toBe('closed');
+  });
+
+  it('reads the runtime report in a dry run without writing', async () => {
+    const { tracker } = createTracker();
+    await surfaceDrift({
+      report: [healthy],
+      runtime: reportOf([failing('.acme')]),
+      tracker,
+      repo: 'elastic/kibana',
+      dryRun: true,
+      ownersOf: () => OWNERS,
+      knownConnectors: new Set(['.acme']),
+      log: { info: () => {}, warning: () => {} },
+    });
+
+    expect(tracker.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('withRuntimeSection', () => {
+  it('appends the section to a body without owners', () => {
+    expect(withRuntimeSection('body', ['## s'])).toBe('body\n\n## s');
+  });
+});

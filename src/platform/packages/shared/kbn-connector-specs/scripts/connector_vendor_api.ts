@@ -46,6 +46,7 @@ import {
 import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
 import { HttpStatusError } from '../src/test/vendor_api/spec/http_status_error';
 import { surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
+import type { RuntimeReport } from '../src/test/vendor_api/runtime_signal/runtime_report';
 import { detectRuntime } from '../src/test/vendor_api/runtime_signal/detect_runtime';
 import { DEFAULT_THRESHOLDS } from '../src/test/vendor_api/runtime_signal/evaluate_runtime';
 import { createOverviewClusterClient } from '../src/test/vendor_api/runtime_signal/overview_cluster';
@@ -195,6 +196,15 @@ run(
     if (flagsReader.boolean('surface')) {
       const reportPath = path.resolve(flagsReader.string('report') ?? DRIFT_REPORT);
       const report: DriftReportEntry[] = JSON.parse(await fs.readFile(reportPath, 'utf8'));
+      // The runtime report is optional: without it, surfacing judges drift alone.
+      const runtimePath = path.resolve(flagsReader.string('runtime-report') ?? RUNTIME_REPORT);
+      const runtime: RuntimeReport | undefined = await fs.readFile(runtimePath, 'utf8').then(
+        (text) => JSON.parse(text),
+        () => {
+          log.warning(`No runtime report at ${runtimePath}; surfacing drift only`);
+          return undefined;
+        }
+      );
       const repo = flagsReader.requiredString('github-repo');
       const connectors = await listConnectors();
       const specModules = new Map(
@@ -209,6 +219,7 @@ run(
       };
       const summary = await surfaceDrift({
         report,
+        runtime,
         tracker: createGhIssueTracker(repo),
         repo,
         dryRun: flagsReader.boolean('dry-run'),
@@ -470,6 +481,7 @@ run(
         'grep',
         'depth',
         'report',
+        'runtime-report',
         'github-repo',
         'summary',
         'min-deployments',
@@ -529,9 +541,12 @@ run(
                      (default target/connector_vendor_api/drift.json). With --coverage, where to
                      write it (default target/connector_vendor_api/coverage.ndjson, or coverage.json
                      with --json)
-        --surface    Turn the --report into GitHub issues in --github-repo, with gh and its
+        --surface    Turn the --report, and the runtime report, into GitHub issues in --github-repo, with gh and its
                      GITHUB_TOKEN, and write a summary listing the connectors to refresh
                      and how much of every connector the check covers
+        --runtime-report  With --surface, where to read the runtime report, which opens issues for
+                     connectors failing in production and keeps them open while they do
+                     (default target/connector_vendor_api/runtime.json; drift alone without it)
         --github-repo  With --surface, the repository of the issues, for example elastic/kibana
         --coverage   Write one document per connector with its direction, API type, emulator and
                      drift coverage, read from the committed artifacts; needs no network
