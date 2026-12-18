@@ -24,7 +24,7 @@ import type { ErrorLike } from '@kbn/expressions-plugin/common';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
-import { useStateFromPublishingSubject } from '@kbn/presentation-publishing';
+import { apiCanForceRefresh, useStateFromPublishingSubject } from '@kbn/presentation-publishing';
 import { PanelMessage, resolvePanelMessage } from '@kbn/presentation-panel-message';
 import { useErrorTextStyle } from '@kbn/react-hooks';
 import { renderSearchError } from '@kbn/search-errors';
@@ -144,7 +144,12 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     };
   }, [api]);
 
-  const panelMessageProps = resolvePanelMessage(error);
+  const refreshDashboard = useMemo(() => {
+    const parentApi = api?.parentApi;
+    return apiCanForceRefresh(parentApi) ? () => parentApi.forceRefresh() : undefined;
+  }, [api]);
+
+  const panelMessageProps = resolvePanelMessage(error, { refreshDashboard });
   const searchErrorDisplay = renderSearchError(error);
 
   const actions = searchErrorDisplay?.actions ?? [];

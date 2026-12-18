@@ -9,5 +9,14 @@
 
 import type { PanelMessageProps } from '../panel_message';
 
+/** What the panel can offer the user, beyond the error itself. */
+export interface PanelMessageContext {
+  /** Refreshes every panel on the dashboard. Only set when the panel is on a dashboard. */
+  readonly refreshDashboard?: () => void;
+}
+
 /** Returns the panel message for an error it recognizes, or undefined to let the next mapper try. */
-export type PanelMessageMapper = (error: Error) => PanelMessageProps | undefined;
+export type PanelMessageMapper = (
+  error: Error,
+  context?: PanelMessageContext
+) => PanelMessageProps | undefined;

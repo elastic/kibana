@@ -13,4 +13,5 @@ export type {
   PanelMessageProps,
   PanelMessageSeverity,
 } from './src/panel_message';
+export type { PanelMessageContext } from './src/mappers/types';
 export { resolvePanelMessage } from './src/resolve_panel_message';

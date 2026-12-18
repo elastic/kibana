@@ -13,6 +13,7 @@ import type { ApplicationStart, CoreStart } from '@kbn/core/public';
 import type { AbstractDataView } from '@kbn/data-views-plugin/common';
 import type { IEsError } from './types';
 import { EsError } from './es_error';
+import { CircuitBreakerError } from './circuit_breaker_error';
 import { UnknownIndexError } from './unknown_index_error';
 import { getEsqlUnknownIndexNames } from './get_esql_unknown_index_names';
 import { PainlessError } from './painless_error';
@@ -63,6 +64,14 @@ export function createEsError(
   const message = causeReason
     ? causeReason
     : i18n.translate('searchErrors.esError.unknownRootCause', { defaultMessage: 'unknown' });
+
+  // A search can fail on several shards for different reasons, and any other failure keeps the plain error.
+  const isCircuitBreakerError =
+    rootCauses.length > 0 &&
+    rootCauses.every((errorCause) => errorCause.type === 'circuit_breaking_exception');
+  if (isCircuitBreakerError) {
+    return new CircuitBreakerError(err, message, openInInspector, rootCauses);
+  }
 
   const unknownIndexNames = getEsqlUnknownIndexNames(err);
   if (unknownIndexNames.length) {
