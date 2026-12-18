@@ -19,9 +19,13 @@ import { loadDistributorRecording } from '../../../fixtures_support/distributor/
 import { deleteCorpus, loadCorpus } from '../../../fixtures_support/metrics/load_corpus';
 import { createRunUnitId, rebaseCorpus } from '../../../fixtures_support/metrics/rebase_corpus';
 import { loadRecordingFiles } from '../../../fixtures_support/recordings';
+import { dummySecretsFor } from '../../../fixtures_support/unit_secrets';
 
-const RECORDING = 'steady_traffic';
+const RECORDING = 'demo_run';
 const { unit, expectedStats, manifest, documents, metricTemplates } = loadRecordingFiles(RECORDING);
+
+// The recording keeps credential names only. The mock ignores the sealed values.
+const secrets = dummySecretsFor(unit);
 
 // Any change to the unit changes its YAML, so the recording has no exchange for it.
 const UNRECORDED_UNIT = { ...unit, unrecorded: true };
@@ -83,7 +87,10 @@ apiTest.describe(
         end: new Date(Date.parse(manifest.window.end) + shiftMs).toISOString(),
       };
 
-      const put = await request(apiClient, 'put', unitPath(unitId), cookieHeader, { unit });
+      const put = await request(apiClient, 'put', unitPath(unitId), cookieHeader, {
+        unit,
+        secrets,
+      });
       expect(put).toHaveStatusCode(200);
     });
 
@@ -105,7 +112,10 @@ apiTest.describe(
     apiTest('rejects an unrecorded unit and stores nothing', async ({ apiClient }) => {
       const path = unitPath(`${unitId}-unrecorded`);
 
-      const put = await request(apiClient, 'put', path, cookieHeader, { unit: UNRECORDED_UNIT });
+      const put = await request(apiClient, 'put', path, cookieHeader, {
+        unit: UNRECORDED_UNIT,
+        secrets,
+      });
       expect(put).toHaveStatusCode(502);
       expect(put.body.message).toContain('No recorded distributor exchange');
 

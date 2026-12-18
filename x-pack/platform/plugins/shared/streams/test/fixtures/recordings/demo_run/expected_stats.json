@@ -4,18 +4,18 @@
       "es-prod": {
         "latency": {
           "average": {
-            "value": 0.1784866930212766,
+            "value": 0.18225739792682927,
             "unit": "s"
           }
         },
         "events": {
           "incoming": {
             "total": {
-              "value": 1410,
+              "value": 855,
               "unit": "{item}"
             },
             "rate": {
-              "value": 3.9020448375393317,
+              "value": 5.218983671600794,
               "unit": "{item}",
               "time_unit": "s"
             }
@@ -58,18 +58,18 @@
       "es-dev": {
         "latency": {
           "average": {
-            "value": 0.1707764374326241,
+            "value": 0.1754090732195122,
             "unit": "s"
           }
         },
         "events": {
           "incoming": {
             "total": {
-              "value": 1410,
+              "value": 855,
               "unit": "{item}"
             },
             "rate": {
-              "value": 3.9020448375393317,
+              "value": 5.221597259119474,
               "unit": "{item}",
               "time_unit": "s"
             }
@@ -118,14 +118,14 @@
             "route_index": 0,
             "processing_duration": {
               "average": {
-                "value": 9.825893617021276e-7,
+                "value": 6.887415204678362e-7,
                 "unit": "s"
               }
             },
             "events": {
               "incoming": {
                 "rate": {
-                  "value": 3.9020448375393317,
+                  "value": 5.21901552886024,
                   "unit": "{item}",
                   "time_unit": "s"
                 }
@@ -147,7 +147,7 @@
         "events": {
           "accepted": {
             "rate": {
-              "value": 8.227811168816013,
+              "value": 10.954692360766465,
               "unit": "{item}",
               "time_unit": "s"
             }
@@ -155,7 +155,7 @@
         },
         "requests": {
           "rate": {
-            "value": 0.8227811168816012,
+            "value": 1.0470760552468799,
             "unit": "{request}",
             "time_unit": "s"
           },

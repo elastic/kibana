@@ -55,18 +55,30 @@ You need the local stack from `dev/full_dev_flow/README.md`.
 
 1. Start the proxy with `node scripts/streams_fixtures.js proxy`.
 2. Set `xpack.streams.distributor.url: http://localhost:18444` in `config/kibana.dev.yml`, and restart Kibana.
-3. Start capture with `curl -X POST http://localhost:18444/_record/start`.
-4. Save the unit, then send traffic. For example, run `streams_full_dev.sh seed` and then `streams_full_dev.sh traffic`.
-5. Stop capture with `curl -X POST http://localhost:18444/_record/stop`, and save the answer as `distributor.json`.
-6. Capture the metrics with `saveArchive` for a fixed window of the unit, and save the stats route's answer for the same window as `expected_stats.json`.
-7. Read the recording by hand for credentials before you commit it.
+3. Run `record` with a command that publishes the unit and sends traffic.
+4. Read the recording by hand for credentials before you commit it.
 
-Steps 5 and 6 are manual today. A `record` command is the next step.
+```sh
+node scripts/streams_fixtures.js record demo_run \
+  --run "<publish the unit> && <send traffic and exit>"
+```
+
+The `--run` command is yours. It can be `streams_full_dev.sh traffic --count 30`, or a publish and traffic command from the Streams dev CLI. It must publish the unit through Kibana, so the proxy sees the save. It must also exit when the traffic ends.
+
+`record` does these steps:
+- It starts capture on the proxy, and runs your command.
+- It waits for the last metrics to reach Elasticsearch (`--flush-seconds`, default 45).
+- It stops capture and writes `distributor.json`. It reads `unit.json` from the unit that the proxy saw.
+- It writes `metrics/` for the unit (`--unit-id`, default `default`) in the run window, rounded to 10 seconds.
+- It writes `expected_stats.json` from the real stats route for the same window.
+- It refuses to replace a recording unless you pass `--force`.
+
+Run `node scripts/streams_fixtures.js` to see every option.
 
 ## Known limits
 
-- The recorded unit has no secrets. A Scout stack has no encryption key and no distributor client certificate, so it cannot store a unit with secrets. `unit.json` is the default unit without its two `api_key` entries. The component ids, and so the stats, are the same.
-- The `PUT` answer is the answer of a real save of the default unit. Publishing the secret-less unit would create a second unit on the real distributor.
+- A recorded unit keeps its credential names and never their values. The Scout config set `streams_v2` points Kibana at a mock encryption key, so a test stores the unit with dummy secret values. The mock distributor ignores the sealed credentials.
+- A recording that publishes a new unit through the real distributor creates that unit there. Recording a save of an existing unit updates it.
 - `es_archiver save` cannot read this data stream, because its template lists `metrics@custom`, which does not exist on serverless. `saveArchive` reads the documents itself.
 - A capture holds at most 10000 documents.
 - Only API specs use the `streams_v2` Scout config set, and it runs Kibana without the UI optimizer.

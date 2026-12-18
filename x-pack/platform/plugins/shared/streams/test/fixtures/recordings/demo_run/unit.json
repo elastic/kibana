@@ -20,6 +20,12 @@
         {
           "name": "index",
           "value": "logs-application.otel-prod"
+        },
+        {
+          "name": "api_key",
+          "value": {
+            "credential": "streams-full-dev-api-key"
+          }
         }
       ]
     },
@@ -34,6 +40,12 @@
         {
           "name": "index",
           "value": "logs-application.otel-dev"
+        },
+        {
+          "name": "api_key",
+          "value": {
+            "credential": "streams-full-dev-api-key"
+          }
         }
       ]
     }
