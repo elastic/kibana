@@ -818,6 +818,12 @@ describe('version-flagged ip and cidr candidates', () => {
         'fixed in',
       ],
       [
+        'keeps a plain first window over a later version mention that only contains a threat keyword',
+        `The intruders sent stolen files to ${value} last week. ${'p'.repeat(150)}\n…\nUpgrade the malware scanner to version ${value} now.`,
+        `stolen files to ${value}`,
+        'malware scanner',
+      ],
+      [
         'keeps the version mention and cuts the plain one of a one-window context',
         `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`,
         `Updated to ${value}`,

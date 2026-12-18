@@ -303,21 +303,26 @@ const indexesOfIpValue = (context: string, value: string): number[] => {
 const ATTRIBUTION_NEAR_VALUE =
   /\b(?:c2|actor'?s?|beacon|payload|exfil|command[ -]?and[ -]?control|attacker|implant|malware|trojan)\b/i;
 
+// Local prose that ties an IP-shaped mention to a version.
+const VERSION_NEAR_VALUE =
+  /\b(?:versions?|fixed|affected|upgrade[ds]?|updated?|releases?|patch(?:ed)?|build|firmware|prior|before|through)\b/i;
+
 /**
- * Among several IP mentions in a two-window context, prefer one whose nearby prose attributes
- * it to the attacker. Otherwise the first mention wins (same as a single-window shrink).
+ * Among several IP mentions in a two-window context, move off the first mention only when its
+ * own prose reads as a version and a later mention's prose attributes it to the attacker.
+ * Otherwise the first mention wins (same as a single-window shrink).
  */
 const indexOfValueForShrink = (context: string, value: string): number => {
   const first = indexOfValue(context, value);
   if (first < 0 || !context.includes('\n…\n') || !/^\d[\d./]*$/.test(value)) return first;
   const indexes = indexesOfIpValue(context, value);
   if (indexes.length < 2) return first;
-  const attributed = indexes.find((index) => {
-    const start = Math.max(0, index - 48);
-    const end = Math.min(context.length, index + value.length + 48);
-    return ATTRIBUTION_NEAR_VALUE.test(context.slice(start, end));
-  });
-  return attributed ?? first;
+  const near = (index: number) =>
+    context.slice(Math.max(0, index - 48), Math.min(context.length, index + value.length + 48));
+  if (!VERSION_NEAR_VALUE.test(near(first)) || ATTRIBUTION_NEAR_VALUE.test(near(first))) {
+    return first;
+  }
+  return indexes.find((index) => ATTRIBUTION_NEAR_VALUE.test(near(index))) ?? first;
 };
 
 /**
