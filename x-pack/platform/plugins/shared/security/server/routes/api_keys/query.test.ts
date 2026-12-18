@@ -33,7 +33,7 @@ describe('Query API Keys route', () => {
     defineQueryApiKeysAndAggregationsRoute(mockRouteDefinitionParams);
     const [[{ validate }, handler]] = mockRouteDefinitionParams.router.post.mock.calls;
     routeHandler = handler;
-    requestBodySchema = validate?.body as ZodType;
+    requestBodySchema = (validate as { body: ZodType }).body;
     mockContext = coreMock.createCustomRequestHandlerContext({
       core: coreMock.createRequestHandlerContext(),
       licensing: licensingMock.createRequestHandlerContext(),

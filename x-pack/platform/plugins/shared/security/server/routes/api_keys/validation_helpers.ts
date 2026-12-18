@@ -22,7 +22,9 @@ export const parseJsonString = (value: unknown): unknown => {
 export const safeNumberSchema = lazySchema(() =>
   z
     .union([z.number(), z.string().trim().min(1)])
-    .pipe(z.coerce.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER))
+    .pipe(
+      z.coerce.number<string | number>().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER)
+    )
 );
 
 export const booleanFromStringSchema = lazySchema(() =>

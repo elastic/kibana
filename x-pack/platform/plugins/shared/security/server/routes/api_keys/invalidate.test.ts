@@ -51,7 +51,10 @@ describe('Invalidate API keys', () => {
       const mockRequest = httpServerMock.createKibanaRequest({
         method: 'post',
         path: '/internal/security/api_key/invalidate',
-        body: payload !== undefined ? (validate?.body as ZodType).parse(payload) : undefined,
+        body:
+          payload !== undefined
+            ? ((validate as { body: ZodType }).body.parse(payload) as Record<string, unknown>)
+            : undefined,
         headers,
       });
 
@@ -77,7 +80,7 @@ describe('Invalidate API keys', () => {
       defineInvalidateApiKeysRoutes(mockRouteDefinitionParams);
 
       const [[{ validate }]] = mockRouteDefinitionParams.router.post.mock.calls;
-      requestBodySchema = validate?.body as ZodType;
+      requestBodySchema = (validate as { body: ZodType }).body;
     });
 
     test('requires both isAdmin and apiKeys parameters', () => {
