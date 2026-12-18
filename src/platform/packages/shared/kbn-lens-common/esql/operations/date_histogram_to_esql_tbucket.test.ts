@@ -9,6 +9,7 @@
 
 import type { DateHistogramIndexPatternColumn } from '../../datasources/operations';
 import type { IndexPattern } from '../../types';
+import type { FormBasedLayer } from '../../datasources/types';
 import { dateHistogramToESQL } from './date_histogram_to_esql';
 
 const dateRange = { fromDate: '2023-04-16T00:00:00.000Z', toDate: '2023-06-16T00:00:00.000Z' };
@@ -18,11 +19,13 @@ const convert = ({
   timeFieldName,
   interval,
   range = dateRange,
+  layerColumns = {},
 }: {
   sourceField: string;
   timeFieldName: string;
   interval: string;
   range?: typeof dateRange;
+  layerColumns?: FormBasedLayer['columns'];
 }) =>
   dateHistogramToESQL(
     {
@@ -32,7 +35,7 @@ const convert = ({
     } as unknown as DateHistogramIndexPatternColumn,
     'col1',
     { timeFieldName, getFieldByName: () => undefined } as unknown as IndexPattern,
-    { columns: {}, columnOrder: [], indexPatternId: 'ip' },
+    { columns: layerColumns, columnOrder: [], indexPatternId: 'ip' },
     undefined as never,
     range
   )?.template;
@@ -60,5 +63,22 @@ describe('dateHistogramToESQL TBUCKET', () => {
     expect(
       convert({ sourceField: '@timestamp', timeFieldName: 'event.created', interval: '1h' })
     ).toBe('BUCKET(@timestamp, 1 hour)');
+  });
+
+  it('keeps BUCKET when another time-bound date histogram uses a secondary date field', () => {
+    expect(
+      convert({
+        sourceField: '@timestamp',
+        timeFieldName: '@timestamp',
+        interval: 'auto',
+        layerColumns: {
+          col2: {
+            operationType: 'date_histogram',
+            sourceField: 'event.created',
+            params: { interval: 'auto' },
+          },
+        } as unknown as FormBasedLayer['columns'],
+      })
+    ).toBe('BUCKET(@timestamp, 100, ?_tstart, ?_tend)');
   });
 });

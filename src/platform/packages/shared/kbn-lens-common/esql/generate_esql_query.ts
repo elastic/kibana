@@ -22,7 +22,8 @@ import {
   isColumnFormatted,
   isColumnOfType,
 } from '../datasources/form_based/helpers';
-import { DEFAULT_STATIC_VALUE, DEFAULT_TIME_FIELD } from './constants';
+import { DEFAULT_STATIC_VALUE } from './constants';
+import { usesImplicitTimeFilter } from './uses_implicit_time_filter';
 import { convertToAbsoluteDateRange } from './date_range';
 import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
 import { buildOuterTopNFilter } from './build_outer_top_n_filter';
@@ -212,10 +213,12 @@ export function generateEsqlQuery(
   const source = `${esql.src(indexPattern.title)}`;
   const queryParts: string[] = [`FROM ${source}`];
 
-  // The converted layer renders with `timeField` set, so the time range is applied as a DSL
-  // filter on the ES|QL request. An explicit WHERE is therefore redundant for `@timestamp`.
   let timeFilter: string | undefined;
-  if (indexPattern.timeFieldName && indexPattern.timeFieldName !== DEFAULT_TIME_FIELD) {
+  const omitTimeFilter = usesImplicitTimeFilter({
+    indexPattern,
+    columns: esAggEntries.map(([, col]) => col),
+  });
+  if (indexPattern.timeFieldName && !omitTimeFilter) {
     const [ESQL_TIME_RANGE_START, ESQL_TIME_RANGE_END] = TIME_SYSTEM_PARAMS;
     const timeField = `${esql.col(indexPattern.timeFieldName)}`;
     timeFilter = `WHERE ${timeField} >= ${ESQL_TIME_RANGE_START} AND ${timeField} <= ${ESQL_TIME_RANGE_END}`;

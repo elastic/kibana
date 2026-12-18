@@ -77,4 +77,30 @@ describe('generateEsqlQuery time range WHERE clause', () => {
       'FROM myIndexPattern | STATS COUNT(___records___) BY TBUCKET(100)'
     );
   });
+
+  it('keeps the time range WHERE when a time-bound date histogram uses a secondary date field', () => {
+    const dateHistogramColumn = {
+      operationType: 'date_histogram',
+      sourceField: 'event.created',
+      isBucketed: true,
+      label: 'event.created',
+      dataType: 'date',
+      params: { interval: 'auto' },
+    } as unknown as GenericIndexPatternColumn;
+
+    const result = generateEsqlQuery(
+      [
+        ['col1', dateHistogramColumn],
+        ['col2', countColumn],
+      ],
+      mockLayer as unknown as FormBasedLayer,
+      { ...mockIndexPattern, timeFieldName: '@timestamp' } as unknown as IndexPattern,
+      mockUiSettings,
+      mockDateRange,
+      new Date('2021-01-02T00:00:00.000Z')
+    );
+
+    expect(result).toMatchObject({ success: true });
+    expect(result.success && result.esql).toContain('WHERE @timestamp >= ?_tstart');
+  });
 });

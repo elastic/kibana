@@ -41,7 +41,7 @@ import {
   isColumnOfType,
   resolveTimeShift,
   getSamplingValue,
-  DEFAULT_TIME_FIELD,
+  usesImplicitTimeFilter,
 } from '@kbn/lens-common';
 import { getLensFeatureFlags } from '../../get_feature_flags';
 import { operationDefinitionMap } from './operations';
@@ -491,12 +491,14 @@ function getExpressionForLayer(
       )
       .filter((field): field is string => Boolean(field));
 
-    // generateEsqlQuery omits the time range WHERE for @timestamp data views, so the request
-    // filter must target the data view time field even without a date histogram.
-    const esqlTimeField =
-      indexPattern.timeFieldName === DEFAULT_TIME_FIELD
-        ? indexPattern.timeFieldName
-        : allDateHistogramFields[0];
+    // generateEsqlQuery omits the time range WHERE when the request filter covers the data view
+    // time field, so the request must filter that field even without a bound date histogram.
+    const esqlTimeField = usesImplicitTimeFilter({
+      indexPattern,
+      columns: Object.values(columns),
+    })
+      ? indexPattern.timeFieldName
+      : allDateHistogramFields[0];
 
     const dataAST = isFormBasedEsqlMode
       ? buildExpressionFunction('esql', {

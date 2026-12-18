@@ -13,6 +13,7 @@ import { TIME_SYSTEM_PARAMS } from '@kbn/esql-language';
 import { getCalculateAutoTimeExpression } from '@kbn/data-plugin/common';
 import type { DateHistogramIndexPatternColumn } from '../../datasources/operations';
 import { AUTO_TARGET_NUMBER_OF_BUCKETS, DEFAULT_TIME_FIELD } from '../constants';
+import { usesImplicitTimeFilter } from '../uses_implicit_time_filter';
 import { convertToAbsoluteDateRange } from '../date_range';
 import {
   AUTO_INTERVAL,
@@ -67,17 +68,17 @@ export const dateHistogramToESQL: ToEsqlFn<DateHistogramIndexPatternColumn> = (
   column,
   _columnId,
   indexPattern,
-  _layer,
+  layer,
   _uiSettings,
   dateRange
 ) => {
   if (column.params?.includeEmptyRows) return;
   const { interval } = getTimeZoneAndInterval(column, indexPattern);
   const esqlColumnNode = esql.col(column.sourceField);
-  // TBUCKET reads the implicit `@timestamp` field and takes the time range from the request
-  // filter, so it can only replace BUCKET when the histogram field is the data view time field.
+  // TBUCKET reads the implicit `@timestamp` field, so it only replaces BUCKET for that field.
   const useTbucket =
-    column.sourceField === DEFAULT_TIME_FIELD && indexPattern.timeFieldName === DEFAULT_TIME_FIELD;
+    column.sourceField === DEFAULT_TIME_FIELD &&
+    usesImplicitTimeFilter({ indexPattern, columns: Object.values(layer.columns) });
 
   if (interval === AUTO_INTERVAL) {
     if (hasDateRange(dateRange)) {

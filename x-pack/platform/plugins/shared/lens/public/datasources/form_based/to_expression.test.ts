@@ -21,6 +21,8 @@ const uiSettings = coreMock.createStart().uiSettings;
 uiSettings.get.mockImplementation((key: string) => {
   if (key === ENABLE_ESQL) return true;
   if (key === UI_SETTINGS.HISTOGRAM_BAR_TARGET) return 50;
+  if (key === 'dateFormat:scaled') return [];
+  if (key === 'dateFormat') return 'MMM D, YYYY @ HH:mm:ss.SSS';
   return undefined;
 });
 
@@ -29,15 +31,17 @@ const dateRange = { fromDate: '2023-04-16T00:00:00.000Z', toDate: '2023-06-16T00
 
 const getDataFunction = (
   sampling: number,
-  layerIndexPattern: IndexPattern = indexPattern
+  layerIndexPattern: IndexPattern = indexPattern,
+  extraColumns: FormBasedPrivateState['layers'][string]['columns'] = {}
 ): ExpressionAstFunction => {
   const state: FormBasedPrivateState = {
     currentIndexPatternId: layerIndexPattern.id,
     layers: {
       first: {
         indexPatternId: layerIndexPattern.id,
-        columnOrder: ['col1'],
+        columnOrder: ['col1', ...Object.keys(extraColumns)],
         columns: {
+          ...extraColumns,
           col1: {
             label: 'Average of bytes',
             dataType: 'number',
@@ -83,7 +87,7 @@ describe('toExpression in ES|QL mode', () => {
 
     const dataFunction = getDataFunction(1, atTimestampIndexPattern);
 
-    expect(dataFunction.arguments.query).not.toContain('_tstart');
+    expect(dataFunction.arguments.query[0]).not.toContain('_tstart');
     expect(dataFunction.arguments.timeField).toEqual(['@timestamp']);
   });
 
@@ -91,5 +95,24 @@ describe('toExpression in ES|QL mode', () => {
     const dataFunction = getDataFunction(1);
 
     expect(dataFunction.arguments.query[0]).toContain('_tstart');
+  });
+
+  it('keeps the WHERE and the secondary field filter for a time-bound histogram on another date field', () => {
+    const atTimestampIndexPattern = { ...indexPattern, timeFieldName: '@timestamp' };
+
+    const dataFunction = getDataFunction(1, atTimestampIndexPattern, {
+      col2: {
+        label: 'event.created',
+        dataType: 'date',
+        isBucketed: true,
+        operationType: 'date_histogram',
+        sourceField: 'event.created',
+        params: { interval: 'auto' },
+      },
+    });
+
+    expect(dataFunction.function).toBe('esql');
+    expect(dataFunction.arguments.query[0]).toContain('WHERE @timestamp >= ?_tstart');
+    expect(dataFunction.arguments.timeField).toEqual(['event.created']);
   });
 });
