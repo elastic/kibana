@@ -32,6 +32,7 @@ const body = {
 };
 
 const checkChannelBound = jest.fn();
+const notifyAutomationListening = jest.fn();
 let registeredChecker: typeof checkChannelBound | undefined;
 
 const call = (overrides: Record<string, unknown> = {}, user?: Record<string, string>) =>
@@ -42,6 +43,7 @@ const call = (overrides: Record<string, unknown> = {}, user?: Record<string, str
     getWorkflowsManagement,
     isUniversalAlertingAvailable: () => true,
     getSlackChannelBindingChecker: () => registeredChecker,
+    notifyAutomationListening,
     logger: loggingSystemMock.createLogger(),
     getInvestigatorServiceAccountService: () => serviceAccountService,
     context: createRouteContext(user),
@@ -72,6 +74,23 @@ it('creates a disabled automation by default', async () => {
     workflowId: 'workflow-1',
   });
   expect(result).toMatchObject({ id: 'automation-1', workflowId: 'workflow-1', isEnabled: false });
+});
+
+it('sends the listening notice only after the workflow is linked', async () => {
+  const trigger = { rows: [{ kind: 'slack', event: 'message', channels: ['C1'] }] };
+  await call({ isEnabled: true, trigger });
+
+  expect(notifyAutomationListening).toHaveBeenCalledWith(
+    expect.objectContaining({
+      automationId: 'automation-1',
+      after: expect.objectContaining({ isEnabled: true, trigger }),
+    })
+  );
+
+  notifyAutomationListening.mockClear();
+  soClient.update.mockRejectedValueOnce(new Error('conflict'));
+  await expect(call({ isEnabled: true, trigger })).rejects.toThrow();
+  expect(notifyAutomationListening).not.toHaveBeenCalled();
 });
 
 it('stores the current user as the author', async () => {

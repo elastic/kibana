@@ -14,8 +14,9 @@ type BoostTab = 'rules' | 'profiles';
 
 interface IndicesProfileForm {
   name: string;
-  minBoost: string;
-  maxBoost: string;
+  /** Left out when the boost fields are read-only. */
+  minBoost?: number;
+  maxBoost?: number;
 }
 
 interface RuleForm {
@@ -114,6 +115,24 @@ export class SearchBoostPage {
     return this.projectDefaults.getByTestId(`searchBoostProjectDefaultValue-${type}`);
   }
 
+  /** The card of the project default of the given type. */
+  projectDefaultCard(type: BoostProfileType) {
+    return this.projectDefaults.getByTestId(`searchBoostProjectDefault-${type}`);
+  }
+
+  /** The flyout that edits the project default of the given type. */
+  projectDefaultFlyout(type: BoostProfileType) {
+    return this.page.getByTestId(`searchBoostProjectDefaultFlyout-${type}`);
+  }
+
+  /** Chooses a custom profile in the open project default flyout. */
+  async selectProjectDefaultCustomProfile(type: BoostProfileType, profileName: string) {
+    const flyout = this.projectDefaultFlyout(type);
+    await flyout.getByRole('radio', { name: 'Custom boost profile' }).check();
+    await flyout.getByTestId('searchBoostProjectDefaultCustomSelect').click();
+    await this.page.getByRole('option', { name: profileName, exact: true }).click();
+  }
+
   /** The badge with what the project default of the given type applies to. */
   projectDefaultCount(type: BoostProfileType) {
     return this.projectDefaults.getByTestId(`searchBoostProjectDefaultCount-${type}`);
@@ -153,7 +172,7 @@ export class SearchBoostPage {
   async openEdit(table: Locator, name: string) {
     await this.dismissToasts();
     await this.row(table, name)
-      .getByTestId(/^(searchBoostEditRule|content-list-table-action-edit)$/)
+      .getByTestId(/^searchBoostEdit(Rule|Profile)$/)
       .click();
   }
 
@@ -163,8 +182,16 @@ export class SearchBoostPage {
    */
   async fillIndicesProfile({ name, minBoost, maxBoost }: IndicesProfileForm) {
     await this.page.getByTestId('searchBoostProfileFlyoutName').fill(name);
-    await this.page.getByTestId('searchBoostProfileFlyoutMinBoost-indices').fill(minBoost);
-    await this.page.getByTestId('searchBoostProfileFlyoutMaxBoost-indices').fill(maxBoost);
+    if (minBoost !== undefined) {
+      await this.page
+        .getByTestId('searchBoostProfileFlyoutMinBoost-indices')
+        .fill(String(minBoost));
+    }
+    if (maxBoost !== undefined) {
+      await this.page
+        .getByTestId('searchBoostProfileFlyoutMaxBoost-indices')
+        .fill(String(maxBoost));
+    }
   }
 
   /** Fills in a new rule in the open flyout, choosing the profile from the picker. */

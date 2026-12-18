@@ -8,11 +8,12 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
 import { typesFixture as types } from '../../__fixtures__/types';
 import { EntityInventoryFilterControls } from './entity_inventory_filter_controls';
 
 const mockUseAttributeValues = jest.fn(
-  (_params: { attribute: string; filters?: Record<string, string[]>; refreshToken?: number }) => ({
+  (_params: { attribute: string; filters?: Record<string, string[]> }) => ({
     values: ['one', 'two'],
     invalidSelections: [],
     isLoading: false,
@@ -20,11 +21,8 @@ const mockUseAttributeValues = jest.fn(
 );
 
 jest.mock('../hooks/use_attribute_values', () => ({
-  useAttributeValues: (params: {
-    attribute: string;
-    filters?: Record<string, string[]>;
-    refreshToken?: number;
-  }) => mockUseAttributeValues(params),
+  useAttributeValues: (params: { attribute: string; filters?: Record<string, string[]> }) =>
+    mockUseAttributeValues(params),
 }));
 
 const CATEGORY_FILTER = 'entityInventoryCategoryFilter';
@@ -126,6 +124,20 @@ describe('EntityInventoryFilterControls', () => {
     });
   });
 
+  it('reports a selection cut to the values a filter can hold, as a long link may carry more', () => {
+    const values = Array.from({ length: MAX_FILTER_VALUES + 20 }, (_, index) => `v${index}`);
+
+    const { onSelectionChange } = renderControls({
+      selection: { category: 'hosts', attributes: { 'os.type': values } },
+    });
+
+    expect(onSelectionChange).toHaveBeenCalledWith({
+      category: 'hosts',
+      type: undefined,
+      attributes: { 'os.type': values.slice(0, MAX_FILTER_VALUES) },
+    });
+  });
+
   it('reports the selected values of an attribute filter', async () => {
     const { onSelectionChange } = renderControls({
       selection: { category: 'hosts', attributes: {} },
@@ -208,15 +220,5 @@ describe('EntityInventoryFilterControls', () => {
       sent.forEach((filters) => expect(filters).not.toHaveProperty('not.in.the.view'));
       expect(sent).toContainEqual({ 'cloud.provider': ['aws'] });
     });
-  });
-
-  it('sends the refresh token to the values of every attribute filter', () => {
-    mockUseAttributeValues.mockClear();
-
-    renderControls({ pageCategory: 'hosts', refreshToken: 3 });
-
-    const attributes = mockUseAttributeValues.mock.calls.map(([{ attribute }]) => attribute);
-    expect(attributes.length).toBeGreaterThan(0);
-    mockUseAttributeValues.mock.calls.forEach(([{ refreshToken }]) => expect(refreshToken).toBe(3));
   });
 });

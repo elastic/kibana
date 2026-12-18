@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
@@ -32,7 +31,7 @@ export const DiscoveryGraphBody = ({
   layout,
   notices = EMPTY_DISCOVERY_GRAPH_NOTICES,
 }: DiscoveryGraphBodyProps): React.ReactElement => {
-  const { focus, goToFocus, focusUp } = useDiscoveryFocus(layout);
+  const { focus, goToFocus, focusUp, revealFromViewport } = useDiscoveryFocus(layout);
 
   const { kiNodes, isPending, notices: kiNotices } = useDiscoveryKiNodes(aiIndexId, layout, focus);
 
@@ -70,17 +69,15 @@ export const DiscoveryGraphBody = ({
   );
 
   return (
-    <>
-      <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
-      <EuiSpacer size="s" />
-      <DiscoveryGraphCanvas
-        renderedNodes={renderedNodes}
-        isLoading={isPending}
-        canFocusUp={focus !== undefined}
-        onFocusChange={goToFocus}
-        onFocusUp={focusUp}
-        notices={<DiscoveryGraphNotices notices={mergedNotices} />}
-      />
-    </>
+    <DiscoveryGraphCanvas
+      renderedNodes={renderedNodes}
+      isLoading={isPending}
+      canFocusUp={focus !== undefined}
+      onFocusChange={goToFocus}
+      onFocusUp={focusUp}
+      onUserMove={revealFromViewport}
+      breadcrumbs={<DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />}
+      notices={<DiscoveryGraphNotices notices={mergedNotices} />}
+    />
   );
 };

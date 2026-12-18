@@ -13,6 +13,7 @@ import { isAxiosError } from 'axios';
 import type { AxiosRequestConfig } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import {
   AddTagsInputSchema,
   CreateObjectInputSchema,
@@ -66,6 +67,9 @@ const tokenUrlSchema = lazySchema(() =>
       );
     }, 'Enter an HTTPS ThreatQ token URL ending in /api/token, without credentials, query parameters, or a fragment.')
 );
+
+// ThreatQ sends the API password as client_id, so it stays required for this connector.
+const apiPasswordSchema = lazySchema(() => z.string().min(1).max(4096));
 
 const configSchema = lazySchema(() =>
   z.object({
@@ -176,7 +180,7 @@ export const ThreatQ: ConnectorSpec = {
         type: 'oauth_password',
         defaults: { usernameField: 'email', requestBodyFormat: 'json', tokenType: 'Bearer' },
         overrides: {
-          fields: { tokenUrl: tokenUrlSchema },
+          fields: { tokenUrl: tokenUrlSchema, clientId: apiPasswordSchema },
           label: i18n.translate('connectorSpecs.threatq.auth.userLabel', {
             defaultMessage: 'User authentication',
           }),
@@ -410,10 +414,7 @@ export const ThreatQ: ConnectorSpec = {
               } Not added: ${quoted(tags.slice(index))}.`
             );
           }
-          const data =
-            typeof result === 'object' && result !== null && !Array.isArray(result)
-              ? result.data
-              : undefined;
+          const data = isRecord(result) ? result.data : undefined;
           if (Array.isArray(data)) {
             added.push(...data);
           } else if (data !== undefined) {

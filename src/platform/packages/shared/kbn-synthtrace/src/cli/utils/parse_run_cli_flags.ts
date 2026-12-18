@@ -204,6 +204,7 @@ export function parseRunCliFlags(flags: RunCliFlags) {
       'versionOverride',
       'clean',
       'assume-package-version',
+      'live',
       'liveBucketSize',
       'uniqueIds',
       'insecure'

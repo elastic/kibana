@@ -106,3 +106,4 @@ Follow existing patterns in the target area first; below are common defaults.
 - Update docs and tests when behavior or usage changes.
 - Never remove, skip, or comment out tests to make them pass; fix the underlying code.
 - Only comment exported functions with one concise sentence and non-trivial code paths.
+- Use the `gh` CLI when interacting with GitHub. Only make a change there (PRs, issues, comments, reviews, labels, merging) that the user asked for or approved; if no one can approve, skip it and report it.

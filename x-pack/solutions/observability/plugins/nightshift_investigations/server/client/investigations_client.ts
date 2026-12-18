@@ -45,7 +45,10 @@ import {
 } from '@kbn/agentic-investigations-plugin/common';
 import { assertNever } from '@kbn/std';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
-import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import {
+  resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
 import { UNKNOWN_ALERT_FIELD } from '../lib/alert_snapshot';
 import {
   getDependencyUnavailableMessage,
@@ -437,6 +440,7 @@ export interface NightshiftInvestigationsClientDeps {
   investigationQuotaCallback?: InvestigationQuotaCallback;
   telemetry?: NightshiftTelemetryClient;
   inference?: InferenceServerStart;
+  searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   savedObjects?: CoreStart['savedObjects'];
   uiSettings?: CoreStart['uiSettings'];
   isAvailable: (connectorId?: string) => Promise<boolean>;
@@ -458,6 +462,7 @@ export class NightshiftInvestigationsClient {
   private readonly investigationQuotaCallback?: InvestigationQuotaCallback;
   private readonly telemetry?: NightshiftTelemetryClient;
   private readonly inference?: InferenceServerStart;
+  private readonly searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   private readonly savedObjects?: CoreStart['savedObjects'];
   private readonly uiSettings?: CoreStart['uiSettings'];
   private readonly ensureFailureSweep?: () => Promise<void>;
@@ -478,6 +483,7 @@ export class NightshiftInvestigationsClient {
     this.investigationQuotaCallback = deps.investigationQuotaCallback;
     this.telemetry = deps.telemetry;
     this.inference = deps.inference;
+    this.searchInferenceEndpoints = deps.searchInferenceEndpoints;
     this.savedObjects = deps.savedObjects;
     this.uiSettings = deps.uiSettings;
     this.checkAvailability = deps.isAvailable;
@@ -575,7 +581,7 @@ export class NightshiftInvestigationsClient {
     // First, before anything is installed: the failure sweep workflow is ensured below, and the
     // agent installers further down would otherwise be what refuses, leaving a sweep workflow
     // behind in a space that cannot run an investigation anyway.
-    assertNightshiftSpace(this.getSpaceId());
+    await assertNightshiftSpace(this.getSpaceId());
     if (instructions !== undefined && instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
       throw badRequest(
         i18n.translate('xpack.nightshiftInvestigations.automations.instructionsTooLong', {
@@ -601,6 +607,7 @@ export class NightshiftInvestigationsClient {
     const resolvedConnectorId = await resolveNightshiftModelForRequest({
       request: this.request,
       inference: this.inference,
+      searchInferenceEndpoints: this.searchInferenceEndpoints,
       savedObjects: this.savedObjects,
       uiSettings: this.uiSettings,
       step: 'investigation',
