@@ -1,0 +1,2502 @@
+{
+  "components": {
+    "parameters": {
+      "device": {
+        "in": "query",
+        "name": "device",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "folder": {
+        "in": "query",
+        "name": "folder",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "host_id": {
+        "in": "query",
+        "name": "host_id",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "host_id_required": {
+        "in": "query",
+        "name": "host_id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "limit": {
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 200,
+          "type": "integer"
+        }
+      },
+      "name": {
+        "in": "query",
+        "name": "name",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "offset": {
+        "in": "query",
+        "name": "offset",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "serial_number": {
+        "in": "query",
+        "name": "serial_number",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "snippet": {
+        "in": "query",
+        "name": "snippet",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "uuid": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "schema": {
+          "format": "uuid",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "access_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "auth_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "bad_request_errors_basic": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "bad_request_errors_basic_with_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "conflict_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "default_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "http_ok": {},
+      "not_found": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "address-groups": {
+        "anyOf": [
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "static": {
+                    "items": {
+                      "maxLength": 63,
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "static"
+                ],
+                "title": "static",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "dynamic": {
+                    "properties": {
+                      "filter": {
+                        "maxLength": 2047,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "filter"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "dynamic"
+                ],
+                "title": "dynamic",
+                "type": "object"
+              }
+            ],
+            "title": "group_type"
+          },
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "folder": {
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder"
+                ],
+                "title": "folder",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "snippet": {
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "snippet"
+                ],
+                "title": "snippet",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "device": {
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device"
+                ],
+                "title": "device",
+                "type": "object"
+              }
+            ],
+            "title": "container_type"
+          }
+        ],
+        "properties": {
+          "description": {
+            "maxLength": 1023,
+            "type": "string"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "pattern": "^[ a-zA-Z\\d._-]+$",
+            "type": "string"
+          },
+          "tag": {
+            "items": {
+              "maxLength": 127,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "addresses": {
+        "anyOf": [
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "ip_netmask": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ip_netmask"
+                ],
+                "title": "ip_netmask",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "ip_range": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ip_range"
+                ],
+                "title": "ip_range",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "ip_wildcard": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ip_wildcard"
+                ],
+                "title": "ip_wildcard",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "fqdn": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "pattern": "^[a-zA-Z0-9_]([a-zA-Z0-9._-])+[a-zA-Z0-9]$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fqdn"
+                ],
+                "title": "fqdn",
+                "type": "object"
+              }
+            ],
+            "title": "address_type"
+          },
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "folder": {
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder"
+                ],
+                "title": "folder",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "snippet": {
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "snippet"
+                ],
+                "title": "snippet",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "device": {
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device"
+                ],
+                "title": "device",
+                "type": "object"
+              }
+            ],
+            "title": "container_type"
+          }
+        ],
+        "properties": {
+          "description": {
+            "maxLength": 1023,
+            "type": "string"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "tag": {
+            "items": {
+              "maxLength": 127,
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "error_detail_cause_info": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "help": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "title": "Cause Info",
+        "type": "object"
+      },
+      "error_detail_cause_infos": {
+        "items": {
+          "$ref": "#/components/schemas/error_detail_cause_info"
+        },
+        "type": "array"
+      },
+      "external-dynamic-lists": {
+        "oneOf": [
+          {
+            "properties": {
+              "folder": {
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "folder"
+            ],
+            "title": "folder",
+            "type": "object"
+          },
+          {
+            "properties": {
+              "snippet": {
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "snippet"
+            ],
+            "title": "snippet",
+            "type": "object"
+          },
+          {
+            "properties": {
+              "device": {
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "device"
+            ],
+            "title": "device",
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "pattern": "^[ a-zA-Z\\d.\\-_]+$",
+            "type": "string"
+          },
+          "type": {
+            "oneOf": [
+              {
+                "properties": {
+                  "predefined_ip": {
+                    "properties": {
+                      "description": {
+                        "maxLength": 255,
+                        "type": "string"
+                      },
+                      "exception_list": {
+                        "items": {
+                          "maxLength": 255,
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "title": "predefined_ip",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "predefined_url": {
+                    "properties": {
+                      "description": {
+                        "maxLength": 255,
+                        "type": "string"
+                      },
+                      "exception_list": {
+                        "items": {
+                          "maxLength": 255,
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "title": "predefined_url",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "ip": {
+                    "properties": {
+                      "auth": {
+                        "properties": {
+                          "password": {
+                            "format": "password",
+                            "maxLength": 255,
+                            "type": "string"
+                          },
+                          "username": {
+                            "maxLength": 255,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "username",
+                          "password"
+                        ],
+                        "type": "object"
+                      },
+                      "certificate_profile": {
+                        "default": "None",
+                        "type": "string"
+                      },
+                      "description": {
+                        "maxLength": 255,
+                        "type": "string"
+                      },
+                      "exception_list": {
+                        "items": {
+                          "maxLength": 255,
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "recurring": {
+                        "oneOf": [
+                          {
+                            "properties": {
+                              "five_minute": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "five_minute"
+                            ],
+                            "title": "five_minute",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "hourly": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "hourly"
+                            ],
+                            "title": "hourly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "daily": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "daily"
+                            ],
+                            "title": "daily",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "weekly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_week": {
+                                    "enum": [
+                                      "sunday",
+                                      "monday",
+                                      "tuesday",
+                                      "wednesday",
+                                      "thursday",
+                                      "friday",
+                                      "saturday"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "day_of_week",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "weekly"
+                            ],
+                            "title": "weekly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "monthly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_month": {
+                                    "maximum": 31,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day_of_month",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "monthly"
+                            ],
+                            "title": "monthly",
+                            "type": "object"
+                          }
+                        ],
+                        "type": "object"
+                      },
+                      "url": {
+                        "default": "http://",
+                        "maxLength": 255,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "recurring"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "title": "ip",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "domain": {
+                    "properties": {
+                      "auth": {
+                        "properties": {
+                          "password": {
+                            "format": "password",
+                            "maxLength": 255,
+                            "type": "string"
+                          },
+                          "username": {
+                            "maxLength": 255,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "username",
+                          "password"
+                        ],
+                        "type": "object"
+                      },
+                      "certificate_profile": {
+                        "default": "None",
+                        "type": "string"
+                      },
+                      "description": {
+                        "maxLength": 255,
+                        "type": "string"
+                      },
+                      "exception_list": {
+                        "items": {
+                          "maxLength": 255,
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "expand_domain": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "recurring": {
+                        "oneOf": [
+                          {
+                            "properties": {
+                              "hourly": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "hourly"
+                            ],
+                            "title": "hourly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "five_minute": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "five_minute"
+                            ],
+                            "title": "five_minute",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "daily": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "daily"
+                            ],
+                            "title": "daily",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "weekly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_week": {
+                                    "enum": [
+                                      "sunday",
+                                      "monday",
+                                      "tuesday",
+                                      "wednesday",
+                                      "thursday",
+                                      "friday",
+                                      "saturday"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "day_of_week",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "weekly"
+                            ],
+                            "title": "weekly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "monthly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_month": {
+                                    "maximum": 31,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day_of_month",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "monthly"
+                            ],
+                            "title": "monthly",
+                            "type": "object"
+                          }
+                        ],
+                        "type": "object"
+                      },
+                      "url": {
+                        "default": "http://",
+                        "maxLength": 255,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "recurring"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "title": "domain",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "url": {
+                    "properties": {
+                      "auth": {
+                        "properties": {
+                          "password": {
+                            "format": "password",
+                            "maxLength": 255,
+                            "type": "string"
+                          },
+                          "username": {
+                            "maxLength": 255,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "username",
+                          "password"
+                        ],
+                        "type": "object"
+                      },
+                      "certificate_profile": {
+                        "default": "None",
+                        "type": "string"
+                      },
+                      "description": {
+                        "maxLength": 255,
+                        "type": "string"
+                      },
+                      "exception_list": {
+                        "items": {
+                          "maxLength": 255,
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "recurring": {
+                        "oneOf": [
+                          {
+                            "properties": {
+                              "hourly": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "hourly"
+                            ],
+                            "title": "hourly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "five_minute": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "five_minute"
+                            ],
+                            "title": "five_minute",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "daily": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "daily"
+                            ],
+                            "title": "daily",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "weekly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_week": {
+                                    "enum": [
+                                      "sunday",
+                                      "monday",
+                                      "tuesday",
+                                      "wednesday",
+                                      "thursday",
+                                      "friday",
+                                      "saturday"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "day_of_week",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "weekly"
+                            ],
+                            "title": "weekly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "monthly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_month": {
+                                    "maximum": 31,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day_of_month",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "monthly"
+                            ],
+                            "title": "monthly",
+                            "type": "object"
+                          }
+                        ],
+                        "type": "object"
+                      },
+                      "url": {
+                        "default": "http://",
+                        "maxLength": 255,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "recurring"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "title": "url",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "imsi": {
+                    "properties": {
+                      "auth": {
+                        "properties": {
+                          "password": {
+                            "format": "password",
+                            "maxLength": 255,
+                            "type": "string"
+                          },
+                          "username": {
+                            "maxLength": 255,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "username",
+                          "password"
+                        ],
+                        "type": "object"
+                      },
+                      "certificate_profile": {
+                        "default": "None",
+                        "type": "string"
+                      },
+                      "description": {
+                        "maxLength": 255,
+                        "type": "string"
+                      },
+                      "exception_list": {
+                        "items": {
+                          "maxLength": 34,
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "recurring": {
+                        "oneOf": [
+                          {
+                            "properties": {
+                              "five_minute": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "five_minute"
+                            ],
+                            "title": "five_minute",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "hourly": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "hourly"
+                            ],
+                            "title": "hourly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "daily": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "daily"
+                            ],
+                            "title": "daily",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "weekly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_week": {
+                                    "enum": [
+                                      "sunday",
+                                      "monday",
+                                      "tuesday",
+                                      "wednesday",
+                                      "thursday",
+                                      "friday",
+                                      "saturday"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "day_of_week",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "weekly"
+                            ],
+                            "title": "weekly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "monthly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_month": {
+                                    "maximum": 31,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day_of_month",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "monthly"
+                            ],
+                            "title": "monthly",
+                            "type": "object"
+                          }
+                        ],
+                        "type": "object"
+                      },
+                      "url": {
+                        "default": "http://",
+                        "maxLength": 255,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "recurring"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "title": "imsi",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "imei": {
+                    "properties": {
+                      "auth": {
+                        "properties": {
+                          "password": {
+                            "format": "password",
+                            "maxLength": 255,
+                            "type": "string"
+                          },
+                          "username": {
+                            "maxLength": 255,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "username",
+                          "password"
+                        ],
+                        "type": "object"
+                      },
+                      "certificate_profile": {
+                        "default": "None",
+                        "type": "string"
+                      },
+                      "description": {
+                        "maxLength": 255,
+                        "type": "string"
+                      },
+                      "exception_list": {
+                        "items": {
+                          "maxLength": 32,
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "recurring": {
+                        "oneOf": [
+                          {
+                            "properties": {
+                              "five_minute": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "five_minute"
+                            ],
+                            "title": "five_minute",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "hourly": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "hourly"
+                            ],
+                            "title": "hourly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "daily": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "daily"
+                            ],
+                            "title": "daily",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "weekly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_week": {
+                                    "enum": [
+                                      "sunday",
+                                      "monday",
+                                      "tuesday",
+                                      "wednesday",
+                                      "thursday",
+                                      "friday",
+                                      "saturday"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "day_of_week",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "weekly"
+                            ],
+                            "title": "weekly",
+                            "type": "object"
+                          },
+                          {
+                            "properties": {
+                              "monthly": {
+                                "properties": {
+                                  "at": {
+                                    "default": "00",
+                                    "maxLength": 2,
+                                    "minLength": 2,
+                                    "pattern": "([01][0-9]|[2][0-3])",
+                                    "type": "string"
+                                  },
+                                  "day_of_month": {
+                                    "maximum": 31,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "day_of_month",
+                                  "at"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "monthly"
+                            ],
+                            "title": "monthly",
+                            "type": "object"
+                          }
+                        ],
+                        "type": "object"
+                      },
+                      "url": {
+                        "default": "http://",
+                        "maxLength": 255,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "recurring"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "title": "imei",
+                "type": "object"
+              }
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "generic_error": {
+        "properties": {
+          "_errors": {
+            "$ref": "#/components/schemas/error_detail_cause_infos"
+          },
+          "_request_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "quarantined-devices": {
+        "properties": {
+          "host_id": {
+            "type": "string"
+          },
+          "serial_number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "host_id"
+        ],
+        "type": "object"
+      },
+      "tags": {
+        "oneOf": [
+          {
+            "properties": {
+              "folder": {
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "folder"
+            ],
+            "title": "folder",
+            "type": "object"
+          },
+          {
+            "properties": {
+              "snippet": {
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "snippet"
+            ],
+            "title": "snippet",
+            "type": "object"
+          },
+          {
+            "properties": {
+              "device": {
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "device"
+            ],
+            "title": "device",
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "color": {
+            "enum": [
+              "Red",
+              "Green",
+              "Blue",
+              "Yellow",
+              "Copper",
+              "Orange",
+              "Purple",
+              "Gray",
+              "Light Green",
+              "Cyan",
+              "Light Gray",
+              "Blue Gray",
+              "Lime",
+              "Black",
+              "Gold",
+              "Brown",
+              "Olive",
+              "Maroon",
+              "Red-Orange",
+              "Yellow-Orange",
+              "Forest Green",
+              "Turquoise Blue",
+              "Azure Blue",
+              "Cerulean Blue",
+              "Midnight Blue",
+              "Medium Blue",
+              "Cobalt Blue",
+              "Violet Blue",
+              "Blue Violet",
+              "Medium Violet",
+              "Medium Rose",
+              "Lavender",
+              "Orchid",
+              "Thistle",
+              "Peach",
+              "Salmon",
+              "Magenta",
+              "Red Violet",
+              "Mahogany",
+              "Burnt Sienna",
+              "Chestnut"
+            ],
+            "type": "string"
+          },
+          "comments": {
+            "maxLength": 1023,
+            "type": "string"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 127,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "scmToken": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Objects"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/address-groups": {
+      "get": {
+        "operationId": "ListAddressGroups",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/folder"
+          },
+          {
+            "$ref": "#/components/parameters/snippet"
+          },
+          {
+            "$ref": "#/components/parameters/device"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "items": {
+                            "$ref": "#/components/schemas/address-groups"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "limit": {
+                      "default": 200,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateAddressGroups",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/address-groups"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/address-groups"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/address-groups/{id}": {
+      "delete": {
+        "operationId": "DeleteAddressGroupsByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/http_ok"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "get": {
+        "operationId": "GetAddressGroupsByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/address-groups"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UpdateAddressGroupsByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/address-groups"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/address-groups"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/addresses": {
+      "get": {
+        "operationId": "ListAddresses",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/folder"
+          },
+          {
+            "$ref": "#/components/parameters/snippet"
+          },
+          {
+            "$ref": "#/components/parameters/device"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "items": {
+                            "$ref": "#/components/schemas/addresses"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "limit": {
+                      "default": 200,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateAddresses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/addresses"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/addresses"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/addresses/{id}": {
+      "delete": {
+        "operationId": "DeleteAddressesByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/http_ok"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UpdateAddressesByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/addresses"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/addresses"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/external-dynamic-lists": {
+      "get": {
+        "operationId": "ListExternalDynamicLists",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/folder"
+          },
+          {
+            "$ref": "#/components/parameters/snippet"
+          },
+          {
+            "$ref": "#/components/parameters/device"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "items": {
+                            "$ref": "#/components/schemas/external-dynamic-lists"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "limit": {
+                      "default": 200,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateExternalDynamicLists",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/external-dynamic-lists"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/external-dynamic-lists"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/external-dynamic-lists/{id}": {
+      "delete": {
+        "operationId": "DeleteExternalDynamicListsByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/http_ok"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UpdateExternalDynamicListsByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/external-dynamic-lists"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/external-dynamic-lists"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/quarantined-devices": {
+      "delete": {
+        "operationId": "DeleteQuarantinedDevices",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/host_id_required"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/http_ok"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "get": {
+        "operationId": "ListQuarantinedDevices",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/host_id"
+          },
+          {
+            "$ref": "#/components/parameters/serial_number"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/quarantined-devices"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateQuarantinedDevices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/quarantined-devices"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quarantined-devices"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/tags": {
+      "get": {
+        "operationId": "ListTags",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/folder"
+          },
+          {
+            "$ref": "#/components/parameters/snippet"
+          },
+          {
+            "$ref": "#/components/parameters/device"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "items": {
+                            "$ref": "#/components/schemas/tags"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "limit": {
+                      "default": 200,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateTags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/tags/{id}": {
+      "delete": {
+        "operationId": "DeleteTagsByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/http_ok"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UpdateTagsByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "scmToken": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.strata.paloaltonetworks.com/config/objects/v1"
+    },
+    {
+      "url": "https://api.sase.paloaltonetworks.com/sse/config/v1"
+    }
+  ]
+}

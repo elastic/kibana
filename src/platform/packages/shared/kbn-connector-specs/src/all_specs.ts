@@ -132,4 +132,5 @@ export * from './specs/netskope/netskope';
 export * from './specs/supabase/supabase';
 export * from './specs/cortex_xdr/cortex_xdr';
 export * from './specs/cisco_secure_access/cisco_secure_access';
+export * from './specs/palo_alto_scm/palo_alto_scm';
 export * from './specs/cloudflare/cloudflare';

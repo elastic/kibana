@@ -1,0 +1,279 @@
+{
+  "components": {
+    "parameters": {
+      "limit-optional": {
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "name-optional": {
+        "in": "query",
+        "name": "name",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "offset-optional": {
+        "in": "query",
+        "name": "offset",
+        "required": false,
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "access_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "auth_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "bad_request_errors_basic": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "default_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "not_found": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "error_detail_cause_info": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "help": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "title": "Cause Info",
+        "type": "object"
+      },
+      "error_detail_cause_infos": {
+        "items": {
+          "$ref": "#/components/schemas/error_detail_cause_info"
+        },
+        "type": "array"
+      },
+      "folders": {
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/folders"
+            },
+            "type": "array"
+          },
+          "cluster_folder": {
+            "type": "boolean"
+          },
+          "cluster_type": {
+            "enum": [
+              "PA",
+              "VM"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "device_only": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "serial_number": {
+            "type": "string"
+          },
+          "snippets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "container",
+              "on-prem",
+              "cloud"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "parent"
+        ],
+        "type": "object"
+      },
+      "generic_error": {
+        "properties": {
+          "_errors": {
+            "$ref": "#/components/schemas/error_detail_cause_infos"
+          },
+          "_request_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "scmToken": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Configuration Setup"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/folders": {
+      "get": {
+        "operationId": "ListFolders",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit-optional"
+          },
+          {
+            "$ref": "#/components/parameters/offset-optional"
+          },
+          {
+            "$ref": "#/components/parameters/name-optional"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "items": {
+                            "$ref": "#/components/schemas/folders"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "limit": {
+                      "default": 200,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "scmToken": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.strata.paloaltonetworks.com/config/setup/v1"
+    }
+  ]
+}
