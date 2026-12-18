@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useStoreApi, type Viewport } from '@xyflow/react';
+import { useReactFlow, useStoreApi, type Viewport } from '@xyflow/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CAMERA_DURATION_MS } from '../constants';
 import { useDiscoveryCamera } from '../graph/canvas/use_camera';
@@ -22,15 +22,36 @@ interface UseDiscoveryFocusResult {
   revealFromViewport: (viewport: Viewport) => void;
 }
 
-export const useDiscoveryFocus = (layout: DiscoveryLayout): UseDiscoveryFocusResult => {
-  const [focus, setFocus] = useState<DiscoveryFocus>();
+/**
+ * The drill-down focus and the camera that follows it. `initialFocus` is the node focused on
+ * mount (when the layout has it); a later change of it refocuses once, like a click.
+ */
+export const useDiscoveryFocus = (
+  layout: DiscoveryLayout,
+  initialFocus?: DiscoveryFocus
+): UseDiscoveryFocusResult => {
+  const [focus, setFocus] = useState<DiscoveryFocus>(() =>
+    initialFocus !== undefined && layout.byId.has(initialFocus) ? initialFocus : undefined
+  );
   const { flyToFocus } = useDiscoveryCamera();
   const store = useStoreApi();
+  const { viewportInitialized } = useReactFlow();
   // Where the camera is headed or was last revealed. `focus` lags behind it while zooming out.
-  const destinationRef = useRef<DiscoveryFocus>();
+  const destinationRef = useRef<DiscoveryFocus>(focus);
   const zoomOutTimeoutRef = useRef<number>();
+  // The mount focus is rendered at once; the camera can only fly once React Flow's viewport exists.
+  const pendingInitialFlightRef = useRef<DiscoveryFocus>(focus);
+  const lastInitialFocusRef = useRef(initialFocus);
 
   useEffect(() => () => window.clearTimeout(zoomOutTimeoutRef.current), []);
+
+  useEffect(() => {
+    if (!viewportInitialized || pendingInitialFlightRef.current === undefined) {
+      return;
+    }
+    flyToFocus(pendingInitialFlightRef.current);
+    pendingInitialFlightRef.current = undefined;
+  }, [flyToFocus, viewportInitialized]);
 
   useEffect(() => {
     if (focus !== undefined && !layout.byId.has(focus)) {
@@ -58,6 +79,16 @@ export const useDiscoveryFocus = (layout: DiscoveryLayout): UseDiscoveryFocusRes
     },
     [flyToFocus, layout]
   );
+
+  useEffect(() => {
+    if (initialFocus === lastInitialFocusRef.current) {
+      return;
+    }
+    lastInitialFocusRef.current = initialFocus;
+    if (initialFocus !== undefined && layout.byId.has(initialFocus)) {
+      goToFocus(initialFocus);
+    }
+  }, [goToFocus, initialFocus, layout]);
 
   const focusUp = useCallback(() => {
     const destination = destinationRef.current;

@@ -148,6 +148,7 @@ const ebtAction = {
     TAB_DOCUMENT: 'tab_document',
     DELETE: 'delete',
     RESTORE: 'restore',
+    OPEN_IN_GRAPH: 'open_in_graph',
   },
   editKi: {
     EDIT: 'edit',

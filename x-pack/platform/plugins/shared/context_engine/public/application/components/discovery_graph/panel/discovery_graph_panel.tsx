@@ -18,13 +18,18 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import { ReactFlowProvider } from '@xyflow/react';
 import React, { useMemo } from 'react';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
+import { useKi } from '../../../hooks/use_ki';
 import { useKiTypeCounts } from '../../../hooks/use_ki_type_counts';
+import { useSelectedKi } from '../../../hooks/use_selected_ki';
 import { getErrorMessage } from '../../../utils/get_error_message';
 import type { KiViewMode } from '../../ki/ki_view_mode_toggle';
 import { KiViewModeToggle } from '../../ki/ki_view_mode_toggle';
+import { getKiTreeType } from '../../ki/shared/ki_type_groups';
 import { DISCOVERY_GRAPH_TYPE_PATTERNS } from '../constants';
 import { DiscoveryGraphFrame } from '../graph/canvas/discovery_graph_frame';
-import { packTypeLayout } from '../graph/layout/pack_layout';
+import { getKiNodeKey, packTypeLayout } from '../graph/layout/pack_layout';
+import { getNodeId } from '../helpers';
+import type { DiscoverySelectedKi } from '../types';
 import { DiscoveryGraphBody } from './discovery_graph_body';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 
@@ -115,6 +120,28 @@ export const DiscoveryGraphPanel = ({
 
   const hasTypes = (typeCountsData?.types.length ?? 0) > 0;
 
+  const { selectedKi: selectedKiLocation } = useSelectedKi();
+  const { kiId: selectedKiId = '', index: selectedKiIndex = '' } = selectedKiLocation ?? {};
+  const isKiSelected = selectedKiId.length > 0 && selectedKiIndex.length > 0;
+  const { ki: selectedKiDocument, isLoading: isSelectedKiLoading } = useKi({
+    aiIndexId: aiIndex.id,
+    kiId: selectedKiId,
+    index: selectedKiIndex,
+    enabled: isKiSelected,
+  });
+
+  // A KI whose type is not in the (possibly truncated) layout opens the plain graph.
+  const selectedKi = useMemo((): DiscoverySelectedKi | undefined => {
+    if (!isKiSelected || selectedKiDocument === undefined) {
+      return undefined;
+    }
+    const typeNodeId = getNodeId('type', getKiTreeType(selectedKiDocument.document.type));
+    if (!layout.byId.has(typeNodeId)) {
+      return undefined;
+    }
+    return { typeNodeId, key: getKiNodeKey({ id: selectedKiId, index: selectedKiIndex }) };
+  }, [isKiSelected, layout, selectedKiDocument, selectedKiId, selectedKiIndex]);
+
   const graphBodyNotices = useMemo((): readonly DiscoveryGraphNotice[] => {
     if (typeCountsData?.truncated !== true) {
       return [];
@@ -134,7 +161,7 @@ export const DiscoveryGraphPanel = ({
   }, [typeCountsData?.truncated, typeCountsData?.types.length]);
 
   const renderContent = (): React.ReactElement => {
-    if (isTypeCountsLoading) {
+    if (isTypeCountsLoading || (isKiSelected && isSelectedKiLoading)) {
       return <DiscoveryGraphLoading />;
     }
 
@@ -148,7 +175,12 @@ export const DiscoveryGraphPanel = ({
 
     return (
       <ReactFlowProvider>
-        <DiscoveryGraphBody aiIndexId={aiIndex.id} layout={layout} notices={graphBodyNotices} />
+        <DiscoveryGraphBody
+          aiIndexId={aiIndex.id}
+          layout={layout}
+          notices={graphBodyNotices}
+          selectedKi={selectedKi}
+        />
       </ReactFlowProvider>
     );
   };

@@ -10,7 +10,8 @@ import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
 import type { DiscoveryGraphCanvasProps } from '../graph/canvas/graph_canvas';
-import type { DiscoveryLayout, DiscoveryNode } from '../types';
+import { getKiNodeKey, packKiLayout } from '../graph/layout/pack_layout';
+import type { DiscoveryLayout, DiscoveryNode, DiscoverySelectedKi } from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 import { DiscoveryGraphBody } from './discovery_graph_body';
 
@@ -146,13 +147,22 @@ const mockFocusHookResult = (focus: string | undefined) => ({
 
 const renderBody = (
   notices?: readonly DiscoveryGraphNotice[],
-  bodyLayout: DiscoveryLayout = layout
+  bodyLayout: DiscoveryLayout = layout,
+  selectedKi?: DiscoverySelectedKi
 ) =>
   render(
     <I18nProvider>
-      <DiscoveryGraphBody aiIndexId="sample-ki" layout={bodyLayout} notices={notices} />
+      <DiscoveryGraphBody
+        aiIndexId="sample-ki"
+        layout={bodyLayout}
+        notices={notices}
+        selectedKi={selectedKi}
+      />
     </I18nProvider>
   );
+
+const renderedNodesFromLastCall = () =>
+  mockDiscoveryGraphCanvas.mock.calls.at(-1)?.[0]?.renderedNodes ?? [];
 
 describe('DiscoveryGraphBody', () => {
   afterEach(() => {
@@ -283,5 +293,36 @@ describe('DiscoveryGraphBody', () => {
         onFocusUp: mockFocusUp,
       })
     );
+  });
+
+  it('starts the focus hook without an initial focus by default', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(undefined));
+    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+    renderBody();
+
+    expect(mockUseDiscoveryFocus).toHaveBeenCalledWith(layout, undefined);
+    expect(renderedNodesFromLastCall().some(({ isSelected }) => isSelected)).toBe(false);
+  });
+
+  it('focuses the selected KI type and marks its dot as selected', () => {
+    const selectedKiItem = { id: 'ki-selected', index: 'idx', status: 'active' as const };
+    const otherKiItem = { id: 'ki-other', index: 'idx', status: 'active' as const };
+    const kiNodes = packKiLayout(typeNode, [selectedKiItem, otherKiItem]);
+    const selectedKi: DiscoverySelectedKi = {
+      typeNodeId: typeNode.id,
+      key: getKiNodeKey(selectedKiItem),
+    };
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
+    mockUseDiscoveryKiNodes.mockReturnValue({ ...emptyKiHookResult, kiNodes });
+
+    renderBody(undefined, layout, selectedKi);
+
+    expect(mockUseDiscoveryFocus).toHaveBeenCalledWith(layout, typeNode.id);
+    const selectedDots = renderedNodesFromLastCall().filter(
+      ({ node, isSelected }) => node.level === 'ki' && isSelected
+    );
+    expect(selectedDots.map(({ node }) => node.key)).toEqual([selectedKi.key]);
+    expect(selectedDots[0]?.isLabelVisible).toBe(true);
   });
 });

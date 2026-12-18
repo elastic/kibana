@@ -77,6 +77,7 @@ describe('ViewKiReferencesSection', () => {
       selectedKi: { kiId: 'current', index: 'my-index' },
       selectKi: jest.fn(),
       getKiLinkProps: mockGetKiLinkProps,
+      getKiGraphLinkProps: jest.fn(),
       clearSelectedKi: jest.fn(),
     });
   });

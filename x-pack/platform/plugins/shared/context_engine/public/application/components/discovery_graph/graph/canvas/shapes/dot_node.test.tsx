@@ -30,19 +30,22 @@ const baseNodeProps: Omit<NodeProps<DiscoveryFlowNode>, 'data' | 'selected' | 't
   positionAbsoluteY: 0,
 };
 
-const createDotNodeProps = (data: DiscoveryNodeData): NodeProps<DiscoveryFlowNode> => ({
+const createDotNodeProps = (
+  data: DiscoveryNodeData,
+  selected = false
+): NodeProps<DiscoveryFlowNode> => ({
   ...baseNodeProps,
   id: 'ki-node',
   type: 'dot',
-  selected: false,
+  selected,
   data,
 });
 
-const renderDotNode = (data: DiscoveryNodeData) =>
+const renderDotNode = (data: DiscoveryNodeData, selected = false) =>
   render(
     <EuiProvider>
       <ReactFlowProvider>
-        <DotNode {...createDotNodeProps(data)} />
+        <DotNode {...createDotNodeProps(data, selected)} />
       </ReactFlowProvider>
     </EuiProvider>
   );
@@ -143,5 +146,36 @@ describe('DotNode', () => {
 
     renderDotNode({ ...KI_DATA, r: 80 });
     expect(screen.getByRole('img', { name: KI_DATA.label })).toHaveStyle({ width: dotWidth });
+  });
+
+  describe('when selected', () => {
+    it('draws a thick zoom-compensated ring outside the outline', () => {
+      mockUseIsLargeOnScreen.mockReturnValue(false);
+
+      renderDotNode(KI_DATA, true);
+
+      const { boxShadow } = window.getComputedStyle(
+        screen.getByRole('img', { name: KI_DATA.label })
+      );
+      expect(boxShadow).toMatch(/^0 0 0 calc\(1px \/ var\(--discoveryGraphZoom\)\)/);
+      expect(boxShadow).toMatch(/,\s*0 0 0 calc\(3px \/ var\(--discoveryGraphZoom\)\)/);
+    });
+
+    it('shows the label even when the cell is small on screen', () => {
+      mockUseIsLargeOnScreen.mockReturnValue(false);
+
+      renderDotNode(KI_DATA, true);
+
+      expect(screen.getByText(KI_DATA.label)).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: KI_DATA.label })).not.toHaveAttribute('title');
+    });
+
+    it('keeps the label hidden when isLabelVisible is false', () => {
+      mockUseIsLargeOnScreen.mockReturnValue(true);
+
+      renderDotNode({ ...KI_DATA, isLabelVisible: false }, true);
+
+      expect(screen.queryByText(KI_DATA.label)).not.toBeInTheDocument();
+    });
   });
 });
