@@ -20,7 +20,7 @@ interface UseExternalSourceFormParams {
 /**
  * Each field validates itself through its `Controller` rules in `ExternalSourceForm`. The type
  * rule rejects `null`, so a valid submit always has a type. An edit can be submitted only once a
- * value changed, so saving never writes an unchanged source.
+ * value changed.
  */
 export const useExternalSourceForm = ({ initialValues, onSubmit }: UseExternalSourceFormParams) => {
   const isEditMode = initialValues !== undefined;
