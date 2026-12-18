@@ -28,6 +28,7 @@ import { createContext } from './context';
 import { next } from './next';
 import { model } from './model';
 import { createInitialState } from './state';
+import type { MigrationRunStats } from '../metrics';
 
 export interface MigrateIndexOptions {
   kibanaVersion: string;
@@ -51,10 +52,13 @@ export interface MigrateIndexOptions {
   readonly nodeRoles: NodeRoles;
   /** Capabilities of the ES cluster we're using */
   esCapabilities: ElasticsearchCapabilities;
+  /** Collects what the migrator did, to be recorded as metrics */
+  stats?: MigrationRunStats;
 }
 
 export const migrateIndex = async ({
   logger,
+  stats,
   ...options
 }: MigrateIndexOptions): Promise<MigrationResult> => {
   const context = createContext(options);
@@ -66,5 +70,6 @@ export const migrateIndex = async ({
     model,
     context,
     logger,
+    stats,
   });
 };

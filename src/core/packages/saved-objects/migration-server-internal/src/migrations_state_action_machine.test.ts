@@ -20,6 +20,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import type { AllControlStates, State } from './state';
 import { createInitialState } from './initial_state';
 import { ByteSizeValue } from '@kbn/config-schema';
+import { createMigrationRunStats } from './metrics';
 
 describe('migrationsStateActionMachine', () => {
   beforeAll(() => {
@@ -122,6 +123,19 @@ describe('migrationsStateActionMachine', () => {
     const doneLog = logs.info.splice(4, 1)[0][0];
     expect(doneLog).toMatch(/\[.my-so-index\] Migration completed after \d+ms/);
     expect(logs).toMatchSnapshot();
+  });
+
+  it('collects the migration run stats when provided', async () => {
+    const stats = createMigrationRunStats();
+    await migrationStateActionMachine({
+      initialState,
+      logger: mockLogger.get(),
+      model: transitionModel(['CREATE_NEW_TARGET', 'DONE']),
+      next,
+      abort,
+      stats,
+    });
+    expect(stats).toEqual({ ...createMigrationRunStats(), indexCreated: true });
   });
 
   it('logs state transitions, messages in state.logs and action responses when reaching FATAL', async () => {

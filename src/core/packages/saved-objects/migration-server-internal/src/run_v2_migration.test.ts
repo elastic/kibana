@@ -234,6 +234,60 @@ describe('runV2Migration', () => {
     await expect(runV2Migration(options)).rejects.toThrow(myTaskIndexMigratorError);
   });
 
+  it('records the metrics of each migrator with the stats collected during its run', async () => {
+    mockRunResilientMigrator.mockImplementation(async ({ indexPrefix, stats }) => {
+      if (indexPrefix === '.my_index' && stats) {
+        stats.mappingsUpdated = true;
+        stats.documentsMigrated = 7;
+      }
+      return V2_SUCCESSFUL_MIGRATION_RESULT[0];
+    });
+    const options = mockOptions();
+    options.documentMigrator.prepareMigrations();
+
+    await runV2Migration(options);
+
+    expect(options.metrics.recordMigratorRun).toHaveBeenCalledTimes(3);
+    expect(options.metrics.recordMigratorRun).toHaveBeenCalledWith({
+      migrator: '.my_index',
+      durationMs: expect.any(Number),
+      stats: {
+        indexCreated: false,
+        mappingsUpdated: true,
+        documentsMigrated: 7,
+        modelVersionsPerType: {},
+      },
+    });
+    expect(options.metrics.recordMigratorRun).toHaveBeenCalledWith({
+      migrator: '.other_index',
+      durationMs: expect.any(Number),
+      stats: {
+        indexCreated: false,
+        mappingsUpdated: false,
+        documentsMigrated: 0,
+        modelVersionsPerType: {},
+      },
+    });
+  });
+
+  it('records the metrics with the error when a migrator fails', async () => {
+    const error = new Error('Something terrible happened');
+    mockRunResilientMigrator.mockResolvedValueOnce(V2_SUCCESSFUL_MIGRATION_RESULT[0]);
+    mockRunResilientMigrator.mockResolvedValueOnce(V2_SUCCESSFUL_MIGRATION_RESULT[1]);
+    mockRunResilientMigrator.mockRejectedValueOnce(error);
+    const options = mockOptions();
+    options.documentMigrator.prepareMigrations();
+
+    await expect(runV2Migration(options)).rejects.toThrow(error);
+
+    expect(options.metrics.recordMigratorRun).toHaveBeenCalledWith({
+      migrator: '.task_index',
+      durationMs: expect.any(Number),
+      stats: expect.any(Object),
+      error,
+    });
+  });
+
   describe('when the instance is memory constrained', () => {
     beforeEach(() => {
       mockIsMemoryConstrained.mockReturnValue(true);
@@ -351,6 +405,6 @@ const mockOptions = (kibanaVersion = '8.2.3'): RunV2MigrationOpts => {
     mappingProperties: buildTypesMappings(typeRegistry.getAllTypes()),
     esCapabilities: elasticsearchServiceMock.createCapabilities(),
     kibanaVersionCheck: '8.18.0',
-    meter: { record: jest.fn() },
+    metrics: { recordMigratorRun: jest.fn() },
   };
 };

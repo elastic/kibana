@@ -24,6 +24,7 @@ import type {
 } from './state';
 import type { MigratorContext } from './context';
 import { redactBulkOperationBatches } from '../common/redact_state';
+import { collectZdtMigrationStats, type MigrationRunStats } from '../metrics';
 
 /**
  * A specialized migrations-specific state-action machine that:
@@ -40,12 +41,15 @@ export async function migrationStateActionMachine({
   next,
   model,
   logger,
+  stats,
 }: {
   initialState: State;
   context: MigratorContext;
   next: Next<State>;
   model: (state: State, res: any, context: MigratorContext) => State;
   logger: Logger;
+  /** Collects what the migrator did, to be recorded as metrics */
+  stats?: MigrationRunStats;
 }) {
   const startTime = Date.now();
   // Since saved object index names usually start with a `.` and can be
@@ -62,6 +66,9 @@ export async function migrationStateActionMachine({
         lastState = state;
         logActionResponse(logger, logMessagePrefix, state, res);
         const newState = model(state, res, context);
+        if (stats) {
+          collectZdtMigrationStats({ stats, state, res, context });
+        }
         // Redact the state to reduce the memory consumption and so that we
         // don't log sensitive information inside documents by only keeping
         // the _id's of documents

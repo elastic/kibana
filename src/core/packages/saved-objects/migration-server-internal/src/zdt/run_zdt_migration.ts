@@ -23,9 +23,9 @@ import type {
   MigrationResult,
   IDocumentMigrator,
 } from '@kbn/core-saved-objects-base-server-internal';
-import type { Histogram } from '@opentelemetry/api';
 import { buildMigratorConfigs } from './utils';
 import { migrateIndex } from './migrate_index';
+import { createMigrationRunStats, type MigrationMetricsRecorder } from '../metrics';
 
 export interface RunZeroDowntimeMigrationOpts {
   /** The current Kibana version */
@@ -50,8 +50,8 @@ export interface RunZeroDowntimeMigrationOpts {
   nodeRoles: NodeRoles;
   /** Capabilities of the ES cluster we're using */
   esCapabilities: ElasticsearchCapabilities;
-  /** The OTel Histogram metric to record the duration of each migrator */
-  meter: Histogram;
+  /** Records the OTel metrics of each migrator run */
+  metrics: MigrationMetricsRecorder;
 }
 
 export const runZeroDowntimeMigration = async (
@@ -64,22 +64,26 @@ export const runZeroDowntimeMigration = async (
 
   return await Promise.all(
     migratorConfigs.map(async (migratorConfig) => {
+      const stats = createMigrationRunStats();
       const startTime = performance.now();
       try {
         const result = await migrateIndex({
           ...options,
           ...migratorConfig,
+          stats,
         });
-        const duration = performance.now() - startTime;
-        options.meter.record(duration, {
-          'kibana.saved_objects.migrations.migrator': migratorConfig.indexPrefix,
+        options.metrics.recordMigratorRun({
+          migrator: migratorConfig.indexPrefix,
+          durationMs: performance.now() - startTime,
+          stats,
         });
         return result;
       } catch (error) {
-        const duration = performance.now() - startTime;
-        options.meter.record(duration, {
-          'kibana.saved_objects.migrations.migrator': migratorConfig.indexPrefix,
-          'error.type': error.message, // Ideally, we had codes for each error instead.
+        options.metrics.recordMigratorRun({
+          migrator: migratorConfig.indexPrefix,
+          durationMs: performance.now() - startTime,
+          stats,
+          error,
         });
         throw error;
       }
