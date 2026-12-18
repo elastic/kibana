@@ -53901,7 +53901,6 @@
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.inconclusiveBadgeLabel": "Non concluant",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.label": "Verdict de l’analyse",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.rationaleTitle": "Justification",
-    "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.subtitle": "Analyse des faux positifs / des vrais positifs",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.truePositiveBadgeLabel": "Vrai positif",
     "xpack.securitySolution.agentBuilder.embeddedRedux.loadingAriaLabel": "Aperçu de l'entité de chargement",
     "xpack.securitySolution.agentBuilder.entityAnalyticsDashboard.canvasTitle": "Analyse des entités",
