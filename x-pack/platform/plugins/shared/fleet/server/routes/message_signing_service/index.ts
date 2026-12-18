@@ -23,6 +23,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: MESSAGE_SIGNING_SERVICE_API_ROUTES.ROTATE_KEY_PAIR,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [

@@ -31,6 +31,7 @@ export const TraceButton: React.FC<TraceButtonProps> = ({ traceId }) => {
       <EuiButtonIcon
         iconType="chartWaterfall"
         color="text"
+        size="xs"
         aria-label={ariaLabel}
         onClick={openFlyout}
         data-test-subj="roundTraceButton"

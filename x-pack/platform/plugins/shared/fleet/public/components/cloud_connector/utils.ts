@@ -751,6 +751,8 @@ export interface StaticLaunchUrlParams {
   staticUrl: string | undefined;
   /** Stack parameters set on a quick-create URL, replacing any it already carries. */
   stackParams?: StackParams;
+  /** Stack name set on a quick-create URL, replacing any it already carries. */
+  stackName?: string;
 }
 
 export interface ArtifactLaunchUrlParams {
@@ -772,7 +774,28 @@ export interface ArtifactLaunchUrlParams {
    * `templateURL=`, the quick-create link keeps its console host and other query params.
    */
   staticUrl?: string;
+  /** Stack name set on the quick-create link. A stack update keeps the stack's own name. */
+  stackName?: string;
 }
+
+// AWS CreateStack: alphanumeric characters and hyphens, starting with a letter, at most 128 long.
+const CLOUDFORMATION_STACK_NAME_MAX_LENGTH = 128;
+const CLOUDFORMATION_STACK_NAME_PREFIX = 'Elastic-';
+
+/**
+ * CloudFormation stack name derived from a Federated Identity name, or undefined when the name
+ * has no letters or digits to keep.
+ */
+export const getCloudFormationStackName = (name: string | undefined): string | undefined => {
+  const cleanName = (name ?? '').replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!cleanName) {
+    return undefined;
+  }
+  const stackName = /^[A-Za-z]/.test(cleanName)
+    ? cleanName
+    : `${CLOUDFORMATION_STACK_NAME_PREFIX}${cleanName}`;
+  return stackName.slice(0, CLOUDFORMATION_STACK_NAME_MAX_LENGTH);
+};
 
 const TEMPLATE_URL_PARAM_REGEX = /([?&])templateURL=[^&]*/;
 
@@ -791,16 +814,24 @@ const getQuickCreateUrl = (artifactUrl: string, staticUrl: string | undefined): 
   return `${AWS_QUICK_CREATE_URL}?${templateUrlParam}`;
 };
 
+const setQueryParam = (url: string, name: string, value: string): string => {
+  const param = `${name}=${encodeURIComponent(value)}`;
+  const existingParam = new RegExp(`([?&])${name}=[^&]*`);
+  if (existingParam.test(url)) {
+    // A replacer function keeps `$` sequences in the value literal.
+    return url.replace(existingParam, (_match, separator: string) => `${separator}${param}`);
+  }
+  return `${url}${url.includes('?') ? '&' : '?'}${param}`;
+};
+
 const setQuickCreateStackParams = (url: string, stackParams: StackParams): string =>
-  Object.entries(stackParams).reduce((acc, [name, value]) => {
-    const param = `param_${name}=${encodeURIComponent(value)}`;
-    const existingParam = new RegExp(`([?&])param_${name}=[^&]*`);
-    if (existingParam.test(acc)) {
-      // A replacer function keeps `$` sequences in the value literal.
-      return acc.replace(existingParam, (_match, separator: string) => `${separator}${param}`);
-    }
-    return `${acc}${acc.includes('?') ? '&' : '?'}${param}`;
-  }, url);
+  Object.entries(stackParams).reduce(
+    (acc, [name, value]) => setQueryParam(acc, `param_${name}`, value),
+    url
+  );
+
+const setQuickCreateStackName = (url: string, stackName: string | undefined): string =>
+  stackName ? setQueryParam(url, 'stackName', stackName) : url;
 
 const getAwsStackUpdateUrl = (
   deploymentId: string,
@@ -841,6 +872,7 @@ export const getStaticLaunchUrl = ({
   provider,
   staticUrl,
   stackParams = {},
+  stackName,
 }: StaticLaunchUrlParams): string | undefined => {
   if (provider !== AWS_PROVIDER || !staticUrl) {
     return undefined;
@@ -848,7 +880,7 @@ export const getStaticLaunchUrl = ({
   if (!isQuickCreateLaunchUrl(staticUrl)) {
     return staticUrl;
   }
-  return setQuickCreateStackParams(staticUrl, stackParams);
+  return setQuickCreateStackName(setQuickCreateStackParams(staticUrl, stackParams), stackName);
 };
 
 export interface GetStaticTemplateParams {
@@ -858,6 +890,7 @@ export interface GetStaticTemplateParams {
   /** Package manifest template URL, before token substitution. */
   iacTemplateUrl?: string;
   stackParams?: StackParams;
+  stackName?: string;
 }
 
 export interface StaticTemplate {
@@ -873,12 +906,13 @@ export const getStaticTemplate = ({
   accountType,
   iacTemplateUrl,
   stackParams,
+  stackName,
 }: GetStaticTemplateParams): StaticTemplate => {
   if (!cloud) {
     return { url: undefined, unresolvedTokensError: undefined };
   }
   const packageUrl = getCloudConnectorRemoteRoleTemplate({ cloud, accountType, iacTemplateUrl });
-  const url = getStaticLaunchUrl({ provider, staticUrl: packageUrl, stackParams });
+  const url = getStaticLaunchUrl({ provider, staticUrl: packageUrl, stackParams, stackName });
   const unresolvedTokens =
     iacTemplateUrl && !packageUrl
       ? getUnresolvedTemplateUrlTokens({ cloud, accountType, iacTemplateUrl })
@@ -910,6 +944,7 @@ export const getArtifactLaunchUrl = ({
   deploymentId,
   stackParams = {},
   staticUrl,
+  stackName,
 }: ArtifactLaunchUrlParams): string | undefined => {
   if (provider !== AWS_PROVIDER) {
     return undefined;
@@ -917,7 +952,10 @@ export const getArtifactLaunchUrl = ({
   if (deploymentId) {
     return getAwsStackUpdateUrl(deploymentId, artifactUrl, stackParams);
   }
-  return setQuickCreateStackParams(getQuickCreateUrl(artifactUrl, staticUrl), stackParams);
+  return setQuickCreateStackName(
+    setQuickCreateStackParams(getQuickCreateUrl(artifactUrl, staticUrl), stackParams),
+    stackName
+  );
 };
 
 /** Stack ARN field copy shared by the wizard's connector form and the AWS onboarding setup. */

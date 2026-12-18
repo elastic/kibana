@@ -618,12 +618,23 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
   ],
   [
+    '.cisco_ftd',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoFtd" */ './specs/cisco_ftd/icon')),
+  ],
+  [
     '.microsoft_entra_id',
     lazy(
       () =>
         import(
           /* webpackChunkName: "connectorIconMicrosoftEntraId" */ './specs/microsoft_entra_id/icon'
         )
+    ),
+  ],
+  [
+    '.microsoft-graph',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconMicrosoftGraph" */ './specs/microsoft_graph/icon')
     ),
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
@@ -651,6 +662,10 @@ export const ConnectorIconsMap: Map<
           /* webpackChunkName: "connectorIconciscosecureaccess" */ './specs/cisco_secure_access/icon'
         )
     ),
+  ],
+  [
+    '.cloudflare',
+    lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
   [
     '.check_point_firewall',
