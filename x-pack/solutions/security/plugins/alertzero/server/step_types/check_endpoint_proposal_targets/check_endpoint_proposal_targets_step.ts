@@ -26,24 +26,27 @@ export interface CheckEndpointProposalTargetsStepDependencies {
   getResolveHostEnrollment: (spaceId: string) => ResolveHostEnrollment;
 }
 
+const cleanNames = (hostNames: readonly string[]): string[] =>
+  hostNames.map((name) => name.trim()).filter((name) => name !== '');
+
 /**
- * The agent of each host name that resolves to exactly one enrolled agent. The resolver reports
- * an unknown host and an ambiguous one as unenrolled, so neither becomes a valid target. A failed
- * lookup throws, which fails the step: the workflow then reports the targets as unverified.
+ * The agent of each host name that resolves to exactly one enrolled agent, looked up once per
+ * name however many sources mention it. The resolver reports an unknown host and an ambiguous one
+ * as unenrolled, so neither becomes a valid target. A failed lookup throws, which fails the step:
+ * the workflow then reports the targets as unverified.
  */
-const resolveAgentIds = async (
+const resolveAgentIdsByHostName = async (
   hostNames: readonly string[],
   resolveHostEnrollment: ResolveHostEnrollment
-): Promise<Set<string>> => {
-  const agentIds = new Set<string>();
-  const names = new Set(hostNames.map((name) => name.trim()).filter((name) => name !== ''));
-  for (const name of names) {
+): Promise<Map<string, string>> => {
+  const agentIdsByHostName = new Map<string, string>();
+  for (const name of new Set(cleanNames(hostNames))) {
     const enrollment = await resolveHostEnrollment(name);
     if (enrollment.enrolled) {
-      agentIds.add(enrollment.agentId);
+      agentIdsByHostName.set(name, enrollment.agentId);
     }
   }
-  return agentIds;
+  return agentIdsByHostName;
 };
 
 /**
@@ -64,17 +67,25 @@ export const getCheckEndpointProposalTargetsStepDefinition = ({
         const { proposals, analyzedHostName } = input;
         const resolveHostEnrollment = getResolveHostEnrollment(spaceId);
 
-        const [analyzedAgentId] = await resolveAgentIds([analyzedHostName], resolveHostEnrollment);
+        const citedAlertHostNames = input.citedAlertHostNames ?? [];
+        const affectedHostNames = input.affectedHostNames ?? [];
+        const agentIdsByHostName = await resolveAgentIdsByHostName(
+          [analyzedHostName, ...citedAlertHostNames, ...affectedHostNames],
+          resolveHostEnrollment
+        );
+        const agentIdsOf = (hostNames: readonly string[]): Set<string> =>
+          new Set(
+            cleanNames(hostNames).flatMap((name) => {
+              const agentId = agentIdsByHostName.get(name);
+              return agentId === undefined ? [] : [agentId];
+            })
+          );
+
+        const analyzedAgentId = agentIdsByHostName.get(analyzedHostName.trim());
         const scope: EndpointTargetScope = {
           analyzedAgentId,
-          citedAlertAgentIds: await resolveAgentIds(
-            input.citedAlertHostNames ?? [],
-            resolveHostEnrollment
-          ),
-          affectedAgentIds: await resolveAgentIds(
-            input.affectedHostNames ?? [],
-            resolveHostEnrollment
-          ),
+          citedAlertAgentIds: agentIdsOf(citedAlertHostNames),
+          affectedAgentIds: agentIdsOf(affectedHostNames),
         };
 
         const { proposals: checked, rejected } = checkEndpointProposalTargets({

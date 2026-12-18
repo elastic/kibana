@@ -88,11 +88,10 @@ describe(`${CHECK_ENDPOINT_PROPOSAL_TARGETS_STEP_ID} step`, () => {
     });
 
     expect(getResolveHostEnrollment).toHaveBeenCalledWith('soc');
-    // Trimmed and looked up once per name within a source; a blank name is never asked.
+    // Trimmed and looked up once per name, however many sources name it; a blank name is
+    // never asked.
     expect(resolveHostEnrollment.mock.calls.map(([hostName]) => hostName)).toEqual([
       'web-01',
-      'web-01',
-      'dc-01',
       'dc-01',
     ]);
   });
@@ -121,6 +120,22 @@ describe(`${CHECK_ENDPOINT_PROPOSAL_TARGETS_STEP_ID} step`, () => {
     expect(output.rejectedNote).toContain(
       '`unknown-host` itself could not be matched to exactly one enrolled Elastic Defend agent'
     );
+  });
+
+  it('keeps each source apart when one lookup serves several of them', async () => {
+    const output = await run({
+      proposals: [isolate('agent-web01', 'agent-dc01', 'agent-file01')],
+      analyzedHostName: ' web-01 ',
+      citedAlertHostNames: ['web-01', 'dc-01'],
+      affectedHostNames: ['dc-01', 'file-01'],
+    });
+
+    expect(summary(output)).toEqual([
+      [['agent-web01'], 'analyzed_host', true],
+      [['agent-dc01'], 'cited_alert_and_ioc', false],
+      [['agent-file01'], 'ioc', false],
+    ]);
+    expect(resolveHostEnrollment).toHaveBeenCalledTimes(3);
   });
 
   it('treats blast-radius lists a skipped step left unset as empty', async () => {

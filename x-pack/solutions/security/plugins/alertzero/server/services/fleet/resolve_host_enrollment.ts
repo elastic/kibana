@@ -33,9 +33,8 @@ export type ResolveHostEnrollment = (hostName: string) => Promise<HostEnrollment
 
 export interface ResolveHostEnrollmentOptions {
   /**
-   * What a failed Fleet lookup means to the caller. `'unenrolled'` (the default) reports the host
-   * as unenrolled, for callers that can still do useful work without the agent. `'throw'` rethrows,
-   * for callers that must not mistake "Fleet could not answer" for "this host has no agent".
+   * When a lookup fails, whether to throw or resolve as unenrolled. Lookups can
+   * fail when Fleet is absent, the request fails.
    */
   onLookupFailure?: 'unenrolled' | 'throw';
 }
@@ -176,8 +175,9 @@ const canReadWholeEndpointMetadataPattern = async (
  * than to whichever Fleet returned first, because the action this feeds isolates or kills on the
  * agent id -- picking arbitrarily would act on a machine nobody named.
  *
- * A failed Fleet lookup also resolves to unenrolled unless `onLookupFailure` is `'throw'`. An
- * ambiguous or unknown host is an answer from Fleet and never throws.
+ * A failed Fleet lookup, or having no Fleet client at all, also resolves to unenrolled unless
+ * `onLookupFailure` is `'throw'`. An ambiguous or unknown host is an answer from Fleet and never
+ * throws.
  */
 export const makeResolveHostEnrollment = (
   agentClient: AgentClient | undefined,
@@ -186,7 +186,12 @@ export const makeResolveHostEnrollment = (
   { onLookupFailure = 'unenrolled' }: ResolveHostEnrollmentOptions = {}
 ): ResolveHostEnrollment => {
   if (!agentClient) {
-    return async () => ({ enrolled: false });
+    return async (hostName) => {
+      if (onLookupFailure === 'throw') {
+        throw new Error(`Fleet agent lookup failed for "${hostName}": Fleet is not available`);
+      }
+      return { enrolled: false };
+    };
   }
   // Probed on the first enrolled host and shared by every lookup this resolver makes, so one
   // packaging run costs one privilege check.
@@ -259,7 +264,7 @@ export const makeResolveHostEnrollment = (
  * privilege self-check on that read is what makes a gap visible, because the search itself comes
  * back empty rather than denied. Without a space there is no correct lookup to make, so every
  * host reports unenrolled -- a recommendation instead of an action, rather than acting on
- * whichever space's host matched first.
+ * whichever space's host matched first -- or throws when `onLookupFailure` is `'throw'`.
  */
 export const makeScopedResolveHostEnrollment =
   (

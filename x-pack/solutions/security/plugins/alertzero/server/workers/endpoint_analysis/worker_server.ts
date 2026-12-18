@@ -13,8 +13,9 @@ import type { WorkerServerDefinition } from '../types';
 export const endpointAnalysisServerDefinition: WorkerServerDefinition = {
   workerId: SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
   getStepDefinitions: (context) => {
-    // No ES client: only the agent id is needed here, not the endpoint's capabilities. A failed
-    // Fleet lookup throws, so the target check fails instead of dropping targets as unenrolled.
+    // No ES client: only the agent id is needed here, not the endpoint's capabilities. A lookup
+    // Fleet cannot answer (a failed request, or no Fleet at all) throws, so the target check fails
+    // instead of dropping targets as unenrolled.
     const getResolveHostEnrollment = makeScopedResolveHostEnrollment(
       context.getFleetAgentService,
       context.logger,

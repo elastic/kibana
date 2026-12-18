@@ -53,7 +53,7 @@ export const ALERTZERO_ENDPOINT_ANALYSIS_COMPLETED_EVENT: EventTypeOpts<AlertZer
         ENDPOINT_ANALYSIS_OUTCOMES
       ),
       auto_approve_requested: flagField(
-        'Whether containment proposals ask the gate to auto-approve (supervised autonomy)'
+        'Whether any containment proposal asked the gate to auto-approve (supervised autonomy, on the analyzed host)'
       ),
       findings_attached: flagField(
         'Whether both the timeline and the IoC findings are on the Investigation'

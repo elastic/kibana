@@ -1539,9 +1539,9 @@ steps:
             # the action declares, and for containment they are intrinsic to the action
             # rather than to this run
             confidence: "{{ foreach.item.confidence | default: '' }}"
-            # Supervised autonomy alone is not enough: the proposal must also be a respond
-            # action on the analyzed host, as `check_proposal_targets` established. A missing
-            # flag reads as not eligible, so the gate stays closed.
+            # Supervised autonomy alone is not enough: the proposal must also act on the
+            # analyzed host, as `check_proposal_targets` established. A missing flag reads
+            # as not eligible, so the gate stays closed.
             autoApprove: "${{ steps.resolve_autonomy.output.level == 'supervised' and foreach.item.autoApproveEligible == true }}"
             # For the close question the gate asks once everything has settled:
             # which attack goes with the investigation, and what an approved close
@@ -1590,6 +1590,13 @@ steps:
       failed: >-
         ${{ steps.propose_actions.output.results
           | where_exp: 'result', "result.status == 'failed' or result.output.status == 'failed'"
+          | size }}
+      # Gates that started for a proposal the target check allows to be approved
+      # without an analyst. Each result carries its proposal as `key`. Whether the
+      # gate was actually asked to auto-approve also depends on the autonomy.
+      auto_approve_dispatched: >-
+        ${{ steps.propose_actions.output.results
+          | where_exp: 'result', "result.key.autoApproveEligible == true and result.status != 'failed' and result.output.status != 'failed'"
           | size }}
 
   # The agent said `not_an_incident` and still listed containment.
@@ -1809,8 +1816,9 @@ steps:
       # Gates that actually started: a dispatch that reports its gate as `failed` started none.
       proposals_dispatched: "${{ steps.resolve_proposal_counts.output.new_count | default: 0 | minus: steps.resolve_proposal_dispatch.output.failed | at_least: 0 }}"
       proposals_dispatch_failed: "${{ steps.resolve_proposal_dispatch.output.failed | default: 0 }}"
-      # Only a gate a proposal reached was asked to auto-approve.
-      auto_approve_requested: "${{ steps.resolve_autonomy.output.level == 'supervised' and steps.resolve_proposal_counts.output.new_count > steps.resolve_proposal_dispatch.output.failed }}"
+      # Only a gate that started, for a proposal on the analyzed host, was asked to
+      # auto-approve. A supervised run whose proposals all wait for an analyst asked none.
+      auto_approve_requested: "${{ steps.resolve_autonomy.output.level == 'supervised' and steps.resolve_proposal_dispatch.output.auto_approve_dispatched > 0 }}"
 
   # Retiring the indicator so that the sweep stops picking it up.
   # The verdict writes below do not continue on failure. Instead of swallowing

@@ -3416,6 +3416,32 @@ describe('Endpoint analysis run', () => {
       // Skipped: nothing was dispatched.
       expect(evaluate(failed, { steps: {} })).toBe(0);
 
+      // Telemetry reports auto-approval only for a gate that started on an eligible proposal.
+      const autoApprove = String(
+        stepByName('resolve_proposal_dispatch')?.with?.auto_approve_dispatched
+      );
+      const eligible = { autoApproveEligible: true };
+      const gated = { autoApproveEligible: false };
+      expect(
+        evaluate(
+          autoApprove,
+          results(
+            { key: eligible, status: 'completed', output: { status: 'running' } },
+            { key: gated, status: 'completed', output: { status: 'running' } },
+            { key: eligible, status: 'completed', output: { status: 'failed' } },
+            { key: eligible, status: 'failed' },
+            { key: {}, status: 'completed', output: { status: 'running' } }
+          )
+        )
+      ).toBe(1);
+      expect(
+        evaluate(
+          autoApprove,
+          results({ key: gated, status: 'completed', output: { status: 'running' } })
+        )
+      ).toBe(0);
+      expect(evaluate(autoApprove, { steps: {} })).toBe(0);
+
       const closeGate = String(stepByName('resolve_proposals')?.with?.close_gate_failed);
       const asked = (dispatch: Record<string, unknown>, afterAnalysis = true) => ({
         steps: {
