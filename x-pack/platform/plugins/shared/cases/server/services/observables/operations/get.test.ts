@@ -614,6 +614,70 @@ describe('ObservableGetter', () => {
       );
     });
 
+    it('keeps only the objects holding one of the keys exactly, with one clause per type key', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
+
+      await getter.findPage({
+        caseId: CASE_ID,
+        perPage: 20,
+        sortField: 'createdAt',
+        sortOrder: 'desc',
+        keys: [
+          { typeKey: 'observable-type-ipv4', value: '10.0.0.1' },
+          { typeKey: 'observable-type-hostname', value: 'host-a' },
+          { typeKey: 'observable-type-ipv4', value: '10.0.0.2' },
+        ],
+      });
+
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                caseReferenceQuery([CASE_ID]),
+                {
+                  bool: {
+                    should: [
+                      {
+                        bool: {
+                          filter: [
+                            { term: { 'cases-observables.type_key': 'observable-type-ipv4' } },
+                            { terms: { 'cases-observables.value': ['10.0.0.1', '10.0.0.2'] } },
+                          ],
+                        },
+                      },
+                      {
+                        bool: {
+                          filter: [
+                            { term: { 'cases-observables.type_key': 'observable-type-hostname' } },
+                            { terms: { 'cases-observables.value': ['host-a'] } },
+                          ],
+                        },
+                      },
+                    ],
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('finds nothing without searching when the keys are empty', async () => {
+      const page = await getter.findPage({
+        caseId: CASE_ID,
+        perPage: 20,
+        sortField: 'createdAt',
+        sortOrder: 'desc',
+        keys: [],
+      });
+
+      expect(page).toEqual({ items: [], total: 0 });
+      expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
+    });
+
     it(`searches with a perPage of up to ${MAX_DOCS_PER_PAGE}`, async () => {
       unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
 

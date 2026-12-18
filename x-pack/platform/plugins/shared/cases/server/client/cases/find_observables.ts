@@ -14,18 +14,25 @@ import {
   FindObservablesResponseSchema,
 } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
+import { getObservableDedupeKey } from '../../../common/observables/get_observable_dedupe_key';
 import { startsWithIgnoringCase } from '../../../common/observables/starts_with_ignoring_case';
 import { Operations } from '../../authorization';
 import { createCaseError } from '../../common/error';
 import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runtime_types';
-import type { ObservableSortField, ObservableSortValues } from '../../services/observables';
+import type { CaseSavedObjectTransformed } from '../../common/types/case';
+import type {
+  ObservableKey,
+  ObservableSortField,
+  ObservableSortValues,
+} from '../../services/observables';
 import {
   compareSortValues,
   compareIds,
   getSortValues,
   isSortValues,
 } from '../../services/observables/utils';
-import type { CasesClientArgs } from '../types';
+import type { CasesClient, CasesClientArgs } from '..';
+import { getAvailableObservableTypesMap } from '../observable_types';
 
 /** Where an observable is stored: the case `observables` field or a `cases-observables` object. */
 type ObservableStore = 'field' | 'type';
@@ -109,28 +116,89 @@ const decodeCursor = (
   };
 };
 
+const toKey = ({ typeKey, value }: ObservableKey): string => getObservableDedupeKey(typeKey, value);
+
 const matchesFilters = (
   { typeKey, value }: Observable,
   typeKeys: ReadonlySet<string> | undefined,
-  search: string | undefined
+  search: string | undefined,
+  keysInCommon?: ReadonlySet<string>
 ): boolean =>
+  (keysInCommon == null || keysInCommon.has(toKey({ typeKey, value }))) &&
   (typeKeys == null || typeKeys.has(typeKey)) &&
   (search == null || startsWithIgnoringCase(value, search));
+
+/**
+ * Loads the case, and the other case when only what both hold is listed, and authorizes reading
+ * both before either one's observables are read, so the list never shows what a case the user
+ * can't read holds.
+ */
+const getAuthorizedCases = async (
+  caseId: string,
+  inCommonWithCaseId: string | undefined,
+  { services: { caseService }, authorization }: CasesClientArgs
+): Promise<{ theCase: CaseSavedObjectTransformed; otherCase?: CaseSavedObjectTransformed }> => {
+  const [theCase, otherCase] = await Promise.all([
+    caseService.getCase({ id: caseId }),
+    inCommonWithCaseId != null ? caseService.getCase({ id: inCommonWithCaseId }) : undefined,
+  ]);
+  const cases = otherCase != null ? [theCase, otherCase] : [theCase];
+
+  await authorization.ensureAuthorized({
+    operation: Operations.findObservables,
+    entities: cases.map(({ id, attributes }) => ({ id, owner: attributes.owner })),
+  });
+
+  return { theCase, otherCase };
+};
+
+interface KeysInCommon {
+  keys: ObservableKey[];
+  /** The keys as `getObservableDedupeKey` writes them. */
+  keySet: ReadonlySet<string>;
+}
+
+/**
+ * The type keys and values the other case holds in both stores, of the types configured for
+ * `owner`, the way similar cases reads the source case's, or none without another case. A case
+ * holds at most about 10,000.
+ */
+const getKeysInCommon = async (
+  otherCase: CaseSavedObjectTransformed | undefined,
+  owner: string,
+  clientArgs: CasesClientArgs,
+  casesClient: CasesClient
+): Promise<KeysInCommon | undefined> => {
+  if (otherCase == null) {
+    return undefined;
+  }
+
+  const [availableObservableTypes, typeKeys] = await Promise.all([
+    getAvailableObservableTypesMap(casesClient, owner),
+    clientArgs.services.observableService.getter.getKeysForCase(otherCase.id),
+  ]);
+  const keys = [...(otherCase.attributes.observables ?? []), ...typeKeys]
+    .filter(({ typeKey }) => availableObservableTypes.has(typeKey))
+    .map(({ typeKey, value }) => ({ typeKey, value }));
+
+  return { keys, keySet: new Set(keys.map(toKey)) };
+};
 
 /**
  * Lists a case's observables a page at a time across both stores. The case field holds few, so it
  * is filtered and sorted in memory with the same rules as the search of the case's
  * `cases-observables` objects, and the two merge under one cursor: where the last observable of the
- * page sits in the merged order.
+ * page sits in the merged order. With `inCommonWithCaseId`, only the observables whose type key and
+ * value that case also holds are listed, matched exactly as similar cases matches them.
  */
 export const findObservables = async (
   caseId: string,
   params: FindObservablesRequest,
-  clientArgs: CasesClientArgs
+  clientArgs: CasesClientArgs,
+  casesClient: CasesClient
 ): Promise<FindObservablesResponse> => {
   const {
-    services: { caseService, observableService },
-    authorization,
+    services: { observableService },
     logger,
   } = clientArgs;
 
@@ -142,22 +210,25 @@ export const findObservables = async (
       sortOrder = 'desc',
       typeKeys,
       search,
+      inCommonWithCaseId,
     } = decodeWithExcessOrThrowZod(FindObservablesRequestSchema)(params);
 
-    const theCase = await caseService.getCase({ id: caseId });
-
-    await authorization.ensureAuthorized({
-      operation: Operations.findObservables,
-      entities: [{ id: theCase.id, owner: theCase.attributes.owner }],
-    });
+    const { theCase, otherCase } = await getAuthorizedCases(caseId, inCommonWithCaseId, clientArgs);
 
     const cursor =
       encodedCursor != null ? decodeCursor(encodedCursor, sortField, sortOrder) : undefined;
     const typeKeySet = typeKeys != null && typeKeys.length > 0 ? new Set(typeKeys) : undefined;
     const searchPrefix = search != null && search.length > 0 ? search : undefined;
 
+    const inCommon = await getKeysInCommon(
+      otherCase,
+      theCase.attributes.owner,
+      clientArgs,
+      casesClient
+    );
+
     const fieldMatches = (theCase.attributes.observables ?? []).filter((observable) =>
-      matchesFilters(observable, typeKeySet, searchPrefix)
+      matchesFilters(observable, typeKeySet, searchPrefix, inCommon?.keySet)
     );
     const fieldItems: PageItem[] = fieldMatches
       .map((observable) => ({
@@ -178,6 +249,7 @@ export const findObservables = async (
       sortOrder,
       typeKeys,
       search,
+      keys: inCommon?.keys,
     });
     const typeItems: PageItem[] = typePage.items.map(({ observable, sort }) => ({
       observable,
