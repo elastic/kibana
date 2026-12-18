@@ -122,7 +122,7 @@ export const checkEndpointProposalTargetsStepCommonDefinition: CommonStepDefinit
       {
         defaultMessage:
           'Resolves the analyzed host and the blast-radius hosts to their Elastic Defend agents, then checks every `endpoint_ids` value of every proposal against them. ' +
-          'A target on the analyzed host is returned with `autoApproveEligible: true`, so the autonomy level and the action\u2019s own approval policy decide. ' +
+          'A target on the analyzed host is returned with `autoApproveEligible: true`, so the autonomy level and the actions own approval policy decide. ' +
           'A target on a blast-radius host is returned with `autoApproveEligible: false`, so an analyst always decides it. ' +
           'Any other target is left out and reported in `rejectedNote`. ' +
           'Each returned proposal states in its comment why its target was allowed. ' +

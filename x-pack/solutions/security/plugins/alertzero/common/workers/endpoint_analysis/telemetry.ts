@@ -41,7 +41,7 @@ const endpointAnalysisCompletedInputSchema = lazySchema(() =>
     agent_failed: flagInput('Whether the forensic agent failed'),
     analysis_outcome: oneOfInput(ENDPOINT_ANALYSIS_OUTCOMES, 'How the run settled its indicator'),
     auto_approve_requested: requiredFlagInput(
-      'Whether any proposal asked the gate to auto-approve'
+      'Whether the proposals asked the gate to auto-approve'
     ),
     findings_attached: flagInput('Whether the timeline and IoC findings are on the Investigation'),
     host_resolved: flagInput('Whether a host was found to analyze'),
