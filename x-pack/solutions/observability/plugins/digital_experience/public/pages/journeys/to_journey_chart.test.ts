@@ -5,8 +5,13 @@
  * 2.0.
  */
 
-import { JOURNEY_OTHER_NODE_ID } from '../../../common/journeys';
 import {
+  JOURNEY_ENTRY_NODE_ID,
+  JOURNEY_EXIT_NODE_ID,
+  JOURNEY_OTHER_NODE_ID,
+} from '../../../common/journeys';
+import {
+  describeJourneyNode,
   journeyColumnTitle,
   journeyNodeBadges,
   journeyStepLabels,
@@ -128,6 +133,7 @@ describe('toJourneyChart', () => {
         ],
         problemPaths: [],
         slowTransitions: [],
+        steps: {},
       },
       (share) => `${Math.round(share * 100)}%`
     );
@@ -183,4 +189,34 @@ describe('toJourneyChart', () => {
       expect(journeyColumnTitle(offset, { direction, hasAnchor })).toBe(title);
     }
   );
+
+  it.each([
+    [
+      'a click the chart folds, by its name and where it happened',
+      'click:#pay',
+      { tagName: 'button', name: 'pay', page: '/checkout' },
+      { kind: 'click', name: 'pay', kindLabel: 'Clicked button on /checkout' },
+    ],
+    ['a page', 'page:/cart', undefined, { kind: 'page', name: '/cart', kindLabel: 'Viewed page' }],
+    [
+      'the end of the sessions',
+      JOURNEY_EXIT_NODE_ID,
+      undefined,
+      { kind: 'exit', name: 'Session ended', kindLabel: 'Exit' },
+    ],
+    [
+      'the start of the sessions',
+      JOURNEY_ENTRY_NODE_ID,
+      undefined,
+      { kind: 'entry', name: 'Session started', kindLabel: 'Entry' },
+    ],
+    [
+      'the other steps',
+      JOURNEY_OTHER_NODE_ID,
+      undefined,
+      { kind: 'other', name: 'Other steps', kindLabel: 'Other steps' },
+    ],
+  ] as const)('describes %s', (_, id, details, description) => {
+    expect(describeJourneyNode(id, details)).toEqual(description);
+  });
 });

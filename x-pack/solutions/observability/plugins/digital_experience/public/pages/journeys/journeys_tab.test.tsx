@@ -161,7 +161,16 @@ const SIGNALS: ApplicationJourneySignalsResponse = {
       p75Ms: 60_000,
     },
   ],
-  slowTransitions: [],
+  slowTransitions: [
+    {
+      source: { offset: 1, id: 'page:/checkout' },
+      target: { offset: 2, id: 'click:#pay' },
+      sessions: 12,
+      medianMs: 4_000,
+      p75Ms: 9_000,
+    },
+  ],
+  steps: { 'click:#pay': { tagName: 'button', name: 'pay', page: '/checkout' } },
 };
 
 const respondWith = (journey: ApplicationJourneyResponse) =>
@@ -352,14 +361,36 @@ describe('JourneysTab', () => {
     const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
 
     const paths = await screen.findByTestId('digitalExperienceJourneysProblemPaths');
-    expect(paths).toHaveTextContent('/cart → /checkout');
-    expect(paths).toHaveTextContent('1 of 2');
+    expect(
+      within(paths)
+        .getAllByTestId('digitalExperienceJourneysInsightStep')
+        .map((chip) => chip.textContent)
+    ).toEqual(['Viewed page: /cart', 'Viewed page: /checkout']);
+    expect(paths).toHaveTextContent('1 of 2 (50%)');
 
     fireEvent.click(within(paths).getByTestId('digitalExperienceJourneysProblemPathShow'));
 
     await waitFor(() =>
       expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
         '[[0,"page:/cart"],[1,"page:/checkout"]]'
+      )
+    );
+  });
+
+  it('names a slow step the journey folds by where it happened, and narrows the journey to it', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    fireEvent.click(await screen.findByTestId('digitalExperienceJourneysInsightsTab-slowSteps'));
+
+    const steps = screen.getByTestId('digitalExperienceJourneysSlowSteps');
+    expect(steps).toHaveTextContent('Clicked button on /checkout: pay');
+    expect(steps).toHaveTextContent('9.00 s');
+
+    fireEvent.click(within(steps).getByTestId('digitalExperienceJourneysSlowStepShow'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[1,"page:/checkout"],[2,"click:#pay"]]'
       )
     );
   });

@@ -310,6 +310,8 @@ export const JOURNEYS_EBT_ELEMENTS = {
   STEP_NARROW: 'journeysStepNarrow',
   STEP_WATCH: 'journeysStepWatch',
   CLEAR_NARROWING: 'journeysClearNarrowing',
+  PROBLEM_PATHS_TAB: 'journeysProblemPathsTab',
+  SLOW_STEPS_TAB: 'journeysSlowStepsTab',
   ALL_FILTERS: 'journeysAllFilters',
   ALL_FILTERS_APPLY: 'journeysAllFiltersApply',
   ALL_FILTERS_CANCEL: 'journeysAllFiltersCancel',

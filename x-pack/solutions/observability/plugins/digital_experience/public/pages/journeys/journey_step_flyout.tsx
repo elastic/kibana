@@ -261,7 +261,7 @@ export function JourneyStepFlyout({
     const evidences = continued ? [evidence, continued] : [evidence];
     const rows = metricRows(evidences, formatters);
     const tableColumns: Array<EuiBasicTableColumn<MetricRow>> = [
-      { field: 'label', name: '', width: '40%' },
+      { field: 'label', name: '', width: '14em' },
       ...columns.map((name, index) => ({
         field: 'values',
         name,

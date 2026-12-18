@@ -360,7 +360,14 @@ export const getJourneySignals = async ({
     model.paths.slice(0, JOURNEY_EVIDENCE_SESSIONS).map(({ session }) => session)
   );
   if (sample.size === 0) {
-    return { sessions: 0, baseline: NO_SIGNALS, nodes: [], problemPaths: [], slowTransitions: [] };
+    return {
+      sessions: 0,
+      baseline: NO_SIGNALS,
+      nodes: [],
+      problemPaths: [],
+      slowTransitions: [],
+      steps: {},
+    };
   }
   const evidenceRows = await runEsql<StepEvidenceRow>(
     esClient,
@@ -412,11 +419,19 @@ export const getJourneySignals = async ({
     poorLcp: weighted('poorLcp'),
   };
 
+  const problemPaths = problemPathsOf(model, sample, evidenceRows);
+  const slowTransitions = slowTransitionsOf(model);
+  const details = await readStepDetails(search, [
+    ...problemPaths.flatMap(({ nodes: pathNodes }) => pathNodes.map(({ id }) => id)),
+    ...slowTransitions.flatMap(({ source, target }) => [source.id, target.id]),
+  ]);
+
   return {
     sessions: sample.size,
     baseline,
     nodes,
-    problemPaths: problemPathsOf(model, sample, evidenceRows),
-    slowTransitions: slowTransitionsOf(model),
+    problemPaths,
+    slowTransitions,
+    steps: Object.fromEntries(details),
   };
 };

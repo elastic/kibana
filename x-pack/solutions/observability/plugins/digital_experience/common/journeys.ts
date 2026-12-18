@@ -309,7 +309,10 @@ export interface JourneyProblemPath {
   p75Ms: number | null;
 }
 
-/** How long sessions took from one node to the next. */
+/**
+ * How long sessions took from one step to the next, wherever in the journey they took it; the nodes
+ * are those of the column where the most of them did.
+ */
 export interface JourneyTransition {
   source: JourneyNodeRef;
   target: JourneyNodeRef;
@@ -328,6 +331,8 @@ export interface ApplicationJourneySignalsResponse {
   problemPaths: JourneyProblemPath[];
   /** The transitions of the slowest 75th percentile first, of enough sessions to say. */
   slowTransitions: JourneyTransition[];
+  /** Where the click and action steps of the paths and transitions happened, by encoded step. */
+  steps: Record<string, JourneyStepDetails>;
 }
 
 /** A node needs this many sessions read for a share of them to stand out. */

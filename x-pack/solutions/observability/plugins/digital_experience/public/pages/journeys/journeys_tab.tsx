@@ -62,7 +62,7 @@ import { JourneyStepFlyout, type SelectedJourneyNode } from './journey_step_flyo
 import {
   journeyColumnTitle,
   journeyNodeBadges,
-  journeyNodeName,
+  describeJourneyNode,
   toJourneyChart,
 } from './to_journey_chart';
 import { useJourneySettings, type JourneySettings } from './use_journey_settings';
@@ -386,20 +386,20 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
     },
     [chart, journey.response]
   );
-  // A narrowed node is in every narrowed journey, so its label is there to read.
-  const nameOf = useCallback(
+  // A node of the journey by its card; a step of the insights the chart folds by the signals' details.
+  const describeNode = useCallback(
     ({ offset, id }: JourneyNodeRef) =>
-      journeyNodeName(
+      describeJourneyNode(
+        id,
         journey.response?.columns
           .find((column) => column.offset === offset)
-          ?.nodes.find((candidate) => candidate.id === id),
-        id
+          ?.nodes.find((candidate) => candidate.id === id)?.details ?? signals.response?.steps[id]
       ),
-    [journey.response]
+    [journey.response, signals.response]
   );
   const labelOf = useCallback(
-    (node: JourneyNodeRef) => `${columnTitleOf(node.offset)}: ${nameOf(node)}`,
-    [columnTitleOf, nameOf]
+    (node: JourneyNodeRef) => `${columnTitleOf(node.offset)}: ${describeNode(node).name}`,
+    [columnTitleOf, describeNode]
   );
   // A path or a step of the insights narrows the journey further, in place of what it had there.
   const narrowTo = useCallback(
@@ -533,7 +533,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             <JourneyInsights
               problemPaths={signals.response.problemPaths}
               slowTransitions={signals.response.slowTransitions}
-              nameOf={nameOf}
+              describe={describeNode}
               onNarrow={narrowTo}
             />
           </>

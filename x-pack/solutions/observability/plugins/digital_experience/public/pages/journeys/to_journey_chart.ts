@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import {
+  decodeJourneyStep,
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EXIT_NODE_ID,
   JOURNEY_OTHER_NODE_ID,
@@ -27,6 +28,7 @@ import type {
   JourneyNode,
   JourneyNodeBadge,
 } from '../../components/journey_chart/journey_layout';
+import type { JourneyKind } from '../../components/journey_chart/journey_colors';
 
 /** What a step is, in words, as a card names its kind. */
 export const JOURNEY_STEP_KINDS: Record<JourneyStepType, string> = {
@@ -262,15 +264,37 @@ export const journeyNodeBadges = (
     })
   );
 
-/** A node's name, as its card says it; the node of the other steps by what it stands for. */
-export const journeyNodeName = (node: JourneyNodeData | undefined, id: string): string => {
-  if (node?.step) {
-    return journeyStepLabels(node.step, node.details).label;
+/** A node in words: its kind, as the chart colors it, its name, and what it is. */
+export interface JourneyNodeDescription {
+  kind: JourneyKind;
+  name: string;
+  kindLabel: string;
+}
+
+/**
+ * A node by its id, whether or not a journey's column shows it: a step by its name as its card says
+ * it, with `details` of where it happened; a boundary or the node of the other steps by what it
+ * stands for.
+ */
+export const describeJourneyNode = (
+  id: string,
+  details?: JourneyStepDetails
+): JourneyNodeDescription => {
+  if (id === JOURNEY_EXIT_NODE_ID || id === JOURNEY_ENTRY_NODE_ID) {
+    const boundary: JourneyBoundary = id === JOURNEY_EXIT_NODE_ID ? 'exit' : 'entry';
+    const { kind, label } = JOURNEY_BOUNDARY_LABELS[boundary];
+    return { kind: boundary, name: label, kindLabel: kind };
   }
-  if (node?.boundary) {
-    return JOURNEY_BOUNDARY_LABELS[node.boundary].label;
+  const step = decodeJourneyStep(id);
+  if (!step) {
+    return {
+      kind: 'other',
+      name: id === JOURNEY_OTHER_NODE_ID ? OTHER_STEPS_KIND : id,
+      kindLabel: OTHER_STEPS_KIND,
+    };
   }
-  return id === JOURNEY_OTHER_NODE_ID ? OTHER_STEPS_KIND : id;
+  const { kind, label } = journeyStepLabels(step, details);
+  return { kind: step.type, name: label, kindLabel: kind };
 };
 
 const columnIdOf = (index: number) => `column-${index}`;
