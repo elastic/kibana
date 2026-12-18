@@ -206,6 +206,23 @@ describe('serializeSpecSummary', () => {
     });
   });
 
+  it('flags a spec with dynamicActions and omits the flag otherwise', () => {
+    const dynamic = serializeSpecSummary({
+      spec: {
+        ...stubWithStringAuth,
+        dynamicActions: { discoveryAction: 'listTools', handler: async () => null },
+      },
+      type: listRow('.stub-string-auth'),
+    });
+    const fixed = serializeSpecSummary({
+      spec: stubWithStringAuth,
+      type: listRow('.stub-string-auth'),
+    });
+    expect(dynamic.hasDynamicActions).toBe(true);
+    expect(dynamic.dynamicDiscoveryAction).toBe('listTools');
+    expect(fixed).not.toHaveProperty('hasDynamicActions');
+  });
+
   it('defaults isTechnicalPreview to false when the spec omits it', () => {
     const summary = serializeSpecSummary({
       spec: stubNoPreview,

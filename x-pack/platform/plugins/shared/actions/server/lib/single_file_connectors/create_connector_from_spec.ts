@@ -98,6 +98,7 @@ export const createConnectorTypeFromSpec = (
     ? generateExecutorFunction({
         connectorTypeId: spec.metadata.id,
         actions: executableActions,
+        dynamicActions: spec.dynamicActions,
         getAxiosInstanceWithAuth: actions.getAxiosInstanceWithAuth,
         getCredential: actions.getCredential,
         getClientLeasePool: actions.getClientLeasePool,
@@ -118,7 +119,9 @@ export const createConnectorTypeFromSpec = (
   // graph on first use so it can be collected after the validation call returns.
   const actionNames = Object.keys(spec.actions ?? {});
   const paramsValidator = hasExecutableActions
-    ? lazyImmutableGCableObject(() => generateParamsSchema(executableActions))
+    ? lazyImmutableGCableObject(() =>
+        generateParamsSchema(executableActions, { dynamicActions: Boolean(spec.dynamicActions) })
+      )
     : undefined;
 
   return {

@@ -46,6 +46,10 @@ export interface ConnectorSpecSummary {
   isInboundOnly: boolean;
   isEarsExperimental: boolean;
   actions: ConnectorSpecActionSummary[];
+  /** True when the connector's actions beyond `actions` come from the server at runtime. */
+  hasDynamicActions?: boolean;
+  /** The action that lists the dynamic actions; callable whatever `selectedActions` holds. */
+  dynamicDiscoveryAction?: string;
 }
 
 /** Full spec-backed connector type including form schema, skill, and action input schemas. */

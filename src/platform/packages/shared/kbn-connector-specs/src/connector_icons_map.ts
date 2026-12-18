@@ -275,6 +275,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIcondropbox" */ './specs/dropbox/icon')),
   ],
   [
+    '.mcp_server',
+    lazy(() => import(/* webpackChunkName: "connectorIconMcpServer" */ './specs/mcp_server/icon')),
+  ],
+  [
     '.one_drive',
     lazy(() => import(/* webpackChunkName: "connectorIconOneDrive" */ './specs/one_drive/icon')),
   ],

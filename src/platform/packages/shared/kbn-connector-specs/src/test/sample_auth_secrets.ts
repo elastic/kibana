@@ -78,7 +78,9 @@ export const sampleAuthSecrets = (
       continue;
     }
     const options = field instanceof z.ZodEnum ? field.options : [];
-    const placeholder = [...options, ...placeholdersFor(key)].find(
+    // A record of strings, such as custom headers.
+    const records = field instanceof z.ZodRecord ? [{ 'X-Contract-Mock': 'contract-mock' }] : [];
+    const placeholder = [...options, ...records, ...placeholdersFor(key)].find(
       (value) => field.safeParse(value).success
     );
     if (placeholder !== undefined) {

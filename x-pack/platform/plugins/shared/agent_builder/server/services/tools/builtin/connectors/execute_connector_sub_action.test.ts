@@ -55,7 +55,7 @@ interface TestAction {
 }
 
 /** Makes the actions registry serve a spec summary for the given connector type. */
-const setSpecSummary = (id: string, actions: TestAction[]) => {
+const setSpecSummary = (id: string, actions: TestAction[], hasDynamicActions = false) => {
   mockListTypes.mockReturnValue([
     {
       id,
@@ -67,6 +67,7 @@ const setSpecSummary = (id: string, actions: TestAction[]) => {
         authTypeIds: [],
         isEarsExperimental: false,
         actions: actions.map(({ name, isTool, scope = 'read' }) => ({ name, isTool, scope })),
+        ...(hasDynamicActions ? { hasDynamicActions } : {}),
       },
     },
   ]);
@@ -409,6 +410,44 @@ describe('createExecuteConnectorSubActionTool', () => {
       ((result as ToolHandlerStandardReturn).results[0] as ErrorResult).data.message
     ).toContain('is not available as an agent tool');
     expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  describe('dynamic actions', () => {
+    const callDynamic = async (selectedActions: string[] | null | undefined) => {
+      setSpecSummary('.slack2', [{ name: 'listTools', isTool: true }], true);
+      mockGet.mockResolvedValue({
+        id: 'conn-123',
+        actionTypeId: '.slack2',
+        config: { selectedActions },
+      });
+      const tool = createExecuteConnectorSubActionTool({ getActions, getInference });
+      return tool.handler(
+        { connectorId: 'conn-123', subAction: 'remote_tool', params: {} },
+        mockContext
+      );
+    };
+
+    it('runs a selected action that is not in the spec', async () => {
+      mockExecute.mockResolvedValue({ status: 'ok', data: {} });
+
+      await callDynamic(['remote_tool']);
+
+      expect(mockExecute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: expect.objectContaining({ subAction: 'remote_tool' }),
+        })
+      );
+    });
+
+    it.each([[undefined], [null], [['other_tool']]])(
+      'rejects an action that is not in the spec when selectedActions is %p',
+      async (selectedActions) => {
+        const result = await callDynamic(selectedActions);
+
+        expect((result as ToolHandlerStandardReturn).results[0].type).toBe(ToolResultType.error);
+        expect(mockExecute).not.toHaveBeenCalled();
+      }
+    );
   });
 
   it('returns error when sub-action is not in selectedActions allowlist', async () => {

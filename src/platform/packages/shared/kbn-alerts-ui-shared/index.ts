@@ -25,6 +25,8 @@ export type { AlertsSearchBarProps } from './src/alerts_search_bar/types';
 export * from './src/alert_fields_table';
 export type * from './src/alert_filter_controls/types';
 export * from './src/common/types';
+export { ConnectorFormFlowContext } from './src/common/contexts/connector_form_flow_context';
+export type { ConnectorFormFlow } from './src/common/contexts/connector_form_flow_context';
 export * from './src/check_action_type_enabled';
 export * from './src/action_variables';
 

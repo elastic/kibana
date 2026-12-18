@@ -61,6 +61,10 @@ export async function getConnectorSpecAsJsonSchema({
     hasInboundEvents: detail.hasInboundEvents,
     isInboundOnly: detail.isInboundOnly,
     isEarsExperimental: detail.isEarsExperimental,
+    ...(detail.hasDynamicActions ? { hasDynamicActions: true } : {}),
+    ...(detail.dynamicDiscoveryAction
+      ? { dynamicDiscoveryAction: detail.dynamicDiscoveryAction }
+      : {}),
     ...(detail.skill !== undefined ? { skill: detail.skill } : {}),
     actions: detail.actions.map(({ name, isTool, description, scope, inputSchema }) => ({
       name,

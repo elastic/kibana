@@ -186,6 +186,14 @@ export async function requestOAuthToken<T>(
     }
     const errString = stableStringify(res.data);
     logger.warn(`error thrown getting the access token from ${tokenUrl}: ${errString}`);
+    // A web page instead of an OAuth error usually means the URL is not the token endpoint.
+    if (typeof res.data === 'string') {
+      throw new Error(
+        `OAuth token request to ${getUrlWithoutCredentials(tokenUrl)} failed (HTTP ${
+          res.status
+        }) with a non-JSON response. Check that the token URL is the provider's token endpoint.`
+      );
+    }
     throw new Error(errString);
   }
 }

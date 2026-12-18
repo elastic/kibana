@@ -401,6 +401,23 @@ export const getConnectorSpecResponseBodySchema = ({ includeSpecVersionField = f
         description: 'When true, this connector type supports the reserved test sub-action.',
       },
     }),
+    has_dynamic_actions: schema.maybe(
+      schema.boolean({
+        meta: {
+          description:
+            'When true, actions beyond `actions` are discovered from the remote service at runtime.',
+        },
+      })
+    ),
+    dynamic_discovery_action: schema.maybe(
+      schema.string({
+        maxLength: 256,
+        meta: {
+          description:
+            'The action that lists the runtime-discovered actions. It can be run whichever actions are selected.',
+        },
+      })
+    ),
     actions: schema.arrayOf(
       schema.object({
         name: schema.string({

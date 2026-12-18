@@ -49,6 +49,8 @@ interface Props {
   onChange?: (state: ConnectorFormState) => void;
   /** Handler to receive update on the form "isModified" state */
   onFormModifiedChange?: (isModified: boolean) => void;
+  /** Receives the serialized form values whenever they change, to compare with an earlier save. */
+  onValuesChange?: (serializedValues: string) => void;
   setResetForm?: (value: ResetForm) => void;
   /** Optional content rendered under Connector settings (e.g. inbound webhook URL). */
   settingsContent?: ReactNode;
@@ -66,6 +68,7 @@ const ConnectorFormComponent: React.FC<Props> = ({
   isEdit,
   onChange,
   onFormModifiedChange,
+  onValuesChange,
   setResetForm,
   settingsContent,
   settingsTitleAction,
@@ -105,6 +108,14 @@ const ConnectorFormComponent: React.FC<Props> = ({
   }, [isFormModified, onFormModifiedChange]);
 
   useEffect(() => {
+    if (!onValuesChange) return;
+    const subscription = form.subscribe(({ data }) =>
+      onValuesChange(JSON.stringify(data.internal))
+    );
+    return subscription.unsubscribe;
+  }, [form, onValuesChange]);
+
+  useEffect(() => {
     if (setResetForm) {
       setResetForm(reset);
     }
@@ -120,6 +131,7 @@ const ConnectorFormComponent: React.FC<Props> = ({
         authMode={connector.authMode}
         settingsTitleAction={settingsTitleAction}
         hiddenSections={hiddenSections}
+        connectorId={isEdit ? connector.id : undefined}
         settingsContent={
           connectorTypePublishesKeys(connector.actionTypeId) ? (
             <>

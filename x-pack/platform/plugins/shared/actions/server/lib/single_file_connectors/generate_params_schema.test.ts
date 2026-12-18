@@ -185,4 +185,20 @@ describe('generateParamsSchema', () => {
       ).toThrow(/unknown|Unrecognized/);
     });
   });
+
+  describe('dynamicActions', () => {
+    it('accepts any subAction name with free-form params when dynamic actions are on', () => {
+      const result = generateParamsSchema(mockActions, { dynamicActions: true });
+      expect(
+        result.schema.parse({ subAction: 'remote_tool', subActionParams: { q: 'x', n: 2 } })
+      ).toEqual({ subAction: 'remote_tool', subActionParams: { q: 'x', n: 2 } });
+    });
+
+    it('still rejects invalid params of a spec-defined action when dynamic actions are on', () => {
+      const result = generateParamsSchema(mockActions, { dynamicActions: true });
+      expect(() =>
+        result.schema.parse({ subAction: 'action1', subActionParams: { message: 5 } })
+      ).toThrow();
+    });
+  });
 });

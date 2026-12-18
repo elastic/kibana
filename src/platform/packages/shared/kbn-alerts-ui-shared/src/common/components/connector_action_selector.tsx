@@ -80,6 +80,7 @@ export interface ConnectorActionSelectorProps {
   actions: ConnectorActionDef[];
   readOnly?: boolean;
   errorMessage?: string;
+  requireExplicitSelection?: boolean;
 }
 
 // null = "all actions" sentinel; serializer strips it before saving.
@@ -89,8 +90,9 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
   actions,
   readOnly = false,
   errorMessage,
+  requireExplicitSelection = false,
 }) => {
-  const isAll = rawSelected === null;
+  const isAll = rawSelected === null && !requireExplicitSelection;
 
   const allActionNames = useMemo(() => actions.map((a) => a.name), [actions]);
 
@@ -354,21 +356,23 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
             </strong>
           </EuiText>
         </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiButtonGroup
-            legend={i18n.translate('alertsUIShared.connectorActionSelector.modeLegend', {
-              defaultMessage: 'Action selection mode',
-            })}
-            options={MODE_OPTIONS}
-            idSelected={isAll ? MODE_ALL : MODE_CUSTOM}
-            onChange={(id) => {
-              if ((id === MODE_ALL) !== isAll) handleModeChange();
-            }}
-            buttonSize="compressed"
-            isDisabled={readOnly}
-            data-test-subj="connectorActionSelectorMode"
-          />
-        </EuiFlexItem>
+        {requireExplicitSelection ? null : (
+          <EuiFlexItem grow={false}>
+            <EuiButtonGroup
+              legend={i18n.translate('alertsUIShared.connectorActionSelector.modeLegend', {
+                defaultMessage: 'Action selection mode',
+              })}
+              options={MODE_OPTIONS}
+              idSelected={isAll ? MODE_ALL : MODE_CUSTOM}
+              onChange={(id) => {
+                if ((id === MODE_ALL) !== isAll) handleModeChange();
+              }}
+              buttonSize="compressed"
+              isDisabled={readOnly}
+              data-test-subj="connectorActionSelectorMode"
+            />
+          </EuiFlexItem>
+        )}
       </EuiFlexGroup>
 
       {isAll ? (

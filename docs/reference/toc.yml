@@ -148,6 +148,7 @@ toc:
           - file: connectors-kibana/jira-cloud-action-type.md
           - file: connectors-kibana/kubernetes-action-type.md
           - file: connectors-kibana/mattermost-action-type.md
+          - file: connectors-kibana/mcp-server-action-type.md
           - file: connectors-kibana/microsoft-defender-xdr-action-type.md
           - file: connectors-kibana/microsoft-defender-for-endpoint-action-type.md
           - file: connectors-kibana/microsoft-entra-id-action-type.md

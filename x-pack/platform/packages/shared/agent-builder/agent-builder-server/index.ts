@@ -272,5 +272,6 @@ export {
 export {
   listAgentConnectors,
   getAgentConnectorDetail,
+  listDynamicSubActions,
   resolveAllowedConnectorIds,
 } from './agent_connectors';

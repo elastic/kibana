@@ -18,7 +18,8 @@ const fetchOptionsSchema = z4
   .optional();
 
 export const generateParamsSchema = (
-  actions: ConnectorSpec['actions']
+  actions: ConnectorSpec['actions'],
+  options: { dynamicActions?: boolean } = {}
 ): ValidatorType<ActionTypeParams> => {
   const actionKeys = Object.keys(actions);
 
@@ -34,11 +35,30 @@ export const generateParamsSchema = (
       .strict()
   );
 
-  return {
-    schema: z4.discriminatedUnion('subAction', [
-      // to make zod types happy
-      actionParamSchemas[0],
-      ...actionParamSchemas.slice(1),
-    ]),
-  };
+  const staticSchema = z4.discriminatedUnion('subAction', [
+    // to make zod types happy
+    actionParamSchemas[0],
+    ...actionParamSchemas.slice(1),
+  ]);
+
+  if (!options.dynamicActions) {
+    return { schema: staticSchema };
+  }
+
+  // Discovered action names are not known here: accept any other name with free-form params. The
+  // handler and the server it calls validate the params. Spec actions are excluded, so their
+  // params cannot skip the strict schema above.
+  const dynamicSchema = z4
+    .object({
+      subAction: z4
+        .string()
+        .min(1)
+        .max(256)
+        .refine((name) => !actionKeys.includes(name)),
+      subActionParams: z4.record(z4.string().max(256), z4.unknown()),
+      fetchOptions: fetchOptionsSchema,
+    })
+    .strict();
+
+  return { schema: z4.union([staticSchema, dynamicSchema]) };
 };

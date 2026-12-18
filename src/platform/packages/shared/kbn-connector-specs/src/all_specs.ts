@@ -60,6 +60,7 @@ export * from './specs/pagerduty/pagerduty';
 export * from './specs/snowflake/snowflake';
 export * from './specs/box/box';
 export * from './specs/dropbox/dropbox';
+export * from './specs/mcp_server/mcp_server';
 export * from './specs/one_drive/one_drive';
 export * from './specs/mongodb/mongodb';
 export * from './specs/ansible_controller/ansible_controller';

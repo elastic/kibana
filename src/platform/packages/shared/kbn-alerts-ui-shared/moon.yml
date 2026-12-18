@@ -26,6 +26,8 @@ dependsOn:
   - '@kbn/alerting-types'
   - '@kbn/actions-types'
   - '@kbn/connector-specs'
+  - '@kbn/ui-callout'
+  - '@kbn/response-ops-oauth-hooks'
   - '@kbn/data-views-plugin'
   - '@kbn/unified-search-plugin'
   - '@kbn/es-query'

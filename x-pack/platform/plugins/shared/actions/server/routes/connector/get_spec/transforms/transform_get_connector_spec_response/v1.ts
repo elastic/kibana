@@ -27,5 +27,7 @@ export const transformGetConnectorSpecResponse = (
   },
   schema: spec.schema,
   is_testable: spec.isTestable,
+  ...(spec.hasDynamicActions ? { has_dynamic_actions: true } : {}),
+  ...(spec.dynamicDiscoveryAction ? { dynamic_discovery_action: spec.dynamicDiscoveryAction } : {}),
   actions: spec.actions.map(formatConnectorSpecAction),
 });

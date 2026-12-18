@@ -19,6 +19,7 @@ import type {
   PlatformServices,
 } from '@kbn/connector-specs';
 import type { GetAxiosInstanceWithAuthFn, GetCredentialFn } from '../get_axios_instance';
+import { clearDiscoveryCache } from './discovery_cache';
 import { LeasePool } from '../lease_pool';
 import { createConnectorNetworkSettings } from './create_connector_network_settings';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
@@ -1817,6 +1818,147 @@ describe('generateExecutorFunction', () => {
         actionId: connectorId,
         failure: { class: 'handler', errorName: 'Error' },
       });
+    });
+  });
+
+  describe('dynamicActions', () => {
+    const mockDynamicHandler = jest.fn();
+
+    const makeDynamicExecutor = () =>
+      generateExecutorFunction({
+        actions: makeActions(),
+        dynamicActions: { handler: mockDynamicHandler },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+    beforeEach(() => {
+      mockDynamicHandler.mockReset().mockResolvedValue({ dynamic: true });
+    });
+
+    it('runs a selected unknown action through the dynamic handler with its name', async () => {
+      const opts = makeExecOptions({ subAction: 'remote_tool', subActionParams: { q: 'x' } });
+
+      const result = await makeDynamicExecutor()({
+        ...opts,
+        config: { selectedActions: ['remote_tool'] },
+      });
+
+      expect(result).toEqual({ status: 'ok', data: { dynamic: true }, actionId: connectorId });
+      expect(mockDynamicHandler).toHaveBeenCalledWith(expect.anything(), 'remote_tool', { q: 'x' });
+    });
+
+    it('rejects an unknown action that is not in selectedActions', async () => {
+      const opts = makeExecutorOptionsForUnknown();
+
+      await expect(
+        makeDynamicExecutor()({ ...opts, config: { selectedActions: ['other_tool'] } })
+      ).rejects.toThrow("Action 'remote_tool' is not enabled for this connector.");
+      expect(mockDynamicHandler).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, null])(
+      'rejects an unknown action when selectedActions is %s (no implicit "any name")',
+      async (selectedActions) => {
+        const opts = makeExecutorOptionsForUnknown();
+
+        await expect(
+          makeDynamicExecutor()({ ...opts, config: { selectedActions } })
+        ).rejects.toThrow('Unsupported subAction type remote_tool');
+        expect(mockDynamicHandler).not.toHaveBeenCalled();
+      }
+    );
+
+    it('runs the discovery action even when selectedActions excludes it', async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(),
+        dynamicActions: { discoveryAction: 'testAction', handler: mockDynamicHandler },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+      const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
+
+      const result = await executor({ ...opts, config: { selectedActions: ['remote_tool'] } });
+
+      expect(result.status).toBe('ok');
+    });
+
+    const makeExecutorOptionsForUnknown = () =>
+      makeExecOptions({ subAction: 'remote_tool', subActionParams: {} });
+  });
+
+  describe('discovery action cache', () => {
+    const discoveryHandler = jest.fn();
+
+    const makeDiscoveryExecutor = () =>
+      generateExecutorFunction({
+        actions: makeActions(discoveryHandler),
+        dynamicActions: { discoveryAction: 'testAction', handler: jest.fn() },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+    const run = (
+      overrides: { profileUid?: string; config?: Record<string, unknown>; refresh?: boolean } = {}
+    ) => {
+      const { profileUid, config, refresh } = overrides;
+      return makeDiscoveryExecutor()({
+        ...makeExecOptions({
+          subAction: 'testAction',
+          subActionParams: refresh ? { refresh: true } : {},
+        }),
+        profileUid,
+        ...(config ? { config } : {}),
+      });
+    };
+
+    beforeEach(() => {
+      clearDiscoveryCache();
+      discoveryHandler.mockReset().mockResolvedValue([{ name: 'tool' }]);
+    });
+
+    it('asks the server once for repeated listings by the same user', async () => {
+      await run({ profileUid: 'u1' });
+      const second = await run({ profileUid: 'u1' });
+
+      expect(second).toMatchObject({ status: 'ok', data: [{ name: 'tool' }] });
+      expect(discoveryHandler).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not share a listing between users, settings or callers without a user', async () => {
+      await run({ profileUid: 'u1' });
+      await run({ profileUid: 'u2' });
+      await run({ profileUid: 'u1', config: { url: 'https://other.example.com' } });
+      await run();
+      await run();
+
+      expect(discoveryHandler).toHaveBeenCalledTimes(5);
+    });
+
+    it('asks again when refresh is requested', async () => {
+      await run({ profileUid: 'u1' });
+      await run({ profileUid: 'u1', refresh: true });
+
+      expect(discoveryHandler).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a failure', async () => {
+      discoveryHandler.mockRejectedValueOnce(new Error('429'));
+
+      const failed = await run({ profileUid: 'u1' });
+      const retried = await run({ profileUid: 'u1' });
+
+      expect(failed.status).toBe('error');
+      expect(retried).toMatchObject({ status: 'ok' });
     });
   });
 

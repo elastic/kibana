@@ -19,15 +19,21 @@ import {
   EuiButton,
   EuiButtonGroup,
   EuiCallOut,
+  EuiConfirmModal,
   EuiFlyout,
   EuiFlyoutBody,
   EuiLoadingSpinner,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
-import type { ConnectorFormHiddenSection } from '@kbn/alerts-ui-shared';
+import {
+  ConnectorFormFlowContext,
+  type ConnectorFormFlow,
+  type ConnectorFormHiddenSection,
+} from '@kbn/alerts-ui-shared';
 import { i18n } from '@kbn/i18n';
 import {
   AgentBuilderConnectorFeatureId,
@@ -225,13 +231,16 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   const resetActionType = useCallback(() => setActionType(null), []);
 
   const [connectorToTest, setConnectorToTest] = useState<ActionConnector | null>(null);
+  // Set once a field that needs a saved connector (listing a server's tools, authorizing) has had
+  // the connector created from this form. The form stays as it is; saving it again updates it.
+  const [savedConnector, setSavedConnector] = useState<ActionConnector>();
   const [editTab, setEditTab] = useState(EditConnectorTabs.Test);
   const [isFormModified, setIsFormModified] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const { isLoading: isRotating, rotateIngress } = useRotateInboundIngress();
 
   const testConnector = useCallback(async () => {
-    const createdConnector = await validateAndCreateConnector();
+    const createdConnector = await validateAndCreateConnector(savedConnector?.id);
 
     if (!createdConnector) {
       return;
@@ -268,6 +277,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
     setConnectorToTest(connectorForTest);
   }, [
     validateAndCreateConnector,
+    savedConnector?.id,
     onConnectorCreated,
     onTestConnector,
     rotateIngress,
@@ -275,7 +285,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   ]);
 
   const onSubmit = useCallback(async () => {
-    const createdConnector = await validateAndCreateConnector();
+    const createdConnector = await validateAndCreateConnector(savedConnector?.id);
     if (createdConnector) {
       if (onConnectorCreated) {
         onConnectorCreated(createdConnector);
@@ -307,11 +317,56 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
     }
   }, [
     validateAndCreateConnector,
+    savedConnector?.id,
     onClose,
     onConnectorCreated,
     rotateIngress,
     isClusterInboundEventsEnabled,
   ]);
+
+  // Create the connector now so the field can reach its server. Hosts hear about it when the
+  // flyout is saved or closed, because many close the flyout as soon as they are told.
+  // The form values now and at the last in-place save, to warn before closing with unsaved changes.
+  const formValues = useRef<string>();
+  const savedFormValues = useRef<string>();
+  const onValuesChange = useCallback((values: string) => {
+    formValues.current = values;
+  }, []);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const discardModalTitleId = useGeneratedHtmlId();
+
+  const saveAndContinue = useCallback(async () => {
+    const saved = await validateAndCreateConnector(savedConnector?.id);
+    if (saved) {
+      setSavedConnector(saved);
+      savedFormValues.current = formValues.current;
+    }
+    return saved !== undefined;
+  }, [validateAndCreateConnector, savedConnector?.id]);
+
+  const formFlow = useMemo<ConnectorFormFlow>(
+    () => ({ saveAndContinue, savedConnectorId: savedConnector?.id }),
+    [saveAndContinue, savedConnector?.id]
+  );
+
+  const closeFlyout = useCallback(() => {
+    try {
+      if (savedConnector) {
+        onConnectorCreated?.(savedConnector);
+      }
+    } finally {
+      // A host that throws while handling the new connector must not leave the flyout open.
+      onClose();
+    }
+  }, [savedConnector, onConnectorCreated, onClose]);
+
+  const requestClose = useCallback(() => {
+    if (savedConnector && formValues.current !== savedFormValues.current) {
+      setShowDiscardModal(true);
+      return;
+    }
+    closeFlyout();
+  }, [savedConnector, closeFlyout]);
 
   const handleSearchValueChange = useCallback((newValue: string) => {
     setSearchValue(newValue);
@@ -465,12 +520,12 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   }
 
   return (
-    <>
+    <ConnectorFormFlowContext.Provider value={formFlow}>
       <EuiFlyout
         // The setup guide opens as a managed child flyout, so the main flyout must then start a
         // session. EUI closes a flyout that switches from standard to managed, so remount instead.
         key={hasSetupGuide ? 'managed' : 'standard'}
-        onClose={onClose}
+        onClose={requestClose}
         {...managedFlyoutProps}
         data-test-subj="create-connector-flyout"
         aria-label={i18n.translate('xpack.triggersActionsUI.createConnectorFlyout', {
@@ -659,6 +714,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
                       connector={defaultConnector}
                       isEdit={false}
                       onChange={setFormState}
+                      onValuesChange={onValuesChange}
                       setResetForm={setResetForm}
                       settingsContent={inboundSettingsContent}
                       settingsTitleAction={settingsTitleAction}
@@ -694,8 +750,9 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
         <FlyoutFooter
           hasConnectorTypeSelected={hasConnectorTypeSelected}
           onBack={resetActionType}
-          onCancel={onClose}
-          isUsingInitialConnector={isUsingInitialConnector}
+          onCancel={requestClose}
+          // Once created, going back to the type list would orphan the connector, so only Close is shown.
+          isUsingInitialConnector={isUsingInitialConnector || Boolean(savedConnector)}
           onTestConnector={onTestConnector}
           disabled={disabled}
           isSaving={isSaving || isRotating}
@@ -705,7 +762,34 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
         />
       </EuiFlyout>
       {setupGuideFlyout}
-    </>
+      {showDiscardModal ? (
+        <EuiConfirmModal
+          aria-labelledby={discardModalTitleId}
+          titleProps={{ id: discardModalTitleId }}
+          buttonColor="danger"
+          data-test-subj="closeConnectorCreateConfirm"
+          title={i18n.translate(
+            'xpack.triggersActionsUI.sections.confirmConnectorEditClose.title',
+            { defaultMessage: 'Discard unsaved changes to connector?' }
+          )}
+          onCancel={() => setShowDiscardModal(false)}
+          onConfirm={closeFlyout}
+          cancelButtonText={i18n.translate(
+            'xpack.triggersActionsUI.sections.confirmConnectorEditClose.cancelButtonLabel',
+            { defaultMessage: 'Cancel' }
+          )}
+          confirmButtonText={i18n.translate(
+            'xpack.triggersActionsUI.sections.confirmConnectorEditClose.discardButtonLabel',
+            { defaultMessage: 'Discard Changes' }
+          )}
+        >
+          {i18n.translate(
+            'xpack.triggersActionsUI.sections.confirmConnectorEditClose.confirmConnectorCloseMessage',
+            { defaultMessage: "You can't recover unsaved changes." }
+          )}
+        </EuiConfirmModal>
+      ) : null}
+    </ConnectorFormFlowContext.Provider>
   );
 };
 

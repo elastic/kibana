@@ -106,6 +106,22 @@ describe('ConnectorActionSelector — cross-page selection', () => {
   });
 });
 
+describe('ConnectorActionSelector — requireExplicitSelection', () => {
+  it('has no All/Custom toggle and shows the table for a null value', () => {
+    render(
+      <ConnectorActionSelector
+        value={null}
+        onChange={jest.fn()}
+        actions={ACTIONS}
+        requireExplicitSelection
+      />
+    );
+
+    expect(screen.queryByTestId('connectorActionSelectorMode')).not.toBeInTheDocument();
+    expect(screen.getByTestId('connectorActionSelectorRow-action01')).toBeInTheDocument();
+  });
+});
+
 describe('ConnectorActionSelector — mode switching', () => {
   it('preserves a specific selection when toggling All → Custom', async () => {
     const user = userEvent.setup();

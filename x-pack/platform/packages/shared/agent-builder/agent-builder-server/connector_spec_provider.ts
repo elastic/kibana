@@ -24,6 +24,8 @@ export type ConnectorSpecInfo = Pick<
   | 'authTypeIds'
   | 'isEarsExperimental'
   | 'actions'
+  | 'hasDynamicActions'
+  | 'dynamicDiscoveryAction'
 >;
 
 export type ConnectorSpecDetailInfo = Pick<

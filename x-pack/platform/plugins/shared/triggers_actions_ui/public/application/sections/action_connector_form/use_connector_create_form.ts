@@ -20,6 +20,7 @@ import {
 import { useKibana } from '../../../common/lib/kibana';
 import { ConnectorContext } from '../../context/connector_context';
 import { useCreateConnector } from '../../hooks/use_create_connector';
+import { useUpdateConnector } from '../../hooks/use_edit_connector';
 import type { ConnectorFormState } from './connector_form';
 
 export interface UseConnectorCreateFormParams {
@@ -65,6 +66,7 @@ export const useConnectorCreateForm = ({
     createConnector,
     createConnectorError,
   } = useCreateConnector({ hideSuccessToast });
+  const { isLoading: isUpdatingConnector, updateConnector } = useUpdateConnector();
 
   const isCatalogEnabled =
     connectorContext?.services.isCatalogEnabled ?? services.actions?.isCatalogEnabled;
@@ -122,47 +124,62 @@ export const useConnectorCreateForm = ({
   }, [actionTypeId, initialConnector]);
 
   const hasErrors = isFormValid === false;
-  const isSaving = isSavingConnector || isSubmitting;
+  const isSaving = isSavingConnector || isUpdatingConnector || isSubmitting;
   const isSubmitDisabled =
     hasErrors || !canSave || isLoadingActionTypeModel || !!actionTypeModelError || !actionTypeModel;
 
-  const validateAndCreateConnector = useCallback(async (): Promise<ActionConnector | undefined> => {
-    setPreSubmitValidationErrorMessage(null);
-    setShowFormErrors(false);
+  /**
+   * Validates the form, then creates the connector. With `existingConnectorId`, the connector was
+   * already created from this form, so it is updated with the current values instead.
+   */
+  const validateAndCreateConnector = useCallback(
+    async (existingConnectorId?: string): Promise<ActionConnector | undefined> => {
+      setPreSubmitValidationErrorMessage(null);
+      setShowFormErrors(false);
 
-    const { isValid, data } = await submit();
-    if (!isMounted.current) {
-      return undefined;
-    }
-
-    if (isValid) {
-      if (preSubmitValidator) {
-        const validatorRes = await preSubmitValidator();
-        if (validatorRes) {
-          setPreSubmitValidationErrorMessage(validatorRes.message);
-          return undefined;
-        }
+      const { isValid, data } = await submit();
+      if (!isMounted.current) {
+        return undefined;
       }
 
-      const { actionTypeId: typeId, name, config, secrets, id, isInboundEventsEnabled } = data;
-      return createConnector({
-        actionTypeId: typeId,
-        name: name ?? '',
-        config: config ?? {},
-        secrets: secrets ?? {},
-        id: id ?? '',
-        ...(specVersion !== undefined ? { specVersion } : {}),
-        ...isInboundEventsEnabledPayload(
-          typeId,
-          isInboundEventsEnabled,
-          isClusterInboundEventsEnabled
-        ),
-      });
-    }
+      if (isValid) {
+        if (preSubmitValidator) {
+          const validatorRes = await preSubmitValidator();
+          if (validatorRes) {
+            setPreSubmitValidationErrorMessage(validatorRes.message);
+            return undefined;
+          }
+        }
 
-    setShowFormErrors(true);
-    return undefined;
-  }, [submit, preSubmitValidator, createConnector, isClusterInboundEventsEnabled, specVersion]);
+        const { actionTypeId: typeId, name, config, secrets, id, isInboundEventsEnabled } = data;
+        const values = {
+          name: name ?? '',
+          config: config ?? {},
+          secrets: secrets ?? {},
+          ...(specVersion !== undefined ? { specVersion } : {}),
+          ...isInboundEventsEnabledPayload(
+            typeId,
+            isInboundEventsEnabled,
+            isClusterInboundEventsEnabled
+          ),
+        };
+        return existingConnectorId
+          ? updateConnector({ ...values, id: existingConnectorId })
+          : createConnector({ ...values, actionTypeId: typeId, id: id ?? '' });
+      }
+
+      setShowFormErrors(true);
+      return undefined;
+    },
+    [
+      submit,
+      preSubmitValidator,
+      createConnector,
+      updateConnector,
+      isClusterInboundEventsEnabled,
+      specVersion,
+    ]
+  );
 
   useEffect(() => {
     isMounted.current = true;

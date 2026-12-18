@@ -15,6 +15,8 @@ export type GetConnectorSpecResult = Pick<
   | 'hasInboundEvents'
   | 'isInboundOnly'
   | 'isEarsExperimental'
+  | 'hasDynamicActions'
+  | 'dynamicDiscoveryAction'
   | 'actions'
   | 'skill'
 > & {

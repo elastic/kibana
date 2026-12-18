@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { listAgentConnectors } from './agent_connectors';
+import {
+  getAgentConnectorDetail,
+  listAgentConnectors,
+  listDynamicSubActions,
+} from './agent_connectors';
 import { createConnectorSpecProvider, type ConnectorSpecInfo } from './connector_spec_provider';
 
 const buildSummary = (id: string, displayName: string): ConnectorSpecInfo => ({
@@ -83,6 +87,101 @@ describe('agent connectors', () => {
       );
 
       expect(result).toEqual([]);
+    });
+  });
+  describe('dynamic sub-actions', () => {
+    const tools = [
+      {
+        name: 'get_issue',
+        description: 'Get an issue',
+        inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      },
+      { name: 'other_tool', description: 'Not selected' },
+    ];
+    const options = {
+      connectorId: 'mcp',
+      discoveryAction: 'listTools',
+      knownNames: new Set(['listTools']),
+    };
+
+    it('returns the selected tools with their live description and schema', async () => {
+      const execute = jest.fn().mockResolvedValue({ status: 'ok', data: tools });
+
+      const result = await listDynamicSubActions(
+        { ...buildClient([]), execute },
+        { ...options, selectedActions: ['get_issue'] }
+      );
+
+      expect(execute).toHaveBeenCalledWith({
+        actionId: 'mcp',
+        params: { subAction: 'listTools', subActionParams: {} },
+      });
+      expect(result.note).toBeUndefined();
+      expect(result.subActions).toEqual([
+        expect.objectContaining({ name: 'get_issue', description: 'Get an issue' }),
+      ]);
+      expect(result.subActions[0].params).toContain('id');
+    });
+
+    it('lists nothing when selectedActions is null', async () => {
+      const execute = jest.fn();
+
+      const result = await listDynamicSubActions(
+        { ...buildClient([]), execute },
+        { ...options, selectedActions: null }
+      );
+
+      expect(result.subActions).toEqual([]);
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it('keeps the selected names and adds a note when the lookup fails', async () => {
+      const execute = jest.fn().mockResolvedValue({
+        status: 'error',
+        message: 'an error occurred while running the action',
+        serviceMessage: 'unauthorized',
+      });
+
+      const result = await listDynamicSubActions(
+        { ...buildClient([]), execute },
+        { ...options, selectedActions: ['get_issue'] }
+      );
+
+      expect(result.subActions.map(({ name }) => name)).toEqual(['get_issue']);
+      expect(result.note).toContain('unauthorized');
+    });
+
+    it('adds the selected tools to the connector detail', async () => {
+      const mcp = { id: 'mcp', name: 'GitHub MCP', actionTypeId: '.mcp_server' };
+      const client = {
+        ...buildClient([mcp]),
+        get: jest.fn().mockResolvedValue({ ...mcp, config: { selectedActions: ['get_issue'] } }),
+        execute: jest.fn().mockResolvedValue({ status: 'ok', data: tools }),
+      };
+      const provider = createConnectorSpecProvider({
+        actionsStart: {
+          listTypes: () => [
+            {
+              id: '.mcp_server',
+              specSummary: {
+                ...buildSummary('.mcp_server', 'MCP server'),
+                actions: [{ name: 'listTools', isTool: false, scope: 'read' }],
+                hasDynamicActions: true,
+                dynamicDiscoveryAction: 'listTools',
+              },
+            },
+          ],
+        },
+        actionsClient: {
+          getConnectorSpec: async () => ({
+            actions: [{ name: 'listTools', isTool: false, scope: 'read', inputSchema: {} }],
+          }),
+        },
+      });
+
+      const detail = await getAgentConnectorDetail(client, 'mcp', { specProvider: provider });
+
+      expect(detail?.subActions.map(({ name }) => name)).toEqual(['get_issue']);
     });
   });
 });

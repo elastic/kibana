@@ -310,6 +310,38 @@ describe('schema - additional coverage', () => {
       expect(dynamicContracts.every((contract) => contract.displayName === 'Inference')).toBe(true);
     });
 
+    it('should build a discovered sub-action contract from its JSON Schema and description', () => {
+      const types = {
+        '.mcp_server': createMockConnectorTypeInfo({
+          actionTypeId: '.mcp_server',
+          displayName: 'MCP Server',
+          instances: [createMockConnectorInstance({ id: 'mcp-1', name: 'Docs MCP' })],
+          subActions: [
+            {
+              name: 'search_docs',
+              displayName: 'search_docs',
+              description: 'Search the docs',
+              inputSchema: {
+                type: 'object',
+                properties: { q: { type: 'string' } },
+                required: ['q'],
+              },
+            },
+            { name: 'no_schema', displayName: 'no_schema' },
+          ],
+        }),
+      };
+
+      const [searchDocs, noSchema] = convertDynamicConnectorsToContracts(types);
+
+      expect(searchDocs.type).toBe('mcp_server.search_docs');
+      expect(searchDocs.description).toBe('Search the docs');
+      expect(searchDocs.paramsSchema.safeParse({ q: 'x' }).success).toBe(true);
+      expect(searchDocs.paramsSchema.safeParse({}).success).toBe(false);
+      // Without a schema the step accepts any params.
+      expect(noSchema.paramsSchema.safeParse({ anything: 1 }).success).toBe(true);
+    });
+
     it('should skip inbound-only connector types so they are not step types', () => {
       const types = {
         '.inboundWebhook': createMockConnectorTypeInfo({
