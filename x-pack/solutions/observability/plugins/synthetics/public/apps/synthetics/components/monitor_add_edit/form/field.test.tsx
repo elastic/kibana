@@ -155,7 +155,7 @@ describe('Field', () => {
 
   it('shows an error when only the time zone of a saved schedule changes', async () => {
     const EditSchedule = () => {
-      const methods = useFormWrapped<FormConfig>({
+      const methods = useFormWrapped({
         defaultValues: { schedule: { cron: '* 9 * * *', timezone: 'UTC' } },
       });
       return (
