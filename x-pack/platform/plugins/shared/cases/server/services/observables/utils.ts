@@ -303,6 +303,13 @@ export const caseObservablesQuery = (
 });
 
 /**
+ * The `wildcard` sub-field of the value. A search for part of a value on it reads only the objects
+ * holding the search's 3-character pieces; on the `keyword` field it would check every distinct
+ * value in the index.
+ */
+export const OBSERVABLE_VALUE_SUBSTRING_FIELD = `${observableField('value')}.wildcard`;
+
+/**
  * Matches the documents whose observable value `field` contains `search` anywhere, ignoring case
  * one character at a time. A value longer than the field's `ignore_above`, where it has one, is not
  * indexed, so it never matches.

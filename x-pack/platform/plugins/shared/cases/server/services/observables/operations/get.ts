@@ -47,6 +47,7 @@ import {
   sortValueFilters,
   throwOnErrors,
   toObservable,
+  OBSERVABLE_VALUE_SUBSTRING_FIELD,
   valueContainsQuery,
 } from '../utils';
 
@@ -187,7 +188,7 @@ export class ObservableGetter {
         }
 
         if (search != null && search.length > 0) {
-          filters.push(valueContainsQuery(observableField('value'), search));
+          filters.push(valueContainsQuery(OBSERVABLE_VALUE_SUBSTRING_FIELD, search));
         }
 
         const query = caseObservablesQuery([caseId], filters);
@@ -314,7 +315,7 @@ export class ObservableGetter {
           query: {
             bool: {
               filter: [
-                valueContainsQuery(observableField('value'), search),
+                valueContainsQuery(OBSERVABLE_VALUE_SUBSTRING_FIELD, search),
                 ...(owners != null ? [{ terms: { [observableField('owner')]: owners } }] : []),
               ],
             },

@@ -14,6 +14,7 @@ import {
 } from '../../../../common/constants';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
 import { modelVersion1 } from './model_version_1';
+import { modelVersion2 } from './model_version_2';
 
 const buildSourceAttachmentIds = (length: number): string[] =>
   Array.from({ length }, (_, index) => `alert-${index}`);
@@ -119,6 +120,27 @@ describe('cases-observables model versions', () => {
           })
         ).toEqual(observable);
       });
+    });
+  });
+
+  describe('version 2', () => {
+    it('adds a wildcard sub-field to the value and nothing else', () => {
+      expect(modelVersion2.changes).toEqual([
+        {
+          type: 'mappings_addition',
+          addedMappings: {
+            value: {
+              type: 'keyword',
+              ignore_above: 1024,
+              fields: { wildcard: { type: 'wildcard', ignore_above: 1024 } },
+            },
+          },
+        },
+      ]);
+    });
+
+    it('keeps the attribute schemas of version 1', () => {
+      expect(modelVersion2.schemas).toBe(modelVersion1.schemas);
     });
   });
 });

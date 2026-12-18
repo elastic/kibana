@@ -507,7 +507,7 @@ describe('ObservableGetter', () => {
                 { terms: { 'cases-observables.type_key': ['observable-type-ipv4'] } },
                 {
                   wildcard: {
-                    'cases-observables.value': { value: '*10.0*', case_insensitive: true },
+                    'cases-observables.value.wildcard': { value: '*10.0*', case_insensitive: true },
                   },
                 },
               ],
@@ -578,7 +578,7 @@ describe('ObservableGetter', () => {
       },
     };
     const valueContains = {
-      wildcard: { 'cases-observables.value': { value: '*10.0*', case_insensitive: true } },
+      wildcard: { 'cases-observables.value.wildcard': { value: '*10.0*', case_insensitive: true } },
     };
 
     it("groups the owners' objects whose value contains the search by case, in the request's space", async () => {
@@ -634,7 +634,7 @@ describe('ObservableGetter', () => {
               filter: [
                 {
                   wildcard: {
-                    'cases-observables.value': {
+                    'cases-observables.value.wildcard': {
                       value: '*C:\\\\a\\*b\\?.exe*',
                       case_insensitive: true,
                     },
