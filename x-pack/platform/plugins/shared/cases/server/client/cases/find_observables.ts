@@ -14,6 +14,7 @@ import {
   FindObservablesResponseSchema,
 } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
+import { startsWithIgnoringCase } from '../../../common/observables/starts_with_ignoring_case';
 import { Operations } from '../../authorization';
 import { createCaseError } from '../../common/error';
 import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runtime_types';
@@ -23,7 +24,6 @@ import {
   compareIds,
   getSortValues,
   isSortValues,
-  startsWithIgnoringCase,
 } from '../../services/observables/utils';
 import type { CasesClientArgs } from '../types';
 

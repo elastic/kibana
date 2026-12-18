@@ -35,6 +35,7 @@ import { useCasesColumnsConfiguration } from '../all_cases/hooks/use_cases_colum
 import { useGlobalInlineFields } from '../all_cases/hooks/use_global_inline_fields';
 import { getFieldColumns } from '../all_cases/utils/get_field_columns';
 import { useCasesConfig } from '../../common/lib/kibana';
+import { SharedObservablesCell } from './shared_observables_cell';
 import * as i18n from './translations';
 
 type SimilarCasesColumns =
@@ -63,6 +64,9 @@ const NO_CUSTOM_FIELDS: CasesConfigurationUICustomField[] = [];
 // Stable empty list: used when the caller passes no connectors.
 const NO_CONNECTORS: ActionConnector[] = [];
 
+// Stable no-op: used when the caller does not open the shared observables.
+const NOOP = () => {};
+
 export interface UseSimilarCasesColumnsReturnValue {
   columns: SimilarCasesColumns[];
   rowHeader: string;
@@ -73,11 +77,14 @@ export const useSimilarCasesColumns = ({
   customFields = NO_CUSTOM_FIELDS,
   userProfiles = EMPTY_PROFILES,
   connectors = NO_CONNECTORS,
+  onShowSharedObservables = NOOP,
 }: {
   selectedColumns: CasesColumnSelection[];
   customFields?: CasesConfigurationUICustomField[];
   userProfiles?: Map<string, UserProfileWithAvatar>;
   connectors?: ActionConnector[];
+  /** Opens the observables a similar case shares with the source case. */
+  onShowSharedObservables?: (similarCase: SimilarCaseUI) => void;
 }): UseSimilarCasesColumnsReturnValue => {
   const casesColumnsConfig = useCasesColumnsConfiguration(false);
   const { templatesEnabled } = useCasesConfig();
@@ -298,62 +305,12 @@ export const useSimilarCasesColumns = ({
       field: SIMILARITIES_FIELD,
       name: i18n.SIMILARITY_REASON,
       sortable: false,
-      render: (similarities: SimilarCaseUI['similarities']) => {
-        const similarObservableValues = similarities.observables.map(
-          (similarity) => `${similarity.typeLabel}:${similarity.value}`
-        );
-
-        if (similarObservableValues.length > 0) {
-          const clampedBadges = (
-            <EuiBadgeGroup
-              data-test-subj="similar-cases-table-column-similarities"
-              css={getLineClampedCss}
-              gutterSize="xs"
-            >
-              {similarObservableValues.map((similarValue: string) => (
-                <EuiBadge
-                  css={css`
-                    max-width: 100px;
-                  `}
-                  color="hollow"
-                  key={`${similarValue}`}
-                  data-test-subj={`similar-cases-table-column-similarities-${similarValue}`}
-                >
-                  {similarValue}
-                </EuiBadge>
-              ))}
-            </EuiBadgeGroup>
-          );
-
-          const unclampedBadges = (
-            <EuiBadgeGroup data-test-subj="similar-cases-table-column-similarities">
-              {similarObservableValues.map((similarValue: string) => (
-                <EuiBadge
-                  color="hollow"
-                  key={`${similarValue}`}
-                  data-test-subj={`similar-cases-table-column-similarities-${similarValue}`}
-                >
-                  {similarValue}
-                </EuiBadge>
-              ))}
-            </EuiBadgeGroup>
-          );
-
-          return (
-            <EuiToolTip
-              data-test-subj="similar-cases-table-column-similarities-tooltip"
-              position="left"
-              content={unclampedBadges}
-            >
-              {clampedBadges}
-            </EuiToolTip>
-          );
-        }
-        return getEmptyCellValue();
-      },
+      render: (_similarities: SimilarCaseUI['similarities'], theCase: SimilarCaseUI) => (
+        <SharedObservablesCell similarCase={theCase} onOpen={onShowSharedObservables} />
+      ),
       minWidth: '14em',
     }),
-    []
+    [onShowSharedObservables]
   );
 
   const columns: SimilarCasesColumns[] = useMemo(() => {
