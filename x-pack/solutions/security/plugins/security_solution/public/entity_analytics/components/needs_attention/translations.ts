@@ -8,15 +8,15 @@
 import { i18n } from '@kbn/i18n';
 
 export const NOT_AVAILABLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.notAvailable',
+  'xpack.securitySolution.entityAnalytics.needsAttention.notAvailable',
   { defaultMessage: 'N/A' }
 );
 
 export const COUNT_SKELETON_LABEL = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.countSkeletonLabel',
+  'xpack.securitySolution.entityAnalytics.needsAttention.countSkeletonLabel',
   { defaultMessage: 'Count' }
 );
 export const CHANGE_SKELETON_LABEL = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.changeSkeletonLabel',
+  'xpack.securitySolution.entityAnalytics.needsAttention.changeSkeletonLabel',
   { defaultMessage: 'Change' }
 );

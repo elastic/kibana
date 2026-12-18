@@ -27,7 +27,8 @@ jest.mock('@kbn/security-solution-navigation/links', () => ({
       },
     }),
 }));
-jest.mock('../../../../common/hooks/use_space_id', () => ({ useSpaceId: () => 'default' }));
+const mockUseSpaceId = jest.fn();
+jest.mock('../../../../common/hooks/use_space_id', () => ({ useSpaceId: () => mockUseSpaceId() }));
 jest.mock('../../needs_attention/use_needs_attention_access', () => ({
   useNeedsAttentionAccess: jest.fn(),
 }));
@@ -163,6 +164,7 @@ const getRow = (title: string) => {
 describe('NeedsAttentionSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseSpaceId.mockReturnValue('default');
     mockAccess();
     mockSignals();
   });
@@ -173,6 +175,8 @@ describe('NeedsAttentionSection', () => {
     const severe = getRow('Severely alerting');
     expect(within(severe).getByText('2')).toBeInTheDocument();
     expect(within(severe).getByText('↑ 1')).toBeInTheDocument();
+    // A screen reader hears the signed change, not the arrow.
+    expect(within(severe).getByText('Up 1 compared with the previous period')).toBeInTheDocument();
     expect(within(getRow('Newly high-risk')).getByText('1')).toBeInTheDocument();
     // a, b, c, d and e: the entities in more than one signal are counted once.
     expect(screen.getByText('5', { selector: 'strong' })).toBeInTheDocument();
@@ -250,6 +254,61 @@ describe('NeedsAttentionSection', () => {
       const row = getRow('New & alerting');
       expect(within(row).getByText('Comparison unavailable')).toBeInTheDocument();
       expect(within(row).getByText('1')).toBeInTheDocument();
+    });
+  });
+
+  describe('gating', () => {
+    const countHooks = () => ({
+      alerts: hooks.useAlertBasedTiles,
+      anomalies: hooks.useEntitiesWithAnomaliesCount,
+      newEntity: hooks.useNewEntityCount,
+      riskMovers: hooks.useRiskMoversCount,
+      newlyHighCritical: hooks.useNewlyHighCriticalCount,
+    });
+    const isAlwaysSkipped = (hook: jest.Mock) =>
+      hook.mock.calls.length > 0 && hook.mock.calls.every(([options]) => options.skip);
+
+    it('runs no alerts, anomalies or risk query before their access is known', () => {
+      mockAccess({ alerts: undefined, anomalies: undefined, risk: undefined });
+      renderSection();
+
+      const { alerts, anomalies, riskMovers, newlyHighCritical } = countHooks();
+      [alerts, anomalies, riskMovers, newlyHighCritical].forEach((hook) =>
+        expect(isAlwaysSkipped(hook)).toBe(true)
+      );
+    });
+
+    it('runs no query before the space is known', () => {
+      mockUseSpaceId.mockReturnValue(undefined);
+      renderSection();
+
+      Object.values(countHooks()).forEach((hook) => expect(isAlwaysSkipped(hook)).toBe(true));
+      expect(screen.queryByText(/entities? match/)).toBeNull();
+    });
+
+    it.each([
+      [
+        'alerts',
+        { alerts: false },
+        'Requires read access to alerts',
+        ['Severely alerting', 'Watchlisted & alerting'],
+      ],
+      [
+        'risk',
+        { risk: false },
+        'Requires read access to risk scores',
+        ['Newly high-risk', 'Risk movers'],
+      ],
+    ])('says %s access is missing on exactly the signals that need it', (_, access, note, titles) => {
+      mockAccess(access);
+      renderSection();
+
+      titles.forEach((title) => {
+        const row = getRow(title);
+        expect(within(row).getByText(note)).toBeInTheDocument();
+        expect(within(row).getByText('N/A')).toBeInTheDocument();
+      });
+      expect(within(getRow('New & alerting')).queryByText(/Requires read access/)).toBeNull();
     });
   });
 

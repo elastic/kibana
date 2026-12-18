@@ -29,6 +29,7 @@ import {
   COMPARISON_UNAVAILABLE,
   formatDelta,
   formatTileNumber,
+  getDeltaDescription,
   getNotEnoughHistoryTooltip,
   getTrendReversedBadgeColors,
   getVsPreviousPeriod,
@@ -67,12 +68,6 @@ const SELECTED_DOT_SIZE = 20;
 /** How far the dot sits outside the filter icon's top-right corner. */
 const SELECTED_DOT_OFFSET = 8;
 
-/** What a screen reader hears for the same note: the visible text is shorter. */
-const notEnoughHistoryDescription = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.deltaNoHistoryDescription',
-  { defaultMessage: 'Not enough history to compare' }
-);
-
 /** Matches Elastic Charts metric title/subtitle truncation (line clamp). */
 const metricLineClamp = (maxLines: number) => css`
   overflow: hidden;
@@ -83,33 +78,6 @@ const metricLineClamp = (maxLines: number) => css`
   white-space: pre-line;
   min-inline-size: 0;
 `;
-
-/** What the delta row says, for a screen reader: the signed change, or that the history is too short. */
-const getDeltaDescription = (
-  shownDelta: number | undefined,
-  showNoHistory: boolean
-): string | undefined => {
-  if (shownDelta === undefined) return showNoHistory ? notEnoughHistoryDescription : undefined;
-  if (shownDelta === 0) {
-    return i18n.translate(
-      'xpack.securitySolution.entityAnalytics.facelift.signalCard.ariaLabelNoChange',
-      {
-        defaultMessage: 'No change compared with the previous period',
-      }
-    );
-  }
-  // Exact, even where the badge shortens it.
-  const amount = Math.abs(shownDelta).toLocaleString();
-  return shownDelta > 0
-    ? i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.ariaLabelUp', {
-        defaultMessage: 'Up {amount} compared with the previous period',
-        values: { amount },
-      })
-    : i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.ariaLabelDown', {
-        defaultMessage: 'Down {amount} compared with the previous period',
-        values: { amount },
-      });
-};
 
 const DeltaLabel: React.FC<{ text: string; testSubj?: string }> = ({
   text,
@@ -313,11 +281,11 @@ const Sparkline: React.FC<{ values: number[]; title: string }> = ({ values, titl
   const yDomain = useMemo(() => ({ min: 0, max: Math.max(1, ...values) }), [values]);
 
   const ariaLabel = i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.trendA11yTitle',
+    'xpack.securitySolution.entityAnalytics.needsAttention.trendA11yTitle',
     { defaultMessage: '{title} over the selected time range.', values: { title } }
   );
   const ariaDescription = i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.trendA11yDescription',
+    'xpack.securitySolution.entityAnalytics.needsAttention.trendA11yDescription',
     {
       defaultMessage: 'A step chart of {title} from {first} to {last}. Peak {peak}.',
       values: {
@@ -373,13 +341,13 @@ const Sparkline: React.FC<{ values: number[]; title: string }> = ({ values, titl
 };
 
 const filterTableTooltip = (title: string) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.filterTooltip', {
+  i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.filterTooltip', {
     defaultMessage: 'Filter table: {title}',
     values: { title },
   });
 
 const unfilterTableTooltip = (title: string) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.unfilterTooltip', {
+  i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.unfilterTooltip', {
     defaultMessage: 'Unfilter table: {title}',
     values: { title },
   });

@@ -11,6 +11,7 @@ import {
   EuiFlexItem,
   EuiIconTip,
   EuiLink,
+  EuiScreenReaderOnly,
   EuiSkeletonRectangle,
   EuiText,
   EuiToolTip,
@@ -26,6 +27,7 @@ import {
   COMPARISON_FAILURE_TOOLTIP,
   COMPARISON_UNAVAILABLE,
   formatTileNumber,
+  getDeltaDescription,
   getNotEnoughHistoryTooltip,
   getTrendReversedBadgeColors,
   notEnoughHistory,
@@ -117,7 +119,7 @@ const ChangeIndicator: React.FC<{ card: SignalCardData; timeRange: TimeRange }> 
   if (delta !== undefined) {
     const { textColor, icon } = getTrendReversedBadgeColors(delta, euiTheme);
     return (
-      <EuiToolTip content={getChangeTooltip(timeRange)}>
+      <EuiToolTip content={getChangeTooltip(timeRange)} disableScreenReaderOutput>
         <EuiText
           size="s"
           tabIndex={0}
@@ -126,7 +128,12 @@ const ChangeIndicator: React.FC<{ card: SignalCardData; timeRange: TimeRange }> 
             color: ${delta === 0 ? euiTheme.colors.textSubdued : textColor};
           `}
         >
-          {delta === 0 ? '—' : `${icon} ${formatTileNumber(Math.abs(delta))}`}
+          <span aria-hidden="true">
+            {delta === 0 ? '—' : `${icon} ${formatTileNumber(Math.abs(delta))}`}
+          </span>
+          <EuiScreenReaderOnly>
+            <span>{getDeltaDescription(delta, false)}</span>
+          </EuiScreenReaderOnly>
         </EuiText>
       </EuiToolTip>
     );

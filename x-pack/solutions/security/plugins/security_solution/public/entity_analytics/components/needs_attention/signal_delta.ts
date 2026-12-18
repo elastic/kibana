@@ -16,48 +16,48 @@ const TREND_DOWNWARD = '\u{2193}';
 const TREND_NONE = '=';
 
 export const notEnoughHistory = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.deltaNoHistory',
+  'xpack.securitySolution.entityAnalytics.needsAttention.deltaNoHistory',
   { defaultMessage: 'Not enough history' }
 );
 
 /** How much history the comparison needs: this period and the one before it. */
 const HISTORY_NEEDED: Record<TimeRange, string> = {
-  '24h': i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.history24h', {
+  '24h': i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.history24h', {
     defaultMessage: '48 hours',
   }),
-  '7d': i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.history7d', {
+  '7d': i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.history7d', {
     defaultMessage: '14 days',
   }),
-  '30d': i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.history30d', {
+  '30d': i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.history30d', {
     defaultMessage: '60 days',
   }),
 };
 
 export const getNotEnoughHistoryTooltip = (timeRange: TimeRange) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.deltaNoHistoryTip', {
+  i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.deltaNoHistoryTip', {
     defaultMessage:
       'Comparing needs twice the selected range of history: this period and the one before it. The comparison will be available after {duration} of data.',
     values: { duration: HISTORY_NEEDED[timeRange] },
   });
 
 export const COMPARISON_UNAVAILABLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.comparisonUnavailable',
+  'xpack.securitySolution.entityAnalytics.needsAttention.comparisonUnavailable',
   { defaultMessage: 'Comparison unavailable' }
 );
 
 export const COMPARISON_FAILURE_TOOLTIP: Record<TileDeltaFailure, string> = {
   delta: i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.comparisonFailedTip',
+    'xpack.securitySolution.entityAnalytics.needsAttention.comparisonFailedTip',
     { defaultMessage: "Couldn't load the previous period to compare with." }
   ),
   history: i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.historyCheckFailedTip',
+    'xpack.securitySolution.entityAnalytics.needsAttention.historyCheckFailedTip',
     { defaultMessage: "Couldn't check how much history is available to compare with." }
   ),
 };
 
 export const getVsPreviousPeriod = (timeRange: TimeRange) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.vsPreviousWindow', {
+  i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.vsPreviousWindow', {
     defaultMessage: 'vs. previous {window}',
     values: { window: timeRange },
   });
@@ -112,3 +112,36 @@ export const formatTileNumber = (value: number): string =>
 /** Delta text formatted like the main number, e.g. `+3`, `+1,627` or `+10.5K`. */
 export const formatDelta = (delta: number): string =>
   `${delta > 0 ? '+' : ''}${formatTileNumber(delta)}`;
+
+/** What a screen reader hears for the same note: the visible text is shorter. */
+export const notEnoughHistoryDescription = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.needsAttention.deltaNoHistoryDescription',
+  { defaultMessage: 'Not enough history to compare' }
+);
+
+/** What the delta row says, for a screen reader: the signed change, or that the history is too short. */
+export const getDeltaDescription = (
+  shownDelta: number | undefined,
+  showNoHistory: boolean
+): string | undefined => {
+  if (shownDelta === undefined) return showNoHistory ? notEnoughHistoryDescription : undefined;
+  if (shownDelta === 0) {
+    return i18n.translate(
+      'xpack.securitySolution.entityAnalytics.needsAttention.ariaLabelNoChange',
+      {
+        defaultMessage: 'No change compared with the previous period',
+      }
+    );
+  }
+  // Exact, even where the badge shortens it.
+  const amount = Math.abs(shownDelta).toLocaleString();
+  return shownDelta > 0
+    ? i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.ariaLabelUp', {
+        defaultMessage: 'Up {amount} compared with the previous period',
+        values: { amount },
+      })
+    : i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.ariaLabelDown', {
+        defaultMessage: 'Down {amount} compared with the previous period',
+        values: { amount },
+      });
+};
