@@ -10,6 +10,10 @@ import type { KibanaRole } from '@kbn/scout';
 const DATA_SOURCE_BY_ID_ROUTE_PATH = '/internal/data_federation/data_sources/{id}' as const;
 const DATA_SET_BY_ID_ROUTE_PATH = '/internal/data_federation/dataset/{id}' as const;
 
+export const DATA_SOURCE_TEST_API_PATH = '/internal/data_federation/data_sources/_test' as const;
+export const DATA_SOURCE_TEST_SUPPORTED_API_PATH =
+  `${DATA_SOURCE_TEST_API_PATH}/supported` as const;
+
 export const getDataSourceByIdApiPath = (id: string): string =>
   DATA_SOURCE_BY_ID_ROUTE_PATH.replace('{id}', encodeURIComponent(id));
 

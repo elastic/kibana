@@ -31,6 +31,7 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
     services: {
       dataSourcesClient: {
         add: jest.fn(),
+        isTestConnectionSupported: jest.fn().mockResolvedValue(false),
       },
       docLinks: mockDocLinks,
     },

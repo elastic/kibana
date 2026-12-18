@@ -1,5 +1,5 @@
 {
-  "sha1": "98491343c15debaa4276f63fbdeb7022f6e9fe9c",
+  "sha1": "ac60c111244d82a1c2034896050cd06003af7ac5",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -182,6 +182,26 @@
         "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/ui/tests/data_federation_mapping_fields.spec.ts",
         "line": 27,
         "column": 9
+      }
+    },
+    {
+      "id": "8e185a61f0c5076-8d13ad84874f34f",
+      "title": "ES|QL Data Federation — data source connection test reports an anonymous S3 data source as untestable without saving it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/ui/tests/data_federation_test_connection.spec.ts",
+        "line": 18,
+        "column": 14
       }
     }
   ]
