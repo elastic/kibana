@@ -21,6 +21,10 @@ const automationsLabel = i18n.translate('xpack.nightshift.automationsLabel', {
   defaultMessage: 'Automations',
 });
 
+const investigationsLabel = i18n.translate('xpack.nightshift.investigationsLabel', {
+  defaultMessage: 'Investigations',
+});
+
 const detectionsLabel = i18n.translate('xpack.nightshift.detectionsLabel', {
   defaultMessage: 'Detections',
 });
@@ -77,6 +81,11 @@ const automationsEbtProps = getEbtProps({
   element: NIGHTSHIFT_EBT_ELEMENTS.PAGE_HEADER,
 });
 
+const investigationsEbtProps = getEbtProps({
+  action: NIGHTSHIFT_EBT_ACTIONS.VIEW_INVESTIGATIONS,
+  element: NIGHTSHIFT_EBT_ELEMENTS.PAGE_HEADER,
+});
+
 const detectionsEbtProps = getEbtProps({
   action: NIGHTSHIFT_EBT_ACTIONS.VIEW_DETECTIONS,
   element: NIGHTSHIFT_EBT_ELEMENTS.PAGE_HEADER,
@@ -109,6 +118,8 @@ export interface NightshiftAppHeaderProps {
   knowledgeHref?: string;
   onSettingsClick?: () => void | Promise<void>;
   settingsHref?: string;
+  onInvestigationsClick?: () => void | Promise<void>;
+  investigationsHref?: string;
   onAutomationsClick?: () => void | Promise<void>;
   automationsHref?: string;
   onDetectionsClick?: () => void | Promise<void>;
@@ -128,6 +139,8 @@ export function NightshiftAppHeader({
   knowledgeHref,
   onSettingsClick,
   settingsHref,
+  onInvestigationsClick,
+  investigationsHref,
   onAutomationsClick,
   automationsHref,
   onDetectionsClick,
@@ -154,7 +167,22 @@ export function NightshiftAppHeader({
         },
       }),
       items: [
-        // Landing: Automations and Detections buttons; Settings in overflow.
+        // Landing: Investigations, Automations and Detections buttons; Settings in overflow.
+        ...(isLandingPage && onInvestigationsClick && investigationsHref
+          ? [
+              {
+                id: 'nightshiftInvestigations',
+                label: investigationsLabel,
+                iconType: 'listBullet' as const,
+                href: investigationsHref,
+                run: (params?: AppMenuRunActionParams) => {
+                  applyEbtProps(investigationsEbtProps, params);
+                  void onInvestigationsClick();
+                },
+                testId: 'nightshiftInvestigationsPrimaryAction',
+              },
+            ]
+          : []),
         ...(isLandingPage && onAutomationsClick && automationsHref
           ? [
               {
@@ -258,12 +286,14 @@ export function NightshiftAppHeader({
     [
       automationsHref,
       detectionsHref,
+      investigationsHref,
       isAutomationsPage,
       isDetectionPage,
       isLandingPage,
       knowledgeHref,
       onAutomationsClick,
       onDetectionsClick,
+      onInvestigationsClick,
       onKnowledgeClick,
       onSourcesClick,
       onSettingsClick,

@@ -239,6 +239,11 @@ export function NightshiftPage(): React.ReactElement | null {
     () => application.navigateToUrl(automationsHref),
     [application, automationsHref]
   );
+  const investigationsHref = application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/' });
+  const navigateToInvestigations = useCallback(
+    () => application.navigateToUrl(investigationsHref),
+    [application, investigationsHref]
+  );
   const isKnowledgePage = pathname === '/knowledge' || pathname.startsWith('/knowledge/');
   const isSourcesPage = pathname === '/sources' || pathname.startsWith('/sources/');
   const isDetectionPage = pathname === '/detections' || pathname.startsWith('/detections/');
@@ -386,6 +391,19 @@ export function NightshiftPage(): React.ReactElement | null {
         restrictWidth={false}
         pageSectionProps={{ paddingSize: 'none', css: pageBackgroundCss }}
       >
+        <NightshiftAppHeader
+          page="landing"
+          onInvestigationsClick={navigateToInvestigations}
+          investigationsHref={investigationsHref}
+          onAutomationsClick={canUseAutomations ? navigateToAutomations : undefined}
+          automationsHref={canUseAutomations ? automationsHref : undefined}
+          onDetectionsClick={navigateToDetections}
+          detectionsHref={detectionsHref}
+          onKnowledgeClick={navigateToKnowledge}
+          knowledgeHref={knowledgeHref}
+          onSettingsClick={canManageAndConfigure ? navigateToSettings : undefined}
+          settingsHref={canManageAndConfigure ? settingsHref : undefined}
+        />
         <HomepageV2Page />
       </ObservabilityPageTemplate>
     );

@@ -34,6 +34,9 @@ jest.mock('../pages/landing/app', () => ({
 jest.mock('../pages/automations/automations_page', () => ({
   AutomationsPage: () => <div data-test-subj="automationsPageStub" />,
 }));
+jest.mock('../pages/homepage_v2/page', () => ({
+  HomepageV2Page: () => <div data-test-subj="homepageV2PageStub" />,
+}));
 jest.mock('../pages/landing/onboarding/onboarding', () => ({
   NightshiftOnboarding: () => <div data-test-subj="nightshiftOnboardingStub" />,
 }));
@@ -534,6 +537,21 @@ describe('NightshiftPage', () => {
       await act(async () => fireEvent.click(settingsLink));
       expect(navigateToUrl).toHaveBeenLastCalledWith(
         '/app/nightshift/settings/investigations?origin=automations'
+      );
+    });
+
+    it('links homepage v2 to the investigations and automations pages', async () => {
+      withServices({ nightshiftInvestigations: { investigationsClient: { fetch: jest.fn() } } });
+      renderPage('/homepage-v2');
+
+      expect(await screen.findByTestId('homepageV2PageStub')).toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftInvestigationsPrimaryAction')).toHaveAttribute(
+        'href',
+        '/app/nightshift/'
+      );
+      expect(screen.getByTestId('nightshiftAutomationsPrimaryAction')).toHaveAttribute(
+        'href',
+        '/app/nightshift/automations'
       );
     });
 
