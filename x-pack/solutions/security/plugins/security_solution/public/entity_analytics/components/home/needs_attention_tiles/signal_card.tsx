@@ -23,7 +23,22 @@ import { useElasticChartsTheme } from '@kbn/charts-theme';
 import { i18n } from '@kbn/i18n';
 
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
-import type { SignalCardData, TileDeltaFailure } from './data';
+import type { SignalCardData } from './data';
+import {
+  COMPARISON_FAILURE_TOOLTIP,
+  COMPARISON_UNAVAILABLE,
+  formatDelta,
+  formatTileNumber,
+  getNotEnoughHistoryTooltip,
+  getTrendReversedBadgeColors,
+  getVsPreviousPeriod,
+  notEnoughHistory,
+} from '../../needs_attention/signal_delta';
+import {
+  CHANGE_SKELETON_LABEL,
+  COUNT_SKELETON_LABEL,
+  NOT_AVAILABLE,
+} from '../../needs_attention/translations';
 
 export interface SignalCardProps {
   card: SignalCardData;
@@ -52,62 +67,11 @@ const SELECTED_DOT_SIZE = 20;
 /** How far the dot sits outside the filter icon's top-right corner. */
 const SELECTED_DOT_OFFSET = 8;
 
-const TREND_UPWARD = '\u{2191}';
-const TREND_DOWNWARD = '\u{2193}';
-const TREND_NONE = '=';
-
-const notEnoughHistory = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.deltaNoHistory',
-  { defaultMessage: 'Not enough history' }
-);
-
 /** What a screen reader hears for the same note: the visible text is shorter. */
 const notEnoughHistoryDescription = i18n.translate(
   'xpack.securitySolution.entityAnalytics.facelift.signalCard.deltaNoHistoryDescription',
   { defaultMessage: 'Not enough history to compare' }
 );
-
-/** How much history the comparison needs: this period and the one before it. */
-const HISTORY_NEEDED: Record<TimeRange, string> = {
-  '24h': i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.history24h', {
-    defaultMessage: '48 hours',
-  }),
-  '7d': i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.history7d', {
-    defaultMessage: '14 days',
-  }),
-  '30d': i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.history30d', {
-    defaultMessage: '60 days',
-  }),
-};
-
-const getNotEnoughHistoryTooltip = (timeRange: TimeRange) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.deltaNoHistoryTip', {
-    defaultMessage:
-      'Comparing needs twice the selected range of history: this period and the one before it. The comparison will be available after {duration} of data.',
-    values: { duration: HISTORY_NEEDED[timeRange] },
-  });
-
-const COMPARISON_UNAVAILABLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.comparisonUnavailable',
-  { defaultMessage: 'Comparison unavailable' }
-);
-
-const COMPARISON_FAILURE_TOOLTIP: Record<TileDeltaFailure, string> = {
-  delta: i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.comparisonFailedTip',
-    { defaultMessage: "Couldn't load the previous period to compare with." }
-  ),
-  history: i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.historyCheckFailedTip',
-    { defaultMessage: "Couldn't check how much history is available to compare with." }
-  ),
-};
-
-const getVsPreviousPeriod = (timeRange: TimeRange) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.vsPreviousWindow', {
-    defaultMessage: 'vs. previous {window}',
-    values: { window: timeRange },
-  });
 
 /** Matches Elastic Charts metric title/subtitle truncation (line clamp). */
 const metricLineClamp = (maxLines: number) => css`
@@ -119,56 +83,6 @@ const metricLineClamp = (maxLines: number) => css`
   white-space: pre-line;
   min-inline-size: 0;
 `;
-
-interface TrendBadgeColors {
-  backgroundColor: string;
-  textColor: string;
-  icon: string;
-}
-
-/**
- * Lens CompareTo secondary-metric palette with Trend reversed: for these tiles an increase is
- * bad (red) and a decrease is good (green); no change is grey.
- */
-const getTrendReversedBadgeColors = (
-  delta: number,
-  euiTheme: ReturnType<typeof useEuiTheme>['euiTheme']
-): TrendBadgeColors => {
-  if (delta === 0) {
-    return {
-      backgroundColor: euiTheme.colors.backgroundLightText,
-      textColor: euiTheme.colors.textParagraph,
-      icon: TREND_NONE,
-    };
-  }
-  return delta < 0
-    ? {
-        backgroundColor: euiTheme.colors.backgroundLightSuccess,
-        textColor: euiTheme.colors.textSuccess,
-        icon: TREND_DOWNWARD,
-      }
-    : {
-        backgroundColor: euiTheme.colors.backgroundLightDanger,
-        textColor: euiTheme.colors.textDanger,
-        icon: TREND_UPWARD,
-      };
-};
-
-/** From this size on, a tile number is shortened: precision at that scale does not help triage. */
-const COMPACT_NUMBER_FROM = 10_000;
-
-/** A tile number: exact below 10,000 (`5,678`), shortened from there (`10K`, `10.5K`, `1.2M`). */
-const formatTileNumber = (value: number): string =>
-  Math.abs(value) >= COMPACT_NUMBER_FROM
-    ? // Kibana's locale rather than the browser's, so the suffix matches the UI language (`K`, not en-GB `k`).
-      new Intl.NumberFormat(i18n.getLocale(), {
-        notation: 'compact',
-        maximumFractionDigits: 1,
-      }).format(value)
-    : value.toLocaleString();
-
-/** Delta text formatted like the main number, e.g. `+3`, `+1,627` or `+10.5K`. */
-const formatDelta = (delta: number): string => `${delta > 0 ? '+' : ''}${formatTileNumber(delta)}`;
 
 /** What the delta row says, for a screen reader: the signed change, or that the history is too short. */
 const getDeltaDescription = (
@@ -469,21 +383,6 @@ const unfilterTableTooltip = (title: string) =>
     defaultMessage: 'Unfilter table: {title}',
     values: { title },
   });
-
-const NOT_AVAILABLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.notAvailable',
-  { defaultMessage: 'N/A' }
-);
-
-/** What a screen reader calls the skeletons while the tile loads. */
-const COUNT_SKELETON_LABEL = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.countSkeletonLabel',
-  { defaultMessage: 'Count' }
-);
-const CHANGE_SKELETON_LABEL = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.changeSkeletonLabel',
-  { defaultMessage: 'Change' }
-);
 
 /** Where the count will be while it loads. */
 const CountSkeleton: React.FC = () => {
