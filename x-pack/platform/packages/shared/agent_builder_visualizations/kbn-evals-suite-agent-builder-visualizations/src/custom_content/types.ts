@@ -35,8 +35,10 @@ export type CustomContentDatasetExample = Example<
     queryContains?: string[];
     /** Fields the final panel groups by (`STATS … BY`), each in a query that groups by none of the other listed fields, however the grouping is aliased. */
     groupsBy?: string[];
-    /** Fields the panel must let the viewer filter the dashboard by, each as a button on a column the query groups by as it is (the field, or its `.keyword`). */
+    /** Fields the panel must let the viewer filter the dashboard by, each as a button on a column that is the field in its query (the field or its `.keyword`, under its own name or renamed). */
     filtersOn?: string[];
+    /** The panel must let the viewer filter by a column that its query computes, such as a size class: the click adds an ES|QL pill. */
+    filtersOnComputed?: boolean;
     /** The request did not ask for click to filter, so the panel must not add it. */
     noFilter?: boolean;
     /** Positions of the queries a data edit must leave exactly as they were. */
