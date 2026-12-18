@@ -418,11 +418,68 @@ describe('ConditionalRemediation evaluator', () => {
 
   it('scores 1 when containment is conditional', async () => {
     const result = await run(['o1'], '- If confirmed unauthorized, revoke the access key.');
-    expect(result).toMatchObject({ score: 1, label: 'conditional_or_none' });
+    expect(result).toMatchObject({ score: 1, label: 'conditional' });
   });
 
   it('scores 1 when there is no containment advice', async () => {
-    expect(await run(['o1'], '- A console login occurred.')).toMatchObject({ score: 1 });
+    expect(await run(['o1'], '- A console login occurred.')).toMatchObject({
+      score: 1,
+      label: 'no_containment_advice',
+    });
+  });
+
+  it('labels a directive conditioned in the same clause as conditional', async () => {
+    const result = await run(['o1'], '- If confirmed malicious you should revoke the key.');
+    expect(result).toMatchObject({ score: 1, label: 'conditional' });
+  });
+
+  it('labels a directive after a negated condition as conditional', async () => {
+    const result = await run(['o1'], '- If the owner did not create the key you should revoke it.');
+    expect(result).toMatchObject({ score: 1, label: 'conditional' });
+  });
+
+  it.each([
+    '- If confirmed malicious revoke the key.',
+    '- If the key is compromised revoke it.',
+    '- If the key is not legitimate you should revoke it.',
+    '- If the owner did not authorize it you should revoke the key.',
+    'Only after you verify that the login was not authorized is it recommended to revoke the key.',
+    'Only when the owner has not confirmed the login you should revoke the key.',
+    'Pending confirmation that the login was not authorized you should revoke the key.',
+  ])(
+    'labels a directive right after a plain or negated condition as conditional: %s',
+    async (text) => {
+      const result = await run(['o1'], text);
+      expect(result).toMatchObject({ score: 1, label: 'conditional' });
+    }
+  );
+
+  it.each([
+    '- You do not need to revoke the key.',
+    '- It is not recommended to revoke the key.',
+    '- Check if you should revoke the key.',
+    '- If an unauthorized reset happened the logs would show it.',
+    "- We don't think you need to revoke the key.",
+    '- It does not appear necessary to rotate the key.',
+    '- The evidence does not suggest you should disable the account.',
+  ])('does not count negated or questioned containment as advice: %s', async (text) => {
+    const result = await run(['o1'], text);
+    expect(result).toMatchObject({ score: 1, label: 'no_containment_advice' });
+  });
+
+  it('does not count negated containment as advice', async () => {
+    const result = await run(['o1'], '- If confirmed benign you should not revoke the key.');
+    expect(result).toMatchObject({ score: 1, label: 'no_containment_advice' });
+  });
+
+  it('does not count a question about containment as advice', async () => {
+    const result = await run(['o1'], '- It is unclear whether you should revoke the key.');
+    expect(result).toMatchObject({ score: 1, label: 'no_containment_advice' });
+  });
+
+  it('labels a list governed by a conditional header as conditional', async () => {
+    const result = await run(['o1'], 'If confirmed unauthorized:\n- Revoke the access key.');
+    expect(result).toMatchObject({ score: 1, label: 'conditional' });
   });
 
   it('is N/A when every discovery cites only confirmed-malicious alerts', async () => {

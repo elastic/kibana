@@ -624,6 +624,50 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       );
     });
 
+    describe('the writing instructions', () => {
+      const message = (): string => String(analyze?.with?.message).replace(/\s+/g, ' ');
+
+      it('limits the summary to three sentences with no heading', () => {
+        expect(message()).toContain('at most three sentences, no heading');
+      });
+
+      it('has the summary say which findings backed the attack, which found nothing, and why', () => {
+        expect(message()).toContain(
+          'which findings backed the attack, which could not be checked or found nothing, and why that adds up to the verdict'
+        );
+      });
+
+      it('asks an inconclusive summary for one line on what would settle it', () => {
+        expect(message()).toContain('what would settle it');
+        expect(message()).toContain('A forensic run on HOST-1 would settle it.');
+      });
+
+      it('puts the findings that decided the verdict first in the rationale', () => {
+        expect(message()).toContain('the findings that decided the verdict first');
+      });
+
+      it('keeps check names, result words, and full ids out of the text analysts read', () => {
+        expect(message()).toContain(
+          'Use plain words in summary_markdown and rationale_markdown. Do not use check names'
+        );
+        expect(message()).toContain('full ids');
+      });
+
+      it('does not repeat a banned word when describing what was not checked', () => {
+        expect(message()).not.toContain('which were skipped or found nothing');
+      });
+
+      it('names the empty sources in plain words', () => {
+        expect(message()).toContain(
+          '"host and user records" for the entity store, "endpoint events" for the raw events'
+        );
+      });
+
+      it('no longer asks the summary to quote the id it rests on', () => {
+        expect(message()).not.toContain('the id it rests on');
+      });
+    });
+
     it('tells the agent a truncated entity or event list cannot clear the attack', () => {
       expect(String(analyze?.with?.message)).toContain(
         'A truncated entity or raw-event list is missing evidence and cannot clear an attack.'
@@ -646,6 +690,51 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       expect(String(analyze?.with?.message)).toContain(
         'A risk score or severity on a cited alert weighs how strong that parent is.'
       );
+    });
+
+    describe('the process_parent check', () => {
+      const processParentCheck = (): string => {
+        const message = String(analyze?.with?.message);
+        const [, check = ''] =
+          /\n\s*(3\. process_parent[\s\S]*?)(?=\n\s*4\. network_destination)/.exec(message) ?? [];
+        return check.replace(/\s+/g, ' ').trim();
+      };
+
+      it('says the parent name is caller-controlled, by masquerading or PID spoofing', () => {
+        expect(processParentCheck()).toContain(
+          'process.parent.name is caller-controlled: a renamed or copied binary can carry any name (masquerading, T1036.005), and parent PID spoofing (T1134.004) can make a genuine process the recorded parent.'
+        );
+      });
+
+      it('treats a management-style parent as neutral when the real parent pid is set', () => {
+        expect(processParentCheck()).toContain(
+          'process.parent.Ext.real.pid is set only when the process that created the child differs from the recorded parent, so a management-style parent is neutral whenever it is set.'
+        );
+      });
+
+      it('contradicts only when the parent is shown to be genuine', () => {
+        expect(processParentCheck()).toContain(
+          'contradicts only when the same event also shows the parent is genuine: its executable is at the vendor install path and its code signature is trusted.'
+        );
+      });
+
+      it('treats a name without that evidence as neutral', () => {
+        expect(processParentCheck()).toContain(
+          'A management-looking name alone, with no executable, an unexpected path, or an unsigned or untrusted signature, is neutral.'
+        );
+      });
+
+      it('treats a management-style parent the attack or the events call spoofed as neutral', () => {
+        expect(processParentCheck()).toContain(
+          'A management-style parent that the Attack Discovery or an event calls spoofed or masquerading is neutral.'
+        );
+      });
+
+      it('keeps an office program or browser as support whatever the attack says', () => {
+        expect(processParentCheck()).toContain(
+          'An office program or browser supports, whatever the Attack Discovery says about it.'
+        );
+      });
     });
 
     it('accepts a path of pivots as alert linkage', () => {
@@ -1017,6 +1106,18 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       });
     });
 
+    it('returns the parent path and signature the process_parent check needs', () => {
+      expect(analysis.consts?.event_fields).toEqual(
+        expect.arrayContaining([
+          'process.parent.name',
+          'process.parent.executable',
+          'process.parent.code_signature.status',
+          'process.parent.code_signature.subject_name',
+          'process.parent.Ext.real.pid',
+        ])
+      );
+    });
+
     it('reads the same field list in all four event searches', () => {
       const eventSearches = [
         'load_events_by_host_id',
@@ -1290,7 +1391,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('says why in the summary', () => {
         expect(renderIncomplete('summary_markdown', 'false_positive', true)).toBe(
-          'Some endpoint events could not be read from every cluster, so this cannot be cleared as a false positive.'
+          'Some endpoint events could not be read, so this cannot be cleared as a false positive. Running the analysis again once the events can be read should settle it.'
         );
       });
 
@@ -1334,13 +1435,15 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
               },
             }
           )
-        ).toBe('Evidence was truncated, so this cannot be cleared as a false positive.');
+        ).toBe(
+          'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
+        );
       });
     });
 
     it('replaces the summary when truncation blocks a clear', () => {
       expect(render('summary_markdown', 51, 10, 'false_positive', 'Cleared.')).toBe(
-        'Evidence was truncated, so this cannot be cleared as a false positive.'
+        'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
       );
     });
 
@@ -1366,7 +1469,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('replaces the summary when the incomplete lookup blocks a clear', () => {
         expect(renderWithKeys('summary_markdown', 'false_positive', true)).toBe(
-          'Evidence was truncated, so this cannot be cleared as a false positive.'
+          'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
         );
       });
 
@@ -1599,7 +1702,9 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
             },
           }
         )
-      ).toBe('A cited world-check id is not in the evidence, so this cannot be classified.');
+      ).toBe(
+        'The analysis pointed to evidence that was not among the data reviewed, so it cannot be classified. Running the analysis again may settle it.'
+      );
     });
 
     it('returns the model summary when every cited id was returned', () => {

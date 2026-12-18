@@ -11,7 +11,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { Recording, ResponseFixture } from '@kbn/connector-emulate';
 import { z } from '@kbn/zod/v4';
-import { responseOverridesSchema, toResponseFixtures } from './fixtures';
+import { responseOverridesSchema, toResponseFixtures } from '../common/fixtures';
 
 /** The folder of a connector's `vendor_api` that holds its recorded vendor responses. */
 export const RECORDINGS = 'recordings';

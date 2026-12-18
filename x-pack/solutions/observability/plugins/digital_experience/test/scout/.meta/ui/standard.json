@@ -1,5 +1,5 @@
 {
-  "sha1": "a31d867cf77b35979840a4f8b3c2214b22e34e26",
+  "sha1": "b07387f7a0399c3ee162ed7fec566a5847c95632",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -260,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 401,
-        "column": 18
+        "line": 416,
+        "column": 46
       }
     },
     {
@@ -274,7 +274,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 467,
+        "line": 487,
         "column": 13
       }
     },
@@ -345,6 +345,20 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_network_traces_only.spec.ts",
         "line": 37,
+        "column": 28
+      }
+    },
+    {
+      "id": "9d017bb1a99325a-18adbf334a53bcb",
+      "title": "Digital Experience mobile views ranks the screens, sorts them, and filters the application to a clicked one",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_views.spec.ts",
+        "line": 26,
         "column": 28
       }
     },
