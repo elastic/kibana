@@ -136,4 +136,80 @@ describe('useListWorkflows', () => {
       expect.objectContaining({ refetchOnWindowFocus: true })
     );
   });
+
+  describe('when the user lacks the Workflows read privilege', () => {
+    const forbiddenError = {
+      body: { error: 'Forbidden', message: 'Forbidden', statusCode: 403 },
+      response: { status: 403 },
+    };
+
+    const renderForbiddenHook = () => {
+      const mockHttp = {
+        get: jest.fn().mockRejectedValue(forbiddenError),
+      } as unknown as HttpSetup;
+
+      mockUseKibana.mockReturnValue({ services: { http: mockHttp } } as unknown as ReturnType<
+        typeof useKibana
+      >);
+
+      return { mockHttp, ...renderHook(() => useListWorkflows(), { wrapper }) };
+    };
+
+    it('reports isForbidden when the list request is rejected with a 403', async () => {
+      const { result } = renderForbiddenHook();
+
+      await waitFor(() => {
+        expect(result.current.isForbidden).toBe(true);
+      });
+    });
+
+    it('does not retry a 403 response', async () => {
+      const { mockHttp, result } = renderForbiddenHook();
+
+      await waitFor(() => {
+        expect(result.current.isError).toBe(true);
+      });
+
+      expect(mockHttp.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('still retries other errors a limited number of times', () => {
+      const useQuerySpy = jest.spyOn(ReactQuery, 'useQuery');
+
+      const mockHttp = { get: jest.fn() } as unknown as HttpSetup;
+
+      mockUseKibana.mockReturnValue({ services: { http: mockHttp } } as unknown as ReturnType<
+        typeof useKibana
+      >);
+
+      renderHook(() => useListWorkflows(), { wrapper });
+
+      const { retry } = useQuerySpy.mock.calls[0][0] as unknown as {
+        retry: (failureCount: number, error: unknown) => boolean;
+      };
+      const serverError = { response: { status: 500 } };
+
+      expect(retry(0, serverError)).toBe(true);
+      expect(retry(3, serverError)).toBe(false);
+      expect(retry(0, forbiddenError)).toBe(false);
+    });
+  });
+
+  it('does not report isForbidden when the list request succeeds', async () => {
+    const mockHttp = {
+      get: jest.fn().mockResolvedValue({ results: [], total: 0 }),
+    } as unknown as HttpSetup;
+
+    mockUseKibana.mockReturnValue({ services: { http: mockHttp } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+
+    const { result } = renderHook(() => useListWorkflows(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(result.current.isForbidden).toBe(false);
+  });
 });

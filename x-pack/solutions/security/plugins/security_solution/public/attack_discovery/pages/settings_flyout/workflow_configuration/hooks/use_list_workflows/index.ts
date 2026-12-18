@@ -9,6 +9,20 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@kbn/react-query';
 import { useKibana } from '../../../../../../common/lib/kibana';
 
+const FORBIDDEN_STATUS_CODE = 403;
+const MAX_FAILURE_COUNT = 3;
+
+interface MaybeHttpError {
+  body?: { statusCode?: number };
+  response?: { status?: number };
+}
+
+const isForbiddenError = (error: unknown): boolean => {
+  const { body, response } = (error ?? {}) as MaybeHttpError;
+
+  return (body?.statusCode ?? response?.status) === FORBIDDEN_STATUS_CODE;
+};
+
 export const WORKFLOWS_QUERY_KEY = ['attack_discovery', 'workflows', 'list'];
 
 interface WorkflowSearchResult {
@@ -46,10 +60,14 @@ export const useListWorkflows = () => {
     },
     queryKey: WORKFLOWS_QUERY_KEY,
     refetchOnWindowFocus: true,
+    // A missing privilege will not resolve by retrying, so surface it right away
+    retry: (failureCount, error) => !isForbiddenError(error) && failureCount < MAX_FAILURE_COUNT,
   });
 
   return {
     ...result,
+    /** `true` when listing workflows was rejected because the user lacks the Workflows read privilege */
+    isForbidden: result.isError && isForbiddenError(result.error),
     data: result.data?.results.map((r) => ({
       ...r,
       managed: r.managed,

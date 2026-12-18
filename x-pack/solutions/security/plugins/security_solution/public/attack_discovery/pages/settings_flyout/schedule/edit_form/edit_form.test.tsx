@@ -398,6 +398,7 @@ describe('EditForm', () => {
         isError: false,
         isFetched: true,
         isFetchedAfterMount: true,
+        isForbidden: false,
         isFetching: false,
         isInitialLoading: false,
         isLoading: false,

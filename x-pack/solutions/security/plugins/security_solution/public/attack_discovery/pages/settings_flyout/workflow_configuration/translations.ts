@@ -266,6 +266,14 @@ export const NO_CUSTOM_WORKFLOWS_AVAILABLE_MESSAGE = i18n.translate(
   }
 );
 
+export const WORKFLOWS_READ_PRIVILEGE_REQUIRED_MESSAGE = i18n.translate(
+  'xpack.securitySolution.attackDiscovery.workflowConfiguration.workflowsReadPrivilegeRequiredMessage',
+  {
+    defaultMessage:
+      'Your role cannot list workflows. Ask your administrator to grant the Workflows read privileges to choose custom workflows.',
+  }
+);
+
 export const CREATE_A_WORKFLOW_LINK_LABEL = i18n.translate(
   'xpack.securitySolution.attackDiscovery.workflowConfiguration.createAWorkflowLinkLabel',
   {
