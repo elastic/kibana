@@ -1,0 +1,14 @@
+steps:
+  - command: .buildkite/scripts/steps/serverless_roles_sync.sh
+    label: Serverless Project Roles Sync
+    timeout_in_minutes: 30
+    # Two commits to elasticsearch-controller in quick succession would otherwise race on the
+    # same branch, and the later build could lose to the earlier one.
+    concurrency: 1
+    concurrency_group: 'kibana/serverless-roles-sync'
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      machineType: n2-standard-2
+      preemptible: true
