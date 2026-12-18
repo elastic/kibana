@@ -237,4 +237,41 @@ describe('generateSchema', () => {
 
     expect(parsed).toEqual({ kind: 'idea', config: { value: 42 }, headers: { accept: 'json' } });
   });
+
+  it('keeps the nested fields that a branch adds to a root object', () => {
+    const workflow = buildWorkflow({
+      definition: {
+        name: 'Test',
+        version: '1',
+        enabled: true,
+        steps: [],
+        triggers: [
+          {
+            type: 'manual',
+            inputs: {
+              properties: {
+                kind: { type: 'string' },
+                config: { type: 'object', properties: { name: { type: 'string' } } },
+              },
+              if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+              then: {
+                properties: { config: { properties: { email: { type: 'string' } } } },
+              },
+            },
+          },
+        ],
+      } as WorkflowDetailDto['definition'],
+    });
+
+    const schema = generateSchema({ workflow });
+    const jsonSchema = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' });
+
+    expect(schema.parse({ kind: 'bug', config: { name: 'a', email: 'a@example.com' } })).toEqual({
+      kind: 'bug',
+      config: { name: 'a', email: 'a@example.com' },
+    });
+    expect(
+      Object.keys((jsonSchema.properties?.config as { properties?: object }).properties ?? {})
+    ).toEqual(['name', 'email']);
+  });
 });

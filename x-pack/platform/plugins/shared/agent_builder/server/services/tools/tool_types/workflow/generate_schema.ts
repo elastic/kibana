@@ -9,7 +9,7 @@ import { z } from '@kbn/zod/v4';
 import type { WorkflowDetailDto } from '@kbn/workflows/types/v1';
 import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { extractNormalizedInputsFromYaml } from '@kbn/workflows/spec/lib/field_conversion';
-import type { JSONSchema7 } from 'json-schema';
+import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 
 // Simple JSON Schema to Zod converter for basic types
 function convertJsonSchemaToZodSimple(schema: JSONSchema7): z.ZodTypeAny {
@@ -46,7 +46,10 @@ function convertJsonSchemaToZodSimple(schema: JSONSchema7): z.ZodTypeAny {
           }
           shape[key] = zodProp;
         }
-        return z.object(shape);
+        // A map that also names some keys keeps its other entries.
+        return schema.additionalProperties && typeof schema.additionalProperties === 'object'
+          ? z.object(shape).catchall(z.any())
+          : z.object(shape);
       }
       return z.record(z.string(), z.any());
     }
@@ -54,6 +57,24 @@ function convertJsonSchemaToZodSimple(schema: JSONSchema7): z.ZodTypeAny {
       return z.any();
   }
 }
+
+// Adds the nested field names that a branch declares and the root field lacks, with no type: the
+// run checks them against the active branch.
+const withBranchFieldNames = (root: JSONSchema7, all: JSONSchema7 | undefined): JSONSchema7 => {
+  if (!root.properties || !all?.properties) {
+    return root;
+  }
+  const properties: Record<string, JSONSchema7Definition> = { ...root.properties };
+  for (const [name, field] of Object.entries(all.properties)) {
+    const current = properties[name];
+    if (current === undefined) {
+      properties[name] = {};
+    } else if (typeof current === 'object' && typeof field === 'object') {
+      properties[name] = withBranchFieldNames(current, field);
+    }
+  }
+  return { ...root, properties };
+};
 
 export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z.ZodObject<any> => {
   if (!workflow.definition) {
@@ -67,10 +88,14 @@ export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z
   // A root field keeps its own schema. A field that only an `if`/`then`/`else` branch declares
   // is optional and gets no default: the run applies the rules and the defaults of the branch.
   const rootProperties = normalizedInputs?.properties ?? {};
-  const properties = {
-    ...getAllConditionalFields(normalizedInputs)?.properties,
-    ...rootProperties,
-  };
+  const allProperties = getAllConditionalFields(normalizedInputs)?.properties ?? {};
+  const properties = { ...allProperties };
+  for (const [name, field] of Object.entries(rootProperties)) {
+    properties[name] = withBranchFieldNames(
+      field as JSONSchema7,
+      allProperties[name] as JSONSchema7 | undefined
+    );
+  }
   if (Object.keys(properties).length === 0) {
     return z.object({});
   }
