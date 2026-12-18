@@ -4484,6 +4484,7 @@
               "connector",
               "create_case",
               "description",
+              "private",
               "pushed",
               "settings",
               "severity",
@@ -4899,6 +4900,12 @@
         ],
         "example": "cases"
       },
+      "case_private": {
+        "type": "boolean",
+        "x-state": "Technical preview",
+        "description": "Whether the case is private. Requires the `xpack.cases.privateCases.enabled` setting; when the setting is off, requests that contain this field are rejected. Making a case private also requires an Enterprise license. A private case always has at least one assignee: the user who makes the case private is added as an assignee, a request that would leave the case without assignees is rejected, and so is removing the last assignee of a private case. This field is returned only for cases that have had it set; a case without it is not private. In this release a private case is still readable by every user who can read cases.\n",
+        "example": true
+      },
       "settings": {
         "type": "object",
         "description": "An object that contains the case settings.",
@@ -5009,6 +5016,9 @@
           },
           "owner": {
             "$ref": "#/components/schemas/owner"
+          },
+          "private": {
+            "$ref": "#/components/schemas/case_private"
           },
           "settings": {
             "$ref": "#/components/schemas/settings"
@@ -5819,6 +5829,9 @@
           "owner": {
             "$ref": "#/components/schemas/owner"
           },
+          "private": {
+            "$ref": "#/components/schemas/case_private"
+          },
           "settings": {
             "$ref": "#/components/schemas/settings"
           },
@@ -6035,6 +6048,9 @@
                   "description": "The identifier for the case.",
                   "type": "string",
                   "maxLength": 30000
+                },
+                "private": {
+                  "$ref": "#/components/schemas/case_private"
                 },
                 "settings": {
                   "$ref": "#/components/schemas/settings"
@@ -8251,6 +8267,14 @@
           }
         }
       },
+      "payload_private": {
+        "type": "object",
+        "properties": {
+          "private": {
+            "$ref": "#/components/schemas/case_private"
+          }
+        }
+      },
       "payload_pushed": {
         "type": "object",
         "properties": {
@@ -8576,6 +8600,9 @@
                 "$ref": "#/components/schemas/payload_description"
               },
               {
+                "$ref": "#/components/schemas/payload_private"
+              },
+              {
                 "$ref": "#/components/schemas/payload_pushed"
               },
               {
@@ -8620,6 +8647,7 @@
               "description",
               "extended_fields",
               "observables",
+              "private",
               "pushed",
               "settings",
               "severity",

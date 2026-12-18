@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { CaseStatuses } from '@kbn/cases-components/src/status/types';
 import { Settings } from '../../../bundled-types.gen';
 import {
@@ -109,20 +109,27 @@ const CaseBaseFields = {
    * Observables
    */
   observables: z.array(CaseObservableSchema),
+  /**
+   * Technical preview. Whether the case is private. Absent means not private.
+   */
+  private: lazySchema(() => z.boolean().optional()),
 };
 
-export const CaseBaseOptionalFieldsSchema = z.object({
-  description: z.string().optional(),
-  tags: z.array(z.string()).optional(),
-  title: z.string().optional(),
-  connector: CaseConnectorSchema.optional(),
-  severity: CaseSeveritySchema.optional(),
-  assignees: CaseAssigneesSchema.optional(),
-  category: z.string().nullable().optional(),
-  customFields: CaseCustomFieldsSchema.optional(),
-  settings: CaseSettingsSchema.optional(),
-  observables: z.array(CaseObservableSchema).optional(),
-});
+export const CaseBaseOptionalFieldsSchema = lazySchema(() =>
+  z.object({
+    description: z.string().optional(),
+    tags: z.array(z.string()).optional(),
+    title: z.string().optional(),
+    connector: CaseConnectorSchema.optional(),
+    severity: CaseSeveritySchema.optional(),
+    assignees: CaseAssigneesSchema.optional(),
+    category: z.string().nullable().optional(),
+    customFields: CaseCustomFieldsSchema.optional(),
+    settings: CaseSettingsSchema.optional(),
+    observables: z.array(CaseObservableSchema).optional(),
+    private: z.boolean().optional(),
+  })
+);
 
 const CaseBasicSchema = z.object({
   /**

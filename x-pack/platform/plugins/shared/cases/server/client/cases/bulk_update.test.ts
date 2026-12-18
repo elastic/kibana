@@ -40,6 +40,7 @@ import { mockObservablesPreviewSearchFailure } from '../../services/mocks';
 import { Operations } from '../../authorization';
 import type { UserActionEvent } from '../../services/user_actions/types';
 import { bulkUpdate, getOperationsToAuthorize } from './bulk_update';
+import { ConfigSchema } from '../../config';
 
 describe('update', () => {
   const cases = {
@@ -5167,6 +5168,156 @@ describe('update', () => {
 
       expect(error.boomify().output.statusCode).toBe(400);
       expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('private cases', () => {
+    const privateCase = (attributes = {}): CaseSavedObjectTransformed => ({
+      ...mockCases[0],
+      attributes: { ...mockCases[0].attributes, ...attributes },
+    });
+
+    const getArgs = ({
+      stored,
+      enabled = true,
+      isEnterprise = true,
+    }: {
+      stored: CaseSavedObjectTransformed;
+      enabled?: boolean;
+      isEnterprise?: boolean;
+    }) => {
+      const clientArgs = createCasesClientMockArgs();
+      clientArgs.config = ConfigSchema.validate({ privateCases: { enabled } });
+      clientArgs.services.licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      clientArgs.services.licensingService.isAtLeastEnterprise.mockResolvedValue(isEnterprise);
+      clientArgs.services.caseService.getCases.mockResolvedValue({ saved_objects: [stored] });
+      clientArgs.services.caseService.getAllCaseComments.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        per_page: 10,
+        page: 1,
+      });
+      clientArgs.services.caseService.patchCases.mockResolvedValue({ saved_objects: [stored] });
+      clientArgs.services.attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(
+        new Map()
+      );
+      clientArgs.services.userActionService.getMultipleCasesUserActionsTotal.mockResolvedValue({
+        [stored.id]: 0,
+      });
+      return clientArgs;
+    };
+
+    const request = (overrides: Record<string, unknown>) => ({
+      cases: [{ id: mockCases[0].id, version: mockCases[0].version ?? '', ...overrides }],
+    });
+
+    it('rejects private with the flag off and does not write', async () => {
+      const clientArgs = getArgs({ stored: privateCase(), enabled: false });
+
+      await expect(
+        bulkUpdate(request({ private: true }), clientArgs, casesClientMock)
+      ).rejects.toThrow('Private cases are not enabled');
+      expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
+    });
+
+    it('is forbidden to make a case private without an Enterprise license', async () => {
+      const clientArgs = getArgs({
+        stored: privateCase({ assignees: [{ uid: 'a' }] }),
+        isEnterprise: false,
+      });
+
+      await expect(
+        bulkUpdate(request({ private: true }), clientArgs, casesClientMock)
+      ).rejects.toThrow('Enterprise license');
+      expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
+    });
+
+    it('rejects making a case without assignees private', async () => {
+      const clientArgs = getArgs({ stored: privateCase({ assignees: [] }) });
+
+      await expect(
+        bulkUpdate(request({ private: true }), clientArgs, casesClientMock)
+      ).rejects.toThrow('A private case must have at least one assignee');
+      expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
+    });
+
+    it('makes a case private, adds the acting user and authorizes assigning', async () => {
+      const clientArgs = getArgs({ stored: privateCase({ assignees: [{ uid: 'a' }] }) });
+
+      await bulkUpdate(request({ private: true }), clientArgs, casesClientMock);
+
+      const [{ cases: patched }] = clientArgs.services.caseService.patchCases.mock.calls[0];
+      expect(patched[0].updatedAttributes).toEqual(
+        expect.objectContaining({
+          private: true,
+          assignees: [{ uid: 'a' }, { uid: clientArgs.user.profile_uid }],
+        })
+      );
+      expect(clientArgs.authorization.ensureAuthorized).toHaveBeenCalledWith(
+        expect.objectContaining({ operation: Operations.assignCase })
+      );
+    });
+
+    it('does not authorize assigning again when the request already assigns', async () => {
+      const clientArgs = getArgs({ stored: privateCase({ assignees: [{ uid: 'a' }] }) });
+
+      await bulkUpdate(
+        request({ private: true, assignees: [{ uid: clientArgs.user.profile_uid }] }),
+        clientArgs,
+        casesClientMock
+      );
+
+      expect(clientArgs.authorization.ensureAuthorized).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects removing the last assignee of a private case, with the flag on or off', async () => {
+      for (const enabled of [true, false]) {
+        const clientArgs = getArgs({
+          stored: privateCase({ private: true, assignees: [{ uid: 'a' }] }),
+          enabled,
+        });
+
+        await expect(
+          bulkUpdate(request({ assignees: [] }), clientArgs, casesClientMock)
+        ).rejects.toThrow('Cannot remove the last assignee of the private case');
+        expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
+      }
+    });
+
+    it('rejects removing the last assignee in a bulk with other valid updates', async () => {
+      const second = privateCase({ private: true, assignees: [{ uid: 'a' }] });
+      const clientArgs = getArgs({ stored: privateCase() });
+      clientArgs.services.caseService.getCases.mockResolvedValue({
+        saved_objects: [mockCases[0], { ...second, id: 'second', version: 'WzAsMV0=' }],
+      });
+
+      await expect(
+        bulkUpdate(
+          {
+            cases: [
+              { id: mockCases[0].id, version: mockCases[0].version ?? '', title: 'fine' },
+              { id: 'second', version: 'WzAsMV0=', assignees: [] },
+            ],
+          },
+          clientArgs,
+          casesClientMock
+        )
+      ).rejects.toThrow('Cannot remove the last assignee of the private case second');
+      expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
+    });
+
+    it('allows making a private case public and removing all its assignees', async () => {
+      const clientArgs = getArgs({
+        stored: privateCase({ private: true, assignees: [{ uid: 'a' }] }),
+        isEnterprise: false,
+      });
+
+      await bulkUpdate(request({ private: false, assignees: [] }), clientArgs, casesClientMock);
+
+      const [{ cases: patched }] = clientArgs.services.caseService.patchCases.mock.calls[0];
+      expect(patched[0].updatedAttributes).toEqual(
+        expect.objectContaining({ private: false, assignees: [] })
+      );
     });
   });
 });

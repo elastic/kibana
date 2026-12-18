@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import {
   CASE_EXTENDED_FIELDS,
   MAX_ASSIGNEES_FILTER_LENGTH,
@@ -118,71 +118,78 @@ export const CaseRequestCustomFieldsSchema = limitedArraySchema({
   max: MAX_CUSTOM_FIELDS_PER_CASE,
 });
 
-export const CaseBaseOptionalFieldsRequestSchema = z.object({
-  /**
-   * The description of the case
-   */
-  description: limitedStringSchema({
-    fieldName: 'description',
-    min: 1,
-    max: MAX_DESCRIPTION_LENGTH,
-  }).optional(),
-  /**
-   * The identifying strings for filter a case
-   */
-  tags: limitedArraySchema({
-    codec: limitedStringSchema({ fieldName: 'tag', min: 1, max: MAX_LENGTH_PER_TAG }),
-    min: 0,
-    max: MAX_TAGS_PER_CASE,
-    fieldName: 'tags',
-  }).optional(),
-  /**
-   * The title of a case
-   */
-  title: limitedStringSchema({ fieldName: 'title', min: 1, max: MAX_TITLE_LENGTH }).optional(),
-  /**
-   * The external system that the case can be synced with
-   */
-  connector: CaseConnectorSchema.optional(),
-  /**
-   * The severity of the case
-   */
-  severity: CaseSeveritySchema.optional(),
-  /**
-   * The users assigned to this case
-   */
-  assignees: limitedArraySchema({
-    codec: CaseUserProfileSchema,
-    fieldName: 'assignees',
-    min: 0,
-    max: MAX_ASSIGNEES_PER_CASE,
-  }).optional(),
-  /**
-   * The category of the case.
-   */
-  category: z
-    .union([
-      limitedStringSchema({ fieldName: 'category', min: 1, max: MAX_CATEGORY_LENGTH }),
-      z.null(),
-    ])
-    .optional(),
-  /**
-   * Custom fields of the case
-   */
-  customFields: CaseRequestCustomFieldsSchema.optional(),
-  /**
-   * The alert sync settings
-   */
-  settings: CaseSettingsSchema.optional(),
-  template: CaseUpdateRequestTemplateSchema.nullable().optional(),
-  [CASE_EXTENDED_FIELDS]: z
-    .record(z.string().max(1000), z.string().max(MAX_DESCRIPTION_LENGTH))
-    .optional(),
-  /**
-   * The close reason to sync to attached alerts
-   */
-  closeReason: CaseCloseReasonSchema.optional(),
-});
+export const CaseBaseOptionalFieldsRequestSchema = lazySchema(() =>
+  z.object({
+    /**
+     * The description of the case
+     */
+    description: limitedStringSchema({
+      fieldName: 'description',
+      min: 1,
+      max: MAX_DESCRIPTION_LENGTH,
+    }).optional(),
+    /**
+     * The identifying strings for filter a case
+     */
+    tags: limitedArraySchema({
+      codec: limitedStringSchema({ fieldName: 'tag', min: 1, max: MAX_LENGTH_PER_TAG }),
+      min: 0,
+      max: MAX_TAGS_PER_CASE,
+      fieldName: 'tags',
+    }).optional(),
+    /**
+     * The title of a case
+     */
+    title: limitedStringSchema({ fieldName: 'title', min: 1, max: MAX_TITLE_LENGTH }).optional(),
+    /**
+     * The external system that the case can be synced with
+     */
+    connector: CaseConnectorSchema.optional(),
+    /**
+     * The severity of the case
+     */
+    severity: CaseSeveritySchema.optional(),
+    /**
+     * The users assigned to this case
+     */
+    assignees: limitedArraySchema({
+      codec: CaseUserProfileSchema,
+      fieldName: 'assignees',
+      min: 0,
+      max: MAX_ASSIGNEES_PER_CASE,
+    }).optional(),
+    /**
+     * The category of the case.
+     */
+    category: z
+      .union([
+        limitedStringSchema({ fieldName: 'category', min: 1, max: MAX_CATEGORY_LENGTH }),
+        z.null(),
+      ])
+      .optional(),
+    /**
+     * Custom fields of the case
+     */
+    customFields: CaseRequestCustomFieldsSchema.optional(),
+    /**
+     * The alert sync settings
+     */
+    settings: CaseSettingsSchema.optional(),
+    template: CaseUpdateRequestTemplateSchema.nullable().optional(),
+    [CASE_EXTENDED_FIELDS]: z
+      .record(z.string().max(1000), z.string().max(MAX_DESCRIPTION_LENGTH))
+      .optional(),
+    /**
+     * The close reason to sync to attached alerts
+     */
+    closeReason: CaseCloseReasonSchema.optional(),
+    /**
+     * Technical preview. Makes the case private. Requires the `xpack.cases.privateCases.enabled`
+     * setting and an Enterprise license.
+     */
+    private: z.boolean().optional(),
+  })
+);
 
 export const CaseRequestFieldsSchema = CaseBaseOptionalFieldsRequestSchema.extend({
   /**
@@ -198,73 +205,80 @@ export const CaseRequestFieldsSchema = CaseBaseOptionalFieldsRequestSchema.exten
 /**
  * Create case
  */
-export const CasePostRequestSchema = z.object({
-  /**
-   * Description of the case
-   */
-  description: limitedStringSchema({
-    fieldName: 'description',
-    min: 1,
-    max: MAX_DESCRIPTION_LENGTH,
-  }),
-  /**
-   * Identifiers for the case.
-   */
-  tags: limitedArraySchema({
-    codec: limitedStringSchema({ fieldName: 'tag', min: 1, max: MAX_LENGTH_PER_TAG }),
-    fieldName: 'tags',
-    min: 0,
-    max: MAX_TAGS_PER_CASE,
-  }),
-  /**
-   * Title of the case
-   */
-  title: limitedStringSchema({ fieldName: 'title', min: 1, max: MAX_TITLE_LENGTH }),
-  /**
-   * The external configuration for the case
-   */
-  connector: CaseConnectorSchema,
-  /**
-   * Sync settings for alerts
-   */
-  settings: CaseSettingsSchema,
-  /**
-   * The owner here must match the string used when a plugin registers a feature with access to the cases plugin. The user
-   * creating this case must also be granted access to that plugin's feature.
-   */
-  owner: z.string().max(MAX_TITLE_LENGTH),
-  /**
-   * The users assigned to the case
-   */
-  assignees: limitedArraySchema({
-    codec: CaseUserProfileSchema,
-    fieldName: 'assignees',
-    min: 0,
-    max: MAX_ASSIGNEES_PER_CASE,
-  }).optional(),
-  /**
-   * The severity of the case. The severity is
-   * default it to "low" if not provided.
-   */
-  severity: CaseSeveritySchema.optional(),
-  /**
-   * The category of the case.
-   */
-  category: z
-    .union([
-      limitedStringSchema({ fieldName: 'category', min: 1, max: MAX_CATEGORY_LENGTH }),
-      z.null(),
-    ])
-    .optional(),
-  /**
-   * The list of custom field values of the case.
-   */
-  customFields: CaseRequestCustomFieldsSchema.optional(),
-  template: CaseRequestTemplateSchema.nullable().optional(),
-  [CASE_EXTENDED_FIELDS]: z
-    .record(z.string().max(1000), z.string().max(MAX_DESCRIPTION_LENGTH))
-    .optional(),
-});
+export const CasePostRequestSchema = lazySchema(() =>
+  z.object({
+    /**
+     * Description of the case
+     */
+    description: limitedStringSchema({
+      fieldName: 'description',
+      min: 1,
+      max: MAX_DESCRIPTION_LENGTH,
+    }),
+    /**
+     * Identifiers for the case.
+     */
+    tags: limitedArraySchema({
+      codec: limitedStringSchema({ fieldName: 'tag', min: 1, max: MAX_LENGTH_PER_TAG }),
+      fieldName: 'tags',
+      min: 0,
+      max: MAX_TAGS_PER_CASE,
+    }),
+    /**
+     * Title of the case
+     */
+    title: limitedStringSchema({ fieldName: 'title', min: 1, max: MAX_TITLE_LENGTH }),
+    /**
+     * The external configuration for the case
+     */
+    connector: CaseConnectorSchema,
+    /**
+     * Sync settings for alerts
+     */
+    settings: CaseSettingsSchema,
+    /**
+     * The owner here must match the string used when a plugin registers a feature with access to the cases plugin. The user
+     * creating this case must also be granted access to that plugin's feature.
+     */
+    owner: z.string().max(MAX_TITLE_LENGTH),
+    /**
+     * The users assigned to the case
+     */
+    assignees: limitedArraySchema({
+      codec: CaseUserProfileSchema,
+      fieldName: 'assignees',
+      min: 0,
+      max: MAX_ASSIGNEES_PER_CASE,
+    }).optional(),
+    /**
+     * The severity of the case. The severity is
+     * default it to "low" if not provided.
+     */
+    severity: CaseSeveritySchema.optional(),
+    /**
+     * The category of the case.
+     */
+    category: z
+      .union([
+        limitedStringSchema({ fieldName: 'category', min: 1, max: MAX_CATEGORY_LENGTH }),
+        z.null(),
+      ])
+      .optional(),
+    /**
+     * The list of custom field values of the case.
+     */
+    customFields: CaseRequestCustomFieldsSchema.optional(),
+    template: CaseRequestTemplateSchema.nullable().optional(),
+    [CASE_EXTENDED_FIELDS]: z
+      .record(z.string().max(1000), z.string().max(MAX_DESCRIPTION_LENGTH))
+      .optional(),
+    /**
+     * Technical preview. Makes the case private. Requires the `xpack.cases.privateCases.enabled`
+     * setting and an Enterprise license.
+     */
+    private: z.boolean().optional(),
+  })
+);
 
 /**
  * Bulk create cases

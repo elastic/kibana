@@ -2957,6 +2957,7 @@ components:
             - connector
             - create_case
             - description
+            - private
             - pushed
             - settings
             - severity
@@ -3275,6 +3276,12 @@ components:
         - observability
         - securitySolution
       example: cases
+    case_private:
+      type: boolean
+      x-state: Technical preview
+      description: |
+        Whether the case is private. Requires the `xpack.cases.privateCases.enabled` setting; when the setting is off, requests that contain this field are rejected. Making a case private also requires an Enterprise license. A private case always has at least one assignee: the user who makes the case private is added as an assignee, a request that would leave the case without assignees is rejected, and so is removing the last assignee of a private case. This field is returned only for cases that have had it set; a case without it is not private. In this release a private case is still readable by every user who can read cases.
+      example: true
     settings:
       type: object
       description: An object that contains the case settings.
@@ -3355,6 +3362,8 @@ components:
           $ref: '#/components/schemas/case_description'
         owner:
           $ref: '#/components/schemas/owner'
+        private:
+          $ref: '#/components/schemas/case_private'
         settings:
           $ref: '#/components/schemas/settings'
         severity:
@@ -3963,6 +3972,8 @@ components:
             $ref: '#/components/schemas/case_observable'
         owner:
           $ref: '#/components/schemas/owner'
+        private:
+          $ref: '#/components/schemas/case_private'
         settings:
           $ref: '#/components/schemas/settings'
         severity:
@@ -4118,6 +4129,8 @@ components:
                 description: The identifier for the case.
                 type: string
                 maxLength: 30000
+              private:
+                $ref: '#/components/schemas/case_private'
               settings:
                 $ref: '#/components/schemas/settings'
               severity:
@@ -5836,6 +5849,11 @@ components:
       properties:
         description:
           type: string
+    payload_private:
+      type: object
+      properties:
+        private:
+          $ref: '#/components/schemas/case_private'
     payload_pushed:
       type: object
       properties:
@@ -6052,6 +6070,7 @@ components:
             - $ref: '#/components/schemas/payload_create_case'
             - $ref: '#/components/schemas/payload_delete'
             - $ref: '#/components/schemas/payload_description'
+            - $ref: '#/components/schemas/payload_private'
             - $ref: '#/components/schemas/payload_pushed'
             - $ref: '#/components/schemas/payload_settings'
             - $ref: '#/components/schemas/payload_severity'
@@ -6078,6 +6097,7 @@ components:
             - description
             - extended_fields
             - observables
+            - private
             - pushed
             - settings
             - severity

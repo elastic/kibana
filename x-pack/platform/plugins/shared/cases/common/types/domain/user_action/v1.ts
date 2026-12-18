@@ -33,6 +33,7 @@ import { DescriptionUserActionSchema } from './description/v1';
 import { PushedUserActionSchema, PushedUserActionWithoutConnectorIdSchema } from './pushed/v1';
 import type { SettingsUserActionPayloadSchema } from './settings/v1';
 import { SettingsUserActionSchema } from './settings/v1';
+import { PrivateUserActionSchema } from './private/v1';
 import { SeverityUserActionSchema } from './severity/v1';
 import { StatusUserActionSchema } from './status/v1';
 import { TagsUserActionSchema } from './tags/v1';
@@ -88,23 +89,26 @@ export const CaseUserActionInjectedIdsSchema = z.object({
   comment_id: z.string().nullable(),
 });
 
-const BasicUserActionsSchema = z.union([
-  DescriptionUserActionSchema,
-  TagsUserActionSchema,
-  TitleUserActionSchema,
-  SettingsUserActionSchema,
-  StatusUserActionSchema,
-  SeverityUserActionSchema,
-  AssigneesUserActionSchema,
-  DeleteCaseUserActionSchema,
-  CategoryUserActionSchema,
-  CustomFieldsUserActionSchema,
-  ObservablesUserActionSchema,
-  ExtendedFieldsUserActionSchema,
-  TemplateUserActionSchema,
-  WorkflowUserActionSchema,
-  BulkAttachmentsUserActionSchema,
-]);
+const BasicUserActionsSchema = lazySchema(() =>
+  z.union([
+    DescriptionUserActionSchema,
+    TagsUserActionSchema,
+    TitleUserActionSchema,
+    SettingsUserActionSchema,
+    StatusUserActionSchema,
+    SeverityUserActionSchema,
+    PrivateUserActionSchema,
+    AssigneesUserActionSchema,
+    DeleteCaseUserActionSchema,
+    CategoryUserActionSchema,
+    CustomFieldsUserActionSchema,
+    ObservablesUserActionSchema,
+    ExtendedFieldsUserActionSchema,
+    TemplateUserActionSchema,
+    WorkflowUserActionSchema,
+    BulkAttachmentsUserActionSchema,
+  ])
+);
 
 const CommonUserActionsWithIdsSchema = z.union([BasicUserActionsSchema, CommentUserActionSchema]);
 const CommonUserActionsWithoutIdsSchema = z.union([
@@ -189,6 +193,7 @@ export type PushedUserActionWithoutConnectorId = UserActionWithAttributes<
 export type SettingsUserAction = UserAction<z.infer<typeof SettingsUserActionSchema>>;
 export type SettingsUserActionPayload = z.infer<typeof SettingsUserActionPayloadSchema>;
 export type SeverityUserAction = UserAction<z.infer<typeof SeverityUserActionSchema>>;
+export type PrivateUserAction = UserAction<z.infer<typeof PrivateUserActionSchema>>;
 export type StatusUserAction = UserAction<z.infer<typeof StatusUserActionSchema>>;
 export type TagsUserAction = UserAction<z.infer<typeof TagsUserActionSchema>>;
 export type TitleUserAction = UserAction<z.infer<typeof TitleUserActionSchema>>;

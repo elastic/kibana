@@ -1926,4 +1926,35 @@ describe('utils', () => {
       expect(result).toEqual({ id: '1', version: 'v1', extended_fields: { risk_score: 'high' } });
     });
   });
+
+  describe('getCaseToUpdate private', () => {
+    const current = { id: '1', version: 'v1', title: 'existing' };
+
+    it('includes private true for a case without the attribute', () => {
+      expect(getCaseToUpdate(current, { id: '1', version: 'v1', private: true })).toEqual({
+        id: '1',
+        version: 'v1',
+        private: true,
+      });
+    });
+
+    it('excludes private false for a case without the attribute', () => {
+      expect(getCaseToUpdate(current, { id: '1', version: 'v1', private: false })).toEqual({
+        id: '1',
+        version: 'v1',
+      });
+    });
+
+    it('includes private false for a private case', () => {
+      expect(
+        getCaseToUpdate({ ...current, private: true }, { id: '1', version: 'v1', private: false })
+      ).toEqual({ id: '1', version: 'v1', private: false });
+    });
+
+    it('excludes an unchanged private value', () => {
+      expect(
+        getCaseToUpdate({ ...current, private: true }, { id: '1', version: 'v1', private: true })
+      ).toEqual({ id: '1', version: 'v1' });
+    });
+  });
 });

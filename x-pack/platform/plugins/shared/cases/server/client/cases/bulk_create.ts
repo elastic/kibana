@@ -133,6 +133,12 @@ export const bulkCreate = async (
 
   try {
     const decodedData = decodeWithExcessOrThrowZod(BulkCreateCasesRequestSchema)(data);
+
+    // Private cases (technical preview) are created one at a time. Bulk create serves rules and
+    // connectors, which have no profile uid to become the first assignee.
+    if (decodedData.cases.some((theCase) => theCase.private !== undefined)) {
+      throw Boom.badRequest('The "private" field is not supported when creating cases in bulk.');
+    }
     const configurations = await casesClient.configure.get();
 
     const customFieldsConfigurationMap: Map<string, CustomFieldsConfiguration> = new Map(

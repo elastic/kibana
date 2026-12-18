@@ -459,6 +459,13 @@ export const getCaseToUpdate = (
   Object.entries(queryCase).reduce<CaseWithIDVersion>(
     (acc, [key, value]) => {
       const currentValue = get(currentCase, key);
+      // A case without the attribute is not private, so compare against `false`.
+      if (key === 'private') {
+        if (value !== (currentValue === true)) {
+          acc[key] = value;
+        }
+        return acc;
+      }
       if (Array.isArray(currentValue) && Array.isArray(value)) {
         if (arraysDifference(value, currentValue)) {
           acc[key] = value;

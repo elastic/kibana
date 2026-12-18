@@ -41,3 +41,11 @@ groups:
           stack: ga 8.19
           ech: ga
           self: ga
+
+      - setting: xpack.cases.privateCases.enabled
+        description: |
+          Set to `true` to allow cases to be made private. This is a technical preview feature. When it is `false`, requests that set `private` on a case are rejected. Making a case private requires an Enterprise license. A private case always has at least one assignee. In this release, private cases are not yet hidden from other users who can read cases.
+        datatype: bool
+        default: false
+        applies_to:
+          stack: preview 9.7+
