@@ -122,3 +122,85 @@ ${branches.map(schedule).join('')}      tags:
     expect(readFileSync(file, 'utf8')).toEqual(definition(['9.6', '9.5', '8.19']));
   });
 });
+
+describe('renovate.json baseBranches', () => {
+  const renovateConfig = (baseBranches: string) => `{
+  "ignorePaths": ["**/__fixtures__/**", "**/fixtures/**"],
+  "baseBranches": ${baseBranches},
+  "labels": ["release_note:skip", "backport:all-open"]
+}
+`;
+
+  it('adds the new branch and drops the n-2 minor on X.Y.1 without reformatting the rest of the file', () => {
+    const file = join(workDir, 'renovate.json');
+    writeFileSync(file, renovateConfig('["main", "9.5", "9.4", "8.19"]'));
+
+    run('update_renovate_json', '9.6', '9.6.1');
+
+    expect(readFileSync(file, 'utf8')).toEqual(renovateConfig('["main", "9.6", "9.5", "8.19"]'));
+  });
+
+  it('leaves renovate.json untouched on subsequent patches', () => {
+    const file = join(workDir, 'renovate.json');
+    const original = renovateConfig('["main", "9.5", "9.4", "8.19"]');
+    writeFileSync(file, original);
+
+    run('update_renovate_json', '9.6', '9.6.2');
+
+    expect(readFileSync(file, 'utf8')).toEqual(original);
+  });
+
+  it('prunes the n-2 minor even when the new branch is already present, and is a no-op once up to date', () => {
+    const file = join(workDir, 'renovate.json');
+    writeFileSync(file, renovateConfig('["main", "9.6", "9.5", "9.4", "8.19"]'));
+
+    run('update_renovate_json', '9.6', '9.6.1');
+    const updated = renovateConfig('["main", "9.6", "9.5", "8.19"]');
+    expect(readFileSync(file, 'utf8')).toEqual(updated);
+
+    run('update_renovate_json', '9.6', '9.6.1');
+    expect(readFileSync(file, 'utf8')).toEqual(updated);
+  });
+
+  it('keeps branches still in use when an older minor gets a late X.Y.1', () => {
+    const file = join(workDir, 'renovate.json');
+    const original = renovateConfig('["main", "9.6", "9.5", "9.4", "8.19"]');
+    writeFileSync(file, original);
+
+    run('update_renovate_json', '9.5', '9.5.1');
+
+    expect(readFileSync(file, 'utf8')).toEqual(original);
+  });
+
+  it('leaves other majors alone on X.0.1 and X.1.1', () => {
+    const file = join(workDir, 'renovate.json');
+    writeFileSync(file, renovateConfig('["main", "9.6", "9.5", "8.19"]'));
+
+    run('update_renovate_json', '10.0', '10.0.1');
+    expect(readFileSync(file, 'utf8')).toEqual(
+      renovateConfig('["main", "10.0", "9.6", "9.5", "8.19"]')
+    );
+
+    run('update_renovate_json', '10.1', '10.1.1');
+    expect(readFileSync(file, 'utf8')).toEqual(
+      renovateConfig('["main", "10.1", "10.0", "9.6", "9.5", "8.19"]')
+    );
+  });
+
+  it('handles a multi-line baseBranches array', () => {
+    const file = join(workDir, 'renovate.json');
+    writeFileSync(
+      file,
+      renovateConfig(`[
+    "main",
+    "9.5",
+    "9.4",
+    "8.19"
+  ]`)
+    );
+
+    run('update_renovate_json', '9.6', '9.6.1');
+
+    expect(readFileSync(file, 'utf8')).toEqual(renovateConfig('["main", "9.6", "9.5", "8.19"]'));
+  });
+});
