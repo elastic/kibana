@@ -1,0 +1,17 @@
+{
+  "description": "Recorded from a local Streams stack on 2026-12-18.",
+  "run": "bash x-pack/platform/plugins/shared/streams/dev/full_dev_flow/streams_full_dev.sh seed && for i in $(seq 1 30); do bash x-pack/platform/plugins/shared/streams/dev/full_dev_flow/streams_full_dev.sh traffic --once; sleep 4; done",
+  "window": {
+    "start": "2026-12-18T18:22:10.000Z",
+    "end": "2026-12-18T18:25:00.000Z"
+  },
+  "metrics": {
+    "stream": "metrics-streams.otel-default",
+    "unitId": "default",
+    "documents": 157
+  },
+  "distributor": {
+    "exchanges": 2
+  },
+  "expectedStats": "The real _stats answer for the window, without series."
+}

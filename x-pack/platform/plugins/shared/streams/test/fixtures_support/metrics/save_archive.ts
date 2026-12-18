@@ -19,7 +19,7 @@ interface EsClient {
     index: string;
     query: object;
     size: number;
-    sort: object[];
+    sort: Array<Record<string, 'asc' | 'desc'>>;
     track_total_hits: boolean;
   }): Promise<{
     hits: {
