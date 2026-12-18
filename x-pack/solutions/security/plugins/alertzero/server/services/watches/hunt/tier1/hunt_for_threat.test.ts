@@ -1139,6 +1139,60 @@ describe('huntForThreat', () => {
       expect(hosts).toEqual([{ name: 'web-1', hit_count: 2 }]);
     });
 
+    describe('a host listed only because it matched an indicator', () => {
+      const huntWithIndicatorHosts = async (hostBuckets: Array<Record<string, unknown>>) => {
+        const esClient = buildEsClient({
+          hits: { total: { value: 1 }, hits: [] },
+          aggregations: {
+            per_index: { buckets: [] },
+            affected_hosts: { buckets: [] },
+            affected_users: { buckets: [] },
+            indicator_assets: { hosts: { buckets: hostBuckets }, users: { buckets: [] } },
+          },
+        });
+        const result = await huntForThreat(esClient, {
+          scope,
+          iocs: [{ type: 'ip', value: '10.0.0.1' }],
+        });
+        return { esClient, hosts: result.affected_assets.hosts };
+      };
+
+      it('breaks each one down by `_index` like the busiest hosts', async () => {
+        const { esClient } = await huntWithIndicatorHosts([]);
+
+        const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
+        const { terms, aggs } = searchBody.aggs.indicator_assets.aggs.hosts;
+        expect(terms).toEqual(
+          expect.objectContaining({ field: 'host.name', show_term_doc_count_error: true })
+        );
+        expect(aggs.by_index).toEqual({ terms: { field: '_index', size: 20 } });
+      });
+
+      it('marks one seen only on remote indices as remote', async () => {
+        const { hosts } = await huntWithIndicatorHosts([
+          hostBucket('ubuntu', ['cluster_b:logs-a']),
+        ]);
+
+        expect(hosts).toEqual([
+          {
+            name: 'ubuntu',
+            hit_count: 1,
+            indicator_hit_count: 1,
+            local: false,
+            remote_clusters: ['cluster_b'],
+          },
+        ]);
+      });
+
+      it('leaves one unknown when its breakdown was cut off', async () => {
+        const { hosts } = await huntWithIndicatorHosts([
+          hostBucket('ubuntu', ['cluster_b:logs-a'], 3),
+        ]);
+
+        expect(hosts).toEqual([{ name: 'ubuntu', hit_count: 4, indicator_hit_count: 4 }]);
+      });
+    });
+
     it('leaves a host unknown when the response carries no breakdown', async () => {
       const { hosts } = await huntWithHosts([{ key: 'web-1', doc_count: 2 }]);
 

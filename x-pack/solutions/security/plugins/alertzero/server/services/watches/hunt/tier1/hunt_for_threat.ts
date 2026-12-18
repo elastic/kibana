@@ -251,22 +251,22 @@ interface PerIocBucket {
   last_seen?: { value: number | null; value_as_string?: string };
 }
 
+interface HostBucket {
+  key: string;
+  doc_count: number;
+  doc_count_error_upper_bound?: number;
+  by_index?: {
+    buckets: Array<{ key: string; doc_count: number }>;
+    sum_other_doc_count?: number;
+  };
+  indicator_matches?: { doc_count: number };
+}
+
 interface HuntAggregations {
   per_index?: { buckets: Array<{ key: string; doc_count: number }> };
   per_ioc?: { buckets: Record<string, PerIocBucket> };
   per_clause?: { buckets: Record<string, { doc_count: number }> };
-  affected_hosts?: {
-    buckets: Array<{
-      key: string;
-      doc_count: number;
-      doc_count_error_upper_bound?: number;
-      by_index?: {
-        buckets: Array<{ key: string; doc_count: number }>;
-        sum_other_doc_count?: number;
-      };
-      indicator_matches?: { doc_count: number };
-    }>;
-  };
+  affected_hosts?: { buckets: HostBucket[] };
   affected_users?: {
     buckets: Array<{
       key: string;
@@ -276,7 +276,7 @@ interface HuntAggregations {
     }>;
   };
   indicator_assets?: {
-    hosts?: { buckets: Array<{ key: string; doc_count: number }> };
+    hosts?: { buckets: HostBucket[] };
     users?: {
       buckets: Array<{
         key: string;
@@ -286,6 +286,21 @@ interface HuntAggregations {
     };
   };
 }
+
+/** Hosts with the `_index` breakdown that tells a remote host from a local one under CCS. */
+const buildHostTermsAgg = (
+  maxAssets: number,
+  extraAggs: Record<string, unknown> = {}
+): Record<string, unknown> => ({
+  terms: { field: 'host.name', size: maxAssets, show_term_doc_count_error: true },
+  aggs: {
+    // Under CCS, `_index` terms keys come back as `<cluster>:<index>` with either
+    // `ccs_minimize_roundtrips` setting (checked on 9.7.0-SNAPSHOT), which tells a remote
+    // host apart from a local one.
+    by_index: { terms: { field: '_index', size: HOST_INDEX_MAX_BUCKETS } },
+    ...extraAggs,
+  },
+});
 
 const indicatorFilter = (namedClauses: NamedIocClause[]): Record<string, unknown> => ({
   bool: { should: namedClauses.map((c) => c.clause), minimum_should_match: 1 },
@@ -309,7 +324,7 @@ const buildIndicatorAssetsAgg = (
         indicator_assets: {
           filter: indicatorFilter(namedClauses),
           aggs: {
-            hosts: { terms: { field: 'host.name', size: maxAssets } },
+            hosts: buildHostTermsAgg(maxAssets),
             users: {
               terms: { field: 'user.name', size: maxAssets },
               aggs: { non_human_identity: nonHumanIdentityFilter() },
@@ -608,16 +623,7 @@ export const huntForThreat = async (
       },
       ...(perIocAgg ? { per_ioc: perIocAgg } : {}),
       ...(perClauseAgg ? { per_clause: perClauseAgg } : {}),
-      affected_hosts: {
-        terms: { field: 'host.name', size: maxAssets, show_term_doc_count_error: true },
-        aggs: {
-          // Under CCS, `_index` terms keys come back as `<cluster>:<index>` with either
-          // `ccs_minimize_roundtrips` setting (checked on 9.7.0-SNAPSHOT), which tells a remote
-          // host apart from a local one.
-          by_index: { terms: { field: '_index', size: HOST_INDEX_MAX_BUCKETS } },
-          ...indicatorMatchesAgg,
-        },
-      },
+      affected_hosts: buildHostTermsAgg(maxAssets, indicatorMatchesAgg),
       affected_users: {
         terms: { field: 'user.name', size: maxAssets },
         aggs: {
@@ -665,7 +671,7 @@ export const huntForThreat = async (
     aggs?.per_clause?.buckets
   );
 
-  const hosts: AffectedAsset[] = (aggs?.affected_hosts?.buckets ?? []).map((b) => {
+  const hostOrigin = (b: HostBucket): Pick<AffectedAsset, 'local' | 'remote_clusters'> => {
     const origin = b.by_index
       ? originOfIndices(b.by_index.buckets.map((indexBucket) => indexBucket.key))
       : undefined;
@@ -673,14 +679,14 @@ export const huntForThreat = async (
     // that left the host out of its top terms (a shard where it is rare can be a local one).
     const complete =
       (b.by_index?.sum_other_doc_count ?? 0) === 0 && b.doc_count_error_upper_bound === 0;
-    const known = origin && (origin.local || complete);
-    return {
-      name: b.key,
-      hit_count: b.doc_count,
-      ...indicatorHitCount(b),
-      ...(known ? origin : {}),
-    };
-  });
+    return origin && (origin.local || complete) ? origin : {};
+  };
+  const hosts: AffectedAsset[] = (aggs?.affected_hosts?.buckets ?? []).map((b) => ({
+    name: b.key,
+    hit_count: b.doc_count,
+    ...indicatorHitCount(b),
+    ...hostOrigin(b),
+  }));
   const userBuckets = aggs?.affected_users?.buckets ?? [];
   const users: AffectedAsset[] = [];
   const services: AffectedAsset[] = [];
@@ -703,12 +709,18 @@ export const huntForThreat = async (
   const byName = (assets: AffectedAsset[]): Map<string, AffectedAsset> =>
     new Map(assets.map((asset) => [asset.name, asset]));
   const listedHosts = byName(hosts);
-  for (const { key, doc_count: count } of aggs?.indicator_assets?.hosts?.buckets ?? []) {
+  for (const bucket of aggs?.indicator_assets?.hosts?.buckets ?? []) {
+    const { key, doc_count: count } = bucket;
     const listed = listedHosts.get(key);
     if (listed) {
       listed.indicator_hit_count = Math.max(listed.indicator_hit_count ?? 0, count);
     } else {
-      hosts.push({ name: key, hit_count: count, indicator_hit_count: count });
+      hosts.push({
+        name: key,
+        hit_count: count,
+        indicator_hit_count: count,
+        ...hostOrigin(bucket),
+      });
     }
   }
   const listedIdentities = byName([...users, ...services]);
