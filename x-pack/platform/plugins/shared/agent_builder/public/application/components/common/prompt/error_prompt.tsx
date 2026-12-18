@@ -42,7 +42,7 @@ const ERROR_DETAILS_MAPPINGS: Record<ErrorPromptType, ErrorDetails> = {
       'xpack.agentBuilder.errorPrompt.conversationNotFoundErrorDescription',
       {
         defaultMessage:
-          "The conversation ID in the URL doesn't exist. Browse your previous conversations or start a new one.",
+          'This conversation may have been deleted. You can start a new conversation or choose one from your history.',
       }
     ),
     icon: 'magnify',
