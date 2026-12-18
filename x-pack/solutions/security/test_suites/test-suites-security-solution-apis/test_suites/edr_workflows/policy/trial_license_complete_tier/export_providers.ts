@@ -10,39 +10,29 @@ import { agentPolicyRouteService, packagePolicyRouteService } from '@kbn/fleet-p
 import type {
   GetFullAgentPolicyResponse,
   PackagePolicyConfigRecord,
-  UpdatePackagePolicyResponse,
 } from '@kbn/fleet-plugin/common';
-import type {
-  SetExportProviderKeyRequestBody,
-  SetExportProviderKeyResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint';
 import { EXPORT_PROVIDER_KEY_ROUTE } from '@kbn/security-solution-plugin/common/endpoint/constants';
 import { setExportProviders } from '@kbn/security-solution-plugin/common/endpoint/models/export_providers';
-import { getPolicyDataForUpdate } from '@kbn/security-solution-plugin/common/endpoint/service/policy';
 import type {
   ExportProvider,
   PolicyConfig,
-  PolicyData,
 } from '@kbn/security-solution-plugin/common/endpoint/types';
-import { fetchIntegrationPolicy } from '@kbn/security-solution-plugin/scripts/endpoint/common/fleet_services';
 import { EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE } from '@kbn/security-solution-plugin/server/endpoint/lib/export_provider_keys/constants';
 import type { ExportProviderKeyAttributes } from '@kbn/security-solution-plugin/server/endpoint/lib/export_provider_keys/types';
 import type { PolicyTestResourceInfo } from '@kbn/test-suites-xpack-security-endpoint/services/endpoint_policy';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
+import {
+  createExportProviderHelpers,
+  getExportProvider,
+  getKeyId,
+  KEY,
+  KEY_OBJECT_INDEX,
+  OTHER_KEY,
+  PROVIDER,
+} from './export_provider_helpers';
 
-const PROVIDER: ExportProvider = {
-  id: 'azure-1',
-  type: 'azure_blob',
-  account_name: 'acct',
-  container: 'dumps',
-  service_url: 'https://acct.blob.core.windows.net',
-};
-
-/** Syntactically valid (88 base64 characters, padded) storage account key; never a real secret. */
-const KEY = `${'A'.repeat(86)}==`;
-const OTHER_KEY = `${'B'.repeat(86)}==`;
-
-export default function ({ getService }: FtrProviderContext) {
+export default function (providerContext: FtrProviderContext) {
+  const { getService } = providerContext;
   const endpointPolicyTestResources = getService('endpointPolicyTestResources');
   const kbnClient = getService('kibanaServer');
   const es = getService('es');
@@ -53,30 +43,13 @@ export default function ({ getService }: FtrProviderContext) {
   describe('@ess @serverless @skipInServerlessMKI Export providers in the Elastic Defend policy', function () {
     let testData: PolicyTestResourceInfo;
 
-    /** The stored Elastic Defend package policy (Fleet returns it as a generic package policy) */
-    const fetchStoredPolicy = async (): Promise<PolicyData> =>
-      (await fetchIntegrationPolicy(kbnClient, testData.packagePolicy.id)) as PolicyData;
-
-    /**
-     * Sends the stored policy with its config changed by `update` and `otherConfig` added to the
-     * input config, through the Fleet API
-     */
-    const updatePolicyConfig = async (
-      update: (policy: PolicyConfig) => PolicyConfig,
-      otherConfig: PackagePolicyConfigRecord = {}
-    ) => {
-      const body = getPolicyDataForUpdate(await fetchStoredPolicy());
-      body.inputs[0].config.policy.value = update(body.inputs[0].config.policy.value);
-      Object.assign(body.inputs[0].config, otherConfig);
-
-      return kbnClient.request<UpdatePackagePolicyResponse | { message: string }>({
-        method: 'PUT',
-        path: packagePolicyRouteService.getUpdatePath(testData.packagePolicy.id),
-        headers: { 'elastic-api-version': '2023-10-31' },
-        body,
-        ignoreErrors: [400],
-      });
-    };
+    const {
+      fetchStoredPolicy,
+      updatePolicyConfig,
+      getStoredVersion,
+      setProviderKey,
+      findKeyObjectIdsOfThisPolicy,
+    } = createExportProviderHelpers(providerContext, () => testData.packagePolicy.id);
 
     const expectRejection = async (
       update: (policy: PolicyConfig) => PolicyConfig,
@@ -87,76 +60,6 @@ export default function ({ getService }: FtrProviderContext) {
 
       expect(status).to.be(400);
       expect('message' in data && data.message).to.be(expectedMessage);
-    };
-
-    /** The policy's current `version`, required by the key route's optimistic-concurrency check */
-    const getStoredVersion = async (): Promise<string> => {
-      const { version } = await fetchStoredPolicy();
-
-      if (!version) {
-        throw new Error(`Package policy [${testData.packagePolicy.id}] has no version`);
-      }
-
-      return version;
-    };
-
-    /** Calls `PUT EXPORT_PROVIDER_KEY_ROUTE` for `providerId` of the current test's policy */
-    const setProviderKey = (providerId: string, body: SetExportProviderKeyRequestBody) =>
-      kbnClient.request<SetExportProviderKeyResponse | { message: string }>({
-        method: 'PUT',
-        path: EXPORT_PROVIDER_KEY_ROUTE.replace(
-          '{package_policy_id}',
-          testData.packagePolicy.id
-        ).replace('{provider_id}', providerId),
-        headers: { 'elastic-api-version': '1', 'x-elastic-internal-origin': 'kibana' },
-        body,
-        ignoreErrors: [400],
-      });
-
-    const getExportProvider = (
-      value: PolicyConfig,
-      os: 'windows' | 'mac' | 'linux'
-    ): ExportProvider => {
-      const [provider] = value[os].response_actions?.export_providers ?? [];
-
-      if (!provider) {
-        throw new Error(`Expected an export provider on ${os}`);
-      }
-
-      return provider;
-    };
-
-    /** `windows`' `credentials.key_id`; all three OS branches reference the same key object */
-    const getKeyId = (value: PolicyConfig): string => {
-      const keyId = getExportProvider(value, 'windows').credentials?.key_id;
-
-      if (!keyId) {
-        throw new Error('Expected the windows export provider to reference a key');
-      }
-
-      return keyId;
-    };
-
-    /** Saved-object `_id`s of the key objects the current test's package policy owns */
-    const findKeyObjectIdsOfThisPolicy = async (): Promise<string[]> => {
-      const { hits } = await es.search({
-        index: '.kibana_security_solution*',
-        query: {
-          bool: {
-            filter: [
-              { term: { type: EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE } },
-              {
-                term: {
-                  [`${EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE}.package_policy_id`]:
-                    testData.packagePolicy.id,
-                },
-              },
-            ],
-          },
-        },
-      });
-
-      return hits.hits.flatMap(({ _id }) => (_id ? [_id] : []));
     };
 
     beforeEach(async () => {
@@ -279,7 +182,7 @@ export default function ({ getService }: FtrProviderContext) {
       expect(JSON.stringify(fullAgentPolicy)).to.not.contain(KEY);
 
       const { hits } = await es.search<Record<string, ExportProviderKeyAttributes>>({
-        index: '.kibana_security_solution*',
+        index: KEY_OBJECT_INDEX,
         query: { bool: { filter: [{ term: { type: EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE } }] } },
       });
       const keyDoc = hits.hits.find((hit) => hit._id?.endsWith(keyId));

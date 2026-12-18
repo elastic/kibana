@@ -25,6 +25,7 @@ import { useUserPrivileges } from '../../../../../common/components/user_privile
 import { useHttp, useToasts } from '../../../../../common/lib/kibana';
 import { useUpdateEndpointPolicy } from '../../../../hooks/policy/use_update_endpoint_policy';
 import { useSetExportProviderKey } from '../../../../hooks/policy/use_set_export_provider_key';
+import { useGetExportProviderKeyStatus } from '../../../../hooks/policy/use_get_export_provider_key_status';
 import { sendGetPackagePolicy } from '../../../../services/policies/ingest';
 import {
   getExportProviders,
@@ -34,6 +35,7 @@ import { MAX_EXPORT_PROVIDERS_PER_POLICY } from '../../../../../../common/endpoi
 import type {
   ExportProvider,
   ExportProviderCredentials,
+  ExportProviderKeyStatusItem,
   ImmutableObject,
   PolicyData,
 } from '../../../../../../common/endpoint/types';
@@ -66,6 +68,8 @@ import {
   KEY_MISSING_LABEL,
   KEY_MISSING_TOOLTIP,
   KEY_STORED_LABEL,
+  KEY_UNUSABLE_LABEL,
+  KEY_UNUSABLE_REASON_MESSAGES,
   MAX_PROVIDERS_TOOLTIP,
   NAME_COLUMN_LABEL,
   POLICY_CONFLICT_ERROR_MESSAGE,
@@ -164,6 +168,26 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
   const providers = useMemo(
     () => getExportProviders(policy.inputs[0].config.policy.value),
     [policy]
+  );
+  const hasKeyReferences = useMemo(
+    () => providers.some(({ credentials }) => credentials !== undefined),
+    [providers]
+  );
+  // Until it loads, or if it fails, each key reference shows as stored: the tab stays usable.
+  // A failed refetch keeps the last data, which is ignored too.
+  const { data: keyStatusResponse, isError: isKeyStatusError } = useGetExportProviderKeyStatus(
+    policy.id,
+    policy.version,
+    { enabled: hasKeyReferences }
+  );
+  const keyStatusById = useMemo(
+    () =>
+      new Map<string, ExportProviderKeyStatusItem>(
+        isKeyStatusError
+          ? []
+          : (keyStatusResponse?.items ?? []).map((item) => [item.provider_id, item])
+      ),
+    [isKeyStatusError, keyStatusResponse]
   );
   const isAtLimit = providers.length >= MAX_EXPORT_PROVIDERS_PER_POLICY;
   const keyErrorMessage = flyoutState?.keyRetry?.errorMessage;
@@ -556,16 +580,28 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
       {
         field: 'credentials',
         name: KEY_COLUMN_LABEL,
-        render: (credentials: ExportProviderCredentials | undefined, { id }: ExportProvider) =>
-          credentials ? (
-            <span data-test-subj={`storageProvidersKeyColumn-${id}`}>{KEY_STORED_LABEL}</span>
-          ) : (
-            <EuiToolTip content={KEY_MISSING_TOOLTIP}>
-              <span tabIndex={0} data-test-subj={`storageProvidersKeyColumn-${id}`}>
-                {KEY_MISSING_LABEL}
-              </span>
-            </EuiToolTip>
-          ),
+        render: (credentials: ExportProviderCredentials | undefined, { id }: ExportProvider) => {
+          if (!credentials) {
+            return (
+              <EuiToolTip content={KEY_MISSING_TOOLTIP}>
+                <span tabIndex={0} data-test-subj={`storageProvidersKeyColumn-${id}`}>
+                  {KEY_MISSING_LABEL}
+                </span>
+              </EuiToolTip>
+            );
+          }
+          const keyStatus = keyStatusById.get(id);
+          if (keyStatus?.status === 'unusable' && keyStatus.reason) {
+            return (
+              <EuiToolTip content={KEY_UNUSABLE_REASON_MESSAGES[keyStatus.reason]}>
+                <span tabIndex={0} data-test-subj={`storageProvidersKeyColumn-${id}`}>
+                  {KEY_UNUSABLE_LABEL}
+                </span>
+              </EuiToolTip>
+            );
+          }
+          return <span data-test-subj={`storageProvidersKeyColumn-${id}`}>{KEY_STORED_LABEL}</span>;
+        },
       },
       {
         field: 'service_url',
@@ -600,7 +636,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
           ]
         : []),
     ],
-    [canWritePolicyManagement, openDeleteModal, openEditFlyout]
+    [canWritePolicyManagement, keyStatusById, openDeleteModal, openEditFlyout]
   );
 
   const addButton = (
@@ -662,6 +698,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
           errorMessage={dialogError}
           keyErrorMessage={keyErrorMessage}
           isKeyOnlyRetry={isKeyOnlyRetry}
+          keyStatus={flyoutState.provider ? keyStatusById.get(flyoutState.provider.id) : undefined}
           onSave={handleFlyoutSave}
           onClose={closeFlyout}
         />

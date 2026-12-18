@@ -89,6 +89,8 @@ export const BASE_POLICY_ROUTE = `${BASE_ENDPOINT_ROUTE}/policy`;
 export const PROTECTION_UPDATES_NOTE_ROUTE = `${BASE_ENDPOINT_ROUTE}/protection_updates_note/{package_policy_id}`;
 /** Sets or replaces the storage account key of one export provider */
 export const EXPORT_PROVIDER_KEY_ROUTE = `${BASE_INTERNAL_ENDPOINT_ROUTE}/policy/{package_policy_id}/export_providers/{provider_id}/key`;
+/** Whether each export provider's stored storage account key can be used by an export */
+export const EXPORT_PROVIDER_KEY_STATUS_ROUTE = `${BASE_INTERNAL_ENDPOINT_ROUTE}/policy/{package_policy_id}/export_providers/key_status`;
 
 /** Suggestions routes */
 export const SUGGESTIONS_INTERNAL_ROUTE = `${BASE_INTERNAL_ENDPOINT_ROUTE}/suggestions/{suggestion_type}`;
