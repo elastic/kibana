@@ -10,22 +10,22 @@ import { Handle, Position } from '@xyflow/react';
 import React from 'react';
 
 const anchorCss = css({
-  opacity: 0,
-  pointerEvents: 'none',
-  top: '50%',
-  left: '50%',
-  transform: 'translate(-50%, -50%)',
-  width: 1,
-  height: 1,
-  minWidth: 0,
-  minHeight: 0,
-  border: 'none',
+  // `&&` outranks React Flow's `.react-flow__handle-top { top: 0 }` and its size rules.
+  '&&': {
+    opacity: 0,
+    pointerEvents: 'none',
+    top: '50%',
+    left: '50%',
+    transform: 'translate(-50%, -50%)',
+    width: 1,
+    height: 1,
+    minWidth: 0,
+    minHeight: 0,
+    border: 'none',
+  },
 });
 
-/** React Flow only draws an edge between nodes with handles. The edge geometry is ours, so these stay invisible. */
+/** Edges attach at handles. This invisible one is at the node centre and, in `ConnectionMode.Loose`, is both ends. */
 export const EdgeAnchor = (): React.ReactElement => (
-  <>
-    <Handle type="source" position={Position.Top} isConnectable={false} css={anchorCss} />
-    <Handle type="target" position={Position.Top} isConnectable={false} css={anchorCss} />
-  </>
+  <Handle type="source" position={Position.Top} isConnectable={false} css={anchorCss} />
 );

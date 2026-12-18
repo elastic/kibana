@@ -14,7 +14,6 @@ import type {
   KiNode,
   RenderedNode,
 } from '../../types';
-import { getEdgeLine } from './get_edge_line';
 
 export interface GetKiEdgesParams {
   source: KiNode;
@@ -111,11 +110,6 @@ export const getKiEdges = (params: GetKiEdgesParams): DiscoveryEdge[] => {
       resolvedTypeId = typeNodeId;
     }
 
-    const line = getEdgeLine(source, targetNode);
-    if (line === undefined) {
-      continue;
-    }
-
     const drawnLabel =
       drawnKi !== undefined && drawnKi.node.level === 'ki' ? drawnKi.node.label : undefined;
     const label = nonEmptyLabel(ki.title) ?? nonEmptyLabel(drawnLabel) ?? ki.id;
@@ -126,7 +120,6 @@ export const getKiEdges = (params: GetKiEdgesParams): DiscoveryEdge[] => {
       sourceId: source.id,
       targetId: targetNode.id,
       label,
-      line,
       destination: { typeId: resolvedTypeId, kiNodeId },
     });
   }

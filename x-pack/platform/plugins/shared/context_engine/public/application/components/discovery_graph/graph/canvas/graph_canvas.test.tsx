@@ -18,13 +18,11 @@ import { HoverCardActionsContext, type HoverCardActions } from './hover_card/hov
 import { DiscoveryGraphCanvas, type DiscoveryGraphCanvasProps } from './graph_canvas';
 import type { DiscoveryFlowNode } from './to_flow_node';
 
-const MOCK_EDGE_COLOR = '#mock-edge-color';
-
 jest.mock('./use_canvas_colors', () => ({
   useCanvasColors: () => ({
     background: '#mock-bg',
     grid: '#mock-grid',
-    edge: MOCK_EDGE_COLOR,
+    edge: '#mock-edge-color',
   }),
 }));
 
@@ -164,7 +162,6 @@ const createDiscoveryEdge = (overrides: Partial<DiscoveryEdge> = {}): DiscoveryE
   sourceId: 'ki-source',
   targetId: 'ki-target',
   label: 'Referenced KI',
-  line: { x1: 10, y1: 20, x2: 30, y2: 40 },
   destination: { typeId: 'type-a', kiNodeId: 'ki-target' },
   ...overrides,
 });
@@ -310,7 +307,7 @@ describe('DiscoveryGraphCanvas', () => {
     const discoveryEdge = createDiscoveryEdge();
     renderCanvas({ edges: [discoveryEdge] });
 
-    expect(lastReactFlowProps?.edges).toEqual([toFlowEdge(discoveryEdge, MOCK_EDGE_COLOR)]);
+    expect(lastReactFlowProps?.edges).toEqual([toFlowEdge(discoveryEdge)]);
   });
 
   it('calls onEdgeNavigate with the discovery edge when an edge is clicked', () => {

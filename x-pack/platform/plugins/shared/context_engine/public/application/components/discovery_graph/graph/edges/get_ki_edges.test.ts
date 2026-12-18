@@ -93,7 +93,6 @@ describe('getKiEdges', () => {
     expect(edges[0]?.targetId).toBe(targetId);
     expect(edges[0]?.label).toBe('Conn title');
     expect(edges[0]?.destination).toEqual({ typeId: factTypeId, kiNodeId: targetId });
-    expect(edges[0]?.line).toBeDefined();
   });
 
   it('falls back to the drawn KI label when ki.title is empty', () => {
