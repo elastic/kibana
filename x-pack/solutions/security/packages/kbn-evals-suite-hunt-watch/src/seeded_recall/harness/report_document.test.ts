@@ -34,7 +34,7 @@ const LOAD_REPORT_CONTEXT_FIELDS = [
 
 const LOAD_REPORT_CONTEXT_PATH = resolve(
   __dirname,
-  '../../../../plugins/alertzero/server/services/watches/hunt/common/load_report_context.ts'
+  '../../../../../plugins/alertzero/server/services/watches/hunt/common/load_report_context.ts'
 );
 
 /** The `extracted.*` keys of a document that load_report_context never reads. */

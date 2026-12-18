@@ -92,7 +92,7 @@ const makeKbnClient = ({
 
 const HUNT_MODEL_TIERS_SOURCE = join(
   __dirname,
-  '../../../plugins/alertzero/server/services/watches/hunt/common/hunt_model_tiers.ts'
+  '../../../../plugins/alertzero/server/services/watches/hunt/common/hunt_model_tiers.ts'
 );
 
 const pinnedTo = (id: string): Feature[] =>
@@ -109,7 +109,7 @@ describe('hunt tier feature ids', () => {
 
   it('are the features hunt_models.ts resolves each hunt tier from', () => {
     const source = readFileSync(
-      join(__dirname, '../../../plugins/alertzero/server/routes/hunt/lib/hunt_models.ts'),
+      join(__dirname, '../../../../plugins/alertzero/server/routes/hunt/lib/hunt_models.ts'),
       'utf8'
     );
     expect(source).toContain('featureId: HUNT_MODEL_TIER_FEATURE_IDS[tier]');
