@@ -6,6 +6,7 @@
  */
 
 export * from './common_attributes.gen';
+export * from './multi_turn/multi_turn_attributes.gen';
 
 export * from './experiments/get_experiments_route.gen';
 export * from './experiments/get_experiment_route.gen';
