@@ -1254,17 +1254,22 @@ describe('AttachmentStateManager', () => {
       ]);
     });
 
-    it('does not let the thread change them', async () => {
+    it('refuses every write to them', async () => {
       const mgr = createThreadManager();
+      const readOnly = /belongs to the parent conversation and is read-only/;
 
-      expect(await mgr.update('parent-1', { data: { content: 'changed' } })).toBeUndefined();
-      expect(mgr.delete('parent-1')).toBe(false);
-      expect(mgr.rename('parent-1', 'Renamed')).toBe(false);
+      await expect(mgr.update('parent-1', { data: { content: 'changed' } })).rejects.toThrow(
+        readOnly
+      );
+      await expect(mgr.updateOrigin('parent-1', 'origin')).rejects.toThrow(readOnly);
+      expect(() => mgr.delete('parent-1')).toThrow(readOnly);
+      expect(() => mgr.restore('parent-1')).toThrow(readOnly);
+      expect(() => mgr.permanentDelete('parent-1')).toThrow(readOnly);
+      expect(() => mgr.rename('parent-1', 'Renamed')).toThrow(readOnly);
 
-      expect(mgr.get('parent-1')?.data.data).toEqual({ content: 'parent v2' });
       expect(
-        mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })?.description
-      ).toBe('Parent notes');
+        mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })
+      ).toMatchObject({ description: 'Parent notes', current_version: 2 });
       expect(mgr.getAll()).toEqual([]);
       expect(mgr.hasChanges()).toBe(false);
     });

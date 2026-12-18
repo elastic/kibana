@@ -417,6 +417,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
     actor?: AttachmentRefActor,
     validateContext?: AttachmentValidateContext
   ): Promise<VersionedAttachment | undefined> {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     if (!attachment) {
       return undefined;
@@ -479,6 +481,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   delete(id: string): boolean {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     if (!attachment) {
       return false;
@@ -504,6 +508,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   restore(id: string): boolean {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     if (!attachment) {
       return false;
@@ -525,6 +531,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   permanentDelete(id: string): boolean {
+    this.assertNotParentConversationAttachment(id);
+
     if (!this.store.attachments.has(id)) {
       return false;
     }
@@ -549,6 +557,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   rename(id: string, description: string): boolean {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     if (!attachment) {
       return false;
@@ -560,6 +570,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   async updateOrigin(id: string, origin: string): Promise<boolean> {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     const now = new Date().toISOString();
     if (!attachment) {
@@ -709,6 +721,12 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
       hidden,
       origin: attachment.origin,
     };
+  }
+
+  private assertNotParentConversationAttachment(id: string): void {
+    if (!this.store.attachments.has(id) && this.store.parentConversationAttachments.has(id)) {
+      throw new Error(`Attachment '${id}' belongs to the parent conversation and is read-only`);
+    }
   }
 }
 
