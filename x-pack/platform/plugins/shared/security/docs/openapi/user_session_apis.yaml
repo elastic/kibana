@@ -14,6 +14,7 @@ servers:
 paths:
   /api/security/session/_invalidate:
     post:
+      x-space-isolated: false
       summary: Invalidate user sessions
       tags:
         - user session

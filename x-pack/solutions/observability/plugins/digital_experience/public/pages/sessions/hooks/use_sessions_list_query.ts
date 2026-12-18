@@ -7,20 +7,17 @@
 
 import { useCallback, useMemo } from 'react';
 import { useParams, type TypeOf } from '@kbn/typed-react-router-config';
-import type { OverviewFilterName, OverviewFilters } from '../../../../common/overview_filters';
+import type { ExperienceRating } from '../../../../common/experience_rating';
+import type { OverviewFilters } from '../../../../common/overview_filters';
+import { decodeSessionFacets, SESSION_FACET_NAMES } from '../../../../common/session_facets';
 import { SESSIONS_LIST_DEFAULT_PER_PAGE, type SessionSortField } from '../../../../common/sessions';
 import { useDigitalExperienceParams } from '../../../hooks/use_digital_experience_params';
 import type { DigitalExperienceRoutes } from '../../../routes';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import type { DurationBucket, SessionsListUrlQuery } from '../../../utils/sessions_list_query';
 
-/** Keys that narrow the list, which `clearFilters` removes. */
-const FILTER_KEYS = [
+const NON_FACET_FILTER_KEYS = [
   'search',
-  'browser',
-  'os',
-  'country',
-  'entryPage',
   'withJsErrors',
   'withFailedRequests',
   'withFrustration',
@@ -28,15 +25,21 @@ const FILTER_KEYS = [
   'withoutUser',
   'frustrationTarget',
   'frustrationPage',
+  'visitedPage',
   'duration',
+  'experience',
 ] as const satisfies ReadonlyArray<keyof SessionsListUrlQuery>;
+
+const FILTER_KEYS = [...NON_FACET_FILTER_KEYS, ...SESSION_FACET_NAMES, 'facets'] as const;
 
 export interface SessionsListState {
   search?: string;
   browser?: string;
   os?: string;
   country?: string;
+  appVersion?: string;
   entryPage?: string;
+  facets?: string;
   withJsErrors: boolean;
   withFailedRequests: boolean;
   withFrustration: boolean;
@@ -44,7 +47,10 @@ export interface SessionsListState {
   withoutUser: boolean;
   frustrationTarget?: string;
   frustrationPage?: string;
+  /** A page the sessions viewed, as Top pages names it. */
+  visitedPage?: string;
   duration?: DurationBucket;
+  experience?: ExperienceRating;
   sortField: SessionSortField;
   sortDirection: 'asc' | 'desc';
   page: number;
@@ -57,7 +63,9 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   browser: query.browser,
   os: query.os,
   country: query.country,
+  appVersion: query.appVersion,
   entryPage: query.entryPage,
+  facets: query.facets,
   withJsErrors: query.withJsErrors ?? false,
   withFailedRequests: query.withFailedRequests ?? false,
   withFrustration: query.withFrustration ?? false,
@@ -65,7 +73,9 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   withoutUser: query.withoutUser ?? false,
   frustrationTarget: query.frustrationTarget,
   frustrationPage: query.frustrationPage,
+  visitedPage: query.visitedPage,
   duration: query.duration,
+  experience: query.experience,
   sortField: query.sortField ?? 'start_time',
   sortDirection: query.sortDirection ?? 'desc',
   page: query.page ?? 0,
@@ -109,10 +119,6 @@ export const useSessionsListQuery = () => {
   return { state, update, setSearch, clearFilters, hasActiveFilters };
 };
 
-const ALERT_FILTER_KEYS = ['browser', 'os', 'country'] as const satisfies ReadonlyArray<
-  (typeof FILTER_KEYS)[number] & OverviewFilterName
->;
-
 export interface SessionsAlertFilters {
   filters: OverviewFilters;
   /** The list is also narrowed by a search or filter that alert rules can't apply. */
@@ -133,17 +139,9 @@ export const useSessionsAlertFilters = (): SessionsAlertFilters => {
     if (!query) {
       return { filters: {}, hasUnsupportedFilters: false };
     }
-    const state = sessionsListStateOf(query);
-    const filters: OverviewFilters = {};
-    ALERT_FILTER_KEYS.forEach((key) => {
-      const value = state[key];
-      if (value) {
-        filters[key] = [{ value, exclude: false }];
-      }
-    });
-    const hasUnsupportedFilters = FILTER_KEYS.some(
-      (key) => !ALERT_FILTER_KEYS.some((alertKey) => alertKey === key) && Boolean(state[key])
-    );
+    const { entryPage, ...filters } = decodeSessionFacets(query);
+    const hasUnsupportedFilters =
+      Boolean(entryPage?.length) || NON_FACET_FILTER_KEYS.some((key) => Boolean(query[key]));
     return { filters, hasUnsupportedFilters };
   }, [query]);
 };

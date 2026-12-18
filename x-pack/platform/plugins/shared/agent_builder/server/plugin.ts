@@ -13,7 +13,10 @@ import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ConversationUpdatedOptIn } from '@kbn/agent-builder-server';
 import {
   CHAT_ATTACHMENT_IMAGES_FILE_KIND,
+  CHAT_ATTACHMENT_BINARIES_FILE_KIND,
+  SUPPORTED_BINARY_MIME_TYPES,
   SUPPORTED_IMAGE_MIME_TYPES,
+  MAX_BINARY_FILE_KIND_BYTES,
   MAX_IMAGE_BYTES,
 } from '@kbn/agent-builder-common/attachments';
 import { createConversationPublicClient } from './services/conversation/conversation_public_client';
@@ -106,6 +109,16 @@ export class AgentBuilderPlugin implements Plugin<
       id: CHAT_ATTACHMENT_IMAGES_FILE_KIND,
       allowedMimeTypes: [...SUPPORTED_IMAGE_MIME_TYPES],
       maxSizeBytes: MAX_IMAGE_BYTES,
+      http: {
+        create: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+        download: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+      },
+    });
+
+    setupDeps.files.registerFileKind({
+      id: CHAT_ATTACHMENT_BINARIES_FILE_KIND,
+      allowedMimeTypes: [...SUPPORTED_BINARY_MIME_TYPES],
+      maxSizeBytes: MAX_BINARY_FILE_KIND_BYTES,
       http: {
         create: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
         download: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
@@ -502,7 +515,7 @@ export class AgentBuilderPlugin implements Plugin<
       agents: {
         getRegistry: ({ request }) => agents.getRegistry({ request }),
         ensure: agents.ensure,
-        runAgent: runner.runAgent.bind(runner),
+        runAgent: (params) => runner.runAgent(params),
       },
       tools: {
         getRegistry: ({ request }) => tools.getRegistry({ request }),

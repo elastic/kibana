@@ -58,7 +58,13 @@ export type DispatchFailure =
 
 export const mapDispatchError = (
   error: unknown,
-  { stepId, privilege }: { stepId: string; privilege: string }
+  {
+    stepId,
+    privilege,
+  }: {
+    stepId: string;
+    privilege: string;
+  }
 ): DispatchFailure => {
   if (error instanceof KibanaApiCallError) {
     const { status, body } = error;
@@ -88,6 +94,21 @@ export const mapDispatchError = (
         error: toResponseActionExecutionError(
           'AGENTS_NOT_IN_SPACE',
           `At least one of the endpoint_ids is not an Elastic Defend host in this space (${routeMessage}). No action was created.`
+        ),
+      };
+    }
+    // The route checks host capabilities before it sends anything. Only a 400 is mapped: the same code on
+    // any other status is not known to be a pre-dispatch rejection.
+    if (
+      status === 400 &&
+      readRouteErrorCode(body) === ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY
+    ) {
+      return {
+        kind: 'rejected',
+        error: toResponseActionExecutionError(
+          'UNSUPPORTED_AGENT_CAPABILITY',
+          `At least one host does not support the requested options (${routeMessage}). No action was created.`,
+          { status }
         ),
       };
     }

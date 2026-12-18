@@ -3,7 +3,7 @@ name: create-connector
 description: Creates a new connector spec for Kibana. Use when asked to create (or add) a new connector, integration, or data source.
 allowed-tools: WebFetch, WebSearch, Read, Grep, Glob, Write, Edit, Bash, Skill
 context: fork
-argument-hint: [3rd-party-service-name] [actions to build]
+argument-hint: "[3rd-party-service-name] [actions to build]"
 ---
 
 # Create a Connector
@@ -117,6 +117,18 @@ Register in `src/platform/packages/shared/kbn-connector-specs/src/all_specs.ts` 
 Ship `supportedFeatureIds: ['agentBuilder', 'workflows']` and any `events` in the same PR. Some
 existing specs ship `['agentBuilder']` only, with a comment about Production-NonCanary and a
 follow-up PR. That rule no longer applies; do not copy it.
+
+In the same PR, add the connector to the workflow visual builder's Scout tests. These tests rebuild
+fixture workflows through the graph form and fail on any value the form cannot author.
+Add one step of the connector (an action with its main input fields) to
+`x-pack/platform/plugins/shared/workflows_management/test/scout/ui/fixtures/graph_rebuild/workflows/connectors.yaml`,
+with `connector-id` set to a placeholder, and a matching entry (the connector's `connectorTypeId` and
+secrets) in the `connectors` fixture of `graph_rebuild/fixtures.ts`. The two ids differ: the step's `type` is
+the connector's workflow step type (for Slack, `slack`), while the fixture's `connectorTypeId` is its action type
+id (`.slack`). Run `graph_rebuild/README.md`'s command for `connectors.spec.ts`. The directory belongs to the
+workflows team.
+
+A connector with only inbound `events` and no actions (`actions: {}`) has no step to add: skip this.
 
 **MCP connectors**: Use [reference/mcp-connector-setup.md](reference/mcp-connector-setup.md) as the direct starting template for the spec — it has concrete, copy-ready examples with the correct `lazySchema`, `callToolJson`/`callToolContent`, and test-mock patterns already in place. Do not reverse-engineer from existing connectors.
 
@@ -324,7 +336,10 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
    - *matches no operation*: the path or method is wrong, or the spec lacks the endpoint. If the vendor's
      docs document it, add an overlay action (below). If the endpoint is real but documented nowhere
      machine-readable, list it in `unmatched` in `manifest.json`, with a `reason` that links the docs page
-     or a follow-up issue. Use `{name}` for the variable path segments.
+     or a follow-up issue. Use `{name}` for the variable path segments. If the vendor removed the
+     endpoint, drop the action or move it to the replacement; if that has to wait, list it with
+     `"status": "removed"` and a `reason` that links the issue tracking the fix, so the drift check
+     reports the action as failing instead of not checked.
    - *has scope 'read' but sent …*: the action is `read` but sends a `POST`/`PUT`/`PATCH`/`DELETE`. If
      the vendor documents that operation as a query (a search sent as `POST`), add it to the action's
      `queries` in `fixtures.json`; otherwise the scope is wrong.

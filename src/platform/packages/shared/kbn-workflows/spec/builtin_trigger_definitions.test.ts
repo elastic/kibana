@@ -12,11 +12,11 @@ import {
   getBuiltInTriggerDefinitions,
 } from './builtin_trigger_definitions';
 
-const EXPECTED_TRIGGER_IDS = ['manual', 'scheduled', 'alert', 'page'];
-const builtInTriggerDefinitions = getBuiltInTriggerDefinitions({ includePageTrigger: true });
+const EXPECTED_TRIGGER_IDS = ['manual', 'scheduled', 'alert', 'form'];
+const builtInTriggerDefinitions = getBuiltInTriggerDefinitions({ includeFormTrigger: true });
 
 describe('getBuiltInTriggerDefinitions', () => {
-  it('includes the page trigger only with includePageTrigger', () => {
+  it('includes the form trigger only with includeFormTrigger', () => {
     expect(getBuiltInTriggerDefinitions().map((d) => d.id)).toEqual([
       'manual',
       'scheduled',
