@@ -116,7 +116,6 @@ describe('getSummariesReach', () => {
     expect(
       await getMobileComparisonFrom(taskManager, logger, end, CROSS_PROJECT_INDICES)
     ).toBeNull();
-    expect(taskManager.get).not.toHaveBeenCalled();
   });
 
   it('still scores the current period where a lagging checkpoint stops the comparison', async () => {
@@ -133,13 +132,31 @@ describe('getSummariesReach', () => {
     });
   });
 
-  it('leaves the score ungated where the reach is unknown, with remote clusters or without a task', async () => {
+  it('scores from where the local summaries start with remote clusters, but compares nothing', async () => {
+    withTask({
+      version: MOBILE_SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: OLDEST_WEEK,
+    });
     const end = Date.parse(CHECKPOINT);
 
     expect(
       await getMobileSummariesCoverage(taskManager, logger, end, resolveIndices(['eu-west']))
-    ).toEqual({ comparisonFrom: null, scoredFrom: null });
+    ).toEqual({ comparisonFrom: null, scoredFrom: LOOKBACK_FROM });
+    expect(
+      await getMobileSummariesCoverage(taskManager, logger, end, CROSS_PROJECT_INDICES)
+    ).toEqual({ comparisonFrom: null, scoredFrom: LOOKBACK_FROM });
+  });
+
+  it('has no start to score from where the reach is unknown, without a task or during a rebuild', async () => {
+    const end = Date.parse(CHECKPOINT);
+
     expect(await getMobileSummariesCoverage(undefined, logger, end, LOCAL_INDICES)).toEqual({
+      comparisonFrom: null,
+      scoredFrom: null,
+    });
+    withTask({ version: MOBILE_SESSIONS_VERSION - 1, checkpoint: CHECKPOINT });
+    expect(await getMobileSummariesCoverage(taskManager, logger, end, LOCAL_INDICES)).toEqual({
       comparisonFrom: null,
       scoredFrom: null,
     });

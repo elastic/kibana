@@ -42,7 +42,7 @@ export interface GetMobileKpisParams {
   environment?: string;
   /** Where the mobile summaries hold every session from for a comparison; null without one. */
   summariesFrom: number | null;
-  /** Where they start for a score (`MobileSummariesCoverage.scoredFrom`); null when unknown. */
+  /** Where they start for a score (`MobileSummariesCoverage.scoredFrom`); null gives none. */
   scoredFrom: number | null;
 }
 

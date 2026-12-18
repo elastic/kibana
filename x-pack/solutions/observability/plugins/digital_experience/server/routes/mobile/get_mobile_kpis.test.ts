@@ -113,10 +113,24 @@ describe('getMobileKpis', () => {
       { serviceName: 'shop-mobile' },
       undefined,
       null,
-      null
+      NOW - 30 * DAY
     );
 
     expect(kpis.experienceScore).toEqual({ value: 0.9, previous: null, delta: null });
+  });
+
+  it('gives no score when where the summaries start is unknown', async () => {
+    const { kpis } = await kpisOf(
+      1,
+      [esqlResponse([{ docs: 10, sessions: 10, users: 5, frustrated_sessions: 1 }])],
+      { serviceName: 'shop-mobile' },
+      undefined,
+      null,
+      null
+    );
+
+    expect(kpis.experienceScore.value).toBeNull();
+    expect(kpis.sessions.value).toBe(10);
   });
 
   it('reads the session summaries in every query', async () => {
