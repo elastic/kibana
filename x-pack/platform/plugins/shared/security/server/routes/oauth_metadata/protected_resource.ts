@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { unboundedString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { resolveProtectedResource } from '../../uiam';
@@ -67,10 +67,14 @@ export function defineOAuthProtectedResourceRoute({ router, config }: RouteDefin
       security: securityConfig,
       options: { access: 'public' },
       validate: {
-        params: schema.object({
-          // codeql[js/kibana/unbounded-string-in-schema] Discovery only parses the space prefix and matches the configured resource path to construct metadata.
-          path: schema.maybe(schema.string()),
-        }),
+        params: z
+          .strictObject({
+            path: unboundedString({
+              reason:
+                'Discovery only parses the space prefix and matches the configured resource path',
+            }).optional(),
+          })
+          .default({}),
       },
     },
     (_context, request, response) => {
