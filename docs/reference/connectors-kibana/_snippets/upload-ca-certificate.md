@@ -2,7 +2,7 @@
 
 :::{note}
 :applies_to: { stack: "preview =9.6" }
-If you paste a PEM certificate into the CA certificate field, the field removes the line breaks. The connector then can't use the certificate to verify the server.
+The CA certificate field removes line breaks from pasted PEM certificates, so the connector can't use them to verify the server. Leave the field empty. Ask your {{kib}} administrator to configure [`xpack.actions.customHostSettings`](/reference/configuration-reference/alerting-settings.md#xpack-actions-customhostsettings) in `kibana.yml` for the connector's server. In the entry for that server, set `ssl.certificateAuthoritiesData` to the PEM certificate, including the line breaks.
 :::
 
 Verification mode

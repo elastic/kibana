@@ -146,5 +146,5 @@ For managed clusters (GKE, EKS, AKS), use the cloud provider credentials describ
 1. Create a service account in the target namespace, for example `kubectl create serviceaccount kibana-connector -n <namespace>`.
 2. Grant it least-privilege RBAC via a `Role`/`ClusterRole` and a `RoleBinding`/`ClusterRoleBinding` covering only the resources and verbs the connector should use.
 3. Create a token for the service account, for example `kubectl create token kibana-connector -n <namespace>` (add `--duration` as needed).
-4. Retrieve the cluster CA certificate (for example from your kubeconfig `certificate-authority-data`, base64-decoded to PEM) so the connector can verify the API server.
-5. In {{kib}}, enter the API server URL and token, then [provide the cluster CA certificate](#kubernetes-connector-authentication).
+4. In {{kib}}, enter the API server URL and token.
+5. If a private CA signed the API server certificate, [provide the cluster CA certificate](#kubernetes-connector-authentication). For example, decode the base64 value of `certificate-authority-data` in your kubeconfig to get the certificate in PEM format.
