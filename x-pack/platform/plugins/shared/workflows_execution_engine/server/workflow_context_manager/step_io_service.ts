@@ -34,11 +34,6 @@ export interface StepIoWriteArgs {
   type: 'input' | 'output' | 'variable';
   value: JsonValue | null;
   sizeBytes?: number;
-  /**
-   * Keep this output after flush. `data.set` outputs stay resident: every later
-   * `variables` read needs them, and the cache key does not include the foreach iteration.
-   */
-  keep?: boolean;
 }
 
 export interface StepIoServiceInit {
@@ -106,10 +101,6 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
   private pendingIo = new Map<string, EsExecutionIo>();
   /** Batch currently in `bulk`. Kept for reads until the create settles. */
   private inFlightIo = new Map<string, EsExecutionIo>();
-  /** Output ids that stay readable after a successful flush (`data.set`). */
-  private keepAfterFlush = new Set<string>();
-  /** `data.set` outputs that survived flush, keyed by executions IO id. */
-  private keptOutputs = new Map<string, EsExecutionIo>();
   private readonly maxBytes: number;
   private readonly maxEntryBytes: number;
   private readonly logger: Logger;
@@ -144,14 +135,12 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
 
     const result = new Map<string, StepIoBatchValue>();
     const missing: StepIoRef[] = [];
-    // Pending write, then a data.set output kept after flush, then the LRU.
-    // An unflushed write wins over both.
+    // Live before cache so an unflushed write wins over a stamped LRU entry.
     for (const { executionId, contextId, type } of uniqueRefs) {
       const ioId = executionIoId(type, executionId);
       const live = this.liveIo(ioId);
-      const kept = live ?? this.keptOutputs.get(ioId);
-      if (kept !== undefined) {
-        result.set(ioId, kept.value);
+      if (live !== undefined) {
+        result.set(ioId, live.value);
       } else {
         const cached = this.cache.get(composeStepIoCacheKey(type, contextId));
         if (cached !== undefined && cached.executionId === executionId) {
@@ -224,7 +213,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         if (response.errors) {
           throw new Error(ioStoreFailureMessage(response.items));
         }
-        this.clearInFlight(batch, true);
+        this.clearInFlight(batch);
       } catch (err) {
         // Drop the failed batch so a later flush does not send it again.
         // A newer write of the same id, and documents not in this batch, stay queued.
@@ -258,13 +247,10 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     return batch;
   }
 
-  private clearInFlight(entries: readonly EsExecutionIo[], keepDataSetOutputs = false): void {
+  private clearInFlight(entries: readonly EsExecutionIo[]): void {
     for (const entry of entries) {
       if (this.inFlightIo.get(entry.id) === entry) {
         this.inFlightIo.delete(entry.id);
-        if (keepDataSetOutputs && this.keepAfterFlush.has(entry.id)) {
-          this.keptOutputs.set(entry.id, entry);
-        }
       }
     }
   }
@@ -274,14 +260,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     return this.pendingIo.get(ioId) ?? this.inFlightIo.get(ioId);
   }
 
-  public write({
-    executionId,
-    contextId,
-    type,
-    value,
-    sizeBytes,
-    keep,
-  }: StepIoWriteArgs): EsExecutionIo {
+  public write({ executionId, contextId, type, value, sizeBytes }: StepIoWriteArgs): EsExecutionIo {
     const measuredBytes =
       sizeBytes !== undefined && Number.isFinite(sizeBytes) && sizeBytes >= 0
         ? sizeBytes
@@ -296,9 +275,6 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       '@timestamp': new Date().toISOString(),
     };
     this.pendingIo.set(ioEntry.id, ioEntry);
-    if (keep && type === 'output') {
-      this.keepAfterFlush.add(ioEntry.id);
-    }
     if (type === 'output' && measuredBytes !== undefined) {
       this.measuredTotalBytes += measuredBytes - (this.measuredSizes.get(executionId) ?? 0);
       this.measuredSizes.set(executionId, measuredBytes);

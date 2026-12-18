@@ -293,7 +293,6 @@ export class StepExecutionRuntime {
       type: 'output',
       value: (output ?? null) as JsonValue | null,
       sizeBytes: outputSize,
-      keep: this.node.stepType === 'data.set',
     });
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
@@ -358,7 +357,6 @@ export class StepExecutionRuntime {
       contextId: this.stepIoContextId(),
       type: 'output',
       value: savedOutput !== undefined ? (savedOutput as JsonValue) : null,
-      keep: this.node.stepType === 'data.set',
     });
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
@@ -405,7 +403,6 @@ export class StepExecutionRuntime {
       contextId: this.stepIoContextId(),
       type: 'output',
       value: null,
-      keep: this.node.stepType === 'data.set',
     });
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
