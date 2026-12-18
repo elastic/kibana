@@ -226,26 +226,26 @@ interface WeeklyStep {
   steps?: WeeklyStep[];
 }
 
-// `[suiteId, requested model groups]` for every suite step in llm_evals.yml, including those
-// nested in groups.
-const weeklySuiteModelGroups = (steps: WeeklyStep[]): Array<[string, Set<string>]> =>
+// `[suiteId, env]` for every suite step in llm_evals.yml, including those nested in groups.
+const weeklySuiteEnvs = (steps: WeeklyStep[]): Array<[string, NonNullable<WeeklyStep['env']>]> =>
   steps.flatMap(({ env = {}, steps: nested = [] }) => [
-    ...(env.EVAL_SUITE_ID
-      ? [
-          [
-            env.EVAL_SUITE_ID,
-            new Set((env.EVAL_MODEL_GROUPS ?? '').split(',').filter(Boolean)),
-          ] as [string, Set<string>],
-        ]
-      : []),
-    ...weeklySuiteModelGroups(nested),
+    ...(env.EVAL_SUITE_ID ? [[env.EVAL_SUITE_ID, env] as [string, typeof env]] : []),
+    ...weeklySuiteEnvs(nested),
   ]);
 
-const weeklyModelGroupsBySuite = new Map(
-  weeklySuiteModelGroups(
+const weeklyEnvBySuite = new Map(
+  weeklySuiteEnvs(
     (parseYaml(Fs.readFileSync(Path.join(__dirname, 'llm_evals.yml'), 'utf-8')) as WeeklyStep)
       .steps ?? []
   )
+);
+
+// The model groups each suite step requests.
+const weeklyModelGroupsBySuite = new Map(
+  [...weeklyEnvBySuite].map(([id, env]) => [
+    id,
+    new Set((env.EVAL_MODEL_GROUPS ?? '').split(',').filter(Boolean)),
+  ])
 );
 
 describe('evals.suites.json weeklyEisModelGroups', () => {
@@ -263,6 +263,24 @@ describe('evals.suites.json weeklyEisModelGroups', () => {
           .filter((model) => !requested.has(model))
           .map((model) => `${id}: "${model}" is in weeklyEisModelGroups but not in llm_evals.yml`);
       });
+
+    expect(problems).toEqual([]);
+  });
+});
+
+describe('evals.suites.json defaultJudge on the weekly pipeline', () => {
+  it('is named by the suite step in llm_evals.yml, because defaultJudge only applies to PR runs', () => {
+    const problems = suites
+      .filter(({ id, defaultJudge }) => defaultJudge && weeklyEnvBySuite.has(id))
+      .filter(
+        ({ id, defaultJudge }) => weeklyEnvBySuite.get(id)?.EVAL_CONNECTOR_ID !== defaultJudge
+      )
+      .map(
+        ({ id, defaultJudge }) =>
+          `${id}: weekly EVAL_CONNECTOR_ID "${
+            weeklyEnvBySuite.get(id)?.EVAL_CONNECTOR_ID
+          }" differs from defaultJudge "${defaultJudge}"`
+      );
 
     expect(problems).toEqual([]);
   });
