@@ -7,8 +7,7 @@ the browser-side attachment UI that renders them inline in a conversation.
 
 ## What it registers
 
-On `setup` the plugin registers four things with `agentBuilder` (and
-`agentBuilderSml`):
+On `setup` the plugin registers three things with `agentBuilder`:
 
 - **`visualization` attachment type** (`server/attachment_types`) — validation of
   the unified attachment payload, by-reference resolution from Lens saved
@@ -20,8 +19,6 @@ On `setup` the plugin registers four things with `agentBuilder` (and
   attachment's renderer.
 - **`visualization-creation` skill** (`server/skills`) — guidance the agent
   follows when calling the tool, including when to prefer Vega over Lens.
-- **`visualization` SML type** (`server/sml_types`) — the screen/context layer
-  representation used when an existing visualization is passed back into a turn.
 
 On the browser side, `public/attachment_types` builds the attachment UI
 definition that bridges the render components from

@@ -15,13 +15,9 @@ const guidance = `## Kibana Workflow
 
 A dashboard request follows three stages: resolve inputs, generate (which also persists), then render.
 
-1. **Resolve inputs.** To work with a saved dashboard, search for it with \`platform.core.sml_search\`, then attach it with \`platform.core.sml_attach\` using the exact \`entry_id\` from the search result. The attached \`${DASHBOARD_ATTACHMENT_TYPE}\` attachment is your editable working copy. To put an existing visualization onto a dashboard, pass its \`attachment_id\` as a \`type: "attachment"\` panel; do not read the attachment or copy its config. ${dataDiscoveryAgentGuidance}
+1. **Resolve inputs.** To work with a saved dashboard, use its \`${DASHBOARD_ATTACHMENT_TYPE}\` attachment in the conversation as your editable working copy. To put an existing visualization onto a dashboard, pass its \`attachment_id\` as a \`type: "attachment"\` panel; do not read the attachment or copy its config. ${dataDiscoveryAgentGuidance}
 2. **Generate.** Call ${dashboardTools.generateDashboard} with \`dashboardId\` set to the id of the \`${DASHBOARD_ATTACHMENT_TYPE}\` attachment you are editing, since \`dashboardId\` accepts dashboard attachment ids (omit it for a new dashboard). On later updates, pass the returned \`data.attachment_id\` as \`dashboardId\` so the dashboard is edited in place. The tool persists the result and returns \`data.attachment_id\`, \`data.version\`, a compact \`data.dashboard\` summary with the item ids and an \`authoring_note\` for each chart authored in the call, and optional \`data.failures\`.
 3. **Render.** As the last part of your response, after any text, render the final dashboard with \`<render_attachment id="{attachment_id}" version="{version}" />\`. Never render individual visualization attachments during dashboard composition.
-
-## Discovering Dashboards
-
-To list available dashboards, search with \`platform.core.sml_search\` using specific keywords from the request (\`keywords: ["*"]\` for a broad listing). Summarize matches by title and description, with panel and section counts when available. Do **not** attach dashboards when only listing or comparing them.
 
 ## Ids and Failures
 

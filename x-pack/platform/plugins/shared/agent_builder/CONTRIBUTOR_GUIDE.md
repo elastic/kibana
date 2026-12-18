@@ -1779,7 +1779,7 @@ attach them to a conversation.
 
 | Concept | Description |
 |---|---|
-| **SML Type** | A category of content you expose (e.g. `visualization`, `dashboard`). You implement `SmlTypeDefinition`. |
+| **SML Type** | A category of content you expose (e.g. `connector`, `workflow`). You implement `SmlTypeDefinition`. |
 | **Crawler** | A Task Manager background task that periodically calls your `list()` and `getSmlEntry()` hooks, indexing content into system indices. Uses mark-and-sweep with `last_crawled_at` timestamps for efficient change detection. |
 | **SML Document** | A single indexed entry stored in the `.ai-index-idx-elastic-index` system index (the Elastic AI index), containing title, content, permissions, and space information. |
 | **`sml_search` tool** | A built-in Agent Builder tool the AI uses to keyword-search SML documents. Results are filtered by the requesting user's space and permissions. |
@@ -1978,25 +1978,6 @@ document’s type and title.
 - Low-churn (index patterns, static config): `1h`–`4h`
 
 The default is `10m` if you don't specify `fetchFrequency`.
-
-#### Real-world example: Visualizations
-
-The visualization SML type is registered in
-`x-pack/platform/plugins/shared/agent_builder_platform/server/sml_types/visualization.ts`.
-
-It:
-- Lists all `lens` saved objects across all spaces
-- Extracts title, description, chart type, and ES|QL query as searchable content
-- Gates access on the `ai_index:visualization/read` action, via `kibanaPermissions({ kiType: VISUALIZATION_SML_TYPE })`
-- Converts results back to Lens API format for the attachment renderer
-- Uses a 1-hour crawl interval
-
-```typescript
-// Registration (in agent_builder_platform plugin setup):
-setupDeps.agentBuilder.sml.registerType(visualizationSmlType);
-```
-
-The full implementation is ~130 lines and serves as the reference for new types.
 
 ## Streams lifecycle (frontend)
 

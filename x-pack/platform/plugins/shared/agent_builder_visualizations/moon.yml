@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/custom-content-common'
-  - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/core'
   - '@kbn/i18n'
   - '@kbn/agent-builder-server'
@@ -32,7 +31,6 @@ dependsOn:
   - '@kbn/as-code-filters-schema'
   - '@kbn/as-code-shared-schemas'
   - '@kbn/esql-types'
-  - '@kbn/agent-builder-sml-plugin'
   - '@kbn/lens-embeddable-utils'
   - '@kbn/lens-plugin'
   - '@kbn/data-views-plugin'
@@ -41,7 +39,6 @@ dependsOn:
   - '@kbn/embeddable-plugin'
   - '@kbn/timerange'
   - '@kbn/zod'
-  - '@kbn/core-logging-server-mocks'
 tags:
   - plugin
   - prod

@@ -5,15 +5,13 @@
  * 2.0.
  */
 
-import { coreMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
+import { coreMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import type { SmlTypeDefinition } from '@kbn/agent-builder-sml-plugin/server';
 import { AgentBuilderDashboardsPlugin } from './plugin';
 
 const setupPlugin = (coreSetup = coreMock.createSetup()) => {
   const registerAttachmentType = jest.fn<void, [AttachmentTypeDefinition]>();
   const registerSkill = jest.fn();
-  const registerSmlType = jest.fn<void, [SmlTypeDefinition]>();
 
   const plugin = new AgentBuilderDashboardsPlugin(coreMock.createPluginInitializerContext());
 
@@ -24,24 +22,19 @@ const setupPlugin = (coreSetup = coreMock.createSetup()) => {
         attachments: { registerType: registerAttachmentType },
         skills: { register: registerSkill },
       },
-      agentBuilderSml: {
-        registerType: registerSmlType,
-      },
     } as never
   );
 
-  return { registerAttachmentType, registerSkill, registerSmlType };
+  return { registerAttachmentType, registerSkill };
 };
 
 describe('AgentBuilderDashboardsPlugin', () => {
-  it('registers the dashboard attachment type, skill, and SML type', () => {
-    const { registerAttachmentType, registerSkill, registerSmlType } = setupPlugin();
+  it('registers the dashboard attachment type and skill', () => {
+    const { registerAttachmentType, registerSkill } = setupPlugin();
 
     expect(registerAttachmentType).toHaveBeenCalledTimes(1);
     expect(registerSkill).toHaveBeenCalledTimes(1);
     expect(registerSkill).toHaveBeenCalledWith(expect.objectContaining({ id: 'dashboards' }));
-    expect(registerSmlType).toHaveBeenCalledTimes(1);
-    expect(registerSmlType).toHaveBeenCalledWith(expect.objectContaining({ id: 'dashboard' }));
   });
 
   it('reads referenced dashboards the way the Dashboard app loads them', async () => {
@@ -50,36 +43,20 @@ describe('AgentBuilderDashboardsPlugin', () => {
       data: { title: 'System Overview', panels: [] },
       meta: { outcome: 'exactMatch', version: 'v1' },
     });
-    const { registerAttachmentType, registerSmlType } = setupPlugin(
+    const { registerAttachmentType } = setupPlugin(
       coreMock.createSetup({ pluginStartDeps: { dashboard: { client: { read } } } })
     );
     const [[attachmentType]] = registerAttachmentType.mock.calls;
-    const [[smlType]] = registerSmlType.mock.calls;
     const savedObjectsClient = savedObjectsClientMock.create();
     const attachmentContext = { request: {} as never, spaceId: 'default', savedObjectsClient };
-    const smlContext = {
-      savedObjectsClient,
-      esClient: {},
-      logger: loggingSystemMock.createLogger(),
-    } as never;
 
     await attachmentType.resolve?.('dashboard-1', attachmentContext);
     await attachmentType.isStale?.(
       { origin: 'dashboard-1', origin_snapshot_at: '2025-01-01T00:00:00.000Z' } as never,
       attachmentContext
     );
-    await smlType.getSmlEntry('dashboard-1', smlContext);
-    await smlType.toAttachment(
-      { references: [{ uri: 'dashboard://dashboard-1', relation: 'derived_from' }] } as never,
-      smlContext
-    );
 
     const expectedReadArgs = [savedObjectsClient, 'dashboard-1', { isDashboardAppRequest: true }];
-    expect(read.mock.calls).toEqual([
-      expectedReadArgs,
-      expectedReadArgs,
-      expectedReadArgs,
-      expectedReadArgs,
-    ]);
+    expect(read.mock.calls).toEqual([expectedReadArgs, expectedReadArgs]);
   });
 });

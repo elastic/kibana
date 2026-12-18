@@ -21,7 +21,6 @@ import type {
 } from './types';
 import { registerSkills } from './skills';
 import { createDashboardAttachmentType } from './attachment_types';
-import { createDashboardSmlType } from './sml_types';
 import { createDashboardAppStateValidator } from './tools/generate/validate_dashboard_app_state';
 
 export class AgentBuilderDashboardsPlugin implements Plugin<
@@ -63,7 +62,6 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
         getDashboardClient,
       }) as Parameters<typeof setupDeps.agentBuilder.attachments.registerType>[0]
     );
-    setupDeps.agentBuilderSml.registerType(createDashboardSmlType({ getDashboardClient }));
 
     registerSkills(setupDeps.agentBuilder, { getDashboardValidator });
 

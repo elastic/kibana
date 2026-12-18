@@ -6,11 +6,9 @@
  */
 
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
-import type { AgentBuilderSmlPluginSetup } from '@kbn/agent-builder-sml-plugin/server';
 
 export interface AgentBuilderVisualizationsSetupDependencies {
   agentBuilder: AgentBuilderPluginSetup;
-  agentBuilderSml: AgentBuilderSmlPluginSetup;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-empty-interface

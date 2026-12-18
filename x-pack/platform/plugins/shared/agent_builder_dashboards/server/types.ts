@@ -6,13 +6,11 @@
  */
 
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
-import type { AgentBuilderSmlPluginSetup } from '@kbn/agent-builder-sml-plugin/server';
 import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
 import type { EmbeddableStart } from '@kbn/embeddable-plugin/server';
 
 export interface AgentBuilderDashboardsSetupDependencies {
   agentBuilder: AgentBuilderPluginSetup;
-  agentBuilderSml: AgentBuilderSmlPluginSetup;
 }
 
 export interface AgentBuilderDashboardsStartDependencies {

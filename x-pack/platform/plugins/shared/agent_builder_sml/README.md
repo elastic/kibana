@@ -1,6 +1,6 @@
 # Agent Builder SML (`agentBuilderSml`)
 
-The Agent Builder SML plugin provides a centralized service for indexing, crawling, and searching Kibana assets (visualizations, dashboards, connectors, workflows, rules, action policies, significant events) via the **Semantic Metadata Layer (SML)**.
+The Agent Builder SML plugin provides a centralized service for indexing, crawling, and searching Kibana assets (connectors, workflows, rules, action policies, significant events) via the **Semantic Metadata Layer (SML)**.
 
 
 ## Overview
@@ -55,8 +55,6 @@ setup(core, { agentBuilderSml }) {
 | Plugin | Types registered |
 |--------|-----------------|
 | `agentBuilderPlatform` | `connector` |
-| `agentBuilderDashboards` | `dashboard` |
-| `agentBuilderVisualizations` | `visualization` |
 | `agentBuilderWorkflows` | `workflow` |
 | `alertingV2` | `rule`, `action_policy` |
 | `significantEvents` | `significant_event` |
