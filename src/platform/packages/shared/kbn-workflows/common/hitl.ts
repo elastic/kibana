@@ -8,6 +8,7 @@
  */
 
 import { CONNECTOR_ID_MAX_LENGTH } from './constants';
+import { WORKFLOW_FORM_APP_ROUTE } from './forms';
 
 export const DEFAULT_WAIT_FOR_INPUT_TIMEOUT = '72h' as const;
 
@@ -107,7 +108,8 @@ export const HITL_EXTERNAL_REJECT_LINK_CONTEXT_KEY = 'externalRejectLink' as con
  * The external input form URL of a `waitForInput` step, served by the workflow forms app. The
  * space prefix (`/s/{space}`) comes before it, and the resume token is the `token` query parameter.
  */
-export const EXTERNAL_RESUME_FORM_APP_PATH = '/forms/resume/{executionId}/{stepId}' as const;
+export const EXTERNAL_RESUME_FORM_APP_PATH =
+  `${WORKFLOW_FORM_APP_ROUTE}/resume/{executionId}/{stepId}` as const;
 
 /** The JSON API of the external input form. GET returns the form definition. POST submits it. */
 export const EXTERNAL_RESUME_FORM_INTERNAL_API_PATH =

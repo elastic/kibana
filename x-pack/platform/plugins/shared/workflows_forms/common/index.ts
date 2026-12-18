@@ -6,6 +6,7 @@
  */
 
 import {
+  EXTERNAL_RESUME_FORM_APP_PATH,
   EXTERNAL_RESUME_FORM_INTERNAL_API_PATH,
   fillExternalResumePath,
 } from '@kbn/workflows/common/hitl';
@@ -22,7 +23,10 @@ export const getWorkflowFormApiPath = (formLinkId: string): string =>
   WORKFLOW_FORM_API_PATH.replace('{formLinkId}', formLinkId);
 
 const RESUME_FORM_PATH_PATTERN = new RegExp(
-  `^${WORKFLOW_FORM_APP_ROUTE}/resume/([^/]+)/([^/]+)/?$`
+  `^${EXTERNAL_RESUME_FORM_APP_PATH.replace('{executionId}', '([^/]+)').replace(
+    '{stepId}',
+    '([^/]+)'
+  )}/?$`
 );
 
 /**
