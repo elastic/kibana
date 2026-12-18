@@ -46,9 +46,11 @@ import {
 } from '../../../../common/types/domain';
 import type {
   AlertIdsAggsResult,
+  AttachmentIdsAggsResult,
   BulkOptionalAttributes,
   EventIdsAggsResult,
   GetAllAlertsAttachToCaseArgs as GetAllDocumentsAttachedToCaseArgs,
+  GetAttachedUnifiedOnlyIdsArgs,
   GetAttachmentArgs,
   GetUnifiedAttachmentsByTypesArgs,
   MixSavedObjectResponse,
@@ -473,6 +475,67 @@ export class AttachmentGetter {
       return new Set([...legacyAlertIds, ...unifiedAlertIds]);
     } catch (error) {
       this.context.log.error(`Error on GET all alerts ids for case id ${caseId}: ${error}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Returns the subset of `attachmentIds` already attached to a case as unified attachments of `type`.
+   * For types with a legacy form (alert, event), query both cases-comments and cases-attachments instead.
+   */
+  public async getAttachedUnifiedOnlyIds({
+    caseId,
+    type,
+    attachmentIds,
+    filter,
+  }: GetAttachedUnifiedOnlyIdsArgs): Promise<Set<string>> {
+    const requestedIds = [...new Set(attachmentIds)];
+    if (requestedIds.length === 0) {
+      return new Set();
+    }
+
+    try {
+      this.context.log.debug(`Attempting to GET attached ${type} ids for case id ${caseId}`);
+
+      // Filtering on the requested ids bounds the aggregation by the request, not by the case.
+      const res = await this.context.unsecuredSavedObjectsClient.find<
+        unknown,
+        AttachmentIdsAggsResult
+      >({
+        type: CASE_ATTACHMENT_SAVED_OBJECT,
+        hasReference: { type: CASE_SAVED_OBJECT, id: caseId },
+        filter: combineFilters(
+          [
+            buildFilter({
+              filters: [type],
+              field: 'type',
+              operator: 'or',
+              type: CASE_ATTACHMENT_SAVED_OBJECT,
+            }),
+            buildFilter({
+              filters: requestedIds,
+              field: 'attachmentId',
+              operator: 'or',
+              type: CASE_ATTACHMENT_SAVED_OBJECT,
+            }),
+            filter,
+          ],
+          NodeBuilderOperators.and
+        ),
+        perPage: 0,
+        aggs: {
+          attachmentIds: {
+            terms: {
+              field: `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.attachmentId`,
+              size: requestedIds.length,
+            },
+          },
+        },
+      });
+
+      return new Set(res.aggregations?.attachmentIds.buckets.map((bucket) => bucket.key) ?? []);
+    } catch (error) {
+      this.context.log.error(`Error on GET attached ${type} ids for case id ${caseId}: ${error}`);
       throw error;
     }
   }
