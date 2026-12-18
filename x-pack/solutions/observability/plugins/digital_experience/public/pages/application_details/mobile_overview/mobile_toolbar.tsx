@@ -46,6 +46,15 @@ const MOBILE_KUERY_PLACEHOLDER = i18n.translate(
   }
 );
 
+// A term with no field searches the session's ID, user, install ID and device, so the one bar
+// serves both the lookup of a session from a ticket and the filtering by any field.
+const MOBILE_SESSIONS_KUERY_PLACEHOLDER = i18n.translate(
+  'xpack.digitalExperience.mobile.sessions.kuery.placeholder',
+  {
+    defaultMessage: 'Search session ID, user, device or KQL',
+  }
+);
+
 const MOBILE_NETWORK_KUERY_PLACEHOLDER = i18n.translate(
   'xpack.digitalExperience.mobile.network.kuery.placeholder',
   {
@@ -69,7 +78,7 @@ export const MOBILE_KUERY_SOURCES: Readonly<Record<MobileToolbarTab, KuerySource
   sessions: {
     indexPattern: ({ mobileSessions }) => mobileSessions,
     timeFieldName: 'start_time',
-    placeholder: MOBILE_KUERY_PLACEHOLDER,
+    placeholder: MOBILE_SESSIONS_KUERY_PLACEHOLDER,
   },
   crashes: {
     indexPattern: ({ mobileCrashGroups }) => mobileCrashGroups,

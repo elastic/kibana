@@ -27,7 +27,6 @@ import {
   SESSIONS_LIST_MAX_DURATION_MS,
   SESSIONS_LIST_MAX_PAGE,
   SESSIONS_LIST_MAX_PER_PAGE,
-  SESSIONS_LIST_MAX_SEARCH_LENGTH,
   SESSIONS_MAX_ID_LENGTH,
 } from '../../../../common/sessions';
 import { createDigitalExperienceTracedEsClient } from '../../../lib/create_digital_experience_traced_es_client';
@@ -61,7 +60,6 @@ const durationMs = () =>
 
 const mobileSessionsFilterShape = () => ({
   ...mobileFiltersShape(),
-  search: z.string().max(SESSIONS_LIST_MAX_SEARCH_LENGTH).optional(),
   withCrashes: z.stringbool().optional(),
   withFreezes: z.stringbool().optional(),
   withErrors: z.stringbool().optional(),
@@ -151,7 +149,6 @@ const mobileSessionsListRoute = createDigitalExperienceServerRoute({
   }): Promise<MobileSessionListResponse> => {
     const {
       filters,
-      search,
       withCrashes,
       withFreezes,
       withErrors,
@@ -192,7 +189,6 @@ const mobileSessionsListRoute = createDigitalExperienceServerRoute({
         environment,
         filters: panelFilters.filters,
         kuery: panelFilters.kuery,
-        search,
         issueFilters: {
           withCrashes,
           withFreezes,
@@ -229,7 +225,6 @@ const mobileSessionsHistogramRoute = createDigitalExperienceServerRoute({
   }): Promise<MobileSessionsHistogramResponse> => {
     const {
       filters,
-      search,
       withCrashes,
       withFreezes,
       withErrors,
@@ -250,7 +245,6 @@ const mobileSessionsHistogramRoute = createDigitalExperienceServerRoute({
         environment,
         filters: panelFilters.filters,
         kuery: panelFilters.kuery,
-        search,
         issueFilters: {
           withCrashes,
           withFreezes,

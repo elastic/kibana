@@ -26,7 +26,6 @@ export const MOBILE_ISSUE_FILTERS: readonly MobileSessionIssueFilter[] = [
 ];
 
 export interface MobileSessionsListState {
-  search: string;
   duration: DurationBucket | undefined;
   minDurationMs: number | undefined;
   maxDurationMs: number | undefined;
@@ -73,7 +72,6 @@ export const useMobileSessionsQuery = () => {
       ...(withFailedRequests ? (['failedRequests'] as const) : []),
     ];
     return {
-      search: query.search ?? '',
       duration: query.duration,
       minDurationMs: durationBucket?.minDurationMs,
       maxDurationMs: durationBucket?.maxDurationMs,
@@ -88,18 +86,11 @@ export const useMobileSessionsQuery = () => {
       page: query.page ?? 0,
       perPage: query.perPage ?? SESSIONS_LIST_DEFAULT_PER_PAGE,
       hasActiveListFilters: Boolean(
-        query.search || query.duration || selectedIssues.length > 0 || includeBackground
+        query.duration || selectedIssues.length > 0 || includeBackground
       ),
       urlQuery: query,
     };
   }, [query, durationBucket]);
-
-  const setSearch = useCallback(
-    (search: string) => {
-      updateUrlQuery({ search: search.trim() || undefined, page: undefined });
-    },
-    [updateUrlQuery]
-  );
 
   const setDuration = useCallback(
     (duration: DurationBucket | undefined) => {
@@ -169,7 +160,6 @@ export const useMobileSessionsQuery = () => {
 
   const clearListFilters = useCallback(() => {
     updateUrlQuery({
-      search: undefined,
       duration: undefined,
       withCrashes: undefined,
       withFreezes: undefined,
@@ -182,7 +172,6 @@ export const useMobileSessionsQuery = () => {
 
   return {
     state,
-    setSearch,
     setDuration,
     toggleIssue,
     clearIssues,
