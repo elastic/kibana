@@ -190,6 +190,7 @@ export { EsResourceType } from './base/resources';
 export type { TimeRange } from './attachments';
 export {
   agentBuilderDefaultAgentId,
+  agentBuilderAutoAgentId,
   agentBuilderDefaultAiIndexId,
   kiRetrievalSkillId,
   AgentType,

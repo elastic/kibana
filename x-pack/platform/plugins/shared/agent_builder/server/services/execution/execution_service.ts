@@ -26,6 +26,7 @@ import {
   AgentExecutionMode,
   ChatTriggerMode,
   EventActorType,
+  agentBuilderAutoAgentId,
   agentBuilderDefaultAgentId,
   createBadRequestError,
   createForbiddenError,
@@ -77,8 +78,10 @@ import {
 import {
   getPendingResumeRound,
   resolveAgentBuilderDefaultEndpoint,
+  resolveServices,
   serializeExecutionError,
 } from './utils';
+import { selectAgent } from '../agents/auto';
 import { hasPromptResponses, hasStandardInput } from './run_agent/utils/preflight_checks';
 import { AbortMonitor } from './task/abort_monitor';
 import { HeartbeatReporter } from './task/heartbeat_reporter';
@@ -1125,18 +1128,34 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       request,
       conversationClient,
     });
-    const resolvedParams = { ...validatedParams, agentId: resolved.agentId };
+    // A new conversation in auto mode is created on the agent picked for its first message.
+    const requestedAgentId =
+      resolved.agentId === agentBuilderAutoAgentId && !resolved.conversationId
+        ? await this.selectAgentForMessage({ params: validatedParams, request })
+        : resolved.agentId;
 
-    const conversation = await getConversation({
-      agentId: resolved.agentId,
+    const resolvedConversation = await getConversation({
+      agentId: requestedAgentId,
       conversationId: resolved.conversationId,
-      autoCreateConversationWithId: resolvedParams.autoCreateConversationWithId,
+      autoCreateConversationWithId: validatedParams.autoCreateConversationWithId,
       conversationClient,
-      accessControl: resolvedParams.accessControl,
-      readOnly: resolvedParams.readOnly,
+      accessControl: validatedParams.accessControl,
+      readOnly: validatedParams.readOnly,
       origin: origin ? { external_conversation_id: origin.external_conversation_id } : undefined,
-      subagentCreation: resolvedParams.subagentCreation,
+      subagentCreation: validatedParams.subagentCreation,
     });
+    const conversation = await this.resolveAutoConversation({
+      conversation: resolvedConversation,
+      params: validatedParams,
+      request,
+      conversationClient,
+    });
+    // An auto request on a conversation that already has its agent continues with that agent.
+    const resolvedParams = {
+      ...validatedParams,
+      agentId:
+        requestedAgentId === agentBuilderAutoAgentId ? conversation.agent_id : requestedAgentId,
+    };
 
     return {
       validatedParams: resolvedParams,
@@ -1349,6 +1368,67 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       logger: this.logger.get('execution-client'),
       esClient: this.deps.elasticsearch.client.asInternalUser,
     });
+  }
+
+  /**
+   * A conversation created in auto mode, before its first message, is moved to the agent picked
+   * for that message. Every later turn runs on the stored agent.
+   */
+  private async resolveAutoConversation({
+    conversation,
+    params,
+    request,
+    conversationClient,
+  }: {
+    conversation: ConversationWithOperation;
+    params: ConversationExecutionParams;
+    request: KibanaRequest;
+    conversationClient: ConversationClient;
+  }): Promise<ConversationWithOperation> {
+    if (conversation.agent_id !== agentBuilderAutoAgentId) {
+      return conversation;
+    }
+    const agentId = await this.selectAgentForMessage({ params, request });
+    if (conversation.operation === 'CREATE') {
+      return { ...conversation, agent_id: agentId };
+    }
+    const updated = await conversationClient.update(
+      { id: conversation.id, agent_id: agentId },
+      { source: 'execution', access: 'converse', retryOnConflict: true }
+    );
+    return { ...conversation, ...updated, operation: conversation.operation };
+  }
+
+  /** Picks the agent for a conversation started in auto mode, from its first message. */
+  private async selectAgentForMessage({
+    params,
+    request,
+  }: {
+    params: ConversationExecutionParams;
+    request: KibanaRequest;
+  }): Promise<string> {
+    const agentRegistry = await this.deps.agentService.getRegistry({ request });
+    const candidates = (await agentRegistry.list())
+      .filter(({ id }) => id !== agentBuilderAutoAgentId)
+      .map(({ id, name, description }) => ({ id, name, description }));
+    const { modelProvider } = await resolveServices({
+      ...this.deps,
+      agentId: agentBuilderDefaultAgentId,
+      connectorId: params.connectorId,
+      inferenceFeatureId: params.inferenceFeatureId,
+      request,
+    });
+    const { chatModel } = await modelProvider.selectModel({ effortLevel: 'low' });
+    const selection = await selectAgent({
+      message: params.nextInput?.message ?? '',
+      candidates,
+      chatModel,
+      logger: this.logger,
+    });
+    this.logger.info(
+      `Auto agent selection picked "${selection.agentId}" out of ${candidates.length} agents: ${selection.reason}`
+    );
+    return selection.agentId;
   }
 
   /** The agent a request asks for, or the default agent when it names none. */
