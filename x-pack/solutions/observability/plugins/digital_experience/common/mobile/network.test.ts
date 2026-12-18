@@ -8,6 +8,7 @@
 import {
   ENDPOINT_ID_SEGMENT_PATTERN,
   HTTP_CANCELLED_ERROR_TYPES,
+  httpRequestFailedCondition,
   mobileConnectionsQuery,
   mobileEndpointsQuery,
   mobileHttpRequests,
@@ -21,6 +22,14 @@ import { OTEL_TRACES_INDEX } from '../otel_data';
 import { MOBILE_CONNECTION_ROWS, MOBILE_ENDPOINT_ROWS } from '../types/network';
 
 const OPTIONS = { environment: 'production', indices: [OTEL_TRACES_INDEX] };
+
+describe('httpRequestFailedCondition', () => {
+  it('fails a 4xx or 5xx status, and no status or the status 0 with an error span', () => {
+    expect(httpRequestFailedCondition({ status: 'status', hasNoResponse: 'span_is_error' })).toBe(
+      '((status >= 400 AND status < 600) OR (span_is_error AND (status IS NULL OR status == 0)))'
+    );
+  });
+});
 
 describe('mobileHttpRequests', () => {
   const buildQuery = (options: Partial<typeof OPTIONS> & { cancelledErrorTypes?: string[] } = {}) =>

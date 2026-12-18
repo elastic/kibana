@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { Builder, esql, type ComposerQuery } from '@elastic/esql';
+import { BasicPrettyPrinter, Builder, esql, type ComposerQuery } from '@elastic/esql';
 import {
   CRASH_EVENTS,
   DATA_STREAM_TYPE,
@@ -16,6 +16,7 @@ import {
   OTEL_SEVERITY_WARN,
   SCREEN_LOAD_SPAN,
   SPAN_KIND_CLIENT,
+  SPAN_STATUS_ERROR,
   VIEW_CONTROLLER_SCOPE,
 } from '../otel_data';
 import { toSources, type DigitalExperienceIndices } from '../indices';
@@ -24,6 +25,7 @@ import { CRASH_DELAY_MS, CRASH_TIME } from './crash_time';
 import { mobileDocuments } from './documents';
 import type { FreezeKind, MOBILE_FIELDS, RESULT_COLUMNS } from './fields';
 import { FREEZE_KINDS, inValues, mobileColumn, resultColumn } from './fields';
+import { HTTP_CANCELLED_ERROR_TYPES, httpRequestFailedCondition } from './network';
 import type { MobileSessionTimelineKind } from './sessions';
 
 /** Events "Before the crash" lists. */
@@ -315,6 +317,17 @@ export const mobileSessionTimelineEvents = ({
   const documentKey = resultColumn('documentKey');
   const keptKey = resultColumn('keptKey');
   const crashTime = esql.exp(CRASH_TIME);
+  // A request is red as the Network tab and the summaries count it failed, cancelled ones apart.
+  const requestFailed = esql.exp(
+    `COALESCE(${httpRequestFailedCondition({
+      status: 'http_status_code',
+      hasNoResponse: `${BasicPrettyPrinter.print(mobileColumn('spanStatus'))} == "${SPAN_STATUS_ERROR}"`,
+    })}, false)`
+  );
+  const failedRequest =
+    HTTP_CANCELLED_ERROR_TYPES.length > 0
+      ? esql.exp`${requestFailed} AND NOT COALESCE(${inValues('errorType', HTTP_CANCELLED_ERROR_TYPES)}, false)`
+      : requestFailed;
   const isKindOf = (kinds: readonly MobileSessionTimelineKind[]) =>
     Builder.expression.func.binary('in', [
       eventKindColumn,
@@ -384,12 +397,7 @@ export const mobileSessionTimelineEvents = ({
       ),
       failed = CASE(
         ${is(TIMELINE_KIND.request)},
-          COALESCE(
-            (http_status_code >= 400 AND http_status_code < 600)
-              OR (${mobileColumn('spanStatus')} == "Error"
-                AND (http_status_code IS NULL OR http_status_code == 0)),
-            false
-          ),
+          ${failedRequest},
         ${is(TIMELINE_KIND.crash)} OR ${is(TIMELINE_KIND.freeze)} OR ${is(TIMELINE_KIND.error)},
           true,
         false
