@@ -13,7 +13,9 @@ import {
   EuiAccordion,
   EuiSpacer,
   EuiFlexItem,
+  EuiLoadingSpinner,
   EuiNotificationBadge,
+  EuiText,
   useEuiTheme,
 } from '@elastic/eui';
 import type { AggregateQuery } from '@kbn/es-query';
@@ -22,7 +24,8 @@ import type { ESQLDataGridAttrs } from './helpers';
 
 interface ESQLDataGridAccordionProps {
   isAccordionOpen: boolean;
-  dataGridAttrs: ESQLDataGridAttrs;
+  dataGridAttrs?: ESQLDataGridAttrs;
+  isLoading?: boolean;
   query: AggregateQuery;
   isTableView: boolean;
   isApproximate: boolean;
@@ -35,6 +38,7 @@ interface ESQLDataGridAccordionProps {
 export const ESQLDataGridAccordion = ({
   isAccordionOpen,
   dataGridAttrs,
+  isLoading = false,
   query,
   isTableView,
   isApproximate,
@@ -99,17 +103,35 @@ export const ESQLDataGridAccordion = ({
         forceState={isAccordionOpen ? 'open' : 'closed'}
         onToggle={onAccordionToggle}
         extraAction={
-          <EuiNotificationBadge size="m" color="subdued">
-            {dataGridAttrs.rows.length}
-          </EuiNotificationBadge>
+          <span
+            data-test-subj="ESQLQueryResultsBadge"
+            css={css`
+              display: inline-flex;
+              justify-content: center;
+              min-inline-size: ${euiTheme.size.l};
+            `}
+          >
+            {isLoading ? (
+              <EuiLoadingSpinner
+                size="m"
+                aria-label={i18n.translate('xpack.lens.config.ESQLQueryResultsLoading', {
+                  defaultMessage: 'Loading ES|QL query results',
+                })}
+              />
+            ) : dataGridAttrs ? (
+              <EuiNotificationBadge size="m" color="subdued">
+                {dataGridAttrs.rows.length}
+              </EuiNotificationBadge>
+            ) : null}
+          </span>
         }
       >
-        {isAccordionOpen && (
+        {isAccordionOpen && dataGridAttrs && (
           <>
             <ESQLDataGrid
-              rows={dataGridAttrs?.rows}
-              columns={dataGridAttrs?.columns}
-              dataView={dataGridAttrs?.dataView}
+              rows={dataGridAttrs.rows}
+              columns={dataGridAttrs.columns}
+              dataView={dataGridAttrs.dataView}
               query={query}
               flyoutType="overlay"
               isTableView={isTableView}
@@ -119,6 +141,15 @@ export const ESQLDataGridAccordion = ({
             />
             <EuiSpacer />
           </>
+        )}
+        {isAccordionOpen && !dataGridAttrs && !isLoading && (
+          <EuiText size="s" color="subdued" data-test-subj="ESQLQueryResultsEmpty">
+            <p>
+              {i18n.translate('xpack.lens.config.ESQLQueryResultsEmpty', {
+                defaultMessage: 'No results to display',
+              })}
+            </p>
+          </EuiText>
         )}
       </EuiAccordion>
     </EuiFlexItem>
