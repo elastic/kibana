@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { computeScale, withAutoScale } from './with_auto_scale';
-import { mount } from 'enzyme';
+import { render } from '@testing-library/react';
 
 const mockElement = (clientWidth = 100, clientHeight = 200) => ({
   clientHeight,
@@ -46,7 +46,7 @@ describe('AutoScale', () => {
     it('renders', () => {
       const Component = () => <h1>Hoi!</h1>;
       const WrappedComponent = withAutoScale(Component);
-      expect(mount(<WrappedComponent />)).toMatchSnapshot();
+      expect(render(<WrappedComponent />).asFragment()).toMatchSnapshot();
     });
   });
 });
