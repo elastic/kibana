@@ -190,6 +190,7 @@ export const UserMessage = ({
         actorFilter={USER_ACTOR_FILTER}
         justifyContent={isCurrentUser ? 'flexEnd' : 'flexStart'}
         isExcluded={isTileAttachment}
+        showLabel={false}
       />
       {/* The footer row keeps its height while hidden, so nothing shifts on hover. */}
       <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">

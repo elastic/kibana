@@ -146,6 +146,22 @@ describe('UserMessage', () => {
     expect(layout).toHaveStyleRule('align-items', 'flex-end');
   });
 
+  it('lists the other attachments without the "Added" heading', () => {
+    render(
+      <UserMessage
+        input="Show me the preview"
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+        attachmentRefs={[{ attachment_id: 'attachment-1', version: 1 }]}
+      />
+    );
+
+    expect(MockAttachmentReferences).toHaveBeenCalledWith(
+      expect.objectContaining({ showLabel: false }),
+      expect.anything()
+    );
+  });
+
   it("puts another person's message on the left, the avatar before the name", () => {
     render(
       <UserMessage
