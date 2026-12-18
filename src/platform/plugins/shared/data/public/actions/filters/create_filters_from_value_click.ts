@@ -191,10 +191,14 @@ const createFilterFromRawColumnsESQL = async (
       http: getHttp(),
     });
     return [
-      buildEsqlFilter({ name: sourceField, type: column.meta?.type }, toEsqlDateValue(value, column), {
-        id: datasetId,
-        title,
-      }),
+      buildEsqlFilter(
+        { name: sourceField, type: column.meta?.type },
+        toEsqlDateValue(value, column),
+        {
+          id: datasetId,
+          title,
+        }
+      ),
     ];
   }
 
