@@ -8,28 +8,55 @@
  */
 
 import { createHash } from 'crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { parse, stringify } from 'yaml';
 import type { ScoutServerConfig } from '../../../../types';
 
 const exporterPrefix = '--telemetry.tracing.exporters=';
+const TEMP_CONFIG_FILES_KEY = Symbol.for('kbn.nightshift.tempConfigFiles');
 
-const replaceEnvVars = (value: unknown, env: NodeJS.ProcessEnv): { value: unknown; changed: boolean } => {
+const getTempConfigFiles = (): Set<string> => {
+  const store = globalThis as Record<symbol, Set<string> | undefined>;
+  let files = store[TEMP_CONFIG_FILES_KEY];
+  if (!files) {
+    files = new Set<string>();
+    store[TEMP_CONFIG_FILES_KEY] = files;
+    process.once('exit', () => {
+      for (const path of files!) {
+        rmSync(path, { force: true });
+      }
+      files!.clear();
+    });
+  }
+  return files;
+};
+
+const registerTempFileCleanup = (filePath: string) => {
+  getTempConfigFiles().add(filePath);
+};
+
+const replaceEnvVars = (
+  value: unknown,
+  env: NodeJS.ProcessEnv
+): { value: unknown; changed: boolean } => {
   if (typeof value === 'string') {
     let changed = false;
-    const replaced = value.replace(/\$\{(\w+)(:(\w+))?\}/g, (_match, envVarName, _fullDefault, defaultValue) => {
-      changed = true;
-      const envVarValue = env[envVarName];
-      if (envVarValue !== undefined) {
-        return envVarValue;
+    const replaced = value.replace(
+      /\$\{(\w+)(:(\w+))?\}/g,
+      (_match, envVarName, _fullDefault, defaultValue) => {
+        changed = true;
+        const envVarValue = env[envVarName];
+        if (envVarValue !== undefined) {
+          return envVarValue;
+        }
+        if (defaultValue !== undefined) {
+          return defaultValue;
+        }
+        throw new Error(`Unknown environment variable referenced in config : ${envVarName}`);
       }
-      if (defaultValue !== undefined) {
-        return defaultValue;
-      }
-      throw new Error(`Unknown environment variable referenced in config : ${envVarName}`);
-    });
+    );
     return { value: replaced, changed };
   }
 
@@ -76,6 +103,7 @@ const resolveYamlTemplateToTempFile = (templatePath: string, env: NodeJS.Process
   const filePath = join(dir, `${hash}-${basename(templatePath)}`);
   writeFileSync(filePath, content, { encoding: 'utf8', mode: 0o600 });
   chmodSync(filePath, 0o600);
+  registerTempFileCleanup(filePath);
   return filePath;
 };
 

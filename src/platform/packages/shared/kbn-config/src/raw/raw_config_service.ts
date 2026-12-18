@@ -18,8 +18,6 @@ import { getConfigFromFiles } from './read_config';
 
 export type RawConfigAdapter = (rawConfig: Record<string, any>) => Record<string, any>;
 
-export type RawConfigServiceOptions = GetConfigFromFilesOptions;
-
 export type RawConfigurationProvider = Pick<RawConfigService, 'getConfig$'>;
 
 /** @internal */
@@ -36,7 +34,7 @@ export class RawConfigService {
   constructor(
     public readonly configFiles: readonly string[],
     configAdapter: RawConfigAdapter = (rawConfig) => rawConfig,
-    private readonly options?: RawConfigServiceOptions
+    private readonly options?: GetConfigFromFilesOptions
   ) {
     this.config$ = this.rawConfigFromFile$.pipe(
       map((rawConfig) => {

@@ -83,8 +83,7 @@ export const isServerlessArgv = (argv: string[]): boolean => {
       isServerless = false;
     } else if (arg === '--serverless') {
       const nextArg = normalizedArgv[i + 1];
-      const hasValue =
-        nextArg !== undefined && !/^--\w+/.test(nextArg) && !/^-\w$/.test(nextArg);
+      const hasValue = nextArg !== undefined && !/^--\w+/.test(nextArg) && !/^-\w$/.test(nextArg);
       if (hasValue) {
         isServerless = nextArg !== 'false' && nextArg !== '';
         i++;

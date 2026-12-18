@@ -24,7 +24,6 @@ export { applyDeprecations, configDeprecationFactory } from './src/deprecation';
 export type {
   RawConfigurationProvider,
   RawConfigAdapter,
-  RawConfigServiceOptions,
   GetConfigFromFilesOptions,
 } from './src/raw';
 export { RawConfigService, getConfigFromFiles } from './src/raw';

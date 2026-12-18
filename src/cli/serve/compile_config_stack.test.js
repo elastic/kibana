@@ -218,6 +218,14 @@ describe('compileConfigStack', () => {
       'serverless.es.dev.yml',
     ]);
   });
+
+  it('disables env var expansion for pricing tier check when bare --serverless has no yaml serverless key', () => {
+    compileConfigStack({ serverless: true });
+
+    expect(getConfigFromFiles).toHaveBeenLastCalledWith(expect.any(Array), {
+      expandEnvVars: false,
+    });
+  });
 });
 
 describe('pricing tiers configuration', () => {

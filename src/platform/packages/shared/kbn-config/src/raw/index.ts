@@ -7,11 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type {
-  RawConfigurationProvider,
-  RawConfigAdapter,
-  RawConfigServiceOptions,
-} from './raw_config_service';
+export type { RawConfigurationProvider, RawConfigAdapter } from './raw_config_service';
 export { RawConfigService } from './raw_config_service';
 export type { GetConfigFromFilesOptions } from './read_config';
 export { getConfigFromFiles } from './read_config';

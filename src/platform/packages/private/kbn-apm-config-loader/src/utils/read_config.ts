@@ -59,11 +59,7 @@ function merge(target: Record<string, any>, value: any, expandEnvVars: boolean, 
       merge(target, subVal, expandEnvVars, key ? `${key}.${subKey}` : subKey);
     }
   } else if (key !== undefined) {
-    set(
-      target,
-      key,
-      typeof value === 'string' && expandEnvVars ? replaceEnvVarRefs(value) : value
-    );
+    set(target, key, typeof value === 'string' && expandEnvVars ? replaceEnvVarRefs(value) : value);
   }
 
   return target;

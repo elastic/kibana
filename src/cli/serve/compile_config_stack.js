@@ -86,9 +86,10 @@ export function compileConfigStack({
   }
 
   // Pricing specific tier configs
-  const config = serverlessMode
-    ? getConfigFromFiles(configs.filter(isNotNull), { expandEnvVars: false })
-    : getConfigFromFiles(configs.filter(isNotNull));
+  const config =
+    serverlessMode || serverless
+      ? getConfigFromFiles(configs.filter(isNotNull), { expandEnvVars: false })
+      : getConfigFromFiles(configs.filter(isNotNull));
   const isPricingTiersEnabled =
     _.get(unknownOptions, 'pricing.tiers.enabled') ?? _.get(config, 'pricing.tiers.enabled', false);
 
