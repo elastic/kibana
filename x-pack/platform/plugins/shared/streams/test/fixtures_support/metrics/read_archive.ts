@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'fs';
 import { gunzipSync } from 'zlib';
-import type { MetricsDocument } from './rebase_corpus';
+import type { MetricsDocument } from './rebase_recorded_metrics';
 
 // The record separator of `@kbn/es-archiver`, which keeps its own parser private.
 const RECORD_SEPARATOR = '\n\n';

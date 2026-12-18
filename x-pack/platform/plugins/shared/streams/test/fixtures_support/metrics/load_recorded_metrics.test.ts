@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import type { MetricsDocument } from './rebase_corpus';
-import { deleteCorpus, loadCorpus } from './load_corpus';
+import type { MetricsDocument } from './rebase_recorded_metrics';
+import { deleteRecordedMetrics, loadRecordedMetrics } from './load_recorded_metrics';
 
 const DOCUMENT: MetricsDocument = {
   '@timestamp': '2026-12-18T15:20:28.649Z',
@@ -15,11 +15,11 @@ const DOCUMENT: MetricsDocument = {
 };
 const METRIC_TEMPLATES = { 'streams.destination.duration': 'exponential_histogram' };
 
-describe('loadCorpus', () => {
+describe('loadRecordedMetrics', () => {
   it('bulk-creates every document with the dynamic templates of its metrics', async () => {
     const bulk = jest.fn().mockResolvedValue({ errors: false, items: [] });
 
-    await loadCorpus({
+    await loadRecordedMetrics({
       esClient: { bulk, deleteByQuery: jest.fn() },
       documents: [DOCUMENT],
       metricTemplates: METRIC_TEMPLATES,
@@ -39,10 +39,10 @@ describe('loadCorpus', () => {
     });
   });
 
-  it('does not call Elasticsearch for an empty corpus', async () => {
+  it('does not call Elasticsearch without documents', async () => {
     const bulk = jest.fn();
 
-    await loadCorpus({
+    await loadRecordedMetrics({
       esClient: { bulk, deleteByQuery: jest.fn() },
       documents: [],
       metricTemplates: METRIC_TEMPLATES,
@@ -61,7 +61,7 @@ describe('loadCorpus', () => {
     });
 
     await expect(
-      loadCorpus({
+      loadRecordedMetrics({
         esClient: { bulk, deleteByQuery: jest.fn() },
         documents: [DOCUMENT, DOCUMENT],
         metricTemplates: METRIC_TEMPLATES,
@@ -70,12 +70,12 @@ describe('loadCorpus', () => {
   });
 });
 
-describe('deleteCorpus', () => {
+describe('deleteRecordedMetrics', () => {
   it('deletes by unit id and swallows a failure', async () => {
     const deleteByQuery = jest.fn().mockRejectedValue(new Error('index_not_found'));
 
     await expect(
-      deleteCorpus({ esClient: { bulk: jest.fn(), deleteByQuery }, unitId: 'run-1' })
+      deleteRecordedMetrics({ esClient: { bulk: jest.fn(), deleteByQuery }, unitId: 'run-1' })
     ).resolves.toBeUndefined();
     expect(deleteByQuery).toHaveBeenCalledWith(
       expect.objectContaining({ query: { term: { 'resource.attributes.unit.id': 'run-1' } } })

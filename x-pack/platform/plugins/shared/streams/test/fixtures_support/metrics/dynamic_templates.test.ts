@@ -6,7 +6,7 @@
  */
 
 import { dynamicTemplatesOf, resolveMetricTemplates } from './dynamic_templates';
-import type { MetricsDocument } from './rebase_corpus';
+import type { MetricsDocument } from './rebase_recorded_metrics';
 
 const mappings = {
   '.ds-metrics-streams.otel-default-2026.12': {

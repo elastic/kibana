@@ -16,8 +16,14 @@ import {
   stopDistributorMock,
 } from '../../../fixtures_support/distributor/distributor_mock';
 import { loadDistributorRecording } from '../../../fixtures_support/distributor/load_recording';
-import { deleteCorpus, loadCorpus } from '../../../fixtures_support/metrics/load_corpus';
-import { createRunUnitId, rebaseCorpus } from '../../../fixtures_support/metrics/rebase_corpus';
+import {
+  deleteRecordedMetrics,
+  loadRecordedMetrics,
+} from '../../../fixtures_support/metrics/load_recorded_metrics';
+import {
+  createRunUnitId,
+  rebaseRecordedMetrics,
+} from '../../../fixtures_support/metrics/rebase_recorded_metrics';
 import { loadRecordingFiles } from '../../../fixtures_support/recordings';
 import { dummySecretsFor } from '../../../fixtures_support/unit_secrets';
 
@@ -76,12 +82,12 @@ apiTest.describe(
       distributorMock = startDistributorMock({ recording: loadDistributorRecording(RECORDING) });
 
       // The newest recorded document lands just before now, inside what the data stream accepts.
-      const { documents: rebased, shiftMs } = rebaseCorpus({
+      const { documents: rebased, shiftMs } = rebaseRecordedMetrics({
         documents,
         anchor: new Date(Date.now() - 20_000),
         unitId,
       });
-      await loadCorpus({ esClient, documents: rebased, metricTemplates });
+      await loadRecordedMetrics({ esClient, documents: rebased, metricTemplates });
       window = {
         start: new Date(Date.parse(manifest.window.start) + shiftMs).toISOString(),
         end: new Date(Date.parse(manifest.window.end) + shiftMs).toISOString(),
@@ -96,7 +102,7 @@ apiTest.describe(
 
     apiTest.afterAll(async ({ kbnClient, esClient, apiClient }) => {
       await stopDistributorMock(distributorMock);
-      await deleteCorpus({ esClient, unitId });
+      await deleteRecordedMetrics({ esClient, unitId });
       // Cleanup only: the dev-only reset removes the unit document.
       await request(apiClient, 'post', `${unitPath(unitId)}/_reset`, cookieHeader);
       await kbnClient.uiSettings.unset(OBSERVABILITY_STREAMS_ENABLE_CANVAS);
