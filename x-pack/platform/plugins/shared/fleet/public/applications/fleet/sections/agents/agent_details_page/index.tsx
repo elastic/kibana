@@ -40,7 +40,6 @@ import {
   useRestartAgentAction,
 } from '../../../hooks';
 import { WithHeaderLayout } from '../../../layouts';
-import { ExperimentalFeaturesService } from '../../../services';
 import { TagsAddRemove } from '../agent_list_page/components';
 
 import { AgentRefreshContext } from './hooks';
@@ -104,9 +103,8 @@ export const AgentDetailsPage: React.FunctionComponent = () => {
     agentData?.item && (isAgentlessAgent ? showAgentless : true) ? agentData.item : null;
   const host = agent && agent.local_metadata?.host;
 
-  const { enableOtelUI } = ExperimentalFeaturesService.get();
   const classicView = queryParams.get('classic') === 'true';
-  const isCollector = enableOtelUI && agent?.type === 'OPAMP' && !classicView;
+  const isCollector = agent?.type === 'OPAMP' && !classicView;
 
   const headerLeftContent = useMemo(
     () => (

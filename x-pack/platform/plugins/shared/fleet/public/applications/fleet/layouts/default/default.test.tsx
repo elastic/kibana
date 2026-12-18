@@ -40,7 +40,7 @@ jest.mock('../../../../hooks/use_can_enable_auto_upgrades', () => ({
 }));
 
 jest.mock('../../services', () => ({
-  ExperimentalFeaturesService: { get: () => ({ enableOtelUI: false }) },
+  ExperimentalFeaturesService: { get: () => ({}) },
 }));
 
 const mockUseAuthz = jest.fn();
