@@ -1,5 +1,5 @@
 {
-  "sha1": "ac9eed9ec7141c921f57226184ce23954359649c",
+  "sha1": "a463d91d6b8d30816a9246bae1e36e77a5aa1ce1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,7 +14,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/alert_triage_revoke_two_space.spec.ts",
-        "line": 321,
+        "line": 313,
         "column": 16
       }
     },
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/alert_triage_revoke_two_space.spec.ts",
-        "line": 345,
-        "column": 16
+        "line": 340,
+        "column": 6
       }
     },
     {
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/alert_triage_revoke_two_space.spec.ts",
-        "line": 363,
-        "column": 11
+        "line": 355,
+        "column": 16
       }
     },
     {
@@ -409,6 +409,227 @@
       }
     },
     {
+      "id": "07cfec2b8049f16-38250d20352f10f",
+      "title": "Rule Coverage review - end to end - assisted approving the drafted rule creates the rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 47,
+        "column": 7
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-fdf686bf585a0bc",
+      "title": "Rule Coverage review - end to end - assisted dismissing the drafted rule creates no rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 68,
+        "column": 54
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-f392e8fa6e7217f",
+      "title": "Rule Coverage review - end to end - assisted a gap with no data to detect it creates no rule and is not retried",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 91,
+        "column": 19
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-966379dc385bd4f",
+      "title": "Rule Coverage review - end to end - assisted an incomplete draft creates no rule and leaves the gap for the next sweep",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 113,
+        "column": 55
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-f85f62317713988",
+      "title": "Rule Coverage review - end to end - assisted a draft that cannot be copied onto the investigation is not proposed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 132,
+        "column": 48
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-1376f72ec96482d",
+      "title": "Rule Coverage review - end to end - assisted a failed rule proposal fails the review and leaves the gap for the next sweep",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 143,
+        "column": 72
+      }
+    },
+    {
+      "id": "945ae41cdb99aa8-7f123a5d083487b",
+      "title": "Rule Coverage review - end to end - manual dismissing the entry gate ends the review before the coverage check and creates no rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_manual_e2e.spec.ts",
+        "line": 42,
+        "column": 7
+      }
+    },
+    {
+      "id": "945ae41cdb99aa8-ca78c29638422ee",
+      "title": "Rule Coverage review - end to end - manual approving the entry gate and the drafted rule creates the rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_manual_e2e.spec.ts",
+        "line": 60,
+        "column": 35
+      }
+    },
+    {
+      "id": "945ae41cdb99aa8-6c7384b7b248e4c",
+      "title": "Rule Coverage review - end to end - manual approving the entry gate and dismissing the drafted rule creates no rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_manual_e2e.spec.ts",
+        "line": 85,
+        "column": 65
+      }
+    },
+    {
+      "id": "502968b7a64f775-39672dfe4897202",
+      "title": "Rule Tuning sweep - aborting stale proposals - end to end aborts a pending tuning proposal once its rule changes, and says why in the investigation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_abort_e2e.spec.ts",
+        "line": 77,
+        "column": 29
+      }
+    },
+    {
+      "id": "994791b3b075954-477019f966a3b39",
+      "title": "Rule Tuning review - end to end - assisted approving a query proposal narrows the rule query and tags the alerts applied",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_review_assisted_e2e.spec.ts",
+        "line": 61,
+        "column": 29
+      }
+    },
+    {
+      "id": "994791b3b075954-5eaab9396f99da3",
+      "title": "Rule Tuning review - end to end - assisted approving an exception proposal adds the exception to the rule and tags the alerts applied",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_review_assisted_e2e.spec.ts",
+        "line": 84,
+        "column": 35
+      }
+    },
+    {
+      "id": "994791b3b075954-576e60e9de24657",
+      "title": "Rule Tuning review - end to end - assisted approving a risk score proposal lowers the risk score and severity and tags the alerts applied",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_review_assisted_e2e.spec.ts",
+        "line": 120,
+        "column": 43
+      }
+    },
+    {
+      "id": "994791b3b075954-ff52b42e72abbe7",
+      "title": "Rule Tuning review - end to end - assisted dismissing a proposal leaves the rule unchanged and tags the alerts dismissed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_review_assisted_e2e.spec.ts",
+        "line": 154,
+        "column": 57
+      }
+    },
+    {
+      "id": "6fc206335183f02-5c07509191add1f",
+      "title": "Rule Tuning review - end to end - manual dismissing the entry gate ends the review before diagnosis and tags the alerts dismissed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_review_manual_e2e.spec.ts",
+        "line": 52,
+        "column": 29
+      }
+    },
+    {
+      "id": "6fc206335183f02-6f5fad5baa1980c",
+      "title": "Rule Tuning review - end to end - manual approving the entry gate and then the query proposal narrows the rule query and tags the alerts applied",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_review_manual_e2e.spec.ts",
+        "line": 75,
+        "column": 33
+      }
+    },
+    {
+      "id": "6fc206335183f02-2657635f4425706",
+      "title": "Rule Tuning review - end to end - manual approving the entry gate and dismissing the proposal leaves the rule unchanged and tags the alerts dismissed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_review_manual_e2e.spec.ts",
+        "line": 102,
+        "column": 33
+      }
+    },
+    {
       "id": "a69e576b394b908-a542a371a6543c7",
       "title": "Rule Tuning sweep - candidate rules starts a review only for enabled rules with enough unreviewed false positives at a high enough rate",
       "expectedStatus": "passed",
@@ -418,8 +639,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_sweep_candidates.spec.ts",
-        "line": 298,
-        "column": 9
+        "line": 293,
+        "column": 24
       }
     },
     {
@@ -432,8 +653,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_sweep_candidates.spec.ts",
-        "line": 537,
-        "column": 48
+        "line": 532,
+        "column": 6
       }
     },
     {
@@ -446,8 +667,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_sweep_candidates.spec.ts",
-        "line": 550,
-        "column": 15
+        "line": 545,
+        "column": 18
       }
     },
     {
@@ -460,8 +681,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_sweep_candidates.spec.ts",
-        "line": 575,
-        "column": 15
+        "line": 570,
+        "column": 18
       }
     },
     {
@@ -474,8 +695,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_sweep_candidates.spec.ts",
-        "line": 605,
-        "column": 63
+        "line": 599,
+        "column": 75
       }
     },
     {
@@ -488,8 +709,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_sweep_candidates.spec.ts",
-        "line": 654,
-        "column": 15
+        "line": 649,
+        "column": 18
       }
     },
     {
@@ -502,8 +723,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_sweep_candidates.spec.ts",
-        "line": 710,
-        "column": 9
+        "line": 706,
+        "column": 13
       }
     },
     {
@@ -516,8 +737,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_sweep_candidates.spec.ts",
-        "line": 747,
-        "column": 18
+        "line": 741,
+        "column": 75
       }
     },
     {

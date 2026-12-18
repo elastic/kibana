@@ -10,10 +10,14 @@ import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { ApiConfig, AttackDiscovery, Replacements } from '@kbn/elastic-assistant-common';
 import type { AnonymizationFieldResponse } from '@kbn/elastic-assistant-common/impl/schemas';
+import type { AliasedAlerts } from '@kbn/discoveries';
 import {
+  aliasAlertIds,
   attackDiscoveryTemplateOmissionMessage,
   capAttackDiscoveryTemplateCount,
   resolveAttackDiscoveryTemplateCompletion,
+  restoreAlertIds,
+  restoreAlertIdsInDocuments,
 } from '@kbn/discoveries';
 import type { InferenceClient, InferenceConnectorType } from '@kbn/inference-common';
 import { ActionsClientLlm, InferenceClientLlm } from '@kbn/langchain/server';
@@ -158,6 +162,11 @@ export const invokeAttackDiscoveryGraph = async ({
     }
   }
 
+  // Present the retrieved alerts to the model under short aliases and map them back after the
+  // graph, so a copy slip in a long alert id cannot make the hallucination filter drop a correct
+  // discovery.
+  const aliasState: { aliased?: AliasedAlerts } = {};
+
   const graph = getDefaultAttackDiscoveryGraph({
     alertsIndexPattern,
     anonymizationFields,
@@ -171,6 +180,11 @@ export const invokeAttackDiscoveryGraph = async ({
     replacements: latestReplacements,
     size: sizeForGraph,
     start,
+    transformRetrievedDocuments: (documents) => {
+      const aliasedAlerts = aliasAlertIds(documents);
+      aliasState.aliased = aliasedAlerts;
+      return aliasedAlerts.alerts;
+    },
     ...(completeWithTemplate ? { completeWithTemplate } : {}),
   });
 
@@ -204,5 +218,27 @@ export const invokeAttackDiscoveryGraph = async ({
     maxHallucinationFailures,
   });
 
-  return { anonymizedAlerts, attackDiscoveries };
+  const { aliased } = aliasState;
+  if (aliased == null) {
+    return { anonymizedAlerts, attackDiscoveries };
+  }
+
+  const { aliasToId, prefix } = aliased;
+  const { discoveries, stats } = restoreAlertIds({
+    aliasToId,
+    discoveries: attackDiscoveries,
+    prefix,
+  });
+
+  if (stats.unknown > 0 || stats.normalized > 0) {
+    logger.debug(
+      () =>
+        `Alert id aliases: ${stats.normalized} normalized, ${stats.unknown} unknown of ${aliasToId.size} aliases`
+    );
+  }
+
+  return {
+    anonymizedAlerts: restoreAlertIdsInDocuments(anonymizedAlerts, aliasToId),
+    attackDiscoveries: discoveries,
+  };
 };

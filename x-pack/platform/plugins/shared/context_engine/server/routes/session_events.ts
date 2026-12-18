@@ -9,11 +9,11 @@ import path from 'node:path';
 import { schema } from '@kbn/config-schema';
 import type { IRouter, KibanaRequest } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
+import { MAX_MEMORY_ID_LENGTH } from '@kbn/context-engine-common';
 import {
   AI_INDEX_API_VERSION,
   MAX_AI_INDEX_ID_LENGTH,
   MAX_MEMORY_AI_INDEX_IDS,
-  MAX_MEMORY_ID_LENGTH,
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_SESSION_EVENTS_BODY_BYTES,
   MAX_SESSION_EVENTS_PER_REQUEST,

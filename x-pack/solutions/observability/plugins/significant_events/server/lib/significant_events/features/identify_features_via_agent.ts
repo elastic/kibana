@@ -29,6 +29,7 @@ import {
   EMPTY_TOKENS,
   buildFeatureIdentificationUserMessage,
   parseFinalizedFeatures,
+  serializeInferenceDocuments,
   type RawFinalizeFeaturesParams,
   type InferenceDocument,
   type ExcludedFeatureSummary,
@@ -38,6 +39,16 @@ import { FEATURE_IDENTIFICATION_AGENT_ID } from '../../../agent_builder/agents/f
 import { FINALIZE_FEATURES_TOOL_ID } from '../../../agent_builder/skills/feature_identification';
 import { chatTokenCountFromModelUsage } from './chat_token_count';
 import { getWorkflowExecutionIdFromRequest } from '../../telemetry/ebt/workflow_execution_id';
+
+/** The agent run ended without a usable result; `reason` names which way, for telemetry. */
+export class FeatureIdentificationAgentError extends Error {
+  constructor(
+    public readonly reason: 'agent_did_not_finalize' | 'invalid_finalize_output',
+    message: string
+  ) {
+    super(message);
+  }
+}
 
 export interface ExecuteFeatureIdentificationAgentOptions {
   agentBuilder: AgentBuilderPluginStart;
@@ -72,7 +83,7 @@ export async function executeFeatureIdentificationAgent({
 }> {
   const userMessage = buildFeatureIdentificationUserMessage({
     sourceId,
-    sampleDocuments: JSON.stringify(sampleDocuments),
+    sampleDocuments: serializeInferenceDocuments(sampleDocuments),
     previouslyIdentifiedFeatures:
       previouslyIdentifiedFeatures.length > 0
         ? JSON.stringify(previouslyIdentifiedFeatures)
@@ -135,14 +146,20 @@ export async function executeFeatureIdentificationAgent({
       successfulFinalizeCallIds.has(event.data.tool_call_id)
   );
   if (!finalizeEvent || !isToolCallEvent(finalizeEvent)) {
-    throw new Error('Feature identification agent did not successfully call finalize_features');
+    throw new FeatureIdentificationAgentError(
+      'agent_did_not_finalize',
+      'Feature identification agent did not successfully call finalize_features'
+    );
   }
 
   const roundEvent = events.find(isRoundCompleteEvent);
   const rawParams = finalizeEvent.data.params as RawFinalizeFeaturesParams;
 
   if (!Array.isArray(rawParams.features)) {
-    throw new Error('Feature identification agent returned invalid finalize_features output');
+    throw new FeatureIdentificationAgentError(
+      'invalid_finalize_output',
+      'Feature identification agent returned invalid finalize_features output'
+    );
   }
 
   const { features, ignoredFeatures } = parseFinalizedFeatures(rawParams, logger);

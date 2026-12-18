@@ -120,7 +120,11 @@ export interface StageMetadata extends Record<string, unknown> {
 
 export type AssessRelevanceExample = Example<
   AssessRelevanceInput,
-  { is_intelligence: boolean },
+  {
+    is_intelligence: boolean;
+    /** Asserted only when set, so rows that label just `is_intelligence` are unaffected. */
+    quality_class?: 'intel' | 'marketing' | 'rollup' | 'thought_leadership';
+  },
   StageMetadata
 >;
 

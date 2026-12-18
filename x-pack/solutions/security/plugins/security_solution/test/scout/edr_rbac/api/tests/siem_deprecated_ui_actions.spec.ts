@@ -10,26 +10,15 @@ import {
   SECURITY_FEATURE_ID_V1,
   SECURITY_FEATURE_ID_V2,
   SECURITY_FEATURE_ID_V3,
-  SECURITY_FEATURE_ID_V4,
   SECURITY_FEATURE_ID_V5,
 } from '@kbn/security-solution-features/constants';
-import type { ApiClientFixture } from '@kbn/scout-security';
-import { PUBLIC_API_HEADERS, tags } from '@kbn/scout-security';
+import { tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { apiTest } from '../fixtures';
-
-/**
- * Deliberately pinned to the versions deprecated as of `SECURITY_FEATURE_ID_V5`. When a newer
- * version lands and these are repointed at it, this test fails until `SECURITY_FEATURE_ID_V5` is
- * added here and the comparison target is bumped. That failure is the intended signal to whoever
- * bumps the version, not a regression.
- */
-const DEPRECATED_FEATURE_IDS = [
-  SECURITY_FEATURE_ID_V1,
-  SECURITY_FEATURE_ID_V2,
-  SECURITY_FEATURE_ID_V3,
-  SECURITY_FEATURE_ID_V4,
-];
+import {
+  DEPRECATED_SIEM_FEATURE_IDS,
+  fetchFeaturePrivileges,
+} from '../fixtures/feature_privileges';
 
 /**
  * Users holding the deprecated alerts read privilege could update alerts, a capability the current
@@ -115,8 +104,6 @@ const isSanctionedWidening = (
   );
 };
 
-type FeaturePrivileges = Record<string, Record<string, string[]>>;
-
 const capabilitiesWithPrefix = (actions: string[], prefix: string): string[] =>
   actions
     .filter((action) => action.startsWith(prefix))
@@ -187,29 +174,22 @@ const compareAgainstCurrentVersion = (
   return { checked, withoutUiActions, missing, unexpected };
 };
 
-const fetchFeaturePrivileges = async (
-  apiClient: ApiClientFixture,
-  headers: Record<string, string>
-): Promise<FeaturePrivileges> => {
-  const response = await apiClient.get('api/security/privileges?includeActions=true', {
-    headers: { ...headers, 'kbn-xsrf': 'true', ...PUBLIC_API_HEADERS },
-    responseType: 'json',
-  });
-
-  expect(response).toHaveStatusCode(200);
-
-  return (response.body as { features: FeaturePrivileges }).features;
-};
-
 apiTest.describe(
   'deprecated `siem` versions map onto current `ui:` actions',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {
-    for (const featureId of DEPRECATED_FEATURE_IDS) {
+    // The privileges route serves any authenticated user, so a viewer key keeps the suite from
+    // passing if the route ever becomes admin-only by mistake.
+    let apiKeyHeader: Record<string, string>;
+
+    apiTest.beforeAll(async ({ requestAuth }) => {
+      ({ apiKeyHeader } = await requestAuth.getApiKeyForViewer());
+    });
+
+    for (const featureId of DEPRECATED_SIEM_FEATURE_IDS) {
       apiTest(
         `maps ${featureId} ui: actions onto ${SECURITY_FEATURE_ID_V5} in both directions`,
-        async ({ apiClient, requestAuth, config }) => {
-          const { apiKeyHeader } = await requestAuth.getApiKey('admin');
+        async ({ apiClient, config }) => {
           const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader);
           const privileges = features[featureId];
           expect(privileges).toBeDefined();

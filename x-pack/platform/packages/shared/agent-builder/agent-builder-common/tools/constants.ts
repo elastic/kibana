@@ -135,6 +135,8 @@ export const internalTools = {
   executeApi: 'execute_api',
   executeDynamicTool: 'execute_dynamic_tool',
   recall: 'recall',
+  remember: 'remember',
+  forget: 'forget',
 };
 
 export const isAttachmentTool = (toolName: string) =>

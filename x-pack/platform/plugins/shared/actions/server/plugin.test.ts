@@ -773,6 +773,8 @@ describe('Actions Plugin', () => {
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
         _id: 'manifest',
         found: true,
+        _seq_no: 0,
+        _primary_term: 1,
         _source: {
           type: 'manifest',
           raw: JSON.stringify({ connectors: [{ id: SPEC_TYPE_ID, version: '1.1' }] }),

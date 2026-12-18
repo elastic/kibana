@@ -8,7 +8,9 @@
 jest.mock('@kbn/datemath', () => ({
   __esModule: true,
   default: {
+    ...jest.requireActual('@kbn/datemath').default,
     parse: jest.fn((val: string, opts?: { roundUp?: boolean }) => ({
+      isValid: () => true,
       toISOString: () => (opts?.roundUp ? '2024-01-08T00:00:00.000Z' : '2024-01-01T00:00:00.000Z'),
     })),
   },
@@ -24,6 +26,7 @@ jest.mock('@kbn/esql-utils', () => ({
 }));
 
 import type { HttpStart } from '@kbn/core/public';
+import dateMath from '@kbn/datemath';
 import type { Filter, Query } from '@kbn/es-query';
 import { buildEsQuery } from '@kbn/es-query';
 import { getESQLTimeField } from '@kbn/esql-utils';
@@ -167,6 +170,27 @@ describe('fetchEsqlData', () => {
       });
     });
 
+    it.each([
+      ['a relative date with an unknown unit', 'now-15x'],
+      ['an absolute date that is not a date', 'foo'],
+    ])('drops a time range with %s, rather than sending it to Elasticsearch', async (_, from) => {
+      const { parse: actualParse } = jest.requireActual('@kbn/datemath').default;
+      const mockedParse = jest.mocked(dateMath.parse);
+      const fixedParse = mockedParse.getMockImplementation();
+      mockedParse.mockImplementation(actualParse);
+      mockGetESQLTimeField.mockResolvedValue('@timestamp');
+
+      try {
+        await fetchEsqlData(mockSearch, mockHttp, esqlQuery, { from, to: 'now' }, mockSignal);
+      } finally {
+        mockedParse.mockImplementation(fixedParse);
+      }
+
+      const call = mockEsql.mock.calls[0][0];
+      expect(call).not.toHaveProperty('filter');
+      expect(call.kibanaQueryContext.timeRange).toBeUndefined();
+    });
+
     it('silently skips the time filter when getESQLTimeField throws', async () => {
       mockGetESQLTimeField.mockRejectedValue(new Error('field caps unavailable'));
 
@@ -268,6 +292,67 @@ describe('fetchEsqlData', () => {
 
       const call = mockEsql.mock.calls[0][0];
       expect(call).not.toHaveProperty('projectRouting');
+    });
+  });
+
+  describe('search session', () => {
+    it('runs the search in the session it is given', async () => {
+      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal, {
+        searchSessionId: 'session-1',
+      });
+
+      expect(mockEsql.mock.calls[0][1]).toMatchObject({ sessionId: 'session-1' });
+    });
+
+    describe('relative time range', () => {
+      const { parse: actualParse } = jest.requireActual('@kbn/datemath').default;
+      const sessionStart = new Date('2024-03-10T12:00:00.000Z');
+      const mockedParse = jest.mocked(dateMath.parse);
+      const fixedParse = mockedParse.getMockImplementation();
+
+      beforeEach(() => {
+        mockedParse.mockImplementation(actualParse);
+        mockGetESQLTimeField.mockResolvedValue('@timestamp');
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+        mockedParse.mockImplementation(fixedParse);
+      });
+
+      const fetchAt = async (wallClock: string) => {
+        jest.setSystemTime(new Date(wallClock));
+        await fetchEsqlData(
+          mockSearch,
+          mockHttp,
+          esqlQuery,
+          { from: 'now-15m', to: 'now' },
+          mockSignal,
+          { now: sessionStart }
+        );
+        return mockEsql.mock.calls[mockEsql.mock.calls.length - 1][0];
+      };
+
+      it('resolves it against now, so a restored session sends the same request as the first run', async () => {
+        const firstRun = await fetchAt('2024-03-10T12:00:01.000Z');
+        const restored = await fetchAt('2024-03-11T09:30:00.000Z');
+
+        const expectedRange = { from: '2024-03-10T11:45:00.000Z', to: '2024-03-10T12:00:00.000Z' };
+        expect(firstRun.kibanaQueryContext.timeRange).toEqual(expectedRange);
+        expect(firstRun.filter.bool.filter).toEqual([
+          {
+            range: {
+              '@timestamp': {
+                gte: expectedRange.from,
+                lt: expectedRange.to,
+                format: 'strict_date_optional_time',
+              },
+            },
+          },
+        ]);
+        expect(restored).toEqual(firstRun);
+      });
     });
   });
 

@@ -15,12 +15,13 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { AppHeaderTab } from '@kbn/app-header';
 import type { EpisodeAction, EpisodeActionsDeps } from '@kbn/alerting-v2-episodes-ui/actions';
+import type { AlertDiscoverLinkResolvers } from '@kbn/alerting-v2-episodes-ui/utils/discover_href_for_alert';
 import { RulesApp } from './rules_app';
 import { RuleLibraryApp } from './rule_library_app';
 import { ActionPoliciesApp } from './action_policies_app';
 import { EpisodesApp } from './episodes_app';
 import { ExecutionHistoryApp } from './execution_history_app';
-import { ImportsApp } from './imports_app';
+import { ExternalSourcesApp } from './external_sources_app';
 import { BreadcrumbProvider } from './breadcrumb_context';
 import { LocatorProvider } from './locator_context';
 import { TabsProvider } from './tabs_context';
@@ -38,6 +39,7 @@ export interface AlertingV2PageProps extends EpisodeDetailsPageProps {
   privilegeCheck?: PrivilegeCheck;
   tabs?: AppHeaderTab[];
   createActions?: (deps: EpisodeActionsDeps) => EpisodeAction[];
+  discoverLinkResolvers?: AlertDiscoverLinkResolvers;
   manageRulesHref?: string;
 }
 
@@ -149,7 +151,7 @@ export const AlertingV2ExecutionHistoryPage = ({
   </StandardProviders>
 );
 
-export const AlertingV2ImportsPage = ({
+export const AlertingV2ExternalSourcesPage = ({
   container,
   setBreadcrumbs,
   hostApp,
@@ -161,7 +163,7 @@ export const AlertingV2ImportsPage = ({
     hostApp={hostApp}
     privilegeCheck={privilegeCheck}
   >
-    <ImportsApp />
+    <ExternalSourcesApp />
   </StandardProviders>
 );
 
@@ -172,6 +174,7 @@ export const AlertingV2EpisodesPage = ({
   hostApp,
   privilegeCheck,
   createActions,
+  discoverLinkResolvers,
   useAdditionalEpisodeDetailsHeaderMenuItems,
   manageRulesHref,
 }: InternalPageProps) => (
@@ -181,6 +184,7 @@ export const AlertingV2EpisodesPage = ({
     hostApp={hostApp}
     privilegeCheck={privilegeCheck}
     createActions={createActions}
+    discoverLinkResolvers={discoverLinkResolvers}
   >
     <BreadcrumbProvider setBreadcrumbs={setBreadcrumbs}>
       <ManageRulesHrefProvider value={manageRulesHref}>

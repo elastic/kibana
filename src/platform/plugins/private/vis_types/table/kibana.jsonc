@@ -20,7 +20,6 @@
     ],
     "requiredBundles": [
       "data",
-      "kibanaUtils",
       "kibanaReact",
       "share",
       "visDefaultEditor"

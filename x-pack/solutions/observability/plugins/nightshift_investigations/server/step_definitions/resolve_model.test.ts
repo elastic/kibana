@@ -9,7 +9,10 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { createInferenceRequestError } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { loggerMock } from '@kbn/logging-mocks';
-import { NIGHTSHIFT_DEFAULT_MODELS } from '@kbn/significant-events-schema';
+import {
+  NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_INFERENCE_FEATURE_IDS,
+} from '@kbn/significant-events-schema';
 import { resolveModelStepDefinition } from './resolve_model';
 
 const request = {} as KibanaRequest;
@@ -24,9 +27,16 @@ const uiSettings = {
   asScopedToClient: jest.fn().mockReturnValue({ get: getSetting }),
 } as never;
 const logger = loggerMock.create();
+const getFeature = jest.fn();
+const getForFeature = jest.fn();
+const searchInferenceEndpoints = {
+  features: { get: getFeature },
+  endpoints: { getForFeature },
+};
 
 const definition = resolveModelStepDefinition({
   getInference: () => inference,
+  getSearchInferenceEndpoints: () => searchInferenceEndpoints,
   getSavedObjects: () => savedObjects,
   getUiSettings: () => uiSettings,
   logger,
@@ -49,9 +59,24 @@ beforeEach(() => {
   jest.clearAllMocks();
   getSetting.mockResolvedValue(false);
   getConnectorById.mockImplementation(async (connectorId: string) => ({ connectorId }));
+  getFeature.mockReturnValue(undefined);
 });
 
-it('resolves the investigation default', async () => {
+it('resolves the model configured for the investigation step', async () => {
+  getFeature.mockReturnValue({});
+  getForFeature.mockResolvedValue({ endpoints: [{ connectorId: 'configured-model' }] });
+
+  await expect(definition.handler(createContext({ step: 'investigation' }))).resolves.toEqual({
+    output: { connector_id: 'configured-model' },
+  });
+  expect(getForFeature).toHaveBeenCalledWith(
+    NIGHTSHIFT_INFERENCE_FEATURE_IDS.investigation,
+    request,
+    { onlyReturnConfigured: true }
+  );
+});
+
+it('resolves the investigation default without a registered feature', async () => {
   await expect(definition.handler(createContext({ step: 'investigation' }))).resolves.toEqual({
     output: { connector_id: NIGHTSHIFT_DEFAULT_MODELS.investigation },
   });

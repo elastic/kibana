@@ -12,29 +12,19 @@ import { ChartArea } from '../../../components/chart_area';
 
 export const CHART_HEIGHT = 240;
 
-/**
- * A chart of the mobile Overview in a bordered panel, with a one-line header (an `h3`, an info tip
- * and an optional `titleAppend`, e.g. a total), so charts side by side line up.
- */
-export function ChartPanel({
-  title,
-  tooltip,
-  titleAppend,
-  hasData,
-  emptyMessage,
-  'data-test-subj': dataTestSubj,
-  children,
-}: {
+interface PanelHeaderProps {
   title: string;
   tooltip: string;
   titleAppend?: ReactNode;
-  hasData: boolean;
-  emptyMessage: string;
-  'data-test-subj': string;
-  children: ReactNode;
-}) {
+}
+
+/**
+ * The one-line header of a mobile Overview panel: an `h3`, an info tip and an optional
+ * `titleAppend`, e.g. a total, so panels side by side line up.
+ */
+export function PanelHeader({ title, tooltip, titleAppend }: PanelHeaderProps) {
   return (
-    <EuiPanel hasBorder data-test-subj={dataTestSubj}>
+    <>
       <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
           <EuiTitle size="xs">
@@ -47,6 +37,28 @@ export function ChartPanel({
         {titleAppend ? <EuiFlexItem grow={false}>{titleAppend}</EuiFlexItem> : null}
       </EuiFlexGroup>
       <EuiSpacer size="s" />
+    </>
+  );
+}
+
+/** A chart of the mobile Overview in a bordered panel, under a `PanelHeader`. */
+export function ChartPanel({
+  title,
+  tooltip,
+  titleAppend,
+  hasData,
+  emptyMessage,
+  'data-test-subj': dataTestSubj,
+  children,
+}: PanelHeaderProps & {
+  hasData: boolean;
+  emptyMessage: string;
+  'data-test-subj': string;
+  children: ReactNode;
+}) {
+  return (
+    <EuiPanel hasBorder data-test-subj={dataTestSubj}>
+      <PanelHeader title={title} tooltip={tooltip} titleAppend={titleAppend} />
       <ChartArea
         height={CHART_HEIGHT}
         isLoading={false}

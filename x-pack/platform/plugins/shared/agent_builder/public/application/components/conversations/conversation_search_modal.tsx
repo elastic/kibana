@@ -67,11 +67,8 @@ export const ConversationSearchModal: React.FC<ConversationSearchModalProps> = (
   const modalTitleId = useGeneratedHtmlId();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Consume both the pinned and unpinned caches — opening the modal costs no
-  // extra network request since ConversationList and PinnedConversationList
-  // have already populated these keys in the sidebar. This is the default
-  // (empty-query) view only; a non-empty query switches to server-side search
-  // below the caches would otherwise be scoped to whatever pages are cached.
+  // Consume both the pinned and unpinned caches already populated by the sidebar,
+  // so opening the modal costs no extra network request.
   const { conversations: unpinnedConversations = [], isLoading: isLoadingUnpinned } =
     useConversationList({ agentId, pinned: false });
   const { conversations: pinnedConversations = [], isLoading: isLoadingPinned } =

@@ -8,7 +8,8 @@
  */
 
 import { Parser } from '@elastic/esql';
-import { suggest, validateQuery } from '../../../..';
+import { suggest } from '../../../language/autocomplete/autocomplete';
+import { validateQuery } from '../../../language/validation/validation';
 import { QueryColumns } from '../../../query_columns_service';
 
 describe('DESCRIBE editor support', () => {
@@ -50,6 +51,8 @@ describe('DESCRIBE editor support', () => {
       'interval',
       'time_zone',
       'description',
+      'original_types',
+      'suggested_cast',
     ]);
     expect(columns.every(({ type }) => type === 'keyword')).toBe(true);
 

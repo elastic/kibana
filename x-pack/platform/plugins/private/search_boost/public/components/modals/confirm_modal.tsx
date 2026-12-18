@@ -34,7 +34,7 @@ export const AFFECTED_MODAL_WIDTH = 720;
 
 export interface AffectedLoadState {
   isLoading?: boolean;
-  loadError?: Error;
+  loadError?: { message: string };
   onRetryLoad?: () => void;
 }
 
@@ -117,7 +117,7 @@ export interface ConfirmModalProps extends AffectedLoadState {
 }
 
 interface LoadErrorProps {
-  loadError: Error;
+  loadError: { message: string };
   onRetryLoad?: () => void;
 }
 

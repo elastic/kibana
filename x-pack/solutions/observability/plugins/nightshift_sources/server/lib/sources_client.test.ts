@@ -646,7 +646,7 @@ describe('SourcesClient', () => {
       const updated = await client.update('source-1', {
         title: 'nginx errors',
         tags: ['nginx'],
-        esql: 'TS metrics-*',
+        esql: 'FROM metrics-*',
       });
 
       expect(updated.type).toBe('metrics');

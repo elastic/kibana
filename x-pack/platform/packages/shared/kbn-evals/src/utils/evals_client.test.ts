@@ -15,6 +15,7 @@ import {
   EVALS_EXPERIMENT_URL,
   EVALS_EXPERIMENTS_URL,
   EVALS_SCORES_URL,
+  EVALS_SCORES_REFRESH_URL,
   MAX_SCORES_PER_QUERY,
   type EvaluationScoreDocument,
   type IngestScoresRequestBodyInput,
@@ -147,10 +148,50 @@ describe('EvalsClient', () => {
       expect.objectContaining({
         path: EVALS_SCORES_URL,
         method: 'POST',
+        query: { refresh: 'wait_for' },
         body: requestBody,
         ignoreErrors: [400, 429, 500],
       })
     );
+  });
+
+  it('ingestScores asks the server not to wait for a refresh when waitForRefresh is false', async () => {
+    const kbnClient = createMockKbnClient();
+    const log = createLog();
+    kbnClient.request.mockResolvedValue(
+      asKbnResponse({ ingested: 1, conflicted: 0, failed: [] }, 200)
+    );
+    const client = new EvalsClient(kbnClient, log);
+
+    await client.ingestScores(createIngestRequest(), { waitForRefresh: false });
+
+    expect(kbnClient.request).toHaveBeenCalledWith(
+      expect.objectContaining({ query: { refresh: 'false' } })
+    );
+  });
+
+  it('refreshScores posts to the refresh route', async () => {
+    const kbnClient = createMockKbnClient();
+    kbnClient.request.mockResolvedValue(asKbnResponse(undefined, 200));
+    const client = new EvalsClient(kbnClient, createLog());
+
+    await expect(client.refreshScores()).resolves.toBe(true);
+
+    expect(kbnClient.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: EVALS_SCORES_REFRESH_URL,
+        method: 'POST',
+        ignoreErrors: [404],
+      })
+    );
+  });
+
+  it('refreshScores resolves to false when the server has no refresh route', async () => {
+    const kbnClient = createMockKbnClient();
+    kbnClient.request.mockResolvedValue(asKbnResponse({ message: 'Not Found' }, 404));
+    const client = new EvalsClient(kbnClient, createLog());
+
+    await expect(client.refreshScores()).resolves.toBe(false);
   });
 
   it('ingestScores returns partial success payloads without throwing on 207', async () => {

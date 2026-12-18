@@ -7,6 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { AuditedSandboxSession } from '../sandbox_audit';
+import { stripInvestigationMessageFraming } from '../client/build_investigation_message';
 import { formatHydrateNotification } from '../lib/hydrate_notification';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../tools/sandbox_bash/view_file_tool';
 import { formatPageRefs, previewText } from './log_format';
@@ -198,7 +199,8 @@ export const materializeMemory = async ({
   now?: () => number;
   keepCount?: number;
 }): Promise<MaterializeMemoryResult> => {
-  const trimmedQuery = query?.trim();
+  const unwrappedQuery = stripInvestigationMessageFraming(query);
+  const trimmedQuery = unwrappedQuery || undefined;
   let mode: 'search' | 'browse' = trimmedQuery ? 'search' : 'browse';
   let searchFallback = false;
   const retrieveSize = mode === 'search' ? 50 : keepCount * 10;

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { submitArgumentsEvaluator } from '.';
+import { judgeInputs, submitArgumentsEvaluator } from '.';
 import type { ReinforcementTaskOutput, SubmitArguments } from '../types';
 
 const SEEDED_ID = 'symptom:eql-slo-burn-rate';
@@ -127,7 +127,48 @@ describe('submitArgumentsEvaluator', () => {
       { live: true }
     );
 
-    expect(graded.explanation).toContain('no tree has a causal_path');
+    expect(graded.explanation).toContain('the run reinforced no tree');
     expect(graded.score).toBe(0);
+  });
+});
+
+describe('judgeInputs', () => {
+  const traversing = (treeId: string): SubmitArguments => ({
+    traversals: [{ tree_id: treeId, visited_path: ['S1', 'E1'] }],
+  });
+  const base: ReinforcementTaskOutput = {
+    case_id: 'case',
+    tree_id: 'symptom:seeded',
+    prior_mermaid: 'seeded prior',
+    submitted_mermaid: 'seeded after',
+    submissions: [traversing('symptom:seeded'), traversing('symptom:other')],
+  };
+
+  it('gives a multi-tree replay every tree under a heading and keys the calls by tree id', () => {
+    const { priorTree, submittedTree, calls } = judgeInputs(
+      {
+        ...base,
+        trees: [
+          {
+            tree_id: 'symptom:seeded',
+            prior_mermaid: 'seeded prior',
+            submitted_mermaid: 'seeded after',
+          },
+          { tree_id: 'symptom:other', prior_mermaid: undefined, submitted_mermaid: 'other after' },
+        ],
+      },
+      'symptom:seeded'
+    );
+
+    expect(priorTree).toBe('# symptom:seeded\nseeded prior\n\n# symptom:other\n(no prior tree)');
+    expect(submittedTree).toBe('# symptom:seeded\nseeded after\n\n# symptom:other\nother after');
+    expect(Object.keys(calls)).toEqual(['symptom:seeded', 'symptom:other']);
+  });
+
+  it("keeps a single tree's markdown and gives its calls as one list", () => {
+    const { priorTree, calls } = judgeInputs(base, 'symptom:seeded');
+
+    expect(priorTree).toBe('seeded prior');
+    expect(calls).toHaveLength(1);
   });
 });
