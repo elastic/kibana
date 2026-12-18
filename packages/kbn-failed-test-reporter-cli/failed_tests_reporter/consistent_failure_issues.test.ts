@@ -29,6 +29,7 @@ const log = new ToolingLog();
 const build = { pipeline: 'kibana-on-merge', branch: 'main' };
 
 const SPEC = 'x-pack/platform/plugins/shared/discover/test/scout/ui/tests/esql.spec.ts';
+const BUILDS_URL = 'https://buildkite.com/elastic/kibana-on-merge/builds';
 const FTR_FILE = 'x-pack/platform/test/functional/apps/discover/group1/_discover.ts';
 const FTR_NAME = 'discover app discover test shows results';
 const FTR_TEST_ID = computeTestID(FTR_FILE, FTR_NAME);
@@ -86,25 +87,58 @@ const row = (testId: string, buildNumber: number, overrides: Record<string, unkn
   attempts: null,
   last_at: '2026-10-16T10:00:00.000Z',
   build_url: `https://buildkite.com/elastic/kibana-on-merge/builds/${buildNumber}`,
+  failed_job_id: null,
   commit: `commit-${buildNumber}`,
   suite_title: 'Discover ES|QL mode',
   config_category: 'ui-test',
   ...overrides,
 });
 
-/** Twenty passes, then a test that failed every attempt of the builds since. */
+/** Twenty passes, then a test that failed every attempt of the builds since, in the job `job-<build>`. */
 const brokenSince = (testId: string, from: number, to: number, overrides = {}) => [
   ...Array.from({ length: 20 }, (_, index) => row(testId, from - 20 + index, overrides)),
   ...Array.from({ length: to - from + 1 }, (_, index) =>
-    row(testId, from + index, { passed: 0, failed: 2, attempts: 2, ...overrides })
+    row(testId, from + index, {
+      passed: 0,
+      failed: 2,
+      attempts: 2,
+      failed_job_id: `job-${from + index}`,
+      ...overrides,
+    })
   ),
 ];
 
-/** Rows go out as they come in, the query itself is covered in @kbn/scout-reporting. */
-const mockEs = (rows: Array<Record<string, unknown>>) => {
+/** One row of the run errors query: an error a test failed with in a build, on one target. */
+const errorRow = (
+  testId: string,
+  buildNumber: number,
+  message: string,
+  overrides: Record<string, unknown> = {}
+) => ({
+  test_id: testId,
+  target_mode: 'stateful-classic',
+  head: message.split('\n')[0],
+  build: buildNumber,
+  last_at: '2026-10-16T10:00:00.000Z',
+  build_url: `https://buildkite.com/elastic/kibana-on-merge/builds/${buildNumber}`,
+  job_id: `job-${buildNumber}`,
+  message,
+  ...overrides,
+});
+
+/**
+ * Rows go out as they come in, the queries themselves are covered in @kbn/scout-reporting: the
+ * recent runs to the query for them, the errors to the one that reads the error messages.
+ */
+const mockEs = (
+  rows: Array<Record<string, unknown>>,
+  errors: Array<Record<string, unknown>> = []
+) => {
   const esql = jest.fn().mockImplementation(({ query }: { query: string }) => ({
     toRecords: async () => ({
-      records: rows.filter((record) => query.includes(`"${record.test_id}"`)),
+      records: (query.includes('event.error.message') ? errors : rows).filter((record) =>
+        query.includes(`"${record.test_id}"`)
+      ),
     }),
   }));
   return { es: { helpers: { esql } } as any, esql };
@@ -203,8 +237,11 @@ const failingSuiteIssue = (
         framework: 'playwright',
         suiteTitle: 'Discover ES|QL mode',
         owners,
-        tests: [{ testId: 'test-1', title: 'Discover ES|QL mode shows results', targets: [] }],
+        tests: [{ testId: 'test-1', title: 'Discover ES|QL mode shows results' }],
         failingBuilds: [run(90), run(91)],
+        failures: [{ builds: [run(90), run(91)] }],
+        errors: [],
+        erroredRuns: 0,
       },
       { pipeline: 'kibana-on-merge', branch: 'main', postedAt }
     ),
@@ -253,25 +290,42 @@ describe('reportConsistentFailureIssues', () => {
     expect(esql.mock.calls[0][0].query).toContain(
       '(test_run.scope == "es-forward-compatibility-9.7" OR test_run.scope IS NULL)'
     );
-    expect(createIssue.mock.calls[0][1]).toContain(') on `8.19` with Elasticsearch 9.7** · ');
+    // the errors of the failing builds are read for the same scope
+    expect(esql.mock.calls[1][0].query).toContain('event.error.message IS NOT NULL');
+    expect(esql.mock.calls[1][0].query).toContain(
+      '(test_run.scope == "es-forward-compatibility-9.7" OR test_run.scope IS NULL)'
+    );
+    expect(createIssue.mock.calls[0][1]).toContain(') on `8.19` with Elasticsearch 9.7**\n');
   });
 
   it('files one issue per file for the tests that broke', async () => {
-    const { es } = mockEs([
-      ...brokenSince('test-1', 101, 102),
-      ...brokenSince('test-2', 101, 102),
-      ...brokenSince(FTR_TEST_ID, 101, 102, {
-        config_path: 'x-pack/platform/test/functional/apps/discover/group1/config.ts',
-        target_mode: 'unknown',
-        target_type: 'unknown',
-        suite_title: 'discover app discover test',
-        config_category: 'ui-test',
-      }),
-      // flaky: failed, then passed on the job's retry, in both builds
-      ...brokenSince('test-3', 101, 102).map((record) =>
-        record.failed ? { ...record, passed: 1, failed: 1 } : record
-      ),
-    ]);
+    const { es } = mockEs(
+      [
+        ...brokenSince('test-1', 101, 102),
+        ...brokenSince('test-2', 101, 102),
+        ...brokenSince(FTR_TEST_ID, 101, 102, {
+          config_path: 'x-pack/platform/test/functional/apps/discover/group1/config.ts',
+          target_mode: 'unknown',
+          target_type: 'unknown',
+          suite_title: 'discover app discover test',
+          config_category: 'ui-test',
+        }),
+        // flaky: failed, then passed on the job's retry, in both builds
+        ...brokenSince('test-3', 101, 102).map((record) =>
+          record.failed ? { ...record, passed: 1, failed: 1 } : record
+        ),
+      ],
+      [
+        errorRow('test-1', 101, 'Error: shows results boom'),
+        errorRow('test-1', 102, 'Error: shows results boom'),
+        errorRow('test-2', 101, 'Error: shows results boom'),
+        errorRow('test-2', 102, 'Error: switches back boom'),
+        // before the break: not one of its failures
+        errorRow('test-2', 95, 'Error: an older failure'),
+        errorRow(FTR_TEST_ID, 101, 'Error: ftr boom', { target_mode: 'unknown' }),
+        errorRow(FTR_TEST_ID, 102, 'Error: ftr boom', { target_mode: 'unknown' }),
+      ]
+    );
     const { github, createIssue, listIssues } = mockGithub();
 
     const summary = await report({
@@ -300,19 +354,35 @@ describe('reportConsistentFailureIssues', () => {
     expect(scoutTitle).toBe('Failing Scout UI suite: Discover ES|QL mode');
     expect(scoutBody).toContain(
       `**2 failing tests in [\`Discover ES|QL mode\`](https://github.com/elastic/kibana/blob/main/${SPEC}) ` +
-        'on `main`** · ' +
-        '🟥&nbsp;[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) ' +
-        '🟥&nbsp;[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102)\n'
+        'on `main`**\n'
     );
-    expect(scoutBody).toContain('| `shows results` | Stateful · Local deployment |');
-    expect(scoutBody).toContain('| `switches back` | Stateful · Local deployment |');
+    expect(scoutBody).toContain('| `shows results` |\n');
+    expect(scoutBody).toContain('| `switches back` |\n');
     expect(scoutBody).not.toContain('is flaky');
     expect(scoutBody).toContain('**Owners** `@elastic/kibana-data-discovery`\n');
+    // the builds link to the job the tests failed in
     expect(scoutBody).toContain(
-      'Last passed in [#100](https://buildkite.com/elastic/kibana-on-merge/builds/100) ' +
-        '([changes up to the first failing build](https://github.com/elastic/kibana/compare/commit-100...commit-101)).'
+      '|  | Stateful&nbsp;·&nbsp;Local&nbsp;deployment |\n' +
+        '|---|---|\n' +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n` +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n`
     );
-    expect(scoutBody).toContain('```text\nError: shows results boom\n```');
+    // the errors of the failing builds, by their share of the four failed runs
+    expect(scoutBody).toContain(
+      '### Errors\n\n' +
+        `**75% of failed runs** (3 / 4) · Latest: [#102](${BUILDS_URL}/102#job-102), 16 Oct.\n\n` +
+        '```text\nError: shows results boom\n```\n\n' +
+        '<details>\n<summary>1 more error</summary>\n\n' +
+        `**25% of failed runs** (1 / 4) · Latest: [#102](${BUILDS_URL}/102#job-102), 16 Oct. ` +
+        'Hit by `switches back`.\n\n' +
+        '```text\nError: switches back boom\n```\n\n</details>'
+    );
+    expect(scoutBody).not.toContain('an older failure');
+    expect(scoutBody).toContain(
+      `**Investigate [build #102](${BUILDS_URL}/102#job-102).** Is this a product bug or a ` +
+        'problem with the test design? [Changes since it last passed]' +
+        '(https://github.com/elastic/kibana/compare/commit-100...commit-101).'
+    );
     expect(scoutLabels).toEqual(['failed-test']);
     // the issue is the break's first post, the next comes a day later at the earliest
     expect(failingPostedAt(scoutBody)).toEqual({ 'kibana-on-merge main': NOW.toISOString() });
@@ -320,9 +390,17 @@ describe('reportConsistentFailureIssues', () => {
     expect(ftrBody).toContain(
       `**1 failing test in [\`discover app discover test\`](https://github.com/elastic/kibana/blob/main/${FTR_FILE}) on \`main\`**`
     );
-    expect(ftrBody).not.toContain('Environment');
     expect(ftrBody).toContain('**Owners** `@elastic/kibana-data-discovery`, `@elastic/appex-qa`\n');
-    expect(ftrBody).toContain('```text\nError: ftr boom\n```');
+    // FTR records no target: the builds are in a column named after the pipeline
+    expect(ftrBody).toContain(
+      '|  | `kibana-on-merge` |\n' +
+        '|---|---|\n' +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n`
+    );
+    expect(ftrBody).toContain(
+      `**100% of failed runs** (2 / 2) · Latest: [#102](${BUILDS_URL}/102#job-102), 16 Oct.\n\n` +
+        '```text\nError: ftr boom\n```'
+    );
     expect(ftrLabels).toEqual(['failed-test']);
     expect(summary).toEqual({
       created: [
@@ -336,16 +414,36 @@ describe('reportConsistentFailureIssues', () => {
     });
   });
 
-  it('lists the targets each test broke on', async () => {
+  it('shows what each target did in the failing builds, and which targets an error was seen on', async () => {
     const onCloud = (solution: string) => ({
       target_mode: `serverless-${solution}`,
       target_type: 'cloud',
     });
-    const { es } = mockEs([
-      ...brokenSince('test-1', 101, 102, onCloud('search')),
-      ...brokenSince('test-1', 101, 102, onCloud('observability_complete')),
-      ...brokenSince('test-2', 101, 102, onCloud('search')),
-    ]);
+    const { es } = mockEs(
+      [
+        // failed every attempt on Search, passed on the retry in #102 on Observability
+        ...brokenSince('test-1', 101, 102, onCloud('search')),
+        ...brokenSince('test-1', 101, 102, onCloud('observability_complete')).map((record) =>
+          record.build === 102 ? { ...record, passed: 1, failed: 1 } : record
+        ),
+        // broke a build later than the first test
+        ...brokenSince('test-2', 102, 103, onCloud('search')),
+      ],
+      [
+        ...[101, 102].map((number) =>
+          errorRow('test-1', number, 'Error: no rows', { target_mode: 'serverless-search' })
+        ),
+        ...[102, 103].map((number) =>
+          errorRow('test-2', number, 'Error: no rows', { target_mode: 'serverless-search' })
+        ),
+        ...[101, 102].map((number) =>
+          errorRow('test-1', number, 'Error: timed out', {
+            target_mode: 'serverless-observability_complete',
+            last_at: '2026-10-15T10:00:00.000Z',
+          })
+        ),
+      ]
+    );
     const { github, createIssue } = mockGithub();
 
     await report({
@@ -357,29 +455,28 @@ describe('reportConsistentFailureIssues', () => {
 
     const [[, body]] = createIssue.mock.calls;
     // the targets say that the builds ran on Elastic Cloud
-    expect(body).toContain(') on `main`** · ');
+    expect(body).toContain(') on `main`**\n');
     expect(body).toContain(
-      '| `shows results` | Serverless Observability (complete) · MKI<br>Serverless Search · MKI |'
+      '|  | Serverless&nbsp;Observability&nbsp;(complete)&nbsp;·&nbsp;MKI | ' +
+        'Serverless&nbsp;Search&nbsp;·&nbsp;MKI |\n' +
+        '|---|---|---|\n' +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) | ` +
+        `🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n` +
+        `| 16&nbsp;Oct | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) | ` +
+        `🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n` +
+        // the build only the second test failed in
+        `| 16&nbsp;Oct | - | 🟥&nbsp;Failed&nbsp;in&nbsp;[#103](${BUILDS_URL}/103#job-103) |\n`
     );
-    expect(body).toContain('| `switches back` | Serverless Search · MKI |');
-  });
-
-  it('links the job that found the break as the one to look into', async () => {
-    const { github, createIssue } = mockGithub();
-
-    await report({
-      es: mockEs(brokenSince('test-1', 101, 102)).es,
-      github,
-      build: {
-        ...build,
-        job: { buildUrl: 'https://buildkite.com/elastic/kibana-on-merge/builds/102', id: 'job-1' },
-      },
-      failures: [scoutFailure('test-1', 'shows results')],
-    });
-
-    expect(createIssue.mock.calls[0][1]).toContain(
-      '**Investigate [build #102](https://buildkite.com/elastic/kibana-on-merge/builds/102#job-1).**'
+    expect(body).toContain(
+      `**67% of failed runs** (4 / 6) · Latest: [#103](${BUILDS_URL}/103#job-103), 16 Oct. ` +
+        'Seen on Serverless Search.\n\n```text\nError: no rows\n```'
     );
+    expect(body).toContain(
+      `**33% of failed runs** (2 / 6) · Latest: [#102](${BUILDS_URL}/102#job-102), 15 Oct. ` +
+        'Hit by `shows results`. Seen on Serverless Observability (complete).\n\n' +
+        '```text\nError: timed out\n```'
+    );
+    expect(body).toContain(`**Investigate [build #103](${BUILDS_URL}/103#job-103).**`);
   });
 
   it('files nothing when no test broke', async () => {
@@ -432,12 +529,11 @@ describe('reportConsistentFailureIssues', () => {
     expect(summary.created).toHaveLength(1);
     const [[title, body]] = createIssue.mock.calls;
     expect(body).toContain(
-      '🟥&nbsp;[#118331](https://buildkite.com/elastic/kibana-on-merge/builds/118331) ' +
-        '⏳&nbsp;[#118332](https://buildkite.com/elastic/kibana-on-merge/builds/118332)\n\n' +
-        '<sub>🟥 failed every attempt · ⏳ failed with the retry pending</sub>'
+      `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#118331](${BUILDS_URL}/118331#job-118331) |\n` +
+        `| 16&nbsp;Oct | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;[#118332](${BUILDS_URL}/118332#job-118332) |\n`
     );
     expect(body).toContain(
-      'Last passed in [#118330](https://buildkite.com/elastic/kibana-on-merge/builds/118330)'
+      '[Changes since it last passed](https://github.com/elastic/kibana/compare/commit-118330...commit-118331).'
     );
     expect(info).toHaveBeenCalledWith(
       `${SPEC} › Discover ES|QL mode shows results (x-pack/platform/plugins/shared/discover/test/scout/ui/playwright.config.ts on stateful-classic): ` +
@@ -484,8 +580,8 @@ describe('reportConsistentFailureIssues', () => {
     });
     expect(found.created).toHaveLength(1);
     expect(createIssue.mock.calls[0][1]).toContain(
-      '⏳&nbsp;[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) ' +
-        '🟥&nbsp;[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102)\n'
+      `| 16&nbsp;Oct | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;[#101](${BUILDS_URL}/101#job-101) |\n` +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n`
     );
   });
 
@@ -505,9 +601,8 @@ describe('reportConsistentFailureIssues', () => {
 
     expect(summary.created).toHaveLength(1);
     const [[, body]] = createIssue.mock.calls;
-    expect(body).toContain(
-      'Last passed in [#100](https://buildkite.com/elastic/kibana-on-merge/builds/100).'
-    );
+    expect(body).toContain(`| 🟥&nbsp;Failed&nbsp;in&nbsp;[#102](${BUILDS_URL}/102#job-102) |\n`);
+    expect(body).toContain('Is this a product bug or a problem with the test design?\n');
     expect(body).not.toContain('/compare/');
   });
 
@@ -880,7 +975,7 @@ describe('reportConsistentFailureIssues', () => {
 
       const [[, { body }]] = editIssue.mock.calls;
       expect(body).toContain(
-        '**Owners** `elastic/kibana-data-discovery` · Previously tracked in #3.\n\n> [!WARNING]'
+        '**Owners** `elastic/kibana-data-discovery` · Previously tracked in #3.\n\n|  | `kibana-on-merge` |'
       );
     });
 

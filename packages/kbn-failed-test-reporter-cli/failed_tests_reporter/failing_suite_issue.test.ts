@@ -15,6 +15,7 @@ import {
   failingSuiteIssueTitle,
   renderFailingSuiteComment,
   renderFailingSuiteIssueBody,
+  type FailingError,
   type FailingSuite,
   type FailingSuiteIssueContext,
 } from './failing_suite_issue';
@@ -23,6 +24,7 @@ import { getIssueMetadata } from './issue_metadata';
 const build = (number: number, overrides: Partial<BuildRun> = {}): BuildRun => ({
   build: number,
   buildUrl: `https://buildkite.com/elastic/kibana-on-merge/builds/${number}`,
+  jobId: `job-${number}`,
   commit: String(number).repeat(10),
   lastAt: new Date('2026-10-16T10:00:00.000Z'),
   passed: 0,
@@ -34,9 +36,23 @@ const build = (number: number, overrides: Partial<BuildRun> = {}): BuildRun => (
 });
 
 /** Failed, then passed on the job's retry. */
-const recovered = (number: number) => build(number, { passed: 1, failed: 1 });
+const recovered = (number: number, overrides: Partial<BuildRun> = {}) =>
+  build(number, { passed: 1, failed: 1, ...overrides });
 /** Failed, and the job's retry has not reported yet. */
-const pending = (number: number) => build(number, { failed: 1, settled: false });
+const pending = (number: number, overrides: Partial<BuildRun> = {}) =>
+  build(number, { failed: 1, settled: false, ...overrides });
+
+const LOCAL = { mode: 'stateful-classic', type: 'local' };
+const ERROR = 'Error: expect(locator).toBeVisible() failed\n\nLocator: getByTestId("rows")';
+
+const error = (overrides: Partial<FailingError> = {}): FailingError => ({
+  message: ERROR,
+  runs: 4,
+  testIds: ['test-1', 'test-2'],
+  targetModes: ['stateful-classic'],
+  latest: recovered(102),
+  ...overrides,
+});
 
 const suite: FailingSuite = {
   filePath: 'x-pack/platform/plugins/shared/discover/test/scout/ui/tests/esql.spec.ts',
@@ -46,20 +62,14 @@ const suite: FailingSuite = {
   configCategory: 'ui-test',
   owners: ['elastic/kibana-data-discovery'],
   tests: [
-    {
-      testId: 'test-1',
-      title: 'Discover ES|QL mode shows results',
-      errorMessage: 'Error: expect(locator).toBeVisible() failed\n\nLocator: getByTestId("rows")',
-      targets: [{ mode: 'stateful-classic', type: 'local' }],
-    },
-    {
-      testId: 'test-2',
-      title: 'Discover ES|QL mode switches back to the data view',
-      targets: [{ mode: 'stateful-classic', type: 'local' }],
-    },
+    { testId: 'test-1', title: 'Discover ES|QL mode shows results' },
+    { testId: 'test-2', title: 'Discover ES|QL mode switches back to the data view' },
   ],
   failingBuilds: [build(101), recovered(102)],
   lastPassingBuild: build(100, { passed: 1, failed: 0 }),
+  failures: [{ target: LOCAL, builds: [build(101), recovered(102)] }],
+  errors: [error()],
+  erroredRuns: 4,
 };
 
 const ctx: FailingSuiteIssueContext = { pipeline: 'kibana-on-merge', branch: 'main' };
@@ -85,142 +95,214 @@ describe('failingSuiteIssueTitle', () => {
   });
 });
 
+/** A link to a build that opens the job the tests failed in. */
+const job = (number: number, text = `#${number}`) =>
+  `[${text}](${BUILDS_URL}/${number}#job-${number})`;
+
+const onCloud = (solution: string) => ({ mode: `serverless-${solution}`, type: 'cloud' });
+
 describe('renderFailingSuiteIssueBody', () => {
-  it('says what is failing where and in which builds, then what the owners are asked to do', () => {
+  it('says what is failing, when and where it failed, with what, then what the owners are asked to do', () => {
     expect(visible(renderFailingSuiteIssueBody(suite, ctx))).toBe(
       [
-        `**2 failing tests in [\`Discover ES|QL mode\`](${FILE_URL}) on \`main\`** · ` +
-          `🟥&nbsp;[#101](${BUILDS_URL}/101) 🟨&nbsp;[#102](${BUILDS_URL}/102)`,
-        '<sub>🟥 failed every attempt · 🟨 passed on retry</sub>',
-        '|  | Test | Environment |\n' +
-          '|---|---|---|\n' +
-          `| ${dashboardButton('test-1')} | \`shows results\` | Stateful · Local deployment |\n` +
-          `| ${dashboardButton('test-2')} | \`switches back to the data view\` | ` +
-          'Stateful · Local deployment |',
+        `**2 failing tests in [\`Discover ES|QL mode\`](${FILE_URL}) on \`main\`**`,
+        '|  | Test |\n' +
+          '|---|---|\n' +
+          `| ${dashboardButton('test-1')} | \`shows results\` |\n` +
+          `| ${dashboardButton('test-2')} | \`switches back to the data view\` |`,
         '**Owners** `elastic/kibana-data-discovery`',
-        '**Latest Playwright error** · `shows results`',
+        '|  | Stateful&nbsp;·&nbsp;Local&nbsp;deployment |\n' +
+          '|---|---|\n' +
+          `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} |\n` +
+          `| 16&nbsp;Oct | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(102)} |`,
+        '### Errors',
+        `**100% of failed runs** (4 / 4) · Latest: ${job(102)}, 16 Oct.`,
         '```text\nError: expect(locator).toBeVisible() failed\n\nLocator: getByTestId("rows")\n```',
         '> [!WARNING]\n' +
           '> **`elastic/kibana-data-discovery` — please take both steps now:**\n' +
           '>\n' +
           '> - **Keep CI stable.** Temporarily skip the failing tests or ask #kibana-operations ' +
           'to `/skip` the suite.\n' +
-          `> - **Investigate [build #102](${BUILDS_URL}/102).** Is this a product bug or a ` +
-          `problem with the test design? Last passed in [#100](${BUILDS_URL}/100) ` +
-          '([changes up to the first failing build](https://github.com/elastic/kibana/compare/100100100100100100100100100100...101101101101101101101101101101)).',
+          `> - **Investigate ${job(102, 'build #102')}.** Is this a product bug or a ` +
+          'problem with the test design? [Changes since it last passed]' +
+          '(https://github.com/elastic/kibana/compare/100100100100100100100100100100...101101101101101101101101101101).',
       ].join('\n\n')
     );
   });
 
-  it('marks what each failing build did, oldest first, and explains the marks', () => {
-    const body = renderFailingSuiteIssueBody(
-      { ...suite, failingBuilds: [recovered(101), build(102), build(104), pending(105)] },
-      ctx
-    );
-
-    expect(body).toContain(
-      `on \`main\`** · 🟨&nbsp;[#101](${BUILDS_URL}/101) 🟥&nbsp;[#102](${BUILDS_URL}/102) ` +
-        `🟥&nbsp;[#104](${BUILDS_URL}/104) ⏳&nbsp;[#105](${BUILDS_URL}/105)\n\n` +
-        '<sub>🟥 failed every attempt · 🟨 passed on retry · ⏳ failed with the retry pending</sub>'
-    );
-    // the build to look into is the latest, the changes are those up to the first failing build
-    expect(body).toContain(`**Investigate [build #105](${BUILDS_URL}/105).**`);
-    expect(body).toContain(
-      'compare/100100100100100100100100100100...101101101101101101101101101101'
-    );
-  });
-
-  it('opens the job that found the break, when it is a job of the latest failing build', () => {
-    const job = (number: number) => ({ buildUrl: `${BUILDS_URL}/${number}`, id: '0199-abcd' });
-
-    expect(renderFailingSuiteIssueBody(suite, { ...ctx, job: job(102) })).toContain(
-      `**Investigate [build #102](${BUILDS_URL}/102#0199-abcd).**`
-    );
-    // the builds the tests failed in keep the link to their page
-    expect(renderFailingSuiteIssueBody(suite, { ...ctx, job: job(102) })).toContain(
-      `🟨&nbsp;[#102](${BUILDS_URL}/102)\n`
-    );
-    // a job of a later build, which the history does not have yet
-    expect(renderFailingSuiteIssueBody(suite, { ...ctx, job: job(103) })).toContain(
-      `**Investigate [build #102](${BUILDS_URL}/102).**`
-    );
-  });
-
-  it('needs no legend when every build failed every attempt', () => {
-    const body = renderFailingSuiteIssueBody(
-      { ...suite, failingBuilds: [build(101), build(102)] },
-      ctx
-    );
-
-    expect(body).toContain(
-      `on \`main\`** · 🟥&nbsp;[#101](${BUILDS_URL}/101) 🟥&nbsp;[#102](${BUILDS_URL}/102)\n\n` +
-        '|  | Test | Environment |'
-    );
-    expect(body).not.toContain('<sub>');
-  });
-
-  it('counts the builds of a longer break and leaves out a last pass that is not on record', () => {
+  it('has a row per failing build, oldest first, and a column per target, in what each did there', () => {
+    const on = (day: number) => ({ lastAt: new Date(Date.UTC(2026, 11, day, 10)) });
     const body = renderFailingSuiteIssueBody(
       {
         ...suite,
-        tests: suite.tests.slice(0, 1),
-        failingBuilds: [
-          build(101),
-          recovered(102),
-          build(103),
-          build(105),
-          recovered(106),
-          build(108),
-          pending(109),
-        ],
-        lastPassingBuild: undefined,
-      },
-      ctx
-    );
-
-    expect(body).toContain(
-      `**1 failing test in [\`Discover ES|QL mode\`](${FILE_URL}) on \`main\`** · ` +
-        `7 builds from [#101](${BUILDS_URL}/101) to [#109](${BUILDS_URL}/109): ` +
-        '🟥&nbsp;4 🟨&nbsp;2 ⏳&nbsp;1\n\n' +
-        '<sub>🟥 failed every attempt · 🟨 passed on retry · ⏳ failed with the retry pending</sub>'
-    );
-    expect(body).not.toContain('compare');
-    expect(body).toContain(
-      '> - **Keep CI stable.** Temporarily skip the failing test or ask #kibana-operations'
-    );
-    expect(body).toContain(
-      `> - **Investigate [build #109](${BUILDS_URL}/109).** Is this a product bug or a ` +
-        'problem with the test design?\n'
-    );
-    // the one test of the suite needs no naming
-    expect(body).toContain('**Latest Playwright error**\n\n```text\n');
-  });
-
-  it('lists the targets a test broke on, a line each', () => {
-    const [first, second] = suite.tests;
-    const body = renderFailingSuiteIssueBody(
-      {
-        ...suite,
-        tests: [
+        failures: [
           {
-            ...first,
-            targets: [
-              { mode: 'serverless-observability_complete', type: 'cloud' },
-              { mode: 'serverless-search', type: 'cloud' },
-            ],
+            target: onCloud('observability_complete'),
+            builds: [build(101, on(16)), build(104, on(17)), pending(105, on(18))],
           },
-          { ...second, targets: [] },
+          {
+            target: onCloud('search'),
+            builds: [recovered(102, on(16)), build(104, on(17)), build(105, on(18))],
+          },
         ],
       },
       { ...ctx, pipeline: 'appex-qa-serverless-kibana-scout-tests' }
     );
 
     expect(body).toContain(
-      '| `shows results` | Serverless Observability (complete) · MKI<br>Serverless Search · MKI |'
+      '|  | Serverless&nbsp;Observability&nbsp;(complete)&nbsp;·&nbsp;MKI | ' +
+        'Serverless&nbsp;Search&nbsp;·&nbsp;MKI |\n' +
+        '|---|---|---|\n' +
+        `| 16&nbsp;Dec | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} | - |\n` +
+        `| 16&nbsp;Dec | - | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(102)} |\n` +
+        `| 17&nbsp;Dec | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(104)} | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(
+          104
+        )} |\n` +
+        `| 18&nbsp;Dec | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(105)} | ` +
+        `🟥&nbsp;Failed&nbsp;in&nbsp;${job(105)} |\n\n`
     );
-    expect(body).toContain('| `switches back to the data view` | - |');
     // the targets say where the builds ran
-    expect(body).toContain(') on `main`** · ');
+    expect(body).toContain(') on `main`**\n');
+    // the build to look into is the latest, the changes are those up to the first failing build
+    expect(body).toContain(`**Investigate ${job(105, 'build #105')}.**`);
+    expect(body).toContain(
+      'compare/100100100100100100100100100100...101101101101101101101101101101'
+    );
+  });
+
+  it('names the first and the latest builds of a longer break, and leaves out a last pass that is not on record', () => {
+    const builds = [
+      build(101),
+      recovered(102),
+      build(103),
+      build(105),
+      recovered(106),
+      build(108),
+      pending(109),
+    ];
+    const body = renderFailingSuiteIssueBody(
+      {
+        ...suite,
+        tests: suite.tests.slice(0, 1),
+        failingBuilds: builds,
+        lastPassingBuild: undefined,
+        failures: [
+          { target: LOCAL, builds },
+          { target: onCloud('search'), builds: builds.slice(-1) },
+        ],
+      },
+      ctx
+    );
+
+    expect(body).toContain(
+      '|---|---|---|\n' +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} | - |\n` +
+        '| … | 2&nbsp;more&nbsp;builds&nbsp;in&nbsp;between |  |\n' +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(105)} | - |\n` +
+        `| 16&nbsp;Oct | 🟨&nbsp;Passed&nbsp;on&nbsp;retry&nbsp;in&nbsp;${job(106)} | - |\n` +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(108)} | - |\n` +
+        `| 16&nbsp;Oct | ⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(109)} | ` +
+        `⏳&nbsp;Retry&nbsp;pending&nbsp;in&nbsp;${job(109)} |\n\n`
+    );
+    expect(body).not.toContain('compare');
+    expect(body).toContain(
+      '> - **Keep CI stable.** Temporarily skip the failing test or ask #kibana-operations'
+    );
+    expect(body).toContain(
+      `> - **Investigate ${job(109, 'build #109')}.** Is this a product bug or a ` +
+        'problem with the test design?\n'
+    );
+  });
+
+  it('links the page of a build whose job is not on record, and only names one without a URL', () => {
+    const body = renderFailingSuiteIssueBody(
+      {
+        ...suite,
+        failures: [
+          {
+            target: LOCAL,
+            builds: [build(101, { jobId: undefined }), build(102, { buildUrl: undefined })],
+          },
+        ],
+      },
+      ctx
+    );
+
+    expect(body).toContain(`| 🟥&nbsp;Failed&nbsp;in&nbsp;[#101](${BUILDS_URL}/101) |\n`);
+    expect(body).toContain('| 🟥&nbsp;Failed&nbsp;in&nbsp;#102 |\n');
+    expect(body).toContain('**Investigate build #102.**');
+  });
+
+  it('shows every error with its share of the failed runs, the most common in full', () => {
+    const body = renderFailingSuiteIssueBody(
+      {
+        ...suite,
+        failures: [
+          { target: onCloud('observability_complete'), builds: [build(101), build(102)] },
+          { target: onCloud('search'), builds: [build(101), build(102)] },
+          { target: onCloud('security_complete'), builds: [build(101), build(102)] },
+        ],
+        errors: [
+          error({
+            runs: 4,
+            testIds: ['test-1'],
+            targetModes: ['serverless-observability_complete', 'serverless-search'],
+            latest: build(102),
+          }),
+          error({
+            message: 'Error: expect(locator).toBeEnabled() failed',
+            runs: 2,
+            testIds: ['test-2'],
+            targetModes: ['serverless-security_complete'],
+            latest: build(101),
+          }),
+          error({
+            message: 'Error: socket hang up',
+            runs: 1,
+            targetModes: [
+              'serverless-observability_complete',
+              'serverless-search',
+              'serverless-security_complete',
+            ],
+            latest: build(101),
+          }),
+        ],
+        erroredRuns: 6,
+      },
+      ctx
+    );
+
+    expect(body).toContain(
+      [
+        '### Errors',
+        `**67% of failed runs** (4 / 6) · Latest: ${job(102)}, 16 Oct. Hit by \`shows results\`. ` +
+          'Seen on Serverless Observability (complete) and Serverless Search.',
+        `\`\`\`text\n${ERROR}\n\`\`\``,
+        '<details>\n<summary>2 more errors</summary>',
+        `**33% of failed runs** (2 / 6) · Latest: ${job(101)}, 16 Oct. ` +
+          'Hit by `switches back to the data view`. Seen on Serverless Security (complete).',
+        '```text\nError: expect(locator).toBeEnabled() failed\n```',
+        // hit by every test and seen on every target: neither needs saying
+        `**17% of failed runs** (1 / 6) · Latest: ${job(101)}, 16 Oct.`,
+        '```text\nError: socket hang up\n```',
+        '</details>',
+      ].join('\n\n')
+    );
+  });
+
+  it('counts the errors beyond those it shows, and says when none is on record', () => {
+    const errors = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) =>
+      error({ message: `Error: ${name}`, runs: 1 })
+    );
+    const body = renderFailingSuiteIssueBody({ ...suite, errors, erroredRuns: 6 }, ctx);
+
+    expect(body).toContain('<summary>3 more errors</summary>');
+    expect(body).toContain('```text\nError: d\n```\n\nand 2 more errors.\n\n</details>');
+    expect(body).not.toContain('Error: e');
+
+    expect(renderFailingSuiteIssueBody({ ...suite, errors: [], erroredRuns: 0 }, ctx)).toContain(
+      '### Errors\n\nNo failure messages were recorded for this suite.\n\n> [!WARNING]'
+    );
   });
 
   it('says what sets the builds apart when no target does', () => {
@@ -231,7 +313,7 @@ describe('renderFailingSuiteIssueBody', () => {
     };
 
     expect(renderFailingSuiteIssueBody(suite, esForward)).toContain(
-      ') on `8.19` with Elasticsearch 9.7** · '
+      ') on `8.19` with Elasticsearch 9.7**\n'
     );
     // the comment on an issue that is already open names the pipeline too
     expect(renderFailingSuiteComment(suite, esForward)).toContain(
@@ -239,19 +321,25 @@ describe('renderFailingSuiteIssueBody', () => {
         'with Elasticsearch 9.7, after passing in [#100]'
     );
     expect(renderFailingSuiteIssueBody(suite, { ...ctx, pipeline: 'kibana-fips' })).toContain(
-      ') on `main` with FIPS** · '
+      ') on `main` with FIPS**\n'
     );
-    // a framework that records no target
-    expect(
-      renderFailingSuiteIssueBody(
-        {
-          ...suite,
-          framework: 'ftr',
-          tests: suite.tests.map((test) => ({ ...test, targets: [] })),
-        },
-        { ...ctx, pipeline: 'appex-qa-stateful-kibana-ftr-tests' }
-      )
-    ).toContain(') on `main` on Elastic Cloud (ECH)** · ');
+    // a framework that records no target: the builds are in a column named after the pipeline
+    const ftrBody = renderFailingSuiteIssueBody(
+      {
+        ...suite,
+        framework: 'ftr',
+        failures: [{ builds: suite.failingBuilds }],
+        errors: [error({ targetModes: [] })],
+      },
+      { ...ctx, pipeline: 'appex-qa-stateful-kibana-ftr-tests' }
+    );
+    expect(ftrBody).toContain(') on `main` on Elastic Cloud (ECH)**\n');
+    expect(ftrBody).toContain(
+      '|  | `appex-qa-stateful-kibana-ftr-tests` |\n' +
+        '|---|---|\n' +
+        `| 16&nbsp;Oct | 🟥&nbsp;Failed&nbsp;in&nbsp;${job(101)} |\n`
+    );
+    expect(ftrBody).toContain(`Latest: ${job(102)}, 16 Oct.\n`);
     // any other run scope says nothing more than the branch does
     expect(renderFailingSuiteIssueBody(suite, { ...ctx, runScope: 'on-merge' })).toBe(
       renderFailingSuiteIssueBody(suite, ctx)
@@ -267,19 +355,17 @@ describe('renderFailingSuiteIssueBody', () => {
         configPath: undefined,
         configCategory: undefined,
         owners: [],
-        tests: [{ testId: 'test-1', title: 'discover app shows results', targets: [] }],
+        tests: [{ testId: 'test-1', title: 'discover app shows results' }],
       },
       { ...ctx, relatedIssues: [123, 456] }
     );
 
-    expect(body).toContain(`**1 failing test in [\`esql.spec.ts\`](${FILE_URL}) on \`main\`** · `);
+    expect(body).toContain(`**1 failing test in [\`esql.spec.ts\`](${FILE_URL}) on \`main\`**\n`);
     expect(body).toContain(
       `|  | Test |\n|---|---|\n| ${dashboardButton('test-1')} | \`discover app shows results\` |\n`
     );
-    expect(body).not.toContain('Environment');
     expect(body).not.toContain('**Owners**');
-    expect(body).not.toContain('**Latest');
-    expect(body).toContain('Possibly related: #123, #456.\n\n> [!WARNING]');
+    expect(body).toContain('```\n\nPossibly related: #123, #456.\n\n> [!WARNING]');
     expect(body).toContain('> **Please take both steps now:**');
   });
 
@@ -295,12 +381,6 @@ describe('renderFailingSuiteIssueBody', () => {
     expect(body).toContain(
       '**Owners** `elastic/kibana-data-discovery` · Previously tracked in #9, #3, #7.\n\n'
     );
-  });
-
-  it('names the error of an FTR test as it is, without a framework', () => {
-    const body = renderFailingSuiteIssueBody({ ...suite, framework: 'ftr' }, ctx);
-
-    expect(body).toContain('**Latest error** · `shows results`\n\n```text\n');
   });
 
   it('records the suite metadata the flaky suite issues carry, so the issue tracks the tests', () => {

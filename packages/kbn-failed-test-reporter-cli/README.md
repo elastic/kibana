@@ -25,18 +25,22 @@ Builds of another repository than `elastic/kibana` get no link to the commits in
 
 A `Failing … suite` issue reads top to bottom as a flaky suite issue does (below):
 
-- one bold line with the number of failing tests, the suite, the branch and the builds they failed
-  in, oldest first: 🟥 failed every attempt, 🟨 passed on retry, ⏳ failed with the retry pending.
-  A legend follows unless every build is 🟥, and more than 5 builds are counted. What sets the
-  builds apart follows the branch when no target says it: "with FIPS", "with Elasticsearch 9.7";
-- the failing tests, a row each: a button to the test's history dashboard, its title, and the
-  Scout targets it broke on ("Serverless Search · MKI"), one per line;
+- one bold line with the number of failing tests, the suite and the branch. What sets the builds
+  apart follows the branch when no target says it: "with FIPS", "with Elasticsearch 9.7";
+- the failing tests, a row each: a button to the test's history dashboard and its title;
 - the owners and the issues it replaces ("Previously tracked in #N"), on one line;
-- the latest error, in full;
+- the failures, in a table with a row per failing build, dated and oldest first, and a column per
+  Scout target ("Serverless Search · MKI"). A cell says what the build's runs did on the target,
+  "🟥 Failed in #N", "🟨 Passed on retry in #N" or "⏳ Retry pending in #N", and links to the job
+  they failed in. A framework that records no target has one column, named after the pipeline.
+  Of more than 5 failing builds, the first and the latest 4 are named;
+- the errors of those failures under "Errors", as in a flaky suite issue: each with its share of
+  the failed runs and its latest job, the most common in full and the rest collapsed, so it shows
+  whether every failure is the same one. An error names the tests that hit it and the targets it
+  was seen on when that is not all of them;
 - a warning that asks the owners to skip the tests, so CI stays stable, and to look into the
   latest failing build to tell a product bug from a problem with the test: the link opens the job
-  that found the break. The last build the tests passed in follows, with the commits up to the
-  first failing build.
+  the tests failed in. The changes since the tests last passed follow, when both commits are known.
 
 `REPORT_FAILED_TESTS_PER_TEST_ISSUES=false` keeps it from opening or updating per-test issues: a
 failure that a suite issue tracks still bumps it, and one that none tracks is indexed and written

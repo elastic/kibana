@@ -67,8 +67,6 @@ async function checkConsistentFailures({
     BUILDKITE_PIPELINE_SLUG: pipeline,
     BUILDKITE_BRANCH: branch,
     BUILDKITE_REPO: buildRepo = '',
-    BUILDKITE_BUILD_URL: buildUrl,
-    BUILDKITE_JOB_ID: jobId,
   } = process.env;
   if (!pipeline || !branch) {
     log.warning('Not in a Buildkite job, skipping the consistent failure check');
@@ -99,7 +97,6 @@ async function checkConsistentFailures({
         ...(SCOUT_TEST_RUN_SCOPE !== UNDECLARED_RUN_SCOPE
           ? { runScope: SCOUT_TEST_RUN_SCOPE }
           : {}),
-        ...(buildUrl && jobId ? { job: { buildUrl, id: jobId } } : {}),
       },
       replacePerTestIssues,
       jobRetries,
