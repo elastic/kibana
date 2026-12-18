@@ -16,8 +16,8 @@ import {
   createCheckpointWatcher,
   createEventReader,
   EVENTS_CONCRETE_INDEX,
+  EVENTS_INDEX,
   PubSubService,
-  readGlobalCheckpoint,
   type InternalPubSubStart,
   type StoredEvent,
 } from '@kbn/core-pubsub-server-internal';
@@ -54,21 +54,33 @@ describe('reading durable events from Elasticsearch', () => {
     }
   };
 
-  const readAll = async (topic: string, upTo: number, size: number): Promise<StoredEvent[]> => {
+  const readCheckpoint = async (): Promise<number> => {
+    const {
+      global_checkpoints: [checkpoint],
+    } = await nodeB.fleet.globalCheckpoints({ index: EVENTS_INDEX, wait_for_advance: false });
+    return checkpoint;
+  };
+
+  /** Reads every page of a topic up to `upTo`, the way a consumer would. */
+  const readAll = async (
+    topic: string,
+    upTo: number,
+    size: number
+  ): Promise<{ readonly events: StoredEvent[]; readonly reads: number }> => {
     const reader = createEventReader(nodeB);
-    const pages: StoredEvent[] = [];
+    const events: StoredEvent[] = [];
     let after = -1;
-    for (;;) {
+    let reads = 0;
+    while (after < upTo) {
       const result = await reader.read({ topic, after, upTo, size });
+      reads += 1;
       if (result.type !== 'events') {
         throw new Error(`Unexpected ${result.type}`);
       }
-      if (result.events.length === 0) {
-        return pages;
-      }
-      pages.push(...result.events);
-      after = result.events[result.events.length - 1].seqNo;
+      events.push(...result.events);
+      after = result.nextAfter;
     }
+    return { events, reads };
   };
 
   beforeAll(async () => {
@@ -109,8 +121,9 @@ describe('reading durable events from Elasticsearch', () => {
       await publish(PLUGIN, invoicesTopic, { id: `invoice-${n}`, data: { n } });
     }
 
-    const events = await readAll(ordersTopic.name, await readGlobalCheckpoint(nodeB), 2);
+    const { events, reads } = await readAll(ordersTopic.name, await readCheckpoint(), 2);
 
+    expect(reads).toBe(3);
     expect(events.map(({ id }) => id)).toEqual([
       'order-1',
       'order-2',
@@ -131,16 +144,16 @@ describe('reading durable events from Elasticsearch', () => {
     for (const n of [1, 2, 3]) {
       await publish(PLUGIN, ordersTopic, { id: `order-${n}`, data: { n } });
     }
-    const all = await readAll(ordersTopic.name, await readGlobalCheckpoint(nodeB), 10);
+    const { events: all } = await readAll(ordersTopic.name, await readCheckpoint(), 10);
 
-    const upToSecond = await readAll(ordersTopic.name, all[1].seqNo, 10);
+    const { events: upToSecond } = await readAll(ordersTopic.name, all[1].seqNo, 10);
 
     expect(upToSecond.map(({ id }) => id)).toEqual(['order-1', 'order-2']);
   });
 
   it('reports a position ahead of the checkpoint', async () => {
     await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
-    const checkpoint = await readGlobalCheckpoint(nodeB);
+    const checkpoint = await readCheckpoint();
 
     await expect(
       createEventReader(nodeB).read({
@@ -155,13 +168,22 @@ describe('reading durable events from Elasticsearch', () => {
     });
   });
 
+  it('fails within seconds, without returning events, when the index never reaches upTo', async () => {
+    await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
+    const checkpoint = await readCheckpoint();
+    const startedAt = Date.now();
+
+    await expect(
+      createEventReader(nodeB).read({ topic: ordersTopic.name, after: -1, upTo: checkpoint + 5 })
+    ).rejects.toThrow();
+    expect(Date.now() - startedAt).toBeLessThan(20_000);
+  }, 30_000);
+
   it('wakes up a node when another node stores an event', async () => {
     const globalCheckpoints = jest.spyOn(nodeB.fleet, 'globalCheckpoints');
     const watcher = createCheckpointWatcher({
       client: nodeB,
       logger: loggingSystemMock.createLogger(),
-      // Long enough that only the long poll can see the event within the test.
-      backupIntervalMs: 60_000,
     });
     const seen: number[] = [];
     const subscription = watcher.checkpoint$.subscribe((checkpoint) => seen.push(checkpoint));

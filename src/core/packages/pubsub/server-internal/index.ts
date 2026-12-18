@@ -26,5 +26,5 @@ export type {
   ReadEventsResult,
   StoredEvent,
 } from './src/durable/event_reader';
-export { createCheckpointWatcher, readGlobalCheckpoint } from './src/durable/global_checkpoint';
+export { createCheckpointWatcher } from './src/durable/global_checkpoint';
 export type { CheckpointWatcher, CheckpointWatcherOptions } from './src/durable/global_checkpoint';

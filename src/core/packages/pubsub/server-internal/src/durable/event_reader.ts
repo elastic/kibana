@@ -13,6 +13,12 @@ import { EVENTS_INDEX, type EventDocument } from './events_index';
 export const DEFAULT_READ_PAGE_SIZE = 100;
 export const MAX_READ_PAGE_SIZE = 1_000;
 
+/**
+ * How long a read waits for `upTo` to be visible to search. A checkpoint the index never reaches,
+ * after a restore or a recreated index, fails the read after this, instead of after 30 seconds.
+ */
+const WAIT_FOR_CHECKPOINT_TIMEOUT = '10s';
+
 /** An event read back from the events index. */
 export interface StoredEvent {
   /** Position of the event in the index. Events are read in increasing order. */
@@ -28,14 +34,25 @@ export interface ReadEventsRequest {
   readonly topic: string;
   /** Returns events strictly after this position. `-1` reads from the start. */
   readonly after: number;
-  /** A global checkpoint the caller has seen. Events above it may still be in flight. */
+  /**
+   * A global checkpoint the caller has seen. Events above it may still be in flight. If the index
+   * does not reach it within a few seconds, the read fails.
+   */
   readonly upTo: number;
   /** At most this many events. Defaults to {@link DEFAULT_READ_PAGE_SIZE}. */
   readonly size?: number;
 }
 
 export type ReadEventsResult =
-  | { readonly type: 'events'; readonly events: readonly StoredEvent[] }
+  | {
+      readonly type: 'events';
+      readonly events: readonly StoredEvent[];
+      /**
+       * The `after` of the next read: `upTo` once the page reached it, the last event's position
+       * otherwise. Events of other topics are skipped, so this can be past the last event.
+       */
+      readonly nextAfter: number;
+    }
   /**
    * The position is past the checkpoint. A new primary may not have caught up yet, or the index
    * was recreated or restored from an older snapshot: no event is read until the caller decides.
@@ -78,13 +95,15 @@ export const createEventReader = (client: ElasticsearchClient): EventReader => {
       return { type: 'position_ahead_of_checkpoint', position: after, checkpoint: upTo };
     }
     if (after === upTo) {
-      return { type: 'events', events: [] };
+      return { type: 'events', events: [], nextAfter: upTo };
     }
 
     // `wait_for_checkpoints` waits until every write up to `upTo` is visible to search.
     const { hits } = await client.fleet.search<EventDocument>({
       index: EVENTS_INDEX,
       wait_for_checkpoints: [upTo],
+      // Not in the client's types yet.
+      querystring: { wait_for_checkpoints_timeout: WAIT_FOR_CHECKPOINT_TIMEOUT },
       allow_partial_search_results: false,
       query: {
         bool: {
@@ -113,7 +132,9 @@ export const createEventReader = (client: ElasticsearchClient): EventReader => {
         serializedData: source.data,
       };
     });
-    return { type: 'events', events };
+    // A partial page has every event of the topic up to `upTo`; a full one may stop before it.
+    const nextAfter = events.length < size ? upTo : events[events.length - 1].seqNo;
+    return { type: 'events', events, nextAfter };
   };
 
   return { read };

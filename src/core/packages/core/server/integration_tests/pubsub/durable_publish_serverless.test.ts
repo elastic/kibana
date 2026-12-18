@@ -17,7 +17,6 @@ import {
   createEventReader,
   EVENTS_INDEX,
   PubSubService,
-  readGlobalCheckpoint,
 } from '@kbn/core-pubsub-server-internal';
 import type {
   TestServerlessESUtils,
@@ -72,7 +71,7 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
     service.stop();
   });
 
-  it('reads stored events up to the checkpoint, and sees the checkpoint advance', async () => {
+  it('sees the checkpoint advance, and reads the stored events up to it', async () => {
     const client = serverlessKibana.coreStart.elasticsearch.client.asInternalUser;
     const service = new PubSubService(mockCoreContext.create());
     service.setup().registerTopic('ordersPlugin', ordersTopic, { durable: true });
@@ -83,7 +82,6 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
     const watcher = createCheckpointWatcher({
       client,
       logger: loggingSystemMock.createLogger(),
-      backupIntervalMs: 60_000,
     });
     const seen: number[] = [];
     const subscription = watcher.checkpoint$.subscribe((checkpoint) => seen.push(checkpoint));
@@ -93,21 +91,18 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
       }
 
       await publish('ordersPlugin', ordersTopic, { id: 'order-2', data: { amount: 5 } });
-      const upTo = await readGlobalCheckpoint(client);
-      const result = await createEventReader(client).read({
-        topic: ordersTopic.name,
-        after: seen[0],
-        upTo,
-      });
-
-      expect(result).toEqual({
-        type: 'events',
-        events: [expect.objectContaining({ id: 'order-2', topic: 'orders.created' })],
-      });
       while (seen.length < 2) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      expect(seen[1]).toBeGreaterThan(seen[0]);
+      const [after, upTo] = seen;
+      const result = await createEventReader(client).read({ topic: ordersTopic.name, after, upTo });
+
+      expect(upTo).toBeGreaterThan(after);
+      expect(result).toEqual({
+        type: 'events',
+        events: [expect.objectContaining({ id: 'order-2', topic: 'orders.created' })],
+        nextAfter: upTo,
+      });
     } finally {
       subscription.unsubscribe();
       watcher.stop();

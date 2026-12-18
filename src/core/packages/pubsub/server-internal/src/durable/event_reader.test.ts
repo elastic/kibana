@@ -49,7 +49,31 @@ describe('createEventReader', () => {
         expect.objectContaining({ seqNo: 3, id: 'event-3', topic: 'orders' }),
         expect.objectContaining({ seqNo: 5, id: 'event-5', topic: 'orders' }),
       ],
+      nextAfter: 9,
     });
+  });
+
+  it('continues from the last event when the page is full', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.fleet.search.mockResolvedValue(searchResponse([storedHit(3), storedHit(5)]));
+
+    const result = await createEventReader(client).read({
+      topic: 'orders',
+      after: 2,
+      upTo: 9,
+      size: 2,
+    });
+
+    expect(result).toEqual(expect.objectContaining({ type: 'events', nextAfter: 5 }));
+  });
+
+  it('continues from the checkpoint when the topic has no event up to it', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.fleet.search.mockResolvedValue(searchResponse([]));
+
+    const result = await createEventReader(client).read({ topic: 'orders', after: 2, upTo: 9 });
+
+    expect(result).toEqual({ type: 'events', events: [], nextAfter: 9 });
   });
 
   it('has nothing to read when the position is the checkpoint', async () => {
@@ -57,7 +81,7 @@ describe('createEventReader', () => {
 
     const result = await createEventReader(client).read({ topic: 'orders', after: 4, upTo: 4 });
 
-    expect(result).toEqual({ type: 'events', events: [] });
+    expect(result).toEqual({ type: 'events', events: [], nextAfter: 4 });
     expect(client.fleet.search).not.toHaveBeenCalled();
   });
 
@@ -70,7 +94,7 @@ describe('createEventReader', () => {
     expect(client.fleet.search).not.toHaveBeenCalled();
   });
 
-  it('reads up to the checkpoint only, once it is visible to search', async () => {
+  it('reads up to the checkpoint only, once it is visible to search, waiting a bounded time', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.fleet.search.mockResolvedValue(searchResponse([]));
 
@@ -79,6 +103,7 @@ describe('createEventReader', () => {
     expect(client.fleet.search).toHaveBeenCalledWith(
       expect.objectContaining({
         wait_for_checkpoints: [9],
+        querystring: { wait_for_checkpoints_timeout: '10s' },
         allow_partial_search_results: false,
         query: {
           bool: {

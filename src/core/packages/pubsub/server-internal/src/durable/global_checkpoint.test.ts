@@ -29,8 +29,6 @@ const createFakeEventsIndex = () => {
   let checkpoint = -1;
   let waiting: WaitingRequest[] = [];
   const failures: Error[] = [];
-  let holdingReads = false;
-  let heldReads: Array<() => void> = [];
 
   const answer = (value: number, timedOut = false): estypes.FleetGlobalCheckpointsResponse => ({
     global_checkpoints: [value],
@@ -44,10 +42,6 @@ const createFakeEventsIndex = () => {
         return Promise.reject(failure);
       }
       const [after = -1] = checkpoints;
-      if (!waitForAdvance && holdingReads) {
-        const seen = answer(checkpoint);
-        return new Promise((resolve) => heldReads.push(() => resolve(seen)));
-      }
       if (!waitForAdvance || checkpoint > after) {
         return Promise.resolve(answer(checkpoint));
       }
@@ -73,15 +67,13 @@ const createFakeEventsIndex = () => {
 
   return {
     client,
-    /** Advances the checkpoint, and answers the long polls waiting below it unless `silently`. */
-    advance: (to: number, { silently = false } = {}) => {
+    /** Advances the checkpoint, and answers the long polls waiting below it. */
+    advance: (to: number) => {
       checkpoint = to;
-      if (!silently) {
-        release(
-          (request) => checkpoint > request.after,
-          () => answer(checkpoint)
-        );
-      }
+      release(
+        (request) => checkpoint > request.after,
+        () => answer(checkpoint)
+      );
     },
     timeOutLongPolls: () =>
       release(
@@ -100,17 +92,6 @@ const createFakeEventsIndex = () => {
     },
     failNextRequest: (error: Error) => failures.push(error),
     openLongPolls: () => waiting.length,
-    /** Reads without waiting are answered on release, with the checkpoint seen when they arrived. */
-    holdReads: () => {
-      holdingReads = true;
-    },
-    heldReads: () => heldReads.length,
-    releaseHeldReads: () => {
-      holdingReads = false;
-      const released = heldReads;
-      heldReads = [];
-      released.forEach((resolve) => resolve());
-    },
   };
 };
 
@@ -135,7 +116,6 @@ describe('createCheckpointWatcher', () => {
     const watcher = createCheckpointWatcher({
       client: fake.client,
       logger: loggerMock.create(),
-      backupIntervalMs: 60_000,
       retryDelayMs: () => 0,
       ...options,
     });
@@ -211,18 +191,16 @@ describe('createCheckpointWatcher', () => {
     expect(seen).toEqual([5, -1, 0]);
   });
 
-  it('ignores a backup answer that arrives after a newer one', async () => {
+  it('does not repeat the checkpoint when it reads it again after an error', async () => {
     const fake = createFakeEventsIndex();
     fake.advance(5);
-    const seen = collect(watch(fake, { backupIntervalMs: 10 }));
+    const seen = collect(watch(fake));
     await waitFor(() => fake.openLongPolls() === 1);
 
-    fake.holdReads();
-    await waitFor(() => fake.heldReads() === 1);
+    fake.failLongPolls(new esErrors.ConnectionError('socket hang up'));
+    await waitFor(() => fake.openLongPolls() === 1);
     fake.advance(6);
     await waitFor(() => seen.length === 2);
-    fake.releaseHeldReads();
-    await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(seen).toEqual([5, 6]);
   });
@@ -324,14 +302,16 @@ describe('createCheckpointWatcher', () => {
     expect(fake.client.fleet.globalCheckpoints).toHaveBeenCalledTimes(callsAtStop);
   });
 
-  it('catches an advance the long poll missed on the next backup read', async () => {
+  it('sees an advance that happens between two long polls', async () => {
     const fake = createFakeEventsIndex();
-    const seen = collect(watch(fake, { backupIntervalMs: 10 }));
+    fake.advance(2);
+    const seen = collect(watch(fake));
     await waitFor(() => fake.openLongPolls() === 1);
 
-    fake.advance(2, { silently: true });
+    fake.setCheckpoint(4);
+    fake.timeOutLongPolls();
     await waitFor(() => seen.length === 2);
 
-    expect(seen).toEqual([-1, 2]);
+    expect(seen).toEqual([2, 4]);
   });
 });
