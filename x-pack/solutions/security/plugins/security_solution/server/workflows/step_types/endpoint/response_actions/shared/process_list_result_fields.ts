@@ -66,15 +66,16 @@ export const buildProcessListResultFields =
     for (const entry of entries) {
       if (processes.length >= maxProcesses) break;
       const process = normaliseEntry(entry);
-      if (!process) continue;
-      const cost = Buffer.byteLength(JSON.stringify(process), 'utf8') + 1;
-      if (cost > budget.remainingBytes) {
-        budget.remainingBytes = 0;
-        truncated = true;
-        break;
+      if (process) {
+        const cost = Buffer.byteLength(JSON.stringify(process), 'utf8') + 1;
+        if (cost > budget.remainingBytes) {
+          budget.remainingBytes = 0;
+          truncated = true;
+          break;
+        }
+        budget.remainingBytes -= cost;
+        processes.push(process);
       }
-      budget.remainingBytes -= cost;
-      processes.push(process);
     }
     return {
       process_count: entries.length,
