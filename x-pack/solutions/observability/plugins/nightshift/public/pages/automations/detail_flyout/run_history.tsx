@@ -326,7 +326,6 @@ export const RunHistory = ({
   rangeLabel,
   automationName,
   initialFilter,
-  stickyOffset = 0,
   onSelect,
 }: {
   runs: Run[];
@@ -339,7 +338,6 @@ export const RunHistory = ({
   rangeLabel: string;
   automationName: string;
   initialFilter?: RunStatus;
-  stickyOffset?: number;
   onSelect: (run: Run) => void;
 }) => {
   const { euiTheme } = useEuiTheme();
@@ -423,9 +421,7 @@ export const RunHistory = ({
     const node = group && dayNodesRef.current.get(group.day);
     if (!group || !node) return;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    node.style.scrollMarginTop = `${
-      (summaryRef.current?.offsetHeight ?? 0) + stickyOffset + DAY_SCROLL_GAP_PX
-    }px`;
+    node.style.scrollMarginTop = `${(summaryRef.current?.offsetHeight ?? 0) + DAY_SCROLL_GAP_PX}px`;
     node.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
     timersRef.current.forEach((id) => window.clearTimeout(id));
     setHighlightedDay(undefined);
@@ -442,7 +438,7 @@ export const RunHistory = ({
         ref={summaryRef}
         css={css`
           position: sticky;
-          inset-block-start: ${stickyOffset}px;
+          inset-block-start: 0;
           z-index: calc(${euiTheme.levels.content} + 1);
           display: flex;
           flex-direction: column;

@@ -7,7 +7,6 @@
 
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
@@ -232,7 +231,7 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
           execution: { promptTemplate: 'Review health.' },
         },
       });
-      expect(screen.getByTestId('automationEditButton')).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByTestId('automationEditButton')).toBeDisabled();
       expect(screen.getByRole('switch', { name: 'Enabled' })).toBeEnabled();
       expect(screen.getByTestId('automationActionsButton')).toBeEnabled();
       fireEvent.click(screen.getByTestId('automationActionsButton'));
@@ -263,7 +262,7 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     });
     rerenderAutomation(automation);
     expect(screen.getByTestId('automationName')).toBeDisabled();
-    expect(screen.getByTestId('automationSaveButton')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('automationSaveButton')).toBeDisabled();
     expect(screen.getByTestId('automationWorkflowWarning')).toHaveTextContent('was deleted');
     fireEvent.click(screen.getByTestId('automationSaveButton'));
     expect(mutate).not.toHaveBeenCalled();
@@ -421,7 +420,7 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     fireEvent.click(sources);
     expect(screen.getByTestId('automationAlertSeverity')).toHaveTextContent('Major');
     expect(screen.getByRole('alert')).toHaveTextContent('Major cannot match');
-    expect(screen.getByTestId('automationSaveButton')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('automationSaveButton')).toBeDisabled();
     fireEvent.click(screen.getByTestId('automationSaveButton'));
     expect(mutate).not.toHaveBeenCalled();
 
@@ -461,9 +460,9 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     renderFlyout({ canManage: false, editDisabledReason: 'Requires manage_security' });
 
     const edit = screen.getByTestId('automationEditButton');
-    expect(edit).toHaveAttribute('aria-disabled', 'true');
+    expect(edit).toBeDisabled();
     expect(screen.queryByTestId('automationActionsButton')).not.toBeInTheDocument();
-    await userEvent.hover(edit.parentElement as HTMLElement);
+    fireEvent.mouseOver(edit);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Requires manage_security');
   });
 
