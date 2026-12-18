@@ -80,45 +80,18 @@ describe('ConnectorStats', () => {
       </AppContextProvider>
     );
 
-  it('opens Discover with well formed connector and agent log filters', () => {
+  it('opens Discover with an ES|QL query on the agent logs', () => {
     renderStats(agentlessOverview);
 
     fireEvent.click(screen.getByTestId('connectorStatsViewLogsButton'));
 
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        dataViewId: 'logs-*',
-        filters: [
-          {
-            meta: {
-              alias: null,
-              disabled: false,
-              index: 'logs-*',
-              key: 'labels.connector_id',
-              negate: false,
-              params: { query: CONNECTOR_ID },
-              type: 'phrase',
-            },
-            query: { match_phrase: { 'labels.connector_id': CONNECTOR_ID } },
-            $state: { store: 'appState' },
-          },
-          {
-            meta: {
-              alias: null,
-              disabled: false,
-              index: 'logs-*',
-              key: 'elastic_agent.id',
-              negate: false,
-              params: { query: AGENT_ID },
-              type: 'phrase',
-            },
-            query: { match_phrase: { 'elastic_agent.id': AGENT_ID } },
-            $state: { store: 'appState' },
-          },
-        ],
-      })
-    );
+    expect(navigate).toHaveBeenCalledWith({
+      query: {
+        esql: `FROM logs-elastic_agent* | WHERE elastic_agent.id == "${AGENT_ID}" | SORT @timestamp DESC | LIMIT 500`,
+      },
+      timeRange: { from: 'now-6h', to: 'now' },
+    });
   });
 
   it('disables the logs button when the connector has no agent', () => {

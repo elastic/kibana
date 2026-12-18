@@ -11,6 +11,7 @@ export * from './filtering_rule_helpers';
 export * from './is_category_entry';
 export * from './page_to_pagination';
 export * from './sync_status_to_text';
+export { buildAgentlessLogsEsqlQuery } from './agentless_logs_query';
 export { toAlphanumeric } from './to_alphanumeric';
 export { isNotNullish } from './is_not_nullish';
 export { isResourceNotFoundException, isStatusTransitionException } from './identify_exceptions';
