@@ -321,6 +321,26 @@ describe('destinationsStateMachine', () => {
     expect(JSON.stringify(node)).not.toContain('shh');
   });
 
+  it('creates a role ARN S3 destination with no secrets and a role_arn entry', () => {
+    const roleArn = 'arn:aws:iam::627286350134:role/streams-onweek-s3-writer';
+    actor.send({ type: 'modal.openCreate' });
+    actor.send({
+      type: 'destination.create',
+      formData: { ...s3FormData, s3: { ...s3FormData.s3, authMethod: 'role_arn', roleArn } },
+    });
+
+    expect(actor.getSnapshot().matches({ configuring: 'persisting' })).toBe(true);
+    const [[sent]] = parentSend.mock.calls;
+    expect(sent).toMatchObject({ type: 'unit.changed', destinationIds: ['s3-archive'] });
+    expect(sent.secrets).toBeUndefined();
+    const node = sent.unitDefinition.unit.destinations.find(
+      ({ id }: UnitDestination) => id === 's3-archive'
+    );
+    expect(node?.config).toContainEqual({ name: 'role_arn', value: roleArn });
+    expect(JSON.stringify(node)).not.toContain('credential');
+    expect(JSON.stringify(node)).not.toContain('AKIA');
+  });
+
   describe('creating after a staged deletion', () => {
     const persistedUnitDefinition = {
       ...unitDefinition,

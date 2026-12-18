@@ -14,6 +14,7 @@ import { DeleteDestinationConfirmation } from './delete_destination_confirmation
 import { getDestinationSortableValue, DestinationsGrid } from './destinations_grid';
 import { DestinationsToolbar } from './destinations_toolbar';
 import { useDestinationsTable } from './destinations_context';
+import { useS3RoleArnAuth } from './use_s3_role_arn_auth';
 import { getDestinationIndices } from './destination_models';
 import { getDestinationTypeLabel } from './destination_type_config';
 import type { DestinationViewModel } from './types';
@@ -55,6 +56,7 @@ export const DestinationsTab = () => {
   const {
     v2: { manage: canManage },
   } = useStreamsPrivileges();
+  const s3RoleArnAuthEnabled = useS3RoleArnAuth();
   const navigateToCanvasSearch = useNavigateToCanvasSearch();
   const showOnCanvas = useCallback(
     (destination: DestinationViewModel) => navigateToCanvasSearch(destination.name),
@@ -181,7 +183,11 @@ export const DestinationsTab = () => {
         </EuiFlexItem>
       </EuiFlexGroup>
       {canManage && isCreateModalOpen && (
-        <CreateDestinationModal destinations={destinationsController} onClose={closeCreateModal} />
+        <CreateDestinationModal
+          destinations={destinationsController}
+          onClose={closeCreateModal}
+          s3RoleArnAuthEnabled={s3RoleArnAuthEnabled}
+        />
       )}
       {destinationPendingDeletion && (
         <DeleteDestinationConfirmation

@@ -53,6 +53,8 @@ export {
 export type { ResolvedIndexPatternMatches } from './resolve_index_patterns';
 
 export { matchesIndexPattern } from './matches_index_pattern';
+export { S3_ROLE_ARN_AUTH_FEATURE_FLAG } from './s3_role_trust';
+export type { S3RoleTrustResponse } from './s3_role_trust';
 export type {
   IndexMetadataResponse,
   ResolvedDestinationIndex,

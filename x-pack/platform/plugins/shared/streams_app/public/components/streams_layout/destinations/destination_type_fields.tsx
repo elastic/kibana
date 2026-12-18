@@ -19,6 +19,7 @@ interface DestinationTypeStepsProps {
   storageKind: DestinationStorageKind;
   errors: DestinationCreationFormErrors;
   disabled: boolean;
+  s3RoleArnAuthEnabled?: boolean;
 }
 
 /** Modal steps for the selected destination type. Fields bind through the surrounding `FormProvider`. */
@@ -26,6 +27,7 @@ export const getDestinationTypeSteps = ({
   storageKind,
   errors,
   disabled,
+  s3RoleArnAuthEnabled,
 }: DestinationTypeStepsProps): EuiStepsProps['steps'] => {
   switch (storageKind) {
     case 'local_elasticsearch':
@@ -55,7 +57,13 @@ export const getDestinationTypeSteps = ({
           title: i18n.translate('xpack.streams.destinations.externalStorageStepTitle', {
             defaultMessage: 'Configure external storage',
           }),
-          children: <S3Fields errors={errors} disabled={disabled} />,
+          children: (
+            <S3Fields
+              errors={errors}
+              disabled={disabled}
+              s3RoleArnAuthEnabled={s3RoleArnAuthEnabled}
+            />
+          ),
         },
       ];
   }

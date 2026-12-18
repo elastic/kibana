@@ -16,6 +16,7 @@ import {
   getDestinationApiKeyPrivilegeErrorMessage,
   getDestinationApiKeyPrivileges,
 } from './destination_api_key';
+import { getS3RoleTrustRoute } from './s3_role_trust_route';
 
 const patternsSchema = z
   .array(z.string().min(1).max(MAX_RESOLVE_INDEX_PATTERN_LENGTH))
@@ -59,4 +60,5 @@ const getDestinationApiKeyPrivilegesRoute = createServerRoute({
 
 export const internalDestinationRoutes = {
   ...getDestinationApiKeyPrivilegesRoute,
+  ...getS3RoleTrustRoute,
 };

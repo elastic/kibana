@@ -24,42 +24,59 @@ interface S3DestinationDetailsProps {
   layout?: 'list' | 'grid';
 }
 
-const getItems = ({ bucket, region, prefix }: S3DestinationViewModel) => [
-  {
-    title: i18n.translate('xpack.streams.destinations.s3Details.bucketLabel', {
-      defaultMessage: 'Bucket',
-    }),
-    description: bucket,
-  },
-  {
-    title: i18n.translate('xpack.streams.destinations.s3Details.regionLabel', {
-      defaultMessage: 'Region',
-    }),
-    description: region,
-  },
-  ...(prefix
+const getCredentialItems = ({ roleArn }: S3DestinationViewModel) =>
+  roleArn
     ? [
         {
-          title: i18n.translate('xpack.streams.destinations.s3Details.prefixLabel', {
-            defaultMessage: 'Prefix',
+          title: i18n.translate('xpack.streams.destinations.s3Details.roleArnLabel', {
+            defaultMessage: 'Role ARN',
           }),
-          description: prefix,
+          description: roleArn,
         },
       ]
-    : []),
-  {
-    title: i18n.translate('xpack.streams.destinations.s3Details.accessKeyIdLabel', {
-      defaultMessage: 'Access key ID',
-    }),
-    description: CONFIGURED_LABEL,
-  },
-  {
-    title: i18n.translate('xpack.streams.destinations.s3Details.secretAccessKeyLabel', {
-      defaultMessage: 'Secret access key',
-    }),
-    description: CONFIGURED_LABEL,
-  },
-];
+    : [
+        {
+          title: i18n.translate('xpack.streams.destinations.s3Details.accessKeyIdLabel', {
+            defaultMessage: 'Access key ID',
+          }),
+          description: CONFIGURED_LABEL,
+        },
+        {
+          title: i18n.translate('xpack.streams.destinations.s3Details.secretAccessKeyLabel', {
+            defaultMessage: 'Secret access key',
+          }),
+          description: CONFIGURED_LABEL,
+        },
+      ];
+
+const getItems = (destination: S3DestinationViewModel) => {
+  const { bucket, region, prefix } = destination;
+  return [
+    {
+      title: i18n.translate('xpack.streams.destinations.s3Details.bucketLabel', {
+        defaultMessage: 'Bucket',
+      }),
+      description: bucket,
+    },
+    {
+      title: i18n.translate('xpack.streams.destinations.s3Details.regionLabel', {
+        defaultMessage: 'Region',
+      }),
+      description: region,
+    },
+    ...(prefix
+      ? [
+          {
+            title: i18n.translate('xpack.streams.destinations.s3Details.prefixLabel', {
+              defaultMessage: 'Prefix',
+            }),
+            description: prefix,
+          },
+        ]
+      : []),
+    ...getCredentialItems(destination),
+  ];
+};
 
 export const S3DestinationDetails = ({
   destination,

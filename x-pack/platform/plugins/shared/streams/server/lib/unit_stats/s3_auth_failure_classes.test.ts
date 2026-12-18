@@ -33,6 +33,29 @@ describe('getS3AuthFailureClass', () => {
     expect(getS3AuthFailureClass('InvalidToken')).toBe('authentication');
   });
 
+  describe('the codes of the role credentials', () => {
+    it.each(['InvalidIdentityToken', 'IDPRejectedClaim', 'ExpiredTokenException'])(
+      'puts %s in authentication',
+      (code) => {
+        expect(getS3AuthFailureClass(code)).toBe('authentication');
+      }
+    );
+
+    it('puts AssumeRoleAccessDenied in authorization, apart from the bucket AccessDenied', () => {
+      expect(getS3AuthFailureClass('AssumeRoleAccessDenied')).toBe('authorization');
+      expect(getS3AuthFailureClass('AccessDenied')).toBe('authorization');
+    });
+
+    it.each([
+      // Elastic's side, which the user cannot fix.
+      'WebIdentityTokenUnavailable',
+      // AWS's side, and usually transient.
+      'IDPCommunicationError',
+    ])('gives %s no class', (code) => {
+      expect(getS3AuthFailureClass(code)).toBeUndefined();
+    });
+  });
+
   it.each([
     // The other S3 codes.
     'NoSuchBucket',

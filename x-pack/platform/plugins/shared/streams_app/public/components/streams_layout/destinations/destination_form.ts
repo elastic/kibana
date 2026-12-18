@@ -25,7 +25,7 @@ import {
   getRemoteIndexBySignal,
   remoteElasticsearchCredentialName,
 } from './remote_elasticsearch_destination_models';
-import { s3CredentialNames } from './s3_destination_models';
+import { s3CredentialNames, usesS3RoleArn, validateS3RoleArn } from './s3_destination_models';
 import { getVisibleFormErrors } from '../visible_form_errors';
 import type {
   DestinationCreationFormData,
@@ -52,13 +52,19 @@ const S3_BUCKET_MAX_LENGTH = 63;
 
 const getS3Errors = (s3: S3DestinationFormData): S3FieldsErrors => {
   const bucket = s3.bucket.trim();
-  return {
+  const errors: S3FieldsErrors = {
     region: s3.region.trim() ? undefined : 'required',
     bucket: !bucket
       ? 'required'
       : bucket.length < S3_BUCKET_MIN_LENGTH || bucket.length > S3_BUCKET_MAX_LENGTH
         ? 'invalid'
         : undefined,
+  };
+  if (usesS3RoleArn(s3)) {
+    return { ...errors, roleArn: validateS3RoleArn(s3.roleArn ?? '') };
+  }
+  return {
+    ...errors,
     accessKeyId: s3.accessKeyId.trim() ? undefined : 'required',
     secretAccessKey: s3.secretAccessKey.trim() ? undefined : 'required',
   };
@@ -284,7 +290,8 @@ export const getDestinationCreationFormErrors = ({
         destinationName: formData.destinationName,
         unitDefinition,
         reservedIds,
-        getCredentialNames: (id) => Object.values(s3CredentialNames(id)),
+        getCredentialNames: (id) =>
+          usesS3RoleArn(formData.s3) ? [] : Object.values(s3CredentialNames(id)),
       });
     return { destinationName, ...getS3Errors(formData.s3) };
   }
@@ -352,6 +359,7 @@ const ERROR_FIELD_PATHS: Record<DestinationCreationFormField, readonly FormField
   bucket: ['s3.bucket'],
   accessKeyId: ['s3.accessKeyId'],
   secretAccessKey: ['s3.secretAccessKey'],
+  roleArn: ['s3.roleArn'],
 };
 
 export const getVisibleDestinationFormErrors = ({
