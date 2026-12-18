@@ -433,4 +433,56 @@ describe('EventLogService', () => {
       await expect(eventLogService.findRuleExecutions(baseQuery)).rejects.toThrow('boom');
     });
   });
+
+  describe('findLatestAlertDeletionRun', () => {
+    it('queries the latest alert deletion task-run event of the space', async () => {
+      const { eventLogService, mockEsClient, mockEventLogSetup } = createEventLogService();
+      mockEventLogSetup.getIndexPattern.mockReturnValue('.kibana-event-log-test-*');
+      mockEsClient.search.mockResolvedValue(buildSearchResponse());
+
+      await eventLogService.findLatestAlertDeletionRun('space-a');
+
+      const [args] = mockEsClient.search.mock.calls[0] as [any];
+      expect(args.index).toBe('.kibana-event-log-test-*');
+      expect(args.query.bool.filter).toEqual([
+        { term: { 'event.provider': 'taskManager' } },
+        { term: { 'event.action': 'task-run' } },
+        { term: { 'kibana.task.type': 'alerting_v2:alert_deletion' } },
+        { term: { 'kibana.task.data.alert_deletion.space_id': 'space-a' } },
+      ]);
+      expect(args.sort).toEqual([{ '@timestamp': { order: 'desc' } }]);
+      expect(args.size).toBe(1);
+    });
+
+    it('maps the latest run', async () => {
+      const { eventLogService, mockEsClient } = createEventLogService();
+      mockEsClient.search.mockResolvedValue(
+        buildSearchResponse([
+          {
+            _source: {
+              '@timestamp': '2026-05-04T00:00:00.000Z',
+              kibana: {
+                task: {
+                  data: { alert_deletion: { status: 'completed', alerts_deleted: 12 } },
+                },
+              },
+            },
+          },
+        ])
+      );
+
+      await expect(eventLogService.findLatestAlertDeletionRun('space-a')).resolves.toEqual({
+        timestamp: '2026-05-04T00:00:00.000Z',
+        status: 'completed',
+        alertsDeleted: 12,
+      });
+    });
+
+    it('returns null when no run reported in the space', async () => {
+      const { eventLogService, mockEsClient } = createEventLogService();
+      mockEsClient.search.mockResolvedValue(buildSearchResponse());
+
+      await expect(eventLogService.findLatestAlertDeletionRun('space-a')).resolves.toBeNull();
+    });
+  });
 });

@@ -7,7 +7,12 @@
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
-import { isAlertSelected, selectAlertsPage } from './select_alerts';
+import {
+  countSelectedAlerts,
+  getCutoffs,
+  isAlertSelected,
+  selectAlertsPage,
+} from './select_alerts';
 
 const ACTIVE_CUTOFF = '2026-01-01T00:00:00.000Z';
 const INACTIVE_CUTOFF = '2026-06-01T00:00:00.000Z';
@@ -22,6 +27,24 @@ const bucket = (alertId: string, status: string, firstSeen: number, lastSeen: nu
   first_seen: { value: firstSeen },
   last_seen: { value: lastSeen },
   latest_status: { top: [{ sort: [lastSeen], metrics: { 'alert.status': status } }] },
+});
+
+describe('getCutoffs', () => {
+  const now = Date.parse('2026-01-11T00:00:00.000Z');
+
+  it('subtracts each threshold in days from now', () => {
+    expect(getCutoffs({ activeThresholdDays: 10, inactiveThresholdDays: 1 }, now)).toEqual({
+      active: '2026-01-01T00:00:00.000Z',
+      inactive: '2026-01-10T00:00:00.000Z',
+    });
+  });
+
+  it('returns null for a threshold that is not set', () => {
+    expect(getCutoffs({ inactiveThresholdDays: 1 }, now)).toEqual({
+      active: null,
+      inactive: '2026-01-10T00:00:00.000Z',
+    });
+  });
 });
 
 describe('isAlertSelected', () => {
@@ -171,5 +194,117 @@ describe('selectAlertsPage', () => {
     });
 
     expect(page).toEqual({ alertIds: [], nextCursor: null });
+  });
+});
+
+describe('countSelectedAlerts', () => {
+  const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  let client: AbortController;
+  let budget: AbortController;
+
+  const count = () =>
+    countSelectedAlerts({
+      esClient,
+      spaceId: 'space-a',
+      cutoffs: bothCutoffs,
+      signal: client.signal,
+      budgetSignal: budget.signal,
+    });
+
+  const firstPage = {
+    aggregations: {
+      alerts: {
+        buckets: [
+          bucket('alert-1', 'active', BEFORE_ACTIVE, AFTER_INACTIVE),
+          bucket('alert-2', 'active', BETWEEN, AFTER_INACTIVE),
+        ],
+      },
+    },
+  };
+
+  const searchUntilAborted = () =>
+    esClient.search.mockImplementationOnce(
+      (_request, options) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(new Error('Request aborted')));
+        }) as never
+    );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    client = new AbortController();
+    budget = new AbortController();
+  });
+
+  it('counts selected alerts across every page', async () => {
+    esClient.search
+      .mockResolvedValueOnce({
+        aggregations: {
+          alerts: {
+            buckets: [
+              bucket('alert-1', 'active', BEFORE_ACTIVE, AFTER_INACTIVE),
+              bucket('alert-2', 'active', BETWEEN, AFTER_INACTIVE),
+            ],
+          },
+        },
+      } as never)
+      .mockResolvedValueOnce({
+        aggregations: {
+          alerts: { buckets: [bucket('alert-3', 'inactive', BEFORE_ACTIVE, BETWEEN)] },
+        },
+      } as never)
+      .mockResolvedValueOnce({ aggregations: { alerts: { buckets: [] } } } as never);
+
+    await expect(count()).resolves.toEqual({ count: 2, complete: true });
+
+    expect(esClient.search).toHaveBeenCalledTimes(3);
+    expect(esClient.search.mock.calls[1][0]?.aggs?.alerts.composite?.after).toEqual({
+      alert_id: 'alert-2',
+    });
+    expect(esClient.search.mock.calls[2][0]?.aggs?.alerts.composite?.after).toEqual({
+      alert_id: 'alert-3',
+    });
+  });
+
+  it('returns 0 when the space has no alerts', async () => {
+    esClient.search.mockResolvedValueOnce({} as never);
+
+    await expect(count()).resolves.toEqual({ count: 0, complete: true });
+  });
+
+  it('stops between pages once the budget runs out', async () => {
+    esClient.search.mockImplementationOnce(async () => {
+      budget.abort();
+      return firstPage as never;
+    });
+
+    await expect(count()).resolves.toEqual({ count: 1, complete: false });
+    expect(esClient.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the in-flight page when the budget runs out and keeps the earlier pages', async () => {
+    esClient.search.mockResolvedValueOnce(firstPage as never);
+    searchUntilAborted();
+
+    const result = count();
+    await new Promise(setImmediate);
+    budget.abort();
+
+    await expect(result).resolves.toEqual({ count: 1, complete: false });
+  });
+
+  it('rethrows when the client aborts', async () => {
+    searchUntilAborted();
+
+    const result = count();
+    client.abort();
+
+    await expect(result).rejects.toThrow('Request aborted');
+  });
+
+  it('rethrows other errors', async () => {
+    esClient.search.mockRejectedValueOnce(new Error('boom'));
+
+    await expect(count()).rejects.toThrow('boom');
   });
 });

@@ -77,6 +77,9 @@ export { getTaskManagerService } from './task_manager_service';
 export type { AlertActionsCleanupService } from './alert_actions_cleanup_service';
 export { getAlertActionsCleanupService } from './alert_actions_cleanup_service';
 
+export type { AlertDeletionService, SeedAlertParams } from './alert_deletion_service';
+export { getAlertDeletionService } from './alert_deletion_service';
+
 export type {
   ActionPolicyChangedEbtEvent,
   EbtService,

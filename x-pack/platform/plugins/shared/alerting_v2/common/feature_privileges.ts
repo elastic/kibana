@@ -46,6 +46,10 @@ export const ALERTING_V2_API_PRIVILEGES = {
   executionHistory: {
     read: 'read_alerting-v2-execution-history',
   },
+  alertDeletion: {
+    read: 'read_alerting-v2-alert-deletion',
+    write: 'manage_alerting-v2-alert-deletion',
+  },
 } as const;
 
 /** API tags owned by other plugins that alerting_v2 features grant. */
@@ -214,7 +218,37 @@ export const ALERTING_V2_FEATURES = {
         },
       },
     },
-    subFeatures: [] as const,
+    subFeatures: [
+      {
+        name: 'Alert deletion',
+        privilegeGroups: [
+          {
+            groupType: 'mutually_exclusive',
+            privileges: [
+              {
+                id: 'alert_deletion_all',
+                name: 'All',
+                includeIn: 'all',
+                api: [
+                  ALERTING_V2_API_PRIVILEGES.alertDeletion.read,
+                  ALERTING_V2_API_PRIVILEGES.alertDeletion.write,
+                ],
+                ui: [],
+                savedObject: { all: [], read: [] },
+              },
+              {
+                id: 'alert_deletion_read',
+                name: 'Read',
+                includeIn: 'read',
+                api: [ALERTING_V2_API_PRIVILEGES.alertDeletion.read],
+                ui: [],
+                savedObject: { all: [], read: [] },
+              },
+            ],
+          },
+        ],
+      },
+    ] as const,
   },
   actionPolicies: {
     id: 'alerting_v2_action_policies',

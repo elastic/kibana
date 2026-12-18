@@ -203,6 +203,10 @@ export const ALERTING_ERROR_CODES = {
   /** A rule doctor insight with the given identifier does not exist. */
   INSIGHT_NOT_FOUND: 'INSIGHT_NOT_FOUND',
 
+  // ─────────────────────── Alert deletion ────────────────────
+  /** An alert deletion was requested while another is queued or running in the space. */
+  ALERT_DELETION_ALREADY_RUNNING: 'ALERT_DELETION_ALREADY_RUNNING',
+
   // ───────────────────────── Engine state ────────────────────
   /**
    * The alerting engine is administratively disabled via the

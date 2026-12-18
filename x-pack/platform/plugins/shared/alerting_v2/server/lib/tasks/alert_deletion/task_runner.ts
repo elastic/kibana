@@ -39,7 +39,7 @@ import {
   getDeleteByQueryTaskStatus,
   startDeleteByQuery,
 } from './delete_by_query_task';
-import { selectAlertsPage } from './select_alerts';
+import { getCutoffs, selectAlertsPage } from './select_alerts';
 import type { AlertDeletionTaskParams } from './task_definition';
 import type { AlertDeletionCleanup, AlertDeletionPage, LatestTaskStateSchema } from './task_state';
 
@@ -68,9 +68,6 @@ const delay = (ms: number, signal: AbortSignal): Promise<void> =>
 
 const isTransientEsError = (error: unknown): boolean =>
   error instanceof errors.ElasticsearchClientError && isRetryableEsClientError(error);
-
-const toCutoff = (days: number | undefined, now: number): string | null =>
-  days === undefined ? null : new Date(now - days * DAY_MS).toISOString();
 
 const buildPageQuery = (
   spaceId: string,
@@ -209,17 +206,11 @@ export class AlertDeletionTaskRunner implements AlertingTaskRunner {
     }
   }
 
-  private startCleanup({
-    activeThresholdDays,
-    inactiveThresholdDays,
-  }: AlertDeletionTaskParams): AlertDeletionCleanup {
+  private startCleanup(params: AlertDeletionTaskParams): AlertDeletionCleanup {
     const now = Date.now();
     return {
       startedAt: new Date(now).toISOString(),
-      cutoffs: {
-        active: toCutoff(activeThresholdDays, now),
-        inactive: toCutoff(inactiveThresholdDays, now),
-      },
+      cutoffs: getCutoffs(params, now),
       cursor: null,
       page: null,
       alertsDeleted: 0,

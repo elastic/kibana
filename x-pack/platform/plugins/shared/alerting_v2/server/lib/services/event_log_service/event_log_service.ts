@@ -22,8 +22,14 @@ import { ALERTING_LOG_CODES } from '../../errors/error_codes';
 import { EventLoggerToken } from './tokens';
 import { buildFindActionPolicyEventsQuery } from './queries/action_policy_events_query';
 import { buildRuleExecutionsQuery } from './queries/rule_executions_query';
+import { buildLatestAlertDeletionRunQuery } from './queries/latest_alert_deletion_run_query';
 import { normalizeRuleExecution } from './normalizers/rule_execution_normalizer';
-import type { FindRuleExecutionsQuery, PaginatedResult, RuleExecution } from './types';
+import type {
+  AlertDeletionRun,
+  FindRuleExecutionsQuery,
+  PaginatedResult,
+  RuleExecution,
+} from './types';
 
 const DEFAULT_PAGE_SIZE = 50;
 const DEFAULT_PAGE = 1;
@@ -49,12 +55,24 @@ export interface FindActionPolicyExecutionEventsResult {
   total: number;
 }
 
+interface AlertDeletionEventSource {
+  '@timestamp'?: string;
+  kibana?: {
+    task?: {
+      data?: {
+        alert_deletion?: { status?: AlertDeletionRun['status']; alerts_deleted?: number };
+      };
+    };
+  };
+}
+
 export interface EventLogServiceContract {
   logEvent(event: IEvent, id?: string): void;
   findActionPolicyExecutionEvents(
     params: FindActionPolicyExecutionEventsParams
   ): Promise<FindActionPolicyExecutionEventsResult>;
   findRuleExecutions(query: FindRuleExecutionsQuery): Promise<PaginatedResult<RuleExecution>>;
+  findLatestAlertDeletionRun(spaceId: string): Promise<AlertDeletionRun | null>;
 }
 
 @injectable()
@@ -163,6 +181,26 @@ export class EventLogService implements EventLogServiceContract {
       total: extractTotal(response.hits.total),
       page: query.page,
       perPage: query.perPage,
+    };
+  }
+
+  public async findLatestAlertDeletionRun(spaceId: string): Promise<AlertDeletionRun | null> {
+    const response = await this.esClient.search<AlertDeletionEventSource>({
+      index: this.eventLogService.getIndexPattern(),
+      ignore_unavailable: true,
+      ...buildLatestAlertDeletionRunQuery(spaceId),
+    });
+
+    const source = response.hits.hits[0]?._source;
+    const run = source?.kibana?.task?.data?.alert_deletion;
+    if (!source?.['@timestamp'] || !run?.status) {
+      return null;
+    }
+
+    return {
+      timestamp: source['@timestamp'],
+      status: run.status,
+      alertsDeleted: run.alerts_deleted ?? 0,
     };
   }
 }

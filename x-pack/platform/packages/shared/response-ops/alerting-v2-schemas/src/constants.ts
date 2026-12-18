@@ -172,6 +172,10 @@ export const RULE_CHANGE_HISTORY_DEFAULT_PER_PAGE = 20;
  */
 export const RULE_CHANGE_HISTORY_MAX_RESULT_WINDOW = 10_000;
 
+/** Bounds, in days, of the active and inactive thresholds of an alert deletion. */
+export const ALERT_DELETION_MIN_THRESHOLD_DAYS = 1;
+export const ALERT_DELETION_MAX_THRESHOLD_DAYS = 1095;
+
 /**
  * Canonical alert event severity levels, ordered from least to most severe.
  */

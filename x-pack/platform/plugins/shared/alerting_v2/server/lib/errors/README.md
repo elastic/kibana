@@ -150,6 +150,12 @@ backwards compatible. Renaming or removing a code is a breaking change.
 | ------------------- | ------ | ----------------------------------------------------------------- | ---------------- |
 | `INSIGHT_NOT_FOUND` | 404    | `getInsight` / `updateInsightStatus` cannot find an insight by id | `{ insight_id }` |
 
+### Alert deletion (`server/lib/services/alert_deletion_service/`)
+
+| Code                             | Status | When                                                                       | `details`      |
+| -------------------------------- | ------ | -------------------------------------------------------------------------- | -------------- |
+| `ALERT_DELETION_ALREADY_RUNNING` | 409    | A run was requested while another alert deletion is queued or running in the space | `{ space_id }` |
+
 ### Engine state (`server/routes/base_alerting_route.ts`)
 
 | Code                | Status | When                                                                                                                                                     | `details` |

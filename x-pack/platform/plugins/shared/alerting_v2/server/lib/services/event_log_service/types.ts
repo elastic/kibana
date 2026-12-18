@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleExecutionOutcome } from '@kbn/alerting-v2-schemas';
+import type { AlertDeletionRunStatus, RuleExecutionOutcome } from '@kbn/alerting-v2-schemas';
 
 export type { RuleExecutionOutcome };
 
@@ -89,6 +89,13 @@ export interface FindRuleExecutionsQuery {
   sortOrder?: RuleExecutionSortOrder;
   page: number;
   perPage: number;
+}
+
+/** A run of the alert deletion task, read from its `task-run` event. */
+export interface AlertDeletionRun {
+  timestamp: string;
+  status: AlertDeletionRunStatus;
+  alertsDeleted: number;
 }
 
 /**

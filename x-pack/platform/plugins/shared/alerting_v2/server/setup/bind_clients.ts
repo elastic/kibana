@@ -13,6 +13,7 @@ import { ActionPolicyNamespaceToken } from '../lib/action_policy_client/tokens';
 import { ActionPolicyExecutionHistoryClient } from '../lib/action_policy_execution_history_client';
 import { ActionPolicyTestService } from '../lib/action_policy_test/action_policy_test_service';
 import { AlertActionsClient, onAlertActionsClientActivation } from '../lib/alert_actions_client';
+import { AlertDeletionService } from '../lib/services/alert_deletion_service/alert_deletion_service';
 import { AlertEventsClient } from '../lib/alert_events_client';
 import { EpisodesClient } from '../lib/episodes_client';
 import { EventOriginActorToken } from '../lib/event_origin/token';
@@ -52,6 +53,7 @@ export function bindClients({ bind }: ContainerModuleLoadOptions) {
   bind(ActionPolicyClient).toSelf().inRequestScope();
   bind(ActionPolicyExecutionHistoryClient).toSelf().inRequestScope();
   bind(ActionPolicyTestService).toSelf().inRequestScope();
+  bind(AlertDeletionService).toSelf().inRequestScope();
   bind(RuleTemplatesClient).toSelf().inRequestScope();
   bind(ExternalSourceClient).toSelf().inRequestScope();
   bind(ExternalSourceConnectorService).toSelf().inRequestScope();
