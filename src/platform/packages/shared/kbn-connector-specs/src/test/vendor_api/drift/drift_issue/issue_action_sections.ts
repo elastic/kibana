@@ -9,8 +9,8 @@
 
 /** The sections about the connector's own actions: the facts, the Actions table and its legend. */
 
-import type { ConnectorDrift } from '../detect_drift';
-import { OVERLAY, snapshotFile } from '../../spec/load_vendor_specs';
+import type { ConnectorDrift } from '../drift_types';
+import { OVERLAY, snapshotFile } from '../../common/vendor_api_files';
 import type { DriftConclusions } from './drift_conclusions';
 import { ICONS, MOVED_STATUS, OUTCOMES, PASSES, RANKS } from './action_status';
 import { cell, code, link, listed } from './issue_markdown';
@@ -19,10 +19,16 @@ import { cell, code, link, listed } from './issue_markdown';
 export const LAST_CHECKED_ROW = '| **Last checked** |';
 
 // What the check found, for the Result row; vendor drift needn't come from a failing action.
-const resultOf = (verdict: ConnectorDrift['verdict'], actionsFail: boolean): string => {
+const resultOf = (
+  verdict: ConnectorDrift['verdict'],
+  actionsFail: boolean,
+  newerUnchecked: boolean
+): string => {
   switch (verdict) {
     case 'healthy':
-      return 'Every checked action passes against the committed snapshot and the latest spec';
+      return newerUnchecked
+        ? 'Every checked action passes against the committed snapshot and the spec at the source URL; the newer vendor version is not checked yet'
+        : 'Every checked action passes against the committed snapshot and the latest spec';
     case 'vendor-drift':
       return actionsFail
         ? 'Vendor drift: passes against the committed snapshot, fails against the latest spec'
@@ -44,17 +50,38 @@ export const factsOf = (
   const { failing } = found;
   const facts: string[] = [
     `| **Connector** | ${link(code(drift.connector), folder)} |`,
-    `| **Result** | ${resultOf(drift.verdict, failing.length > 0)} |`,
+    `| **Result** | ${resultOf(
+      drift.verdict,
+      failing.length > 0,
+      Object.values(drift.sources).some(({ newerVersion }) => newerVersion !== undefined)
+    )} |`,
   ];
-  for (const [source, { status, error, url, servers }] of Object.entries(drift.sources)) {
-    const latest = url ? `[Latest](${url})` : 'Latest';
-    const state =
-      status === 'unreachable' ? `unreachable: ${code(error ?? 'unknown error')}` : status;
+  for (const [
+    source,
+    { status, error, url, servers, newerVersion, pinned, format },
+  ] of Object.entries(drift.sources)) {
+    // A captured source isn't fetched. At a pinned URL, or with a newer version announced, the
+    // spec at the URL is the one checked, not the latest.
+    const specLabel =
+      status === 'captured' ? 'Not fetched' : newerVersion || pinned ? 'Checked' : 'Latest';
+    const latest = url ? `[${specLabel}](${url})` : specLabel;
+    const statusText: Record<typeof status, string> = {
+      unchanged: 'unchanged',
+      changed: 'changed',
+      unreachable: `unreachable: ${code(error ?? 'unknown error')}`,
+      captured: 'captured',
+      'not-compared': "not compared, as another source didn't load",
+    };
+    const state = [
+      statusText[status],
+      ...(pinned ? ['pinned URL'] : []),
+      ...(newerVersion ? [`newer version ${code(newerVersion.latest)}`] : []),
+    ].join(', ');
     facts.push(
       `| **Vendor spec ${code(source)}** | ${latest} (${cell(state)}) · ${link(
         'Committed snapshot',
         folder,
-        `vendor_api/${snapshotFile(source)}`
+        `vendor_api/${snapshotFile(source, format)}`
       )} |`
     );
     // A spec can list a server twice.
@@ -114,22 +141,33 @@ export const actionsSection = (drift: ConnectorDrift, found: DriftConclusions): 
       }, so the request goes to the same place.`
     );
   }
-  const reasons = new Map<string, string[]>();
-  for (const action of notChecked) {
-    for (const { reason } of action.unmatched) {
-      const named = reasons.get(reason) ?? [];
-      if (!named.includes(action.action)) {
-        reasons.set(reason, [...named, action.action]);
+  // Per reason the manifest gives, the actions it covers: removed endpoints first, as they fail.
+  const removedReasons = new Map<string, string[]>();
+  const notInSpecReasons = new Map<string, string[]>();
+  for (const action of actions) {
+    for (const { reason, status } of action.unmatched) {
+      // Requests of a checked action that match no operation are problems of the run instead.
+      const byReason =
+        status === 'removed'
+          ? removedReasons
+          : notChecked.includes(action)
+            ? notInSpecReasons
+            : undefined;
+      const named = byReason?.get(reason) ?? [];
+      if (byReason && !named.includes(action.action)) {
+        byReason.set(reason, [...named, action.action]);
       }
     }
   }
-  for (const [reason, named] of reasons) {
-    legend.push(
-      `${ICONS['not-checked']} **Not in the spec** (${named
-        .map(code)
-        .join(', ')}): the manifest records why: _${reason}_`
+  const reasonLines = (byReason: Map<string, string[]>, label: string) =>
+    [...byReason].map(
+      ([reason, named]) =>
+        `${label} (${named.map(code).join(', ')}): the manifest records why: _${reason}_`
     );
-  }
+  legend.push(
+    ...reasonLines(removedReasons, `${ICONS.fails} **Removed by the vendor**`),
+    ...reasonLines(notInSpecReasons, `${ICONS['not-checked']} **Not in the spec**`)
+  );
   if (actions.length === 0) {
     return [];
   }

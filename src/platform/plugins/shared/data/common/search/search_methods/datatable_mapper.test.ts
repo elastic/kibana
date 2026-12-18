@@ -14,7 +14,7 @@ import {
   getInspectorErrorJson,
 } from './datatable_mapper';
 import type { ESQLSearchResponse } from '@kbn/es-types';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 
 const makeResponse = (
   columns: Array<{ name: string; type: string; _meta?: Record<string, unknown> }>,

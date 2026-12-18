@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { sendGetPackageInfoByKey, sendUpdatePackage } from '../../../..';
+import { sendGetPackageInfoByKey, sendUpdatePackage } from '../../../../hooks/use_request/epm';
 
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import type { ServiceInstance } from '../service_settings_step/use_service_settings';
@@ -15,7 +15,8 @@ import {
 } from './apply_dedicated_templates';
 import type { DeployGroup } from './deploy_groups';
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/epm', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/epm'),
   sendGetPackageInfoByKey: jest.fn(),
   sendUpdatePackage: jest.fn(),
 }));

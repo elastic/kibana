@@ -94,7 +94,9 @@ export type EmbeddableStart = PersistableStateService<EmbeddableStateWithType> &
   getTransforms: (type: string) =>
     | (EmbeddableTransforms & {
         schema?: ZodObjectType;
+        pinnedSchema?: ZodObjectType;
         throwOnUnmappedPanel?: EmbeddableServerDefinition['throwOnUnmappedPanel'];
+        getReplacementPanel?: EmbeddableServerDefinition['getReplacementPanel'];
       })
     | undefined;
 };

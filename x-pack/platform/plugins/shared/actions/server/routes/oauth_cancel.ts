@@ -41,6 +41,7 @@ export const oauthCancelRoute = (
       },
       options: {
         access: 'internal',
+        httpResponseLogRedact: true,
         summary: i18n.translate('xpack.actions.oauthCancel.routeSummary', {
           defaultMessage: 'Cancel an in-progress OAuth authorization flow',
         }),

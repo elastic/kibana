@@ -1,0 +1,12 @@
+$schema: https://moonrepo.dev/schemas/v2/tasks.json
+
+inheritedBy:
+  tags:
+    - shared-browser
+
+tasks:
+  scout-api-source-upstream:
+    # Keep manifests and tooling inputs. Only exclude browser runtime source
+    # propagated to API tests through a downstream package dependency.
+    inputs:
+      - '!**/*.{ts,tsx,js,jsx,mjs,cjs}'

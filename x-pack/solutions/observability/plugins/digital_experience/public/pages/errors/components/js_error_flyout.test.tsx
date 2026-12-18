@@ -17,11 +17,13 @@ import { JsErrorFlyout } from './js_error_flyout';
 jest.mock('../../../hooks/use_kibana_services');
 
 const ERROR: JsErrorGroup = {
+  fingerprint: 'fingerprint-type-error',
   type: 'TypeError',
   stacktrace: 'TypeError: x is undefined\n    at checkout (app.js:10:5)',
   message: 'x is undefined',
   count: 1200,
   lastSeen: '2021-01-18T12:30:00.000Z',
+  histogram: [0, 1200],
 };
 
 const Wrapper = ({ children }: { children: React.ReactNode }) => {
@@ -46,7 +48,7 @@ beforeEach(() => {
 });
 
 describe('JsErrorFlyout', () => {
-  it('names the group and shows its occurrences, last occurrence and stack trace', () => {
+  it('names the group and shows its occurrences, last occurrence and latest stack trace', () => {
     renderFlyout();
 
     expect(screen.getByTestId('digitalExperienceErrorFlyout')).toBeInTheDocument();
@@ -54,6 +56,9 @@ describe('JsErrorFlyout', () => {
     expect(screen.getByText('Occurrences')).toBeInTheDocument();
     expect(screen.getByText('1,200')).toBeInTheDocument();
     expect(screen.getByText('Last seen')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Latest stack trace' })
+    ).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceErrorStacktrace')).toHaveTextContent(
       'at checkout (app.js:10:5)'
     );
@@ -62,7 +67,9 @@ describe('JsErrorFlyout', () => {
   it('says so and shows the message when the group has no stack trace', () => {
     renderFlyout({ ...ERROR, stacktrace: null, lastSeen: null });
 
-    expect(screen.getByText('These errors have no stack trace')).toBeInTheDocument();
+    expect(
+      screen.getByText('These errors have no stack trace, so they are grouped by type and message')
+    ).toBeInTheDocument();
     expect(screen.getByText('x is undefined')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceErrorStacktrace')).not.toBeInTheDocument();
     expect(screen.queryByText('Last seen')).not.toBeInTheDocument();

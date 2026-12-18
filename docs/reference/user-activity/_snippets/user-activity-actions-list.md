@@ -22,4 +22,5 @@
 | --- | --- |
 | `discover_session_create` {applies_to}`stack: ga 9.6+` | User created a Discover session. |
 | `discover_session_delete` {applies_to}`stack: ga 9.6+` | User deleted a Discover session. |
+| `discover_session_restore` {applies_to}`stack: ga 9.7+` | User restored a Discover session to a previous version. |
 | `discover_session_update` {applies_to}`stack: ga 9.6+` | User updated an existing Discover session. |

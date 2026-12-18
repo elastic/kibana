@@ -11,21 +11,37 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import type { CoverageAtBase } from './exemptions';
-import { findLostCoverage, vendorApiExemptionsSchema } from './exemptions';
-import type { FoundConnector } from './find_connector';
-import { listConnectors } from './find_connector';
+import type { CoverageAtBase, VendorApiExemptions } from './connector_coverage/exemptions';
+import { findLostCoverage, readExemptions } from './connector_coverage/exemptions';
+import {
+  FIXTURES,
+  hasManifest,
+  MANIFEST,
+  offlineFetch,
+  SILENT_LOG,
+} from './common/vendor_api_files';
+import type { FoundConnector } from './common/find_connector';
+import { listConnectors } from './common/find_connector';
 import { updateVendorApi } from './record/update_vendor_api';
+import { checkRecordedConnector } from './response_checks/check_recorded_connector';
+import { formatResponseFindings, isResponseProblem } from './response_checks/response_findings';
 
 const SPECS_DIR = path.join(__dirname, '..', '..', 'specs');
-const EXEMPTIONS = path.join(__dirname, 'vendor_api_exemptions.json');
 const SCRIPT = 'node scripts/connector_vendor_api';
 const RECORDING_TIMEOUT = 120_000;
 
-const readExemptions = (json: string) => vendorApiExemptionsSchema.parse(JSON.parse(json));
-const hasManifest = ({ directory }: FoundConnector) =>
-  fs.existsSync(path.join(directory, 'manifest.json'));
 const relative = (file: string) => path.relative(REPO_ROOT, file);
+
+// Listed synchronously for it.each, and recursively, since connectors can be nested (atlassian/jira-cloud).
+const listRecorded = (): string[] =>
+  fs
+    .readdirSync(SPECS_DIR, { recursive: true, encoding: 'utf8' })
+    .filter(
+      (file) =>
+        path.basename(file) === MANIFEST && path.basename(path.dirname(file)) === 'vendor_api'
+    )
+    .map((file) => path.dirname(path.dirname(file)))
+    .sort();
 
 const git = (...args: string[]): string | undefined => {
   try {
@@ -52,16 +68,16 @@ const existsAtBase = (base: string, file: string) =>
 
 describe('vendor API contract', () => {
   let connectors: FoundConnector[];
-  let exemptions: Record<string, string>;
+  let exemptions: VendorApiExemptions;
 
   beforeAll(async () => {
     connectors = await listConnectors();
-    exemptions = readExemptions(fs.readFileSync(EXEMPTIONS, 'utf8'));
+    exemptions = readExemptions();
   });
 
   it('never has both vendor_api artifacts and an exemption, or exempts unknown connectors', () => {
     const both = connectors
-      .filter((found) => hasManifest(found) && found.connector.metadata.id in exemptions)
+      .filter((found) => hasManifest(found.directory) && found.connector.metadata.id in exemptions)
       .map(
         ({ connector, directory }) =>
           `${connector.metadata.id}: has ${relative(
@@ -83,7 +99,7 @@ describe('vendor API contract', () => {
     () => {
       const base = mergeBase as string;
       const atBase = ({ directory }: FoundConnector): CoverageAtBase => {
-        if (existsAtBase(base, path.join(directory, 'manifest.json'))) {
+        if (existsAtBase(base, path.join(directory, MANIFEST))) {
           return 'recorded';
         }
         return existsAtBase(base, path.dirname(directory)) ? 'unrecorded' : 'new';
@@ -91,7 +107,7 @@ describe('vendor API contract', () => {
       const lost = findLostCoverage(
         connectors.map((found) => ({
           id: found.connector.metadata.id,
-          recorded: hasManifest(found),
+          recorded: hasManifest(found.directory),
           exempt: found.connector.metadata.id in exemptions,
           atBase: atBase(found),
         }))
@@ -101,46 +117,38 @@ describe('vendor API contract', () => {
         lost.map(({ id, atBase: before }) =>
           before === 'recorded'
             ? `${id}: had vendor_api artifacts at the merge base; restore them, since coverage may only grow`
-            : `${id}: is a new connector without vendor_api artifacts; run ${SCRIPT} --connector ${id} --source <name>=<url>, or exempt it in vendor_api_exemptions.json if it doesn't call an HTTP API`
+            : `${id}: is a new connector without vendor_api artifacts; run ${SCRIPT} --connector ${id} --source <name>=<url>, or exempt it in vendor_api_exemptions.json (with a category, apiType and reason) if it doesn't call an HTTP API`
         )
       ).toEqual([]);
     }
   );
 
-  describe('recorded artifacts', () => {
-    // Listed synchronously for it.each, and recursively, since connectors can be nested (atlassian/jira-cloud).
-    const recorded = fs
-      .readdirSync(SPECS_DIR, { recursive: true, encoding: 'utf8' })
-      .filter(
-        (file) =>
-          path.basename(file) === 'manifest.json' &&
-          path.basename(path.dirname(file)) === 'vendor_api'
-      )
-      .map((file) => path.dirname(path.dirname(file)))
-      .sort();
+  const recordedConnector = (name: string): FoundConnector => {
+    const found = connectors.find(
+      ({ directory }) => directory === path.join(SPECS_DIR, name, 'vendor_api')
+    );
+    if (!found) {
+      throw new Error(`specs/${name}/vendor_api belongs to no connector in all_specs.ts`);
+    }
+    return found;
+  };
 
-    it.each(recorded)(
+  describe('recorded artifacts', () => {
+    it.each(listRecorded())(
       '%s re-records offline without problems or changes',
       async (name) => {
-        const found = connectors.find(
-          ({ directory }) => directory === path.join(SPECS_DIR, name, 'vendor_api')
-        );
-        if (!found) {
-          throw new Error(`specs/${name}/vendor_api belongs to no connector in all_specs.ts`);
-        }
+        const found = recordedConnector(name);
         const { id } = found.connector.metadata;
         const { changed, problems } = await updateVendorApi({
           connector: found.connector,
           directory: found.directory,
           check: true,
           // Only a source without a snapshot is loaded, such as one `--inspect` just added.
-          fetchText: async (url) => {
-            throw new Error(
-              `${url} has no snapshot, and the contract test runs offline; run ${SCRIPT} --connector ${id} and commit the result`
-            );
-          },
+          fetchText: offlineFetch(
+            `the contract test runs offline; run ${SCRIPT} --connector ${id} and commit the result`
+          ),
           now: () => new Date(0),
-          log: { info: () => {}, warning: () => {} },
+          log: SILENT_LOG,
         });
 
         expect({
@@ -149,6 +157,27 @@ describe('vendor API contract', () => {
             (file) => `${file}: out of date; run ${SCRIPT} --connector ${id} and commit the result`
           ),
         }).toEqual({ problems: [], outOfDate: [] });
+      },
+      RECORDING_TIMEOUT
+    );
+  });
+
+  describe('response handling', () => {
+    it.each(listRecorded())(
+      '%s handles boundary, paginated and error responses',
+      async (name) => {
+        const found = recordedConnector(name);
+        const { connector, directory } = found;
+        // A check that can't vary an action's responses, as its fixture answers every call, is
+        // no problem with the handler.
+        const findings = (await checkRecordedConnector({ connector, directory })).filter(
+          isResponseProblem
+        );
+        if (findings.length > 0) {
+          throw new Error(
+            formatResponseFindings(findings, relative(path.join(directory, FIXTURES)))
+          );
+        }
       },
       RECORDING_TIMEOUT
     );

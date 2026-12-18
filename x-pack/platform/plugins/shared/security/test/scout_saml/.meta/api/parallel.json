@@ -1,0 +1,502 @@
+{
+  "sha1": "38c38746a397937858f261a06abc5bbd61e66ef3",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "3355de1b1a37f33-6221f8c62c0730e",
+      "title": "SAML authentication (HTTP/2) should reject API requests if client is not authenticated",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_baseline.spec.ts",
+        "line": 22,
+        "column": 9
+      }
+    },
+    {
+      "id": "3355de1b1a37f33-b48cdc64107c4e4",
+      "title": "SAML authentication (HTTP/2) should reach Kibana over the protocol that the test titles name",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_baseline.spec.ts",
+        "line": 33,
+        "column": 18
+      }
+    },
+    {
+      "id": "3355de1b1a37f33-ba377c1903648b5",
+      "title": "SAML authentication (HTTP/2) does not prevent basic login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_baseline.spec.ts",
+        "line": 40,
+        "column": 26
+      }
+    },
+    {
+      "id": "8804baffbdb17ab-949b95292258bd2",
+      "title": "SAML authentication (HTTP/2): finishing handshake should fail if SAML response is not complemented with handshake cookie",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_callback.spec.ts",
+        "line": 31,
+        "column": 49
+      }
+    },
+    {
+      "id": "8804baffbdb17ab-c3d18259e0d69b8",
+      "title": "SAML authentication (HTTP/2): finishing handshake should succeed if both SAML response and handshake cookie are provided",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_callback.spec.ts",
+        "line": 37,
+        "column": 40
+      }
+    },
+    {
+      "id": "8804baffbdb17ab-bc1d84bc786186c",
+      "title": "SAML authentication (HTTP/2): finishing handshake should redirect user to the URL with an empty hash fragment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_callback.spec.ts",
+        "line": 51,
+        "column": 40
+      }
+    },
+    {
+      "id": "8804baffbdb17ab-b5388e0afd0870c",
+      "title": "SAML authentication (HTTP/2): finishing handshake should ignore URL hash fragment that does not start with \"#\" (\"some-fragment\")",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_callback.spec.ts",
+        "line": 59,
+        "column": 16
+      }
+    },
+    {
+      "id": "8804baffbdb17ab-70c54c29341ad40",
+      "title": "SAML authentication (HTTP/2): finishing handshake should ignore URL hash fragment that does not start with \"#\" (\"/some-path\")",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_callback.spec.ts",
+        "line": 59,
+        "column": 16
+      }
+    },
+    {
+      "id": "8804baffbdb17ab-59bcd26b8ddb7a1",
+      "title": "SAML authentication (HTTP/2): finishing handshake should succeed in case of IdP initiated login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_callback.spec.ts",
+        "line": 69,
+        "column": 6
+      }
+    },
+    {
+      "id": "8804baffbdb17ab-38e6bd96c60506f",
+      "title": "SAML authentication (HTTP/2): finishing handshake should fail if SAML response is not valid",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_callback.spec.ts",
+        "line": 81,
+        "column": 7
+      }
+    },
+    {
+      "id": "89f1f39dd583229-2331e9e323c3816",
+      "title": "SAML authentication (HTTP/2): initiating handshake should redirect user to a page that would capture URL fragment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_handshake.spec.ts",
+        "line": 23,
+        "column": 9
+      }
+    },
+    {
+      "id": "89f1f39dd583229-2f3d484b4781746",
+      "title": "SAML authentication (HTTP/2): initiating handshake should properly set cookie and redirect user to IdP",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_handshake.spec.ts",
+        "line": 30,
+        "column": 16
+      }
+    },
+    {
+      "id": "89f1f39dd583229-3e423d2cfd52129",
+      "title": "SAML authentication (HTTP/2): initiating handshake should not allow access to the API with the handshake cookie",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_handshake.spec.ts",
+        "line": 40,
+        "column": 35
+      }
+    },
+    {
+      "id": "89f1f39dd583229-8eda846ceb2eed3",
+      "title": "SAML authentication (HTTP/2): initiating handshake AJAX requests should not initiate handshake",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_handshake.spec.ts",
+        "line": 45,
+        "column": 16
+      }
+    },
+    {
+      "id": "66ed10233d418dd-6dc6d56f671ad2e",
+      "title": "SAML authentication (HTTP/2): IdP initiated login with active session should renew session and redirect to the home page if login is for the same user when access token is valid",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_idp_initiated_login_with_session.spec.ts",
+        "line": 38,
+        "column": 50
+      }
+    },
+    {
+      "id": "66ed10233d418dd-5c015e4259469e1",
+      "title": "SAML authentication (HTTP/2): IdP initiated login with active session should create a new session and redirect to the `overwritten_session` if login is for another user when access token is valid",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_idp_initiated_login_with_session.spec.ts",
+        "line": 43,
+        "column": 16
+      }
+    },
+    {
+      "id": "66ed10233d418dd-0f1fd76feaa79ff",
+      "title": "SAML authentication (HTTP/2): IdP initiated login with active session should renew session and redirect to the home page if login is for the same user when access token is expired",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_idp_initiated_login_with_session.spec.ts",
+        "line": 38,
+        "column": 50
+      }
+    },
+    {
+      "id": "66ed10233d418dd-23972a4829056ee",
+      "title": "SAML authentication (HTTP/2): IdP initiated login with active session should create a new session and redirect to the `overwritten_session` if login is for another user when access token is expired",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_idp_initiated_login_with_session.spec.ts",
+        "line": 43,
+        "column": 16
+      }
+    },
+    {
+      "id": "af34a1b6b97014e-7c745901c3bdf38",
+      "title": "SAML authentication (HTTP/2): logging out should redirect to IdP with SAML request to complete logout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_logout.spec.ts",
+        "line": 36,
+        "column": 9
+      }
+    },
+    {
+      "id": "af34a1b6b97014e-11320535975a884",
+      "title": "SAML authentication (HTTP/2): logging out should redirect to `logged_out` page if session cookie is not provided",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_logout.spec.ts",
+        "line": 48,
+        "column": 9
+      }
+    },
+    {
+      "id": "af34a1b6b97014e-f555f2a70de7b12",
+      "title": "SAML authentication (HTTP/2): logging out should reject AJAX requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_logout.spec.ts",
+        "line": 61,
+        "column": 7
+      }
+    },
+    {
+      "id": "af34a1b6b97014e-9cdad39054bc2b2",
+      "title": "SAML authentication (HTTP/2): logging out should invalidate access token on IdP initiated logout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_logout.spec.ts",
+        "line": 74,
+        "column": 23
+      }
+    },
+    {
+      "id": "af34a1b6b97014e-c90809903caf19a",
+      "title": "SAML authentication (HTTP/2): logging out should invalidate access token on IdP initiated logout even if there is no Kibana session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_logout.spec.ts",
+        "line": 91,
+        "column": 80
+      }
+    },
+    {
+      "id": "f354c6bf1c975cf-afd63ce6b7e2bd7",
+      "title": "SAML authentication (HTTP/2): minimal authentication should support minimal authentication",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_minimal_auth.spec.ts",
+        "line": 36,
+        "column": 9
+      }
+    },
+    {
+      "id": "f354c6bf1c975cf-965309d0ce740be",
+      "title": "SAML authentication (HTTP/2): minimal authentication should support minimal authentication even when access token is expired",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_minimal_auth.spec.ts",
+        "line": 55,
+        "column": 15
+      }
+    },
+    {
+      "id": "f354c6bf1c975cf-ac455e39521fe7a",
+      "title": "SAML authentication (HTTP/2): minimal authentication should support minimal authentication with `kbn-auth-full` header forcing full authentication",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_minimal_auth.spec.ts",
+        "line": 70,
+        "column": 9
+      }
+    },
+    {
+      "id": "86347a7f30fac42-0db598ac99e2b5c",
+      "title": "SAML authentication (HTTP/2): post-authentication failures correctly handles unexpected post-authentication errors",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_post_auth_failures.spec.ts",
+        "line": 21,
+        "column": 9
+      }
+    },
+    {
+      "id": "d25730f9ce4c009-8f0d311ce6fcce6",
+      "title": "SAML authentication (HTTP/2): token refresh in the post-authentication stage (custom client) expired access token should be automatically refreshed by the custom client",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_post_auth_refresh_custom.spec.ts",
+        "line": 35,
+        "column": 42
+      }
+    },
+    {
+      "id": "d25730f9ce4c009-5cb205fdc946d68",
+      "title": "SAML authentication (HTTP/2): token refresh in the post-authentication stage (custom client) expired access token should be automatically refreshed by the custom client even for multiple concurrent requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_post_auth_refresh_custom.spec.ts",
+        "line": 41,
+        "column": 40
+      }
+    },
+    {
+      "id": "fcf89d14d59e6d2-f7604ae73c55d69",
+      "title": "SAML authentication (HTTP/2): token refresh in the post-authentication stage (request-context client) expired access token should be automatically refreshed by the request-context client",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_post_auth_refresh_request_context.spec.ts",
+        "line": 35,
+        "column": 42
+      }
+    },
+    {
+      "id": "fcf89d14d59e6d2-2eaf026931684a6",
+      "title": "SAML authentication (HTTP/2): token refresh in the post-authentication stage (request-context client) expired access token should be automatically refreshed by the request-context client even for multiple concurrent requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_post_auth_refresh_request_context.spec.ts",
+        "line": 41,
+        "column": 40
+      }
+    },
+    {
+      "id": "3f98754070a2cbe-224162324eaa6fb",
+      "title": "SAML authentication (HTTP/2): token refresh in the post-authentication stage (start-contract client) expired access token should be automatically refreshed by the start-contract client",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_post_auth_refresh_start_contract.spec.ts",
+        "line": 35,
+        "column": 42
+      }
+    },
+    {
+      "id": "3f98754070a2cbe-0e5ac39adf012b0",
+      "title": "SAML authentication (HTTP/2): token refresh in the post-authentication stage (start-contract client) expired access token should be automatically refreshed by the start-contract client even for multiple concurrent requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_post_auth_refresh_start_contract.spec.ts",
+        "line": 41,
+        "column": 40
+      }
+    },
+    {
+      "id": "d3a1a2e6d1d11d5-472d3beb165ecec",
+      "title": "SAML authentication (HTTP/2): API access with active session should extend cookie on every successful non-system API call",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_session_cookie.spec.ts",
+        "line": 28,
+        "column": 57
+      }
+    },
+    {
+      "id": "d3a1a2e6d1d11d5-a3c12d419c7249c",
+      "title": "SAML authentication (HTTP/2): API access with active session should not extend cookie for system API calls",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_session_cookie.spec.ts",
+        "line": 44,
+        "column": 9
+      }
+    },
+    {
+      "id": "d3a1a2e6d1d11d5-f105c222ad36df5",
+      "title": "SAML authentication (HTTP/2): API access with active session should fail and preserve session cookie if unsupported authentication schema is used",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_session_cookie.spec.ts",
+        "line": 59,
+        "column": 13
+      }
+    },
+    {
+      "id": "6370123b7cd10d6-ec6bda568b944b9",
+      "title": "SAML authentication (HTTP/2): API access with expired access token expired access token should be automatically refreshed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_token_refresh.spec.ts",
+        "line": 29,
+        "column": 44
+      }
+    },
+    {
+      "id": "6370123b7cd10d6-dbbd30d2a217dc7",
+      "title": "SAML authentication (HTTP/2): API access with expired access token should refresh access token even if multiple concurrent requests try to refresh it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_saml/api/parallel_tests/saml_token_refresh.spec.ts",
+        "line": 51,
+        "column": 15
+      }
+    }
+  ]
+}

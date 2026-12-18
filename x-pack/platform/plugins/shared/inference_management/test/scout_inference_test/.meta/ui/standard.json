@@ -1,0 +1,1338 @@
+{
+  "sha1": "efece03c7c412173918908c80d43bf0847780f25",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "0007c76eb6f202a-69d56e662abfdf1",
+      "title": "Confirm region selection modal an in-use 409 keeps the confirmation open with Issues; ignore and save retries with force",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/confirm_region_selection_modal.spec.ts",
+        "line": 33,
+        "column": 3
+      }
+    },
+    {
+      "id": "00a8bef14e7a989-28592778db61d10",
+      "title": "EIS Models Page displays page header",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/eis_models_page.spec.ts",
+        "line": 25,
+        "column": 3
+      }
+    },
+    {
+      "id": "00a8bef14e7a989-cb0c6e1c4ee77b3",
+      "title": "EIS Models Page renders model cards from mock data",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/eis_models_page.spec.ts",
+        "line": 29,
+        "column": 3
+      }
+    },
+    {
+      "id": "00a8bef14e7a989-32337d7f8778b44",
+      "title": "EIS Models Page search filters model cards",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/eis_models_page.spec.ts",
+        "line": 49,
+        "column": 3
+      }
+    },
+    {
+      "id": "00a8bef14e7a989-777cf3e3a5fd0de",
+      "title": "EIS Models Page region filter is on the models toolbar",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/eis_models_page.spec.ts",
+        "line": 68,
+        "column": 3
+      }
+    },
+    {
+      "id": "00a8bef14e7a989-92c0688ca2cd666",
+      "title": "EIS Models Page model family filter filters cards by provider",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/eis_models_page.spec.ts",
+        "line": 72,
+        "column": 3
+      }
+    },
+    {
+      "id": "00a8bef14e7a989-dad678cd80df6dc",
+      "title": "EIS Models Page renders status badges on deprecated and EOL model cards",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/eis_models_page.spec.ts",
+        "line": 90,
+        "column": 3
+      }
+    },
+    {
+      "id": "00a8bef14e7a989-0537dd8c36ee3ef",
+      "title": "EIS Models Page shows empty state when no models match search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/eis_models_page.spec.ts",
+        "line": 120,
+        "column": 3
+      }
+    },
+    {
+      "id": "00a8bef14e7a989-0f751951383f0ae",
+      "title": "EIS Models Page renders Blocked badge on model card denied by region policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/eis_models_page.spec.ts",
+        "line": 133,
+        "column": 3
+      }
+    },
+    {
+      "id": "00a8bef14e7a989-6663ef79cf54f12",
+      "title": "EIS Models Page renders preview badge on preview model card",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/eis_models_page.spec.ts",
+        "line": 165,
+        "column": 3
+      }
+    },
+    {
+      "id": "02a6d8f2df92564-f468bd0e4108677",
+      "title": "External Inference - empty state renders prompt, add button, and documentation link",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_empty_state.spec.ts",
+        "line": 26,
+        "column": 5
+      }
+    },
+    {
+      "id": "02a6d8f2df92564-ddda8fa424ca3a2",
+      "title": "External Inference - empty state opens and closes the add inference flyout from the empty prompt",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_empty_state.spec.ts",
+        "line": 34,
+        "column": 5
+      }
+    },
+    {
+      "id": "a7136c9fb4dfd15-9211ff0fc6c186b",
+      "title": "External Inference - group by supports switching group-by between Service and None",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_group_by.spec.ts",
+        "line": 27,
+        "column": 5
+      }
+    },
+    {
+      "id": "a7136c9fb4dfd15-92c4b87160eab72",
+      "title": "External Inference - group by expand all and collapse all toggle every group accordion",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_group_by.spec.ts",
+        "line": 46,
+        "column": 5
+      }
+    },
+    {
+      "id": "f099f3127d2c683-e10e39d10f44007",
+      "title": "External Inference - header renders the header with api documentation and add endpoint button",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_header.spec.ts",
+        "line": 27,
+        "column": 5
+      }
+    },
+    {
+      "id": "f099f3127d2c683-03674d93c8118ac",
+      "title": "External Inference - header opens and closes the add inference flyout from the header",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_header.spec.ts",
+        "line": 36,
+        "column": 5
+      }
+    },
+    {
+      "id": "7e14f6afae8e775-17923efcbef8144",
+      "title": "External Inference - row actions opens the edit inference flyout from the edit endpoint row action",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_row_actions.spec.ts",
+        "line": 29,
+        "column": 5
+      }
+    },
+    {
+      "id": "7e14f6afae8e775-adcff333706e83c",
+      "title": "External Inference - row actions opens and cancels the delete confirm modal for a user-defined endpoint",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_row_actions.spec.ts",
+        "line": 39,
+        "column": 5
+      }
+    },
+    {
+      "id": "7e14f6afae8e775-4343da6acaa58b7",
+      "title": "External Inference - row actions copy endpoint id action shows a confirmation toast",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_row_actions.spec.ts",
+        "line": 64,
+        "column": 5
+      }
+    },
+    {
+      "id": "fd2fed9a28f445c-26ac442bb097b57",
+      "title": "External Inference - table renders the tabular view with every external endpoint",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_table.spec.ts",
+        "line": 29,
+        "column": 5
+      }
+    },
+    {
+      "id": "fd2fed9a28f445c-906ff6387fe1a9d",
+      "title": "External Inference - table filters the table when typing in the search field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_table.spec.ts",
+        "line": 54,
+        "column": 5
+      }
+    },
+    {
+      "id": "fd2fed9a28f445c-b9fe5bc0edec6f2",
+      "title": "External Inference - table filters the table by service",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_table.spec.ts",
+        "line": 71,
+        "column": 5
+      }
+    },
+    {
+      "id": "fd2fed9a28f445c-a33a65d82862a13",
+      "title": "External Inference - table filters the table by task type",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_table.spec.ts",
+        "line": 90,
+        "column": 5
+      }
+    },
+    {
+      "id": "fd2fed9a28f445c-4c6e8abdcac2e97",
+      "title": "External Inference - table endpoint stats update when the table is filtered",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/external_inference_table.spec.ts",
+        "line": 111,
+        "column": 5
+      }
+    },
+    {
+      "id": "9cbcb8351550d20-8e82bee9fd25a73",
+      "title": "deprecation surface renders no callouts when only GA models are assigned",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings_deprecations.spec.ts",
+        "line": 28,
+        "column": 3
+      }
+    },
+    {
+      "id": "9cbcb8351550d20-50126af2d943b61",
+      "title": "deprecation surface global model combobox suffixes deprecated and EOL options",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings_deprecations.spec.ts",
+        "line": 35,
+        "column": 3
+      }
+    },
+    {
+      "id": "9cbcb8351550d20-93b15d4eb2fffc2",
+      "title": "deprecation surface selecting an EOL model as the global default shows the danger callout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings_deprecations.spec.ts",
+        "line": 54,
+        "column": 3
+      }
+    },
+    {
+      "id": "9cbcb8351550d20-38dfd3d4385959e",
+      "title": "deprecation surface assigning a deprecated model to a feature shows the warning callout and badge on the row",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings_deprecations.spec.ts",
+        "line": 66,
+        "column": 3
+      }
+    },
+    {
+      "id": "9cbcb8351550d20-e0df9867ea75307",
+      "title": "deprecation surface add model popover disables the EOL option and renders icon-only status badges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings_deprecations.spec.ts",
+        "line": 90,
+        "column": 3
+      }
+    },
+    {
+      "id": "9cbcb8351550d20-25155c9b4eaeadf",
+      "title": "deprecation surface global-default locked row renders the deprecation badge",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings_deprecations.spec.ts",
+        "line": 121,
+        "column": 3
+      }
+    },
+    {
+      "id": "9cbcb8351550d20-48d4d7355553fe1",
+      "title": "deprecation surface callouts are hidden when Feature specific models is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings_deprecations.spec.ts",
+        "line": 137,
+        "column": 3
+      }
+    },
+    {
+      "id": "689fe92a6b8907c-2895c1d02337a4d",
+      "title": "Feature Settings reasoning effort saves a reasoning effort for a model and keeps it after reload",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings_reasoning_effort.spec.ts",
+        "line": 54,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-d5355675947674e",
+      "title": "Feature Settings shows empty state when no models are available",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 33,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-8df0d23c40a5ef7",
+      "title": "Feature Settings displays page header and the default-model section",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 43,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-37a10a051f55732",
+      "title": "Feature Settings shows only the AI capabilities row when AI is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 52,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-0bafdd79ff13b84",
+      "title": "Feature Settings toggling AI on reveals Global model and Feature specific models rows",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 64,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-f5de9f9c38a5807",
+      "title": "Feature Settings toggling Feature specific models off hides the feature list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 76,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-d2ac659fb98c961",
+      "title": "Feature Settings save button is disabled when AI is on, feature-specific models off, and no global model is selected",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 94,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-bd688cac48e54cb",
+      "title": "Feature Settings renders feature sections with sub-feature cards and endpoint rows",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 106,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-c1ed8d81cd86cff",
+      "title": "Feature Settings renders fixture sub-feature cards",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 119,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-1a9925e1c2ad4d8",
+      "title": "Feature Settings per-sub-feature: turning Use recommended defaults off opens disable modal",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 126,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-e45b570d0bf7867",
+      "title": "Feature Settings per-sub-feature: confirming the disable modal unlocks the editable list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 147,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-684a141fedeab45",
+      "title": "Feature Settings per-sub-feature: turning Use recommended defaults back on opens reset modal",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 160,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-341ce8251c256a7",
+      "title": "Feature Settings opens add model popover with search input when toggle is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 191,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-d2bc77c931af42f",
+      "title": "Feature Settings searching in add model popover filters the results",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 200,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-97467ab3c0742ec",
+      "title": "Feature Settings selecting a model from the popover adds it to the endpoint list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 222,
+        "column": 3
+      }
+    },
+    {
+      "id": "b126335bf78124c-34d2c619d3cb78c",
+      "title": "Feature Settings Copy to copies the assignment to another sub-feature",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/feature_settings.spec.ts",
+        "line": 257,
+        "column": 3
+      }
+    },
+    {
+      "id": "4f307298638a146-b211c4c2441fa34",
+      "title": "Inference Navigation - Search Solution Space EIS Models Page: displays correct navigation in search solution",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/inference_navigation_search_solution.spec.ts",
+        "line": 31,
+        "column": 5
+      }
+    },
+    {
+      "id": "4f307298638a146-44ab17459645221",
+      "title": "Inference Navigation - Search Solution Space External Inference Page: displays correct navigation in search solution",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/inference_navigation_search_solution.spec.ts",
+        "line": 46,
+        "column": 5
+      }
+    },
+    {
+      "id": "4f307298638a146-c2f90866cbad001",
+      "title": "Inference Navigation - Search Solution Space Feature Settings Page: displays correct navigation in search solution",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/inference_navigation_search_solution.spec.ts",
+        "line": 61,
+        "column": 5
+      }
+    },
+    {
+      "id": "1855376f070d958-2d7108d04faa4e4",
+      "title": "Inference Navigation EIS Models Page: displays correct breadcrumbs in classic navigation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/inference_navigation.spec.ts",
+        "line": 24,
+        "column": 3
+      }
+    },
+    {
+      "id": "1855376f070d958-127ce2fa7a97414",
+      "title": "Inference Navigation EIS Models Page: displays correct navigation in serverless search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/inference_navigation.spec.ts",
+        "line": 40,
+        "column": 3
+      }
+    },
+    {
+      "id": "1855376f070d958-474738238fdaf7f",
+      "title": "Inference Navigation External Inference Page: displays correct breadcrumbs in classic navigation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/inference_navigation.spec.ts",
+        "line": 57,
+        "column": 3
+      }
+    },
+    {
+      "id": "1855376f070d958-691bf7a8588dfeb",
+      "title": "Inference Navigation External Inference Page: displays correct navigation in serverless search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/inference_navigation.spec.ts",
+        "line": 73,
+        "column": 3
+      }
+    },
+    {
+      "id": "1855376f070d958-0f4c5c0fadf830f",
+      "title": "Inference Navigation Feature Settings Page: displays correct breadcrumbs in classic navigation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/inference_navigation.spec.ts",
+        "line": 90,
+        "column": 3
+      }
+    },
+    {
+      "id": "1855376f070d958-1812ec35ffaebe1",
+      "title": "Inference Navigation Feature Settings Page: displays correct navigation in serverless search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/inference_navigation.spec.ts",
+        "line": 106,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-5be68b632af3ea6",
+      "title": "Manage Region Preferences modal Manage regions button is visible in the page header",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 35,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-526c4594650a15a",
+      "title": "Manage Region Preferences modal clicking the button opens the modal",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 39,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-1ab73a4e03b15e5",
+      "title": "Manage Region Preferences modal Cancel button closes the modal without saving",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 46,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-64a060560b20a37",
+      "title": "Manage Region Preferences modal enabling the custom policy toggle reveals the Geo tab",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 56,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-0b0564bf2965b84",
+      "title": "Manage Region Preferences modal info callout is hidden until the custom policy toggle is on, and is dismissible",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 66,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-f481159bdd3d8ff",
+      "title": "Manage Region Preferences modal selecting all geos enables Save, deselecting them again disables it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 81,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-f97bfe9a0ad7dde",
+      "title": "Manage Region Preferences modal clicking Save opens the confirmation modal listing pending geos",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 97,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-1f8341a458689d5",
+      "title": "Manage Region Preferences modal cancelling the confirmation modal dismisses it and keeps the main modal open",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 125,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-70395a0a09bab78",
+      "title": "Manage Region Preferences modal confirming the geo save closes both modals",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 144,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-2633d2f244acc60",
+      "title": "Manage Region Preferences modal reopening the modal after a save reflects the saved policy without a page reload",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 161,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-588f634a4a4c3d8",
+      "title": "Manage Region Preferences modal switching to the Regions tab shows zone panels",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 188,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-7a977a12f408b38",
+      "title": "Manage Region Preferences modal switching to the Regions tab reveals individual region checkboxes directly",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 204,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-f15f7eed5a573ab",
+      "title": "Manage Region Preferences modal Save on Regions tab opens confirmation with a region list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 237,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-12521d3fe53b15f",
+      "title": "Manage Region Preferences modal existing geo policy pre-selects matching geos and Save is disabled (not dirty)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 256,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-e1083b9649d136d",
+      "title": "Manage Region Preferences modal existing regions policy switches to Regions tab and pre-selects matching regions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 289,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-3d70dcc069b4117",
+      "title": "Manage Region Preferences modal turning the toggle OFF on an existing policy triggers a DELETE after the acknowledge checkbox",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 330,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-54e08818d43070b",
+      "title": "Manage Region Preferences modal a failed delete (409 conflict) keeps both modals open for retry",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 368,
+        "column": 3
+      }
+    },
+    {
+      "id": "03d06d033bd331f-ef9bff448b2f3f6",
+      "title": "Manage Region Preferences modal error callout is displayed when region policy fetch fails",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_modal.spec.ts",
+        "line": 394,
+        "column": 3
+      }
+    },
+    {
+      "id": "2173ce063d9d1f3-ed40107d9c87924",
+      "title": "Manage regions privileges feature-privileged user can see Manage regions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_privileges.spec.ts",
+        "line": 32,
+        "column": 3
+      }
+    },
+    {
+      "id": "2173ce063d9d1f3-a992061201e2219",
+      "title": "Manage regions privileges feature-read user cannot see Manage regions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_privileges.spec.ts",
+        "line": 40,
+        "column": 3
+      }
+    },
+    {
+      "id": "2173ce063d9d1f3-66b543a5f91ddfd",
+      "title": "Manage regions privileges feature-read user sees a read-only Restricted regions badge when a policy is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_privileges.spec.ts",
+        "line": 48,
+        "column": 3
+      }
+    },
+    {
+      "id": "2173ce063d9d1f3-b6e196e6299d823",
+      "title": "Manage regions privileges feature-read user cannot see Edit Region preferences in blocked model flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_privileges.spec.ts",
+        "line": 65,
+        "column": 3
+      }
+    },
+    {
+      "id": "2173ce063d9d1f3-cddf40c13c98598",
+      "title": "Manage regions privileges feature-privileged user can see Edit Region preferences in blocked model flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_privileges.spec.ts",
+        "line": 105,
+        "column": 3
+      }
+    },
+    {
+      "id": "2173ce063d9d1f3-a92eef18ac85a0d",
+      "title": "Manage regions privileges feature-privileged user can edit from the Restricted regions popover",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/manage_regions_privileges.spec.ts",
+        "line": 145,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-cedad66d23a97eb",
+      "title": "Model Detail Flyout opens flyout with model details, documentation link, and author",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 30,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-d3714c3b3281706",
+      "title": "Model Detail Flyout flyout shows correct endpoint count and closes via button",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 58,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-dd8296e96e954d7",
+      "title": "Model Detail Flyout non-preconfigured endpoint shows delete button",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 82,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-b65ba509a034716",
+      "title": "Model Detail Flyout opens add endpoint modal from flyout and cancels",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 107,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-9546fe0c7af327c",
+      "title": "Model Detail Flyout deprecated model flyout enables Add endpoint",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 137,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-a4273f9f64690e4",
+      "title": "Model Detail Flyout EOL model flyout disables Add endpoint",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 150,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-ae4d31bccda2ff1",
+      "title": "Model Detail Flyout flyout shows region options for a model with regions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 164,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-2788e0efcd92de3",
+      "title": "Model Detail Flyout flyout shows region options for ELSER",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 185,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-8d357ac3677cdab",
+      "title": "Model Detail Flyout flyout says region options are not available when the model has no regions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 206,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-a7f4daa29d4e5a6",
+      "title": "Model Detail Flyout opens view endpoint modal from flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 224,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-ec6c544d4ba822f",
+      "title": "Model Detail Flyout shows region preferences unavailable callout when the model is denied by region policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 252,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-1ea90c619778573",
+      "title": "Model Detail Flyout Edit Region preferences button in blocked callout opens manage regions modal",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 293,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-abe5ed80f774302",
+      "title": "Model Detail Flyout EOL model flyout shows the EOL callout with date",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 338,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-f6f51ea6aa9c242",
+      "title": "Model Detail Flyout preview model flyout shows the preview callout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 358,
+        "column": 3
+      }
+    },
+    {
+      "id": "0affee9dc35d47a-c724ea55fbf5ba9",
+      "title": "Model Detail Flyout blocked callout suppresses lifecycle callouts",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/inference_management/test/scout_inference_test/ui/tests/model_detail_flyout.spec.ts",
+        "line": 372,
+        "column": 3
+      }
+    }
+  ]
+}

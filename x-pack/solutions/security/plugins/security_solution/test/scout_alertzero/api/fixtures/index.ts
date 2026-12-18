@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export { apiTest, tags } from '@kbn/scout-security';
+export { apiTest, getPlaywrightTagsFor, tags } from '@kbn/scout-security';
 export {
   ALERTZERO_READ_NO_SECURITY_ROLE,
   ALERTZERO_READ_ONLY_ROLE,
@@ -21,7 +21,9 @@ export {
 } from './constants';
 export {
   cleanupThreatReportsByIds,
+  deleteSpaceAlertsIndex,
   enableAlertZeroInSpace,
+  pollFor,
   readAlertZeroEnabledInSpace,
   readSupplyStatus,
   runCleanupSteps,
@@ -40,3 +42,67 @@ export {
 } from './helpers';
 export { type SupplyWorkflowKey } from './supply_workflow_ids';
 export { findStepOutput, runWorkflow, waitForExecution } from './workflow_runs';
+export {
+  cancelReviews,
+  createWorkerServiceAccount,
+  deleteServiceAccount,
+  driveReview,
+  findStepOutputObject,
+  INTERNAL_V1_HEADERS,
+  pinModelToEndpoint,
+  pinModelToProxy,
+  setWorker,
+  startReviewHarness,
+  startScriptedModel,
+  STEP_TIMEOUT_MS,
+  waitForGateProposal,
+  waitForInvestigation,
+  waitForReviewExecution,
+  type ReviewCaseFixtures,
+  type ReviewScenario,
+  type ScriptedModel,
+} from './review_harness';
+export {
+  ACKNOWLEDGED_TAG,
+  APPLIED_TAG,
+  DISMISSED_TAG,
+  EXCEPTION_ENTRY,
+  EXCEPTION_PROPOSAL,
+  EXPECTED_BACKTEST_COUNTS,
+  FIXTURE_RISK_SCORE,
+  FP_ALERT_COUNT,
+  FP_PROCESS_NAME,
+  hasBacktestRun,
+  NARROWED_QUERY,
+  OVERBROAD_QUERY,
+  QUERY_PROPOSAL,
+  readBacktest,
+  readRule,
+  readRuleExceptionItems,
+  RISK_SCORE_PROPOSAL,
+  runReviewCase,
+  RULE_TUNING_REVIEW_WORKFLOW_ID,
+  RULE_TUNING_SWEEP_WORKFLOW_ID,
+  runScriptedReviewCase,
+  SEEDED_EVENT_COUNT,
+  seedRuleWithFalsePositives,
+  TEST_TIMEOUT_MS,
+  TP_EVENT_COUNT,
+  TUNING_ENTRY_PROPOSAL_TITLE,
+  tuningCleanUpSteps,
+  waitForAlertTag,
+  type BacktestOutcome,
+  type ReviewCaseResult,
+  type RuleState,
+  type SeededRule,
+} from './rule_tuning';
+export {
+  COVERAGE_TEST_TIMEOUT_MS,
+  readCreationOutcome,
+  readReviewProposals,
+  readGapStatus,
+  rejectedDraftAnswer,
+  uncopyableDraftAnswer,
+  runScriptedCoverageCase,
+  type CoverageCaseResult,
+} from './rule_coverage';

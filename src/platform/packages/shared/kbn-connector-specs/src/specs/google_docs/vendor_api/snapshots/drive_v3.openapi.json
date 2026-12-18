@@ -1,6 +1,122 @@
 {
   "components": {
     "schemas": {
+      "About": {
+        "properties": {
+          "appInstalled": {
+            "type": "boolean"
+          },
+          "canCreateDrives": {
+            "type": "boolean"
+          },
+          "canCreateTeamDrives": {
+            "deprecated": true,
+            "type": "boolean"
+          },
+          "driveThemes": {
+            "items": {
+              "properties": {
+                "backgroundImageLink": {
+                  "type": "string"
+                },
+                "colorRgb": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "exportFormats": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "folderColorPalette": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "importFormats": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "kind": {
+            "default": "drive#about",
+            "type": "string"
+          },
+          "maxImportSizes": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maxUploadSize": {
+            "format": "int64",
+            "type": "string"
+          },
+          "storageQuota": {
+            "properties": {
+              "limit": {
+                "format": "int64",
+                "type": "string"
+              },
+              "usage": {
+                "format": "int64",
+                "type": "string"
+              },
+              "usageInDrive": {
+                "format": "int64",
+                "type": "string"
+              },
+              "usageInDriveTrash": {
+                "format": "int64",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "teamDriveThemes": {
+            "deprecated": true,
+            "items": {
+              "properties": {
+                "backgroundImageLink": {
+                  "deprecated": true,
+                  "type": "string"
+                },
+                "colorRgb": {
+                  "deprecated": true,
+                  "type": "string"
+                },
+                "id": {
+                  "deprecated": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "type": "object"
+      },
       "ClientEncryptionDetails": {
         "properties": {
           "decryptionMetadata": {
@@ -850,6 +966,149 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/about": {
+      "get": {
+        "operationId": "drive.about.get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.appdata"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.file"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.metadata"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.metadata.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.photos.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.readonly"
+            ]
+          }
+        ]
+      }
+    },
     "/files/{fileId}": {
       "get": {
         "operationId": "drive.files.get",
@@ -871,28 +1130,6 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -900,7 +1137,7 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
@@ -920,13 +1157,6 @@
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "$.xgafv",
             "schema": {
               "enum": [
@@ -938,7 +1168,7 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -952,25 +1182,43 @@
           },
           {
             "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeLabels",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "supportsAllDrives",
-            "schema": {
-              "default": "false",
-              "type": "boolean"
-            }
-          },
-          {
-            "deprecated": true,
-            "in": "query",
-            "name": "supportsTeamDrives",
-            "schema": {
-              "default": "false",
-              "deprecated": true,
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "acknowledgeAbuse",
             "schema": {
               "default": "false",
               "type": "boolean"
@@ -985,9 +1233,20 @@
           },
           {
             "in": "query",
-            "name": "includeLabels",
+            "name": "acknowledgeAbuse",
             "schema": {
-              "type": "string"
+              "default": "false",
+              "type": "boolean"
+            }
+          },
+          {
+            "deprecated": true,
+            "in": "query",
+            "name": "supportsTeamDrives",
+            "schema": {
+              "default": "false",
+              "deprecated": true,
+              "type": "boolean"
             }
           }
         ],

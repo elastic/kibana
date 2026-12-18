@@ -18,6 +18,7 @@ import {
 import type { FieldDefinitionsFindRequest } from '../../../common/types/api/field_definition/v1';
 import { buildFieldLinkIndexes } from '../../common/utils/field_link_resolution';
 import { buildActiveLinkMaps } from '../../common/utils/pair_field_representations';
+import { LATEST_TEMPLATE_VERSION } from '../../../common/constants';
 import type { CasesClient } from '../../client';
 
 export type ParsedTemplateDefinition = z.infer<typeof ParsedTemplateDefinitionSchema>;
@@ -38,9 +39,16 @@ export const parseTemplateDefinition = (
   }
 };
 
+export interface ResolvedV2Template {
+  definition: ParsedTemplateDefinition;
+  templateId: string;
+  templateVersion: number;
+}
+
 /**
  * Fetch a v2 template by id + version, validate owner, and parse its definition.
- * Returns the ParsedTemplateDefinition, or null when the template cannot be found,
+ * A `templateVersion` of `'latest'` resolves the newest version at call time.
+ * Returns the definition with the concrete version that was resolved, or null when the template cannot be found,
  * belongs to a different owner, or has an invalid definition (logs a warning in each case).
  */
 export const resolveV2Template = async (
@@ -49,10 +57,14 @@ export const resolveV2Template = async (
   templateVersion: string,
   owner: string,
   logger: Logger
-): Promise<ParsedTemplateDefinition | null> => {
-  const so = await casesClient.templates.getTemplate(templateId, templateVersion, {
-    includeDeleted: false,
-  });
+): Promise<ResolvedV2Template | null> => {
+  const so = await casesClient.templates.getTemplate(
+    templateId,
+    templateVersion === LATEST_TEMPLATE_VERSION ? undefined : templateVersion,
+    {
+      includeDeleted: false,
+    }
+  );
 
   if (!so) {
     logger.warn(
@@ -79,14 +91,8 @@ export const resolveV2Template = async (
     return null;
   }
 
-  return definition;
+  return { definition, templateId, templateVersion: so.attributes.templateVersion };
 };
-
-export interface ResolvedV2Template {
-  definition: ParsedTemplateDefinition;
-  templateId: string;
-  templateVersion: number;
-}
 
 /**
  * Resolves the migrated v2 template for a rule that still stores a legacy (v1) template `key`.

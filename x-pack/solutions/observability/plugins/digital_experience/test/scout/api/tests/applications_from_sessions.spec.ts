@@ -10,7 +10,7 @@ import { apiTest, type ApiClientFixture, type EsClient } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
 import {
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_PATTERN,
   SESSIONS_SOURCE_INDICES,
   type SessionsStatus,
 } from '../../../../common/sessions';
@@ -283,7 +283,7 @@ apiTest.describe(
                 async () => {
                   await runSessionsTask(kbnClient);
                   const { count } = await esClient.count({
-                    index: SESSIONS_INDEX,
+                    index: SESSIONS_INDEX_PATTERN,
                     query: { term: { 'service.name': APP } },
                     ignore_unavailable: true,
                   });
@@ -318,6 +318,15 @@ apiTest.describe(
               ttfb: { sampleCount: 0 },
             },
           });
+          // The first session has a JS error and the second a poor LCP, so both are frustrated; the
+          // third has nothing wrong. Session Apdex = (1 + 0 / 2) / 3.
+          expect(application?.experience).toStrictEqual({
+            score: 1 / 3,
+            counts: { good: 1, tolerating: 0, frustrated: 2 },
+            samples: 3,
+            thresholdMs: 3000,
+            isDefault: true,
+          });
           expect(application?.webVitals.lcp.p75Ms).toBeGreaterThan(3500);
           expect(application?.webVitals.lcp.p75Ms).toBeLessThanOrEqual(5000);
           expect([...(application?.environments ?? [])].sort()).toStrictEqual([
@@ -341,7 +350,7 @@ apiTest.describe(
               histogram?: { values: number[]; counts: number[] };
             };
           }>({
-            index: SESSIONS_INDEX,
+            index: SESSIONS_INDEX_PATTERN,
             query: { term: { 'service.name': APP } },
             _source: ['session.id', 'load_time'],
           });
