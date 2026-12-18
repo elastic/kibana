@@ -17,6 +17,7 @@ import type { CancellableTask, RunResult } from '@kbn/task-manager-plugin/server
 import { TaskPriority } from '@kbn/task-manager-plugin/server/task';
 import { ATTACK_DISCOVERY_SCHEDULES_ALERT_TYPE_ID } from '@kbn/elastic-assistant-common';
 import type { IntervalSchedule } from '@kbn/alerting-types';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import type { AdHocRunStatus } from '../../common/constants';
 import { adHocRunStatus } from '../../common/constants';
 import type {
@@ -202,6 +203,11 @@ export class AdHocTaskRunner implements CancellableTask {
     }
 
     const { rule, apiKeyId, uiamApiKeyId } = adHocRunData;
+    // Rule executors expect an interval schedule. For rrule rules we pass the length of the
+    // slice this run covers, i.e. the time since the previous occurrence.
+    const ruleSchedule: IntervalSchedule = {
+      interval: isIntervalSchedule(rule.schedule) ? rule.schedule.interval : scheduleToRun.interval,
+    };
     const ruleType = this.ruleTypeRegistry.get(rule.alertTypeId);
     // Already branded on SO → AdHocRun transform (transformAdHocRunToAdHocRunData).
     const { spaceId } = adHocRunData;
@@ -284,9 +290,7 @@ export class AdHocTaskRunner implements CancellableTask {
       executorServices,
       rule: {
         ...rule,
-        // The ad hoc run snapshots the rule, which may carry an rrule schedule. Rule
-        // executors still receive the interval shape until the rule APIs expose rrule.
-        schedule: rule.schedule as IntervalSchedule,
+        schedule: ruleSchedule,
         actions: [],
         muteAll: false,
         createdAt: new Date(rule.createdAt),
@@ -312,9 +316,7 @@ export class AdHocTaskRunner implements CancellableTask {
     const actionScheduler = new ActionScheduler({
       rule: {
         ...rule,
-        // The ad hoc run snapshots the rule, which may carry an rrule schedule. Rule
-        // executors still receive the interval shape until the rule APIs expose rrule.
-        schedule: rule.schedule as IntervalSchedule,
+        schedule: ruleSchedule,
         muteAll: false,
         mutedInstanceIds: [],
         createdAt: new Date(rule.createdAt),

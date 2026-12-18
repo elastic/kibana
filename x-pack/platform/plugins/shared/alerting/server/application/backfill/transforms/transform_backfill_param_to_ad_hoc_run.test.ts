@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Frequency } from '@kbn/rrule';
 import { adHocRunStatus, backfillInitiator } from '../../../../common/constants';
 import type { RuleDomain } from '../../rule/types';
 import type { ScheduleBackfillParam } from '../methods/schedule/types';
@@ -318,5 +319,26 @@ describe('transformBackfillParamToAdHocRun', () => {
         },
       ],
     });
+  });
+
+  test('should split the range at the occurrences of an rrule schedule', () => {
+    const rrule = { freq: Frequency.DAILY, interval: 1, tzid: 'UTC' };
+    const { adHocRunSO, truncated } = transformBackfillParamToAdHocRun(
+      getMockData(),
+      // Without a dtstart, the occurrences follow the next run of the rule, every day at 14:00
+      getMockRule({ schedule: { rrule }, nextRun: new Date('2023-11-20T14:00:00.000Z') }),
+      [],
+      'default'
+    );
+
+    expect(truncated).toBe(false);
+    expect(adHocRunSO.rule.schedule).toEqual({ rrule });
+    expect(adHocRunSO.duration).toBe('6h');
+    expect(adHocRunSO.start).toBe('2023-11-16T08:00:00.000Z');
+    expect(adHocRunSO.end).toBe('2023-11-16T20:00:00.000Z');
+    expect(adHocRunSO.schedule).toEqual([
+      { runAt: '2023-11-16T14:00:00.000Z', interval: '6h', status: adHocRunStatus.PENDING },
+      { runAt: '2023-11-16T20:00:00.000Z', interval: '6h', status: adHocRunStatus.PENDING },
+    ]);
   });
 });

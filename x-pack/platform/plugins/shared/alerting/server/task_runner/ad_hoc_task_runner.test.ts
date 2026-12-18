@@ -6,6 +6,7 @@
  */
 
 import sinon from 'sinon';
+import { Frequency } from '@kbn/rrule';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { actionsClientMock, actionsMock } from '@kbn/actions-plugin/server/mocks';
 import type { SavedObject } from '@kbn/core/server';
@@ -935,6 +936,31 @@ describe('Ad Hoc Task Runner', () => {
       expect.objectContaining({ apiKey: 'MTIzOmFiYw==', apiKeyId: 'apiKeyId' })
     );
     expect(enqueuedAction).not.toHaveProperty('uiamApiKeyId');
+  });
+
+  test('should pass the length of the run to the executor as interval for an rrule rule', async () => {
+    ruleTypeWithAlerts.executor.mockResolvedValue({ state: {} });
+    const taskRunner = createAdHocTaskRunner();
+
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+      ...mockedAdHocRunSO,
+      attributes: {
+        ...mockedAdHocRunSO.attributes,
+        rule: {
+          ...mockedAdHocRunSO.attributes.rule,
+          schedule: { rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC' } },
+        },
+        schedule: [{ ...schedule1, interval: '18h' }, schedule2],
+      },
+    });
+
+    await taskRunner.run();
+    await taskRunner.cleanup();
+
+    expect(ruleTypeWithAlerts.executor).toHaveBeenCalledTimes(1);
+    expect(ruleTypeWithAlerts.executor.mock.calls[0][0].rule.schedule).toEqual({
+      interval: '18h',
+    });
   });
 
   test('should run with the next pending schedule', async () => {

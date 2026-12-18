@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { isRruleSchedule } from '@kbn/response-ops-scheduling-types';
 import type { ScheduleBackfillError } from '../../application/backfill/methods/schedule/types';
 import type { RuleDomain } from '../../application/rule/types';
 import type { RuleTypeRegistry } from '../../types';
@@ -21,20 +20,10 @@ export function getBackfillRuleError({
   rule,
   ruleTypeRegistry,
 }: GetBackfillRuleErrorOpts): ScheduleBackfillError | undefined {
-  const { id, name, enabled, alertTypeId, apiKey, uiamApiKey, schedule } = rule;
+  const { id, name, enabled, alertTypeId, apiKey, uiamApiKey } = rule;
 
   if (!enabled) {
     return createBackfillError(`Rule ${id} is disabled`, id, name);
-  }
-
-  // TODO: backfill for rrule schedules comes in a follow-up, see
-  // https://github.com/elastic/kibana-team/issues/2683
-  if (isRruleSchedule(schedule)) {
-    return createBackfillError(
-      `Rule ${id} has an rrule schedule, which backfill doesn't support yet`,
-      id,
-      name
-    );
   }
 
   // check that the rule type is supported
