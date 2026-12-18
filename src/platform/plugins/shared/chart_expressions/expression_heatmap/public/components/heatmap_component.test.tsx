@@ -22,6 +22,13 @@ import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks'
 import type { Datatable } from '@kbn/expressions-plugin/public';
 import { cleanup, screen } from '@testing-library/react';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
+import {
+  setupResizeObserverMock,
+  cleanResizeObserverMock,
+  setupCanvasMock,
+  cleanCanvasMock,
+  renderChart,
+} from '@kbn/chart-test-jest-helpers';
 import type { HeatmapRenderProps, HeatmapArguments } from '../../common';
 import HeatmapComponent, {
   computeMinIntervalFromData,
@@ -45,6 +52,23 @@ jest.mock('@elastic/charts', () => {
     )),
   };
 });
+
+// Sized chart layout is enabled only for these renders, so other tests keep their unsized render.
+const renderChartWithDebugState = async (props: HeatmapRenderProps) => {
+  setupCanvasMock();
+  setupResizeObserverMock();
+  jest.useFakeTimers();
+  try {
+    const { debugState } = await renderChart(props, HeatmapComponent, true);
+    return debugState;
+  } finally {
+    cleanup();
+    window._echDebugStateFlag = false;
+    jest.useRealTimers();
+    cleanResizeObserverMock();
+    cleanCanvasMock();
+  }
+};
 
 const getLastProps = <Props,>(component: React.ComponentType<Props>) =>
   jest.mocked(component).mock.lastCall?.[0];
@@ -417,13 +441,13 @@ describe('HeatmapComponent', function () {
     });
   });
 
-  it('renders the axis titles', () => {
-    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
-    expect(getLastProps(Heatmap)?.xAxisTitle).toEqual('Dest');
-    expect(getLastProps(Heatmap)?.yAxisTitle).toEqual('Test');
+  it('renders the axis titles', async () => {
+    const debugState = await renderChartWithDebugState(wrapperProps);
+    expect(debugState?.axes?.x[0].title).toEqual('Dest');
+    expect(debugState?.axes?.y[0].title).toEqual('Test');
   });
 
-  it('renders custom axis titles if given', () => {
+  it('renders custom axis titles if given', async () => {
     const newProps = {
       ...wrapperProps,
       args: {
@@ -431,12 +455,12 @@ describe('HeatmapComponent', function () {
         gridConfig: { ...wrapperProps.args.gridConfig, xTitle: 'test1', yTitle: 'test2' },
       },
     } as unknown as HeatmapRenderProps;
-    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
-    expect(getLastProps(Heatmap)?.xAxisTitle).toEqual('test1');
-    expect(getLastProps(Heatmap)?.yAxisTitle).toEqual('test2');
+    const debugState = await renderChartWithDebugState(newProps);
+    expect(debugState?.axes?.x[0].title).toEqual('test1');
+    expect(debugState?.axes?.y[0].title).toEqual('test2');
   });
 
-  it('does not render the custom y axis title when there is no y axis column', () => {
+  it('does not render the custom y axis title when there is no y axis column', async () => {
     const newProps = {
       ...wrapperProps,
       args: {
@@ -445,8 +469,8 @@ describe('HeatmapComponent', function () {
         gridConfig: { ...wrapperProps.args.gridConfig, yTitle: 'test2', isYAxisTitleVisible: true },
       },
     } as unknown as HeatmapRenderProps;
-    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
-    expect(getLastProps(Heatmap)?.yAxisTitle).toBeUndefined();
+    const debugState = await renderChartWithDebugState(newProps);
+    expect(debugState?.axes?.y[0].title).toBeUndefined();
   });
 
   it('hides the legend if the legend isVisible args is false', async () => {
