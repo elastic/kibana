@@ -65,120 +65,6 @@ describe('expandWithImplicitConsumers — workflow trigger catalog', () => {
   });
 });
 
-describe('expandWithImplicitConsumers — workflow custom steps', () => {
-  const stepFile = 'x-pack/platform/plugins/shared/cases/server/workflows/steps/get_case.ts';
-
-  it.each([
-    [
-      'a common step definition',
-      'x-pack/platform/plugins/shared/cases/common/workflows/steps/get_case.ts',
-      'export const getCaseStepCommonDefinition: CommonStepDefinition<Input, Output> = {',
-    ],
-    [
-      'a server step definition',
-      'x-pack/platform/plugins/shared/cases/server/workflows/steps/get_case.ts',
-      'export const getCaseStepDefinition = createServerStepDefinition({',
-    ],
-    [
-      'a public step definition',
-      'x-pack/platform/plugins/shared/cases/public/workflows/steps/get_case.ts',
-      'export const getCaseStepDefinition = createPublicStepDefinition({',
-    ],
-    [
-      'a step registration in a plugin setup',
-      'x-pack/solutions/security/plugins/alertzero/server/plugin.ts',
-      'workflowsExtensions.registerStepDefinition(loadAlertsStepDefinition);',
-    ],
-  ])('adds workflows_extensions when a change touches %s', (_, file, content) => {
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [file],
-      createMockLog(),
-      createChangedContent({ files: { [file]: content } })
-    );
-
-    expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(true);
-  });
-
-  it('adds workflows_extensions when a change deletes a step file', () => {
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [stepFile],
-      createMockLog(),
-      createChangedContent({ filesWithMatchingChangedLines: [stepFile] })
-    );
-
-    expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(true);
-  });
-
-  it('adds workflows_extensions when a change removes the last step registration from a file', () => {
-    const file = 'x-pack/platform/plugins/shared/context_engine/public/plugin.ts';
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [file],
-      createMockLog(),
-      createChangedContent({
-        files: { [file]: 'export class ContextEnginePlugin {}' },
-        filesWithMatchingChangedLines: [file],
-      })
-    );
-
-    expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(true);
-  });
-
-  it('only matches changed lines in files that match the rule paths', () => {
-    const changedContent = createChangedContent({
-      filesWithMatchingChangedLines: ['src/platform/plugins/shared/foo/kibana.jsonc'],
-    });
-
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      ['src/platform/plugins/shared/foo/kibana.jsonc'],
-      createMockLog(),
-      changedContent
-    );
-
-    expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(false);
-  });
-
-  it('does not read changed content when the consumers are already affected', () => {
-    const changedContent = createChangedContent({
-      files: { [stepFile]: 'createServerStepDefinition({' },
-      filesWithMatchingChangedLines: [stepFile],
-    });
-    const affected = new Set([WORKFLOWS_EXTENSIONS_MODULE, '@kbn/core']);
-
-    const expanded = expandWithImplicitConsumers(
-      affected,
-      [stepFile],
-      createMockLog(),
-      changedContent
-    );
-
-    expect(expanded).toEqual(affected);
-    expect(changedContent.readFile).not.toHaveBeenCalled();
-    expect(changedContent.getFilesWithChangedLinesMatching).not.toHaveBeenCalled();
-  });
-
-  it('does not read Jest tests or non-source files', () => {
-    const changedContent = createChangedContent();
-
-    expandWithImplicitConsumers(
-      new Set(),
-      [
-        'x-pack/platform/plugins/shared/cases/server/workflows/steps/get_case.test.ts',
-        'x-pack/platform/plugins/shared/cases/server/workflows/steps/README.md',
-        'x-pack/platform/plugins/shared/cases/kibana.jsonc',
-      ],
-      createMockLog(),
-      changedContent
-    );
-
-    expect(changedContent.readFile).not.toHaveBeenCalled();
-    expect(changedContent.getFilesWithChangedLinesMatching).not.toHaveBeenCalled();
-  });
-});
-
 describe('expandWithImplicitConsumers — saved object types', () => {
   const CORE_MODULE = '@kbn/core';
 
@@ -187,111 +73,16 @@ describe('expandWithImplicitConsumers — saved object types', () => {
     'x-pack/platform/plugins/shared/cases/server/saved_object_types/cases/mappings.ts',
     'x-pack/platform/plugins/shared/fleet/server/saved_objects/index.ts',
   ])('adds core when a change touches %s', (file) => {
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [file],
-      createMockLog(),
-      createChangedContent()
-    );
+    const expanded = expandWithImplicitConsumers(new Set(), [file], createMockLog());
 
     expect(expanded.has(CORE_MODULE)).toBe(true);
   });
 
   it.each([
-    [
-      'a saved object type definition',
-      'x-pack/solutions/observability/plugins/apm/server/lib/rum/rum_policy_service.ts',
-      'export const rumPolicyType: SavedObjectsType = {',
-    ],
-    [
-      'a saved object type registration',
-      'x-pack/solutions/security/plugins/security_solution/server/plugin.ts',
-      'core.savedObjects.registerType(entityEngineDescriptorType);',
-    ],
-    [
-      'a saved object type registration on the setup contract',
-      'src/platform/plugins/shared/files/server/file_service/file_service_factory.ts',
-      'savedObjectsSetup.registerType<FileMetadata<{}>>(fileObjectType);',
-    ],
-    [
-      'a model version adding mappings',
-      'src/platform/packages/shared/content-management/favorites/favorites_server/src/favorites_saved_object.ts',
-      "changes: [{ type: 'mappings_addition', addedMappings: { favoriteMetadata: {} } }]",
-    ],
-  ])('adds core when a change touches %s', (_, file, content) => {
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [file],
-      createMockLog(),
-      createChangedContent({ files: { [file]: content } })
-    );
-
-    expect(expanded.has(CORE_MODULE)).toBe(true);
-  });
-
-  it('adds core when a change removes a saved object type registration', () => {
-    const file = 'x-pack/solutions/security/plugins/security_solution/server/plugin.ts';
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [file],
-      createMockLog(),
-      createChangedContent({
-        files: { [file]: 'export class Plugin {}' },
-        filesWithMatchingChangedLines: [file],
-      })
-    );
-
-    expect(expanded.has(CORE_MODULE)).toBe(true);
-  });
-
-  it.each([
-    [
-      'rule types',
-      'x-pack/solutions/security/plugins/security_solution/server/plugin.ts',
-      'plugins.alerting.registerType(securityRuleTypeWrapper(createEqlAlertType()));',
-    ],
-    [
-      'connector types',
-      'x-pack/platform/plugins/shared/stack_connectors/server/connector_types/index.ts',
-      'actions.registerType(getSlackConnectorType());',
-    ],
-    [
-      'agent builder attachment types',
-      'x-pack/platform/plugins/shared/cases/server/agent_builder/index.ts',
-      'attachments.registerType(caseAttachmentType);',
-    ],
-  ])('does not add core when a change only registers %s', (_, file, content) => {
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [file],
-      createMockLog(),
-      createChangedContent({ files: { [file]: content } })
-    );
-
-    expect(expanded.has(CORE_MODULE)).toBe(false);
-  });
-
-  it('does not add core for unrelated server changes', () => {
-    const file = 'x-pack/platform/plugins/shared/alerting/server/routes/create_rule.ts';
-    const expanded = expandWithImplicitConsumers(
-      new Set(['@kbn/alerting-plugin']),
-      [file],
-      createMockLog(),
-      createChangedContent({ files: { [file]: 'export const createRuleRoute = () => {};' } })
-    );
-
-    expect(expanded.has(CORE_MODULE)).toBe(false);
-  });
-
-  it('does not add core for a public saved objects change', () => {
-    const file =
-      'src/platform/plugins/shared/saved_objects_management/public/lib/fetch_export_objects.ts';
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [file],
-      createMockLog(),
-      createChangedContent({ files: { [file]: 'export const fetchExportObjects = () => {};' } })
-    );
+    'x-pack/platform/plugins/shared/alerting/server/routes/create_rule.ts',
+    'src/platform/plugins/shared/saved_objects_management/public/lib/fetch_export_objects.ts',
+  ])('does not add core when a change touches %s', (file) => {
+    const expanded = expandWithImplicitConsumers(new Set(), [file], createMockLog());
 
     expect(expanded.has(CORE_MODULE)).toBe(false);
   });

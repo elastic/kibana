@@ -2,7 +2,7 @@
   "extends": "@kbn/tsconfig-base/tsconfig.json",
   "compilerOptions": {
     "outDir": "target/types",
-    "isolatedModules": true
+    "isolatedModules": true,
   },
   "include": [
     "public/**/*",
@@ -181,7 +181,9 @@
     "@kbn/core-user-storage-server-internal",
     "@kbn/core-user-storage-common",
     "@kbn/core-http-server-utils",
-    "@kbn/ci-stats-reporter"
+    "@kbn/ci-stats-reporter",
   ],
-  "exclude": ["target/**/*"]
+  "exclude": [
+    "target/**/*",
+  ],
 }
