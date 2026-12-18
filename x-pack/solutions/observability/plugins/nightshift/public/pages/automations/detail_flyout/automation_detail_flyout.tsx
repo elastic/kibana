@@ -89,8 +89,8 @@ import { RunHistory, STATUSES, type Run } from './run_history';
 import { RunDetail } from './run_detail';
 import { UnconnectedSlackChannelsCallout } from './unconnected_slack_channels_callout';
 
-export const HOSTED_FLYOUT_TITLE = i18n.translate('xpack.nightshift.flyout.automationFlyoutTitle', {
-  defaultMessage: 'Automation',
+const OPEN_IN_AUTOMATIONS = i18n.translate('xpack.nightshift.flyout.openInAutomations', {
+  defaultMessage: 'Open in Automations',
 });
 
 const HOSTED_RUN_FLYOUT_TITLE = i18n.translate('xpack.nightshift.flyout.runFlyoutTitle', {
@@ -334,6 +334,9 @@ export const AutomationDetailFlyout = ({
     }
     history.push(path);
   };
+  const automationAppHref = basePath.prepend(
+    `${NIGHTSHIFT_APP_ROUTE}/automations/${automation.id}`
+  );
   const hasUnsavedChanges = isEditing && isDirty;
   const requestClose = () => {
     if (hasUnsavedChanges) {
@@ -455,7 +458,7 @@ export const AutomationDetailFlyout = ({
       ownFocus={isEditing}
       session={historyKey ? 'start' : undefined}
       historyKey={historyKey}
-      flyoutMenuProps={historyKey ? { title: HOSTED_FLYOUT_TITLE } : undefined}
+      flyoutMenuProps={historyKey ? { title: automation.name } : undefined}
       aria-labelledby={titleId}
       onClose={requestClose}
       data-test-subj="automationDetailFlyout"
@@ -759,178 +762,195 @@ export const AutomationDetailFlyout = ({
                 )}
               </div>
             </EuiFlyoutBody>
-            {!historyKey && (
-              <EuiFlyoutFooter
-                css={css`
-                  background: ${euiTheme.colors.backgroundBasePlain};
-                  border-top: ${euiTheme.border.thin};
-                `}
+            <EuiFlyoutFooter
+              css={css`
+                background: ${euiTheme.colors.backgroundBasePlain};
+                border-top: ${euiTheme.border.thin};
+              `}
+            >
+              <EuiFlexGroup
+                justifyContent="flexEnd"
+                gutterSize="s"
+                responsive={false}
+                wrap
+                css={{ padding: euiTheme.size.m }}
               >
-                <EuiFlexGroup
-                  justifyContent="flexEnd"
-                  gutterSize="s"
-                  responsive={false}
-                  wrap
-                  css={{ padding: euiTheme.size.m }}
-                >
-                  {isEditing ? (
-                    <>
-                      <EuiButtonEmpty
-                        data-test-subj="automationCancelEditButton"
+                {historyKey ? (
+                  <EuiButton
+                    size="s"
+                    href={automationAppHref}
+                    data-test-subj="automationOpenInAppButton"
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                    })}
+                    onClick={(event: React.MouseEvent) => {
+                      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) {
+                        return;
+                      }
+                      event.preventDefault();
+                      void application.navigateToUrl(automationAppHref);
+                    }}
+                  >
+                    {OPEN_IN_AUTOMATIONS}
+                  </EuiButton>
+                ) : isEditing ? (
+                  <>
+                    <EuiButtonEmpty
+                      data-test-subj="automationCancelEditButton"
+                      {...getEbtProps({
+                        action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_AUTOMATION_EDIT,
+                        element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                      })}
+                      size="s"
+                      onClick={() => {
+                        setValues(originalValues);
+                        setIsNameInvalid(false);
+                        setIsEditing(false);
+                      }}
+                    >
+                      {labels.cancel}
+                    </EuiButtonEmpty>
+                    <EuiToolTip content={workflowRepairReason ?? blocker}>
+                      <EuiButton
+                        fill
+                        data-test-subj="automationSaveButton"
                         {...getEbtProps({
-                          action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_AUTOMATION_EDIT,
+                          action: NIGHTSHIFT_EBT_ACTIONS.SAVE_AUTOMATION,
                           element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
                         })}
                         size="s"
-                        onClick={() => {
-                          setValues(originalValues);
-                          setIsNameInvalid(false);
-                          setIsEditing(false);
-                        }}
+                        disabled={
+                          Boolean(workflowRepairReason) ||
+                          !valid ||
+                          !isDirty ||
+                          updateAutomation.isLoading
+                        }
+                        onClick={save}
                       >
-                        {labels.cancel}
-                      </EuiButtonEmpty>
-                      <EuiToolTip content={workflowRepairReason ?? blocker}>
+                        {labels.save}
+                      </EuiButton>
+                    </EuiToolTip>
+                  </>
+                ) : editDisabledReason ? (
+                  <EuiToolTip content={editDisabledReason}>
+                    <EuiButton
+                      data-test-subj="automationEditButton"
+                      size="s"
+                      iconType="pencil"
+                      isDisabled
+                    >
+                      {labels.edit}
+                    </EuiButton>
+                  </EuiToolTip>
+                ) : (
+                  canManage && (
+                    <>
+                      <EuiToolTip content={workflowRepairReason}>
                         <EuiButton
-                          fill
-                          data-test-subj="automationSaveButton"
+                          data-test-subj="automationEditButton"
                           {...getEbtProps({
-                            action: NIGHTSHIFT_EBT_ACTIONS.SAVE_AUTOMATION,
+                            action: NIGHTSHIFT_EBT_ACTIONS.EDIT_AUTOMATION,
                             element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
                           })}
                           size="s"
-                          disabled={
-                            Boolean(workflowRepairReason) ||
-                            !valid ||
-                            !isDirty ||
-                            updateAutomation.isLoading
-                          }
-                          onClick={save}
+                          iconType="pencil"
+                          disabled={Boolean(workflowRepairReason)}
+                          onClick={() => startEditing()}
                         >
-                          {labels.save}
+                          {labels.edit}
                         </EuiButton>
                       </EuiToolTip>
-                    </>
-                  ) : editDisabledReason ? (
-                    <EuiToolTip content={editDisabledReason}>
-                      <EuiButton
-                        data-test-subj="automationEditButton"
-                        size="s"
-                        iconType="pencil"
-                        isDisabled
-                      >
-                        {labels.edit}
-                      </EuiButton>
-                    </EuiToolTip>
-                  ) : (
-                    canManage && (
-                      <>
-                        <EuiToolTip content={workflowRepairReason}>
+                      <EuiPopover
+                        aria-label={labels.actions}
+                        isOpen={isActionsOpen}
+                        closePopover={() => setIsActionsOpen(false)}
+                        panelPaddingSize="none"
+                        anchorPosition="upRight"
+                        button={
                           <EuiButton
-                            data-test-subj="automationEditButton"
+                            data-test-subj="automationActionsButton"
                             {...getEbtProps({
-                              action: NIGHTSHIFT_EBT_ACTIONS.EDIT_AUTOMATION,
+                              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION_ACTIONS_MENU,
                               element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
                             })}
                             size="s"
-                            iconType="pencil"
-                            disabled={Boolean(workflowRepairReason)}
-                            onClick={() => startEditing()}
+                            fill
+                            iconType="chevronSingleDown"
+                            iconSide="right"
+                            onClick={() => setIsActionsOpen((open) => !open)}
                           >
-                            {labels.edit}
+                            {labels.actions}
                           </EuiButton>
-                        </EuiToolTip>
-                        <EuiPopover
-                          aria-label={labels.actions}
-                          isOpen={isActionsOpen}
-                          closePopover={() => setIsActionsOpen(false)}
-                          panelPaddingSize="none"
-                          anchorPosition="upRight"
-                          button={
-                            <EuiButton
-                              data-test-subj="automationActionsButton"
-                              {...getEbtProps({
-                                action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION_ACTIONS_MENU,
-                                element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
-                              })}
-                              size="s"
-                              fill
-                              iconType="chevronSingleDown"
-                              iconSide="right"
-                              onClick={() => setIsActionsOpen((open) => !open)}
-                            >
-                              {labels.actions}
-                            </EuiButton>
-                          }
-                        >
-                          <EuiContextMenu
-                            initialPanelId={0}
-                            panels={[
-                              {
-                                id: 0,
-                                width: 240,
-                                items: [
-                                  {
-                                    name: RUN_AUTOMATION_LABEL,
-                                    icon: 'play',
-                                    disabled: Boolean(runDisabledReason) || isRunPending,
-                                    toolTipContent: runDisabledReason,
-                                    'data-test-subj': 'automationRunButton',
-                                    ...getEbtProps({
-                                      action: NIGHTSHIFT_EBT_ACTIONS.RUN_AUTOMATION,
-                                      element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
-                                    }),
-                                    onClick: () => {
-                                      setIsActionsOpen(false);
-                                      onRun?.(automation);
-                                    },
+                        }
+                      >
+                        <EuiContextMenu
+                          initialPanelId={0}
+                          panels={[
+                            {
+                              id: 0,
+                              width: 240,
+                              items: [
+                                {
+                                  name: RUN_AUTOMATION_LABEL,
+                                  icon: 'play',
+                                  disabled: Boolean(runDisabledReason) || isRunPending,
+                                  toolTipContent: runDisabledReason,
+                                  'data-test-subj': 'automationRunButton',
+                                  ...getEbtProps({
+                                    action: NIGHTSHIFT_EBT_ACTIONS.RUN_AUTOMATION,
+                                    element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                                  }),
+                                  onClick: () => {
+                                    setIsActionsOpen(false);
+                                    onRun?.(automation);
                                   },
-                                  ...(onClone
-                                    ? [
-                                        {
-                                          name: labels.clone,
-                                          icon: cloneActionIcon,
-                                          disabled: Boolean(workflowRepairReason),
-                                          toolTipContent: workflowRepairReason,
-                                          'data-test-subj': 'automationCloneButton',
-                                          ...getEbtProps({
-                                            action: NIGHTSHIFT_EBT_ACTIONS.CLONE_AUTOMATION,
-                                            element:
-                                              NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
-                                          }),
-                                          onClick: () => {
-                                            onClone(automation);
-                                            setIsActionsOpen(false);
-                                          },
+                                },
+                                ...(onClone
+                                  ? [
+                                      {
+                                        name: labels.clone,
+                                        icon: cloneActionIcon,
+                                        disabled: Boolean(workflowRepairReason),
+                                        toolTipContent: workflowRepairReason,
+                                        'data-test-subj': 'automationCloneButton',
+                                        ...getEbtProps({
+                                          action: NIGHTSHIFT_EBT_ACTIONS.CLONE_AUTOMATION,
+                                          element:
+                                            NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                                        }),
+                                        onClick: () => {
+                                          onClone(automation);
+                                          setIsActionsOpen(false);
                                         },
-                                        { isSeparator: true as const, key: 'divider' },
-                                      ]
-                                    : []),
-                                  {
-                                    name: labels.delete,
-                                    icon: deleteActionIcon,
-                                    color: 'danger',
-                                    'data-test-subj': 'automationDeleteButton',
-                                    ...getEbtProps({
-                                      action: NIGHTSHIFT_EBT_ACTIONS.DELETE_AUTOMATION,
-                                      element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
-                                    }),
-                                    onClick: () => {
-                                      onDelete?.(automation);
-                                      setIsActionsOpen(false);
-                                    },
+                                      },
+                                      { isSeparator: true as const, key: 'divider' },
+                                    ]
+                                  : []),
+                                {
+                                  name: labels.delete,
+                                  icon: deleteActionIcon,
+                                  color: 'danger',
+                                  'data-test-subj': 'automationDeleteButton',
+                                  ...getEbtProps({
+                                    action: NIGHTSHIFT_EBT_ACTIONS.DELETE_AUTOMATION,
+                                    element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                                  }),
+                                  onClick: () => {
+                                    onDelete?.(automation);
+                                    setIsActionsOpen(false);
                                   },
-                                ],
-                              },
-                            ]}
-                          />
-                        </EuiPopover>
-                      </>
-                    )
-                  )}
-                </EuiFlexGroup>
-              </EuiFlyoutFooter>
-            )}
+                                },
+                              ],
+                            },
+                          ]}
+                        />
+                      </EuiPopover>
+                    </>
+                  )
+                )}
+              </EuiFlexGroup>
+            </EuiFlyoutFooter>
           </>
         )}
       </div>

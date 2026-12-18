@@ -6,13 +6,48 @@
  */
 
 import React from 'react';
+import { EuiFlyout, EuiFlyoutBody, EuiLoadingElastic } from '@elastic/eui';
+import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import type { CoreStart } from '@kbn/core/public';
 import type {
   AgenticInvestigationsPublicPluginSetup,
   ViaFlyoutProps,
 } from '@kbn/agentic-investigations-plugin/public';
 import { NIGHTSHIFT_AUTOMATION_LOCATOR_ID } from '@kbn/deeplinks-observability';
+import { i18n } from '@kbn/i18n';
 import type { NightshiftStartDependencies } from '../../../types';
+
+const STATUS_FLYOUT_TITLE = i18n.translate('xpack.nightshift.flyout.automationFlyoutTitle', {
+  defaultMessage: 'Automation',
+});
+
+export const AutomationStatusFlyout = ({
+  onClose,
+  children,
+}: {
+  onClose: () => void;
+  children: React.ReactNode;
+}) => (
+  <EuiFlyout
+    type="overlay"
+    size={780}
+    ownFocus={false}
+    session="start"
+    historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
+    onClose={onClose}
+    flyoutMenuProps={{ title: STATUS_FLYOUT_TITLE }}
+    aria-label={STATUS_FLYOUT_TITLE}
+    data-test-subj="nightshiftAutomationFlyoutStatus"
+  >
+    <EuiFlyoutBody>{children}</EuiFlyoutBody>
+  </EuiFlyout>
+);
+
+export const AutomationLoadingFlyout = ({ onClose }: { onClose: () => void }) => (
+  <AutomationStatusFlyout onClose={onClose}>
+    <EuiLoadingElastic size="xl" data-test-subj="nightshiftAutomationFlyoutLoading" />
+  </AutomationStatusFlyout>
+);
 
 // The plugin entry loads on every page, so it imports this file with `import()` rather than
 // statically, and the flyout itself loads through `React.lazy` only when one opens.
@@ -40,7 +75,7 @@ export const registerAutomationFlyout = ({
   canOpen: () => boolean;
 }): void => {
   const AutomationFlyoutForLocator = ({ params, onClose }: ViaFlyoutProps) => (
-    <React.Suspense fallback={null}>
+    <React.Suspense fallback={<AutomationLoadingFlyout onClose={onClose} />}>
       <LazyAutomationFlyoutHost
         automationId={getAutomationId(params)}
         onClose={onClose}

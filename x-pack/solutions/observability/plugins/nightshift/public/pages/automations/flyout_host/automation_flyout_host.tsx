@@ -7,7 +7,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { EuiEmptyPrompt, EuiFlyout, EuiFlyoutBody } from '@elastic/eui';
+import { EuiEmptyPrompt } from '@elastic/eui';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
@@ -15,12 +15,10 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { useFetchAutomations } from '../../../data/automations/use_automations';
 import type { NightshiftStartDependencies } from '../../../types';
-import {
-  AutomationDetailFlyout,
-  HOSTED_FLYOUT_TITLE,
-} from '../detail_flyout/automation_detail_flyout';
+import { AutomationDetailFlyout } from '../detail_flyout/automation_detail_flyout';
 import { useAutomationUsage } from '../hooks/use_automation_usage';
 import { listLabels } from '../list/translations';
+import { AutomationLoadingFlyout, AutomationStatusFlyout } from './lazy_automation_flyout';
 
 const UNAVAILABLE_TITLE = i18n.translate('xpack.nightshift.flyout.automationUnavailableTitle', {
   defaultMessage: 'Unable to load the automation',
@@ -30,38 +28,28 @@ const UNAVAILABLE_BODY = i18n.translate('xpack.nightshift.flyout.automationUnava
 });
 
 const AutomationUnavailableFlyout = ({ onClose }: { onClose: () => void }) => (
-  <EuiFlyout
-    type="overlay"
-    size={780}
-    ownFocus={false}
-    session="start"
-    historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
-    onClose={onClose}
-    flyoutMenuProps={{ title: HOSTED_FLYOUT_TITLE }}
-    aria-label={HOSTED_FLYOUT_TITLE}
-    data-test-subj="nightshiftAutomationFlyoutStatus"
-  >
-    <EuiFlyoutBody>
-      <EuiEmptyPrompt
-        iconType="warning"
-        color="danger"
-        title={<h3>{UNAVAILABLE_TITLE}</h3>}
-        body={<p>{UNAVAILABLE_BODY}</p>}
-        data-test-subj="nightshiftAutomationFlyoutError"
-      />
-    </EuiFlyoutBody>
-  </EuiFlyout>
+  <AutomationStatusFlyout onClose={onClose}>
+    <EuiEmptyPrompt
+      iconType="warning"
+      color="danger"
+      title={<h3>{UNAVAILABLE_TITLE}</h3>}
+      body={<p>{UNAVAILABLE_BODY}</p>}
+      data-test-subj="nightshiftAutomationFlyoutError"
+    />
+  </AutomationStatusFlyout>
 );
 
 const AutomationFlyoutById = ({
   automationId,
+  isReady,
   onClose,
 }: {
   automationId?: string;
+  isReady: boolean;
   onClose: () => void;
 }) => {
   const [isRunsTab, setIsRunsTab] = useState(false);
-  const { data, isError } = useFetchAutomations();
+  const { data, isError } = useFetchAutomations({ enabled: isReady });
   const automations = useMemo(() => data?.automations ?? [], [data?.automations]);
   const [openedAt] = useState(() => Date.now());
   const { runRange, usedToday } = useAutomationUsage(
@@ -73,7 +61,11 @@ const AutomationFlyoutById = ({
 
   if (!automation) {
     const isUnavailable = isError || automationId === undefined || data !== undefined;
-    return isUnavailable ? <AutomationUnavailableFlyout onClose={onClose} /> : null;
+    return isUnavailable ? (
+      <AutomationUnavailableFlyout onClose={onClose} />
+    ) : (
+      <AutomationLoadingFlyout onClose={onClose} />
+    );
   }
   return (
     <AutomationDetailFlyout
@@ -133,7 +125,7 @@ export const AutomationFlyoutHost = ({
     <KibanaContextProvider services={services}>
       <QueryClientProvider client={queryClient}>
         <MemoryRouter>
-          {isReady && <AutomationFlyoutById automationId={automationId} onClose={onClose} />}
+          <AutomationFlyoutById automationId={automationId} isReady={isReady} onClose={onClose} />
         </MemoryRouter>
       </QueryClientProvider>
     </KibanaContextProvider>
