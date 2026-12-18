@@ -7,11 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { DateRounding } from './date_rounding';
 
 /** The interval parameter of a DSL `date_histogram` aggregation. */
 export type DateHistogramInterval =
-  | { readonly calendar_interval: string }
+  | { readonly calendar_interval: estypes.AggregationsCalendarInterval }
   | { readonly fixed_interval: string };
 
 const SECOND_MS = 1e3;
@@ -27,7 +28,7 @@ const FIXED_UNIT_MS: Readonly<Record<string, number>> = {
 };
 
 // Calendar seconds, minutes and hours start on local boundaries of their unit, like fixed widths.
-const CALENDAR_INTERVALS: Readonly<Record<string, DateRounding>> = {
+const CALENDAR_INTERVALS: Readonly<Record<estypes.AggregationsCalendarInterval, DateRounding>> = {
   '1s': { kind: 'fixed', widthMs: SECOND_MS },
   second: { kind: 'fixed', widthMs: SECOND_MS },
   '1m': { kind: 'fixed', widthMs: MINUTE_MS },
@@ -49,7 +50,7 @@ const CALENDAR_INTERVALS: Readonly<Record<string, DateRounding>> = {
 /**
  * Rounding for a DSL `date_histogram` interval. The parameter decides the rounding, so
  * `calendar_interval: 1d` is a calendar day while `fixed_interval: 1d` is a fixed 24 hours.
- * Returns `undefined` for intervals `date_histogram` rejects, such as `calendar_interval: 3M`.
+ * Returns `undefined` for fixed intervals `date_histogram` rejects, such as `fixed_interval: 1w`.
  */
 export const toDslDateRounding = (interval: DateHistogramInterval): DateRounding | undefined => {
   if ('calendar_interval' in interval) {

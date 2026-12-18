@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import { toDslDateRounding } from './date_histogram_rounding';
 import type { DateRounding } from './date_rounding';
 import { countBuckets } from './date_rounding';
@@ -18,11 +19,13 @@ export interface ZonedDateRange {
   readonly timeZone: IanaTimeZone;
 }
 
-export interface DateInterval {
-  readonly expression: string;
-  readonly kind: 'calendar' | 'fixed';
-  readonly nominalMs: number;
-}
+export type DateInterval =
+  | {
+      readonly expression: estypes.AggregationsCalendarInterval;
+      readonly kind: 'calendar';
+      readonly nominalMs: number;
+    }
+  | { readonly expression: string; readonly kind: 'fixed'; readonly nominalMs: number };
 
 const SECOND_MS = 1e3;
 const MINUTE_MS = 6e4;
@@ -32,7 +35,10 @@ const WEEK_MS = 6048e5;
 const MONTH_MS = 30 * DAY_MS;
 const YEAR_MS = 365 * DAY_MS;
 
-const calendar = (expression: string, nominalMs: number): DateInterval => ({
+const calendar = (
+  expression: estypes.AggregationsCalendarInterval,
+  nominalMs: number
+): DateInterval => ({
   expression,
   kind: 'calendar',
   nominalMs,

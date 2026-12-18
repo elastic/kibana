@@ -32,7 +32,10 @@ const fixed = (expression: string, nominalMs: number): DateInterval => ({
   nominalMs,
 });
 
-const calendar = (expression: string, nominalMs: number): DateInterval => ({
+const calendar = (
+  expression: estypes.AggregationsCalendarInterval,
+  nominalMs: number
+): DateInterval => ({
   expression,
   kind: 'calendar',
   nominalMs,
@@ -236,7 +239,7 @@ const histogramParams = (
   interval: DateInterval
 ): Pick<estypes.AggregationsDateHistogramAggregation, 'calendar_interval' | 'fixed_interval'> =>
   interval.kind === 'calendar'
-    ? { calendar_interval: interval.expression as estypes.AggregationsCalendarInterval }
+    ? { calendar_interval: interval.expression }
     : { fixed_interval: interval.expression };
 
 /** Non-empty `date_histogram` buckets per interval for the documents in `range`. */

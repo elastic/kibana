@@ -133,7 +133,7 @@ describe('pickDateRounding', () => {
       to: Date.parse('2024-09-10T03:00:00.000Z'),
       timeZone: ianaTimeZone('America/Santiago'),
     };
-    const oneDay = { expression: '1d', kind: 'calendar' as const, nominalMs: day };
+    const oneDay = { expression: '1d', kind: 'calendar', nominalMs: day } as const;
     expect(fitsInBuckets(oneDay, range, 3)).toBe(true);
     expect(fitsInBuckets(oneDay, range, 2)).toBe(false);
   });
@@ -144,7 +144,7 @@ describe('pickDateRounding', () => {
       to: Date.parse('1975-08-01T12:00:00.000Z'),
       timeZone: ianaTimeZone('America/Guyana'),
     };
-    const oneDay = { expression: '1d', kind: 'calendar' as const, nominalMs: day };
+    const oneDay = { expression: '1d', kind: 'calendar', nominalMs: day } as const;
     expect(fitsInBuckets(oneDay, range, 2)).toBe(true);
     expect(fitsInBuckets(oneDay, range, 1)).toBe(false);
   });

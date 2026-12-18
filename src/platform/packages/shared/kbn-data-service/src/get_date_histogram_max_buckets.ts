@@ -19,9 +19,8 @@ export const DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS = 100;
  */
 export function getDateHistogramMaxBuckets(getConfig: GetConfigFn): number {
   const barTarget = getConfig<unknown>(UI_SETTINGS.HISTOGRAM_BAR_TARGET);
-  return typeof barTarget === 'number' &&
-    Number.isInteger(barTarget) &&
-    barTarget > DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS
-    ? barTarget
-    : DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS;
+  if (typeof barTarget !== 'number' || !Number.isInteger(barTarget)) {
+    return DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS;
+  }
+  return Math.max(DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS, barTarget);
 }

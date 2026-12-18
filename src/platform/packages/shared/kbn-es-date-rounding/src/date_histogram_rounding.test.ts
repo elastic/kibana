@@ -20,7 +20,7 @@ describe('toDslDateRounding', () => {
     ['1M', { kind: 'calendar', unit: 'month', amount: 1 }],
     ['1q', { kind: 'calendar', unit: 'month', amount: 3 }],
     ['year', { kind: 'calendar', unit: 'year', amount: 1 }],
-  ])('maps calendar_interval %s', (calendarInterval, expected) => {
+  ] as const)('maps calendar_interval %s', (calendarInterval, expected) => {
     expect(toDslDateRounding({ calendar_interval: calendarInterval })).toEqual(expected);
   });
 
@@ -45,13 +45,6 @@ describe('toDslDateRounding', () => {
     });
     expect(toEsqlBucketRounding('1d')).toEqual({ kind: 'calendar', unit: 'day', amount: 1 });
   });
-
-  it.each([{ calendar_interval: '3M' }, { calendar_interval: '2d' }, { calendar_interval: '' }])(
-    'rejects %p',
-    (interval) => {
-      expect(toDslDateRounding(interval)).toBeUndefined();
-    }
-  );
 
   it.each([{ fixed_interval: '1w' }, { fixed_interval: '1M' }, { fixed_interval: '0h' }])(
     'rejects %p',
