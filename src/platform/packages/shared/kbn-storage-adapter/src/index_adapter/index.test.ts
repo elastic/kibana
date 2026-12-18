@@ -13,6 +13,7 @@ import { errors } from '@elastic/elasticsearch';
 import { esql } from '@elastic/esql';
 import type { StorageClientBulkRequest, StorageTransportOptions } from '../..';
 import { StorageIndexAdapter, type StorageSettings } from '../..';
+import { MAX_RETRIES } from './retry_transient_es_errors';
 
 const createLoggerMock = (): jest.Mocked<Logger> => {
   const logger = {
@@ -689,5 +690,74 @@ describe('StorageIndexAdapter - esql method', () => {
     await esqlPromise;
 
     expect(esqlQuery).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('StorageIndexAdapter - template simulation retries', () => {
+  let esClient: jest.Mocked<ElasticsearchClient>;
+  let loggerMock: jest.Mocked<Logger>;
+
+  beforeEach(() => {
+    esClient = createMockEsClient();
+    loggerMock = createLoggerMock();
+    (esClient.indices.get as jest.Mock).mockResolvedValue({
+      'test_index-000001': {
+        mappings: { _meta: { version: 'old' } },
+        aliases: { test_index: { is_write_index: true } },
+      },
+    });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('waits at least 500ms before retrying an incomplete template simulation', async () => {
+    jest.useFakeTimers();
+    const minimumDelayMs = 500;
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
+    (esClient.indices.simulateIndexTemplate as jest.Mock)
+      .mockResolvedValueOnce({})
+      .mockResolvedValue({
+        template: {
+          mappings: { dynamic: 'strict' },
+        },
+      });
+
+    try {
+      const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+      const write = adapter.getClient().index({ id: 'doc1', document: { foo: 'bar' } });
+      const assertion = expect(write).resolves.toBeDefined();
+      await jest.advanceTimersByTimeAsync(minimumDelayMs - 1);
+      expect(esClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(esClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(2);
+      await assertion;
+
+      expect(esClient.indices.putMapping).toHaveBeenCalledWith({
+        index: 'test_index-000001',
+        dynamic: 'strict',
+      });
+      expect(esClient.index).toHaveBeenCalledTimes(1);
+    } finally {
+      randomSpy.mockRestore();
+    }
+  });
+
+  it('fails after the retry budget when index template simulation has no mappings', async () => {
+    jest.useFakeTimers();
+    (esClient.indices.simulateIndexTemplate as jest.Mock).mockResolvedValue({});
+
+    const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
+    const write = adapter.getClient().index({ id: 'doc1', document: { foo: 'bar' } });
+    const assertion = expect(write).rejects.toThrow(
+      /index template simulation returned an incomplete response after 4 attempts: template simulation for storage \[test_index\] did not include mappings/
+    );
+    await jest.advanceTimersByTimeAsync(60_000);
+    await assertion;
+
+    expect(esClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(MAX_RETRIES + 1);
+    expect(esClient.indices.putMapping).not.toHaveBeenCalled();
+    expect(esClient.index).not.toHaveBeenCalled();
   });
 });
