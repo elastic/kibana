@@ -342,6 +342,31 @@ describe('EntityCategoryResults', () => {
     expect(screen.queryByRole('button', { name: RETRY_LABEL })).not.toBeInTheDocument();
   });
 
+  it('leaves out a type whose id looks like the category but declares none', async () => {
+    const fixtureClient = createFixtureEntityInventoryApiClient();
+    const { types } = await fixtureClient.getTypes({});
+    const deployment = types.find(({ type }) => type === 'k8s.deployment')!;
+    const getTypes = async () => ({
+      types: [
+        ...types,
+        { ...deployment, type: 'k8s.statefulset', name: 'K8s StatefulSet', category: undefined },
+      ],
+    });
+    const getEntities = jest.fn(fixtureClient.getEntities);
+    renderResults({ ...fixtureClient, getTypes, getEntities }, 'kubernetes');
+
+    expect(await screen.findByTestId('entityInventoryTable')).toHaveAttribute(
+      'data-entity-type',
+      'k8s.deployment'
+    );
+    expect(screen.getAllByTestId('entityInventoryTable')).toHaveLength(1);
+    expect(getEntities).not.toHaveBeenCalledWith(
+      'k8s.statefulset',
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
   it('shows the columns and rows of the new type when the type changes', async () => {
     const { showCategory } = renderResults(createFixtureEntityInventoryApiClient());
     expect(await screen.findByTestId('dataGridHeaderCell-host.name')).toBeInTheDocument();
