@@ -20,6 +20,7 @@ import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toAsCodeQuery } from '@kbn/as-code-shared-transforms';
 import {
   dashboardStateToAttachmentData,
+  type AttachmentPanel,
   isSection,
   PANEL_SETTINGS_KEYS,
   panelToVisualizationData,
@@ -46,7 +47,9 @@ import {
   apiHasSerializableState,
   apiHasType,
   apiHasUniqueId,
+  apiPublishesApproximation,
   apiPublishesDataSources,
+  apiPublishesProjectRouting,
   apiPublishesTimeRange,
   apiPublishesTimeslice,
   apiPublishesTitle,
@@ -149,7 +152,7 @@ const describeDataViews = (embeddable: unknown): string => {
     : '';
 };
 
-/** The query, filters and ES|QL variables of the page that apply to the panel. */
+/** The query, filters, ES|QL variables, approximation and project routing of the page that apply to the panel. */
 const getPageContext = (embeddable: unknown): VisualizationContext => {
   const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
   const panelId = apiHasUniqueId(embeddable) ? embeddable.uuid : undefined;
@@ -162,9 +165,16 @@ const getPageContext = (embeddable: unknown): VisualizationContext => {
         .filter(appliesToPanel)
         .map(({ key, value, type }) => ({ key, value, type }))
     : [];
-  if (!apiPublishesUnifiedSearch(parent)) {
-    return esqlVariables.length ? { esql_variables: esqlVariables } : {};
-  }
+  const isApproximate = apiPublishesApproximation(parent) && parent.isApproximate$.getValue();
+  const projectRouting = apiPublishesProjectRouting(parent)
+    ? parent.projectRouting$.getValue()
+    : undefined;
+  const pageContext: VisualizationContext = {
+    ...(esqlVariables.length && { esql_variables: esqlVariables }),
+    ...(isApproximate && { is_approximate: true }),
+    ...(projectRouting && { project_routing: projectRouting }),
+  };
+  if (!apiPublishesUnifiedSearch(parent)) return pageContext;
   const parentQuery = parent.query$.getValue();
   const query = isOfQueryType(parentQuery) ? toAsCodeQuery(parentQuery) : undefined;
   // Drop the pinned state so fromStoredFilters keeps pinned filters.
@@ -177,33 +187,41 @@ const getPageContext = (embeddable: unknown): VisualizationContext => {
   return {
     ...(query?.expression && { query }),
     ...(filters?.length && { filters }),
-    ...(esqlVariables.length && { esql_variables: esqlVariables }),
+    ...pageContext,
   };
 };
 
-/** The open dashboard's controls, and the dashboard attachment panel the copy links to. */
+interface DashboardContext {
+  context: VisualizationContext;
+  /** Where the panel sits in the open dashboard. */
+  grid?: AttachmentPanel['grid'];
+  link?: PanelLink;
+}
+
+/** The open dashboard's controls, the panel's place in it, and the dashboard attachment panel the copy links to. */
 const getDashboardContext = (
   embeddable: CopyablePanel,
   dashboardApi: DashboardApi,
   dashboardAttachmentId: string | undefined
-): { context: VisualizationContext; link?: PanelLink } => {
+): DashboardContext => {
   const { panels, pinned_panels: controls } = dashboardStateToAttachmentData(
     dashboardApi.getSerializedState().attributes
   );
   const context = controls?.length ? { controls } : {};
-  if (!dashboardAttachmentId) return { context };
-  const panelIds = panels.flatMap((widget) =>
-    isSection(widget) ? widget.panels.map(({ id }) => id) : [widget.id]
-  );
-  const panelId = [embeddable.uuid, toLegacyVegaPanelId(embeddable.uuid)].find((id) =>
-    panelIds.includes(id)
-  );
-  return panelId ? { context, link: { dashboardAttachmentId, panelId } } : { context };
+  const dashboardPanels = panels.flatMap((widget) => (isSection(widget) ? widget.panels : [widget]));
+  const panel = [embeddable.uuid, toLegacyVegaPanelId(embeddable.uuid)]
+    .map((id) => dashboardPanels.find((dashboardPanel) => dashboardPanel.id === id))
+    .find(Boolean);
+  if (!panel) return { context };
+  const { grid, id: panelId } = panel;
+  return dashboardAttachmentId
+    ? { context, grid, link: { dashboardAttachmentId, panelId } }
+    : { context, grid };
 };
 
 const buildPanelCopy = (
   embeddable: CopyablePanel,
-  dashboardContext?: { context: VisualizationContext; link?: PanelLink },
+  dashboardContext?: DashboardContext,
   draft?: CustomContentState
 ): VisualizationAttachmentInput => {
   const timeRange = getTimeRange(embeddable);
@@ -219,7 +237,11 @@ const buildPanelCopy = (
     : {
         type: VISUALIZATION_ATTACHMENT_TYPE,
         data: panelToVisualizationData(
-          { type: embeddable.type, config: getPanelState(embeddable, draft) },
+          {
+            type: embeddable.type,
+            config: getPanelState(embeddable, draft),
+            grid: dashboardContext?.grid,
+          },
           { title: getPanelTitle(embeddable), query: dataSourceDescription, time_range: timeRange }
         ),
       };

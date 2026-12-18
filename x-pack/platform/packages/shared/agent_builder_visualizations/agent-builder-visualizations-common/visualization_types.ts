@@ -32,6 +32,10 @@ export interface VisualizationContext {
   /** Pinned controls; their type is in the dashboards common package, which depends on this one. */
   controls?: Array<Record<string, unknown>>;
   esql_variables?: Array<Pick<ESQLControlVariable, 'key' | 'value' | 'type'>>;
+  /** Whether the page ran ES|QL queries with approximation. */
+  is_approximate?: boolean;
+  /** The cross-project search routing of the page. */
+  project_routing?: string;
 }
 
 interface VisualizationAttachmentDataBase {

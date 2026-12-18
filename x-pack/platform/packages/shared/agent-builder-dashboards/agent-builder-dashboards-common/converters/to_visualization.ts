@@ -5,13 +5,19 @@
  * 2.0.
  */
 
-import { pick } from 'lodash';
+import { clamp, pick } from 'lodash';
 import type { DashboardPanel } from '@kbn/as-code-dashboard-schema';
 import {
   buildLensChartAttachment,
   type VisualizationAttachmentData,
 } from '@kbn/agent-builder-visualizations-common';
-import { CUSTOM_CONTENT_EMBEDDABLE_TYPE, type CustomContentState } from '@kbn/custom-content-common';
+import {
+  CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+  CUSTOM_CONTENT_MAX_HEIGHT,
+  CUSTOM_CONTENT_MIN_HEIGHT,
+  type CustomContentState,
+} from '@kbn/custom-content-common';
+import { DASHBOARD_GRID_MARGIN_SIZE, DASHBOARD_GRID_ROW_HEIGHT } from '@kbn/dashboard-constants';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { isLensAPIFormat, LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
@@ -27,12 +33,20 @@ interface PanelCopyOptions {
   time_range?: { from: string; to: string };
 }
 
+/** The pixel height of a panel `rows` grid rows tall, within the bounds of a custom content copy. */
+const getPanelHeight = (rows: number): number =>
+  clamp(
+    rows * DASHBOARD_GRID_ROW_HEIGHT + (rows - 1) * DASHBOARD_GRID_MARGIN_SIZE,
+    CUSTOM_CONTENT_MIN_HEIGHT,
+    CUSTOM_CONTENT_MAX_HEIGHT
+  );
+
 /**
  * Copies the serialized state of a panel into visualization attachment data: a by-value Lens, Vega
  * or custom content panel keeps its renderer, any other panel is stored as an embeddable.
  */
 export const panelToVisualizationData = (
-  panel: Pick<DashboardPanel, 'type' | 'config'>,
+  panel: Pick<DashboardPanel, 'type' | 'config'> & { grid?: { h?: number } },
   { title, query = '', time_range }: PanelCopyOptions = {}
 ): VisualizationAttachmentData => {
   const { type, config } = toAttachmentPanelContent(panel);
@@ -65,7 +79,11 @@ export const panelToVisualizationData = (
     return {
       ...shared,
       renderer: 'custom_content',
-      visualization: { template, ...(title && { title }) },
+      visualization: {
+        template,
+        ...(title && { title }),
+        ...(panel.grid?.h && { height: getPanelHeight(panel.grid.h) }),
+      },
       ...(esql?.length && { esql }),
     };
   }

@@ -24,6 +24,7 @@
     "@kbn/lens-common",
     "@kbn/visualizations-common",
     "@kbn/presentation-publishing-schemas",
-    "@kbn/custom-content-common"
+    "@kbn/custom-content-common",
+    "@kbn/dashboard-constants"
   ]
 }

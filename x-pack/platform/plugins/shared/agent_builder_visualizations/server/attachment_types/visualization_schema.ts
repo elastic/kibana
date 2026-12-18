@@ -59,6 +59,8 @@ const getSharedFields = () => ({
         )
         .max(100)
         .optional(),
+      is_approximate: z.boolean().optional(),
+      project_routing: z.string().max(1024).optional(),
     })
     .optional(),
   request_id: z.string().max(256).optional(),
