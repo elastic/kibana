@@ -305,6 +305,8 @@ export interface EsqlRequestBody {
   query: string;
   params: NamedParams;
   include_execution_metadata: true;
+  /** Query DSL that narrows the documents the query runs on; absent when nothing narrows them. */
+  filter?: estypes.QueryDslQueryContainer;
 }
 
 /** One probe the planning ran, and what it decided. */

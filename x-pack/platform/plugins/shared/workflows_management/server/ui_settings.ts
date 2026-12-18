@@ -11,9 +11,9 @@ import { i18n } from '@kbn/i18n';
 import {
   WORKFLOWS_ERROR_PANEL_AI_DIAGNOSE_SETTING_ID,
   WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
+  WORKFLOWS_FORMS_ENABLED_SETTING_ID,
   WORKFLOWS_GLOBAL_EXECUTIONS_VIEW_ENABLED_SETTING_ID,
   WORKFLOWS_LIBRARY_ENABLED_SETTING_ID,
-  WORKFLOWS_PAGES_ENABLED_SETTING_ID,
   WORKFLOWS_UI_SETTING_ID,
   WORKFLOWS_UI_SHOW_MANAGED_WORKFLOWS_SETTING_ID,
 } from '@kbn/workflows/common/constants';
@@ -23,7 +23,7 @@ import { WORKFLOWS_DOCUMENTATION_URL } from '../common';
 export const registerUISettings = (
   { uiSettings }: CoreSetup,
   plugins: WorkflowsServerPluginSetupDeps,
-  { pagesEnabled }: { pagesEnabled: boolean } = { pagesEnabled: false }
+  { formsEnabled }: { formsEnabled: boolean } = { formsEnabled: false }
 ) => {
   let licenseText = '';
 
@@ -132,16 +132,16 @@ export const registerUISettings = (
     },
   });
 
-  // TODO: register unconditionally when pages graduate, like the `workflow-page` type.
-  if (pagesEnabled) {
+  // TODO: register unconditionally when forms graduate, like the `workflow-form` type.
+  if (formsEnabled) {
     uiSettings.registerGlobal({
-      [WORKFLOWS_PAGES_ENABLED_SETTING_ID]: {
-        name: i18n.translate('workflows.uiSettings.pagesEnabled.name', {
-          defaultMessage: 'Workflow pages',
+      [WORKFLOWS_FORMS_ENABLED_SETTING_ID]: {
+        name: i18n.translate('workflows.uiSettings.formsEnabled.name', {
+          defaultMessage: 'Workflow forms',
         }),
-        description: i18n.translate('workflows.uiSettings.pagesEnabled.description', {
+        description: i18n.translate('workflows.uiSettings.formsEnabled.description', {
           defaultMessage:
-            'Serves public workflow pages. Turn it off to take every page offline at once.',
+            'Serves public workflow forms. Turn it off to take every form offline at once.',
         }),
         schema: schema.boolean(),
         value: true,

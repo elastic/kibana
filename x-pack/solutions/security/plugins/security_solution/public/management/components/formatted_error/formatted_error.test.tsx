@@ -48,4 +48,24 @@ describe('When using the `FormattedError` component', () => {
       '400: some 400 errormessage: something bad happenat: some place'
     );
   });
+
+  it('should display a nested API response body value as JSON instead of throwing', () => {
+    const httpError = new Error('api foo') as IHttpFetchError;
+    Object.assign(httpError, {
+      name: 'foo',
+      request: {} as Request,
+      response: { status: '400', statusText: 'Bad Request' } as unknown as Response,
+      body: {
+        statusCode: 400,
+        message: 'missing capability',
+        attributes: { code: 'UNSUPPORTED_AGENT_CAPABILITY' },
+      },
+    });
+    error = httpError;
+    render();
+
+    expect(renderResult.getByTestId('test').textContent).toEqual(
+      '400: Bad RequeststatusCode: 400message: missing capabilityattributes: {"code":"UNSUPPORTED_AGENT_CAPABILITY"}'
+    );
+  });
 });
