@@ -30,6 +30,7 @@ describe('EvaluationSubject', () => {
   it('accepts a multi-turn subject with ordered turns and a scope', () => {
     const subject = {
       mode: 'multi-turn',
+      completed: true,
       turns: [
         { turn_id: 't1', conversation_id: 'default', trace_ids: [TRACE_ID] },
         {
@@ -45,6 +46,15 @@ describe('EvaluationSubject', () => {
     expect(EvaluationSubject.parse(subject)).toEqual(subject);
   });
 
+  it('requires multi-turn subjects to say whether the run completed', () => {
+    expect(
+      EvaluationSubject.safeParse({
+        mode: 'multi-turn',
+        turns: [{ turn_id: 't1', conversation_id: 'default', trace_ids: [TRACE_ID] }],
+      }).success
+    ).toBe(false);
+  });
+
   it('rejects multi-turn subjects that send traces instead of turns', () => {
     expect(
       EvaluationSubject.safeParse({ mode: 'multi-turn', traces: [{ trace_id: TRACE_ID }] }).success
@@ -55,12 +65,14 @@ describe('EvaluationSubject', () => {
     expect(
       EvaluationSubject.safeParse({
         mode: 'multi-turn',
+        completed: true,
         turns: [{ turn_id: 't1', conversation_id: 'default', trace_ids: [] }],
       }).success
     ).toBe(false);
     expect(
       EvaluationSubject.safeParse({
         mode: 'multi-turn',
+        completed: true,
         turns: [{ turn_id: 't1', conversation_id: 'default', trace_ids: ['not-a-trace'] }],
       }).success
     ).toBe(false);
@@ -72,7 +84,9 @@ describe('EvaluationSubject', () => {
       conversation_id: 'default',
       trace_ids: [TRACE_ID],
     }));
-    expect(EvaluationSubject.safeParse({ mode: 'multi-turn', turns }).success).toBe(false);
+    expect(
+      EvaluationSubject.safeParse({ mode: 'multi-turn', completed: true, turns }).success
+    ).toBe(false);
   });
 });
 

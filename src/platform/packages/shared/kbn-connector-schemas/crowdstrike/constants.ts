@@ -9,7 +9,7 @@
 import { i18n } from '@kbn/i18n';
 
 export const CONNECTOR_NAME = i18n.translate('connectors.crowdStrike.title', {
-  defaultMessage: 'CrowdStrike',
+  defaultMessage: 'CrowdStrike - Response Console',
 });
 export const CONNECTOR_ID = '.crowdstrike';
 export const API_MAX_RESULTS = 1000;

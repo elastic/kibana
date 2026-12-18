@@ -18,7 +18,7 @@
  * `digital_experience_mixed` includes this app too, so don't run both in one invocation.
  *
  * Scenario options: the same as `digital_experience_mobile` (platform, withManualSpans, scale,
- * seed).
+ * seed, trafficCurve, incidents, featureFlags). The app has shop-mobile's incident and flag.
  *
  * Run (the rollout starts 12 hours into the run, so a run of at least a day shows it):
  *   node scripts/synthtrace digital_experience_mobile_releases --from=now-24h --to=now

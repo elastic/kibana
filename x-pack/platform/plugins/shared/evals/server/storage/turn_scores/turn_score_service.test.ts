@@ -63,6 +63,18 @@ describe('TurnScoreService', () => {
     });
   });
 
+  it('escapes the separator the data stream reserves in id parts', async () => {
+    const { service, create } = setup();
+    create.mockResolvedValue({ items: [{ create: { status: 201 } }, { create: { status: 201 } }] });
+
+    await service.write({ ...buildRequest(), task_model: { id: 'conn::1' } }, ['default']);
+
+    const [{ documents }] = create.mock.calls[0];
+    expect(documents[0]._id).toBe(
+      'exp-1-suite-1-conn%3A%3A1-dataset-1-example-1-groundedness (per turn)-0-default-t1'
+    );
+  });
+
   it('skips the write when the request has no turn scores', async () => {
     const { service, create } = setup();
     expect(await service.write({ ...buildRequest(), turn_scores: undefined }, ['default'])).toEqual(

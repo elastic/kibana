@@ -6,7 +6,7 @@
  */
 
 import type {
-  MultiTurnDatasetConversation,
+  DatasetConversation,
   MultiTurnExampleInput,
   Transcript,
   TranscriptTurn,
@@ -27,9 +27,7 @@ export const MAX_EXAMPLE_TURNS = 200;
  * conversation has no turns, when a turn id repeats across conversations, or when the
  * example has more than {@link MAX_EXAMPLE_TURNS} turns in total.
  */
-export const getExampleConversations = (
-  input: MultiTurnExampleInput
-): MultiTurnDatasetConversation[] => {
+export const getExampleConversations = (input: MultiTurnExampleInput): DatasetConversation[] => {
   const { turns, conversations } = input;
   if (turns && conversations) {
     throw new Error(

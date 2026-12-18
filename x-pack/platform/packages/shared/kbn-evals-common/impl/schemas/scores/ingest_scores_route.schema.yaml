@@ -299,7 +299,7 @@ components:
           type: object
           properties:
             key:
-              $ref: '../multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/MultiTurnId'
+              $ref: '../multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/ConversationId'
           required:
             - key
           description: The example's conversation the turn belongs to.
@@ -307,7 +307,7 @@ components:
           type: object
           properties:
             id:
-              $ref: '../multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/MultiTurnId'
+              $ref: '../multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/TurnId'
             index:
               type: integer
               minimum: 0

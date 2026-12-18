@@ -134,8 +134,8 @@
       ]
     },
     {
-      "description": "a chosen turn missing from the transcript is an error",
-      "transcript": "failed_midway",
+      "description": "a chosen turn missing from a completed run is an error",
+      "transcript": "single_conversation",
       "scope": {
         "scope": "turn",
         "turn_ids": [
@@ -144,6 +144,20 @@
         ]
       },
       "expected_error": "Turns not found in the transcript: t9"
+    },
+    {
+      "description": "a chosen turn a failed run never reached is left out",
+      "transcript": "failed_midway",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "t1",
+          "t3"
+        ]
+      },
+      "expected_turn_ids": [
+        "t1"
+      ]
     },
     {
       "description": "no override uses the evaluator's default scope",

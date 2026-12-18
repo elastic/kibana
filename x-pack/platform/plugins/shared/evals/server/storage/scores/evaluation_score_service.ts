@@ -10,6 +10,7 @@ import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { AnyIDataStreamClient, ClientSearchRequest } from '@kbn/data-streams';
 import type { EvaluationScoreDocument, IngestScoresRequestBody } from '@kbn/evals-common';
 import { EvaluationIndices } from '@kbn/evals-common';
+import { composeDocumentId } from '../shared/document_id';
 import { DEFAULT_SUITE_ID, toScoreRunFields } from './score_run_fields';
 import { EMPTY_WRITE_RESULT, summarizeCreateResponse, type WriteResult } from './write_result';
 
@@ -19,7 +20,7 @@ type DataStreamSearchResponse = Awaited<ReturnType<AnyIDataStreamClient['search'
 
 export const computeScoreDocumentId = (document: EvaluationScoreDocument): string => {
   const suiteId = document.metadata?.suite_id ?? DEFAULT_SUITE_ID;
-  return [
+  return composeDocumentId([
     document.experiment_id,
     suiteId,
     document.task.model.id,
@@ -27,7 +28,7 @@ export const computeScoreDocumentId = (document: EvaluationScoreDocument): strin
     document.example.id,
     document.evaluator.name,
     document.task.repetition_index,
-  ].join('-');
+  ]);
 };
 
 type IngestScore = IngestScoresRequestBody['scores'][number];

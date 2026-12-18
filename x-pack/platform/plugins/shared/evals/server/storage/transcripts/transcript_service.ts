@@ -28,6 +28,7 @@ import {
   type WriteResult,
 } from '../scores/write_result';
 import { limitTranscriptSize, MAX_TRANSCRIPT_BYTES } from './limit_transcript_size';
+import { composeDocumentId } from '../shared/document_id';
 
 export interface TranscriptStats {
   conversation_count: number;
@@ -56,14 +57,14 @@ export const computeTranscriptDocumentId = (
     task: Pick<TranscriptDocument['task'], 'model' | 'repetition_index'>;
   }
 ): string =>
-  [
+  composeDocumentId([
     document.experiment_id,
     document.metadata?.suite_id ?? DEFAULT_SUITE_ID,
     document.task.model.id,
     document.example.dataset.id,
     document.example.id,
     document.task.repetition_index,
-  ].join('-');
+  ]);
 
 const toStats = (
   transcript: Transcript,

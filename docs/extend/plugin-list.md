@@ -290,4 +290,5 @@ mapped_pages:
 | [webCrawler](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/web_crawler/README.mdx) | This plugin will crawl a website into an Elasticsearch index. |
 | [workflowsExecutionEngine](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/workflows_execution_engine/README.md) | Stateless execution engine for workflows. |
 | [workflowsExtensions](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/workflows_extensions/README.md) | Extension point registry for workflow extensions. This plugin provides a centralized location for registering custom workflow extensions, including step types. |
+| [workflowsForms](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/workflows_forms/README.md) | The public, chromeless app that renders Workflow Forms. It loads on anonymous pages. |
 | [workflowsManagement](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/workflows_management/README.md) | This plugin contains the Workflows management application and APIs. |

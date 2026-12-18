@@ -33,6 +33,7 @@ export interface DigitalExperienceRouteElements {
   applicationOutlet: ReactElement;
   sessionDetail: ReactElement;
   frustration: ReactElement;
+  versions: ReactElement;
   sessions: ReactElement;
   errors: ReactElement;
   network: ReactElement;
@@ -50,6 +51,7 @@ const emptyElements: DigitalExperienceRouteElements = {
   applicationOutlet: emptyElement,
   sessionDetail: emptyElement,
   frustration: emptyElement,
+  versions: emptyElement,
   sessions: emptyElement,
   errors: emptyElement,
   network: emptyElement,
@@ -109,6 +111,8 @@ export const createDigitalExperienceRoutes = (
                 crashKind: t.literal('freezes'),
                 // The Crashes tab's KQL query, apart from the Overview's: other fields.
                 crashesKuery: overviewQueryProps.kuery,
+                // The Network tab's KQL query, apart from the Overview's: the request spans' fields.
+                networkKuery: overviewQueryProps.kuery,
               }),
             ]),
           }),
@@ -128,6 +132,9 @@ export const createDigitalExperienceRoutes = (
             },
             '/{serviceName}/frustration': {
               element: elements.frustration,
+            },
+            '/{serviceName}/versions': {
+              element: elements.versions,
             },
             [SESSIONS_ROUTE]: {
               element: elements.sessions,

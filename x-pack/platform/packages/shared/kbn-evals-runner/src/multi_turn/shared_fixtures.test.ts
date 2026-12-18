@@ -88,15 +88,14 @@ describe('shared multi-turn fixtures', () => {
           defaultScope,
           override: 'scope' in testCase ? EvaluatorScopeConfig.parse(testCase.scope) : undefined,
         });
-        const derivedName = deriveScoreName({
-          evaluatorName: testCase.evaluator_name,
-          defaultScope,
-          config,
-        });
         const compose = () =>
           composeScopedScoreName({
             evaluatorName: testCase.evaluator_name,
-            derivedName,
+            derivedName: deriveScoreName({
+              evaluatorName: testCase.evaluator_name,
+              defaultScope,
+              config,
+            }),
             scoreName: ('sub_score' in testCase && testCase.sub_score) || testCase.evaluator_name,
           });
         if ('expected_error' in testCase) {

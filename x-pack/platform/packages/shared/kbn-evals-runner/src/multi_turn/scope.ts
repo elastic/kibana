@@ -39,7 +39,8 @@ export const resolveScopeConfig = ({
 }): ResolvedScopeConfig => {
   const scope = override?.scope ?? defaultScope ?? DEFAULT_EVALUATOR_SCOPE;
   const combine = override?.combine ?? DEFAULT_TURN_SCORE_COMBINE;
-  // Sorted and deduplicated, so one selection always has one score name.
+  // Sorted and deduplicated, so one selection always has one score name. Sorted by UTF-16 code
+  // unit, JavaScript's default, which other clients must match since the order feeds the name hash.
   const turnIds =
     scope === 'turn' && override?.turn_ids?.length
       ? [...new Set(override.turn_ids)].sort()
@@ -66,8 +67,8 @@ export const ranToCompletion = (transcript: Transcript): boolean => {
  * - `turn`: every turn that ran, or the chosen ones.
  *
  * A failed run yields no turns for the first two, so its score is unavailable rather than
- * graded against an earlier turn or a truncated conversation. Throws when a chosen turn id is
- * not in the transcript.
+ * graded against an earlier turn or a truncated conversation. Chosen turns a failed run never
+ * reached are left out; in a completed run they are a mistake, so it throws.
  */
 export const selectTurns = (
   transcript: Transcript,
@@ -88,7 +89,7 @@ export const selectTurns = (
       const wanted = new Set(turnIds);
       const selected = turns.filter(({ id }) => wanted.has(id));
       const missing = turnIds.filter((id) => !selected.some((turn) => turn.id === id));
-      if (missing.length > 0) {
+      if (missing.length > 0 && ranToCompletion(transcript)) {
         throw new Error(`Turns not found in the transcript: ${missing.join(', ')}`);
       }
       return selected;

@@ -5,20 +5,25 @@ info:
 paths: {}
 components:
   schemas:
-    MultiTurnId:
+    ConversationId:
+      type: string
+      minLength: 1
+      maxLength: 256
+      description: Stable identifier of a conversation within an example.
+    TurnId:
       type: string
       minLength: 1
       maxLength: 256
       description: >-
-        Stable identifier of a conversation or turn within an example. Turn ids
-        must be unique across every conversation of the example, because scores,
-        expected answers and seeding data are keyed by them.
+        Stable identifier of a turn within an example. Turn ids must be unique
+        across every conversation of the example, because scores, expected
+        answers and seeding data are keyed by them.
 
-    MultiTurnDatasetTurn:
+    DatasetTurn:
       type: object
       properties:
         id:
-          $ref: '#/components/schemas/MultiTurnId'
+          $ref: '#/components/schemas/TurnId'
         message:
           type: string
           minLength: 1
@@ -35,26 +40,26 @@ components:
         - id
         - message
 
-    MultiTurnDatasetConversation:
+    DatasetConversation:
       type: object
       properties:
         id:
-          $ref: '#/components/schemas/MultiTurnId'
+          $ref: '#/components/schemas/ConversationId'
         turns:
           type: array
           minItems: 1
           maxItems: 200
           items:
-            $ref: '#/components/schemas/MultiTurnDatasetTurn'
+            $ref: '#/components/schemas/DatasetTurn'
       required:
         - id
         - turns
 
-    MultiTurnSeedingTurn:
+    SeedingTurn:
       type: object
       properties:
         id:
-          $ref: '#/components/schemas/MultiTurnId'
+          $ref: '#/components/schemas/TurnId'
         history_ref:
           type: string
           maxLength: 2048
@@ -62,7 +67,7 @@ components:
       required:
         - id
 
-    MultiTurnSeedingData:
+    SeedingData:
       type: object
       description: >-
         State to load before the example runs (`history_ref`) and before
@@ -75,7 +80,7 @@ components:
           type: array
           maxItems: 200
           items:
-            $ref: '#/components/schemas/MultiTurnSeedingTurn'
+            $ref: '#/components/schemas/SeedingTurn'
       additionalProperties: true
 
     MultiTurnExampleInput:
@@ -91,15 +96,15 @@ components:
           minItems: 1
           maxItems: 200
           items:
-            $ref: '#/components/schemas/MultiTurnDatasetTurn'
+            $ref: '#/components/schemas/DatasetTurn'
         conversations:
           type: array
           minItems: 1
           maxItems: 50
           items:
-            $ref: '#/components/schemas/MultiTurnDatasetConversation'
+            $ref: '#/components/schemas/DatasetConversation'
         seeding_data:
-          $ref: '#/components/schemas/MultiTurnSeedingData'
+          $ref: '#/components/schemas/SeedingData'
       additionalProperties: true
 
     ExpectedAnswer:
@@ -115,11 +120,11 @@ components:
         - type: object
           additionalProperties: true
 
-    MultiTurnExpectedTurn:
+    ExpectedTurn:
       type: object
       properties:
         id:
-          $ref: '#/components/schemas/MultiTurnId'
+          $ref: '#/components/schemas/TurnId'
         expected:
           $ref: '#/components/schemas/ExpectedAnswer'
       required:
@@ -147,7 +152,7 @@ components:
           type: array
           maxItems: 200
           items:
-            $ref: '#/components/schemas/MultiTurnExpectedTurn'
+            $ref: '#/components/schemas/ExpectedTurn'
       additionalProperties: true
 
     TranscriptTurnStatus:
@@ -164,13 +169,13 @@ components:
       type: object
       properties:
         id:
-          $ref: '#/components/schemas/MultiTurnId'
+          $ref: '#/components/schemas/TurnId'
         index:
           type: integer
           minimum: 0
           description: Position of the turn across every conversation of the example, starting at 0.
         conversation_id:
-          $ref: '#/components/schemas/MultiTurnId'
+          $ref: '#/components/schemas/ConversationId'
         message:
           type: string
           maxLength: 65536
@@ -222,7 +227,7 @@ components:
       type: object
       properties:
         id:
-          $ref: '#/components/schemas/MultiTurnId'
+          $ref: '#/components/schemas/ConversationId'
         target_conversation_id:
           type: string
           maxLength: 256
@@ -256,9 +261,9 @@ components:
           type: string
           maxLength: 4096
         conversation_id:
-          $ref: '#/components/schemas/MultiTurnId'
+          $ref: '#/components/schemas/ConversationId'
         turn_id:
-          $ref: '#/components/schemas/MultiTurnId'
+          $ref: '#/components/schemas/TurnId'
       required:
         - phase
         - message
@@ -339,7 +344,7 @@ components:
           minItems: 1
           maxItems: 200
           items:
-            $ref: '#/components/schemas/MultiTurnId'
+            $ref: '#/components/schemas/TurnId'
           description: Grade only these turns. Applies to the `turn` scope.
       required:
         - scope

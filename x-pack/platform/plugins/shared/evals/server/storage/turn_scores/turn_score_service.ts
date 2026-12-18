@@ -10,6 +10,7 @@ import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { AnyIDataStreamClient, ClientSearchRequest } from '@kbn/data-streams';
 import type { IngestScoresRequestBody, IngestTurnScore, Model } from '@kbn/evals-common';
 import { EvaluationIndices } from '@kbn/evals-common';
+import { composeDocumentId } from '../shared/document_id';
 import { resolveScoreEvaluatorModel } from '../scores/evaluation_score_service';
 import {
   DEFAULT_SUITE_ID,
@@ -37,7 +38,7 @@ type DataStreamSearchResponse = Awaited<ReturnType<AnyIDataStreamClient['search'
  * derived name of the example score, so two scopes of one evaluator don't collide.
  */
 export const computeTurnScoreDocumentId = (document: TurnScoreDocument): string =>
-  [
+  composeDocumentId([
     document.experiment_id,
     document.metadata?.suite_id ?? DEFAULT_SUITE_ID,
     document.task.model.id,
@@ -47,7 +48,7 @@ export const computeTurnScoreDocumentId = (document: TurnScoreDocument): string 
     document.task.repetition_index,
     document.conversation.key,
     document.turn.id,
-  ].join('-');
+  ]);
 
 const toTurnScoreDocuments = (
   request: IngestScoresRequestBody,

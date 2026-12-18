@@ -106,6 +106,17 @@ describe('TranscriptService', () => {
     ).toBe('exp-1-unknown-suite-m-d-e-2');
   });
 
+  it('escapes the separator the data stream reserves in id parts', () => {
+    expect(
+      computeTranscriptDocumentId({
+        experiment_id: 'exp::1',
+        metadata: { total_repetitions: 1 },
+        example: { id: 'e', index: 0, dataset: { id: 'd', name: 'D' } },
+        task: { repetition_index: 2, model: { id: 'm' } },
+      })
+    ).toBe('exp%3A%3A1-unknown-suite-m-d-e-2');
+  });
+
   it('counts already written transcripts as conflicted', async () => {
     const { service, create } = setup();
     create.mockResolvedValue({ items: [{ create: { status: 409 } }] });

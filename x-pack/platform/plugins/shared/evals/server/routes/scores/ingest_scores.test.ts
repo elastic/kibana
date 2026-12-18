@@ -113,7 +113,15 @@ describe('POST /internal/evals/scores', () => {
       } as any,
     });
 
-    return { handler, context, evaluationScoreService, turnScoreService, transcriptService, route };
+    return {
+      handler,
+      context,
+      evaluationScoreService,
+      turnScoreService,
+      transcriptService,
+      route,
+      logger,
+    };
   };
 
   const makeRequest = (
@@ -576,5 +584,14 @@ describe('POST /internal/evals/scores', () => {
     expect(response.payload).toEqual({
       message: 'First error: 500 mapper_parsing_exception: bad field',
     });
+  });
+
+  it('includes the experiment id in the error log when the service throws', async () => {
+    const { handler, context, evaluationScoreService, logger } = setup();
+    evaluationScoreService.write.mockRejectedValueOnce(new Error('boom'));
+
+    await handler(context as any, makeRequest(getBasePayload()), kibanaResponseFactory);
+
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('"experiment-1"'));
   });
 });

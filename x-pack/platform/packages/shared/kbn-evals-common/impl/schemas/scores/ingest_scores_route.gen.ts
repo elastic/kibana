@@ -17,7 +17,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 import { Model, BuildkiteMetadata } from '../common_attributes.gen';
-import { MultiTurnId, Transcript } from '../multi_turn/multi_turn_attributes.gen';
+import { ConversationId, TurnId, Transcript } from '../multi_turn/multi_turn_attributes.gen';
 
 export const IngestScoreEvaluator = lazySchema(() =>
   z.object({
@@ -88,11 +88,11 @@ export const IngestTurnScore = lazySchema(() =>
      */
     conversation: z
       .object({
-        key: MultiTurnId,
+        key: ConversationId,
       })
       .describe("The example's conversation the turn belongs to."),
     turn: z.object({
-      id: MultiTurnId,
+      id: TurnId,
       index: z.number().int().min(0),
       trace_ids: z.array(z.string().max(256)).max(50).optional(),
     }),

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../common/profiles';
 import React from 'react';
 import { createMemoryHistory } from 'history';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -23,7 +24,11 @@ import {
   SIMULATE_API_PATH,
   TARGETS_API_PATH,
 } from '../../common/constants';
-import { getProfileDeletedRulesApiPath, getRuleFallbacksApiPath } from '../../common/api_paths';
+import {
+  getDefaultRuleProfileApiPath,
+  getProfileDeletedRulesApiPath,
+  getRuleFallbacksApiPath,
+} from '../../common/api_paths';
 import type {
   BoostProfile,
   BoostRuleInput,
@@ -57,7 +62,7 @@ const CATALOG_FALLBACKS: GetRuleFallbacksResponse = {
     {
       name: 'catalog-products',
       nextRuleName: 'default_indices',
-      nextProfileName: 'default_indices',
+      nextProfileName: LABELED_PROFILE_NAME.defaultIndices,
     },
   ],
 };
@@ -100,8 +105,10 @@ interface CreateHttpOptions {
 
 const createHttp = ({ rules = mockRules, failingPath }: CreateHttpOptions = {}) => {
   const http = httpServiceMock.createStartContract();
-  // Profiles created in a test are listed when the lists load again, as Elasticsearch would.
+  // Profiles created and default rules changed in a test are listed when the lists load again,
+  // as Elasticsearch would.
   const profiles: BoostProfile[] = [...mockProfiles];
+  let currentRules = rules;
   http.get.mockImplementation(async (path: unknown) => {
     if (path === failingPath) {
       throw fetchError({ statusCode: 500, message: 'Something broke' });
@@ -118,8 +125,18 @@ const createHttp = ({ rules = mockRules, failingPath }: CreateHttpOptions = {}) 
       case getProfileDeletedRulesApiPath('catalog-fast'):
         return CATALOG_FAST_DELETED_RULES;
       default:
-        return { rules };
+        return { rules: currentRules };
     }
+  });
+  http.put.mockImplementation(async (path: unknown, options?: unknown) => {
+    const changed = currentRules.find(({ name }) => path === getDefaultRuleProfileApiPath(name));
+    if (changed) {
+      const { boost_profile: profileName } = JSON.parse(readBody(options));
+      currentRules = currentRules.map((rule) =>
+        rule === changed ? { ...rule, boost_profile: profileName } : rule
+      );
+    }
+    return {};
   });
   http.post.mockImplementation(async (path: unknown, options?: unknown) => {
     if (path === SIMULATE_API_PATH) {
@@ -265,14 +282,11 @@ describe('SearchBoostPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  // Editing the project defaults isn't connected yet.
-  it('shows no Edit button on the project defaults to editors', async () => {
+  it('shows Edit on the project defaults to editors', async () => {
     renderPage({ canEdit: true });
 
     const section = await screen.findByTestId('searchBoostProjectDefaults');
-    expect(
-      within(section).queryByTestId(/^searchBoostEditProjectDefault-/)
-    ).not.toBeInTheDocument();
+    expect(within(section).getAllByTestId(/^searchBoostEditProjectDefault-/)).toHaveLength(2);
   });
 
   it('shows empty cards when Elasticsearch returns no default rules', async () => {
@@ -635,7 +649,7 @@ describe('SearchBoostPage', () => {
       const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
       expect(
         await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow')
-      ).toHaveTextContent('catalog-productsdefault_indicesdefault_indices');
+      ).toHaveTextContent(`catalog-productsdefault_indices${LABELED_PROFILE_NAME.defaultIndices}`);
 
       await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
 
@@ -782,7 +796,7 @@ describe('SearchBoostPage', () => {
       ['a default rule', '/rules/default_indices', 'searchBoostRuleSettings', true],
       [
         'an Elastic-managed profile',
-        '/profiles/default_indices',
+        `/profiles/${LABELED_PROFILE_NAME.defaultIndices}`,
         'searchBoostProfileSettings',
         true,
       ],
@@ -966,11 +980,30 @@ describe('SearchBoostPage', () => {
       });
     });
 
-    it("offers no Edit on a default rule's row", async () => {
+    it("offers only Edit on a default rule's row, which opens the project default form", async () => {
       renderPage({ initialPath: '/rules', canEdit: true });
 
-      expect((await getRow('default_indices')).queryByTestId('searchBoostEditRule')).toBeNull();
-      expect(await openRuleEdit('catalog')).toBeInTheDocument();
+      const defaultRow = await getRow('default_indices');
+      expect(defaultRow.queryByTestId('searchBoostDeleteRule')).toBeNull();
+      expect((await getRow('catalog')).getByTestId('searchBoostDeleteRule')).toBeInTheDocument();
+
+      await userEvent.click(defaultRow.getByTestId('searchBoostEditRule'));
+      expect(await screen.findByTestId('searchBoostProjectDefaultFlyout-indices')).toBeVisible();
+    });
+
+    it("opens the project default form from a default rule's row on its profile's details page", async () => {
+      renderPage({
+        initialPath: `/profiles/${LABELED_PROFILE_NAME.defaultIndices}`,
+        canEdit: true,
+      });
+
+      const rules = await screen.findByTestId('searchBoostProfileRulesTable');
+      const defaultRow = within(
+        within(rules).getByRole('link', { name: 'default_indices' }).closest('tr')!
+      );
+      await userEvent.click(defaultRow.getByTestId('searchBoostEditRule'));
+
+      expect(await screen.findByTestId('searchBoostProjectDefaultFlyout-indices')).toBeVisible();
     });
 
     it('edits a profile from its details page, showing what it applies to', async () => {
@@ -1228,6 +1261,235 @@ describe('SearchBoostPage', () => {
       expect(screen.getByTestId('searchBoostRuleFlyoutForm')).toBeVisible();
       expect(screen.queryByTestId('searchBoostProfileFlyoutBack')).not.toBeInTheDocument();
       expect(http.post).toHaveBeenCalledWith(PROFILES_API_PATH, expect.anything());
+    });
+
+    const openProjectDefault = async (type: 'indices' | 'data_streams') => {
+      await userEvent.click(await screen.findByTestId(`searchBoostEditProjectDefault-${type}`));
+      await screen.findByTestId('searchBoostProjectDefaultForm');
+      return within(screen.getByTestId(`searchBoostProjectDefaultFlyout-${type}`));
+    };
+
+    it('changes a project default to a custom profile, which the card then shows', async () => {
+      const { http, services } = renderPage({ canEdit: true });
+
+      const flyout = await openProjectDefault('indices');
+      await userEvent.click(flyout.getByRole('radio', { name: 'Custom boost profile' }));
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCustomSelect'));
+      await userEvent.click(screen.getByRole('option', { name: 'archive-cheap' }));
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultSave'));
+
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId('searchBoostProjectDefaultFlyout-indices')
+        ).not.toBeInTheDocument()
+      );
+      expect(http.put).toHaveBeenCalledWith(
+        '/internal/search_boost/rules/default_indices/boost_profile',
+        { body: JSON.stringify({ boost_profile: 'archive-cheap' }) }
+      );
+      expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith({
+        title: 'Saved the project default for indices',
+        text: SAVED_TEXT,
+      });
+      const card = screen.getByTestId('searchBoostProjectDefault-indices');
+      expect(within(card).getByTestId('searchBoostProjectDefaultValue-indices')).toHaveTextContent(
+        'archive-cheap'
+      );
+      expect(card).toHaveTextContent('Using a selected custom boost profile.');
+    });
+
+    it('creates a profile in place of the project default form and selects it without saving the default', async () => {
+      const { http, services } = renderPage({ canEdit: true });
+
+      const flyout = await openProjectDefault('indices');
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCreateProfile'));
+
+      expect(
+        screen.getByRole('heading', { name: 'Create boost profile for the indices default' })
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('searchBoostProfileFlyoutType')).not.toBeInTheDocument();
+      expect(screen.getByTestId('searchBoostProjectDefaultForm')).not.toBeVisible();
+
+      await userEvent.type(screen.getByTestId('searchBoostProfileFlyoutName'), 'catalog-slow');
+      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutSave-saveAndUseAsDefault'));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('searchBoostProjectDefaultForm')).toBeVisible()
+      );
+      expect(flyout.getByRole('radio', { name: 'Custom boost profile' })).toBeChecked();
+      expect(flyout.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
+        'catalog-slow'
+      );
+      expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith({
+        title: 'Saved boost profile "catalog-slow"',
+        text: SAVED_TEXT,
+      });
+      expect(http.put).not.toHaveBeenCalled();
+    });
+
+    it('goes back to the project default form with the selection kept', async () => {
+      renderPage({ canEdit: true });
+
+      const flyout = await openProjectDefault('indices');
+      await userEvent.click(flyout.getByRole('radio', { name: 'Custom boost profile' }));
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCustomSelect'));
+      await userEvent.click(screen.getByRole('option', { name: 'catalog-fast' }));
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCreateProfile'));
+      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutBack'));
+
+      expect(screen.getByTestId('searchBoostProjectDefaultForm')).toBeVisible();
+      expect(flyout.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
+        'catalog-fast'
+      );
+      await waitFor(() =>
+        expect(flyout.getByTestId('searchBoostProjectDefaultCreateProfile')).toHaveFocus()
+      );
+    });
+
+    it('simulates the default rule with the selected profile for what it applies to', async () => {
+      const http = createHttp();
+      http.post.mockImplementation(async (path: unknown) =>
+        path === SIMULATE_API_PATH
+          ? {
+              periodSizes: PERIOD_SIZES,
+              storageSizes: { 'metrics-system-default': 4 * 1024 ** 3 },
+              outrankedByRuleNames: {},
+            }
+          : {}
+      );
+      renderPage({ http, canEdit: true });
+      const getSimulatedProfiles = () =>
+        http.post.mock.calls
+          .filter(([path]: unknown[]) => path === SIMULATE_API_PATH)
+          .map(([, options]: unknown[]) => JSON.parse(readBody(options)).rule.boost_profile);
+
+      const flyout = await openProjectDefault('data_streams');
+
+      const footer = within(await flyout.findByTestId('searchBoostAppliesToFooter'));
+      expect(footer.getByTestId('searchBoostAppliesToSize')).toHaveTextContent('4 GB');
+      expect(footer.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent(
+        '2 GB'
+      );
+      expect(getSimulatedProfiles()).toEqual([LABELED_PROFILE_NAME.defaultDataStreams7d]);
+
+      await userEvent.click(flyout.getByRole('radio', { name: 'Custom boost profile' }));
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCustomSelect'));
+      await userEvent.click(screen.getByRole('option', { name: 'logs-recent-week' }));
+
+      await waitFor(() =>
+        expect(getSimulatedProfiles()).toEqual([
+          LABELED_PROFILE_NAME.defaultDataStreams7d,
+          'logs-recent-week',
+        ])
+      );
+      expect(flyout.getByTestId('searchBoostAppliesToFooter')).toBeInTheDocument();
+    });
+
+    it('shows the footer as loading, then failed, while the newly selected profile is simulated', async () => {
+      const http = createHttp();
+      let rejectSimulation: (error: unknown) => void = () => {};
+      http.post.mockImplementation(async (path: unknown, options?: unknown) => {
+        if (path !== SIMULATE_API_PATH) {
+          return {};
+        }
+        if (JSON.parse(readBody(options)).rule.boost_profile === 'logs-recent-week') {
+          return new Promise((_resolve, reject) => {
+            rejectSimulation = reject;
+          });
+        }
+        return {
+          periodSizes: PERIOD_SIZES,
+          storageSizes: { 'metrics-system-default': 4 * 1024 ** 3 },
+          outrankedByRuleNames: {},
+        };
+      });
+      renderPage({ http, canEdit: true });
+
+      const flyout = await openProjectDefault('data_streams');
+      const footer = within(await flyout.findByTestId('searchBoostAppliesToFooter'));
+      expect(await footer.findByTestId('searchBoostAppliesToSize')).toHaveTextContent('4 GB');
+
+      await userEvent.click(flyout.getByRole('radio', { name: 'Custom boost profile' }));
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCustomSelect'));
+      await userEvent.click(screen.getByRole('option', { name: 'logs-recent-week' }));
+
+      expect(await footer.findByTestId('searchBoostAppliesToLoading')).toBeInTheDocument();
+
+      rejectSimulation(
+        createFetchError({
+          response: new Response(null, { status: 500 }),
+          body: { message: 'Something broke' },
+        })
+      );
+
+      await waitFor(() =>
+        expect(footer.getByTestId('searchBoostAppliesToCount')).toHaveTextContent('—')
+      );
+      expect(footer.getByTestId('searchBoostAppliesToSize')).toHaveTextContent('—');
+    });
+
+    it('starts a new profile form from the project default without the name error of a profile saved before', async () => {
+      const http = createHttp();
+      const nameTakenError = createFetchError({
+        response: new Response(null, { status: 409 }),
+        body: { message: 'taken', attributes: { code: 'name_in_use' } },
+      });
+      http.post.mockImplementation(async (path: unknown) => {
+        if (path === PROFILES_API_PATH) {
+          throw nameTakenError;
+        }
+        return {};
+      });
+      renderPage({ http, canEdit: true });
+
+      const flyout = await openProjectDefault('indices');
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCreateProfile'));
+      await userEvent.type(screen.getByTestId('searchBoostProfileFlyoutName'), 'catalog-slow');
+      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutSave-saveAndUseAsDefault'));
+      expect(
+        await screen.findByText('A boost profile with this name already exists.')
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutBack'));
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCreateProfile'));
+
+      expect(screen.getByTestId('searchBoostProfileFlyoutName')).toHaveValue('');
+      expect(
+        screen.queryByText('A boost profile with this name already exists.')
+      ).not.toBeInTheDocument();
+    });
+
+    it('keeps the project default flyout open and shows the error in a toast', async () => {
+      const http = createHttp();
+      http.put.mockRejectedValueOnce(
+        createFetchError({
+          response: new Response(null, { status: 500 }),
+          body: { message: 'Something broke' },
+        })
+      );
+      renderPage({ http, canEdit: true });
+
+      const flyout = await openProjectDefault('data_streams');
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultSave'));
+
+      await waitFor(() => expect(showErrorToastMock).toHaveBeenCalledTimes(1));
+      expect(showErrorToastMock.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ title: 'Unable to save project default' })
+      );
+      expect(
+        screen.getByTestId('searchBoostProjectDefaultFlyout-data_streams')
+      ).toBeInTheDocument();
+    });
+
+    it("opens the project default flyout from a default rule's details page", async () => {
+      renderPage({ initialPath: '/rules/default_data_streams', canEdit: true });
+
+      await userEvent.click(await screen.findByTestId('searchBoostDetailsEditRule'));
+
+      expect(
+        await screen.findByRole('heading', { name: 'Edit project default for data streams' })
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('searchBoostDetailsDeleteRule')).not.toBeInTheDocument();
     });
 
     it('shows the error in the flyout when what it needs fails to load', async () => {
