@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../common/profiles';
 import React from 'react';
 import { createMemoryHistory } from 'history';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -61,7 +62,7 @@ const CATALOG_FALLBACKS: GetRuleFallbacksResponse = {
     {
       name: 'catalog-products',
       nextRuleName: 'default_indices',
-      nextProfileName: 'default_indices',
+      nextProfileName: LABELED_PROFILE_NAME.defaultIndices,
     },
   ],
 };
@@ -648,7 +649,7 @@ describe('SearchBoostPage', () => {
       const modal = await screen.findByTestId('searchBoostDeleteRuleModal');
       expect(
         await within(modal).findByTestId('searchBoostDeleteRuleModalTableRow')
-      ).toHaveTextContent('catalog-productsdefault_indicesdefault_indices');
+      ).toHaveTextContent(`catalog-productsdefault_indices${LABELED_PROFILE_NAME.defaultIndices}`);
 
       await userEvent.click(within(modal).getByRole('button', { name: 'Delete rule' }));
 
@@ -795,7 +796,7 @@ describe('SearchBoostPage', () => {
       ['a default rule', '/rules/default_indices', 'searchBoostRuleSettings', true],
       [
         'an Elastic-managed profile',
-        '/profiles/default_indices',
+        `/profiles/${LABELED_PROFILE_NAME.defaultIndices}`,
         'searchBoostProfileSettings',
         true,
       ],
@@ -991,7 +992,10 @@ describe('SearchBoostPage', () => {
     });
 
     it("opens the project default form from a default rule's row on its profile's details page", async () => {
-      renderPage({ initialPath: '/profiles/default_indices', canEdit: true });
+      renderPage({
+        initialPath: `/profiles/${LABELED_PROFILE_NAME.defaultIndices}`,
+        canEdit: true,
+      });
 
       const rules = await screen.findByTestId('searchBoostProfileRulesTable');
       const defaultRow = within(
@@ -1366,14 +1370,17 @@ describe('SearchBoostPage', () => {
       expect(footer.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent(
         '2 GB'
       );
-      expect(getSimulatedProfiles()).toEqual(['default_data_streams_7d']);
+      expect(getSimulatedProfiles()).toEqual([LABELED_PROFILE_NAME.defaultDataStreams7d]);
 
       await userEvent.click(flyout.getByRole('radio', { name: 'Custom boost profile' }));
       await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCustomSelect'));
       await userEvent.click(screen.getByRole('option', { name: 'logs-recent-week' }));
 
       await waitFor(() =>
-        expect(getSimulatedProfiles()).toEqual(['default_data_streams_7d', 'logs-recent-week'])
+        expect(getSimulatedProfiles()).toEqual([
+          LABELED_PROFILE_NAME.defaultDataStreams7d,
+          'logs-recent-week',
+        ])
       );
       expect(flyout.getByTestId('searchBoostAppliesToFooter')).toBeInTheDocument();
     });
