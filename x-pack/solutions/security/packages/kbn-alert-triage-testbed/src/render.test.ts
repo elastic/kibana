@@ -65,6 +65,16 @@ describe('normalizeAlert', () => {
     expect(alert['@timestamp']).toBe(planned.timestamp);
   });
 
+  it('files the managed-address stand-in under the alert context namespace, where the detection engine would put it', () => {
+    const enriched = normalizeAlert(
+      { ...alertSource(), network_enrichment: { source_ip: { managed: false } } },
+      scenario.rule.ruleId,
+      planned.timestamp
+    );
+    expect(enriched['kibana.alert.context.source_ip.managed']).toBe(false);
+    expect(Object.keys(enriched).some((key) => key.startsWith('network_enrichment'))).toBe(false);
+  });
+
   it('removes the labels that give the scenario away', () => {
     expect(Object.keys(alert).some((key) => key.startsWith('labels'))).toBe(false);
   });

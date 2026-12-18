@@ -11,6 +11,7 @@ import { neutralFields } from './neutral';
 import type { Fields, PackScenario } from './pack';
 import { PACK_LABEL } from './pack';
 import { assignSplit } from './split';
+import { structuralEnrichmentOf } from './structural_enrichment';
 import type { CorpusRecord, MitreEntry, RuleContext } from './schema';
 
 export const BASE_DAY_MS = Date.UTC(2026, 11, 1);
@@ -100,15 +101,25 @@ const slotsOf = (scenarios: PackScenario[]): Map<string, number> => {
   return slots;
 };
 
-export const planRecords = (scenarios: PackScenario[]): PlannedRecord[] => {
+export interface PlanOptions {
+  enrichment?: boolean;
+}
+
+export const planRecords = (
+  scenarios: PackScenario[],
+  options: PlanOptions = {}
+): PlannedRecord[] => {
   const slots = slotsOf(scenarios);
   const planned = scenarios.flatMap((scenario) =>
     scenario.variants.map((variant, variantIndex): PlannedRecord => {
       const key = `${scenario.id}#${variantIndex}`;
       const merged = { ...scenario.fields, ...variant };
-      const fields = scenario.fixedKeys
+      const neutral = scenario.fixedKeys
         ? neutralFields(merged, scenario.rule.ruleId, slots.get(key) ?? 0, scenario.fixedKeys)
         : merged;
+      const fields = options.enrichment
+        ? { ...neutral, ...structuralEnrichmentOf(neutral, scenario, key) }
+        : neutral;
       const timestamp = timestampOf(key, hourOf(key, scenario));
       const history = scenario.history?.[variantIndex];
       const attribution = scenario.attributeBy ? String(fields[scenario.attributeBy]) : undefined;
@@ -190,6 +201,12 @@ const EXCLUDED_KEYS: RegExp[] = [
   /^kibana\.alert\.rule\.(note|false_positives|references|author|license|max_signals|risk_score_mapping|severity_mapping)$/,
 ];
 
+const ENRICHMENT_PREFIX = /^network_enrichment\./;
+const ALERT_CONTEXT_PREFIX = 'kibana.alert.context.';
+
+export const alertKeyOf = (key: string): string =>
+  key.replace(ENRICHMENT_PREFIX, ALERT_CONTEXT_PREFIX);
+
 export const normalizeAlert = (
   source: Record<string, unknown>,
   ruleUuid: string,
@@ -199,7 +216,7 @@ export const normalizeAlert = (
   const kept: Fields = {};
   for (const [key, value] of Object.entries(flat)) {
     if (!EXCLUDED_KEYS.some((pattern) => pattern.test(key)) && value !== undefined) {
-      kept[key] = value;
+      kept[alertKeyOf(key)] = value;
     }
   }
   const isSequenceShell =

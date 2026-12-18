@@ -267,7 +267,11 @@ export const renderPack = async (
   scenarios: PackScenario[],
   seed: string,
   log: (message: string) => void,
-  options: { resetStreams?: boolean; customRules?: Map<string, PrebuiltRule> } = {}
+  options: {
+    resetStreams?: boolean;
+    customRules?: Map<string, PrebuiltRule>;
+    enrichment?: boolean;
+  } = {}
 ): Promise<RenderResult> => {
   const { customRules = new Map<string, PrebuiltRule>() } = options;
   const prebuilt = await fetchPrebuiltRules(
@@ -289,7 +293,7 @@ export const renderPack = async (
     if (problem) dropped.push(problem);
     return !problem;
   });
-  const planned = planRecords(usable);
+  const planned = planRecords(usable, { enrichment: options.enrichment });
   const ruleIds = new Set(usable.map((scenario) => scenario.rule.ruleId));
 
   const streams = [...new Set(usable.map((scenario) => streamOf(scenario.builder)))];
