@@ -124,9 +124,32 @@ export const parseMaxStepSize = (value: string | undefined): number | undefined 
 
 const MAX_TEMPLATE_SCHEMA_ERRORS = 5;
 
+const decodePointerSegment = (segment: string): string =>
+  segment.replace(/~1/g, '/').replace(/~0/g, '~');
+
+/**
+ * Trims a validator keyword location to the prefix that exists in the schema. The validator can
+ * put reply keys into locations (an `additionalProperties: false` failure is reported at
+ * `#/<key>`), and these messages reach logs and failure telemetry.
+ */
+const toSchemaLocation = (schema: object, keywordLocation: string): string => {
+  const kept = ['#'];
+  let node: unknown = schema;
+  for (const segment of keywordLocation.replace(/^#\/?/, '').split('/')) {
+    const key = decodePointerSegment(segment);
+    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, key)) {
+      break;
+    }
+    node = (node as Record<string, unknown>)[key];
+    kept.push(segment);
+  }
+  return kept.join('/');
+};
+
 /**
  * Parses a template reply and checks it against the step's schema, as the messages path does
- * through the structured-output tool. Errors name schema locations only, never the reply text.
+ * through the structured-output tool. Errors name schema locations and keywords only, never reply
+ * text or reply keys; `required` messages name only properties listed in the schema.
  */
 export const parseTemplateReply = (content: string, schema: unknown): unknown => {
   let value: unknown;
@@ -143,12 +166,19 @@ export const parseTemplateReply = (content: string, schema: unknown): unknown =>
   }
   const { valid, errors } = new Validator(schema, '2020-12', false).validate(value);
   if (!valid) {
-    const details = errors
-      .slice(0, MAX_TEMPLATE_SCHEMA_ERRORS)
-      .map(({ instanceLocation, error }) => `${instanceLocation}: ${error}`);
+    const details = new Set(
+      errors
+        .filter(({ keyword }) => keyword !== 'false')
+        .map(({ keyword, keywordLocation, error }) => {
+          const location = toSchemaLocation(schema, keywordLocation);
+          return `${location}: ${keyword === 'required' ? error : keyword}`;
+        })
+    );
     throw new ExecutionError({
       type: 'InvalidModelResponse',
-      message: `The template reply does not match the schema. ${details.join('; ')}`,
+      message: `The template reply does not match the schema. ${[...details]
+        .slice(0, MAX_TEMPLATE_SCHEMA_ERRORS)
+        .join('; ')}`,
     });
   }
   return value;

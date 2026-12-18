@@ -1059,7 +1059,14 @@ describe('aiPromptStepDefinition', () => {
       });
 
       describe('when the template reply does not fit the schema', () => {
-        const runTemplate = async (content: string) => {
+        const runTemplate = async (
+          content: string,
+          schema: Record<string, unknown> = {
+            type: 'object',
+            properties: { verdict: { type: 'string' }, checks: { type: 'array' } },
+            required: ['verdict', 'checks'],
+          }
+        ) => {
           (mockInference as any).getClient = jest.fn().mockReturnValue({
             getConnectorById: jest.fn().mockResolvedValue({
               metadata: { capabilities: { templates: { policy: 'required' } } },
@@ -1071,11 +1078,7 @@ describe('aiPromptStepDefinition', () => {
           });
           mockContext.input = {
             prompt: 'judge the attack',
-            schema: {
-              type: 'object',
-              properties: { verdict: { type: 'string' }, checks: { type: 'array' } },
-              required: ['verdict', 'checks'],
-            },
+            schema,
             template_id: '.attack-discovery-fp-tp',
             template_version: 1,
             template_variables: {},
@@ -1096,6 +1099,44 @@ describe('aiPromptStepDefinition', () => {
               usage: { inputTokens: 3, outputTokens: 4, connectorId: 'resolved-connector-id' },
             },
           });
+        });
+
+        it('does not echo an unexpected reply key', async () => {
+          const { error } = await runTemplate('{"verdict":"x","alice@example.com":1}', {
+            type: 'object',
+            properties: { verdict: { type: 'string' } },
+            additionalProperties: false,
+          });
+
+          expect((error as ExecutionError).type).toBe('InvalidModelResponse');
+          expect(error?.message).toBe(
+            'The template reply does not match the schema. #/additionalProperties: additionalProperties'
+          );
+        });
+
+        it('does not echo a dynamic map key', async () => {
+          const { error } = await runTemplate('{"host-secret-01":"nope"}', {
+            type: 'object',
+            additionalProperties: { type: 'integer' },
+          });
+
+          expect(error?.message).toBe(
+            'The template reply does not match the schema. #/additionalProperties: additionalProperties; #/additionalProperties/type: type'
+          );
+        });
+
+        it('names a missing property inside a referenced definition', async () => {
+          const { error } = await runTemplate('{"checks":[{"id_hint":"bob"}]}', {
+            type: 'object',
+            properties: { checks: { type: 'array', items: { $ref: '#/$defs/check' } } },
+            $defs: { check: { type: 'object', required: ['id'] } },
+          });
+
+          expect(error?.message).toContain(
+            '#/properties/checks/items/$ref: Instance does not have required property "id".'
+          );
+          expect(error?.message).not.toContain('bob');
+          expect(error?.message).not.toContain('id_hint');
         });
 
         it('fails with InvalidModelResponse when the reply is not JSON', async () => {
