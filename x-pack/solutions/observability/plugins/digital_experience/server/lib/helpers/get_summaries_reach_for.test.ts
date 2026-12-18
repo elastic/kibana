@@ -8,6 +8,8 @@
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { CROSS_PROJECT_INDICES, LOCAL_INDICES, resolveIndices } from '../../../common/indices';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { getRemoteSummariesSpan } from '../../services/sessions/remote_summaries_span';
 import { getSummariesReach } from '../../services/sessions/summaries_reach';
 import {
   getLocalSummariesReach,
@@ -16,6 +18,10 @@ import {
 } from './get_summaries_reach_for';
 
 jest.mock('../../services/sessions/summaries_reach');
+jest.mock('../../services/sessions/remote_summaries_span', () => ({
+  ...jest.requireActual('../../services/sessions/remote_summaries_span'),
+  getRemoteSummariesSpan: jest.fn(),
+}));
 
 const REACH = { until: 2_000, lagThresholdMs: 300_000, from: 1_000, summarizedFrom: null };
 const taskManager = {} as TaskManagerStartContract;
@@ -76,28 +82,57 @@ describe('getLocalSummariesReach', () => {
 });
 
 describe('getViewAndScoreReaches', () => {
+  const esClient = elasticsearchServiceMock.createElasticsearchClient();
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(getSummariesReach).mockResolvedValue(REACH);
   });
 
-  it('gives both reaches when only this cluster is searched', async () => {
+  it('gives both reaches when only this cluster is searched, without reading remote summaries', async () => {
     const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
 
     await expect(
-      getViewAndScoreReaches({ indices: LOCAL_INDICES, getSessionsServices, logger })
+      getViewAndScoreReaches({ indices: LOCAL_INDICES, esClient, getSessionsServices, logger })
     ).resolves.toEqual({ summaries: REACH, scoredSummaries: REACH });
     expect(getSummariesReach).toHaveBeenCalledTimes(1);
+    expect(getRemoteSummariesSpan).not.toHaveBeenCalled();
   });
 
   it.each([
     ['remote clusters', resolveIndices(['eu-west'])],
     ['cross-project search', CROSS_PROJECT_INDICES],
-  ])('keeps the reach for a score under %s, and none for the view', async (_, indices) => {
-    const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
+  ])(
+    'narrows the score to what the other summaries hold under %s, and gives none to the view',
+    async (_, indices) => {
+      const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
+      jest.mocked(getRemoteSummariesSpan).mockResolvedValue({ from: 1_500, until: 1_800 });
 
-    await expect(getViewAndScoreReaches({ indices, getSessionsServices, logger })).resolves.toEqual(
-      { summaries: null, scoredSummaries: REACH }
-    );
+      await expect(
+        getViewAndScoreReaches({ indices, esClient, getSessionsServices, logger })
+      ).resolves.toEqual({
+        summaries: null,
+        scoredSummaries: { ...REACH, from: 1_500, until: 1_800 },
+      });
+      expect(getRemoteSummariesSpan).toHaveBeenCalledWith(
+        esClient,
+        indices.browserSessions,
+        logger
+      );
+    }
+  );
+
+  it('has no score reach when the other summaries cannot be read', async () => {
+    const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
+    jest.mocked(getRemoteSummariesSpan).mockResolvedValue(null);
+
+    await expect(
+      getViewAndScoreReaches({
+        indices: resolveIndices(['eu-west']),
+        esClient,
+        getSessionsServices,
+        logger,
+      })
+    ).resolves.toEqual({ summaries: null, scoredSummaries: null });
   });
 });

@@ -564,6 +564,12 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   cluster's progress or retention (a remote with one day of retention would make the combined
   summaries query count only what every cluster holds), so the events of every cluster are read
   instead. The Applications and Sessions lists read the summaries of every cluster.
+- **Session Apdex needs every searched cluster to hold the range.** It counts the summaries of
+  every cluster, so this cluster's reach is narrowed to where the remotes' summaries start and stop,
+  read from the summaries themselves (earliest and latest `start_time` per cluster's `_index`), as
+  their tasks' state is out of reach. A remote that started summarizing later, or keeps less
+  history, leaves the score at "—" for a range it doesn't hold; one whose summaries can't be read
+  leaves no score at all. A remote without any summaries adds no sessions and doesn't restrict it.
 - **Scheduled scorecard reports follow the space's selection.** The workflow step reads the
   settings of the space it runs in as the workflow's user, so an emailed report covers the same
   remote clusters as that space's Reports tab, and under CPS the projects the space routes to.

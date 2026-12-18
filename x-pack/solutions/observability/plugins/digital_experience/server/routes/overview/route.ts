@@ -146,7 +146,12 @@ const overviewRoute = createDigitalExperienceServerRoute({
     ]);
     // Read on every request, so a changed T applies to past data at once.
     const [{ summaries, scoredSummaries }, apdexThreshold] = await Promise.all([
-      getViewAndScoreReaches({ indices, getSessionsServices, logger }),
+      getViewAndScoreReaches({
+        indices,
+        esClient: elasticsearch.client.asCurrentUser,
+        getSessionsServices,
+        logger,
+      }),
       getApdexThreshold(savedObjects.client, serviceName, logger),
     ]);
     const esClient = elasticsearch.client.asCurrentUser;
@@ -217,10 +222,15 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
     getSessionsServices,
   }): Promise<ApplicationOverviewKpisResponse> => {
     const search = await toApplicationSearch({ params, context, request, logger });
-    const { savedObjects } = await context.core;
+    const { elasticsearch, savedObjects } = await context.core;
     // Read on every request, so a changed T applies to past data at once.
     const [{ summaries, scoredSummaries }, apdexThreshold] = await Promise.all([
-      getViewAndScoreReaches({ indices: search.indices, getSessionsServices, logger }),
+      getViewAndScoreReaches({
+        indices: search.indices,
+        esClient: elasticsearch.client.asCurrentUser,
+        getSessionsServices,
+        logger,
+      }),
       getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
     ]);
     return getOtelOverviewKpis({

@@ -505,7 +505,8 @@ describe('getOtelOverview', () => {
                 buckets: [trendBucket(start, 10, null, { good: 8, tolerating: 2, frustrated: 0 })],
               },
             },
-            ended: { trend: { buckets: [] } },
+            // Each started bucket has its ended one, which the sessions trend reads alongside.
+            ended: { trend: { buckets: [trendBucket(start, 10, null)] } },
           },
         } as never);
 

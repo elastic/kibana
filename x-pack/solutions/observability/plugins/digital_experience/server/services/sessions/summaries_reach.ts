@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { DigitalExperienceIndices } from '../../../common/indices';
 import {
@@ -15,6 +15,7 @@ import {
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { retainedSummaries } from './summaries_cover';
+import { getRemoteSummariesSpan, withRemoteSummaries } from './remote_summaries_span';
 import {
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_SESSIONS_PLATFORM,
@@ -102,13 +103,16 @@ export interface MobileSummariesCoverage {
   comparisonFrom: number | null;
   /**
    * For a score of the current period, which needs every session from its start but not a fresh
-   * checkpoint: where this cluster's summaries start, remote clusters searched or not. `null` when
-   * the task can't tell, so no score.
+   * checkpoint: where the summaries of every searched cluster start (`withRemoteSummaries`).
+   * `null` when that can't be told, so no score.
    */
   scoredFrom: number | null;
 }
 
-/** How far the mobile summaries reach for a range ending at `end`. */
+/**
+ * How far the mobile summaries reach for a range ending at `end`. The remotes' summaries are read
+ * for the score with `esClient`; without it, no score with remote clusters.
+ */
 export const getMobileSummariesCoverage = async (
   taskManager: TaskManagerStartContract | undefined,
   logger: Logger,
@@ -116,15 +120,23 @@ export const getMobileSummariesCoverage = async (
   {
     remoteClusters,
     isCrossProjectSearch,
-  }: Pick<DigitalExperienceIndices, 'remoteClusters' | 'isCrossProjectSearch'>
+    mobileSessions,
+  }: Pick<DigitalExperienceIndices, 'remoteClusters' | 'isCrossProjectSearch' | 'mobileSessions'>,
+  esClient?: ElasticsearchClient
 ): Promise<MobileSummariesCoverage> => {
-  const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
   // The task's reach says nothing of a remote cluster's summaries, which have their own progress
   // and retention: a delta against sessions they may lack would look like growth.
   const isRemote = remoteClusters.length > 0 || isCrossProjectSearch;
+  const [reach, remote] = await Promise.all([
+    getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM),
+    isRemote && esClient ? getRemoteSummariesSpan(esClient, mobileSessions, logger) : undefined,
+  ]);
   return {
     comparisonFrom: isRemote ? null : comparisonFrom(reach, end),
-    scoredFrom: retainedSummaries(reach)?.from ?? null,
+    scoredFrom:
+      isRemote && !esClient
+        ? null
+        : (retainedSummaries(withRemoteSummaries(reach, remote))?.from ?? null),
   };
 };
 

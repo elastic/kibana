@@ -21,6 +21,7 @@ import {
   getMobileSummariesCoverage,
   getSummariesReach,
 } from './summaries_reach';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { CROSS_PROJECT_INDICES, LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 
 const CHECKPOINT = '2026-11-20T15:28:00.000Z';
@@ -132,20 +133,39 @@ describe('getSummariesReach', () => {
     });
   });
 
-  it('scores from where the local summaries start with remote clusters, but compares nothing', async () => {
+  it('scores from where every searched cluster holds its summaries with remote clusters, but compares nothing', async () => {
     withTask({
       version: MOBILE_SESSIONS_VERSION,
       checkpoint: CHECKPOINT,
       summariesFrom: OLDEST_WEEK,
     });
     const end = Date.parse(CHECKPOINT);
+    const remoteFrom = LOOKBACK_FROM + DAY;
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.search.mockResolvedValue({
+      aggregations: {
+        indices: {
+          buckets: [
+            { key: 'eu-west:sessions-1', from: { value: remoteFrom }, until: { value: end } },
+          ],
+        },
+      },
+    } as never);
 
+    // The remote started summarizing a day later than this cluster: a score starts there.
     expect(
-      await getMobileSummariesCoverage(taskManager, logger, end, resolveIndices(['eu-west']))
-    ).toEqual({ comparisonFrom: null, scoredFrom: LOOKBACK_FROM });
+      await getMobileSummariesCoverage(
+        taskManager,
+        logger,
+        end,
+        resolveIndices(['eu-west']),
+        esClient
+      )
+    ).toEqual({ comparisonFrom: null, scoredFrom: remoteFrom });
+    // Without a read of the remotes' summaries, no score.
     expect(
       await getMobileSummariesCoverage(taskManager, logger, end, CROSS_PROJECT_INDICES)
-    ).toEqual({ comparisonFrom: null, scoredFrom: LOOKBACK_FROM });
+    ).toEqual({ comparisonFrom: null, scoredFrom: null });
   });
 
   it('has no start to score from where the reach is unknown, without a task or during a rebuild', async () => {

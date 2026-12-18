@@ -20,7 +20,7 @@ import { getSessionsApplications } from './otel/get_sessions_applications';
 import { getMobileApplications } from './mobile/get_mobile_applications';
 import { getApdexThresholds } from '../../lib/apdex/apdex_thresholds';
 import { getIndices } from '../../lib/helpers/get_indices';
-import { getLocalSummariesReach } from '../../lib/helpers/get_summaries_reach_for';
+import { getScoredSummariesReach } from '../../lib/helpers/get_summaries_reach_for';
 import { getMobileSummariesCoverage } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
@@ -127,7 +127,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           indices,
           getApdexThresholds: (serviceNames) =>
             getApdexThresholds(savedObjects.client, serviceNames, logger),
-          summaries: getLocalSummariesReach({ getSessionsServices, logger }),
+          summaries: getScoredSummariesReach({ indices, esClient, getSessionsServices, logger }),
         }),
       getClassicApplications: getClassic,
       getMobileApplications: async () =>
@@ -143,7 +143,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           environment,
           ...(await getSessionsServices()
             .then(({ taskManager }) =>
-              getMobileSummariesCoverage(taskManager, logger, end, indices)
+              getMobileSummariesCoverage(taskManager, logger, end, indices, esClient)
             )
             .then(({ comparisonFrom, scoredFrom }) => ({
               summariesFrom: comparisonFrom,
