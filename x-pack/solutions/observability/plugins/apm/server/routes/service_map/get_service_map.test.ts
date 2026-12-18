@@ -10,6 +10,7 @@ import type { ServiceMapGrouping } from '@kbn/apm-types';
 import { ApmDocumentType, RollupInterval } from '@kbn/apm-data-access-plugin/common';
 import { AGENT_NAME, SERVICE_ENVIRONMENT, SERVICE_NAME } from '../../../common/es_fields/apm';
 import type { ServiceMapSpan } from '../../../common/service_map/types';
+import { EMPTY_STRATEGY_SCORE } from '../../../common/service_map/test_fixtures';
 import { getServiceCallGraph } from './get_service_call_graph';
 import { getServiceGroupingAttributes } from './get_service_grouping_attributes';
 import { buildServiceGrouping } from './grouping/build_service_grouping';
@@ -124,6 +125,7 @@ const builtGrouping: Omit<ServiceMapGrouping, 'services'> = {
     {
       source: 'calls',
       passes: true,
+      ...EMPTY_STRATEGY_SCORE,
       groups: [{ id: 'notConnected', kind: 'notConnected' }],
       assignment: groupedServices.map(() => 0),
     },

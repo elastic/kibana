@@ -721,9 +721,9 @@ describe('buildDataReferenceCatalog keys that contain a dot', () => {
   });
 });
 
-describe('buildDataReferenceCatalog page trigger', () => {
-  const pageTrigger = {
-    type: 'page',
+describe('buildDataReferenceCatalog form trigger', () => {
+  const formTrigger = {
+    type: 'form',
     id: 'default',
     title: 'Report an incident',
     inputs: {
@@ -734,7 +734,7 @@ describe('buildDataReferenceCatalog page trigger', () => {
   const catalogFor = (triggers: unknown[]) => {
     const definition = {
       version: '1',
-      name: 'Page workflow',
+      name: 'Form workflow',
       enabled: true,
       triggers,
       steps: [{ name: 'log', type: 'console', with: { message: 'x' } }],
@@ -754,32 +754,32 @@ describe('buildDataReferenceCatalog page trigger', () => {
       })
       .map((item) => item.path);
 
-  it('offers the submitted fields under page.inputs, apart from inputs', () => {
-    const paths = pathsOf(catalogFor([pageTrigger]));
+  it('offers the submitted fields under form.inputs, apart from inputs', () => {
+    const paths = pathsOf(catalogFor([formTrigger]));
 
-    expect(paths).toEqual(expect.arrayContaining(['page.inputs.summary', 'page.inputs.severity']));
+    expect(paths).toEqual(expect.arrayContaining(['form.inputs.summary', 'form.inputs.severity']));
     expect(paths).not.toContain('inputs.summary');
     expect(
-      liquid.parseAndRenderSync('{{ page.inputs.summary }}', {
-        page: { inputs: { summary: 'db down' } },
+      liquid.parseAndRenderSync('{{ form.inputs.summary }}', {
+        form: { inputs: { summary: 'db down' } },
       })
     ).toBe('db down');
   });
 
-  it('offers them under the page trigger when there are several triggers', () => {
-    const catalog = catalogFor([{ type: 'manual' }, pageTrigger]);
-    const page = catalog.groups
+  it('offers them under the form trigger when there are several triggers', () => {
+    const catalog = catalogFor([{ type: 'manual' }, formTrigger]);
+    const form = catalog.groups
       .find((group) => group.id === 'triggers')
-      ?.items.find((item) => item.label === 'Page');
+      ?.items.find((item) => item.label === 'Form');
 
     expect(
       pathsOf({ ...catalog, groups: catalog.groups.filter((g) => g.id === 'triggers') })
-    ).toContain('page.inputs.summary');
-    expect(page?.isEntity).toBe(true);
+    ).toContain('form.inputs.summary');
+    expect(form?.isEntity).toBe(true);
   });
 
-  it('offers no page rows for a workflow without a page trigger', () => {
-    expect(pathsOf(catalogFor([{ type: 'manual' }])).some((path) => path.startsWith('page'))).toBe(
+  it('offers no form rows for a workflow without a form trigger', () => {
+    expect(pathsOf(catalogFor([{ type: 'manual' }])).some((path) => path.startsWith('form'))).toBe(
       false
     );
   });

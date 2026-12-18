@@ -44,13 +44,12 @@ export const registerContextEngineAgentBuilderIntegration = ({
       return [];
     }
 
-    // Same rule as the list route; only requested ids are probed.
     const aiIndices = await contextEngine
       .getAiIndexDataReadService({
         esClient: coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
         request,
       })
-      .list(ids);
+      .listByIds(ids);
     // A failed write check only turns memory off for the run; the AI indices stay readable.
     const memoryWritableIds = await contextEngine
       .getSessionMemoryClient(request)
