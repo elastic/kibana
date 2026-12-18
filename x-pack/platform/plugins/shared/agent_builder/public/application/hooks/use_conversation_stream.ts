@@ -9,6 +9,7 @@ import { useCallback, useMemo } from 'react';
 import { useQueryClient } from '@kbn/react-query';
 import type { Conversation } from '@kbn/agent-builder-common';
 import type { PromptResponse } from '@kbn/agent-builder-common/agents';
+import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import { useConversationContext } from '../context/conversation/conversation_context';
 import { useConversationId } from '../context/conversation/use_conversation_id';
 import { queryKeys } from '../query_keys';
@@ -16,6 +17,8 @@ import { useAgentId } from './use_conversation';
 import { useConnectorSelection } from './chat/use_connector_selection';
 import { useAgentModel } from './agents/use_agent_model';
 import { useStreamingContext, useStreamRecord } from '../context/streaming/streaming_context';
+
+const NO_ATTACHMENTS: ConversationAttachment[] = [];
 
 /**
  * Per-conversation scoped slice of the streaming state machine.
@@ -154,6 +157,8 @@ export const useConversationStream = () => {
       // Stop needs the server to know the run: only once `execution_started` has arrived.
       canCancel: isMyStreamActive && Boolean(myStream?.started),
       isCancelling: Boolean(myStream?.cancelling),
+      // What the message being answered carried. It stays in the composer until the answer ends.
+      inFlightAttachments: myStream?.attachments ?? NO_ATTACHMENTS,
       // Use this when the question is "is the conversation locked from external action because
       // a mutation is in flight?" — `isResponseLoading` answers a narrower question (round-level loading
       // spinner semantics) and goes false during HITL pause.
@@ -172,6 +177,7 @@ export const useConversationStream = () => {
       isMyStreamActive,
       myStream?.started,
       myStream?.cancelling,
+      myStream?.attachments,
     ]
   );
 };
