@@ -22,6 +22,8 @@ import type {
   WorkflowDetailDto,
   WorkflowExecutionDto,
   WorkflowExecutionListDto,
+  WorkflowExecutionTreeCheckDto,
+  WorkflowExecutionTreeDto,
   WorkflowListDto,
   WorkflowMgetResponseDto,
   WorkflowsSearchParams,
@@ -372,6 +374,19 @@ export class WorkflowApi {
       body: JSON.stringify({ ids }),
       version: INTERNAL_API_VERSION,
     });
+  }
+
+  async getExecutionTree(executionId: string): Promise<WorkflowExecutionTreeDto> {
+    return this.http.get(`${INTERNAL_BASE}/executions/${encodeURIComponent(executionId)}/tree`, {
+      version: INTERNAL_API_VERSION,
+    });
+  }
+
+  async checkExecutionTree(executionId: string): Promise<WorkflowExecutionTreeCheckDto> {
+    return this.http.get(
+      `${INTERNAL_BASE}/executions/${encodeURIComponent(executionId)}/tree/_check`,
+      { version: INTERNAL_API_VERSION }
+    );
   }
 
   // ---------------------------------------------------------------------------

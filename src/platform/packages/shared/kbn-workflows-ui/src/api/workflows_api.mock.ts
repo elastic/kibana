@@ -50,6 +50,8 @@ export const createMockWorkflowApi = (): MockWorkflowApi =>
     getReadableWorkflowIds: jest.fn(),
     searchTriggerEvents: jest.fn(),
     getLinkedRules: jest.fn(),
+    getExecutionTree: jest.fn(),
+    checkExecutionTree: jest.fn(),
     restoreWorkflowVersion: jest.fn(),
 
     getCatalog: jest.fn(),

@@ -18,6 +18,8 @@ import type {
   ReportWorkflowExecutionsPageViewedActionParams,
   ReportWorkflowExecutionsSearchUsedActionParams,
   ReportWorkflowExecutionsStepExpandedActionParams,
+  ReportWorkflowExecutionTreeOpenedActionParams,
+  ReportWorkflowExecutionTreeRunOpenedActionParams,
   ReportWorkflowListViewedActionParams,
 } from './types';
 import { WorkflowUIEventTypes } from './types';
@@ -38,6 +40,8 @@ export const workflowUIEventNames = {
   [WorkflowUIEventTypes.WorkflowExecutionsStepExpanded]: 'Workflow execution step expanded',
   [WorkflowUIEventTypes.WorkflowExecutionsOpenInEditorClicked]:
     'Workflow execution open in editor clicked',
+  [WorkflowUIEventTypes.WorkflowExecutionTreeOpened]: 'Workflow execution tree opened',
+  [WorkflowUIEventTypes.WorkflowExecutionTreeRunOpened]: 'Workflow execution tree run opened',
 };
 
 const eventNameSchema: RootSchema<{ eventName: string }> = {
@@ -185,6 +189,32 @@ const workflowExecutionsOpenInEditorClickedSchema: RootSchema<ReportWorkflowExec
     },
   };
 
+const workflowExecutionTreeOpenedSchema: RootSchema<ReportWorkflowExecutionTreeOpenedActionParams> =
+  {
+    ...eventNameSchema,
+    executionId: {
+      type: 'keyword',
+      _meta: { description: 'The execution the tree was opened from', optional: false },
+    },
+  };
+
+const workflowExecutionTreeRunOpenedSchema: RootSchema<ReportWorkflowExecutionTreeRunOpenedActionParams> =
+  {
+    ...eventNameSchema,
+    executionId: {
+      type: 'keyword',
+      _meta: { description: 'The execution opened from the tree', optional: false },
+    },
+    sameWorkflow: {
+      type: 'boolean',
+      _meta: {
+        description:
+          'Whether the opened execution belongs to the same workflow as the execution the tree was opened from',
+        optional: false,
+      },
+    },
+  };
+
 export const workflowUIEventSchemas = {
   [WorkflowUIEventTypes.WorkflowListViewed]: workflowListViewedSchema,
   [WorkflowUIEventTypes.WorkflowDetailViewed]: workflowDetailViewedSchema,
@@ -200,4 +230,6 @@ export const workflowUIEventSchemas = {
   [WorkflowUIEventTypes.WorkflowExecutionsStepExpanded]: workflowExecutionsStepExpandedSchema,
   [WorkflowUIEventTypes.WorkflowExecutionsOpenInEditorClicked]:
     workflowExecutionsOpenInEditorClickedSchema,
+  [WorkflowUIEventTypes.WorkflowExecutionTreeOpened]: workflowExecutionTreeOpenedSchema,
+  [WorkflowUIEventTypes.WorkflowExecutionTreeRunOpened]: workflowExecutionTreeRunOpenedSchema,
 };

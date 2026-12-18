@@ -58,6 +58,14 @@ export enum WorkflowUIEventTypes {
    * When "Edit workflow" (open in editor) is clicked from the executions page actions menu.
    */
   WorkflowExecutionsOpenInEditorClicked = 'workflows_executions_open_in_editor_clicked',
+  /**
+   * When the execution tree diagram is opened from the execution detail flyout.
+   */
+  WorkflowExecutionTreeOpened = 'workflows_execution_tree_opened',
+  /**
+   * When another run is opened by selecting it in the execution tree diagram.
+   */
+  WorkflowExecutionTreeRunOpened = 'workflows_execution_tree_run_opened',
 }
 
 export type WorkflowDetailTab = 'workflow' | 'executions';
@@ -140,6 +148,20 @@ export interface ReportWorkflowExecutionsDetailOpenedActionParams {
 export interface ReportWorkflowExecutionsStepExpandedActionParams {
   eventName: string;
   stepType: string;
+}
+
+/** The execution tree diagram was opened from the execution detail flyout. */
+export interface ReportWorkflowExecutionTreeOpenedActionParams {
+  eventName: string;
+  executionId: string;
+}
+
+/** Another run was opened by selecting it in the execution tree diagram. */
+export interface ReportWorkflowExecutionTreeRunOpenedActionParams {
+  eventName: string;
+  executionId: string;
+  /** Whether the opened run belongs to the same workflow as the run the tree was opened from. */
+  sameWorkflow: boolean;
 }
 
 /** "Edit workflow" (open in editor) was clicked from the executions page actions menu. */

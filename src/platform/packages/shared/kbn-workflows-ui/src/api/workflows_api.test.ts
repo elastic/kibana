@@ -286,6 +286,26 @@ describe('WorkflowApi', () => {
     });
   });
 
+  describe('getExecutionTree', () => {
+    it('should call GET /internal/workflows/executions/{executionId}/tree', async () => {
+      await api.getExecutionTree('exec/1');
+
+      expect(http.get).toHaveBeenCalledWith('/internal/workflows/executions/exec%2F1/tree', {
+        version: INTERNAL_VERSION,
+      });
+    });
+  });
+
+  describe('checkExecutionTree', () => {
+    it('should call GET /internal/workflows/executions/{executionId}/tree/_check', async () => {
+      await api.checkExecutionTree('exec-1');
+
+      expect(http.get).toHaveBeenCalledWith('/internal/workflows/executions/exec-1/tree/_check', {
+        version: INTERNAL_VERSION,
+      });
+    });
+  });
+
   // ---------------------------------------------------------------------------
   // Execution operations
   // ---------------------------------------------------------------------------

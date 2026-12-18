@@ -23,10 +23,12 @@ import {
 import { css } from '@emotion/react';
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { ExecutionEditorLink } from './execution_editor_link';
 import { ExecutionFlyoutTitle } from './execution_flyout_title';
 import { ExecutionResultCard } from './execution_result_card';
 import { ExecutionRunTags } from './execution_run_tags';
 import { ExecutionTakeActionSplitButton } from './execution_take_action_split_button';
+import { ExecutionTreeButton } from './execution_tree_button';
 import { ResumeUnavailableCallout } from './resume_unavailable_callout';
 import { StepDetailPanel } from './step_detail_panel';
 import { StepExecutionsTruncatedCallout } from './step_executions_truncated_callout';
@@ -320,6 +322,18 @@ export const WorkflowExecutionFlyout = React.memo<WorkflowExecutionFlyoutProps>(
                   runName={workflowExecution?.runName}
                   startedAtIso={workflowExecution?.startedAt}
                 />
+
+                <EuiFlexGroup
+                  gutterSize="m"
+                  alignItems="center"
+                  responsive={false}
+                  wrap
+                  // Both links can render nothing; an empty row must not add a gap to the header.
+                  css={{ '&:empty': { display: 'none' } }}
+                >
+                  <ExecutionEditorLink workflowExecution={workflowExecution} />
+                  <ExecutionTreeButton workflowExecution={workflowExecution} />
+                </EuiFlexGroup>
 
                 <ExecutionRunTags
                   workflowExecution={workflowExecution}

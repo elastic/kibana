@@ -662,6 +662,24 @@ export class WorkflowsBaseTelemetry {
     });
   };
 
+  reportWorkflowExecutionTreeOpened = (params: { executionId: string }) => {
+    this.telemetryService.reportEvent(WorkflowUIEventTypes.WorkflowExecutionTreeOpened, {
+      eventName: workflowEventNames[WorkflowUIEventTypes.WorkflowExecutionTreeOpened],
+      executionId: params.executionId,
+    });
+  };
+
+  reportWorkflowExecutionTreeRunOpened = (params: {
+    executionId: string;
+    sameWorkflow: boolean;
+  }) => {
+    this.telemetryService.reportEvent(WorkflowUIEventTypes.WorkflowExecutionTreeRunOpened, {
+      eventName: workflowEventNames[WorkflowUIEventTypes.WorkflowExecutionTreeRunOpened],
+      executionId: params.executionId,
+      sameWorkflow: params.sameWorkflow,
+    });
+  };
+
   reportWorkflowExecutionsOpenInEditorClicked = (
     params: Omit<ReportWorkflowExecutionsOpenInEditorClickedActionParams, 'eventName'>
   ) => {

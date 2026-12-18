@@ -47,6 +47,8 @@ import type {
   ReportWorkflowExecutionsPageViewedActionParams,
   ReportWorkflowExecutionsSearchUsedActionParams,
   ReportWorkflowExecutionsStepExpandedActionParams,
+  ReportWorkflowExecutionTreeOpenedActionParams,
+  ReportWorkflowExecutionTreeRunOpenedActionParams,
   ReportWorkflowListViewedActionParams,
   WorkflowUIEventTypes,
 } from './ui/types';
@@ -130,6 +132,8 @@ export interface WorkflowsTelemetryEventsMap {
   [WorkflowUIEventTypes.WorkflowExecutionsDetailOpened]: ReportWorkflowExecutionsDetailOpenedActionParams;
   [WorkflowUIEventTypes.WorkflowExecutionsStepExpanded]: ReportWorkflowExecutionsStepExpandedActionParams;
   [WorkflowUIEventTypes.WorkflowExecutionsOpenInEditorClicked]: ReportWorkflowExecutionsOpenInEditorClickedActionParams;
+  [WorkflowUIEventTypes.WorkflowExecutionTreeOpened]: ReportWorkflowExecutionTreeOpenedActionParams;
+  [WorkflowUIEventTypes.WorkflowExecutionTreeRunOpened]: ReportWorkflowExecutionTreeRunOpenedActionParams;
   [WorkflowImportExportEventTypes.WorkflowExported]: ReportWorkflowExportedActionParams;
   [WorkflowImportExportEventTypes.WorkflowImported]: ReportWorkflowImportedActionParams;
   [WorkflowAiChatEventTypes.WorkflowAiChatOpened]: ReportWorkflowAiChatOpenedParams;
