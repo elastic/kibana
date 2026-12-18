@@ -18,13 +18,30 @@ import type {
   DatatableColumnMeta,
   DatatableRow,
 } from '@kbn/expressions-plugin/common';
-import { shallowWithIntl } from '@kbn/test-jest-helpers';
+import { screen } from '@testing-library/react';
+import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import type { GaugeRenderProps, GaugeArguments } from '../../common';
 import { GaugeLabelMajorModes, GaugeTicksPositions, GaugeColorModes } from '../../common';
 import GaugeComponent from './gauge_component';
-import type { BulletProps, ColorBandSimpleConfig, Color } from '@elastic/charts';
-import { Chart, Bullet, Settings } from '@elastic/charts';
+import type { ColorBandSimpleConfig, Color } from '@elastic/charts';
+import { Bullet, Settings } from '@elastic/charts';
 import type { ExpressionValueVisDimension } from '@kbn/chart-expressions-common';
+
+jest.mock('@elastic/charts', () => {
+  const actual = jest.requireActual<typeof import('@elastic/charts')>('@elastic/charts');
+  return {
+    ...actual,
+    Settings: jest.fn((props: React.ComponentProps<typeof actual.Settings>) => (
+      <actual.Settings {...props} />
+    )),
+    Bullet: jest.fn((props: React.ComponentProps<typeof actual.Bullet>) => (
+      <actual.Bullet {...props} />
+    )),
+  };
+});
+
+const getLastProps = <Props,>(component: React.ComponentType<Props>) =>
+  jest.mocked(component).mock.lastCall?.[0];
 
 const numberColumn = (id = 'metric-accessor'): DatatableColumn => ({
   id,
@@ -96,8 +113,13 @@ describe('GaugeComponent', function () {
   });
 
   it('renders the chart', () => {
-    const component = shallowWithIntl(<GaugeComponent {...wrapperProps} />);
-    expect(component.find(Chart)).toMatchSnapshot();
+    renderWithKibanaRenderContext(<GaugeComponent {...wrapperProps} />);
+    const bullet = getLastProps(Bullet);
+    expect(bullet?.subtype).toEqual('vertical');
+    expect(bullet?.data[0]?.[0]).toEqual(
+      expect.objectContaining({ title: 'Count of records', value: 3, domain: [0, 4] })
+    );
+    expect(getLastProps(Settings)?.theme).toEqual([{ background: { color: 'transparent' } }]);
   });
 
   it('returns null when metric is not provided', async () => {
@@ -111,8 +133,8 @@ describe('GaugeComponent', function () {
       },
       data: createData({ 'min-accessor': 0, 'max-accessor': 10 }),
     };
-    const component = shallowWithIntl(<GaugeComponent {...customProps} />);
-    expect(component.isEmptyRender()).toBe(true);
+    const { container } = renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('shows empty placeholder when minimum accessor equals maximum accessor', async () => {
@@ -126,8 +148,8 @@ describe('GaugeComponent', function () {
       },
       data: createData({ 'metric-accessor': 0, 'min-accessor': 0, 'max-accessor': 0 }),
     };
-    const component = shallowWithIntl(<GaugeComponent {...customProps} />);
-    expect(component.find('EmptyPlaceholder')).toHaveLength(1);
+    renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+    expect(screen.getByTestId('emptyPlaceholder')).toBeInTheDocument();
   });
   it('shows empty placeholder when minimum accessor value is greater maximum accessor value', async () => {
     const customProps: GaugeRenderProps = {
@@ -140,8 +162,8 @@ describe('GaugeComponent', function () {
       },
       data: createData({ 'metric-accessor': 0, 'min-accessor': 0, 'max-accessor': -10 }),
     };
-    const component = shallowWithIntl(<GaugeComponent {...customProps} />);
-    expect(component.find('EmptyPlaceholder')).toHaveLength(1);
+    renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+    expect(screen.getByTestId('emptyPlaceholder')).toBeInTheDocument();
   });
   it('when metric value is bigger than max, it takes maximum value', () => {
     const customProps: GaugeRenderProps = {
@@ -155,8 +177,9 @@ describe('GaugeComponent', function () {
       },
       data: createData({ 'metric-accessor': 12, 'min-accessor': 0, 'max-accessor': 10 }),
     } as GaugeRenderProps;
-    const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-    const datum = bullet.prop<BulletProps['data']>('data')[0]?.[0];
+    renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+    const bullet = getLastProps(Bullet);
+    const datum = bullet?.data[0]?.[0];
     expect(datum?.value).toEqual(12);
   });
 
@@ -170,8 +193,9 @@ describe('GaugeComponent', function () {
           labelMinor: '',
         },
       };
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const datum = bullet.prop<BulletProps['data']>('data')[0]?.[0];
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const datum = bullet?.data[0]?.[0];
       expect(datum?.title).toEqual('');
       expect(datum?.subtitle).toEqual('');
     });
@@ -185,8 +209,9 @@ describe('GaugeComponent', function () {
           labelMinor: 'custom labelMinor',
         },
       };
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const datum = bullet.prop<BulletProps['data']>('data')[0]?.[0];
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const datum = bullet?.data[0]?.[0];
       expect(datum?.title).toEqual('custom labelMajor');
       expect(datum?.subtitle).toEqual('custom labelMinor');
     });
@@ -199,8 +224,9 @@ describe('GaugeComponent', function () {
           labelMajor: '',
         },
       };
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const datum = bullet.prop<BulletProps['data']>('data')[0]?.[0];
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const datum = bullet?.data[0]?.[0];
       expect(datum?.title).toEqual('Count of records');
     });
   });
@@ -230,10 +256,11 @@ describe('GaugeComponent', function () {
           ticksPosition: GaugeTicksPositions.BANDS,
         },
       } as GaugeRenderProps;
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const datum = bullet.prop<BulletProps['data']>('data')[0]?.[0];
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const datum = bullet?.data[0]?.[0];
       expect((datum?.ticks as () => number[])?.()).toEqual([0, 1, 2, 3, 4, 10]);
-      const colorBands = bullet.prop<Color[]>('colorBands');
+      const colorBands = bullet?.colorBands as Color[];
       expect(colorBands).toEqual(['#CAD3E2', '#CAD3E2']);
     });
     it('sets proper color bands if palette steps are smaller than minimum', () => {
@@ -260,8 +287,9 @@ describe('GaugeComponent', function () {
           ticksPosition: GaugeTicksPositions.BANDS,
         },
       } as GaugeRenderProps;
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const colorBands = bullet.prop<Color[]>('colorBands');
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const colorBands = bullet?.colorBands as Color[];
       expect(colorBands).toEqual(['#CAD3E2', '#CAD3E2']);
     });
     it('sets proper color bands if percent palette steps are smaller than 0', () => {
@@ -288,8 +316,9 @@ describe('GaugeComponent', function () {
           ticksPosition: GaugeTicksPositions.BANDS,
         },
       } as GaugeRenderProps;
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const colorBands = bullet.prop<Color[]>('colorBands');
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const colorBands = bullet?.colorBands as Color[];
       expect(colorBands).toEqual(['#CAD3E2', '#CAD3E2']);
     });
     it('doesnt set bands for values differing <10%', () => {
@@ -316,8 +345,9 @@ describe('GaugeComponent', function () {
           ticksPosition: GaugeTicksPositions.BANDS,
         },
       } as GaugeRenderProps;
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const colorBands = bullet.prop<Color[]>('colorBands');
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const colorBands = bullet?.colorBands as Color[];
       expect(colorBands).toEqual(['#CAD3E2', '#CAD3E2']);
     });
     it('sets proper color bands for values greater than maximum', () => {
@@ -344,8 +374,9 @@ describe('GaugeComponent', function () {
           ticksPosition: GaugeTicksPositions.BANDS,
         },
       } as GaugeRenderProps;
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const colorBands = bullet.prop<Color[]>('colorBands');
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const colorBands = bullet?.colorBands as Color[];
       expect(colorBands).toEqual(['#CAD3E2', '#CAD3E2']);
     });
     it('passes number bands from color palette with no stops defined', () => {
@@ -373,8 +404,9 @@ describe('GaugeComponent', function () {
           max: 'max-accessor',
         },
       } as GaugeRenderProps;
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const colorBands = bullet.prop<ColorBandSimpleConfig>('colorBands');
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const colorBands = bullet?.colorBands as ColorBandSimpleConfig;
       expect(colorBands?.steps).toEqual([0, 5, 10]);
       expect(colorBands?.colors).toEqual(['rgba(255,255,255,0)', 'rgba(255,255,255,0)']);
     });
@@ -403,8 +435,9 @@ describe('GaugeComponent', function () {
           max: 'max-accessor',
         },
       } as GaugeRenderProps;
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      const colorBands = bullet.prop<ColorBandSimpleConfig>('colorBands');
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      const colorBands = bullet?.colorBands as ColorBandSimpleConfig;
       expect(colorBands?.steps).toEqual([0, 2, 6, 8, 10]);
       expect(colorBands?.colors).toEqual(['blue', 'blue', 'blue', 'blue']);
     });
@@ -425,8 +458,9 @@ describe('GaugeComponent', function () {
           max: 'max-accessor',
         },
       } as GaugeRenderProps;
-      const bullet = shallowWithIntl(<GaugeComponent {...customProps} />).find(Bullet);
-      return bullet.prop<ColorBandSimpleConfig>('colorBands');
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
+      const bullet = getLastProps(Bullet);
+      return bullet?.colorBands as ColorBandSimpleConfig;
     };
 
     it('drops a number-range stop equal to rangeMax (no duplicate boundary)', () => {
@@ -488,16 +522,16 @@ describe('GaugeComponent', function () {
 
   describe('overrides', () => {
     it('should apply overrides to the settings component', () => {
-      const component = shallowWithIntl(
+      renderWithKibanaRenderContext(
         <GaugeComponent
           {...wrapperProps}
           overrides={{ settings: { onBrushEnd: 'ignore', ariaUseDefaultSummary: true } }}
         />
       );
 
-      const settingsComponent = component.find(Settings);
-      expect(settingsComponent.prop('onBrushEnd')).toBeUndefined();
-      expect(settingsComponent.prop('ariaUseDefaultSummary')).toEqual(true);
+      const settingsProps = getLastProps(Settings);
+      expect(settingsProps?.onBrushEnd).toBeUndefined();
+      expect(settingsProps?.ariaUseDefaultSummary).toEqual(true);
     });
   });
 
@@ -557,7 +591,7 @@ describe('GaugeComponent', function () {
     });
 
     it('should use custom metric format params, if provided', () => {
-      shallowWithIntl(<GaugeComponent {...baseFormattingProps} />);
+      renderWithKibanaRenderContext(<GaugeComponent {...baseFormattingProps} />);
       expect(formatService.deserialize).toHaveBeenCalledWith(metricFormat);
     });
 
@@ -569,7 +603,7 @@ describe('GaugeComponent', function () {
           metric: 'metric-accessor',
         },
       };
-      shallowWithIntl(<GaugeComponent {...customProps} />);
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
       expect(formatService.deserialize).toHaveBeenCalledWith(tableFormatParams);
     });
 
@@ -589,7 +623,7 @@ describe('GaugeComponent', function () {
         },
       };
 
-      shallowWithIntl(<GaugeComponent {...customProps} />);
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
       expect(formatService.deserialize).toHaveBeenCalledWith(testParams);
     });
 
@@ -606,7 +640,7 @@ describe('GaugeComponent', function () {
         },
       };
 
-      shallowWithIntl(<GaugeComponent {...customProps} />);
+      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
       expect(formatService.deserialize).toHaveBeenCalledWith({
         id: 'number',
         params: {
