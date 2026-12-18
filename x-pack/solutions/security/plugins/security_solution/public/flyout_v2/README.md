@@ -181,6 +181,10 @@ Two invariants worth understanding before you touch this file:
    self-updates are ignored via `markFlyoutV2UrlWrite` / `consumeFlyoutV2UrlWrite`. Unrelated `history.replace`
    calls that preserve the initial URL stack are ignored until that stack has been opened.
 
+`FlyoutV2UrlStateSync` (`flyout_v2_url_state_sync.tsx`, rendered by `app/home`) mounts the interop and restore hooks
+once per param. The `flyoutV2Timeline` pair runs under a `FlyoutSessionContextProvider` with `timelineFlyoutHistoryKey`,
+so restored Timeline flyouts join Timeline's history group and keep writing to `flyoutV2Timeline`.
+
 `openDescriptorAsStart` / `openDescriptorAsChild` are the exhaustive `switch` mapping each descriptor kind back to the
 right `useFlyoutApi()` method. **When you add a descriptor kind, you must add a case here** (and the child variant, or
 fall through to the `default` for tools). Tool restorers rebuild header callbacks (e.g. `buildShowEntityCallback`)
