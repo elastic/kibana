@@ -18,7 +18,6 @@ import { isEqual } from 'lodash';
 import type { MutableRefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ESQLLangEditor, useESQLQueryStats } from '@kbn/esql/public';
-import { preloadESQLDataGrid } from '@kbn/esql-datagrid/public';
 import { mapVariableToColumn } from '@kbn/esql-utils';
 import { type ESQLControlVariable, type ESQLQueryStats } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
@@ -43,6 +42,7 @@ import { MAX_NUM_OF_COLUMNS } from '../../../datasources/text_based/utils';
 import type { LayerPanelProps } from './types';
 import { ESQLDataGridAccordion } from '../../../app_plugin/shared/edit_on_the_fly/esql_data_grid_accordion';
 import { useInitializeChart } from './use_initialize_chart';
+import { usePreviewTracking } from './use_preview_tracking';
 import { useHasMultipleVisibleLayers } from './use_has_multiple_visible_layers';
 import { useEditorFrameService } from '../../editor_frame_service_context';
 
@@ -179,12 +179,7 @@ export function ESQLEditor({
   const [isSuggestionsAccordionOpen, setIsSuggestionsAccordionOpen] = useState(false);
   const [isESQLResultsAccordionOpen, setIsESQLResultsAccordionOpen] = useResultsAccordionState();
   const [isInitialized, setIsInitialized] = useState(false);
-  const [isResultsLoading, setIsResultsLoading] = useState(true);
-  const pendingPreviewsRef = useRef(0);
-
-  useEffect(() => {
-    preloadESQLDataGrid();
-  }, []);
+  const { isLoading: isResultsLoading, track: trackPreview } = usePreviewTracking();
 
   useEffect(() => {
     if (!layerQuery || isEqual(layerQuery, prevQuery.current)) {
@@ -250,28 +245,6 @@ export function ESQLEditor({
     }
   }, [isDataLoading, layerId]);
 
-  // Counts requests so overlapping or aborted ones cannot clear the loading state early.
-  // `settle` lets a request report its results early, once they are in the grid state.
-  const trackPreview = useCallback(
-    async <T,>(request: (settle: () => void) => Promise<T>): Promise<T> => {
-      pendingPreviewsRef.current += 1;
-      setIsResultsLoading(true);
-      let isSettled = false;
-      const settle = () => {
-        if (isSettled) return;
-        isSettled = true;
-        pendingPreviewsRef.current -= 1;
-        setIsResultsLoading(pendingPreviewsRef.current > 0);
-      };
-      try {
-        return await request(settle);
-      } finally {
-        settle();
-      }
-    },
-    []
-  );
-
   const fetchGridAttrs = useCallback(
     (...args: Parameters<typeof getGridAttrs>) => trackPreview(() => getGridAttrs(...args)),
     [trackPreview]
@@ -335,6 +308,7 @@ export function ESQLEditor({
         abortController,
         (gridAttrs) => {
           setDataGridAttrs(gridAttrs);
+          // The grid is ready, so stop the loading state before the rest of the submit finishes.
           settle?.();
         },
         esqlVariables,

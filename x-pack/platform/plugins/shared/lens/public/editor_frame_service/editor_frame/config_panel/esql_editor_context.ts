@@ -43,16 +43,10 @@ export const ESQLEditorContext = createContext<ESQLEditorContextValue | undefine
 
 export const useESQLEditorContext = () => useContext(ESQLEditorContext);
 
-const subscribeToNothing = () => () => {};
-const isClosed = () => false;
-
 /** Kept in the context, when there is one, so it survives the editor remounting on query submit. */
 export const useResultsAccordionState = () => {
-  const store = useESQLEditorContext()?.resultsAccordion;
-  const localState = useState(false);
-  const isOpen = useSyncExternalStore(
-    store?.subscribe ?? subscribeToNothing,
-    store?.get ?? isClosed
-  );
-  return store ? ([isOpen, store.set] as const) : localState;
+  const [localStore] = useState(createResultsAccordionStore);
+  const store = useESQLEditorContext()?.resultsAccordion ?? localStore;
+  const isOpen = useSyncExternalStore(store.subscribe, store.get);
+  return [isOpen, store.set] as const;
 };

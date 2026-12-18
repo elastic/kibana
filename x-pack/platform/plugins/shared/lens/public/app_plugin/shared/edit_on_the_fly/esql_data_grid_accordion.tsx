@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { i18n } from '@kbn/i18n';
+import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { css } from '@emotion/react';
 import {
   EuiTitle,
@@ -15,10 +16,10 @@ import {
   EuiLoadingSpinner,
   EuiNotificationBadge,
   EuiText,
-  useEuiTheme,
 } from '@elastic/eui';
+import type { UseEuiTheme } from '@elastic/eui';
 import type { AggregateQuery } from '@kbn/es-query';
-import { ESQLDataGrid } from '@kbn/esql-datagrid/public';
+import { ESQLDataGrid, preloadESQLDataGrid } from '@kbn/esql-datagrid/public';
 import type { ESQLDataGridAttrs } from './helpers';
 
 interface ESQLDataGridAccordionProps {
@@ -34,6 +35,99 @@ interface ESQLDataGridAccordionProps {
   onAccordionToggleCb: (status: boolean) => void;
 }
 
+const LoadingSpinner = () => (
+  <EuiLoadingSpinner
+    size="m"
+    aria-label={i18n.translate('xpack.lens.config.ESQLQueryResultsLoading', {
+      defaultMessage: 'Loading ES|QL query results',
+    })}
+  />
+);
+
+const ResultsBadge = ({
+  isLoading,
+  rowCount,
+}: {
+  isLoading: boolean;
+  rowCount: number | undefined;
+}) => {
+  const styles = useMemoCss(esqlDataGridAccordionStyles);
+
+  return (
+    <span data-test-subj="ESQLQueryResultsBadge" css={styles.badge}>
+      {isLoading ? (
+        <LoadingSpinner />
+      ) : rowCount !== undefined ? (
+        <EuiNotificationBadge size="m" color="subdued">
+          {rowCount}
+        </EuiNotificationBadge>
+      ) : null}
+    </span>
+  );
+};
+
+interface ResultsBodyProps extends Pick<
+  ESQLDataGridAccordionProps,
+  'dataGridAttrs' | 'isLoading' | 'query' | 'isTableView' | 'isApproximate'
+> {
+  isLoading: boolean;
+}
+
+const ResultsBody = ({
+  dataGridAttrs,
+  isLoading,
+  query,
+  isTableView,
+  isApproximate,
+}: ResultsBodyProps) => {
+  const styles = useMemoCss(esqlDataGridAccordionStyles);
+  const isRefreshing = isLoading && Boolean(dataGridAttrs);
+
+  const renderContent = () => {
+    if (dataGridAttrs) {
+      return (
+        <ESQLDataGrid
+          rows={dataGridAttrs.rows}
+          columns={dataGridAttrs.columns}
+          dataView={dataGridAttrs.dataView}
+          query={query}
+          flyoutType="overlay"
+          isTableView={isTableView}
+          isApproximate={isApproximate}
+          initialRowHeight={0}
+          controlColumnIds={['openDetails']}
+        />
+      );
+    }
+    if (isLoading) {
+      return (
+        <div data-test-subj="ESQLQueryResultsLoading">
+          <LoadingSpinner />
+        </div>
+      );
+    }
+    return (
+      <EuiText size="s" color="subdued" data-test-subj="ESQLQueryResultsEmpty">
+        <p>
+          {i18n.translate('xpack.lens.config.ESQLQueryResultsEmpty', {
+            defaultMessage: 'No results to display',
+          })}
+        </p>
+      </EuiText>
+    );
+  };
+
+  return (
+    <div
+      aria-busy={isLoading}
+      data-test-subj="ESQLQueryResultsBody"
+      css={[styles.body, isRefreshing && styles.bodyRefreshing]}
+    >
+      {renderContent()}
+    </div>
+  );
+};
+
 export const ESQLDataGridAccordion = ({
   isAccordionOpen,
   dataGridAttrs,
@@ -45,6 +139,12 @@ export const ESQLDataGridAccordion = ({
   setIsAccordionOpen,
   onAccordionToggleCb,
 }: ESQLDataGridAccordionProps) => {
+  const styles = useMemoCss(esqlDataGridAccordionStyles);
+
+  useEffect(() => {
+    preloadESQLDataGrid();
+  }, []);
+
   const onAccordionToggle = useCallback(
     (status: boolean) => {
       setIsAccordionOpen(!isAccordionOpen);
@@ -52,50 +152,22 @@ export const ESQLDataGridAccordion = ({
     },
     [isAccordionOpen, onAccordionToggleCb, setIsAccordionOpen]
   );
-  const { euiTheme } = useEuiTheme();
-  const loadingSpinner = (
-    <EuiLoadingSpinner
-      size="m"
-      aria-label={i18n.translate('xpack.lens.config.ESQLQueryResultsLoading', {
-        defaultMessage: 'Loading ES|QL query results',
-      })}
-    />
-  );
+
   return (
     <EuiFlexItem
       grow={isAccordionOpen ? 1 : false}
       data-test-subj="ESQLQueryResults"
-      css={css`
-        .euiAccordion__childWrapper {
-          flex: ${isAccordionOpen ? 1 : 'none'};
-        }
-        padding: ${isEmbedded ? 0 : `0 ${euiTheme.size.base}`};
-        border-bottom: ${euiTheme.border.thin};
-      `}
+      css={[
+        styles.container,
+        isEmbedded ? styles.containerEmbedded : styles.containerPadded,
+        isAccordionOpen ? styles.childWrapperOpen : styles.childWrapperClosed,
+      ]}
     >
       <EuiAccordion
         id="esql-results"
-        css={css`
-          .euiAccordion__children {
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-          }
-          .euiDataGrid__virtualized {
-            /* Prevents the horizontal scrollbar from toggling on/off as the accordion's
-             * height-animating ancestor resizes, which otherwise feeds back into EUI's
-             * column-width/ResizeObserver calculation and can hang the tab. */
-            overflow-x: scroll !important;
-          }
-        `}
+        css={styles.accordion}
         buttonContent={
-          <EuiTitle
-            size="xxs"
-            css={css`
-                padding: 2px;
-              }
-            `}
-          >
+          <EuiTitle size="xxs" css={styles.title}>
             <h5>
               {i18n.translate('xpack.lens.config.ESQLQueryResultsTitle', {
                 defaultMessage: 'ES|QL Query Results',
@@ -109,63 +181,78 @@ export const ESQLDataGridAccordion = ({
         initialIsOpen={isAccordionOpen}
         forceState={isAccordionOpen ? 'open' : 'closed'}
         onToggle={onAccordionToggle}
-        extraAction={
-          <span
-            data-test-subj="ESQLQueryResultsBadge"
-            css={css`
-              display: inline-flex;
-              justify-content: center;
-              min-inline-size: ${euiTheme.size.l};
-            `}
-          >
-            {isLoading ? (
-              loadingSpinner
-            ) : dataGridAttrs ? (
-              <EuiNotificationBadge size="m" color="subdued">
-                {dataGridAttrs.rows.length}
-              </EuiNotificationBadge>
-            ) : null}
-          </span>
-        }
+        extraAction={<ResultsBadge isLoading={isLoading} rowCount={dataGridAttrs?.rows.length} />}
       >
         {isAccordionOpen && (
-          <div
-            aria-busy={isLoading}
-            data-test-subj="ESQLQueryResultsBody"
-            css={css`
-              padding-block: ${euiTheme.size.s} ${euiTheme.size.m};
-              opacity: ${isLoading && dataGridAttrs ? 0.5 : 1};
-              transition: opacity ${euiTheme.animation.fast};
-            `}
-          >
-            {dataGridAttrs ? (
-              <>
-                <ESQLDataGrid
-                  rows={dataGridAttrs.rows}
-                  columns={dataGridAttrs.columns}
-                  dataView={dataGridAttrs.dataView}
-                  query={query}
-                  flyoutType="overlay"
-                  isTableView={isTableView}
-                  isApproximate={isApproximate}
-                  initialRowHeight={0}
-                  controlColumnIds={['openDetails']}
-                />
-              </>
-            ) : isLoading ? (
-              <div data-test-subj="ESQLQueryResultsLoading">{loadingSpinner}</div>
-            ) : (
-              <EuiText size="s" color="subdued" data-test-subj="ESQLQueryResultsEmpty">
-                <p>
-                  {i18n.translate('xpack.lens.config.ESQLQueryResultsEmpty', {
-                    defaultMessage: 'No results to display',
-                  })}
-                </p>
-              </EuiText>
-            )}
-          </div>
+          <ResultsBody
+            dataGridAttrs={dataGridAttrs}
+            isLoading={isLoading}
+            query={query}
+            isTableView={isTableView}
+            isApproximate={isApproximate}
+          />
         )}
       </EuiAccordion>
     </EuiFlexItem>
   );
+};
+
+const esqlDataGridAccordionStyles = {
+  container: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      borderBottom: euiTheme.border.thin,
+    }),
+  containerPadded: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      padding: `0 ${euiTheme.size.base}`,
+    }),
+  containerEmbedded: () =>
+    css({
+      padding: 0,
+    }),
+  childWrapperOpen: () =>
+    css({
+      '.euiAccordion__childWrapper': {
+        flex: 1,
+      },
+    }),
+  childWrapperClosed: () =>
+    css({
+      '.euiAccordion__childWrapper': {
+        flex: 'none',
+      },
+    }),
+  accordion: () =>
+    css`
+      .euiAccordion__children {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+      .euiDataGrid__virtualized {
+        /* Prevents the horizontal scrollbar from toggling on/off as the accordion's
+         * height-animating ancestor resizes, which otherwise feeds back into EUI's
+         * column-width/ResizeObserver calculation and can hang the tab. */
+        overflow-x: scroll !important;
+      }
+    `,
+  title: () =>
+    css({
+      padding: '2px',
+    }),
+  badge: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'inline-flex',
+      justifyContent: 'center',
+      minInlineSize: euiTheme.size.l,
+    }),
+  body: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      paddingBlock: `${euiTheme.size.s} ${euiTheme.size.m}`,
+      transition: `opacity ${euiTheme.animation.fast}`,
+    }),
+  bodyRefreshing: () =>
+    css({
+      opacity: 0.5,
+    }),
 };

@@ -12,8 +12,10 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import { ESQLDataGridAccordion } from './esql_data_grid_accordion';
 import type { ESQLDataGridAttrs } from './helpers';
 
+const mockPreloadESQLDataGrid = jest.fn();
 jest.mock('@kbn/esql-datagrid/public', () => ({
   ESQLDataGrid: () => <div data-test-subj="mockESQLDataGrid" />,
+  preloadESQLDataGrid: () => mockPreloadESQLDataGrid(),
 }));
 
 const dataGridAttrs: ESQLDataGridAttrs = {
@@ -36,6 +38,16 @@ const renderAccordion = (props: Partial<React.ComponentProps<typeof ESQLDataGrid
   );
 
 describe('ESQLDataGridAccordion', () => {
+  beforeEach(() => {
+    mockPreloadESQLDataGrid.mockClear();
+  });
+
+  it('preloads the data grid code when it mounts', () => {
+    renderAccordion();
+
+    expect(mockPreloadESQLDataGrid).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the row count once the results are available', () => {
     renderAccordion({ dataGridAttrs });
 
@@ -176,7 +188,7 @@ describe('ESQLDataGridAccordion', () => {
     );
 
     expect(screen.getByTestId('ESQLQueryResultsBody')).toHaveAttribute('aria-busy', 'false');
-    expect(screen.getByTestId('ESQLQueryResultsBody')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('ESQLQueryResultsBody')).not.toHaveStyle({ opacity: '0.5' });
   });
 
   it('shows no body spinner once results are available', () => {
