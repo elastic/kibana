@@ -10,11 +10,12 @@ import type { CorpusRecord, Kind } from './schema';
 import {
   corpusGiveaways,
   corpusPresenceGiveaways,
+  rulePresenceGaps,
   crudePairRanking,
   overallPairAccuracy,
   ungatedKinds,
 } from './shortcut_gates';
-import type { KindGiveaway } from './shortcut_gates';
+import type { KindGiveaway, RulePresenceGap } from './shortcut_gates';
 
 export const MIN_ATTACK_SCENARIOS = 150;
 export const MIN_RULES = 25;
@@ -229,6 +230,17 @@ const describeGiveaways = (items: KindGiveaway[], ungated: string[]): string => 
   return `${describeFound(items)}${note}`;
 };
 
+const describeRuleGaps = (items: RulePresenceGap[]): string =>
+  items.length
+    ? items
+        .slice(0, 5)
+        .map(
+          (item) =>
+            `${item.rule}: ${item.field} on ${pct(item.withLabel)} of ${item.label} records and ${pct(item.withoutLabel)} of the other`
+        )
+        .join('; ')
+    : 'none';
+
 const describeFound = (items: KindGiveaway[]): string =>
   items.length
     ? items
@@ -247,6 +259,7 @@ export const checkShortcutGates = (
   const exact = corpusGiveaways(corpus);
   const presence = corpusPresenceGiveaways(familySlice);
   const ungated = ungatedKinds(corpus);
+  const withinRule = rulePresenceGaps(familySlice);
   return [
     {
       id: 'G1',
@@ -261,6 +274,13 @@ export const checkShortcutGates = (
       required: 'none',
       actual: describeGiveaways(presence, ungated),
       pass: presence.length === 0,
+    },
+    {
+      id: 'G2r',
+      description: 'within each rule, no field is present for one label and absent for the other',
+      required: 'none',
+      actual: describeRuleGaps(withinRule),
+      pass: withinRule.length === 0,
     },
   ];
 };
