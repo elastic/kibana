@@ -151,6 +151,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     renderers,
     conversationClient,
     conversationAccess,
+    parentConversation,
   } = context;
   const storesConversation = conversationAccess === 'readWrite';
 
@@ -249,14 +250,16 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   toolManager.setEventEmitter(eventEmitter);
   toolManager.setMaxToolResultTokens(DEFAULT_MAX_TOOL_RESULT_TOKENS);
 
+  const metadataConversation = parentConversation ?? conversation;
+
   const processedConversation = await prepareConversation({
     nextInput,
     timeline,
     nextInputAuthor: pendingTurn?.compatRound.author ?? author,
     nextInputActor: actor,
     context,
-    metadata: conversation?.metadata,
-    templateId: conversation?.template_id,
+    metadata: metadataConversation?.metadata,
+    templateId: metadataConversation?.template_id,
     resumeAnchors,
     // Folding keeps the stamp but not the run's end, so settlement comes from the stored events.
     unreadSteerIds: conversation?.events ? unreadSettledSteerIds(conversation.events) : undefined,
