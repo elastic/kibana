@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
 import {
+  type DecoratedTableColumn,
   getDecoratedTableColumns,
   getGroupByColumns,
   getPanelQueries,
@@ -116,6 +118,10 @@ const computesPercentAsHundreds = (queries: string[], column: string): boolean =
     /\b100(\.0*)?\s*\*|\*\s*100(\.0*)?\b/.test(getAssignedExpression(query, column) ?? '')
   );
 
+// Lens can export an omitted color as `auto`.
+const isDefaultColor = (color: unknown): boolean =>
+  color === undefined || (isRecord(color) && color.type === 'auto');
+
 const isCategoricalColorMapping = (color: unknown): color is Record<string, unknown> =>
   isRecord(color) && color.mode === 'categorical';
 
@@ -129,6 +135,53 @@ const hasExplicitMappings = ({ mapping }: Record<string, unknown>): boolean =>
 
 const isAbsoluteSteps = (color: unknown): boolean =>
   isRecord(color) && color.type === 'dynamic' && color.range === 'absolute';
+
+const getBadgeViolation = (panel: AttachmentPanel, { name, path, entry }: DecoratedTableColumn) => {
+  const { color } = entry;
+  if (isDefaultColor(color)) {
+    return {
+      detail: `"${name}" is decorated without a color, so Lens applies its default palette`,
+      path: `${path}.apply_color_to`,
+    };
+  }
+  if (isCategoricalColorMapping(color)) {
+    return hasExplicitMappings(color)
+      ? undefined
+      : {
+          detail: `categorical color mapping on "${name}" requires explicit values in every entry`,
+          path: `${path}.color`,
+        };
+  }
+  // A grouping needs a color per value: a mapping, or absolute steps on numeric codes.
+  if (!isAbsoluteSteps(color) && getGroupByColumns(panel).has(name)) {
+    return {
+      detail: `grouping "${name}" must be colored by value mappings or absolute steps`,
+      path: `${path}.color`,
+    };
+  }
+  return undefined;
+};
+
+const getProgressBarViolation = (
+  panel: AttachmentPanel,
+  { name, path, entry }: DecoratedTableColumn
+) => {
+  if (getGroupByColumns(panel).has(name)) {
+    return {
+      detail: `progress bar on "${name}" cannot be used on a grouping`,
+      path: `${path}.apply_color_to`,
+    };
+  }
+  const { color } = entry;
+  const usesStatus =
+    isRecord(color) && color.type === 'distributed_palette' && color.palette === 'status';
+  return isDefaultColor(color) || usesStatus
+    ? undefined
+    : {
+        detail: `progress bar on "${name}" must use the default Status palette`,
+        path: `${path}.color`,
+      };
+};
 
 const hasAreaLayer = (config: Record<string, unknown>): boolean =>
   Array.isArray(config.layers) &&
@@ -251,41 +304,19 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
           path: `${decorated[1].path}.apply_color_to`,
         };
       }
-      const [{ name, path, entry }] = decorated;
-      const { apply_color_to: applyColorTo, color } = entry;
-      if (applyColorTo !== 'badge') {
-        return {
-          detail: `"${name}" is decorated as ${String(applyColorTo)}, not a badge`,
-          path: `${path}.apply_color_to`,
-        };
+      const [column] = decorated;
+      const { apply_color_to: applyColorTo } = column.entry;
+      switch (applyColorTo) {
+        case 'badge':
+          return getBadgeViolation(panel, column);
+        case 'progress_bar':
+          return getProgressBarViolation(panel, column);
+        default:
+          return {
+            detail: `"${column.name}" is decorated as ${String(applyColorTo)}, not a badge or a progress bar`,
+            path: `${column.path}.apply_color_to`,
+          };
       }
-      // `color` may be omitted, and a decorated column without a palette is exported as `auto`.
-      // Both leave the colors to Lens's defaults.
-      if (color === undefined || (isRecord(color) && color.type === 'auto')) {
-        return {
-          detail: `"${name}" is decorated without a color, so Lens applies its default palette`,
-          path: `${path}.apply_color_to`,
-        };
-      }
-      if (isCategoricalColorMapping(color) && !hasExplicitMappings(color)) {
-        return {
-          detail: `categorical color mapping on "${name}" requires explicit values in every entry`,
-          path: `${path}.color`,
-        };
-      }
-      // A grouping has no direction or threshold, so only a color per value fits it: a value
-      // mapping, or absolute steps on numeric codes.
-      if (
-        getGroupByColumns(panel).has(name) &&
-        !isCategoricalColorMapping(color) &&
-        !isAbsoluteSteps(color)
-      ) {
-        return {
-          detail: `grouping "${name}" must be colored by value mappings or absolute steps`,
-          path: `${path}.color`,
-        };
-      }
-      return undefined;
     },
   }),
   legacy_palette: panelRule('legacy_palette', {
