@@ -40,6 +40,7 @@
     "@kbn/discover-session-constants",
     "@kbn/kibana-utils-browser",
     "@kbn/esql-controls-utils",
-    "@kbn/presentation-publishing"
+    "@kbn/presentation-publishing",
+    "@kbn/expressions-plugin"
   ]
 }
