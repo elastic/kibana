@@ -1138,8 +1138,9 @@ const collectVersionSpans = (text: string): VersionSpans => {
       const end = versionSpanEnd(text, start + match[0].length);
       spans.push([start, end]);
       coveredTo = end;
-      for (const qm of text.slice(start, end).matchAll(new RegExp(IP_PATTERN.source, 'g'))) {
-        if (!markedValues.has(qm[0])) markedValues.set(qm[0], start + (qm.index ?? 0));
+      for (const quadMatch of text.slice(start, end).matchAll(new RegExp(IP_PATTERN.source, 'g'))) {
+        if (!markedValues.has(quadMatch[0]))
+          markedValues.set(quadMatch[0], start + (quadMatch.index ?? 0));
       }
     }
   }
@@ -1205,37 +1206,33 @@ const hasTrailingRangeCue = (text: string, quadEnd: number): boolean => {
   return CUE_D_RECORD.test(text);
 };
 
-/** A list or table line under an affected-versions lead-in, or a line under such a heading. */
-const hasInheritedVersionLeadIn = (text: string, index: number): boolean => {
-  const lineStart = text.lastIndexOf('\n', index - 1) + 1;
-  const lineEnd = text.indexOf('\n', index);
-  const current = text.slice(lineStart, lineEnd === -1 ? text.length : lineEnd);
-  const inList = LIST_ITEM.test(current) || TABLE_ROW.test(current);
-  let end = lineStart - 1;
-  for (let covered = 0; end >= 0 && covered <= LEAD_IN_CAP; covered++) {
-    const start = text.lastIndexOf('\n', end - 1) + 1;
-    const line = text.slice(start, end).trimEnd();
-    if (line === '') return false;
-    const heading = matchStructuredHeading(line);
-    if (heading !== null) return AFFECTED_PATTERN.test(heading[1]);
-    if (!(LIST_ITEM.test(line) || TABLE_ROW.test(line))) {
-      return inList && line.endsWith(':') && AFFECTED_PATTERN.test(line);
-    }
-    end = start - 1;
-  }
-  return false;
-};
+// Version wording and a joined occurrence sit directly before the value, in well under this many
+// characters. Reading no further back keeps a long line of occurrences linear.
+const VERSION_CONTEXT_LOOKBEHIND_CHARS = 96;
 
-/** Whether the value at `index` in `text` carries version wording (cues a to d) or inherits it. */
-export const readsAsVersionAt = (text: string, index: number, length: number): boolean => {
-  const before = text.slice(text.lastIndexOf('\n', index - 1) + 1, index);
-  return (
-    CUE_A.test(before) ||
-    COMPARISON_OPERATOR_END.test(before) ||
-    CUE_C.test(before) ||
-    hasTrailingRangeCue(text, index + length) ||
-    hasInheritedVersionLeadIn(text, index)
-  );
+/**
+ * The text before `offset` on its own line, read back at most VERSION_CONTEXT_LOOKBEHIND_CHARS.
+ * When that cuts the line mid-way, a match at the first character may be the tail of a longer
+ * word or number (`subversion`, `10.9.2.1.6`), so `isWholeMatch` does not count it.
+ */
+const versionLookBehind = (
+  text: string,
+  offset: number
+): {
+  before: string;
+  lineStart: number;
+  isWholeMatch: (match: RegExpExecArray | null) => match is RegExpExecArray;
+} => {
+  const windowStart = Math.max(0, offset - VERSION_CONTEXT_LOOKBEHIND_CHARS);
+  const newlineBefore = text.slice(windowStart, offset).lastIndexOf('\n');
+  const lineStart = windowStart + newlineBefore + 1;
+  const isCutMidLine = newlineBefore === -1 && windowStart > 0 && text[windowStart - 1] !== '\n';
+  return {
+    before: text.slice(lineStart, offset),
+    lineStart,
+    isWholeMatch: (match): match is RegExpExecArray =>
+      match !== null && (match.index > 0 || !isCutMidLine),
+  };
 };
 
 /**
@@ -1255,23 +1252,25 @@ const collectVersionSuspects = (
   if (quads.length === 0) return out;
   const isJoin = (leftEnd: number, rightStart: number): boolean =>
     rightStart - leftEnd <= JOIN_GAP_MAX && CUE_E_JOIN.test(text.slice(leftEnd, rightStart));
-  let qi = 0;
-  let ls = 0;
+  let nextQuad = 0;
+  let lineStart = 0;
   let underAffectedHeading = false;
   let awaitingFirst = false;
   let blockOpen = false;
   let covered = 0;
-  while (ls <= text.length) {
-    let le = text.indexOf('\n', ls);
-    if (le === -1) le = text.length;
-    const line = text.slice(ls, le);
-    let rtEnd = line.length;
+  while (lineStart <= text.length) {
+    let lineEnd = text.indexOf('\n', lineStart);
+    if (lineEnd === -1) lineEnd = text.length;
+    const line = text.slice(lineStart, lineEnd);
+    let trimmedEnd = line.length;
     while (
-      rtEnd > 0 &&
-      (line[rtEnd - 1] === ' ' || line[rtEnd - 1] === '\t' || line[rtEnd - 1] === '\r')
+      trimmedEnd > 0 &&
+      (line[trimmedEnd - 1] === ' ' ||
+        line[trimmedEnd - 1] === '\t' ||
+        line[trimmedEnd - 1] === '\r')
     )
-      rtEnd--;
-    const blank = rtEnd === 0;
+      trimmedEnd--;
+    const blank = trimmedEnd === 0;
     const heading = matchStructuredHeading(line);
     // heading state applies to lines AFTER the heading line, up to the next ## heading line
     const headingCue = underAffectedHeading && heading === null;
@@ -1299,65 +1298,60 @@ const collectVersionSuspects = (
     if (
       !inBlock &&
       !awaitingFirst &&
-      rtEnd > 0 &&
-      line[rtEnd - 1] === ':' &&
-      AFFECTED_PATTERN.test(line.slice(0, rtEnd))
+      trimmedEnd > 0 &&
+      line[trimmedEnd - 1] === ':' &&
+      AFFECTED_PATTERN.test(line.slice(0, trimmedEnd))
     ) {
       awaitingFirst = true;
       blockOpen = false;
       covered = 0;
     }
     // quads on this line
-    const first = qi;
-    while (qi < quads.length && quads[qi].index < le) qi++;
-    if (qi > first) {
-      const lastGtRel = line.lastIndexOf('>');
-      const lastGt = lastGtRel === -1 ? -1 : ls + lastGtRel;
-      let fnw = 0;
-      while (fnw < line.length && (line[fnw] === ' ' || line[fnw] === '\t')) fnw++;
-      const firstNonWs = ls + fnw;
-      for (let i = first; i < qi; i++) {
-        const q = quads[i];
-        const windowStart = Math.max(ls, q.index - VERSION_CONTEXT_LOOKBEHIND_CHARS);
-        const before = text.slice(windowStart, q.index);
-        const isCut = windowStart > ls;
-        const whole = (m: RegExpExecArray | null) => m !== null && (m.index > 0 || !isCut);
+    const firstOnLine = nextQuad;
+    while (nextQuad < quads.length && quads[nextQuad].index < lineEnd) nextQuad++;
+    if (nextQuad > firstOnLine) {
+      const lastGreaterThanInLine = line.lastIndexOf('>');
+      const lastGreaterThan = lastGreaterThanInLine === -1 ? -1 : lineStart + lastGreaterThanInLine;
+      let firstNonBlank = 0;
+      while (
+        firstNonBlank < line.length &&
+        (line[firstNonBlank] === ' ' || line[firstNonBlank] === '\t')
+      )
+        firstNonBlank++;
+      const firstNonWhitespace = lineStart + firstNonBlank;
+      for (let i = firstOnLine; i < nextQuad; i++) {
+        const quad = quads[i];
+        const { before, isWholeMatch } = versionLookBehind(text, quad.index);
         const direct =
-          whole(CUE_A.exec(before)) ||
-          hasComparisonOperatorCue(text, before, q.index, ls, firstNonWs, lastGt) ||
-          whole(CUE_C.exec(before)) ||
-          hasTrailingRangeCue(text, q.end);
-        const previous = i > first ? quads[i - 1] : undefined;
+          isWholeMatch(CUE_A.exec(before)) ||
+          hasComparisonOperatorCue(
+            text,
+            before,
+            quad.index,
+            lineStart,
+            firstNonWhitespace,
+            lastGreaterThan
+          ) ||
+          isWholeMatch(CUE_C.exec(before)) ||
+          hasTrailingRangeCue(text, quad.end);
+        const previous = i > firstOnLine ? quads[i - 1] : undefined;
         const inherited =
-          (previous !== undefined && out.has(previous.index) && isJoin(previous.end, q.index)) ||
+          (previous !== undefined && out.has(previous.index) && isJoin(previous.end, quad.index)) ||
           headingCue ||
           inBlock;
-        if (direct) out.set(q.index, 'direct');
-        else if (inherited) out.set(q.index, 'inherited');
-        else if (markedValues.has(q.value)) out.set(q.index, 'marked');
-      }
-      // backward sweep
-      for (let i = qi - 2; i >= first; i--) {
-        const q = quads[i];
-        const r = quads[i + 1];
-        const st = out.get(q.index);
-        if (st !== 'direct' && st !== 'inherited' && out.has(r.index) && isJoin(q.end, r.index)) {
-          out.set(q.index, 'inherited');
-        }
+        if (direct) out.set(quad.index, 'direct');
+        else if (inherited) out.set(quad.index, 'inherited');
+        else if (markedValues.has(quad.value)) out.set(quad.index, 'marked');
       }
     }
     if (heading !== null) underAffectedHeading = AFFECTED_PATTERN.test(heading[1]);
-    ls = le + 1;
+    lineStart = lineEnd + 1;
   }
   return out;
 };
 const QUAD_JOINED_BEFORE =
   /(\d{1,3}(?:\.\d{1,3}){3})(?:[ \t]+and[ \t]+(?:prior|earlier|later|below|above))?(?:[ \t]*[,/][ \t]*|[ \t]+(?:and|or|through|to)[ \t]+)$/i;
 const MAX_VERSION_JOIN_DEPTH = 50;
-// Version wording and a joined occurrence sit directly before the value, in well under this many
-// characters. Reading no further back keeps a long line of occurrences linear.
-const VERSION_CONTEXT_LOOKBEHIND_CHARS = 96;
-
 /**
  * True when the occurrence at `offset` reads as a version: version wording before it, a
  * comparison operator touching it, or it is joined (`,`, `/`, `and`, `or`, `through`, `to`) to
@@ -1365,16 +1359,7 @@ const VERSION_CONTEXT_LOOKBEHIND_CHARS = 96;
  * line only. Wording is only trusted for a value the report already marked with a `vers:` token.
  */
 const isVersionContext = (text: string, offset: number, depth = 0): boolean => {
-  const windowStart = Math.max(0, offset - VERSION_CONTEXT_LOOKBEHIND_CHARS);
-  const lookBehind = text.slice(windowStart, offset);
-  const newlineBefore = lookBehind.lastIndexOf('\n');
-  const lineStart = windowStart + newlineBefore + 1;
-  const before = text.slice(lineStart, offset);
-  // When the window is cut mid-line, a match at its first character may be the tail of a longer
-  // word or number (`subversion`, `10.9.2.1.6`), so it does not count.
-  const isCutMidLine = newlineBefore === -1 && windowStart > 0 && text[windowStart - 1] !== '\n';
-  const isWholeMatch = (match: RegExpExecArray | null): match is RegExpExecArray =>
-    match !== null && (match.index > 0 || !isCutMidLine);
+  const { before, lineStart, isWholeMatch } = versionLookBehind(text, offset);
   if (isWholeMatch(VERSION_WORD_BEFORE.exec(before))) return true;
   if (/(?:<=|>=|≤|≥)$/.test(before)) return true;
   if (depth >= MAX_VERSION_JOIN_DEPTH) return false;
@@ -1809,8 +1794,12 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
   // bare-IP passes, and the dotted quads inside them are the values the report marks as versions.
   const { spans: versionSpans, markedValues: markedVersionValues } =
     collectVersionSpans(refangedText);
-  for (const [k, v] of collectVersionSuspects(refangedText, [...consumed], markedVersionValues)) {
-    suspectByOffset.set(k, v);
+  for (const [offset, kind] of collectVersionSuspects(
+    refangedText,
+    [...consumed],
+    markedVersionValues
+  )) {
+    suspectByOffset.set(offset, kind);
   }
   consumed.push(...versionSpans);
 

@@ -9,7 +9,6 @@ import { createHash } from 'node:crypto';
 import { MAX_IOC_TIER_BASIS_LENGTH } from '../../../common/threat_intel/contracts/enrichment';
 import type { IocType } from '../../../common/threat_intel';
 import type { ExtractedIoc, ExtractIocsResult, IocTier } from './extract_iocs';
-import { readsAsVersionAt } from './extract_iocs';
 
 const SEMANTIC_INDICATOR_PREFIX = 'semantic_indicator:';
 
@@ -187,8 +186,12 @@ const tierPriority = (tier: IocTier): number => {
  */
 const typePriority = (type: IocType): number => (type === 'email' ? 1 : 0);
 
-/** Suspects sort after every other candidate so a list of versions cannot crowd out the rest. */
-const suspectPriority = (ioc: ExtractedIoc): number => Number(isVersionSuspect(ioc));
+/**
+ * Flagged IPs that always sort ahead of the other candidates. The rest sort last, so a list of
+ * versions cannot crowd out urls, domains and hashes, and the first few can never be the ones a
+ * batch budget or an overflow retry cuts.
+ */
+export const RESERVED_SUSPECT_SLOTS = 10;
 
 const downgrade = (ioc: ExtractedIoc, basis: string): ExtractedIoc => ({
   ...ioc,
@@ -217,7 +220,7 @@ export const prepareIocAdjudication = (
   const output = [...params.iocs];
   let deterministicReferences = 0;
 
-  const candidates = params.iocs
+  const ordered = params.iocs
     .map((ioc, originalIndex) => ({ ioc, originalIndex }))
     .filter(({ ioc }) => isSemanticCandidate(ioc))
     .filter(({ ioc, originalIndex }) => {
@@ -233,11 +236,16 @@ export const prepareIocAdjudication = (
     })
     .sort(
       (left, right) =>
-        suspectPriority(left.ioc) - suspectPriority(right.ioc) ||
         tierPriority(left.ioc.tier) - tierPriority(right.ioc.tier) ||
         typePriority(left.ioc.type) - typePriority(right.ioc.type) ||
         left.originalIndex - right.originalIndex
     );
+  const suspects = ordered.filter(({ ioc }) => isVersionSuspect(ioc));
+  const candidates = [
+    ...suspects.slice(0, RESERVED_SUSPECT_SLOTS),
+    ...ordered.filter(({ ioc }) => !isVersionSuspect(ioc)),
+    ...suspects.slice(RESERVED_SUSPECT_SLOTS),
+  ];
 
   // Apply the call budget before batching: an IOC-rich report cannot spend an
   // unbounded number of model calls.
@@ -288,7 +296,7 @@ const indexOfValue = (context: string, value: string): number => {
 };
 
 /** Non-embedded indexes of an IP-shaped `value` in `context`, in order. */
-const indexesOfIpValue = (context: string, value: string): number[] => {
+const ipMentionIndexes = (context: string, value: string): number[] => {
   if (!/^\d[\d./]*$/.test(value)) return [];
   const indexes: number[] = [];
   for (let index = context.indexOf(value); index >= 0; index = context.indexOf(value, index + 1)) {
@@ -299,27 +307,35 @@ const indexesOfIpValue = (context: string, value: string): number[] => {
   return indexes;
 };
 
-// Local prose that ties an IP-shaped mention to attacker infrastructure. Used when an overflow
-// shrink can keep only one side of a two-window version_wording context.
-const ATTRIBUTION_NEAR_VALUE =
-  /\b(?:c2|actor'?s?|beacon|payload|exfil|command[ -]?and[ -]?control|attacker|implant|malware|trojan)\b/i;
+const TWO_MENTION_JOINER = '\n…\n';
+// Characters kept after a mention in each half of a two-mention window. Cues usually precede
+// the value, so the rest of the half goes before it.
+const TWO_MENTION_TRAILING_CHARS = 8;
+// Least prose, besides the value itself, a half must hold to be worth keeping.
+const TWO_MENTION_MIN_PROSE_CHARS = 24;
 
 /**
- * Among several IP mentions in a two-window context, move off the first mention only when its
- * own prose reads as a version and a later mention's prose attributes it to the attacker.
- * Otherwise the first mention wins (same as a single-window shrink).
+ * An IP-shaped value that does not fit one window with a second mention of itself: the first
+ * and the last mention, each with its own share of `maxChars`. Null when there is one mention,
+ * both fit one window, or a share would be too small to hold any prose.
  */
-const indexOfValueForShrink = (context: string, value: string): number => {
-  const first = indexOfValue(context, value);
-  if (first < 0 || !context.includes('\n…\n') || !/^\d[\d./]*$/.test(value)) return first;
-  const indexes = indexesOfIpValue(context, value);
-  if (indexes.length < 2) return first;
-  const near = (index: number) =>
-    context.slice(Math.max(0, index - 48), Math.min(context.length, index + value.length + 48));
-  if (!readsAsVersionAt(context, first, value.length) || ATTRIBUTION_NEAR_VALUE.test(near(first))) {
-    return first;
-  }
-  return indexes.find((index) => ATTRIBUTION_NEAR_VALUE.test(near(index))) ?? first;
+const shrinkAroundFirstAndLastMention = (
+  context: string,
+  value: string,
+  maxChars: number
+): string | null => {
+  const indexes = ipMentionIndexes(context, value);
+  if (indexes.length < 2) return null;
+  const first = indexes[0];
+  const last = indexes[indexes.length - 1];
+  const half = Math.floor((maxChars - TWO_MENTION_JOINER.length) / 2);
+  if (last + value.length - first <= maxChars) return null;
+  if (half < value.length + TWO_MENTION_MIN_PROSE_CHARS) return null;
+  const around = (index: number): string => {
+    const start = Math.max(0, index - (half - value.length - TWO_MENTION_TRAILING_CHARS));
+    return context.slice(start, start + half);
+  };
+  return `${around(first)}${TWO_MENTION_JOINER}${around(last)}`;
 };
 
 /**
@@ -329,10 +345,12 @@ const indexOfValueForShrink = (context: string, value: string): number => {
  */
 const shrinkContextAroundIoc = (context: string, value: string, maxChars: number): string => {
   if (context.length <= maxChars) return context;
+  const bothMentions = shrinkAroundFirstAndLastMention(context, value, maxChars);
+  if (bothMentions !== null) return bothMentions;
   // Prefer an exact match so case-sensitive URL paths stay centered correctly.
-  let index = indexOfValueForShrink(context, value);
+  let index = indexOfValue(context, value);
   if (index < 0) {
-    index = indexOfValueForShrink(context.toLowerCase(), value.toLowerCase());
+    index = indexOfValue(context.toLowerCase(), value.toLowerCase());
   }
   if (index < 0) {
     const start = Math.max(0, Math.floor((context.length - maxChars) / 2));

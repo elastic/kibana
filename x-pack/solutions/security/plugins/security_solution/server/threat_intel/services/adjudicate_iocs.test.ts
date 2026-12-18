@@ -14,6 +14,7 @@ import {
   MAX_SEMANTIC_CANDIDATES_PER_BATCH,
   MAX_SEMANTIC_REVIEW_BATCHES,
   OVERFLOW_MAX_SEMANTIC_CANDIDATES,
+  RESERVED_SUSPECT_SLOTS,
   OVERFLOW_RETRY2_MAX_PAYLOAD_CHARS,
   OVERFLOW_RETRY2_MAX_SEMANTIC_CANDIDATES,
   OVERFLOW_RETRY2_MAX_VALUE_CHARS,
@@ -766,37 +767,53 @@ describe('version-flagged ip and cidr candidates', () => {
     expect(result.anchor_iocs).toEqual([]);
   });
 
-  it('sorts a discriminating suspect after an uncertain url and an email', () => {
+  it('sorts a discriminating suspect ahead of an uncertain url and an email', () => {
     const prepared = prepareIocAdjudication({
       iocs: [ipCandidate(`${IP}/24`, { tier: 'discriminating' }), url, email],
     });
 
-    expect(prepared.reviewable.map((entry) => entry.ioc.type)).toEqual(['url', 'email', 'cidr']);
+    expect(prepared.reviewable.map((entry) => entry.ioc.type)).toEqual(['cidr', 'url', 'email']);
   });
 
-  it('defers suspects past the batch budget before any url, domain, hash or email', () => {
+  it('sorts suspects past the reserved slots after every other candidate', () => {
+    const suspects = ips(RESERVED_SUSPECT_SLOTS + 2, { tier: 'discriminating' });
+    const prepared = prepareIocAdjudication({ iocs: [...suspects, url, email] });
+    const types = prepared.reviewable.map((entry) => entry.ioc.type);
+
+    expect(types.slice(0, RESERVED_SUSPECT_SLOTS)).toEqual(
+      Array(RESERVED_SUSPECT_SLOTS).fill('ip')
+    );
+    expect(types.slice(RESERVED_SUSPECT_SLOTS, RESERVED_SUSPECT_SLOTS + 2)).toEqual([
+      'url',
+      'email',
+    ]);
+    expect(types.slice(RESERVED_SUSPECT_SLOTS + 2)).toEqual(['ip', 'ip']);
+  });
+
+  it('defers suspects past the reserved slots before any url, domain, hash or email', () => {
     const capacity = MAX_SEMANTIC_CANDIDATES_PER_BATCH * MAX_SEMANTIC_REVIEW_BATCHES;
     const suspects = ips(capacity, { tier: 'discriminating' });
     const prepared = prepareIocAdjudication({ iocs: [...suspects, url, email] });
     const result = reconcileIocAdjudication(prepared, new Set());
 
     expect(prepared.deferredUnreviewed).toBe(2);
-    expect(prepared.reviewable.slice(0, 2).map((entry) => entry.ioc.type)).toEqual([
-      'url',
-      'email',
-    ]);
+    expect(
+      prepared.reviewable
+        .slice(RESERVED_SUSPECT_SLOTS, RESERVED_SUSPECT_SLOTS + 2)
+        .map((entry) => entry.ioc.type)
+    ).toEqual(['url', 'email']);
     expect(result.iocs[capacity].deferred_unreviewed).toBeUndefined();
     expect(result.iocs[capacity + 1].deferred_unreviewed).toBeUndefined();
     expect(result.iocs[capacity - 1].deferred_unreviewed).toBe(true);
     expect(result.anchor_iocs.map((ioc) => ioc.value)).not.toContain(suspects[capacity - 1].value);
   });
 
-  it('keeps suspects out of the first overflow retry before any url', () => {
+  it('keeps only the reserved suspects ahead of a url in the first overflow retry', () => {
     const bounded = boundIocAdjudicationForOverflow(
       prepareIocAdjudication({ iocs: [...ips(OVERFLOW_MAX_SEMANTIC_CANDIDATES), url] })
     );
 
-    expect(bounded.reviewable[0].ioc.value).toBe(url.value);
+    expect(bounded.reviewable[RESERVED_SUSPECT_SLOTS].ioc.value).toBe(url.value);
     expect(bounded.reviewable).toHaveLength(OVERFLOW_MAX_SEMANTIC_CANDIDATES);
   });
 
@@ -804,62 +821,72 @@ describe('version-flagged ip and cidr candidates', () => {
     ['ip', IP],
     ['cidr', `${IP}/24`],
   ])('overflow context for a %s', (_, value) => {
+    const later = `The attackers updated to ${value} today.`;
     it.each([
       [
-        'keeps the plain window of a two-window context',
-        `The actor's C2 server was ${value} in March. ${'p'.repeat(150)}\n…\nThe flaw is fixed in ${value} for all users.`,
-        `C2 server was ${value}`,
-        'fixed in',
+        'a plain mention then version wording',
+        `The actor's C2 server was ${value} in March.`,
+        `The flaw is fixed in ${value} for all users.`,
       ],
       [
-        'keeps the later C2 window when the first two-window side is only a version',
-        `The flaw is fixed in ${value} for all users. ${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
-        `C2 was updated to ${value}`,
-        'fixed in',
+        'version wording then a later attacker mention',
+        `The flaw is fixed in ${value} for all users.`,
+        later,
+      ],
+      ['Resolved in then a later attacker mention', `Resolved in ${value} for all users.`, later],
+      [
+        'a firmware shorthand then a later attacker mention',
+        `Shipped with fw ${value} for all users.`,
+        later,
       ],
       [
-        'keeps a plain first window over a later version mention that only contains a threat keyword',
-        `The intruders sent stolen files to ${value} last week. ${'p'.repeat(150)}\n…\nUpgrade the malware scanner to version ${value} now.`,
-        `stolen files to ${value}`,
-        'malware scanner',
+        'an affected-versions list then a later attacker mention',
+        `Affected versions:\n\n- Product ${value}`,
+        later,
       ],
       [
-        'keeps the later C2 window when the first side starts with Resolved in',
-        `Resolved in ${value} for all users. ${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
-        `C2 was updated to ${value}`,
-        'Resolved in',
+        'a version-joined mention then a later attacker mention',
+        `Fixed in version 1.2.3.4, ${value}.`,
+        later,
       ],
       [
-        'keeps the later C2 window when the first side is a firmware shorthand',
-        `Shipped with fw ${value} for all users. ${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
-        `C2 was updated to ${value}`,
-        'fw',
+        'a plain first mention then a later keyword near a version',
+        `The intruders sent stolen files to ${value} last week.`,
+        `Upgrade the malware scanner to version ${value} now.`,
       ],
-      [
-        'keeps the later C2 window when the first side is a list under an affected-versions lead-in',
-        `Affected versions:\n- Product ${value}\n${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
-        `C2 was updated to ${value}`,
-        'Product',
-      ],
-      [
-        'keeps the later C2 window when the first side is under an affected-versions heading',
-        `## Affected versions\nProduct ${value} is affected.\n${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
-        `C2 was updated to ${value}`,
-        'Product',
-      ],
-      [
-        'keeps the version mention and cuts the plain one of a one-window context',
-        `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`,
-        `Updated to ${value}`,
-        'C2 server',
-      ],
-    ])('%s', (__, context, kept, cut) => {
+    ])('keeps both mentions of %s', (__, first, second) => {
+      const context = `${first} ${'p'.repeat(150)}\n…\n${second}`;
       const [{ context: window }] = boundIocAdjudicationForOverflow(
         prepareIocAdjudication({ iocs: [ipCandidate(value, { context })] })
       ).reviewable;
 
-      expect(window).toContain(kept);
-      expect(window).not.toContain(cut);
+      expect(window.length).toBeLessThanOrEqual(120);
+      expect(window.match(new RegExp(value.replace(/[./]/g, '\\$&'), 'g'))).toHaveLength(2);
+      expect(window).toContain(second.slice(0, second.indexOf(value) + value.length).slice(-30));
+      expect(window).toContain(first.slice(0, first.indexOf(value) + value.length).slice(-30));
+    });
+
+    it('keeps both mentions of a one-window context whose mentions are far apart', () => {
+      const context = `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`;
+      const [{ context: window }] = boundIocAdjudicationForOverflow(
+        prepareIocAdjudication({ iocs: [ipCandidate(value, { context })] })
+      ).reviewable;
+
+      expect(window).toContain(`Updated to ${value}`);
+      expect(window).toContain(`C2 server was ${value}`);
+    });
+
+    it('keeps only the first mention when a half would be too small to hold prose', () => {
+      const context = `The flaw is fixed in ${value} for all users. ${'p'.repeat(150)}\n…\nThe attackers updated to ${value} today.`;
+      const [{ context: window }] = boundIocAdjudicationForOverflow(
+        prepareIocAdjudication({ iocs: [ipCandidate(value, { context })] }),
+        OVERFLOW_MAX_SEMANTIC_CANDIDATES,
+        40
+      ).reviewable;
+
+      expect(window).toHaveLength(40);
+      expect(window).toContain(value);
+      expect(window).not.toContain('attackers');
     });
   });
 });
