@@ -19,7 +19,6 @@ import { DataViewPersistableStateService } from '@kbn/data-views-plugin/common';
 import type { EMSSettings } from '@kbn/maps-ems-plugin/server';
 
 import type { KibanaFeatureConfig } from '@kbn/features-plugin/common';
-import { CONTENT_ID, LATEST_VERSION } from '../common/content_management';
 import { getEcommerceSavedObjects } from './sample_data/ecommerce_saved_objects';
 import { getFlightsSavedObjects } from './sample_data/flights_saved_objects';
 import { getWebLogsSavedObjects } from './sample_data/web_logs_saved_objects';
@@ -33,8 +32,8 @@ import { setupEmbeddable } from './embeddable';
 import { setupSavedObjects } from './saved_objects';
 import { registerIntegrations } from './register_integrations';
 import type { StartDeps, SetupDeps } from './types';
-import { MapsStorage } from './content_management';
 import { getTransforms } from '../common/embeddable/transforms/get_transforms';
+import { getComparators } from '../common/embeddable/get_comparators';
 
 export class MapsPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
   readonly _initializerContext: PluginInitializerContext<MapsXPackConfig>;
@@ -152,7 +151,7 @@ export class MapsPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
       DataViewPersistableStateService
     );
 
-    const { usageCollection, home, features, customIntegrations, contentManagement } = plugins;
+    const { usageCollection, home, features, customIntegrations } = plugins;
     const config$ = this._initializerContext.config.create();
 
     const emsSettings = plugins.mapsEms.createEMSSettings();
@@ -257,19 +256,12 @@ export class MapsPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
     setupSavedObjects(core, getFilterMigrations, getDataViewMigrations);
     registerMapsUsageCollector(usageCollection);
 
-    contentManagement.register({
-      id: CONTENT_ID,
-      storage: new MapsStorage(),
-      version: {
-        latest: LATEST_VERSION,
-      },
-    });
-
     setupEmbeddable(plugins.embeddable, getFilterMigrations, getDataViewMigrations);
 
     plugins.embeddable.registerEmbeddableServerDefinition(MAP_SAVED_OBJECT_TYPE, {
       title: 'Map',
       getTransforms,
+      getComparators,
     });
 
     return {

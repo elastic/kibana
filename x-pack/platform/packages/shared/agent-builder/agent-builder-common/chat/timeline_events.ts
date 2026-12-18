@@ -120,6 +120,11 @@ export enum TimelineEventType {
   attachmentUpdated = 'attachment_updated',
   attachmentDeleted = 'attachment_deleted',
   attachmentRestored = 'attachment_restored',
+  // Skills
+  skillLoaded = 'skill_loaded',
+  // Threads
+  threadStarted = 'thread_started',
+  threadCreated = 'thread_created',
 }
 
 /** Fields the server fills in when an event is accepted; absent on producer input. */
@@ -134,8 +139,10 @@ export interface ServerAssignedEventFields {
  * `TType` is open here; `BaseTimelineEventInput` re-adds the `TimelineEventType` constraint so
  * the closed `TimelineEvent` union and all existing narrowing remain unaffected.
  */
-export interface ConversationEventInput<TType extends string = string, TData = object>
-  extends Partial<ServerAssignedEventFields> {
+export interface ConversationEventInput<
+  TType extends string = string,
+  TData = object,
+> extends Partial<ServerAssignedEventFields> {
   /** The event type discriminator. */
   type: TType;
   /** The type-specific payload. */
@@ -149,7 +156,7 @@ export interface ConversationEventInput<TType extends string = string, TData = o
 /** A stored conversation event: producer fields plus server-assigned fields made required. */
 export type ConversationEvent<
   TType extends string = string,
-  TData = object
+  TData = object,
 > = ConversationEventInput<TType, TData> & ServerAssignedEventFields;
 
 /** The fields a producer supplies for a timeline event. */
@@ -176,6 +183,13 @@ export interface UserMessageEventData {
   attachment_refs?: AttachmentVersionRef[];
   /** @deprecated Written before attachment events became the source of truth; read-only. */
   attachment_context?: string;
+  /**
+   * Set only by the steer endpoint: the message was sent while the execution with this timeline
+   * id (see `timelineExecutionId`) held the conversation lock, for that run, or the resume of its
+   * pause, to read at its next check. No other execution reads it; once that run is over the
+   * message is settled, read or not.
+   */
+  steer?: { execution_id: string };
 }
 export type UserMessageEvent = BaseTimelineEvent<
   TimelineEventType.userMessage,
@@ -187,6 +201,13 @@ export const isUserMessageEvent = <E extends { type: string }>(
   event: E
 ): event is Extract<E, { type: TimelineEventType.userMessage }> =>
   event.type === TimelineEventType.userMessage;
+
+/** A `user_message` stamped by the steer endpoint (see `UserMessageEventData.steer`). */
+export const isSteerMessageEvent = (event: {
+  type: string;
+  data?: unknown;
+}): event is UserMessageEvent =>
+  isUserMessageEvent(event) && (event as UserMessageEvent).data.steer !== undefined;
 
 export interface AgentMessageEventData {
   message: string;
@@ -202,6 +223,38 @@ export type AgentMessageEvent = BaseTimelineEvent<
 
 /** A message that starts a run or is read by the next one, whoever posted it. */
 export type MessageEvent = UserMessageEvent | AgentMessageEvent;
+
+/** A pure marker: the thread's link to its parent lives on the conversation. */
+export type ThreadStartedEventData = Record<string, never>;
+/** The first event of a thread's own history, after the events copied from its parent. */
+export type ThreadStartedEvent = BaseTimelineEvent<
+  TimelineEventType.threadStarted,
+  ThreadStartedEventData
+>;
+
+export interface ThreadCreatedEventData {
+  /** The thread's conversation id. */
+  conversation_id: string;
+  /** The last parent event the thread copied, absent when it copied none. */
+  cut_event_id?: string;
+}
+/** Written on the parent when a thread is started from it. */
+export type ThreadCreatedEvent = BaseTimelineEvent<
+  TimelineEventType.threadCreated,
+  ThreadCreatedEventData
+>;
+
+export const isThreadStartedEvent = (event: { type: string }): event is ThreadStartedEvent =>
+  event.type === TimelineEventType.threadStarted;
+
+export const isThreadCreatedEvent = (event: { type: string }): event is ThreadCreatedEvent =>
+  event.type === TimelineEventType.threadCreated;
+
+/** True for the standalone events a thread writes, on itself or on its parent. */
+export const isThreadEvent = (event: {
+  type: string;
+}): event is ThreadStartedEvent | ThreadCreatedEvent =>
+  isThreadStartedEvent(event) || isThreadCreatedEvent(event);
 
 export const isMessageEvent = <E extends { type: string }>(
   event: E
@@ -419,6 +472,33 @@ export const isCurrentFormatAttachmentEvent = (event: AttachmentTimelineEvent): 
   event.data.format === ATTACHMENT_EVENT_FORMAT;
 
 /**
+ * The agent loaded a skill. Written for every load, also of a skill without tools: the events are
+ * the record of the skills a conversation has loaded. The skill's tools are not stored: they are
+ * derived from the skill as it is when the prompt is built.
+ */
+export interface SkillLoadedEventData {
+  skill_id: string;
+  /** The tool call that loaded the skill: `load_skill`, or a read of its SKILL.md. */
+  tool_call_id: string;
+}
+export type SkillLoadedEvent = BaseTimelineEvent<
+  TimelineEventType.skillLoaded,
+  SkillLoadedEventData
+>;
+
+export const isSkillLoadedEvent = (event: { type: string }): event is SkillLoadedEvent =>
+  event.type === TimelineEventType.skillLoaded;
+
+/**
+ * The events a run renders to the agent as a notice, with the definitions of the dynamic tools
+ * they make available: attachment changes and skill loads.
+ */
+export type NoticeTimelineEvent = AttachmentTimelineEvent | SkillLoadedEvent;
+
+export const isNoticeEvent = (event: { type: string }): event is NoticeTimelineEvent =>
+  isAttachmentEvent(event) || isSkillLoadedEvent(event);
+
+/**
  * Lifecycle bookkeeping written only by the conversation client. Built in (custom types may not
  * reuse the names, the add-events API rejects them) but not timeline events: the round fold, the
  * agent context and the default timeline exclude them by class, whatever their `execution_id`.
@@ -602,7 +682,10 @@ export type TimelineEvent =
   | AttachmentAddedEvent
   | AttachmentUpdatedEvent
   | AttachmentDeletedEvent
-  | AttachmentRestoredEvent;
+  | AttachmentRestoredEvent
+  | SkillLoadedEvent
+  | ThreadStartedEvent
+  | ThreadCreatedEvent;
 
 /** A timeline event as supplied by a caller, before the server assigns id/created_at/actor. */
 export type TimelineEventInput =
@@ -617,13 +700,19 @@ export type TimelineEventInput =
   | BaseTimelineEventInput<TimelineEventType.attachmentAdded, AttachmentAddedEventData>
   | BaseTimelineEventInput<TimelineEventType.attachmentUpdated, AttachmentUpdatedEventData>
   | BaseTimelineEventInput<TimelineEventType.attachmentDeleted, AttachmentDeletedEventData>
-  | BaseTimelineEventInput<TimelineEventType.attachmentRestored, AttachmentRestoredEventData>;
+  | BaseTimelineEventInput<TimelineEventType.attachmentRestored, AttachmentRestoredEventData>
+  | BaseTimelineEventInput<TimelineEventType.skillLoaded, SkillLoadedEventData>
+  | BaseTimelineEventInput<TimelineEventType.threadStarted, ThreadStartedEventData>
+  | BaseTimelineEventInput<TimelineEventType.threadCreated, ThreadCreatedEventData>;
 
 /**
  * The run lock held on a conversation while an execution is active.
  */
 export interface ActiveExecution {
+  /** The execution record holding the lock; never written on events. */
   execution_id: string;
+  /** The timeline id the holder writes its events under (see `timelineExecutionId`); steers are stamped with it. */
+  timeline_execution_id?: string;
 }
 
 /**
@@ -757,10 +846,10 @@ export type ValidConversationEventType<T extends string> =
   T extends `${string}${typeof CONVERSATION_EVENT_ID_DELIMITER}${string}`
     ? never
     : T extends ReservedConversationEventType
-    ? never
-    : T extends BuiltInConversationEventTypeValue
-    ? never
-    : T;
+      ? never
+      : T extends BuiltInConversationEventTypeValue
+        ? never
+        : T;
 
 /**
  * Validates a conversation event type name at runtime, throwing a descriptive error if invalid.

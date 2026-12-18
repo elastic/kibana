@@ -24,18 +24,24 @@ import {
 import {
   type CreateWorkflowCommand,
   type EsWorkflow,
-  getPageTriggerId,
+  getFormTriggerId,
   getWorkflowAccessDecisions,
-  isPageTrigger,
+  isFormTrigger,
   NonTerminalExecutionStatuses,
+  pickTemplateOriginFields,
   storedWorkflowAccessControlSchema,
+  type TemplateOriginFields,
   toCustomTriggerSchemaConfigs,
   type UpdatedWorkflowResponseDto,
   type WorkflowDetailDto,
   type WorkflowYaml,
 } from '@kbn/workflows';
 import type { ManagedFilter } from '@kbn/workflows/server';
-import { buildWorkflowFilters, GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import {
+  buildWorkflowFilters,
+  computeDefinitionBinding,
+  GLOBAL_WORKFLOW_SPACE_ID,
+} from '@kbn/workflows/server';
 import type { WorkflowPartialDetailDto } from '@kbn/workflows/types/v1';
 
 import { InvalidYamlSchemaError, WorkflowConflictError } from '@kbn/workflows-yaml';
@@ -106,6 +112,11 @@ import { getAuthenticatedUser } from '../lib/get_user';
 import { assertWorkflowChangeHistoryEnabled } from '../lib/get_workflow_change_history';
 import { logWorkflowChanges } from '../lib/log_workflow_changes';
 import { hasScheduledTriggers } from '../lib/schedule_utils';
+import {
+  SHARD_UNAVAILABLE_ERROR_TYPES,
+  UNAVAILABLE_ITEM_STATUS_CODES,
+  WorkflowIndexUnavailableError,
+} from '../lib/transient_es_errors';
 import { WorkflowHistoryEventNotFoundError } from '../lib/workflow_history_event_not_found_error';
 import { resolveUniqueWorkflowIds, validateWorkflowId } from '../lib/workflow_id_resolver';
 import { applyWorkflowVersion } from '../lib/workflow_version';
@@ -156,16 +167,18 @@ export type {
 } from './workflow_occ_types';
 
 /**
- * Per-document read errors of a shard that is not ready yet, such as right after another Kibana
- * node or plugin created the workflow index. They clear on their own, so the read is retried.
+ * Waits between reads while the shard is unavailable, such as right after another Kibana node or
+ * plugin created the workflow index: about 3 seconds in all.
  */
-const SHARD_UNAVAILABLE_READ_ERROR_TYPES: ReadonlySet<string> = new Set([
-  'no_shard_available_action_exception',
-  'unavailable_shards_exception',
-]);
-/** Waits between reads while the shard is unavailable: about 3 seconds in all. */
 const SHARD_UNAVAILABLE_READ_RETRY_DELAYS_MS = [100, 200, 400, 800, 1600] as const;
 const TOO_MANY_REQUESTS_STATUS_CODE = 429;
+
+const toBulkItemError = (error: estypes.ErrorCause, status: number): Error => {
+  const message = extractBulkItemError(error);
+  return SHARD_UNAVAILABLE_ERROR_TYPES.has(error.type) || UNAVAILABLE_ITEM_STATUS_CODES.has(status)
+    ? new WorkflowIndexUnavailableError(message)
+    : new Error(message);
+};
 
 interface ApplyWorkflowUpdateResult {
   response: UpdatedWorkflowResponseDto;
@@ -177,15 +190,22 @@ export interface BulkCreateWorkflowsResult {
   failed: BulkFailureEntry[];
 }
 
+export interface CreateWorkflowOptions {
+  /** Names the document when the YAML cannot carry a `name` key. */
+  nameFallback?: string;
+  /** Workflow Template library template the workflow is created from. */
+  templateOrigin?: TemplateOriginFields;
+}
+
 type SuccessfullyWrittenBulkEntry = BulkWorkflowEntry & {
   workflowData: WorkflowProperties;
 };
 
-const hasPageTrigger = (definition: WorkflowYaml | null | undefined): boolean =>
-  Boolean(definition?.triggers.some(isPageTrigger));
+const hasFormTrigger = (definition: WorkflowYaml | null | undefined): boolean =>
+  Boolean(definition?.triggers.some(isFormTrigger));
 
-const getPageIds = (definition: WorkflowYaml | null | undefined): Set<string> =>
-  new Set(definition?.triggers.filter(isPageTrigger).map(getPageTriggerId));
+const getFormIds = (definition: WorkflowYaml | null | undefined): Set<string> =>
+  new Set(definition?.triggers.filter(isFormTrigger).map(getFormTriggerId));
 
 export class WorkflowCrudService {
   constructor(private readonly deps: WorkflowCrudDeps) {}
@@ -283,7 +303,7 @@ export class WorkflowCrudService {
       }
       const message = `Could not read workflow ${unavailable.id}: ${unavailable.reason}`;
       if (attempt >= SHARD_UNAVAILABLE_READ_RETRY_DELAYS_MS.length) {
-        throw new Error(message);
+        throw new WorkflowIndexUnavailableError(message);
       }
       const retryDelayMs = SHARD_UNAVAILABLE_READ_RETRY_DELAYS_MS[attempt];
       this.deps.logger.debug(`${message}. Retrying in ${retryDelayMs} ms.`);
@@ -323,7 +343,7 @@ export class WorkflowCrudService {
     for (const doc of response.docs) {
       if ('error' in doc) {
         const { type } = doc.error;
-        if (SHARD_UNAVAILABLE_READ_ERROR_TYPES.has(type)) {
+        if (SHARD_UNAVAILABLE_ERROR_TYPES.has(type)) {
           unavailable ??= { id: doc._id, reason: extractBulkItemError(doc.error) };
         } else if (type !== 'index_not_found_exception') {
           // Elasticsearch answers 200 with index_not_found_exception on every document when the
@@ -456,7 +476,7 @@ export class WorkflowCrudService {
       } else {
         results[writeIndex] = {
           status: 'failed',
-          error: new Error(extractBulkItemError(operation.error)),
+          error: toBulkItemError(operation.error, operation.status),
         };
       }
     }
@@ -506,14 +526,14 @@ export class WorkflowCrudService {
     const accountId = document.definition?.settings?.run_as;
     const previous =
       options?.previousDocument ??
-      ((bindings || this.deps.pagesSystemClient) && !options?.create
+      ((bindings || this.deps.formsSystemClient) && !options?.create
         ? await this.getWorkflowDocumentSource(id, document.spaceId, {
             includeDeleted: true,
             includeGlobal: true,
           })
         : null);
     const write = async () => {
-      await this.updatePagesBeforeWrite(id, previous, document, options?.request);
+      await this.updateFormsBeforeWrite(id, previous, document, options?.request);
       const response = await this.deps.workflowStorage.getClient().index({
         id,
         document,
@@ -688,6 +708,7 @@ export class WorkflowCrudService {
     spaceId: string;
     request?: KibanaRequest;
     yaml: string;
+    isManaged: boolean;
   }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> {
     const allTriggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
     const registeredTriggers = toCustomTriggerSchemaConfigs(allTriggerDefinitions);
@@ -714,11 +735,12 @@ export class WorkflowCrudService {
       spaceId: params.spaceId,
       triggerDefinitions,
       logger: this.deps.logger,
+      isManaged: params.isManaged,
     });
     const profileId = params.request
-      ? (await this.deps
+      ? ((await this.deps
           .getCoreStart()
-          .userProfile.getCurrentProfileId({ request: params.request })) ?? undefined
+          .userProfile.getCurrentProfileId({ request: params.request })) ?? undefined)
       : undefined;
     if (profileId) {
       prepared.workflowData.owner_id = profileId;
@@ -876,7 +898,7 @@ export class WorkflowCrudService {
     workflow: CreateWorkflowCommand,
     spaceId: string,
     request: KibanaRequest,
-    options?: { nameFallback?: string }
+    options?: CreateWorkflowOptions
   ): Promise<WorkflowDetailDto> {
     if (workflow.id) {
       validateWorkflowId(workflow.id);
@@ -905,7 +927,10 @@ export class WorkflowCrudService {
       triggerDefinitions,
       nameFallback: options?.nameFallback,
       logger: this.deps.logger,
+      // Only the managed workflows service creates managed workflows, through prepareWorkflowDocumentForStorage.
+      isManaged: false,
     });
+    Object.assign(workflowData, pickTemplateOriginFields(options?.templateOrigin));
 
     const profileId =
       (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined;
@@ -954,6 +979,7 @@ export class WorkflowCrudService {
     await scheduleWorkflowTriggers({
       workflowId: id,
       definition,
+      definitionHash: computeDefinitionBinding(workflowData),
       enabled: workflowData.enabled,
       valid: workflowData.valid,
       spaceId,
@@ -962,7 +988,7 @@ export class WorkflowCrudService {
       logger: this.deps.logger,
     });
 
-    await this.syncWorkflowPages(
+    await this.syncWorkflowForms(
       [{ id, definition: workflowData.definition }],
       workflowData.spaceId,
       request
@@ -1007,6 +1033,7 @@ export class WorkflowCrudService {
           spaceId,
           triggerDefinitions,
           logger: this.deps.logger,
+          isManaged: false,
         });
 
         if (profileId) {
@@ -1136,11 +1163,12 @@ export class WorkflowCrudService {
 
     if (overwrite && taskScheduler) {
       // Overwrite may have removed the scheduled trigger or disabled the workflow — sync to drop orphaned tasks.
-      await Promise.allSettled(
+      const syncResults = await Promise.allSettled(
         successfullyWritten.map((vw) =>
           syncSchedulerAfterSave({
             workflowId: vw.id,
             spaceId: vw.workflowData.spaceId,
+            savedYaml: vw.workflowData.yaml,
             request,
             getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
             taskScheduler,
@@ -1148,6 +1176,13 @@ export class WorkflowCrudService {
           })
         )
       );
+      syncResults.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          this.deps.logger.warn(
+            `Failed to sync the schedule of workflow ${successfullyWritten[index].id} after overwrite: ${result.reason}`
+          );
+        }
+      });
     } else {
       const workflowsToSchedule = successfullyWritten.filter((vw) =>
         vw.definition?.triggers?.some((t) => t.type === 'scheduled')
@@ -1157,6 +1192,7 @@ export class WorkflowCrudService {
           scheduleWorkflowTriggers({
             workflowId: vw.id,
             definition: vw.definition,
+            definitionHash: computeDefinitionBinding(vw.workflowData),
             enabled: vw.workflowData.enabled,
             valid: vw.workflowData.valid,
             spaceId,
@@ -1168,7 +1204,7 @@ export class WorkflowCrudService {
       );
     }
 
-    await this.syncWorkflowPages(
+    await this.syncWorkflowForms(
       successfullyWritten.map(({ id, workflowData }) => ({
         id,
         definition: workflowData.definition,
@@ -1186,6 +1222,7 @@ export class WorkflowCrudService {
     spaceId: string,
     request: KibanaRequest,
     historyAction: WorkflowChangeHistoryActionType,
+    { isManaged }: { isManaged: boolean },
     restoreMetadata?: WorkflowRestoreMetadata
   ): Promise<ApplyWorkflowUpdateResult> {
     const authenticatedUser = getAuthenticatedUser(request, this.deps.getSecurity());
@@ -1198,6 +1235,7 @@ export class WorkflowCrudService {
     const workflowYaml = workflow.yaml;
     const yamlUpdate = workflowYaml
       ? await this.prepareYamlUpdate(workflowYaml, id, spaceId, request, {
+          isManaged,
           logger: this.deps.logger,
         })
       : undefined;
@@ -1271,7 +1309,7 @@ export class WorkflowCrudService {
       shouldUpdateScheduler,
     });
 
-    await this.syncWorkflowPages(
+    await this.syncWorkflowForms(
       [{ id, definition: finalData.definition }],
       finalData.spaceId,
       request
@@ -1296,7 +1334,7 @@ export class WorkflowCrudService {
     workflowId: string,
     spaceId: string,
     request: KibanaRequest,
-    logging: { logger?: Logger } = {}
+    { isManaged, logger }: { isManaged: boolean; logger?: Logger }
   ): Promise<Awaited<ReturnType<typeof applyYamlUpdate>> | undefined> {
     const zodSchema = await this.deps.validationService.getWorkflowZodSchema(
       { loose: false },
@@ -1311,7 +1349,8 @@ export class WorkflowCrudService {
       zodSchema,
       triggerDefinitions: this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [],
       workflowId,
-      ...logging,
+      isManaged,
+      logger,
     });
   }
 
@@ -1321,23 +1360,27 @@ export class WorkflowCrudService {
    */
   async getDefinitionToStore(
     yaml: string,
-    { id, enabled }: { id: string; enabled: boolean },
+    { id, enabled, managed }: { id: string; enabled: boolean; managed: boolean },
     spaceId: string,
     request: KibanaRequest
   ): Promise<EsWorkflow['definition'] | null> {
-    const yamlResult = await this.prepareYamlUpdate(yaml, id, spaceId, request);
+    const yamlResult = await this.prepareYamlUpdate(yaml, id, spaceId, request, {
+      isManaged: managed,
+    });
     if (!yamlResult) {
       return null;
     }
     const { valid, definition } = keepEnabledUnlessDeclared(yaml, yamlResult, enabled);
-    return valid ? definition ?? null : null;
+    return valid ? (definition ?? null) : null;
   }
 
+  /** `isManaged` is the stored workflow's: its YAML is validated before the document is read. */
   async updateWorkflow(
     id: string,
     workflow: Partial<EsWorkflow>,
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    { isManaged }: { isManaged: boolean }
   ): Promise<UpdatedWorkflowResponseDto> {
     try {
       const { response } = await this.applyWorkflowUpdate(
@@ -1345,7 +1388,8 @@ export class WorkflowCrudService {
         workflow,
         spaceId,
         request,
-        WorkflowChangeHistoryAction.workflowUpdate
+        WorkflowChangeHistoryAction.workflowUpdate,
+        { isManaged }
       );
 
       return response;
@@ -1392,6 +1436,8 @@ export class WorkflowCrudService {
       spaceId,
       request,
       WorkflowChangeHistoryAction.workflowRestore,
+      // The API refuses to restore managed workflows.
+      { isManaged: false },
       {
         eventId,
         ...(sequence != null ? { sequence } : {}),
@@ -1415,14 +1461,14 @@ export class WorkflowCrudService {
     request?: KibanaRequest
   ): Promise<DeleteWorkflowsResponse> {
     const profileId = request
-      ? (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined
+      ? ((await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined)
       : undefined;
     const isAdmin =
       options?.force === true &&
       (await isEntityAccessControlAdmin(this.deps.getCoreStart(), request, this.deps.authz));
     const deletionOptions = { ...options, profileId, request, isAdmin };
     const result = await this.deleteWorkflowsWithBindings(ids, spaceId, deletionOptions);
-    await this.retireWorkflowPages(result.successfulIds ?? [], spaceId, request);
+    await this.retireWorkflowForms(result.successfulIds ?? [], spaceId, request);
     return result;
   }
 
@@ -1578,28 +1624,28 @@ export class WorkflowCrudService {
   }
 
   /**
-   * Creates and retires pages after a write, for the written workflows with a page trigger. The
-   * others have no pages: a save retires the pages it drops before its write. A failure only logs:
+   * Creates and retires forms after a write, for the written workflows with a form trigger. The
+   * others have no forms: a save retires the forms it drops before its write. A failure only logs:
    * the workflow write already happened, and the resolver checks that the trigger is still there.
-   * Syncs from the stored workflow, not the written one, so a slow sync cannot retire the page
+   * Syncs from the stored workflow, not the written one, so a slow sync cannot retire the form
    * of a newer save.
-   * shortcut: a save that lands between this read and the sync can still lose its page until its
+   * shortcut: a save that lands between this read and the sync can still lose its form until its
    * next save; a version guard on the sync closes that if it shows up.
    */
-  private async syncWorkflowPages(
+  private async syncWorkflowForms(
     written: Array<{ id: string; definition: WorkflowProperties['definition'] }>,
     spaceId: string,
     request: KibanaRequest | undefined
   ): Promise<void> {
-    const { pagesSystemClient } = this.deps;
-    const ids = written.filter(({ definition }) => hasPageTrigger(definition)).map(({ id }) => id);
-    if (!pagesSystemClient || ids.length === 0) return;
+    const { formsSystemClient } = this.deps;
+    const ids = written.filter(({ definition }) => hasFormTrigger(definition)).map(({ id }) => id);
+    if (!formsSystemClient || ids.length === 0) return;
     let workflows: WorkflowDetailDto[];
     try {
       // A workflow deleted or moved since the write is missing: the delete or the move handles it.
       workflows = await this.getWorkflowsByIds(ids, spaceId);
     } catch (error) {
-      this.deps.logger.error(`Failed to read workflows [${ids.join(', ')}] for the page sync`, {
+      this.deps.logger.error(`Failed to read workflows [${ids.join(', ')}] for the form sync`, {
         error,
       });
       return;
@@ -1608,7 +1654,7 @@ export class WorkflowCrudService {
       workflows,
       async ({ id, createdAt, definition, valid }) => {
         try {
-          await pagesSystemClient.syncWorkflowPages({
+          await formsSystemClient.syncWorkflowForms({
             workflowId: id,
             workflowCreatedAt: createdAt,
             spaceId,
@@ -1617,7 +1663,7 @@ export class WorkflowCrudService {
             request,
           });
         } catch (error) {
-          this.deps.logger.error(`Failed to sync the pages of workflow [${id}]`, { error });
+          this.deps.logger.error(`Failed to sync the forms of workflow [${id}]`, { error });
         }
       },
       { concurrency: 10 }
@@ -1625,21 +1671,21 @@ export class WorkflowCrudService {
   }
 
   /**
-   * Retires the pages a write drops, and unpublishes them on an invalid save, right before the
-   * write and after every write gate passed. A failure fails the write, so a page never stays
+   * Retires the forms a write drops, and unpublishes them on an invalid save, right before the
+   * write and after every write gate passed. A failure fails the write, so a form never stays
    * live by mistake.
    */
-  private async updatePagesBeforeWrite(
+  private async updateFormsBeforeWrite(
     id: string,
     previous: WorkflowProperties | null | undefined,
     next: WorkflowProperties,
     request: KibanaRequest | undefined
   ): Promise<void> {
-    const { pagesSystemClient } = this.deps;
-    if (!pagesSystemClient || !previous) return;
-    // A move or a revive starts without the old pages.
+    const { formsSystemClient } = this.deps;
+    if (!formsSystemClient || !previous) return;
+    // A move or a revive starts without the old forms.
     if (previous.deleted_at || previous.spaceId !== next.spaceId) {
-      await pagesSystemClient.retireWorkflowPages({
+      await formsSystemClient.retireWorkflowForms({
         workflowIds: [id],
         spaceId: previous.spaceId,
         reason: previous.deleted_at ? 'workflow_revived' : 'workflow_moved',
@@ -1648,10 +1694,10 @@ export class WorkflowCrudService {
       return;
     }
     if (!next.valid) {
-      // An invalid workflow cannot serve a page. Unpublishing keeps the secret, so an admin can
+      // An invalid workflow cannot serve a form. Unpublishing keeps the secret, so an admin can
       // publish the same link again after a fix.
-      if (previous.valid && hasPageTrigger(previous.definition)) {
-        await pagesSystemClient.unpublishWorkflowPages({
+      if (previous.valid && hasFormTrigger(previous.definition)) {
+        await formsSystemClient.unpublishWorkflowForms({
           workflowId: id,
           spaceId: next.spaceId,
           request,
@@ -1659,16 +1705,16 @@ export class WorkflowCrudService {
       }
       return;
     }
-    // A save that keeps every page of a valid stored definition has nothing to retire. Disables
-    // and field updates skip the page store this way, so it can never block them.
-    const kept = getPageIds(next.definition);
+    // A save that keeps every form of a valid stored definition has nothing to retire. Disables
+    // and field updates skip the form store this way, so it can never block them.
+    const kept = getFormIds(next.definition);
     if (
       previous.valid &&
-      [...getPageIds(previous.definition)].every((pageId) => kept.has(pageId))
+      [...getFormIds(previous.definition)].every((formId) => kept.has(formId))
     ) {
       return;
     }
-    await pagesSystemClient.retireRemovedPages({
+    await formsSystemClient.retireRemovedForms({
       workflowId: id,
       spaceId: next.spaceId,
       definition: next.definition,
@@ -1676,15 +1722,15 @@ export class WorkflowCrudService {
     });
   }
 
-  private async retireWorkflowPages(
+  private async retireWorkflowForms(
     workflowIds: string[],
     spaceId: string,
     request: KibanaRequest | undefined
   ): Promise<void> {
-    const { pagesSystemClient } = this.deps;
-    if (!pagesSystemClient || workflowIds.length === 0) return;
+    const { formsSystemClient } = this.deps;
+    if (!formsSystemClient || workflowIds.length === 0) return;
     try {
-      await pagesSystemClient.retireWorkflowPages({
+      await formsSystemClient.retireWorkflowForms({
         workflowIds,
         spaceId,
         reason: 'workflow_deleted',
@@ -1692,7 +1738,7 @@ export class WorkflowCrudService {
       });
     } catch (error) {
       this.deps.logger.error(
-        `Failed to retire the pages of deleted workflows [${workflowIds.join(', ')}]`,
+        `Failed to retire the forms of deleted workflows [${workflowIds.join(', ')}]`,
         { error }
       );
     }
@@ -1873,7 +1919,7 @@ export class WorkflowCrudService {
     failures: Array<{ id: string; error: string }>;
   }> {
     const profileId = request
-      ? (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined
+      ? ((await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined)
       : undefined;
     let canModifyBoundWorkflows = !request;
     if (request && this.deps.getServiceAccountBindings?.()?.isEnabled()) {
@@ -1947,6 +1993,9 @@ export class WorkflowCrudService {
       tags: source.tags,
       yaml: source.yaml,
       definition: source.definition ?? undefined,
+      managed: source.managed,
+      originManagedWorkflowId: source.originManagedWorkflowId,
+      managedTemplateValues: source.managedTemplateValues,
       createdBy: source.createdBy,
       lastUpdatedBy: source.lastUpdatedBy,
       valid: source.valid,
@@ -1984,6 +2033,7 @@ export class WorkflowCrudService {
     await syncSchedulerAfterSave({
       workflowId: id,
       spaceId: schedulerSpaceId,
+      savedYaml: finalData.yaml,
       request,
       getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
       taskScheduler,

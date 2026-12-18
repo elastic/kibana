@@ -16,6 +16,7 @@ import {
 import type {
   CompactionSummary,
   ConversationRoundStep,
+  DynamicToolDefinition,
   ReasoningStep,
   TimelineEvent,
   ToolCallStep,
@@ -31,7 +32,13 @@ import {
 } from '@kbn/agent-builder-common';
 import type { BackgroundExecutionState } from '@kbn/agent-builder-common/chat';
 import { sanitizeToolId, wrapToolResultContent } from '@kbn/agent-builder-genai-utils/langchain';
-import { prepareMessages, groupToolCallSteps } from './to_langchain_messages';
+import {
+  prepareMessages,
+  groupToolCallSteps,
+  noticeRendererFor,
+  standaloneEventToLangchain,
+} from './to_langchain_messages';
+import { formatAttachmentEvent } from './attachment_event_presentation';
 import { formatDate } from '../prompts/utils/helpers';
 import type { ToolCallResultTransformer } from './tool_summarization';
 import type { ToolResult } from '@kbn/agent-builder-common/tools/tool_result';
@@ -40,8 +47,10 @@ import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachme
 import type { ProcessedAttachment, ProcessedRoundInput } from '@kbn/agent-builder-server';
 import type { ProcessedConversation } from './prepare_conversation';
 import { attachmentTypeInstructions } from '../prompts/utils/attachments';
+import { formatDynamicToolsNotice } from '../prompts/utils/dynamic_tools';
 import {
   T0,
+  T1,
   abortedExec0Timeline,
   attachmentEventFixture,
   completedRoundTimeline,
@@ -51,11 +60,17 @@ import {
   pausedRoundTimeline,
   pausedThenInterruptedResumeTimeline,
   processedCustomEventFixture,
+  terminatedExecutionEvents,
+  userMessageEvent,
   roundsOfTimeline,
   timelineFromRounds,
   type ProcessedConversationRound,
 } from '../../../../test_utils/timeline';
-import { eventsForContext, type ProcessedTimelineEvent } from './context_timeline';
+import {
+  eventsForContext,
+  type ProcessedStandaloneEvent,
+  type ProcessedTimelineEvent,
+} from './context_timeline';
 
 describe('prepareMessages', () => {
   const now = new Date().toISOString();
@@ -123,7 +138,7 @@ describe('prepareMessages', () => {
             id: type,
             validate: (input: unknown) => ({ valid: true, data: input }),
             format: () => ({ getRepresentation: () => ({ type: 'text', value: '' }) }),
-          } as any),
+          }) as any,
       }),
       ...parts,
     };
@@ -957,17 +972,15 @@ describe('prepareMessages', () => {
 
       // Custom transformer that modifies all results from a tool call
       const customTransformer: ToolCallResultTransformer = jest.fn(async (toolCallArg) => {
-        return toolCallArg.results.map(
-          (result): ToolResult => ({
-            tool_result_id: result.tool_result_id,
-            type: ToolResultType.other,
-            data: {
-              ...(result.data as Record<string, unknown>),
-              transformedBy: 'custom',
-              toolId: toolCallArg.tool_id,
-            },
-          })
-        );
+        return toolCallArg.results.map((result): ToolResult => ({
+          tool_result_id: result.tool_result_id,
+          type: ToolResultType.other,
+          data: {
+            ...(result.data as Record<string, unknown>),
+            transformedBy: 'custom',
+            toolId: toolCallArg.tool_id,
+          },
+        }));
       });
 
       const result = await prepareMessages({
@@ -1444,6 +1457,33 @@ describe('prepareMessages', () => {
       expect(String(messages[0].content)).toContain('note');
       expect(String(messages[0].content).match(/<conversation_event /g)).toHaveLength(1);
     });
+
+    it('renders a steer its run never read as earlier context, not a user turn', async () => {
+      const unread = {
+        id: 'steer-1',
+        type: TimelineEventType.userMessage,
+        created_at: T0,
+        actor: { type: 'user', id: 'u', username: 'sid' },
+        data: makeRoundInput('use a table'),
+        unread_steer: true,
+      } as unknown as ProcessedTimelineEvent;
+      const messages = await prepareMessages({
+        conversation: {
+          timeline: [unread],
+          nextInput: makeRoundInput('next'),
+          attachmentTypes: [],
+          attachmentStateManager: createAttachmentStateManager([], {
+            getTypeDefinition: () => undefined,
+          }),
+        } as ProcessedConversation,
+      });
+      expect(messages).toHaveLength(2);
+      const content = String(messages[0].content);
+      expect(content).toContain('<system_notice>');
+      expect(content).toContain('ended before reading it');
+      expect(content).toContain('<user_message>use a table</user_message>');
+      expect(String(messages[1].content)).toBe('next');
+    });
   });
 
   describe('background execution notices (from round steps)', () => {
@@ -1455,7 +1495,7 @@ describe('prepareMessages', () => {
         response: { message: 'Background result' },
         completed_at: { round_id: 'round-1' },
         ...overrides,
-      } as ConversationRoundStep);
+      }) as ConversationRoundStep;
 
     it('injects system notice for background execution complete step', async () => {
       const round = createRound({
@@ -1579,13 +1619,26 @@ describe('prepareMessages', () => {
       expect(result.some((msg) => String(msg.content).includes('<dynamic_tools>'))).toBe(false);
     });
 
-    it('renders no notice without a compaction summary', async () => {
+    it('renders the notice ahead of the history without a compaction summary', async () => {
       const result = await prepareMessages({
         conversation: createConversation({ nextInput: makeRoundInput('follow-up') }),
         dynamicToolDefinitions: [definition],
       });
 
-      expect(result.some((msg) => String(msg.content).includes('<dynamic_tools>'))).toBe(false);
+      // definitions notice + nextInput user
+      expect(result).toHaveLength(2);
+      expect(isHumanMessage(result[0])).toBe(true);
+      expect(result[0].content).toContain('<dynamic_tools>');
+      expect(result[0].content).toContain(JSON.stringify(definition));
+    });
+
+    it('renders no notice without a summary nor definitions', async () => {
+      const result = await prepareMessages({
+        conversation: createConversation({ nextInput: makeRoundInput('follow-up') }),
+        dynamicToolDefinitions: [],
+      });
+
+      expect(result).toHaveLength(1);
     });
   });
 });
@@ -1737,16 +1790,16 @@ describe('prepareMessages — relevant_skills replay', () => {
             id: type,
             validate: (input: unknown) => ({ valid: true, data: input }),
             format: () => ({ getRepresentation: () => ({ type: 'text', value: '' }) }),
-          } as any),
+          }) as any,
       }),
-    } as ProcessedConversation);
+    }) as ProcessedConversation;
 
   const relevantSkillsStep = (skills: Array<Record<string, unknown>>): ConversationRoundStep =>
     ({
       type: ConversationRoundStepType.relevantSkills,
       source: 'implicit',
       skills,
-    } as unknown as ConversationRoundStep);
+    }) as unknown as ConversationRoundStep;
 
   it('replays a relevant_skills step as a <relevant_skills> user notification', async () => {
     const result = await prepareMessages({
@@ -1972,6 +2025,38 @@ describe('prepareMessages — multi-execution (HITL) timelines', () => {
       expect(String(messages.at(-1)?.content)).toContain('bye');
     });
 
+    it('renders a steer read by an interrupted run with its text, in that round', async () => {
+      const delivered: ConversationRoundStep = {
+        type: ConversationRoundStepType.deliveredMessage,
+        event_id: 'read',
+        author: { type: 'user', id: 'u1' },
+        is_run_owner: true,
+        message: 'text of read',
+        delivered_at: T0,
+        cycle: 1,
+      } as ConversationRoundStep;
+      const events: TimelineEvent[] = [
+        ...failedExec0Timeline('r1', [delivered], T0),
+        userMessageEvent('r2', T1),
+        ...terminatedExecutionEvents({
+          roundId: 'r2',
+          createdAt: T1,
+          steps: [],
+          outcome: { type: 'responded', response: { message: 'done' } },
+        }),
+      ];
+
+      const messages = await prepareMessages({
+        conversation: conversationOf(processedTimeline(events)),
+      });
+
+      const contents = messages.map((message) => String(message.content));
+      expect(contents.filter((content) => content.includes('text of read'))).toHaveLength(1);
+      expect(contents.findIndex((content) => content.includes('text of read'))).toBeLessThan(
+        contents.findIndex((content) => content.includes('done'))
+      );
+    });
+
     it('end to end: a confirmation-blocked call + prompt_response + failed setup-window resume renders the call as interrupted', async () => {
       // the pause left `tc1` pending; the resume failed before reaching it, so it never returned
       const timeline = processedTimeline(pausedThenInterruptedResumeTimeline('r1', ['tc1']));
@@ -2070,5 +2155,94 @@ describe('prepareMessages — multi-execution (HITL) timelines', () => {
       expect(result[3].content).toContain('LLM &lt;boom&gt;');
       expect(result[4].content).toContain('third');
     });
+  });
+});
+
+describe('attachment events with bound tool definitions', () => {
+  const definition: DynamicToolDefinition = {
+    tool_id: 'bound.tool',
+    description: 'Fetch the host',
+    parameters: { type: 'object', properties: {} },
+  };
+  const boundToolDefinitions = (event: { id: string }) =>
+    event.id === 'att' ? [definition] : undefined;
+  const conversation = {
+    attachmentTypes: [{ type: 'text', description: 'Plain text' }],
+    boundToolDefinitions,
+  };
+  const instructions = attachmentTypeInstructions([{ type: 'text', description: 'Plain text' }]);
+
+  const standalone = (event: ReturnType<typeof attachmentEventFixture>) =>
+    ({
+      ...event,
+      representation: { type: 'text', value: 'ignored' },
+    }) as unknown as ProcessedStandaloneEvent;
+
+  it('renders a standalone event with its definitions, then its type instructions', () => {
+    const event = attachmentEventFixture({ id: 'att', source: 'http_api' });
+    const notices = noticeRendererFor(conversation);
+
+    const message = standaloneEventToLangchain(standalone(event), notices);
+
+    expect(message.content).toBe(
+      `${formatAttachmentEvent(event)}\n${formatDynamicToolsNotice([
+        definition,
+      ])}\n\n${instructions}`
+    );
+    expect(message.content).toContain(`${JSON.stringify(definition)}\n</dynamic_tools>`);
+  });
+
+  it('renders a standalone event as before when it has no definitions', () => {
+    const event = attachmentEventFixture({ id: 'other', source: 'http_api' });
+    const notices = noticeRendererFor(conversation);
+
+    const message = standaloneEventToLangchain(standalone(event), notices);
+
+    expect(message.content).toBe(`${formatAttachmentEvent(event)}\n\n${instructions}`);
+  });
+
+  it('renders no definitions when the renderer is asked to leave them out', () => {
+    const event = attachmentEventFixture({ id: 'att', source: 'http_api' });
+    const notices = noticeRendererFor(conversation, { withToolDefinitions: false });
+
+    const message = standaloneEventToLangchain(standalone(event), notices);
+
+    expect(message.content).toBe(`${formatAttachmentEvent(event)}\n\n${instructions}`);
+  });
+
+  it('renders a standalone event without notices from its data alone', () => {
+    const event = attachmentEventFixture({ id: 'att', source: 'http_api' });
+
+    expect(standaloneEventToLangchain(standalone(event)).content).toBe(
+      formatAttachmentEvent(event)
+    );
+  });
+
+  it('renders the input events of a message with their definitions', async () => {
+    const linked = attachmentEventFixture({
+      id: 'att',
+      source: 'chat_input',
+      triggerEventId: 'm1',
+    });
+    const message = {
+      id: 'm1',
+      type: TimelineEventType.userMessage,
+      created_at: T0,
+      actor: { type: 'user', id: 'u' },
+      data: { message: 'note', attachments: [], attachment_events: [linked] },
+    } as unknown as ProcessedTimelineEvent;
+    const processed = {
+      timeline: [message, linked],
+      nextInput: { message: 'next', attachments: [] },
+      attachmentTypes: [],
+      boundToolDefinitions,
+      attachmentStateManager: createAttachmentStateManager([], {
+        getTypeDefinition: () => undefined,
+      }),
+    } as ProcessedConversation;
+
+    const messages = await prepareMessages({ conversation: processed });
+
+    expect(String(messages[0].content)).toContain(formatDynamicToolsNotice([definition]));
   });
 });

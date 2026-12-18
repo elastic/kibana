@@ -22,7 +22,9 @@ groups:
     description: |
       If you'd like to change any of the default values, copy and paste the relevant settings into your `kibana.yml` configuration file. Changing these settings may disable features of the APM App.
 
-    tip: More settings are available in the [Observability advanced settings](/reference/advanced-settings.md#observability-advanced-settings).
+      :::{tip}
+      More settings are available in the [Observability advanced settings](/reference/advanced-settings.md#observability-advanced-settings).
+      :::
 
     settings:
 

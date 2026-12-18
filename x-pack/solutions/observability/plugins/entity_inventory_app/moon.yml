@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/core-chrome-browser'
+  - '@kbn/core-chrome-layout'
   - '@kbn/config-schema'
   - '@kbn/i18n'
   - '@kbn/observability-shared-plugin'
@@ -42,7 +43,9 @@ dependsOn:
   - '@kbn/server-route-repository-client'
   - '@kbn/shared-ux-router'
   - '@kbn/rison'
-  - '@kbn/kibana-utils-plugin'
+  - '@kbn/react-query'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/charts-plugin'
 tags:
   - plugin
   - prod

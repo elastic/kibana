@@ -27,6 +27,7 @@ import {
   WaitForApprovalStepSchema,
   WaitForInputStepSchema,
   WaitStepSchema,
+  WorkflowAwaitExecutionsStepSchema,
   WorkflowExecuteAsyncStepSchema,
   WorkflowExecuteStepSchema,
   WorkflowFailStepSchema,
@@ -39,7 +40,7 @@ import {
   type CustomTriggerSchemaInput,
   getTriggerSchema,
   type TriggerSchemaOptions,
-  validatePageTriggers,
+  validateFormTriggers,
 } from '../schema/triggers';
 
 export function getStepId(stepName: string): string {
@@ -88,7 +89,7 @@ export function generateYamlSchemaFromConnectors(
 
   const triggerSchema = getTriggerSchema(sortedTriggers, triggerSchemaOptions);
   const workflowBaseWithTriggers = WorkflowSchemaBase.extend({
-    triggers: z.array(triggerSchema).min(1).superRefine(validatePageTriggers),
+    triggers: z.array(triggerSchema).min(1).superRefine(validateFormTriggers),
   });
 
   return workflowBaseWithTriggers.extend({
@@ -109,7 +110,7 @@ export function generateLightweightYamlSchema(
   // not materialize connector or step-definition schemas.
   const triggerSchema = getTriggerSchema(triggers, triggerSchemaOptions);
   const workflowBaseWithTriggers = WorkflowSchemaBase.extend({
-    triggers: z.array(triggerSchema).min(1).superRefine(validatePageTriggers),
+    triggers: z.array(triggerSchema).min(1).superRefine(validateFormTriggers),
   });
 
   return workflowBaseWithTriggers.extend({
@@ -165,6 +166,7 @@ function createRecursiveStepSchema(
       DataSetStepSchema,
       WorkflowExecuteStepSchema.extend(stepLevelOnFailure),
       WorkflowExecuteAsyncStepSchema.extend(stepLevelOnFailure),
+      WorkflowAwaitExecutionsStepSchema.extend(stepLevelOnFailure),
       WorkflowOutputStepSchema,
       WorkflowFailStepSchema,
       LoopBreakStepSchema,

@@ -25,7 +25,7 @@ const mockScoreBaseEntities = jest.fn();
 const mockPersistZeroBaseScore = jest.fn();
 const mockRunResolutionScoringStep = jest.fn();
 
-jest.mock('../risk_engine/utils/saved_object_configuration', () => ({
+jest.mock('./configuration/saved_object_configuration', () => ({
   getConfiguration: (...args: unknown[]) => mockGetConfiguration(...args),
 }));
 
@@ -38,10 +38,6 @@ const ENTITY_IDENTITY_FILTER = { term: { 'user.name': 'alice' } };
 
 jest.mock('./maintainer/steps/build_alert_filters', () => ({
   buildAlertFilters: () => [ENGINE_ALERT_FILTER],
-}));
-
-jest.mock('./maintainer/lookup/lookup_index', () => ({
-  getLookupIndexName: () => '.risk-score-lookup-default',
 }));
 
 jest.mock('./maintainer/utils/fetch_watchlist_configs', () => ({

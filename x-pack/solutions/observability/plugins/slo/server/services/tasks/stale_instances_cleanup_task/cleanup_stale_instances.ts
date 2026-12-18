@@ -9,12 +9,10 @@ import { errors } from '@elastic/elasticsearch';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger, SavedObjectsClient } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-server';
-import {
-  DEFAULT_STALE_SLO_THRESHOLD_HOURS,
-  SUMMARY_DESTINATION_INDEX_PATTERN,
-} from '../../../../common/constants';
+import { SUMMARY_DESTINATION_INDEX_PATTERN } from '../../../../common/constants';
 import type { StoredSLOSettings } from '../../../domain/models';
 import { sloSettingsObjectId, SO_SLO_SETTINGS_TYPE } from '../../../saved_objects/slo_settings';
+import { toSloSettings } from '../../slo_settings_repository';
 import type { QueryContainer, SpaceSloSettings, TaskState } from './types';
 
 interface Dependencies {
@@ -206,12 +204,15 @@ async function getNextSpaceBatch(
 }
 
 function buildDeleteQuery(settings: SpaceSloSettings[]): QueryContainer {
-  const byThreshold = settings.reduce((acc, setting) => {
-    const spaces = acc[setting.staleThresholdInHours] || [];
-    spaces.push(setting.spaceId);
-    acc[setting.staleThresholdInHours] = spaces;
-    return acc;
-  }, {} as Record<number, string[]>);
+  const byThreshold = settings.reduce(
+    (acc, setting) => {
+      const spaces = acc[setting.staleThresholdInHours] || [];
+      spaces.push(setting.spaceId);
+      acc[setting.staleThresholdInHours] = spaces;
+      return acc;
+    },
+    {} as Record<number, string[]>
+  );
 
   const shouldClauses = Object.entries(byThreshold).map(([thresholdHours, spaceIds]) => {
     return {
@@ -309,19 +310,15 @@ async function getEnabledSpaceSettings(
       continue;
     }
 
-    const settings = result.attributes;
-    if (settings.staleInstancesCleanupEnabled !== true) {
+    const { staleInstancesCleanupEnabled, staleThresholdInHours } = toSloSettings(
+      result.attributes
+    );
+    if (!staleInstancesCleanupEnabled) {
       logger.debug(`Skipping space '${spaceId}': stale instances cleanup disabled`);
       continue;
     }
 
-    enabledSettings.push({
-      spaceId,
-      staleThresholdInHours:
-        typeof settings.staleThresholdInHours === 'number'
-          ? settings.staleThresholdInHours
-          : DEFAULT_STALE_SLO_THRESHOLD_HOURS,
-    });
+    enabledSettings.push({ spaceId, staleThresholdInHours });
   }
 
   return enabledSettings;

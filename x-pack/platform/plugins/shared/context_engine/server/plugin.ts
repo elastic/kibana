@@ -27,12 +27,21 @@ import type {
   ContextEngineSetupDependencies,
   ContextEngineStartDependencies,
   DeleteWorkflowsApi,
+  ReadWorkflowsApi,
   GetAiIndexDataReadServiceParams,
 } from './types';
 import type { KiVerifierWorkflowRunner } from './ki_verification';
 import { registerFeatures } from './features';
 import { registerAiIndexRoutes } from './routes/ai_indices';
+import { registerAiIndexExportRoute } from './routes/ai_index_export';
+import { registerAutomationSuggestionRoutes } from './routes/automation_suggestions';
+import { registerSessionEventsRoutes } from './routes/session_events';
+import { registerRecallRoutes } from './routes/recall';
+import { registerSessionMemoryRoutes } from './routes/session_memory';
+import { registerSessionMemoryListRoute } from './routes/session_memory_list';
 import { registerSignalRoutes } from './routes/signals';
+import { registerSpendRoutes } from './routes/spend';
+import { SpendService, createPriceCatalog, createWorkflowExecutionsSpendSource } from './spend';
 import type {
   FeedbackAnalysisScheduleService,
   WorkflowEnablementApi,
@@ -41,14 +50,32 @@ import { createFeedbackAnalysisScheduleService } from './feedback_analysis/sched
 import { createFeedbackAnalysisChangeHandler } from './feedback_analysis/change_handler';
 import { createDreamingChangeHandler } from './dreaming/change_handler';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from './dreaming/schedule';
+import { upgradeManagedWorkflows } from './dreaming/upgrade_managed_workflows';
 import { createDreamingScheduleService } from './dreaming/schedule';
+import { createPausedAutomationsChangeHandler } from './run_settings/paused_automations_change_handler';
+import { createPausedSnapshotRecorder } from './run_settings/paused_snapshot';
+import { createRunSettingsService, type RunSettingsService } from './run_settings/service';
+import { registerRunSettingsRoutes } from './routes/run_settings';
+import {
+  createSourceAutomationsChangeHandler,
+  type AutomationWorkflowsApi,
+} from './automation_templates/source_automations';
 import { AiIndexChangeNotifier } from './ai_indices/changes';
 import { AiIndexDataReadService } from './ai_indices/data_read_service';
 import { AiIndexService } from './ai_indices/service';
+import { migrateLegacyAiIndices } from './ai_indices/migrate_legacy_index';
 import { AiIndexRegistry } from './ai_indices/registry';
 import { ImprovementsService } from './improvements/service';
 import { installImprovementsIndexTemplate } from './improvements/storage';
+import { createRecallReranker } from './recall/reranker';
+import { createRecallService } from './recall/service';
+import type { RecallClientDeps } from './recall_client/client';
+import { createRecallClient } from './recall_client/client';
+import { BackgroundWriteTracker } from './session_memory/background_write_tracker';
+import { createSessionMemoryService } from './session_memory/service';
 import { createSessionEventsService } from './session_events/service';
+import type { SessionMemoryClientDeps } from './session_memory_client/client';
+import { createSessionMemoryClient } from './session_memory_client/client';
 import { SignalsService } from './signals/service';
 import type { SignalsServiceApi } from './signals/service';
 import { registerSignalGeneratorTaskDefinition, scheduleSignalGenerator } from './tasks';
@@ -62,15 +89,14 @@ import { resolveSpaceId } from './utils/resolve_space_id';
 /** Must match the `pluginId` on the managed workflow definition. */
 const CONTEXT_ENGINE_WORKFLOW_OWNER = 'contextEngine';
 
-export class ContextEnginePlugin
-  implements
-    Plugin<
-      ContextEnginePluginSetup,
-      ContextEnginePluginStart,
-      ContextEngineSetupDependencies,
-      ContextEngineStartDependencies
-    >
-{
+const DEFAULT_PRICE_CATALOG_BASE_URL = 'https://cloud.elastic.co';
+
+export class ContextEnginePlugin implements Plugin<
+  ContextEnginePluginSetup,
+  ContextEnginePluginStart,
+  ContextEngineSetupDependencies,
+  ContextEngineStartDependencies
+> {
   private logger: Logger;
   private aiIndexService?: AiIndexService;
   private signalsService?: SignalsService;
@@ -84,20 +110,32 @@ export class ContextEnginePlugin
   private esClient?: ElasticsearchClient;
   private scheduleService?: FeedbackAnalysisScheduleService;
   private dreamingScheduleService?: DreamingScheduleService;
+  private runSettingsService?: RunSettingsService;
   /** Captured at setup because the schedule service, built at start, enables workflows with it. */
   private workflowsManagement?: WorkflowEnablementApi;
   private isFeedbackLoopEnabled: () => Promise<boolean> = async () => false;
   private isGlobalMemoryEnabled: () => Promise<boolean> = async () => false;
   private readonly aiIndexRegistry = new AiIndexRegistry();
   private readonly aiIndexChanges: AiIndexChangeNotifier;
+  private readonly rememberWriteTracker: BackgroundWriteTracker;
+  private spendService?: SpendService;
+  private priceCatalogBaseUrl = DEFAULT_PRICE_CATALOG_BASE_URL;
   private analyticsService?: ContextEngineAnalyticsService;
   private workflowsManagementApiPromise: Promise<
-    (DeleteWorkflowsApi & KiVerifierWorkflowRunner & DreamingWorkflowsApi) | undefined
+    | (DeleteWorkflowsApi &
+        ReadWorkflowsApi &
+        KiVerifierWorkflowRunner &
+        DreamingWorkflowsApi &
+        AutomationWorkflowsApi)
+    | undefined
   > = Promise.resolve(undefined);
 
   constructor(context: PluginInitializerContext) {
     this.logger = context.logger.get();
     this.aiIndexChanges = new AiIndexChangeNotifier(this.logger.get('ai_index_changes'));
+    this.rememberWriteTracker = new BackgroundWriteTracker({
+      logger: this.logger.get('session_memory'),
+    });
   }
 
   setup(
@@ -225,11 +263,24 @@ export class ContextEnginePlugin
       return this.createImprovementsService(esClient, spaceId);
     };
 
+    const getSpendService = () => {
+      if (!this.spendService) {
+        throw new Error('Spend service not available — plugin has not started');
+      }
+      return this.spendService;
+    };
+
     const getScheduleService = () => {
       if (!this.scheduleService) {
         throw new Error('Schedule service not available — plugin has not started');
       }
       return this.scheduleService;
+    };
+    const getDreamingScheduleService = () => {
+      if (!this.dreamingScheduleService) {
+        throw new Error('Dreaming schedule service not available; plugin has not started');
+      }
+      return this.dreamingScheduleService;
     };
     const isContextEngineEnabled = async (spaceId: string) => {
       const [coreStart] = await coreSetup.getStartServices();
@@ -242,14 +293,58 @@ export class ContextEnginePlugin
     const isDreamingAvailable = async (spaceId: string) =>
       (await isContextEngineEnabled(spaceId)) && (await this.isGlobalMemoryEnabled());
 
-    this.aiIndexChanges.register(createFeedbackAnalysisChangeHandler(getScheduleService));
+    const recordCreatedWhilePaused = createPausedSnapshotRecorder(getAiIndexService);
     this.aiIndexChanges.register(
-      createDreamingChangeHandler(() => {
-        if (!this.dreamingScheduleService) {
-          throw new Error('Dreaming schedule service not available — plugin has not started');
-        }
-        return this.dreamingScheduleService;
-      }, isDreamingAvailable)
+      createFeedbackAnalysisChangeHandler(getScheduleService, recordCreatedWhilePaused)
+    );
+    this.aiIndexChanges.register(
+      createDreamingChangeHandler(
+        () => {
+          if (!this.dreamingScheduleService) {
+            throw new Error('Dreaming schedule service not available — plugin has not started');
+          }
+          return this.dreamingScheduleService;
+        },
+        isDreamingAvailable,
+        recordCreatedWhilePaused
+      )
+    );
+    const canManageWorkflows = async (
+      request: KibanaRequest,
+      spaceId: string,
+      operation: 'create' | 'update' | 'delete'
+    ) => {
+      const [, { security }] = await coreSetup.getStartServices();
+      if (!security) {
+        return true;
+      }
+      const { hasAllRequested } = await security.authz
+        .checkPrivilegesWithRequest(request)
+        .atSpace(spaceId, {
+          kibana: WorkflowsManagementOperationPrivileges[operation].map((privilege) =>
+            security.authz.actions.api.get(privilege)
+          ),
+        });
+      return hasAllRequested;
+    };
+    this.aiIndexChanges.register(
+      createPausedAutomationsChangeHandler({
+        getAiIndexService,
+        getWorkflowsManagement: () => this.workflowsManagementApiPromise,
+        canUpdateWorkflows: (request, spaceId) => canManageWorkflows(request, spaceId, 'update'),
+      })
+    );
+    this.aiIndexChanges.register(
+      createSourceAutomationsChangeHandler({
+        logger: this.logger.get('source_automations'),
+        getAiIndexService,
+        getWorkflowsManagement: () => this.workflowsManagementApiPromise,
+        canManageWorkflows,
+        getScopedEsClient: async (request) => {
+          const [coreStart] = await coreSetup.getStartServices();
+          return coreStart.elasticsearch.client.asScoped(request).asCurrentUser;
+        },
+      })
     );
 
     const isGlobalSettingEnabled = async (request: KibanaRequest, settingId: string) => {
@@ -288,11 +383,20 @@ export class ContextEnginePlugin
         return agentBuilder.found ? agentBuilder.contract : undefined;
       },
       getWorkflowsManagementApi: () => this.workflowsManagementApiPromise,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
+      getDreamingScheduleService,
       analyticsService,
+    });
+
+    registerRunSettingsRoutes({
+      router,
+      logger: this.logger.get('run_settings_routes'),
+      getRunSettingsService: () => {
+        if (!this.runSettingsService) {
+          throw new Error('Run settings service not available; plugin has not started');
+        }
+        return this.runSettingsService;
+      },
+      isMemoryEnabled,
     });
 
     const checkContextEnginePrivilege =
@@ -337,19 +441,66 @@ export class ContextEnginePlugin
         isContextEngineEnabled,
         isMemoryEnabled: () => this.isGlobalMemoryEnabled(),
         checkReadPrivilege: checkContextEnginePrivilege(apiPrivileges.readContextEngine),
+        getSessionMemoryService: async () => {
+          const [coreStart] = await coreSetup.getStartServices();
+          return createSessionMemoryService(coreStart.elasticsearch.client.asInternalUser);
+        },
+        getSessionEventsService: async () => {
+          const [coreStart] = await coreSetup.getStartServices();
+          return createSessionEventsService(coreStart.elasticsearch.client.asInternalUser);
+        },
       },
     });
 
     // Read-only Signals routes (reads run as the current user, scoped to the active space).
     registerSignalRoutes({
       router,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
       // Reads the current value at request time (assigned in start(), after this setup() runs).
       getFeedbackLoopEnabled: () => this.isFeedbackLoopEnabled(),
     });
+
+    this.priceCatalogBaseUrl = setupDeps.cloud?.baseUrl ?? DEFAULT_PRICE_CATALOG_BASE_URL;
+    registerSpendRoutes({
+      router,
+      logger: this.logger.get('spend'),
+      getSpendService,
+      getWorkflowsManagement: () => this.workflowsManagementApiPromise,
+    });
+
+    registerAutomationSuggestionRoutes({
+      router,
+      getAiIndexService,
+      getSecurity: async () => {
+        const [, startDeps] = await coreSetup.getStartServices();
+        return startDeps.security;
+      },
+      getWorkflows: () => this.workflowsManagementApiPromise,
+    });
+
+    const getSessionMemoryClient = async (request: KibanaRequest) => {
+      const [, , contextEngineStart] = await coreSetup.getStartServices();
+      return contextEngineStart.getSessionMemoryClient(request);
+    };
+    registerSessionEventsRoutes({ router, getSessionMemoryClient });
+    registerSessionMemoryRoutes({ router, getSessionMemoryClient });
+    registerSessionMemoryListRoute({ router, getSessionMemoryClient });
+    registerAiIndexExportRoute({
+      router,
+      logger: this.logger.get('routes'),
+      analyticsService,
+      getAiIndexDataReadService: (params) => {
+        if (!this.createAiIndexDataReadService) {
+          throw new Error('AI index read service not available — plugin has not started');
+        }
+        return this.createAiIndexDataReadService(params);
+      },
+    });
+
+    const getRecallClient = async (request: KibanaRequest) => {
+      const [, , contextEngineStart] = await coreSetup.getStartServices();
+      return contextEngineStart.getRecallClient(request);
+    };
+    registerRecallRoutes({ router, logger: this.logger.get('recall'), getRecallClient });
 
     return {
       registerAiIndex: (id, properties) => this.aiIndexRegistry.register(id, properties),
@@ -363,7 +514,11 @@ export class ContextEnginePlugin
       this.workflowsManagementApiPromise = coreSetup.plugins
         .onSetup<{
           workflowsManagement: {
-            management: DeleteWorkflowsApi & KiVerifierWorkflowRunner & DreamingWorkflowsApi;
+            management: DeleteWorkflowsApi &
+              ReadWorkflowsApi &
+              KiVerifierWorkflowRunner &
+              DreamingWorkflowsApi &
+              AutomationWorkflowsApi;
           };
         }>('workflowsManagement')
         .then(({ workflowsManagement }) =>
@@ -403,9 +558,12 @@ export class ContextEnginePlugin
       return true;
     };
 
+    const internalEsClient = this.esClient;
     this.aiIndexService = new AiIndexService({
-      esClient: this.esClient,
+      esClient: internalEsClient,
       logger: aiIndexLogger,
+      migrateLegacy: () =>
+        migrateLegacyAiIndices({ esClient: internalEsClient, logger: aiIndexLogger }),
       managedBootstrap: {
         isManaged: (id) => this.aiIndexRegistry.has(id),
         getManagedIds: () => this.aiIndexRegistry.getManagedIds(),
@@ -421,7 +579,36 @@ export class ContextEnginePlugin
     });
     const signalsService = this.signalsService;
 
-    const sessionEventsService = createSessionEventsService(this.esClient);
+    this.spendService = new SpendService({
+      aiIndexService,
+      priceCatalog: createPriceCatalog({
+        fetchFn: (url, init) => fetch(url, init),
+        baseUrl: this.priceCatalogBaseUrl,
+        logger: this.logger.get('spend', 'pricing'),
+      }),
+      sources: [
+        createWorkflowExecutionsSpendSource({
+          getEsClient: () => internalEsClient,
+          logger: this.logger.get('spend', 'workflow_executions'),
+        }),
+      ],
+    });
+
+    const sessionEvents = createSessionEventsService(this.esClient);
+    const sessionMemory = createSessionMemoryService(this.esClient);
+    if (!this.analyticsService) {
+      throw new Error('Analytics service not available — plugin has not been set up');
+    }
+    const sessionMemoryClientDeps: SessionMemoryClientDeps = {
+      core: coreStart,
+      authz: startDeps.security.authz,
+      aiIndexService,
+      sessionEvents,
+      sessionMemory,
+      backgroundWrites: this.rememberWriteTracker,
+      analyticsService: this.analyticsService,
+      logger: this.logger.get('session_memory'),
+    };
 
     const improvementsLogger = this.logger.get('improvements');
     this.createImprovementsService = (esClient: ElasticsearchClient, spaceId: string) =>
@@ -433,7 +620,7 @@ export class ContextEnginePlugin
     this.createAiIndexDataReadService = ({ esClient, request }) =>
       new AiIndexDataReadService({
         esClient,
-        spaceId: resolveSpaceId(startDeps.spaces, request),
+        spaceId: resolveSpaceId(request),
         auditLogger: coreStart.security.audit.asScoped(request),
         aiIndexService,
         logger: this.logger,
@@ -443,6 +630,18 @@ export class ContextEnginePlugin
           )) ?? false,
       });
     const createAiIndexDataReadService = this.createAiIndexDataReadService;
+
+    const recallClientDeps: RecallClientDeps = {
+      core: coreStart,
+      authz: startDeps.security.authz,
+      recallService: createRecallService({
+        sessionMemoryService: sessionMemory,
+        sessionEventsService: sessionEvents,
+        reranker: createRecallReranker(this.esClient),
+      }),
+      getAiIndexDataReadService: createAiIndexDataReadService,
+      analyticsService: this.analyticsService,
+    };
 
     // Installed as Kibana, with the cluster privilege it already holds. The index is left for the
     // first user write to create from it, so the store needs no grant on the internal user.
@@ -464,12 +663,37 @@ export class ContextEnginePlugin
       ...(this.workflowsManagement ? { workflowsManagement: this.workflowsManagement } : {}),
     });
 
-    this.dreamingScheduleService = createDreamingScheduleService({
+    const dreamingScheduleService = createDreamingScheduleService({
       logger: this.logger,
       getManagedWorkflowsClient: () =>
         startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
       getWorkflowsManagement: () => this.workflowsManagementApiPromise,
       getAiIndexService: () => aiIndexService,
+    });
+    this.dreamingScheduleService = dreamingScheduleService;
+    this.runSettingsService = createRunSettingsService({
+      logger: this.logger,
+      getAiIndexService: () => aiIndexService,
+      getDreamingScheduleService: () => dreamingScheduleService,
+      getFeedbackAnalysisScheduleService: () => {
+        if (!this.scheduleService) {
+          throw new Error('Schedule service not available — plugin has not started');
+        }
+        return this.scheduleService;
+      },
+      getManagedWorkflowsClient: () =>
+        startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
+      getWorkflowsManagement: () => this.workflowsManagementApiPromise,
+      recordCreatedWhilePaused: createPausedSnapshotRecorder(() => aiIndexService),
+    });
+
+    // Not awaited: it backfills the batch workflows, then upgrades the stored workflows, and logs
+    // its own failures.
+    void upgradeManagedWorkflows({
+      logger: this.logger,
+      installMissingBatchWorkflows: () => dreamingScheduleService.installMissingBatchWorkflows(),
+      getManagedWorkflowsClient: () =>
+        startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
     });
 
     const soClient = coreStart.savedObjects.createInternalRepository();
@@ -496,9 +720,13 @@ export class ContextEnginePlugin
       getAiIndexDataReadService: (params) => createAiIndexDataReadService(params),
       getSignalsService: () => signalsService,
       getImprovementsService: (esClient, spaceId) => createImprovementsService(esClient, spaceId),
-      getSessionEventsService: () => sessionEventsService,
+      getSessionMemoryClient: (request) =>
+        createSessionMemoryClient(sessionMemoryClientDeps, request),
+      getRecallClient: (request) => createRecallClient(recallClientDeps, request),
     };
   }
 
-  stop() {}
+  async stop(): Promise<void> {
+    await this.rememberWriteTracker.drain();
+  }
 }

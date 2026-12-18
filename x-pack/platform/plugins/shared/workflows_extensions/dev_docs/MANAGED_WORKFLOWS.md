@@ -22,7 +22,7 @@ This guide covers:
 
 | Concept | Meaning |
 |---|---|
-| **Definition** | Code-owned descriptor: `id`, `pluginId`, `version`, `billable`, optional `visibility`, `yaml` or `yamlTemplate`, `management` policy. Lives in `@kbn/workflows/managed`. |
+| **Definition** | Code-owned descriptor: `id`, `pluginId`, `version`, `billable`, optional `visibility` and `callableFromUnmanaged`, `yaml` or `yamlTemplate`, `management` policy. Lives in `@kbn/workflows/managed`. |
 | **Owner plugin** | Plugin that owns a definition (`pluginId`). Drives reconciliation and orphan cleanup. |
 | **Installed document** | Persisted workflow in `.workflows-*` indices, identified by `workflowId` + `spaceId`. |
 | **Reserved namespace** | All managed definition ids start with `system-`. The platform rejects this prefix for user-defined workflows. |
@@ -133,7 +133,9 @@ if (failed.length === 0) {
 
 `install()` and `ready()` resolve without throwing when Workflows is unavailable for the environment, Kibana is stopping, or Elasticsearch is not ready for managed writes. **A resolved promise does not mean the workflow was persisted** (same idea as the existing “unavailable → ignore” path).
 
-If any `install` for the plugin was skipped or aborted incomplete this boot, `ready()` **skips destructive orphan cleanup** so still-desired docs are not force-deleted. Missing installs are retried on a later Kibana boot when the owner runs `install` → `ready` again. **Dynamic auto upgrades still run** once `ready()` itself has passed Elasticsearch readiness (they do not depend on the incomplete static `installedDocKeys` set). Logs WARN when orphan cleanup is skipped and again when upgrades proceed despite an incomplete install pass.
+At startup, `install()` and `installMany()` retry transient Elasticsearch errors themselves: no living connections, connection errors, timeouts, 408/410/429/502/503/504 responses and unavailable shards. A startup install is one without a request, made before the plugin calls `ready()`. Each retry waits for Elasticsearch readiness again, which waits out longer outages, after a wait that doubles from 1 s to 8 s with jitter, about 15 s in all, and stops when Kibana stops. Each retry logs a WARN line, and an install that completes after retries logs an INFO line. `ready()` and the startup orphan cleanup retry the same way. Other installs, such as one a route makes with the user's request, run once so the request does not hang. When an install gets no more retries, `install()` rejects with a `WorkflowsElasticsearchUnavailableError` (`statusCode` 503, with the Elasticsearch error as its `cause`), and `installMany()` reports the workflows that still failed in `failed`. Errors that would fail the same way again, such as a workflow owned by another plugin, are not retried and reject unchanged. A plugin's startup `install` → `ready` sequence therefore takes longer while Elasticsearch is unavailable, but it does not need its own retry.
+
+If any `install` for the plugin was skipped or aborted incomplete this boot, `ready()` **skips destructive orphan cleanup** so still-desired docs are not force-deleted. Installs that were skipped, or still failed after the retries, are retried on a later Kibana boot when the owner runs `install` → `ready` again. **Dynamic auto upgrades still run** once `ready()` itself has passed Elasticsearch readiness (they do not depend on the incomplete static `installedDocKeys` set). Logs WARN when orphan cleanup is skipped and again when upgrades proceed despite an incomplete install pass.
 
 When cleanup does run, each orphan is deleted on its own. A failure to remove one document, for example because it still has a non-terminal execution, is logged at error level and does not stop the others. That document is disabled so no new runs start, and a later boot deletes it.
 
@@ -190,7 +192,7 @@ for (const { id, error } of failed) {
 }
 ```
 
-An item fails when its definition is dynamic, belongs to another plugin, appears twice in the batch, collides with a user workflow, one in another space or a deleted one, or sets `settings.run_as`. Static workflows install without a user request, and a service-account binding needs one, so a static definition must not set `run_as` (the registry test enforces this). `install` can still upgrade a bound static workflow, because an automatic upgrade only keeps the binding it already has, but `installMany` fails that item. A plugin that skips `ready()` on any failure would then skip it on every start, so a bound workflow belongs with `install`, not in the batch. The call rejects only when the whole pass fails, such as its first read. It is best-effort like `install`: it may resolve without writing when Workflows is unavailable, Kibana is stopping, or Elasticsearch is not ready.
+An item fails when its definition is dynamic, belongs to another plugin, appears twice in the batch, collides with a user workflow, one in another space or a deleted one, or sets `settings.run_as`. Static workflows install without a user request, and a service-account binding needs one, so a static definition must not set `run_as` (the registry test enforces this). `install` can still upgrade a bound static workflow, because an automatic upgrade only keeps the binding it already has, but `installMany` fails that item. A plugin that skips `ready()` on any failure would then skip it on every start, so a bound workflow belongs with `install`, not in the batch. The call rejects only when the whole pass fails, such as its first read. At startup, when the pass fails or any item fails on a transient Elasticsearch error, the whole batch runs again, as described in [Best-effort `install` / `ready`](#best-effort-install--ready); unchanged workflows cost only its first read. It is best-effort like `install`: it may resolve without writing when Workflows is unavailable, Kibana is stopping, or Elasticsearch is not ready.
 
 ### Templated static workflows
 
@@ -420,7 +422,7 @@ but intentionally tolerate extension-registered triggers, connectors, and plugin
 Full validation of those runtime extensions requires a plugin-level schema built from the
 workflows extension registries.
 
-> **Page triggers are not supported in managed workflows.** The managed install never creates or retires the workflow page that a `page` trigger needs, and a page belongs to one space, so a global install could not have one. If you need a page, create the workflow in a specific space through the workflows API instead.
+> **Form triggers are not supported in managed workflows.** The managed install never creates or retires the workflow form that a `form` trigger needs, and a form belongs to one space, so a global install could not have one. If you need a form, create the workflow in a specific space through the workflows API instead.
 
 ## 8) Visibility
 
@@ -724,6 +726,28 @@ Global workflows (`spaceId: '*'`) are visible from any space, but each execution
 - the workflow lookup uses `includeGlobal: true`, so the global document is found from any space.
 - the execution document is stamped with the `spaceId` you pass in `options` — pass the requesting user's space, not `'*'`.
 - consequence: results of a global workflow run are visible only inside the space that triggered the run.
+
+### Calling a managed workflow from a user's workflow
+
+A `workflow.execute` or `workflow.executeAsync` step in an unmanaged workflow cannot see managed or global workflows, so it fails with `Workflow not found`. A definition can opt in with `callableFromUnmanaged: true`:
+
+```ts
+export const MY_ENTRY_WORKFLOW: ManagedWorkflowDefinition = {
+  id: MY_ENTRY_WORKFLOW_ID,
+  pluginId: 'myPlugin',
+  version: 1,
+  billable: false,
+  callableFromUnmanaged: true,
+  yaml: '...',
+  management: { lifecycle: 'static', versionStrategy: 'auto', enablement: 'enforced' },
+};
+```
+
+- The engine reads the flag from the registry at execution time, by the installed document's `originManagedWorkflowId`, so a change to it takes effect without a reinstall.
+- Only the entry point needs it. Its run is managed, so the managed workflows it calls resolve as they always do. Keep the set small: each one is callable by every user's workflow.
+- The run executes as the caller. An unmanaged parent cannot delegate a service account, so a step with `run-as-mode: inherit` fails. Branch on `execution.effectiveIdentity` to forward with `inherit` only when the run has an identity to pass on.
+- The Workflows editor suggests and validates it in unmanaged workflows, for users who can read managed workflows. The install stores the `selector:workflow_execute` visibility context on the document, and the editor lists workflows by it. `workflow_execute` is a computed selector (`COMPUTED_MANAGED_WORKFLOW_SELECTORS`): it always comes from the flag, and a definition cannot declare it in `visibility`. Like any visibility change, it reaches installed documents only when they are reinstalled, so bump the definition `version` when you add the flag to a definition that is already installed.
+- The editor's dependency analysis (the workflows a workflow runs, and the ones that run it) reads the flag from the registry the same way the engine does, so it grades calls from unmanaged workflows instead of reporting that only managed workflows can run it.
 
 ## 12) Global workflows: user-facing behavior
 

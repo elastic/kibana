@@ -6,18 +6,18 @@
  */
 
 import { type Attributes, metrics } from '@opentelemetry/api';
-import { metrics as sdkMetrics } from '@elastic/opentelemetry-node/sdk';
+import { MeterProvider, MetricReader } from '@opentelemetry/sdk-metrics';
 import { BACKPRESSURE_REASONS } from '../lib/backpressure_reason';
 import type { taskManagerMetricsTelemetry as TelemetryInstance } from './task_metrics_telemetry';
 
-class TestMetricReader extends sdkMetrics.MetricReader {
+class TestMetricReader extends MetricReader {
   protected async onForceFlush(): Promise<void> {}
   protected async onShutdown(): Promise<void> {}
 }
 
 describe('taskManagerMetricsTelemetry', () => {
   let reader: TestMetricReader;
-  let provider: InstanceType<typeof sdkMetrics.MeterProvider>;
+  let provider: MeterProvider;
   let telemetry: typeof TelemetryInstance;
 
   const collect = async () => {
@@ -33,7 +33,7 @@ describe('taskManagerMetricsTelemetry', () => {
   beforeEach(() => {
     metrics.disable();
     reader = new TestMetricReader();
-    provider = new sdkMetrics.MeterProvider({ readers: [reader] });
+    provider = new MeterProvider({ readers: [reader] });
     metrics.setGlobalMeterProvider(provider);
     // the instruments are created when the module loads, so load it after the provider is set
     jest.isolateModules(() => {
@@ -90,6 +90,40 @@ describe('taskManagerMetricsTelemetry', () => {
     ]);
     expect(collected.get('kibana.task.execution.rescheduled_failure.count')).toEqual([
       expect.objectContaining({ attributes: { 'kibana.task.type': 'report' }, value: 1 }),
+    ]);
+  });
+
+  test('records the total event-loop blocked time in seconds by task type', async () => {
+    telemetry.recordTaskRun({
+      taskType: 'alerting:.index-threshold',
+      taskTypeGroup: 'alerting',
+      success: true,
+      timedOut: false,
+      rescheduledFailure: false,
+      eventLoopBlockedTotalMs: 9900,
+    });
+    telemetry.recordTaskRun({
+      taskType: 'report',
+      success: true,
+      timedOut: false,
+      rescheduledFailure: false,
+    });
+
+    const collected = await collect();
+    expect(collected.get('kibana.task.execution.event_loop.blocked_duration')).toEqual([
+      expect.objectContaining({
+        attributes: {
+          'kibana.task.type': 'alerting:.index-threshold',
+          'kibana.task.type_group': 'alerting',
+        },
+        value: expect.objectContaining({
+          count: 1,
+          sum: 9.9,
+          buckets: expect.objectContaining({
+            boundaries: [0.1, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600],
+          }),
+        }),
+      }),
     ]);
   });
 

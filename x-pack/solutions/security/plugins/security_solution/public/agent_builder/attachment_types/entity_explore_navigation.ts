@@ -25,13 +25,17 @@ import {
 import type { EntityViewMode } from '../../../common/entity_analytics/entity_store/resolution_group';
 import { FLYOUT_ORIGIN } from '../../common/lib/telemetry/events/flyout_v2/types';
 
-import { SecurityPageName, ENTITY_ANALYTICS_HOME_PAGE_PATH } from '../../../common/constants';
+import {
+  SecurityPageName,
+  ENTITY_ANALYTICS_ALL_ENTITIES_PATH,
+  ENTITY_ANALYTICS_HOME_PAGE_PATH,
+} from '../../../common/constants';
 import {
   HostPanelKey,
   ServicePanelKey,
   UserPanelKey,
-} from '../../flyout/entity_details/shared/constants';
-import type { EntityDetailsPath } from '../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../flyout_v2/entity/shared/constants';
+import type { EntityDetailsPath } from '../../flyout_v2/shared/components/left_panel_header';
 import type { EntityAttachmentIdentifier } from './entity_attachment/types';
 import { isFlyoutCapableIdentifierType } from './entity_attachment/types';
 
@@ -43,7 +47,11 @@ const USER_EUID_PREFIX = 'user:';
 const AGENT_BUILDER_SIDEBAR_APP_ID = 'agentBuilder' as const;
 
 const getEntityAnalyticsStateSearchParams = (): URLSearchParams => {
-  if (!window.location.pathname.includes(ENTITY_ANALYTICS_HOME_PAGE_PATH)) {
+  const { pathname } = window.location;
+  const isEntitiesPage =
+    pathname.includes(ENTITY_ANALYTICS_HOME_PAGE_PATH) ||
+    pathname.includes(ENTITY_ANALYTICS_ALL_ENTITIES_PATH);
+  if (!isEntitiesPage) {
     return new URLSearchParams();
   }
 
@@ -242,13 +250,13 @@ export const getAgentBuilderLastAgentIdForSecurityOpenChat =
 /**
  * Scope shared by the Agent Builder entity surfaces (inline card, canvas flyout
  * overview, canvas action button, entity tables). Kept in sync so the Security
- * expandable flyout provider resolves the same `contextID` / `scopeId`
+ * entity flyout resolves the same `contextID` / `scopeId`
  * regardless of which surface opened it.
  */
 export const AGENT_BUILDER_ENTITY_CARD_SCOPE = 'agent-builder-entity-card';
 
 /**
- * Minimal expandable-flyout `right` panel shape accepted by the Entity Analytics
+ * Minimal legacy flyout `right` panel shape accepted by the Entity Analytics
  * home page. Kept intentionally narrow so consumers can't accidentally forward
  * unrelated panel payloads.
  */

@@ -7,7 +7,7 @@
 
 import type { FilterControlConfig } from '@kbn/alerts-ui-shared';
 import { DEFAULT_CONTROLS } from '@kbn/alerts-ui-shared/src/alert_filter_controls/constants';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { LocatorDefinition } from '@kbn/share-plugin/public';
 import {
   RULE_DETAILS_ALERTS_TAB,

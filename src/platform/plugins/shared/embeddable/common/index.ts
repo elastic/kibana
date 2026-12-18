@@ -8,11 +8,12 @@
  */
 
 export type { DrilldownTransforms } from './drilldowns/types';
+export { drilldownsComparators } from './drilldowns/drilldowns_comparators';
 
 export type { EmbeddableTransforms } from '../server';
 
 export type {
-  EmbeddableRegistryDefinition,
+  LegacyEmbeddablePersistableStateDefinition,
   EmbeddableStateWithType,
   EmbeddablePersistableStateService,
 } from '../server';

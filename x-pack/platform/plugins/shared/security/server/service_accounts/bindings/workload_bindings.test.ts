@@ -6,19 +6,22 @@
  */
 
 import Boom from '@hapi/boom';
+import type { Meter } from '@opentelemetry/api';
 
 import type { KibanaRequest } from '@kbn/core/server';
-import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { httpServerMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { ServiceAccountWorkloadBinding } from '@kbn/core-security-server';
+import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
 
-import type { WorkloadBindingStore } from './workload_binding_store';
+import { WorkloadBindingStore } from './workload_binding_store';
 import { ServiceAccountWorkloadBindings } from './workload_bindings';
 import { licenseMock } from '../../../common/licensing/index.mock';
 import { mockAuthenticatedUser } from '../../../common/model/authenticated_user.mock';
 import { auditLoggerMock, auditServiceMock } from '../../audit/mocks';
 import type { ServiceAccountMintInterceptor } from '../fake_requests';
-import { serviceAccountsMetrics } from '../metrics';
+import { ServiceAccountFakeRequests } from '../fake_requests';
+import { getBindingFailureType, ServiceAccountsMetrics, serviceAccountsMetrics } from '../metrics';
 import { ServiceAccountTokenExchangeError } from '../token_exchange_error';
 import type { ServiceAccountsBackend } from '../types';
 
@@ -26,7 +29,12 @@ jest.mock('../metrics', () => {
   const actual = jest.requireActual('../metrics');
   return {
     ...actual,
-    serviceAccountsMetrics: { recordOperation: jest.fn(), startAssume: jest.fn() },
+    serviceAccountsMetrics: {
+      recordOperation: jest.fn(),
+      startAssume: jest.fn(),
+      recordBindingBulkSize: jest.fn(),
+      recordBindingIntegrityFailure: jest.fn(),
+    },
   };
 });
 
@@ -82,8 +90,16 @@ describe('ServiceAccountWorkloadBindings', () => {
   beforeEach(() => {
     logger = loggingSystemMock.createLogger();
     store = {
-      set: jest.fn().mockImplementation(async (attributes) => binding(attributes)),
-      delete: jest.fn().mockResolvedValue(true),
+      bulkSet: jest
+        .fn()
+        .mockImplementation(async (written: ServiceAccountWorkloadBinding[]) =>
+          written.map((attributes) => ({ ok: true, value: binding(attributes) }))
+        ),
+      bulkDelete: jest
+        .fn()
+        .mockImplementation(async (removed: unknown[]) =>
+          removed.map(() => ({ ok: true, value: true }))
+        ),
       getVerified: jest.fn().mockResolvedValue(binding()),
       findByServiceAccountId: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<WorkloadBindingStore>;
@@ -104,6 +120,7 @@ describe('ServiceAccountWorkloadBindings', () => {
       releaseFakeRequest: jest.fn(),
       getFakeRequestPrincipal: jest.fn(),
       delete: jest.fn(),
+      lookupAccountAsInternalUser: jest.fn(),
     };
 
     license = licenseMock.create();
@@ -120,6 +137,7 @@ describe('ServiceAccountWorkloadBindings', () => {
 
     assumeAttempt = { succeeded: jest.fn(), failed: jest.fn() };
     jest.mocked(serviceAccountsMetrics.recordOperation).mockClear();
+    jest.mocked(serviceAccountsMetrics.recordBindingBulkSize).mockClear();
     jest.mocked(serviceAccountsMetrics.startAssume).mockReset().mockReturnValue(assumeAttempt);
 
     bindings = build();
@@ -139,9 +157,9 @@ describe('ServiceAccountWorkloadBindings', () => {
       } as never);
 
       expect(getSpaceId).toHaveBeenCalledWith(request);
-      expect(store.set).toHaveBeenCalledWith(
-        expect.objectContaining({ ...COORDINATES, spaceId: 'marketing' })
-      );
+      expect(store.bulkSet).toHaveBeenCalledWith([
+        expect.objectContaining({ ...COORDINATES, spaceId: 'marketing' }),
+      ]);
     });
 
     it('records the binding for the acting user', async () => {
@@ -152,13 +170,13 @@ describe('ServiceAccountWorkloadBindings', () => {
         ...WORKLOAD,
       });
 
-      expect(store.set).toHaveBeenCalledWith(
+      expect(store.bulkSet).toHaveBeenCalledWith([
         expect.objectContaining({
           ...COORDINATES,
           serviceAccountId: 'service-account-id',
           boundBy: { type: 'user', userProfileId: 'profile-uid', username: 'elastic' },
-        })
-      );
+        }),
+      ]);
       expect(result.serviceAccountId).toBe('service-account-id');
     });
 
@@ -169,7 +187,7 @@ describe('ServiceAccountWorkloadBindings', () => {
       await bindings.bindWorkload(PLUGIN_ID, request, params);
       await bindings.bindWorkload(PLUGIN_ID, request, params);
 
-      const [[first], [second]] = store.set.mock.calls;
+      const [[[first]], [[second]]] = store.bulkSet.mock.calls;
       expect(first.canary).not.toBe(second.canary);
     });
 
@@ -190,7 +208,7 @@ describe('ServiceAccountWorkloadBindings', () => {
       expect(checkPrivileges).toHaveBeenCalledWith({
         elasticsearch: { cluster: ['manage_security'], index: {} },
       });
-      expect(store.set).not.toHaveBeenCalled();
+      expect(store.bulkSet).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
         'Refused to bind a service account to a workload: missing `manage_security` cluster privilege'
       );
@@ -205,7 +223,30 @@ describe('ServiceAccountWorkloadBindings', () => {
           ...WORKLOAD,
         })
       ).rejects.toMatchObject({ output: { statusCode: 401 } });
-      expect(store.set).not.toHaveBeenCalled();
+      expect(store.bulkSet).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'the write fails as a whole',
+        (error: Error) => store.bulkSet.mockRejectedValue(error),
+        new Error('cluster unavailable'),
+      ],
+      [
+        'the binding could not be written',
+        (error: Error) => store.bulkSet.mockResolvedValue([{ ok: false, error } as never]),
+        Boom.conflict('The binding was changed concurrently.'),
+      ],
+    ])('throws the error it failed with when %s', async (_name, fail, error) => {
+      fail(error);
+
+      await expect(
+        bindings.bindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), {
+          serviceAccountId: 'service-account-id',
+          ...WORKLOAD,
+        })
+      ).rejects.toBe(error);
+      expect(logger.debug).not.toHaveBeenCalledWith(expect.stringMatching(/^Bound /));
     });
 
     describe('audit', () => {
@@ -223,9 +264,9 @@ describe('ServiceAccountWorkloadBindings', () => {
 
       it('logs the intent, scoped to the request, before the binding is written', async () => {
         const request = httpServerMock.createKibanaRequest();
-        store.set.mockImplementation(async (attributes) => {
+        store.bulkSet.mockImplementation(async (written) => {
           expect(auditLogger.log).toHaveBeenCalledWith(bindEvent('unknown'));
-          return binding(attributes);
+          return written.map((attributes) => ({ ok: true, value: binding(attributes) }));
         });
 
         await bindings.bindWorkload(PLUGIN_ID, request, {
@@ -264,7 +305,7 @@ describe('ServiceAccountWorkloadBindings', () => {
             },
           })
         );
-        expect(store.set).not.toHaveBeenCalled();
+        expect(store.bulkSet).not.toHaveBeenCalled();
       });
 
       it('logs an unbind of the previous account first when the workload is rebound', async () => {
@@ -275,7 +316,7 @@ describe('ServiceAccountWorkloadBindings', () => {
           ...WORKLOAD,
         });
 
-        expect(store.getVerified).toHaveBeenCalledWith(COORDINATES);
+        expect(store.getVerified).toHaveBeenCalledWith(COORDINATES, 'prior_binding');
         expect(auditLogger.log).toHaveBeenCalledTimes(2);
         expect(auditLogger.log).toHaveBeenNthCalledWith(
           1,
@@ -327,7 +368,7 @@ describe('ServiceAccountWorkloadBindings', () => {
           ...WORKLOAD,
         });
 
-        expect(store.set).toHaveBeenCalled();
+        expect(store.bulkSet).toHaveBeenCalled();
         expect(auditLogger.log).toHaveBeenCalledTimes(1);
         expect(auditLogger.log).toHaveBeenCalledWith(bindEvent('unknown'));
       });
@@ -342,7 +383,7 @@ describe('ServiceAccountWorkloadBindings', () => {
           })
         ).rejects.toThrow('store unavailable');
 
-        expect(store.set).not.toHaveBeenCalled();
+        expect(store.bulkSet).not.toHaveBeenCalled();
         expect(auditLogger.log).not.toHaveBeenCalled();
       });
 
@@ -396,7 +437,7 @@ describe('ServiceAccountWorkloadBindings', () => {
       expect(checkPrivileges).toHaveBeenCalledWith({
         elasticsearch: { cluster: ['manage_security'], index: {} },
       });
-      expect(store.delete).toHaveBeenCalledWith(COORDINATES);
+      expect(store.bulkDelete).toHaveBeenCalledWith([COORDINATES]);
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
@@ -410,7 +451,7 @@ describe('ServiceAccountWorkloadBindings', () => {
       } as never);
 
       expect(getSpaceId).toHaveBeenCalledWith(request);
-      expect(store.delete).toHaveBeenCalledWith({ ...COORDINATES, spaceId: 'marketing' });
+      expect(store.bulkDelete).toHaveBeenCalledWith([{ ...COORDINATES, spaceId: 'marketing' }]);
     });
 
     it('requires the `manage_security` cluster privilege', async () => {
@@ -419,11 +460,32 @@ describe('ServiceAccountWorkloadBindings', () => {
       await expect(
         bindings.unbindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), WORKLOAD)
       ).rejects.toMatchObject({ output: { statusCode: 403 } });
-      expect(store.delete).not.toHaveBeenCalled();
+      expect(store.bulkDelete).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'the delete fails as a whole',
+        (error: Error) => store.bulkDelete.mockRejectedValue(error),
+        new Error('cluster unavailable'),
+      ],
+      [
+        'the binding could not be removed',
+        (error: Error) => store.bulkDelete.mockResolvedValue([{ ok: false, error } as never]),
+        Boom.serverUnavailable('unavailable'),
+      ],
+    ])('throws the error it failed with when %s', async (_name, fail, error) => {
+      fail(error);
+
+      await expect(
+        bindings.unbindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), WORKLOAD)
+      ).rejects.toBe(error);
+      expect(logger.debug).not.toHaveBeenCalledWith(expect.stringMatching(/^Unbound /));
+      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it('reports, rather than fails, when there was no binding to remove', async () => {
-      store.delete.mockResolvedValue(false);
+      store.bulkDelete.mockResolvedValue([{ ok: true, value: false }]);
       getSpaceId.mockReturnValue('marketing');
 
       await expect(
@@ -449,15 +511,15 @@ describe('ServiceAccountWorkloadBindings', () => {
 
       it('logs the intent, naming the verified bound account, before the binding is removed', async () => {
         const request = httpServerMock.createKibanaRequest();
-        store.delete.mockImplementation(async () => {
+        store.bulkDelete.mockImplementation(async () => {
           expect(auditLogger.log).toHaveBeenCalledWith(unbindEvent('unknown'));
-          return true;
+          return [{ ok: true, value: true }];
         });
 
         await bindings.unbindWorkload(PLUGIN_ID, request, WORKLOAD);
 
         expect(audit.asScoped).toHaveBeenCalledWith(request);
-        expect(store.getVerified).toHaveBeenCalledWith(COORDINATES);
+        expect(store.getVerified).toHaveBeenCalledWith(COORDINATES, 'prior_binding');
         expect(auditLogger.log).toHaveBeenCalledTimes(1);
         expect(auditLogger.log).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -470,7 +532,7 @@ describe('ServiceAccountWorkloadBindings', () => {
 
       it('logs the intent without a target when there was no binding to remove', async () => {
         store.getVerified.mockResolvedValue(null);
-        store.delete.mockResolvedValue(false);
+        store.bulkDelete.mockResolvedValue([{ ok: true, value: false }]);
 
         await expect(
           bindings.unbindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), WORKLOAD)
@@ -492,7 +554,7 @@ describe('ServiceAccountWorkloadBindings', () => {
           bindings.unbindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), WORKLOAD)
         ).resolves.toBe(true);
 
-        expect(store.delete).toHaveBeenCalledWith(COORDINATES);
+        expect(store.bulkDelete).toHaveBeenCalledWith([COORDINATES]);
         expect(auditLogger.log).toHaveBeenCalledTimes(1);
         expect(auditLogger.log.mock.calls[0][0]).not.toHaveProperty('user');
       });
@@ -504,7 +566,7 @@ describe('ServiceAccountWorkloadBindings', () => {
           bindings.unbindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), WORKLOAD)
         ).rejects.toThrow('store unavailable');
 
-        expect(store.delete).not.toHaveBeenCalled();
+        expect(store.bulkDelete).not.toHaveBeenCalled();
         expect(auditLogger.log).not.toHaveBeenCalled();
       });
 
@@ -518,20 +580,427 @@ describe('ServiceAccountWorkloadBindings', () => {
         expect(auditLogger.log).toHaveBeenCalledTimes(1);
         expect(auditLogger.log).toHaveBeenCalledWith(unbindEvent('failure'));
         expect(auditLogger.log.mock.calls[0][0]).not.toHaveProperty('user');
-        expect(store.delete).not.toHaveBeenCalled();
+        expect(store.bulkDelete).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('#bulkUpdateWorkloadBindings', () => {
+    const OTHER = { workloadType: 'rule', workloadId: 'other-rule-id' };
+    const OTHER_COORDINATES = { ...COORDINATES, ...OTHER };
+    const AUDIT_OTHER = { plugin_id: PLUGIN_ID, type: 'rule', id: 'other-rule-id' };
+
+    const bindChange = (overrides: Record<string, string> = {}) => ({
+      op: 'bind' as const,
+      serviceAccountId: 'service-account-id',
+      ...WORKLOAD,
+      ...overrides,
+    });
+    const unbindChange = (overrides: Record<string, string> = {}) => ({
+      op: 'unbind' as const,
+      ...OTHER,
+      ...overrides,
+    });
+
+    const update = (changes: Parameters<typeof bindings.bulkUpdateWorkloadBindings>[2]) =>
+      bindings.bulkUpdateWorkloadBindings(PLUGIN_ID, httpServerMock.createKibanaRequest(), changes);
+
+    it('applies binds and unbinds with one write each, and reports every change in order', async () => {
+      store.getVerified.mockImplementation(async ({ workloadId }) =>
+        workloadId === 'rule-id' ? null : binding({ ...OTHER, serviceAccountId: 'old-account-id' })
+      );
+
+      const results = await update([bindChange(), unbindChange()]);
+
+      expect(checkPrivileges).toHaveBeenCalledTimes(1);
+      expect(store.bulkSet).toHaveBeenCalledTimes(1);
+      expect(store.bulkSet).toHaveBeenCalledWith([
+        expect.objectContaining({ ...COORDINATES, serviceAccountId: 'service-account-id' }),
+      ]);
+      expect(store.bulkDelete).toHaveBeenCalledTimes(1);
+      expect(store.bulkDelete).toHaveBeenCalledWith([OTHER_COORDINATES]);
+
+      expect(results).toEqual([
+        {
+          ...WORKLOAD,
+          op: 'bind',
+          ok: true,
+          binding: expect.objectContaining({
+            ...COORDINATES,
+            serviceAccountId: 'service-account-id',
+          }),
+        },
+        {
+          ...OTHER,
+          op: 'unbind',
+          ok: true,
+          removed: true,
+          previousServiceAccountId: 'old-account-id',
+        },
+      ]);
+      // An unbound workload has no previous account to report, not an undefined one.
+      expect(results[0]).not.toHaveProperty('previousServiceAccountId');
+    });
+
+    it('reports the account a bind replaced', async () => {
+      store.getVerified.mockResolvedValue(binding({ serviceAccountId: 'old-account-id' }));
+
+      const [result] = await update([bindChange()]);
+
+      expect(result).toMatchObject({ ok: true, previousServiceAccountId: 'old-account-id' });
+    });
+
+    it('records one binder and one time for every bind in the call', async () => {
+      await update([bindChange(), bindChange(OTHER)]);
+
+      const [[[first, second]]] = store.bulkSet.mock.calls;
+      expect(first.boundBy).toEqual(second.boundBy);
+      expect(first.boundAt).toBe(second.boundAt);
+      // Each binding still gets its own canary.
+      expect(first.canary).not.toBe(second.canary);
+    });
+
+    it('changes bindings in the space of the request, whatever a change names', async () => {
+      getSpaceId.mockReturnValue('marketing');
+
+      await update([
+        { ...bindChange(), spaceId: 'another-space' } as never,
+        { ...unbindChange(), spaceId: 'another-space' } as never,
+      ]);
+
+      expect(store.bulkSet).toHaveBeenCalledWith([
+        expect.objectContaining({ ...COORDINATES, spaceId: 'marketing' }),
+      ]);
+      expect(store.bulkDelete).toHaveBeenCalledWith([
+        { ...OTHER_COORDINATES, spaceId: 'marketing' },
+      ]);
+    });
+
+    it('audits each change as the same change alone would be', async () => {
+      store.getVerified.mockResolvedValue(binding({ serviceAccountId: 'old-account-id' }));
+
+      await update([bindChange(), unbindChange()]);
+
+      expect(auditLogger.log).toHaveBeenCalledTimes(3);
+      expect(auditLogger.log).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'service_account_workload_unbind' }),
+          user: { target: { id: 'old-account-id' } },
+          kibana: { workload: AUDIT_WORKLOAD },
+        })
+      );
+      expect(auditLogger.log).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'service_account_workload_bind' }),
+          user: { target: { id: 'service-account-id' } },
+          kibana: { workload: AUDIT_WORKLOAD },
+        })
+      );
+      expect(auditLogger.log).toHaveBeenNthCalledWith(
+        3,
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'service_account_workload_unbind' }),
+          user: { target: { id: 'old-account-id' } },
+          kibana: { workload: AUDIT_OTHER },
+        })
+      );
+    });
+
+    it('does nothing for an empty update', async () => {
+      await expect(update([])).resolves.toEqual([]);
+
+      expect(checkPrivileges).not.toHaveBeenCalled();
+      expect(store.getVerified).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    describe('when the caller may not change bindings', () => {
+      beforeEach(() => {
+        checkPrivileges.mockResolvedValue({ hasAllRequested: false });
+      });
+
+      it('refuses every change on its own, without throwing', async () => {
+        await expect(update([bindChange(), unbindChange()])).resolves.toEqual([
+          {
+            ...WORKLOAD,
+            op: 'bind',
+            ok: false,
+            error: {
+              statusCode: 403,
+              message:
+                'Cannot bind a service account to a workload: missing `manage_security` cluster privilege',
+            },
+          },
+          {
+            ...OTHER,
+            op: 'unbind',
+            ok: false,
+            error: {
+              statusCode: 403,
+              message:
+                'Cannot unbind a service account from a workload: missing `manage_security` cluster privilege',
+            },
+          },
+        ]);
+
+        expect(store.getVerified).not.toHaveBeenCalled();
+        expect(store.bulkSet).not.toHaveBeenCalled();
+        expect(store.bulkDelete).not.toHaveBeenCalled();
+      });
+
+      it('audits a refusal for every change', async () => {
+        await update([bindChange(), bindChange(OTHER), unbindChange({ workloadId: 'third' })]);
+
+        expect(auditLogger.log).toHaveBeenCalledTimes(3);
+        expect(auditLogger.log).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({
+            event: expect.objectContaining({
+              action: 'service_account_workload_bind',
+              outcome: 'failure',
+            }),
+            user: { target: { id: 'service-account-id' } },
+            kibana: { workload: AUDIT_WORKLOAD },
+          })
+        );
+        expect(auditLogger.log).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            event: expect.objectContaining({ outcome: 'failure' }),
+            kibana: { workload: AUDIT_OTHER },
+          })
+        );
+        expect(auditLogger.log).toHaveBeenNthCalledWith(
+          3,
+          expect.objectContaining({
+            event: expect.objectContaining({
+              action: 'service_account_workload_unbind',
+              outcome: 'failure',
+            }),
+            kibana: { workload: { ...AUDIT_WORKLOAD, id: 'third' } },
+          })
+        );
+        expect(auditLogger.log.mock.calls[2][0]).not.toHaveProperty('user');
+      });
+
+      it('logs the refusal once per operation, not once per change', async () => {
+        await update([bindChange(), bindChange(OTHER), unbindChange({ workloadId: 'third' })]);
+
+        expect(logger.warn).toHaveBeenCalledTimes(2);
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Refused to bind a service account to a workload: missing `manage_security` cluster privilege'
+        );
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Refused to unbind a service account from a workload: missing `manage_security` cluster privilege'
+        );
+      });
+    });
+
+    it('rejects the whole call when the privilege check itself fails', async () => {
+      checkPrivileges.mockRejectedValue(new Error('cluster unavailable'));
+
+      await expect(update([bindChange(), unbindChange()])).rejects.toThrow('cluster unavailable');
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    it('rejects the whole call when it binds and the request is not authenticated', async () => {
+      getCurrentUser.mockReturnValue(null);
+
+      await expect(update([unbindChange(), bindChange()])).rejects.toMatchObject({
+        output: { statusCode: 401 },
+      });
+      expect(checkPrivileges).not.toHaveBeenCalled();
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    it('unbinds on a request with no user behind it, as a single unbind does', async () => {
+      getCurrentUser.mockReturnValue(null);
+
+      await expect(update([unbindChange()])).resolves.toEqual([
+        expect.objectContaining({ ok: true, removed: true }),
+      ]);
+    });
+
+    it('fails only the change whose prior binding cannot be read', async () => {
+      store.getVerified.mockImplementation(async ({ workloadId }) => {
+        if (workloadId === 'rule-id') {
+          throw new Error('store unavailable');
+        }
+        return null;
+      });
+
+      const results = await update([bindChange(), bindChange(OTHER)]);
+
+      expect(results[0]).toEqual({
+        ...WORKLOAD,
+        op: 'bind',
+        ok: false,
+        // The detail is logged, not returned: it can carry what the caller's client must not see.
+        error: { statusCode: 500, message: 'An internal server error occurred' },
+      });
+      expect(results[1]).toMatchObject({ ...OTHER, op: 'bind', ok: true });
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to bind workload [rule/rule-id] of plugin [alerting]: store unavailable'
+      );
+
+      // The change that failed is neither written nor audited.
+      expect(store.bulkSet).toHaveBeenCalledWith([expect.objectContaining(OTHER_COORDINATES)]);
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({ kibana: { workload: AUDIT_OTHER } })
+      );
+    });
+
+    it('applies a change whose prior binding failed integrity verification, without naming it', async () => {
+      store.getVerified.mockRejectedValue(
+        Boom.forbidden(
+          'The service account binding for this workload failed integrity verification.'
+        )
+      );
+
+      const [result] = await update([bindChange()]);
+
+      expect(result).toMatchObject({ ok: true });
+      expect(result).not.toHaveProperty('previousServiceAccountId');
+    });
+
+    it('reads prior bindings at most ten at a time', async () => {
+      let inFlight = 0;
+      let mostInFlight = 0;
+      store.getVerified.mockImplementation(async () => {
+        inFlight++;
+        mostInFlight = Math.max(mostInFlight, inFlight);
+        await new Promise((resolve) => setImmediate(resolve));
+        inFlight--;
+        return null;
+      });
+
+      await update(
+        Array.from({ length: 25 }, (_, index) => unbindChange({ workloadId: `rule-${index}` }))
+      );
+
+      expect(store.getVerified).toHaveBeenCalledTimes(25);
+      expect(mostInFlight).toBe(10);
+    });
+
+    it('reports a change that could not be written with the reason it failed', async () => {
+      store.bulkSet.mockImplementation(async (written) =>
+        written.map((attributes) =>
+          attributes.workloadId === 'rule-id'
+            ? { ok: false, error: Boom.conflict('The binding was changed concurrently.') }
+            : { ok: true, value: binding(attributes) }
+        )
+      );
+
+      const results = await update([bindChange(), bindChange(OTHER)]);
+
+      expect(results[0]).toEqual({
+        ...WORKLOAD,
+        op: 'bind',
+        ok: false,
+        error: { statusCode: 409, message: 'The binding was changed concurrently.' },
+      });
+      expect(results[1]).toMatchObject({ ok: true });
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('fails every change of a write that fails as a whole, and no others', async () => {
+      store.bulkSet.mockRejectedValue(new Error('cluster unavailable'));
+
+      const results = await update([
+        bindChange(),
+        bindChange(OTHER),
+        unbindChange({ workloadId: 'third' }),
+      ]);
+
+      expect(results.map(({ ok }) => ok)).toEqual([false, false, true]);
+      expect(results[0]).toMatchObject({
+        error: { statusCode: 500, message: 'An internal server error occurred' },
+      });
+      // One line for the one error, however many changes it failed.
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to change the bindings of 2 workloads of plugin [alerting], including [rule/rule-id]: cluster unavailable'
+      );
+    });
+
+    it.each([
+      [
+        'a binding the store could not write',
+        () =>
+          store.bulkSet.mockResolvedValue([
+            { ok: false, error: Boom.serverUnavailable('shard [.kibana_1][0] is relocating') },
+          ]),
+      ],
+      [
+        'a write that failed as a whole',
+        () =>
+          store.bulkSet.mockRejectedValue(
+            Object.assign(new Error('shard [.kibana_1][0] is relocating'), { statusCode: 503 })
+          ),
+      ],
+    ])(
+      'reports %s with status 503 with a generic message, as for any server error',
+      async (_kind, fail) => {
+        fail();
+
+        const [result] = await update([bindChange()]);
+
+        // Boom itself only hides the message of a 500.
+        expect(result).toMatchObject({
+          ok: false,
+          error: { statusCode: 503, message: 'An internal server error occurred' },
+        });
+        expect(logger.error).toHaveBeenCalledWith(
+          'Failed to bind workload [rule/rule-id] of plugin [alerting]: shard [.kibana_1][0] is relocating'
+        );
+      }
+    );
+
+    it('logs the message of a Boom server error that its payload hides', async () => {
+      store.bulkDelete.mockResolvedValue([
+        { ok: false, error: Boom.internal('version conflict on [binding-id]') },
+      ]);
+
+      const [result] = await update([unbindChange()]);
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { statusCode: 500, message: 'An internal server error occurred' },
+      });
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to unbind workload [rule/other-rule-id] of plugin [alerting]: version conflict on [binding-id]'
+      );
+    });
+
+    it('reports an unbind that matched no binding', async () => {
+      store.getVerified.mockResolvedValue(null);
+      store.bulkDelete.mockResolvedValue([{ ok: true, value: false }]);
+      getSpaceId.mockReturnValue('marketing');
+
+      await expect(update([unbindChange()])).resolves.toEqual([
+        { ...OTHER, op: 'unbind', ok: true, removed: false },
+      ]);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Unbinding matched no binding for workload [rule/other-rule-id] of plugin [alerting] in space [marketing]'
+      );
     });
   });
 
   describe('#getBinding', () => {
     it('scopes the lookup to the plugin Core supplied', async () => {
       await expect(bindings.getBinding(PLUGIN_ID, WORKLOAD_IN_SPACE)).resolves.toEqual(binding());
-      expect(store.getVerified).toHaveBeenCalledWith(COORDINATES);
+      expect(store.getVerified).toHaveBeenCalledWith(COORDINATES, 'get');
     });
 
     it('keys the lookup by the space it was given', async () => {
       await bindings.getBinding(PLUGIN_ID, { ...WORKLOAD_IN_SPACE, spaceId: 'marketing' });
-      expect(store.getVerified).toHaveBeenCalledWith({ ...COORDINATES, spaceId: 'marketing' });
+      expect(store.getVerified).toHaveBeenCalledWith(
+        { ...COORDINATES, spaceId: 'marketing' },
+        'get'
+      );
     });
 
     it('reports an unbound workload as null rather than an error', async () => {
@@ -556,8 +1025,10 @@ describe('ServiceAccountWorkloadBindings', () => {
       await expect(
         bindings.getServiceAccountSummary(PLUGIN_ID, WORKLOAD_IN_SPACE)
       ).resolves.toEqual(summary);
-      expect(store.getVerified).toHaveBeenCalledWith(COORDINATES);
-      expect(backend.getSummary).toHaveBeenCalledWith('service-account-id');
+      expect(store.getVerified).toHaveBeenCalledWith(COORDINATES, 'get');
+      expect(backend.getSummary).toHaveBeenCalledWith('service-account-id', {
+        boundAt: '2026-08-21T00:00:00.000Z',
+      });
     });
 
     it('resolves `null` without reading an account when the workload is unbound', async () => {
@@ -724,7 +1195,7 @@ describe('ServiceAccountWorkloadBindings', () => {
         const mint = jest.fn().mockResolvedValue('essu_fresh');
 
         await expect(interceptor(mint)).resolves.toBe('essu_fresh');
-        expect(store.getVerified).toHaveBeenCalledWith(COORDINATES);
+        expect(store.getVerified).toHaveBeenCalledWith(COORDINATES, 'remint');
         expect(mint).toHaveBeenCalledTimes(1);
       });
 
@@ -998,6 +1469,26 @@ describe('ServiceAccountWorkloadBindings', () => {
         expect(audit.withoutRequest.log).not.toHaveBeenCalled();
       });
 
+      it('logs nothing when the binding check of a retried first mint cannot read the store', async () => {
+        store.getVerified
+          .mockResolvedValueOnce(binding())
+          .mockRejectedValueOnce(Boom.serverUnavailable('saved objects unavailable'));
+        backend.createFakeRequest.mockImplementation(async ({ mintInterceptor }) => {
+          await mintInterceptor!(jest.fn().mockRejectedValue(exchangeFailure(true))).catch(
+            () => undefined
+          );
+          await mintInterceptor!(jest.fn());
+          return mintedRequest;
+        });
+
+        await expect(
+          bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
+        ).rejects.toMatchObject({ output: { statusCode: 503 } });
+
+        expect(auditLogger.log).not.toHaveBeenCalled();
+        expect(audit.withoutRequest.log).not.toHaveBeenCalled();
+      });
+
       describe('on a re-mint', () => {
         const captureRefreshInterceptor = async (): Promise<ServiceAccountMintInterceptor> => {
           await bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined);
@@ -1141,6 +1632,48 @@ describe('ServiceAccountWorkloadBindings', () => {
       });
     });
 
+    it('counts each change of a bulk update once, with its own outcome', async () => {
+      const OTHER = { workloadType: 'job', workloadId: 'job-id' };
+      store.bulkDelete.mockResolvedValue([{ ok: false, error: Boom.badRequest('nope') }]);
+
+      await bindings.bulkUpdateWorkloadBindings(PLUGIN_ID, httpServerMock.createKibanaRequest(), [
+        { op: 'bind', serviceAccountId: 'service-account-id', ...WORKLOAD },
+        { op: 'unbind', ...OTHER },
+      ]);
+
+      expect(serviceAccountsMetrics.recordOperation).toHaveBeenCalledTimes(2);
+      expect(serviceAccountsMetrics.recordOperation).toHaveBeenNthCalledWith(1, {
+        operation: 'workload_bind',
+        backend: 'uiam',
+        workload: WORKLOAD_ATTRIBUTES,
+      });
+      expect(serviceAccountsMetrics.recordOperation).toHaveBeenNthCalledWith(2, {
+        operation: 'workload_unbind',
+        backend: 'uiam',
+        workload: { pluginId: PLUGIN_ID, workloadType: 'job' },
+        errorType: '400',
+      });
+    });
+
+    it('counts every change of a bulk update that rejects as failed', async () => {
+      license.isEnabled.mockReturnValue(false);
+
+      await expect(
+        bindings.bulkUpdateWorkloadBindings(PLUGIN_ID, httpServerMock.createKibanaRequest(), [
+          { op: 'bind', serviceAccountId: 'service-account-id', ...WORKLOAD },
+          { op: 'unbind', workloadType: 'job', workloadId: 'job-id' },
+        ])
+      ).rejects.toMatchObject({ output: { statusCode: 403 } });
+
+      expect(serviceAccountsMetrics.recordOperation).toHaveBeenCalledTimes(2);
+      expect(serviceAccountsMetrics.recordOperation).toHaveBeenCalledWith(
+        expect.objectContaining({ operation: 'workload_bind', errorType: '403' })
+      );
+      expect(serviceAccountsMetrics.recordOperation).toHaveBeenCalledWith(
+        expect.objectContaining({ operation: 'workload_unbind', errorType: '403' })
+      );
+    });
+
     it('records a successful assume before the callback runs', async () => {
       const execute = jest.fn(async () => {
         expect(assumeAttempt.succeeded).toHaveBeenCalledTimes(1);
@@ -1167,6 +1700,30 @@ describe('ServiceAccountWorkloadBindings', () => {
       expect(assumeAttempt.failed).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['is unavailable', Boom.serverUnavailable('saved objects unavailable')],
+      ['is rate limited', Boom.tooManyRequests('slow down')],
+      ['fails with a plain error', new Error('socket hang up')],
+    ])('classifies a first lookup that %s as an unavailable binding', async (_name, error) => {
+      store.getVerified.mockRejectedValue(error);
+
+      await expect(
+        bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
+      ).rejects.toBe(error);
+
+      expect(assumeAttempt.failed).toHaveBeenCalledWith('binding_unavailable');
+    });
+
+    it('keeps other for a first lookup that fails in an unexpected way', async () => {
+      store.getVerified.mockRejectedValue(Boom.badRequest('unexpected'));
+
+      await expect(
+        bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+
+      expect(assumeAttempt.failed).toHaveBeenCalledWith('_OTHER');
+    });
+
     it('classifies a workload with no binding', async () => {
       store.getVerified.mockResolvedValue(null);
 
@@ -1178,17 +1735,40 @@ describe('ServiceAccountWorkloadBindings', () => {
     });
 
     it('classifies a binding that fails integrity verification', async () => {
-      store.getVerified.mockRejectedValue(
-        Boom.forbidden(
-          'The service account binding for this workload failed integrity verification.'
-        )
-      );
+      // The error a real store throws, with the reason it marks it with.
+      const encryptedClient = encryptedSavedObjectsMock.createClient();
+      encryptedClient.getDecryptedAsInternalUser.mockRejectedValue(new Error('cannot decrypt'));
+      const integrityFailure = await new WorkloadBindingStore({
+        client: savedObjectsClientMock.create(),
+        encryptedClient,
+        isEncryptionError: () => true,
+        logger,
+        workloadTypes: { getWorkloadTypeName: () => 'Alerting rule' },
+      })
+        .getVerified(COORDINATES, 'assume')
+        .catch((e) => e);
+      store.getVerified.mockRejectedValue(integrityFailure);
 
       await expect(
         bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
       ).rejects.toMatchObject({ output: { statusCode: 403 } });
 
+      expect(assumeAttempt.failed).toHaveBeenCalledTimes(1);
       expect(assumeAttempt.failed).toHaveBeenCalledWith('binding_integrity');
+    });
+
+    it.each([
+      ['403', Boom.forbidden('denied for a reason the check did not name')],
+      ['404', Boom.notFound('missing for a reason the check did not name')],
+    ])('classifies an unmarked %s of the binding lookup as other', async (_status, error) => {
+      store.getVerified.mockRejectedValue(error);
+
+      await expect(
+        bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
+      ).rejects.toBe(error);
+
+      expect(assumeAttempt.failed).toHaveBeenCalledTimes(1);
+      expect(assumeAttempt.failed).toHaveBeenCalledWith('_OTHER');
     });
 
     it('classifies a binding to another account than the caller expected', async () => {
@@ -1202,8 +1782,8 @@ describe('ServiceAccountWorkloadBindings', () => {
         )
       ).rejects.toMatchObject({ output: { statusCode: 403 } });
 
-      // The first reason wins, so the fallback classification that follows changes nothing.
-      expect(assumeAttempt.failed).toHaveBeenNthCalledWith(1, 'account_mismatch');
+      expect(assumeAttempt.failed).toHaveBeenCalledTimes(1);
+      expect(assumeAttempt.failed).toHaveBeenCalledWith('account_mismatch');
     });
 
     it('classifies a failed first mint by the exchange failure', async () => {
@@ -1230,6 +1810,307 @@ describe('ServiceAccountWorkloadBindings', () => {
 
       expect(assumeAttempt.failed).toHaveBeenCalledWith('unavailable');
     });
+
+    describe('when the first exchange was not sent', () => {
+      const notSent = () =>
+        new ServiceAccountTokenExchangeError(new Error('connect timeout'), {
+          retryable: true,
+          notSent: true,
+        });
+      let registryMetrics: {
+        recordCredentialRefresh: jest.Mock;
+        recordExchangeAttempts: jest.Mock;
+      };
+
+      // A real registry behind the backend, so the retry runs the binding check as it does live.
+      beforeEach(() => {
+        registryMetrics = { recordCredentialRefresh: jest.fn(), recordExchangeAttempts: jest.fn() };
+        const mintToken = jest
+          .fn()
+          .mockRejectedValueOnce(notSent())
+          .mockResolvedValue({ token: 'essu_retried' });
+        const registry = new ServiceAccountFakeRequests(
+          logger,
+          mintToken,
+          60_000,
+          'uiam',
+          registryMetrics
+        );
+        backend.createFakeRequest.mockImplementation((params) => registry.create(params));
+        backend.releaseFakeRequest.mockImplementation((request) => {
+          registry.release(request);
+        });
+      });
+
+      it('classifies a retry refused for a rebind by the binding, and counts no renewal', async () => {
+        store.getVerified
+          .mockResolvedValueOnce(binding())
+          .mockResolvedValueOnce(binding({ serviceAccountId: 'a-different-account' }));
+
+        const error = await bindings
+          .withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
+          .catch((e) => e);
+
+        // The caller still gets the refusal of the binding check.
+        expect(error).toMatchObject({
+          message:
+            'The workload was bound to a different service account; refusing to mint a credential for the previous one.',
+          output: { statusCode: 403 },
+        });
+        expect(getBindingFailureType(error)).toBe('account_mismatch');
+        expect(assumeAttempt.failed).toHaveBeenCalledTimes(1);
+        expect(assumeAttempt.failed).toHaveBeenCalledWith('account_mismatch');
+        expect(assumeAttempt.succeeded).not.toHaveBeenCalled();
+        // The recheck still belongs to the assume: the request does not exist yet.
+        expect(store.getVerified).toHaveBeenNthCalledWith(2, COORDINATES, 'assume');
+        expect(registryMetrics.recordCredentialRefresh).not.toHaveBeenCalled();
+        // No request was created, so there is nothing to release.
+        expect(backend.releaseFakeRequest).not.toHaveBeenCalled();
+        expect(registryMetrics.recordExchangeAttempts).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['is rate limited', Boom.tooManyRequests('slow down')],
+        ['is unavailable', Boom.serverUnavailable('saved objects unavailable')],
+      ])(
+        'counts one assume failed for an unavailable binding when the retry’s read %s',
+        async (_name, error) => {
+          // The real attempt, so that the count shows the fallback classification adds nothing.
+          const assumeCount = jest.fn();
+          const meter = {
+            createCounter: (name: string) => ({
+              add:
+                name === 'kibana.security.service_accounts.assume.count' ? assumeCount : jest.fn(),
+            }),
+            createHistogram: () => ({ record: jest.fn() }),
+          } as unknown as Meter;
+          const realMetrics = new ServiceAccountsMetrics(meter);
+          jest
+            .mocked(serviceAccountsMetrics.startAssume)
+            .mockImplementation((params) => realMetrics.startAssume(params));
+          store.getVerified.mockResolvedValueOnce(binding()).mockRejectedValueOnce(error);
+
+          await expect(
+            bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
+          ).rejects.toBe(error);
+
+          expect(assumeCount).toHaveBeenCalledTimes(1);
+          expect(assumeCount).toHaveBeenCalledWith(1, {
+            'kibana.service_account.backend': 'uiam',
+            'kibana.plugin.id': PLUGIN_ID,
+            'kibana.service_account.workload.type': 'rule',
+            outcome: 'failure',
+            'error.type': 'binding_unavailable',
+          });
+          expect(registryMetrics.recordCredentialRefresh).not.toHaveBeenCalled();
+          expect(registryMetrics.recordExchangeAttempts).not.toHaveBeenCalled();
+        }
+      );
+
+      it('classifies a retry refused because the workload was unbound', async () => {
+        store.getVerified.mockResolvedValueOnce(binding()).mockResolvedValueOnce(null);
+
+        await expect(
+          bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
+        ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
+        expect(assumeAttempt.failed).toHaveBeenCalledTimes(1);
+        expect(assumeAttempt.failed).toHaveBeenCalledWith('binding_not_found');
+      });
+
+      it('classifies a retry whose exchange fails by the exchange', async () => {
+        backend.createFakeRequest.mockImplementation(async ({ mintInterceptor }) => {
+          await mintInterceptor!(jest.fn().mockRejectedValue(notSent())).catch(() => undefined);
+          return await mintInterceptor!(jest.fn().mockRejectedValue(notSent())).then(
+            () => mintedRequest
+          );
+        });
+
+        await expect(
+          bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
+        ).rejects.toMatchObject({ notSent: true });
+
+        expect(assumeAttempt.failed).toHaveBeenCalledTimes(1);
+        expect(assumeAttempt.failed).toHaveBeenCalledWith('exchange_unavailable');
+      });
+
+      it('records the attempts of the request it created on release', async () => {
+        await bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined);
+
+        expect(assumeAttempt.succeeded).toHaveBeenCalledTimes(1);
+        expect(registryMetrics.recordExchangeAttempts).toHaveBeenCalledTimes(1);
+        expect(registryMetrics.recordExchangeAttempts).toHaveBeenCalledWith({
+          backend: 'uiam',
+          workload: WORKLOAD_ATTRIBUTES,
+          attempts: 2,
+        });
+      });
+    });
+
+    it('tells the backend the workload type a request is for, for its metrics', async () => {
+      await bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined);
+
+      expect(backend.createFakeRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ workload: WORKLOAD_ATTRIBUTES })
+      );
+    });
+
+    it('counts the binding recheck of a renewal as a remint, and names its refusals', async () => {
+      await bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined);
+      const [[{ mintInterceptor }]] = backend.createFakeRequest.mock.calls;
+      await mintInterceptor!(jest.fn().mockResolvedValue('essu_initial'));
+
+      store.getVerified.mockResolvedValueOnce(null);
+      const unbound = await mintInterceptor!(jest.fn()).catch((e) => e);
+      store.getVerified.mockResolvedValueOnce(binding({ serviceAccountId: 'another-account' }));
+      const rebound = await mintInterceptor!(jest.fn()).catch((e) => e);
+
+      expect(store.getVerified).toHaveBeenNthCalledWith(1, COORDINATES, 'assume');
+      expect(store.getVerified).toHaveBeenNthCalledWith(2, COORDINATES, 'remint');
+      expect(store.getVerified).toHaveBeenNthCalledWith(3, COORDINATES, 'remint');
+      expect(getBindingFailureType(unbound)).toBe('binding_not_found');
+      expect(getBindingFailureType(rebound)).toBe('account_mismatch');
+    });
+
+    describe('workload unbind no-ops', () => {
+      it.each([
+        [true, false],
+        [false, true],
+      ])(
+        'counts a single unbind that removed a binding (%s) with noop %s',
+        async (removed, noop) => {
+          store.bulkDelete.mockResolvedValue([{ ok: true, value: removed }]);
+
+          await bindings.unbindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), WORKLOAD);
+
+          expect(serviceAccountsMetrics.recordOperation).toHaveBeenCalledWith({
+            operation: 'workload_unbind',
+            backend: 'uiam',
+            workload: WORKLOAD_ATTRIBUTES,
+            noop,
+          });
+        }
+      );
+
+      it('takes the no-op from the delete, not from the prior read', async () => {
+        // The prior read found a binding, but it was gone by the time of the delete.
+        store.getVerified.mockResolvedValue(binding());
+        store.bulkDelete.mockResolvedValue([{ ok: true, value: false }]);
+
+        await bindings.unbindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), WORKLOAD);
+
+        expect(serviceAccountsMetrics.recordOperation).toHaveBeenCalledWith(
+          expect.objectContaining({ operation: 'workload_unbind', noop: true })
+        );
+      });
+
+      it('leaves the no-op out of binds and failures', async () => {
+        store.bulkDelete.mockResolvedValue([
+          { ok: false, error: Boom.conflict('version conflict') },
+          { ok: true, value: false },
+        ]);
+
+        await bindings.bulkUpdateWorkloadBindings(PLUGIN_ID, httpServerMock.createKibanaRequest(), [
+          {
+            op: 'bind',
+            serviceAccountId: 'service-account-id',
+            workloadType: 'rule',
+            workloadId: 'a',
+          },
+          { op: 'unbind', workloadType: 'rule', workloadId: 'b' },
+          { op: 'unbind', workloadType: 'rule', workloadId: 'c' },
+        ]);
+
+        expect(jest.mocked(serviceAccountsMetrics.recordOperation).mock.calls).toEqual([
+          [{ operation: 'workload_bind', backend: 'uiam', workload: WORKLOAD_ATTRIBUTES }],
+          [
+            {
+              operation: 'workload_unbind',
+              backend: 'uiam',
+              workload: WORKLOAD_ATTRIBUTES,
+              errorType: '409',
+            },
+          ],
+          [
+            {
+              operation: 'workload_unbind',
+              backend: 'uiam',
+              workload: WORKLOAD_ATTRIBUTES,
+              noop: true,
+            },
+          ],
+        ]);
+      });
+
+      it('leaves the no-op out of an unbind whose prior binding cannot be read', async () => {
+        store.getVerified.mockRejectedValue(Boom.serverUnavailable('unavailable'));
+
+        await expect(
+          bindings.unbindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), WORKLOAD)
+        ).rejects.toMatchObject({ output: { statusCode: 503 } });
+
+        expect(serviceAccountsMetrics.recordOperation).toHaveBeenCalledWith({
+          operation: 'workload_unbind',
+          backend: 'uiam',
+          workload: WORKLOAD_ATTRIBUTES,
+          errorType: '503',
+        });
+      });
+    });
+
+    describe('bulk update size', () => {
+      it('records the size of every bulk update once', async () => {
+        await bindings.bulkUpdateWorkloadBindings(PLUGIN_ID, httpServerMock.createKibanaRequest(), [
+          { op: 'bind', serviceAccountId: 'service-account-id', ...WORKLOAD },
+          { op: 'unbind', workloadType: 'job', workloadId: 'job-id' },
+        ]);
+
+        expect(serviceAccountsMetrics.recordBindingBulkSize).toHaveBeenCalledTimes(1);
+        expect(serviceAccountsMetrics.recordBindingBulkSize).toHaveBeenCalledWith({
+          pluginId: PLUGIN_ID,
+          size: 2,
+        });
+      });
+
+      it('records an empty update', async () => {
+        await bindings.bulkUpdateWorkloadBindings(
+          PLUGIN_ID,
+          httpServerMock.createKibanaRequest(),
+          []
+        );
+
+        expect(serviceAccountsMetrics.recordBindingBulkSize).toHaveBeenCalledWith({
+          pluginId: PLUGIN_ID,
+          size: 0,
+        });
+      });
+
+      it('records an update that fails as a whole', async () => {
+        license.isEnabled.mockReturnValue(false);
+
+        await expect(
+          bindings.bulkUpdateWorkloadBindings(PLUGIN_ID, httpServerMock.createKibanaRequest(), [
+            { op: 'unbind', ...WORKLOAD },
+          ])
+        ).rejects.toMatchObject({ output: { statusCode: 403 } });
+
+        expect(serviceAccountsMetrics.recordBindingBulkSize).toHaveBeenCalledWith({
+          pluginId: PLUGIN_ID,
+          size: 1,
+        });
+      });
+
+      it('records nothing for a single bind or unbind', async () => {
+        const request = httpServerMock.createKibanaRequest();
+        await bindings.bindWorkload(PLUGIN_ID, request, {
+          serviceAccountId: 'service-account-id',
+          ...WORKLOAD,
+        });
+        await bindings.unbindWorkload(PLUGIN_ID, request, WORKLOAD);
+
+        expect(serviceAccountsMetrics.recordBindingBulkSize).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('availability', () => {
@@ -1248,6 +2129,13 @@ describe('ServiceAccountWorkloadBindings', () => {
           api.unbindWorkload(PLUGIN_ID, httpServerMock.createKibanaRequest(), WORKLOAD),
       ],
       [
+        'bulkUpdateWorkloadBindings',
+        (api: ServiceAccountWorkloadBindings) =>
+          api.bulkUpdateWorkloadBindings(PLUGIN_ID, httpServerMock.createKibanaRequest(), [
+            { op: 'unbind', ...WORKLOAD },
+          ]),
+      ],
+      [
         'getBinding',
         (api: ServiceAccountWorkloadBindings) => api.getBinding(PLUGIN_ID, WORKLOAD_IN_SPACE),
       ],
@@ -1264,8 +2152,8 @@ describe('ServiceAccountWorkloadBindings', () => {
           'Cannot use service account workload bindings: saved object encryption is not available. Set `xpack.encryptedSavedObjects.encryptionKey`.',
         output: { statusCode: 403 },
       });
-      expect(store.set).not.toHaveBeenCalled();
-      expect(store.delete).not.toHaveBeenCalled();
+      expect(store.bulkSet).not.toHaveBeenCalled();
+      expect(store.bulkDelete).not.toHaveBeenCalled();
       expect(store.getVerified).not.toHaveBeenCalled();
     });
 

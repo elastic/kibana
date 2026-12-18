@@ -18,7 +18,14 @@ import type { EdotReactNativeSpanDocument } from './edot_react_native_span';
 import { MOBILE_HEALTH_PROFILES, type MobileHealthProfile } from './health_profiles';
 import {
   ATTR_APP_START_DURATION,
+  ATTR_ERROR_DURATION,
+  ATTR_ERROR_FATAL,
   ATTR_ERROR_KIND,
+  ATTR_ERROR_THRESHOLD,
+  ATTR_ERROR_USER_PERCEIVED,
+  ATTR_FRAME_COUNT,
+  ATTR_FRAME_FROZEN_COUNT,
+  ATTR_FRAME_SLOW_COUNT,
   ATTR_SCREEN_NAME,
   ATTR_SESSION_PREVIOUS_ID,
   ATTR_START_TYPE,
@@ -26,6 +33,7 @@ import {
   ERROR_KIND_HANG,
   EVENT_APP_START,
   EVENT_SCREEN_CLICK,
+  EVENT_SCREEN_RENDERING,
   EVENT_SESSION_END,
   EVENT_SESSION_START,
   SPAN_SCREEN_LOAD,
@@ -154,6 +162,7 @@ const simulate = ({
   model = APP_MODEL,
   native,
   proposedSignals,
+  appStartEvents,
   previousSessionId,
 }: {
   platform: 'android' | 'ios';
@@ -166,6 +175,7 @@ const simulate = ({
   model?: EdotReactNativeAppModel;
   native?: boolean;
   proposedSignals?: boolean;
+  appStartEvents?: boolean;
   previousSessionId?: string;
 }) =>
   serialize(
@@ -177,6 +187,7 @@ const simulate = ({
       visits,
       manualSpans,
       proposedSignals,
+      appStartEvents,
       previousSessionId,
       start: TIMESTAMP,
       random: seededRandom(seed),
@@ -189,7 +200,7 @@ describe('edotReactNative', () => {
       Object.values(DEVICE_PROFILES).forEach(({ platform, resourceAttributes }) => {
         if (platform === 'android') {
           expect(resourceAttributes['os.name']).toBe('Android');
-          expect(resourceAttributes['os.type']).toBeUndefined();
+          expect(resourceAttributes['os.type']).toBe('linux');
           expect(resourceAttributes['device.manufacturer']).toBeDefined();
           expect(resourceAttributes['os.description']).toMatch(
             /^Android \d+, API level \d+, BUILD/
@@ -229,30 +240,35 @@ describe('edotReactNative', () => {
           'service.name': 'weather-demo-react-native',
           'service.version': '1.4.0',
           'deployment.environment.name': 'production',
-          'telemetry.sdk.name': 'android',
+          'telemetry.sdk.name': 'opentelemetry',
           'telemetry.sdk.language': 'java',
-          'telemetry.sdk.version': '1.10.0',
+          'telemetry.sdk.version': '1.66.0',
+          'telemetry.distro.name': 'elastic',
+          'telemetry.distro.version': '1.10.0',
           'app.installation.id': INSTALLATION_ID.toLowerCase(),
+          'os.type': 'linux',
           'os.name': 'Android',
           'device.model.identifier': 'Pixel 8',
         })
       );
       expect(doc.resource?.attributes?.['app.build_id']).toMatch(/^[0-9a-f]{64}$/);
       expect(doc.resource?.attributes?.['device.id']).toBeUndefined();
-      expect(doc.resource?.attributes?.['telemetry.distro.name']).toBeUndefined();
     });
 
     it('writes the EDOT iOS resource attributes', () => {
       const [doc] = ios().errorLog('boom').timestamp(TIMESTAMP).serialize();
       expect(doc.resource?.attributes).toEqual(
         expect.objectContaining({
-          'telemetry.sdk.name': 'iOS',
+          'telemetry.sdk.name': 'opentelemetry',
           'telemetry.sdk.language': 'swift',
           'telemetry.sdk.version': '2.3.0',
+          'telemetry.distro.name': 'elastic',
+          'telemetry.distro.version': '2.3.0',
           'app.build_id': '42',
           'app.installation.id': INSTALLATION_ID.toUpperCase(),
           'device.id': 'D2A6C1B0-0000-4000-8000-000000000002',
           'os.type': 'darwin',
+          'os.name': 'iOS',
         })
       );
     });
@@ -1122,25 +1138,62 @@ describe('edotReactNative', () => {
       });
 
       it('writes an ANR on Android and a hang on iOS as ERROR logs', () => {
-        const [anr] = android().freeze({ durationMs: 6_000 }).timestamp(TIMESTAMP).serialize();
-        const [hang] = ios().freeze({ durationMs: 2_500 }).timestamp(TIMESTAMP).serialize();
+        const [anr] = android()
+          .freeze({ durationMs: 6_000, thresholdMs: 5_000, userPerceived: false })
+          .timestamp(TIMESTAMP)
+          .serialize();
+        const [hang] = ios()
+          .freeze({ durationMs: 2_500, thresholdMs: 2_000, fatal: true, userPerceived: false })
+          .timestamp(TIMESTAMP)
+          .serialize();
         expect(anr._index).toBe('logs-generic.otel-default');
         expect(anr.severity_number).toBe(17);
         expect(anr.severity_text).toBe('ERROR');
         expect(anr.attributes).toMatchObject({
           [ATTR_ERROR_KIND]: ERROR_KIND_ANR,
+          [ATTR_ERROR_THRESHOLD]: 5_000,
+          [ATTR_ERROR_FATAL]: false,
+          [ATTR_ERROR_USER_PERCEIVED]: false,
           'session.id': ANDROID_SESSION_ID,
         });
         expect(hang.severity_number).toBe(17);
         expect(hang.attributes).toMatchObject({
           [ATTR_ERROR_KIND]: ERROR_KIND_HANG,
+          [ATTR_ERROR_THRESHOLD]: 2_000,
+          [ATTR_ERROR_FATAL]: true,
           'session.id': IOS_SESSION_ID,
         });
+        expect(hang.attributes).not.toHaveProperty(ATTR_ERROR_USER_PERCEIVED);
         [anr, hang].forEach(({ attributes }) => {
           expect(attributes?.['exception.type']).toEqual(expect.any(String));
           expect(attributes?.['exception.message']).toEqual(expect.any(String));
           expect(attributes?.['exception.stacktrace']).toEqual(expect.any(String));
+          expect(Number.isInteger(attributes?.[ATTR_ERROR_DURATION])).toBe(false);
         });
+      });
+
+      it('puts the frames that blocked the main thread on top of its run loop', () => {
+        const stackOf = (client: EdotAndroidClient | EdotIosClient, frames?: string[]) =>
+          String(
+            client.freeze({ durationMs: 6_000, thresholdMs: 5_000, frames }).serialize()[0]
+              .attributes?.['exception.stacktrace']
+          ).split('\n');
+        const [, anrTop, , anrDispatch] = stackOf(android(), [
+          'com.example.Store.save(Store.kt:4)',
+          'com.example.Screen.onResume(Screen.kt:9)',
+        ]);
+        expect(anrTop).toBe('\tat com.example.Store.save(Store.kt:4)');
+        expect(anrDispatch).toContain('android.os.Handler.handleCallback');
+        expect(stackOf(android())[1]).toContain('android.os.MessageQueue.nativePollOnce');
+
+        const hangStack = stackOf(ios({ native: true }), ['FeedStore.load()']);
+        const otherHang = stackOf(ios({ native: true }), ['FeedStore.load()']);
+        expect(hangStack[0]).toBe('Thread 0 (main thread):');
+        expect(hangStack[1]).toMatch(
+          /^0 {3}Trailmap {20}0x[0-9a-f]{16} FeedStore\.load\(\) \+ \d+$/
+        );
+        expect(otherHang[1]).toBe(hangStack[1]);
+        expect(stackOf(ios())[1]).toContain('mach_msg2_trap');
       });
 
       it('writes a handled error as a WARN exception event without a span', () => {
@@ -1340,6 +1393,87 @@ describe('edotReactNative', () => {
           ({ attributes }) => ATTR_ERROR_KIND in (attributes ?? {})
         );
         expect(freezes).toEqual([]);
+      });
+
+      it("blocks the main thread past the platform's threshold, in the app's code", () => {
+        const model: EdotReactNativeAppModel = {
+          ...APP_MODEL,
+          freezes: {
+            android: [
+              { frames: ['com.example.Cache.read(Cache.kt:7)'] },
+              { frames: ['com.example.Forecast.render(Forecast.kt:3)'], screen: 'Forecast' },
+            ],
+            ios: [
+              { frames: ['Cache.read()'] },
+              { frames: ['Forecast.render()'], screen: 'Forecast' },
+            ],
+          },
+          hangThresholdMs: 250,
+        };
+        const freezesOf = (platform: 'android' | 'ios') =>
+          Array.from({ length: 10 }, (_, i) =>
+            logs(
+              proposed({
+                platform,
+                model,
+                seed: `freezes:${i}`,
+                screenViews: 4,
+                health: withHealth({ anrRate: 1, hangRate: 1 }),
+              })
+            )
+          )
+            .flat()
+            .filter(({ attributes }) => attributes?.[ATTR_ERROR_KIND]);
+        const anrs = freezesOf('android');
+        const hangs = freezesOf('ios');
+        anrs.forEach(({ attributes }) => {
+          expect(attributes?.[ATTR_ERROR_THRESHOLD]).toBe(5_000);
+          expect(attributes?.[ATTR_ERROR_DURATION]).toBeGreaterThan(5_000);
+          expect(attributes?.[ATTR_ERROR_USER_PERCEIVED]).toBe(true);
+        });
+        hangs.forEach(({ attributes }) => {
+          expect(attributes?.[ATTR_ERROR_THRESHOLD]).toBe(250);
+          expect(attributes?.[ATTR_ERROR_DURATION]).toBeGreaterThan(250);
+          expect(attributes).not.toHaveProperty(ATTR_ERROR_USER_PERCEIVED);
+        });
+        const freezes = [...anrs, ...hangs];
+        freezes.forEach(({ attributes }) => expect(attributes?.[ATTR_ERROR_FATAL]).toBe(false));
+        const stackOf = ({ attributes }: OtelLogDocument) =>
+          String(attributes?.['exception.stacktrace']);
+        expect(freezes.some((doc) => stackOf(doc).includes('Cache.read'))).toBe(true);
+        expect(freezes.some((doc) => !stackOf(doc).includes('Cache.read'))).toBe(true);
+        const onForecast = freezes.filter((doc) => stackOf(doc).includes('Forecast.render'));
+        expect(onForecast.length).toBeGreaterThan(0);
+        onForecast.forEach(({ attributes }) =>
+          expect(attributes?.[ATTR_SCREEN_NAME]).toBe('Forecast')
+        );
+      });
+
+      it('freezes more on devices short on memory and CPU', () => {
+        expect(DEVICE_PROFILES.galaxyA14Android13.freezeFactor).toBeGreaterThan(
+          DEVICE_PROFILES.pixel8Android15.freezeFactor
+        );
+        const freezesOn = (freezeFactor: number) =>
+          Array.from({ length: 40 }, (_, i) =>
+            serialize(
+              edotReactNative.session({
+                client: app.client(DEVICE_PROFILES.pixel8Android15, {
+                  installationId: INSTALLATION_ID,
+                  sessionId: SESSION_ID,
+                  freezeFactor,
+                }),
+                app: APP_MODEL,
+                health: withHealth({ anrRate: 0.05 }),
+                screenViews: 4,
+                proposedSignals: true,
+                start: TIMESTAMP,
+                random: seededRandom(`factor:${i}`),
+              })
+            )
+          )
+            .flat()
+            .filter((doc) => !isSpan(doc) && doc.attributes?.[ATTR_ERROR_KIND]).length;
+        expect(freezesOn(4)).toBeGreaterThan(freezesOn(1) * 2);
       });
 
       it('writes handled errors on the screen they happen on, and only when asked to', () => {
@@ -1557,6 +1691,29 @@ describe('edotReactNative', () => {
         }
       });
 
+      it('writes the app starts alone when asked to, and leaves the rest of the session as it was', () => {
+        for (const platform of ['android', 'ios'] as const) {
+          const options = { platform, seed: 'app-starts', screenViews: 6, visits: 3 };
+          const withStarts = simulate({ ...options, appStartEvents: true });
+          const isStart = (doc: object) =>
+            'event_name' in doc && doc.event_name === EVENT_APP_START;
+
+          const starts = withStarts.filter(isStart);
+          // One per launch: the first is cold, the next ones warm
+          expect(
+            starts.map((doc) =>
+              'attributes' in doc ? doc.attributes?.[ATTR_START_TYPE] : undefined
+            )
+          ).toEqual([START_TYPE_COLD, START_TYPE_WARM, START_TYPE_WARM]);
+          // None of the other proposed signals
+          const json = JSON.stringify(withStarts);
+          [EVENT_SESSION_START, EVENT_SCREEN_CLICK, SPAN_SCREEN_LOAD].forEach((name) =>
+            expect(json).not.toContain(name)
+          );
+          expect(withStarts.filter((doc) => !isStart(doc))).toEqual(simulate(options));
+        }
+      });
+
       it('writes none of the proposed signals unless asked to', () => {
         const names = [
           EVENT_SESSION_START,
@@ -1586,6 +1743,148 @@ describe('edotReactNative', () => {
           names.forEach((name) => expect(json).not.toContain(name));
           expect(json).not.toContain('"Server"');
         }
+      });
+    });
+
+    describe('screen rendering', () => {
+      const simulateOn = (
+        profileId: DeviceProfileId,
+        { health = withHealth({}), screenViews = 3, seed = 'session' } = {}
+      ) =>
+        serialize(
+          edotReactNative.session({
+            client: createClient(profileId, { native: true }),
+            app: NATIVE_MODEL,
+            health,
+            screenViews,
+            visits: 1,
+            proposedSignals: true,
+            start: TIMESTAMP,
+            random: seededRandom(seed),
+          })
+        );
+      const renderingOf = (docs: EdotReactNativeDocument[]) => named(docs, EVENT_SCREEN_RENDERING);
+
+      it('writes one rendering event per screen view on devices that report frames', () => {
+        (['pixel8Android15', 'galaxyA14Android13', 'iphone15ProIos18'] as const).forEach((id) => {
+          const docs = simulateOn(id, { screenViews: 4 });
+          const loads = docs.filter(isSpan).filter(({ name }) => name === SPAN_SCREEN_LOAD);
+          const renderings = renderingOf(docs);
+          expect(renderings).toHaveLength(4);
+          expect(renderings).toHaveLength(loads.length);
+          renderings.forEach(({ attributes }) => {
+            expect(['Map', 'Detail']).toContain(attributes?.[ATTR_SCREEN_NAME]);
+          });
+        });
+      });
+
+      it('writes no rendering event before Android API 24 or iOS 18', () => {
+        expect(DEVICE_PROFILES.iphone12Ios17.reportsFrames).toBe(false);
+        expect(renderingOf(simulateOn('iphone12Ios17'))).toHaveLength(0);
+      });
+
+      it('keeps slow and frozen frames within the total and apart from each other', () => {
+        const renderings = ['a', 'b', 'c', 'd'].flatMap((seed) =>
+          renderingOf(simulateOn('galaxyA14Android13', { seed, screenViews: 6 }))
+        );
+        expect(renderings.length).toBeGreaterThan(0);
+        renderings.forEach(({ attributes }) => {
+          const total = Number(attributes?.[ATTR_FRAME_COUNT]);
+          const slow = Number(attributes?.[ATTR_FRAME_SLOW_COUNT]);
+          const frozen = Number(attributes?.[ATTR_FRAME_FROZEN_COUNT]);
+          expect(total).toBeGreaterThan(0);
+          expect(slow).toBeGreaterThanOrEqual(0);
+          expect(frozen).toBeGreaterThanOrEqual(0);
+          expect(slow + frozen).toBeLessThanOrEqual(total);
+        });
+      });
+
+      it('has more slow frames on slower devices and on the newest release', () => {
+        const slowShare = (options: { slowdown?: number; jankFactor?: number }) => {
+          const client = app.client(DEVICE_PROFILES.pixel8Android15, {
+            installationId: INSTALLATION_ID,
+            sessionId: SESSION_ID,
+            ...options,
+          });
+          let slow = 0;
+          let frames = 0;
+          ['a', 'b', 'c', 'd', 'e', 'f'].forEach((seed) => {
+            renderingOf(
+              serialize(
+                edotReactNative.session({
+                  client,
+                  app: NATIVE_MODEL,
+                  health: withHealth({}),
+                  screenViews: 6,
+                  visits: 1,
+                  proposedSignals: true,
+                  start: TIMESTAMP,
+                  random: seededRandom(seed),
+                })
+              )
+            ).forEach(({ attributes }) => {
+              slow += Number(attributes?.[ATTR_FRAME_SLOW_COUNT]);
+              frames += Number(attributes?.[ATTR_FRAME_COUNT]);
+            });
+          });
+          return slow / frames;
+        };
+        expect(slowShare({ slowdown: 1.8 })).toBeGreaterThan(slowShare({ slowdown: 1 }));
+        expect(slowShare({ jankFactor: 2 })).toBeGreaterThan(slowShare({ jankFactor: 1 }));
+      });
+
+      it('leaves the rest of the session as it is whether the device reports frames or not', () => {
+        const sessionOf = (reportsFrames: boolean) =>
+          serialize(
+            edotReactNative.session({
+              client: app.client(DEVICE_PROFILES.pixel8Android15, {
+                installationId: INSTALLATION_ID,
+                sessionId: SESSION_ID,
+                reportsFrames,
+              }),
+              app: NATIVE_MODEL,
+              health: withHealth({ crashRate: 0.2, anrRate: 0.2 }),
+              screenViews: 6,
+              visits: 1,
+              proposedSignals: true,
+              start: TIMESTAMP,
+              random: seededRandom('frames-apart'),
+            })
+          );
+        const withFrames = sessionOf(true);
+
+        expect(renderingOf(withFrames).length).toBeGreaterThan(0);
+        expect(withFrames.filter((doc) => !renderingOf([doc]).length)).toStrictEqual(
+          sessionOf(false)
+        );
+      });
+
+      it('writes no rendering event for the view the app crashed on', () => {
+        const crashed = simulateOn('pixel8Android15', {
+          health: withHealth({ crashRate: 1 }),
+          screenViews: 3,
+        });
+        // Two views before the crash, and the one of the relaunch
+        expect(renderingOf(crashed).length).toBeLessThanOrEqual(3);
+        expect(renderingOf(simulateOn('pixel8Android15', { screenViews: 3 }))).toHaveLength(3);
+      });
+
+      it('keeps the screen the app was on in crashes, ANRs and hangs', () => {
+        for (const platform of ['android', 'ios'] as const) {
+          const docs = proposed({ platform, screenViews: 3, health: withHealth({ crashRate: 1 }) });
+          const crashes = named(docs, 'app.crash');
+          expect(crashes).toHaveLength(1);
+          expect(['Map', 'Detail']).toContain(crashes[0].attributes?.[ATTR_SCREEN_NAME]);
+        }
+        const frozen = proposed({
+          platform: 'android',
+          screenViews: 6,
+          health: withHealth({ anrRate: 1 }),
+        }).filter(({ attributes }) => attributes?.[ATTR_ERROR_KIND] === ERROR_KIND_ANR);
+        expect(frozen.length).toBeGreaterThan(0);
+        frozen.forEach(({ attributes }) => {
+          expect(['Map', 'Detail']).toContain(attributes?.[ATTR_SCREEN_NAME]);
+        });
       });
     });
   });

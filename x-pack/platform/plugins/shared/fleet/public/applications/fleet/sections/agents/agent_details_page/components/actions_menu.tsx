@@ -40,7 +40,7 @@ export const AgentDetailsActionMenu: React.FunctionComponent<{
   agentPolicy?: AgentPolicy;
   assignFlyoutOpenByDefault?: boolean;
   onCancelReassign?: () => void;
-  onAddRemoveTagsClick: (button: HTMLElement) => void;
+  onAddRemoveTagsClick: (button: HTMLElement, closeMenu: () => void) => void;
 }> = memo(
   ({
     agent,
@@ -85,7 +85,7 @@ export const AgentDetailsActionMenu: React.FunctionComponent<{
     const callbacks: SingleAgentMenuCallbacks = useMemo(
       () => ({
         // No onViewAgentClick - we're already on agent details page
-        onAddRemoveTagsClick,
+        onAddRemoveTagsClick: (button) => onAddRemoveTagsClick(button, () => setIsMenuOpen(false)),
         onReassignClick: () => setIsReassignFlyoutOpen(true),
         onUpgradeClick: () => setIsUpgradeModalOpen(true),
         onViewAgentJsonClick: () => setIsAgentDetailsJsonFlyoutOpen(true),

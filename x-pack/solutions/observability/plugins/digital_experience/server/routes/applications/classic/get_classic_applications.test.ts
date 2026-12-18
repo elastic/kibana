@@ -6,6 +6,7 @@
  */
 
 import type { APMEventClient } from '@kbn/apm-data-access-plugin/server';
+import type { WebApplicationSummary } from '../../../../common/types/applications';
 import { getClassicApplications } from './get_classic_applications';
 
 // All samples rated good: every sample is up to both thresholds.
@@ -62,9 +63,11 @@ describe('getClassicApplications', () => {
         {
           serviceName: 'shop',
           source: 'classic',
+          applicationType: 'web',
           environments: ['production'],
           pageLoads: { count: 40 },
           sessions: null,
+          experience: null,
           webVitals: {
             lcp: { p75Ms: 2412.5, sampleCount: 38, ratings: ALL_GOOD },
             inp: { p75Ms: null, sampleCount: 0, ratings: null },
@@ -89,7 +92,7 @@ describe('getClassicApplications', () => {
     ]);
 
     const {
-      applications: [{ httpRequests }],
+      applications: [application],
     } = await getClassicApplications({
       apmEventClient,
       start: 1,
@@ -97,7 +100,12 @@ describe('getClassicApplications', () => {
       histogram: { interval: { value: 1, unit: 's' }, timeZone: 'UTC' },
     });
 
-    expect(httpRequests).toEqual({ count: 0, failedCount: 0, failedRatio: null });
+    expect(application).toMatchObject({ source: 'classic' });
+    expect((application as WebApplicationSummary).httpRequests).toEqual({
+      count: 0,
+      failedCount: 0,
+      failedRatio: null,
+    });
   });
 
   it('filters by RUM agent, time range and measured documents, with a bounded terms aggregation', async () => {

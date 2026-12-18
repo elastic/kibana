@@ -24,6 +24,7 @@ import type { Middleware } from '../lib/middleware';
 import type { Result } from '../lib/result_type';
 import { asErr, asOk, eitherAsync, isErr, isOk, mapErr, mapOk, unwrap } from '../lib/result_type';
 import { getExecutionContextRunner } from '../lib/execution_context';
+import { isTaskDocumentMissingError } from '../lib/is_task_not_found_error';
 import type { TaskMarkRunning, TaskRun, TaskTiming, TaskManagerStat } from '../task_events';
 import {
   asTaskRunEvent,
@@ -414,7 +415,7 @@ export class TaskManagerRunner implements TaskRunner {
         const makeTaskTiming = (): TaskTiming => ({
           start: startedAt.getTime(),
           stop: Date.now(),
-          eventLoopBlockMs: stopEventLoopMonitoring(),
+          ...stopEventLoopMonitoring(),
         });
         this.logTaskRunStartEvent(this.instance.task, startedAt);
 
@@ -584,8 +585,8 @@ export class TaskManagerRunner implements TaskRunner {
             err instanceof Error
               ? String(err)
               : typeof err === 'object' && err !== null
-              ? JSON.stringify(err)
-              : String(err);
+                ? JSON.stringify(err)
+                : String(err);
           this.logger.error(`Task ${this} failed: ${errorMessage}`, {
             tags: [this.taskType, this.instance.task.id, 'task-run-failed', `${errorSource}-error`],
             error: { stack_trace: err instanceof Error ? err.stack : undefined },
@@ -923,7 +924,7 @@ export class TaskManagerRunner implements TaskRunner {
           );
           const updatedTaskSchedule = scheduleChangedDuringRun
             ? this.instance.task.schedule
-            : reschedule ?? this.instance.task.schedule;
+            : (reschedule ?? this.instance.task.schedule);
           const nextRunAtForSchedule = (schedule?: IntervalSchedule | RruleSchedule) =>
             getNextRunAt(
               {
@@ -1028,6 +1029,12 @@ export class TaskManagerRunner implements TaskRunner {
               logger: this.logger,
               getRunAtForSchedule,
             });
+          } else if (isTaskDocumentMissingError(error)) {
+            // The task was removed while it was running, so there is nothing left to update.
+            this.logger.debug(
+              `Task ${this} was removed while it was running, skipping the update after the run`,
+              { tags: [this.id, this.taskType] }
+            );
           } else {
             throw error;
           }
@@ -1038,10 +1045,10 @@ export class TaskManagerRunner implements TaskRunner {
     return fieldUpdates.status === TaskStatus.Failed
       ? TaskRunResult.Failed
       : fieldUpdates.status === TaskStatus.ShouldDelete
-      ? TaskRunResult.Deleted
-      : hasTaskRunFailed
-      ? TaskRunResult.SuccessRescheduled
-      : TaskRunResult.RetryScheduled;
+        ? TaskRunResult.Deleted
+        : hasTaskRunFailed
+          ? TaskRunResult.SuccessRescheduled
+          : TaskRunResult.RetryScheduled;
   }
 
   private async processResultWhenDone(): Promise<TaskRunResult> {
@@ -1178,11 +1185,11 @@ export class TaskManagerRunner implements TaskRunner {
       }
     );
 
-    const { eventLoopBlockMs = 0 } = taskTiming;
+    const { eventLoopBlockMs = 0, eventLoopBlockedTotalMs = 0 } = taskTiming;
     const taskLabel = `${this.taskType} ${this.instance.task.id}`;
     if (eventLoopBlockMs > this.config.event_loop_delay.warn_threshold) {
       this.logger.warn(
-        `event loop blocked for at least ${eventLoopBlockMs} ms while running task ${taskLabel}`,
+        `event loop blocked for at least ${eventLoopBlockMs} ms while running task ${taskLabel} (total blocked time ${eventLoopBlockedTotalMs} ms)`,
         {
           tags: [this.taskType, taskLabel, 'event-loop-blocked'],
         }
@@ -1318,6 +1325,14 @@ export class TaskManagerRunner implements TaskRunner {
   ): void {
     const runDurationNs = millisToNanos(taskTiming.stop - taskTiming.start);
     const scheduleDelayNs = millisToNanos(taskTiming.start - task.scheduledAt.getTime());
+    const { eventLoopBlockMs, eventLoopBlockedTotalMs } = taskTiming;
+    const eventLoop =
+      eventLoopBlockMs != null && eventLoopBlockedTotalMs != null
+        ? {
+            max_delay: millisToNanos(eventLoopBlockMs),
+            blocked_duration: millisToNanos(eventLoopBlockedTotalMs),
+          }
+        : undefined;
     const errorDetails = error
       ? {
           message: error.message,
@@ -1340,6 +1355,7 @@ export class TaskManagerRunner implements TaskRunner {
           scheduled: task.scheduledAt.toISOString(),
           schedule_delay: scheduleDelayNs,
           execution: { uuid: this.uuid },
+          ...(eventLoop ? { event_loop: eventLoop } : {}),
           ...(this.taskRunEventCustomFields ? { data: this.taskRunEventCustomFields } : {}),
         },
       },

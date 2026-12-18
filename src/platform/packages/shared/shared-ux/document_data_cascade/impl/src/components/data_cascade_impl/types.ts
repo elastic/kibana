@@ -61,6 +61,11 @@ type OnCascadeLeafNodeCollapsedArgs<G extends GroupNode> = CascadeGroupNodeUIInt
 export interface CascadeRowCellRendererProps<G extends GroupNode, L extends LeafNode> {
   data: L[] | null;
   cellId: string;
+  /**
+   * The group node the leaf cell belongs to, so the cell can reach what the group row displays
+   * rather than only the path that identifies it.
+   */
+  row: G;
   nodePath: string[];
   nodePathMap: Record<string, string>;
   virtualizerController: ChildVirtualizerController;
@@ -73,8 +78,10 @@ export interface CascadeRowCellRendererProps<G extends GroupNode, L extends Leaf
   stickyHeaderExtensionPoint: StickyHeaderExtensionPointContextValue;
 }
 
-export interface CascadeRowCellPrimitiveProps<G extends GroupNode, L extends LeafNode>
-  extends Pick<CascadeTableCellContext<G, unknown>, 'row'> {
+export interface CascadeRowCellPrimitiveProps<G extends GroupNode, L extends LeafNode> extends Pick<
+  CascadeTableCellContext<G, unknown>,
+  'row'
+> {
   /**
    * Size of the row cell
    */
@@ -174,8 +181,10 @@ export interface CascadeRowHeaderPrimitiveProps<G extends GroupNode, L extends L
  * @internal
  * @description Internal cascade row primitive component props.
  */
-export interface CascadeRowPrimitiveProps<G extends GroupNode, L extends LeafNode>
-  extends Omit<CascadeRowHeaderPrimitiveProps<G, L>, 'isGroupNode'> {
+export interface CascadeRowPrimitiveProps<G extends GroupNode, L extends LeafNode> extends Omit<
+  CascadeRowHeaderPrimitiveProps<G, L>,
+  'isGroupNode'
+> {
   /**
    * Ref that provides a reference to the DOM element that will be used to portal the active sticky group node header.
    */
@@ -251,7 +260,8 @@ export interface CascadeHeaderPrimitiveProps<G extends GroupNode> {
  * @internal
  */
 interface DataCascadeImplBaseProps<G extends GroupNode, L extends LeafNode>
-  extends Pick<CascadeVirtualizerProps<G>, 'overscan'>,
+  extends
+    Pick<CascadeVirtualizerProps<G>, 'overscan'>,
     Pick<CascadeRowPrimitiveProps<G, L>, 'enableRowSelection'> {
   /**
    * Callback function that is called when the group by selection changes. Only required if component is not used in a controlled manner
@@ -279,7 +289,7 @@ interface DataCascadeImplBaseProps<G extends GroupNode, L extends LeafNode>
 
 export type DataCascadeImplProps<
   G extends GroupNode,
-  L extends LeafNode
+  L extends LeafNode,
 > = DataCascadeImplBaseProps<G, L> &
   (
     | {

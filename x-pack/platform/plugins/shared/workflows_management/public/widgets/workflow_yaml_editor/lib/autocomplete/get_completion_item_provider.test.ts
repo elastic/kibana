@@ -17,10 +17,17 @@ import {
   clearAllYamlProviders,
   interceptMonacoYamlProvider,
 } from './intercept_monaco_yaml_provider';
+import { getSuggestions as mockGetSuggestions } from './suggestions/get_suggestions';
 import { createMockWorkflowContextRegistry } from '../../../../../common/lib/create_workflow_context_registry.mock';
 
-import { isDeprecatedStepType } from '../../../../../common/schema';
+import { getStepExposure, isDeprecatedStepType } from '../../../../../common/schema';
 import { createStepInfo } from '../../../../shared/test_utils/step_info_factory';
+import {
+  createStepFragmentModelUri,
+  registerStepFragmentModel,
+  type StepFragmentTarget,
+} from '../step_fragment/step_fragment_models';
+import type { StepFragmentVirtualYaml } from '../step_fragment/step_fragment_virtual_yaml';
 
 const emptyRegistry = createMockWorkflowContextRegistry();
 
@@ -41,6 +48,7 @@ jest.mock('./context/build_autocomplete_context', () => ({
 
 jest.mock('../../../../../common/schema', () => ({
   isDeprecatedStepType: jest.fn(() => false),
+  getStepExposure: jest.fn(() => 'open'),
 }));
 
 describe('getCompletionItemProvider', () => {
@@ -57,7 +65,7 @@ describe('getCompletionItemProvider', () => {
     mockModel = {
       uri: { toString: () => 'file:///test.yaml' },
       getValueInRange: jest.fn(),
-      getLineContent: jest.fn(),
+      getLineContent: jest.fn(() => ''),
     } as any;
 
     mockPosition = {
@@ -69,8 +77,9 @@ describe('getCompletionItemProvider', () => {
       triggerKind: monaco.languages.CompletionTriggerKind.Invoke,
     } as monaco.languages.CompletionContext;
 
-    getState = jest.fn(() => ({} as any));
+    getState = jest.fn(() => ({}) as any);
     (isDeprecatedStepType as jest.Mock).mockReturnValue(false);
+    (getStepExposure as jest.Mock).mockReturnValue('open');
   });
 
   afterEach(() => {
@@ -214,6 +223,53 @@ describe('getCompletionItemProvider', () => {
       expect(byLabel['already-quoted']).toBe("'#/kibana/definitions/alertingV2NotificationGroup'");
     });
 
+    describe('deprecated settings keys', () => {
+      const getTags = async (yamlLines: string[], cursorLine: number) => {
+        (mockModel.getLineContent as jest.Mock).mockImplementation((n: number) => yamlLines[n - 1]);
+        const lastColumn = yamlLines[cursorLine - 1].length + 1;
+        monaco.languages.registerCompletionItemProvider(YAML_LANG_ID, {
+          provideCompletionItems: jest.fn().mockResolvedValue({
+            suggestions: [
+              { label: 'timezone', insertText: 'timezone: ' },
+              { label: 'timeout', insertText: 'timeout: ' },
+            ],
+          }),
+        });
+
+        const provider = getCompletionItemProvider(emptyRegistry, getState);
+        const result = await provider.provideCompletionItems!(
+          mockModel,
+          { lineNumber: cursorLine, column: lastColumn } as monaco.Position,
+          mockCompletionContext,
+          {} as monaco.CancellationToken
+        );
+        return Object.fromEntries(
+          (result?.suggestions ?? []).map((s) => [
+            typeof s.label === 'string' ? s.label : s.label.label,
+            s.tags,
+          ])
+        );
+      };
+
+      it('strikes through timezone, but not the settings that work, when typing under settings', async () => {
+        const tags = await getTags(['name: x', 'settings:', '  timeout: 5m', '  ti'], 4);
+
+        expect(tags).toEqual({
+          timezone: [monaco.languages.CompletionItemTag.Deprecated],
+          timeout: undefined,
+        });
+      });
+
+      it('does not tag a timezone suggestion for a key outside settings', async () => {
+        const tags = await getTags(
+          ['name: x', 'steps:', '  - name: a', '    with:', '      ti'],
+          5
+        );
+
+        expect(tags).toEqual({ timezone: undefined, timeout: undefined });
+      });
+    });
+
     it('should merge workflow suggestions with YAML provider suggestions', async () => {
       // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
       const { getSuggestions } = require('./suggestions/get_suggestions');
@@ -297,6 +353,52 @@ describe('getCompletionItemProvider', () => {
 
       expect(result?.suggestions).toHaveLength(1);
       expect(result?.suggestions?.[0].label).toBe('scheduled');
+    });
+
+    it('should filter internal and managed-only step types from workflow and YAML suggestions', async () => {
+      jest.mocked(mockGetSuggestions).mockResolvedValueOnce([
+        {
+          label: 'custom.internal',
+          insertText: 'custom.internal',
+          filterText: 'custom.internal',
+        } as monaco.languages.CompletionItem,
+      ]);
+
+      const yamlProvider: monaco.languages.CompletionItemProvider = {
+        provideCompletionItems: jest.fn().mockResolvedValue({
+          suggestions: [
+            {
+              label: 'custom.managedOnly',
+              insertText: 'custom.managedOnly',
+              filterText: 'custom.managedOnly',
+            },
+            {
+              label: 'custom.open',
+              insertText: 'custom.open',
+            },
+          ],
+          incomplete: false,
+        }),
+      };
+
+      const stepExposures: Record<string, string> = {
+        'custom.internal': 'internal',
+        'custom.managedOnly': 'managed_only',
+      };
+      (getStepExposure as jest.Mock).mockImplementation(
+        (stepType: string) => stepExposures[stepType] ?? 'open'
+      );
+      monaco.languages.registerCompletionItemProvider(YAML_LANG_ID, yamlProvider);
+
+      const provider = getCompletionItemProvider(emptyRegistry, getState);
+      const result = await provider.provideCompletionItems!(
+        mockModel,
+        mockPosition,
+        mockCompletionContext,
+        {} as monaco.CancellationToken
+      );
+
+      expect(result?.suggestions?.map((suggestion) => suggestion.label)).toEqual(['custom.open']);
     });
 
     it('should deduplicate event-driven triggers from YAML schema and workflow provider by technical id', async () => {
@@ -717,6 +819,118 @@ describe('getCompletionItemProvider', () => {
 
       expect(result?.suggestions).toEqual([]);
       expect(result?.incomplete).toBe(false);
+    });
+  });
+
+  describe('step-fragment models', () => {
+    const buildTarget = (overrides: Partial<StepFragmentTarget> = {}): StepFragmentTarget => ({
+      model: {
+        uri: { toString: () => 'inmemory://model/shadow.yaml' },
+        getLineContent: jest.fn(() => ''),
+      } as unknown as monaco.editor.ITextModel,
+      virtual: {
+        yaml: 'name: demo\nsteps:\n  - name: first\n    type: console\n',
+        startLineNumber: 3,
+        columnOffset: 4,
+        lineCount: 2,
+      },
+      computed: {} as StepFragmentTarget['computed'],
+      ...overrides,
+    });
+
+    it('returns empty suggestions when the fragment model is unregistered', async () => {
+      const fragmentModel = {
+        uri: { toString: () => `inmemory://model/workflow-step-fragment-unregistered.yaml` },
+      } as unknown as monaco.editor.ITextModel;
+
+      const provider = getCompletionItemProvider(emptyRegistry, getState);
+      const result = await provider.provideCompletionItems!(
+        fragmentModel,
+        mockPosition,
+        mockCompletionContext,
+        {} as monaco.CancellationToken
+      );
+
+      expect(result).toEqual({ suggestions: [], incomplete: false });
+    });
+
+    it('resolves against the shadow model at the mapped position, with the target computed data', async () => {
+      const fragmentUri = createStepFragmentModelUri();
+      const fragmentModel = { uri: fragmentUri } as unknown as monaco.editor.ITextModel;
+      const target = buildTarget();
+      const registration = registerStepFragmentModel(fragmentModel, () => target);
+
+      jest.mocked(buildContext).mockReturnValueOnce({
+        path: [],
+        isInEsqlQueryField: false,
+      } as unknown as ExtendedAutocompleteContext);
+
+      try {
+        const provider = getCompletionItemProvider(emptyRegistry, getState);
+        await provider.provideCompletionItems!(
+          fragmentModel,
+          new monaco.Position(1, 5),
+          mockCompletionContext,
+          {} as monaco.CancellationToken
+        );
+
+        expect(buildContext).toHaveBeenCalledWith(
+          expect.objectContaining({
+            model: target.model,
+            position: expect.objectContaining({ lineNumber: 3, column: 9 }),
+            editorState: expect.objectContaining({ computed: target.computed }),
+          })
+        );
+      } finally {
+        registration.dispose();
+      }
+    });
+
+    it('maps suggestion ranges back to fragment coordinates and drops suggestions with a command', async () => {
+      const fragmentUri = createStepFragmentModelUri();
+      const fragmentModel = { uri: fragmentUri } as unknown as monaco.editor.ITextModel;
+      const virtual: StepFragmentVirtualYaml = {
+        yaml: 'name: demo\nsteps:\n  - name: first\n    type: console\n',
+        startLineNumber: 3,
+        columnOffset: 4,
+        lineCount: 2,
+      };
+      const registration = registerStepFragmentModel(fragmentModel, () => buildTarget({ virtual }));
+
+      jest.mocked(mockGetSuggestions).mockResolvedValueOnce([
+        {
+          label: 'type',
+          insertText: 'type: console',
+          range: { startLineNumber: 3, startColumn: 5, endLineNumber: 3, endColumn: 9 },
+        },
+        {
+          label: 'create-connector',
+          insertText: 'my-connector',
+          range: { startLineNumber: 3, startColumn: 5, endLineNumber: 3, endColumn: 9 },
+          command: { id: 'workflows.openConnectorFlyout', title: 'Create connector' },
+        },
+      ] as monaco.languages.CompletionItem[]);
+
+      try {
+        const provider = getCompletionItemProvider(emptyRegistry, getState);
+        const result = await provider.provideCompletionItems!(
+          fragmentModel,
+          mockPosition,
+          mockCompletionContext,
+          {} as monaco.CancellationToken
+        );
+
+        expect(result?.suggestions).toHaveLength(1);
+        expect(result?.suggestions?.[0].label).toBe('type');
+        expect(result?.suggestions?.[0].range).toEqual({
+          startLineNumber: 1,
+          startColumn: 1,
+          endLineNumber: 1,
+          endColumn: 5,
+        });
+      } finally {
+        registration.dispose();
+      }
     });
   });
 });

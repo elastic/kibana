@@ -31,11 +31,13 @@ import { ALERTING_V2_RULES_TAB_ID } from '@kbn/alerting-v2-constants';
 import {
   AlertingNavPromo,
   createObservabilityEpisodeActions,
+  OBSERVABILITY_DISCOVER_LINK_RESOLVERS,
 } from '@kbn/observability-plugin/public';
 import {
   OBSERVABILITY_ALERTING_ACTION_POLICIES_PATH,
   OBSERVABILITY_ALERTING_ALERTS_PATH,
   OBSERVABILITY_ALERTING_EXECUTION_HISTORY_PATH,
+  OBSERVABILITY_ALERTING_EXTERNAL_SOURCES_PATH,
   OBSERVABILITY_ALERTING_RULE_LIBRARY_PATH,
   OBSERVABILITY_ALERTING_RULES_V1_PATH,
   OBSERVABILITY_ALERTING_RULES_V2_PATH,
@@ -154,6 +156,7 @@ export const ObservabilityAlertingApp = ({
     EpisodesPage,
     ActionPoliciesPage,
     ExecutionHistoryPage,
+    ExternalSourcesPage,
     createAlertingV2HostApp: createHost,
   } = alertingVTwo;
 
@@ -225,6 +228,7 @@ export const ObservabilityAlertingApp = ({
               hostApp={hostApp}
               privilegeCheck={privilegeCheck}
               createActions={createActions}
+              discoverLinkResolvers={OBSERVABILITY_DISCOVER_LINK_RESOLVERS}
               useAdditionalEpisodeDetailsHeaderMenuItems={useInvestigateEpisodeHeaderMenuItems}
               manageRulesHref={manageRulesHref}
             />
@@ -278,6 +282,15 @@ export const ObservabilityAlertingApp = ({
         <Route path={OBSERVABILITY_ALERTING_EXECUTION_HISTORY_PATH}>
           <EuiPageSection paddingSize="m">
             <ExecutionHistoryPage
+              coreStart={coreStart}
+              setBreadcrumbs={setBreadcrumbs}
+              hostApp={hostApp}
+            />
+          </EuiPageSection>
+        </Route>
+        <Route path={OBSERVABILITY_ALERTING_EXTERNAL_SOURCES_PATH}>
+          <EuiPageSection paddingSize="m">
+            <ExternalSourcesPage
               coreStart={coreStart}
               setBreadcrumbs={setBreadcrumbs}
               hostApp={hostApp}

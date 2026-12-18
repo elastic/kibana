@@ -10,10 +10,16 @@
 import { createHash } from 'crypto';
 
 import type { ContractRequest, ContractResponse } from '../contract/types';
-import { AUTHORIZATION_URL as GOOGLE_AUTHORIZATION_URL } from './convert_discovery';
 import { compileUrlMatcher } from './match_operation';
 import { isRecord } from './schema_walk';
-import type { ContractOperation, OpenApiDocument, OperationServer, Violation } from './types';
+import { isJsonMediaType } from './validate_content';
+import type {
+  ContractOperation,
+  OpenApiDocument,
+  OperationServer,
+  ServerVariable,
+  Violation,
+} from './types';
 
 // The mock accepts any token, so the issued ones are fixed, apart from the scopes they carry.
 const ACCESS_TOKEN = 'contract-mock-access-token';
@@ -69,8 +75,8 @@ export const grantedScopes = (token: string): readonly string[] | undefined =>
 export const issueAccessToken = (scope?: string): string =>
   withScopes(ACCESS_TOKEN, parseScopes(scope));
 
-// RFC 7523, which service accounts (e.g. Google's) use to trade a signed JWT for a token.
-const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
+/** RFC 7523's grant type, which service accounts (e.g. Google's) use to trade a signed JWT. */
+export const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 
 // The grant types each OAuth 2 flow uses at its token URL, and the parameters they require.
 const FLOW_GRANTS: Readonly<Record<string, string>> = {
@@ -86,12 +92,66 @@ const GRANT_PARAMETERS: Readonly<Record<string, readonly string[]>> = {
   [JWT_BEARER]: ['assertion'],
 };
 
-/** Grant types accepted at the token URLs a request URL matches, if any. */
-export type TokenEndpoints = (url: URL) => ReadonlySet<string> | undefined;
+/**
+ * A grant type a token URL accepts, and how the client sends and reads it where that differs
+ * from RFC 6749, as some vendors' token URLs do.
+ */
+export interface TokenGrant {
+  readonly grantType: string;
+  /** How the request body is encoded: a form (`form`, the default, as RFC 6749 has it) or JSON. */
+  readonly bodyFormat?: 'form' | 'json';
+  /** The parameter of the password grant that carries the username, e.g. `email`. */
+  readonly usernameField?: string;
+  /** Where the response carries the access token, e.g. Slack's `authed_user.access_token`. */
+  readonly accessTokenPath?: string;
+}
+
+/** Grants accepted at the token URLs a request URL matches, by grant type, if any. */
+export type TokenEndpoints = (url: URL) => ReadonlyMap<string, TokenGrant> | undefined;
+
+/** A token URL the specs don't declare, such as one in a connector's auth defaults. */
+export interface TokenUrl {
+  /** An absolute URL; `{name}` stands for any one path segment or host label. */
+  readonly url: string;
+  readonly grants: readonly TokenGrant[];
+}
+
+/**
+ * OAuth 2 endpoints the specs don't declare, such as the token and authorization URLs of a
+ * connector's auth types.
+ */
+export interface OAuthEndpoints {
+  /** Answered as token URLs, ahead of any operation at the same URL. */
+  readonly tokenUrls?: readonly TokenUrl[];
+  /** Answered as authorization URLs (GET), ahead of any operation at the same URL. */
+  readonly authorizationUrls?: readonly string[];
+  /**
+   * For URLs that aren't known in advance, such as token URLs the user enters: a request that no
+   * operation or listed URL matches is a token request when it's a POST whose form or JSON body
+   * has a `grant_type`, answered with these grants; and, with `authorization`, an authorization
+   * request when it's a GET with `response_type`, `client_id` and `redirect_uri`.
+   */
+  readonly unlisted?: {
+    readonly grants?: readonly TokenGrant[];
+    readonly authorization?: boolean;
+  };
+}
+
+/** Grants by grant type; the first of several for one type wins. */
+export const toGrantMap = (grants: Iterable<TokenGrant>): Map<string, TokenGrant> => {
+  const map = new Map<string, TokenGrant>();
+  for (const grant of grants) {
+    if (!map.has(grant.grantType)) {
+      map.set(grant.grantType, grant);
+    }
+  }
+  return map;
+};
 
 const ABSOLUTE_URL = /^[a-z][a-z\d+.-]*:/i;
 const ORIGIN = /^([a-z][a-z\d+.-]*:\/\/[^/?#]*)(.*)$/i;
-const TEMPLATE_VARIABLE = /\{[^}]+\}/g;
+// Excluding `{` too keeps it linear on a run of unclosed braces.
+const TEMPLATE_VARIABLE = /\{[^{}]+\}/g;
 // OpenAPI's default when a spec declares no servers.
 const DEFAULT_SERVER: OperationServer = { url: '/', variables: {} };
 
@@ -115,24 +175,70 @@ const removeDotSegments = (path: string): string => {
 // Resolves a token URL against a server as a URL reference (RFC 3986) on the templates
 // themselves, since `URL` rejects or mangles variables such as `{subdomain}` or `{port}`. Throws
 // when the token URL isn't a URL, checked with each variable as `0`, which any component accepts.
+// A scheme-relative URL on a server whose scheme is a variable resolves once per scheme it allows.
 const resolveTokenUrl = (
   url: string,
   { url: base, variables }: OperationServer
-): OperationServer => {
+): OperationServer[] => {
   new URL(url.replace(TEMPLATE_VARIABLE, '0'), 'https://relative.invalid');
   if (ABSOLUTE_URL.test(url)) {
-    return { url: withoutQuery(url), variables };
+    return [{ url: withoutQuery(url), variables }];
   }
   // Relative servers such as `/v1` have no origin, and their token URLs match on the path only.
   const [, origin = '', basePath = base] = ORIGIN.exec(base) ?? [];
   if (url.startsWith('//')) {
-    const [scheme = 'https'] = origin.split(':');
-    return { url: withoutQuery(`${scheme}:${url}`), variables };
+    // A server such as `/v1` has no scheme to take, and the URL only matches by host with one. A
+    // scheme that is a variable, `{protocol}://…`, is each value it allows.
+    const templated = /^\{([^}]+)\}:\/\//.exec(base)?.[1];
+    const variable = templated === undefined ? undefined : variables[templated];
+    const declared =
+      templated === undefined
+        ? [origin.split(':')[0]]
+        : (variable?.enum ?? (variable === undefined ? [] : [variable.default]));
+    const schemes = [...new Set(declared.filter((scheme) => scheme !== ''))];
+    return (schemes.length > 0 ? schemes : ['https']).map((scheme) => ({
+      url: withoutQuery(`${scheme}:${url}`),
+      variables,
+    }));
   }
   const path = url.startsWith('/')
     ? url
     : `${withoutQuery(basePath || '/').replace(/[^/]*$/, '')}${url}`;
-  return { url: `${origin}${removeDotSegments(withoutQuery(path))}`, variables };
+  return [{ url: `${origin}${removeDotSegments(withoutQuery(path))}`, variables }];
+};
+
+/** A server a token URL resolves against: its URL, with its variables when it has any. */
+export type TokenUrlServer =
+  | string
+  | { readonly url: string; readonly variables?: Readonly<Record<string, ServerVariable>> };
+
+/**
+ * Resolves a spec's `tokenUrl` against its server URLs, for a reader that has the committed
+ * document but has not loaded it, such as a test of a connector's token requests. Template variables
+ * survive: `URL` lowercases `{yourOktaDomain}` and rejects `{protocol}://{name}` outright, so
+ * resolving with it would silently produce a URL that matches nothing. A server the token URL
+ * cannot be resolved against is left out, and the raw value stands when none resolves.
+ */
+export const resolveTokenUrlAgainstServers = (
+  tokenUrl: string,
+  serverUrls: readonly TokenUrlServer[]
+): string[] => {
+  const servers: OperationServer[] =
+    serverUrls.length > 0
+      ? serverUrls.map((server) =>
+          typeof server === 'string'
+            ? { url: server, variables: {} }
+            : { url: server.url, variables: server.variables ?? {} }
+        )
+      : [DEFAULT_SERVER];
+  const resolved = servers.flatMap((server) => {
+    try {
+      return resolveTokenUrl(tokenUrl, server).map(({ url }) => url);
+    } catch {
+      return [];
+    }
+  });
+  return resolved.length > 0 ? [...new Set(resolved)] : [tokenUrl];
 };
 
 const uniqueServers = (operations: readonly ContractOperation[]): OperationServer[] => {
@@ -153,7 +259,7 @@ const findFlowEndpoints = (
     settings: Record<string, unknown>
   ) => ReadonlyArray<readonly [field: string, accepts: string]>,
   include: (endpoint: OperationServer) => boolean
-): TokenEndpoints => {
+): ((url: URL) => ReadonlySet<string> | undefined) => {
   const endpoints = new Map<string, { matches: (url: URL) => boolean; grants: Set<string> }>();
   const operationsBySpec = new Map<OpenApiDocument, ContractOperation[]>();
   for (const operation of operations) {
@@ -172,21 +278,20 @@ const findFlowEndpoints = (
         return;
       }
       for (const server of servers) {
-        let endpoint: OperationServer;
+        let resolved: OperationServer[];
         try {
-          endpoint = resolveTokenUrl(url, server);
+          resolved = resolveTokenUrl(url, server);
         } catch {
           throw new Error(`${describe()} ${JSON.stringify(url)} is not a valid URL`);
         }
-        if (!include(endpoint)) {
-          continue;
-        }
-        const key = JSON.stringify(endpoint);
-        const existing = endpoints.get(key);
-        if (existing) {
-          existing.grants.add(grant);
-        } else {
-          endpoints.set(key, { matches: compileUrlMatcher(endpoint), grants: new Set([grant]) });
+        for (const endpoint of resolved.filter(include)) {
+          const key = JSON.stringify(endpoint);
+          const existing = endpoints.get(key);
+          if (existing) {
+            existing.grants.add(grant);
+          } else {
+            endpoints.set(key, { matches: compileUrlMatcher(endpoint), grants: new Set([grant]) });
+          }
         }
       }
     };
@@ -224,8 +329,8 @@ const findFlowEndpoints = (
 export const findTokenEndpoints = (
   operations: readonly ContractOperation[],
   { include = () => true }: { include?: (endpoint: OperationServer) => boolean } = {}
-): TokenEndpoints =>
-  findFlowEndpoints(
+): TokenEndpoints => {
+  const endpoints = findFlowEndpoints(
     operations,
     (flow, { refreshUrl }) => [
       ...(flow in FLOW_GRANTS
@@ -239,9 +344,87 @@ export const findTokenEndpoints = (
     ],
     include
   );
+  return (url) => {
+    const grants = endpoints(url);
+    return grants && toGrantMap([...grants].map((grantType) => ({ grantType })));
+  };
+};
 
-// Google's current authorization URL, which its connectors use. Discovery documents don't name
-// one, so specs converted from them, and the snapshots cut from those, declare the original.
+const compileListedUrl = (url: string, describe: string): ((url: URL) => boolean) => {
+  if (!ABSOLUTE_URL.test(url)) {
+    throw new Error(`The ${describe} ${JSON.stringify(url)} must be an absolute URL`);
+  }
+  try {
+    new URL(url.replace(TEMPLATE_VARIABLE, '0'));
+  } catch {
+    throw new Error(`The ${describe} ${JSON.stringify(url)} is not a valid URL`);
+  }
+  return compileUrlMatcher({ url: withoutQuery(url), variables: {} });
+};
+
+/** The grants of the listed token URLs a request URL matches. Throws on URLs that aren't absolute. */
+export const listTokenEndpoints = (tokenUrls: readonly TokenUrl[]): TokenEndpoints => {
+  const compiled = tokenUrls.map(({ url, grants }) => ({
+    matches: compileListedUrl(url, 'token URL'),
+    grants,
+  }));
+  return (url) => {
+    const grants = compiled.filter(({ matches }) => matches(url)).flatMap((entry) => entry.grants);
+    return grants.length > 0 ? toGrantMap(grants) : undefined;
+  };
+};
+
+/** Whether a request URL is one of the listed authorization URLs. */
+export const listAuthorizationEndpoints = (urls: readonly string[]): ((url: URL) => boolean) => {
+  const compiled = urls.map((url) => compileListedUrl(url, 'authorization URL'));
+  return (url) => compiled.some((matches) => matches(url));
+};
+
+const FORM_MEDIA_TYPE = /^application\/x-www-form-urlencoded/i;
+
+type TokenRequestFormat = NonNullable<TokenGrant['bodyFormat']>;
+
+// A token request's parameters, from a form or a JSON object; undefined for other bodies.
+const readTokenParameters = ({
+  headers,
+  body,
+}: Pick<ContractRequest, 'headers' | 'body'>):
+  | { readonly format: TokenRequestFormat; readonly parameters: URLSearchParams }
+  | undefined => {
+  const contentType = headers['content-type'] ?? '';
+  if (FORM_MEDIA_TYPE.test(contentType)) {
+    return {
+      format: 'form',
+      parameters: new URLSearchParams(typeof body === 'string' ? body : ''),
+    };
+  }
+  if (!isJsonMediaType(contentType) || !isRecord(body)) {
+    return undefined;
+  }
+  const parameters = new URLSearchParams();
+  for (const [name, value] of Object.entries(body)) {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      parameters.set(name, String(value));
+    }
+  }
+  return { format: 'json', parameters };
+};
+
+/** Whether a request reads as a token request wherever it's sent: a POST of a `grant_type`. */
+export const readsAsTokenRequest = (request: ContractRequest): boolean =>
+  request.method === 'post' && Boolean(readTokenParameters(request)?.parameters.get('grant_type'));
+
+/** Whether a request reads as an authorization request (RFC 6749 §4.1.1) wherever it's sent. */
+export const readsAsAuthorizationRequest = ({ method, url }: ContractRequest): boolean =>
+  method === 'get' &&
+  ['response_type', 'client_id', 'redirect_uri'].every((name) => url.searchParams.has(name));
+
+/**
+ * Google's original authorization URL. Discovery documents don't name one, so specs converted
+ * from them declare this one, and are also answered at the current one its connectors use.
+ */
+export const GOOGLE_AUTHORIZATION_URL = 'https://accounts.google.com/o/oauth2/auth';
+
 const GOOGLE_V2_AUTHORIZATION_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 
 /**
@@ -267,6 +450,8 @@ export const findAuthorizationEndpoints = (
 export interface TokenExchange {
   readonly response: ContractResponse;
   readonly violations: readonly Violation[];
+  /** Where the response has the access token, when the grant moved it from `access_token`. */
+  readonly accessTokenPath?: string;
 }
 
 const oauthError = (
@@ -303,7 +488,7 @@ const refresh = (grant: string[] | undefined, requested: string[]): TokenExchang
       'scope',
     ]);
   }
-  const scopes = requested.length > 0 ? requested : grant ?? [];
+  const scopes = requested.length > 0 ? requested : (grant ?? []);
   return issued({
     access_token: withScopes(ACCESS_TOKEN, scopes),
     token_type: 'Bearer',
@@ -313,8 +498,9 @@ const refresh = (grant: string[] | undefined, requested: string[]): TokenExchang
   });
 };
 
+// RFC 7523 §2.2 authenticates the client with a signed assertion instead of a secret.
 const hasClientCredentials = (form: URLSearchParams, authorization: string | undefined) =>
-  form.has('client_id') || /^basic\s+\S/i.test(authorization ?? '');
+  form.has('client_id') || form.has('client_assertion') || /^basic\s+\S/i.test(authorization ?? '');
 
 const jwtClaims = (jwt: string): Record<string, unknown> | undefined => {
   const [, payload] = jwt.split('.');
@@ -474,43 +660,97 @@ const rejectCode = (
   return undefined;
 };
 
+const MEDIA_TYPES: Readonly<Record<TokenRequestFormat, string>> = {
+  form: 'application/x-www-form-urlencoded',
+  json: 'application/json',
+};
+
+const formatOf = ({ bodyFormat = 'form' }: TokenGrant): TokenRequestFormat => bodyFormat;
+
+// Moves the access token of an issued token to where the client reads it, such as
+// `authed_user.access_token`; the other fields of the token go with it.
+const placeAccessToken = (
+  exchange: TokenExchange,
+  { accessTokenPath }: TokenGrant
+): TokenExchange => {
+  const { response } = exchange;
+  if (
+    accessTokenPath === undefined ||
+    accessTokenPath === 'access_token' ||
+    response.statusCode !== 200 ||
+    !isRecord(response.body) ||
+    typeof response.body.access_token !== 'string'
+  ) {
+    return exchange;
+  }
+  const { access_token: accessToken, ...rest } = response.body;
+  const segments = accessTokenPath.split('.');
+  const field = segments.pop() ?? 'access_token';
+  const placed = segments.reduceRight<Record<string, unknown>>(
+    (value, segment) => ({ [segment]: value }),
+    { ...rest, [field]: accessToken }
+  );
+  return { ...exchange, response: { ...response, body: placed }, accessTokenPath };
+};
+
 /**
- * Answers a request to a token URL as an OAuth 2 authorization server would (RFC 6749): a
- * form-encoded POST with a grant type of a declared flow and the parameters it requires gets
- * a bearer token. Credentials are not checked.
+ * Answers a request to a token URL as an OAuth 2 authorization server would (RFC 6749): a POST
+ * with a grant type the URL accepts, sent in the format that grant uses (a form, unless it says
+ * JSON), and with the parameters it requires, gets a bearer token. Credentials are not checked.
  */
 export const respondToTokenRequest = (
-  grants: ReadonlySet<string>,
-  { method, headers, body }: ContractRequest
+  grants: ReadonlyMap<string, TokenGrant>,
+  request: ContractRequest
 ): TokenExchange => {
+  const { method, headers } = request;
   if (method !== 'post') {
     return oauthError(405, 'invalid_request', 'Token requests must use POST', ['method']);
   }
-  if (!/^application\/x-www-form-urlencoded/i.test(headers['content-type'] ?? '')) {
-    return oauthError(
-      400,
-      'invalid_request',
-      'Token requests must be sent as application/x-www-form-urlencoded',
-      ['header', 'content-type']
-    );
-  }
-  const form = new URLSearchParams(typeof body === 'string' ? body : '');
-  const grant = form.get('grant_type') ?? '';
-  if (!grants.has(grant)) {
-    const accepted = [...grants].join(', ');
-    return oauthError(400, 'unsupported_grant_type', `Expected grant_type ${accepted}`, [
-      'body',
-      'grant_type',
+  const read = readTokenParameters(request);
+  const accepted = [...new Set([...grants.values()].map(formatOf))];
+  if (!read || !accepted.includes(read.format)) {
+    const mediaTypes = accepted.map((format) => MEDIA_TYPES[format]).join(' or ');
+    return oauthError(400, 'invalid_request', `Token requests must be sent as ${mediaTypes}`, [
+      'header',
+      'content-type',
     ]);
   }
-  const missing = (GRANT_PARAMETERS[grant] ?? []).filter((name) => !form.get(name));
+  const { format, parameters: form } = read;
+  const grant = form.get('grant_type') ?? '';
+  const tokenGrant = grants.get(grant);
+  if (!tokenGrant) {
+    return oauthError(
+      400,
+      'unsupported_grant_type',
+      `Expected grant_type ${[...grants.keys()].join(', ')}`,
+      ['body', 'grant_type']
+    );
+  }
+  if (formatOf(tokenGrant) !== format) {
+    const message = `Token requests for grant_type ${grant} must be sent as ${
+      MEDIA_TYPES[formatOf(tokenGrant)]
+    }`;
+    return oauthError(400, 'invalid_request', message, ['header', 'content-type']);
+  }
+  const { usernameField = 'username' } = tokenGrant;
+  const missing = (GRANT_PARAMETERS[grant] ?? [])
+    .map((name) => (name === 'username' ? usernameField : name))
+    .filter((name) => !form.get(name));
   if (missing.length > 0) {
     return oauthError(400, 'invalid_request', `Missing ${missing.join(', ')}`, [
       'body',
       missing[0],
     ]);
   }
-  if (grant === 'client_credentials' && !hasClientCredentials(form, headers.authorization)) {
+  return placeAccessToken(answerTokenRequest(grant, form, headers.authorization), tokenGrant);
+};
+
+const answerTokenRequest = (
+  grant: string,
+  form: URLSearchParams,
+  authorizationHeader: string | undefined
+): TokenExchange => {
+  if (grant === 'client_credentials' && !hasClientCredentials(form, authorizationHeader)) {
     return oauthError(401, 'invalid_client', 'Expected client_id or Basic client authentication', [
       'security',
     ]);

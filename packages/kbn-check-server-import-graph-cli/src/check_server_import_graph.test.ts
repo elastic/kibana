@@ -34,7 +34,7 @@ describe('checkServerImportGraph', () => {
 
     expect(passed).toBe(false);
     expect(output).toContain('1 banned import(s)');
-    expect(output).toContain('imports @elastic/eui (`@elastic/eui/lib/services`)');
+    expect(output).toContain('imports @elastic/eui (`@elastic/eui/es/services`)');
 
     const chain = [
       ['plugin', 'server', 'index.ts'],
@@ -47,6 +47,13 @@ describe('checkServerImportGraph', () => {
     );
     expect(positions).not.toContain(-1);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  it('fails on a react-use subpath with the default set', async () => {
+    const { passed, output } = await run(fixture('react_use_plugin', 'server', 'index.ts'));
+
+    expect(passed).toBe(false);
+    expect(output).toContain('imports react-use (`react-use/lib/useMountedState`)');
   });
 
   it('looks for the given node modules instead of the default set', async () => {

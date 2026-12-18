@@ -45,6 +45,7 @@ export const vegaLibraryItemSavedObjectSchema = schema.object({
         {
           type: schema.oneOf([
             schema.literal(ASCODE_FILTER_TYPE.CONDITION),
+            schema.literal(ASCODE_FILTER_TYPE.ESQL_CONDITION),
             schema.literal(ASCODE_FILTER_TYPE.GROUP),
             schema.literal(ASCODE_FILTER_TYPE.DSL),
             schema.literal(ASCODE_FILTER_TYPE.SPATIAL),

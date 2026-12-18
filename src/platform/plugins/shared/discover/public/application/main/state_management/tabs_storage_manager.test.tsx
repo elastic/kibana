@@ -10,7 +10,7 @@
 import { omit } from 'lodash';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
 import type { UnifiedHistogramVisContext } from '@kbn/unified-histogram';
-import { createKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-browser';
 import { createDiscoverSessionMock } from '@kbn/saved-search-plugin/common/mocks';
 import { mockControlState } from '../../../__mocks__/esql_controls';
 import { createDiscoverServicesMock } from '../../../__mocks__/services';
@@ -462,6 +462,7 @@ describe('TabsStorageManager', () => {
         panel1: {
           ...legacyControlGroupState.panel1,
           type: ESQL_CONTROL,
+          display_settings: undefined,
         },
       },
       timeRestore: false,
@@ -516,6 +517,7 @@ describe('TabsStorageManager', () => {
       panel1: {
         ...mockControlState.panel1,
         type: ESQL_CONTROL,
+        display_settings: undefined,
       },
     });
     expect(loadedProps.allTabs[0]?.esqlVariables).toStrictEqual([
