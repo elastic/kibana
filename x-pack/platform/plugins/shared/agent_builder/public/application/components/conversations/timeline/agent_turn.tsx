@@ -145,6 +145,11 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
   const { status, startedAt, origin } = item;
   const isLoading = status === 'running' || isResuming;
   const showAvatar = isMultiUser || isLatest;
+  const avatar = isLoading ? (
+    <EuiLoadingElastic size="l" aria-label={loadingLabel} />
+  ) : (
+    agent && <AgentAvatar agent={agent} size="s" iconSize="l" />
+  );
 
   const avatarColumnStyles = css`
     min-inline-size: ${turnAvatarColumnWidth(euiTheme)};
@@ -173,12 +178,7 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
         css={avatarColumnStyles}
         data-test-subj="agentBuilderTimelineAvatar"
       >
-        {showAvatar &&
-          (isLoading ? (
-            <EuiLoadingElastic size="l" aria-label={loadingLabel} />
-          ) : (
-            agent && <AgentAvatar agent={agent} size="s" iconSize="l" />
-          ))}
+        {showAvatar && avatar}
       </EuiFlexItem>
       <EuiFlexItem grow={true} css={contentColumnStyles}>
         <EuiFlexGroup direction="column" gutterSize="xs">

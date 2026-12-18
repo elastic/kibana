@@ -99,6 +99,7 @@ export const UserMessage = ({
   });
 
   const isMultiUser = useIsMultiUserView();
+  const visibleName = isMultiUser ? authorName : undefined;
   const showHeader = isMultiUser || Boolean(origin);
 
   const hasText = input.trim().length > 0;
@@ -165,11 +166,7 @@ export const UserMessage = ({
               <UserMessageAvatar profile={authorProfile} name={authorName} />
             </div>
           )}
-          <AuthorHeader
-            name={isMultiUser ? authorName : undefined}
-            origin={origin}
-            isActive={isActive}
-          />
+          <AuthorHeader name={visibleName} origin={origin} isActive={isActive} />
         </div>
       )}
       {!isMultiUser && authorName && (

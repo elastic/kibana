@@ -30,19 +30,12 @@ export const UserMessageAvatar: React.FC<UserMessageAvatarProps> = ({ profile, n
   const avatar = profile?.data?.avatar;
   const label = getUserDisplayName(user);
 
-  if (avatar?.imageUrl) {
-    return (
-      <EuiAvatar name="" aria-label={label} size="s" imageUrl={avatar.imageUrl} color="plain" />
-    );
-  }
+  const imageProps = avatar?.imageUrl
+    ? { imageUrl: avatar.imageUrl, color: 'plain' }
+    : {
+        initials: getUserAvatarInitials(user, avatar),
+        color: getUserAvatarColor(user, avatar),
+      };
 
-  return (
-    <EuiAvatar
-      name=""
-      aria-label={label}
-      size="s"
-      initials={getUserAvatarInitials(user, avatar)}
-      color={getUserAvatarColor(user, avatar)}
-    />
-  );
+  return <EuiAvatar name="" aria-label={label} size="s" {...imageProps} />;
 };
