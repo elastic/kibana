@@ -473,6 +473,7 @@ export class AgentBuilderPlugin implements Plugin<
           if (core.application.secondary.isOpen()) {
             core.application.secondary.close();
           } else if (core.application.secondary.canDock()) {
+            // POC: assumes Agent Builder is the only dockable app; Milestone 2 should match AGENTBUILDER_APP_ID.
             return;
           } else {
             openSidebarInternal(options);

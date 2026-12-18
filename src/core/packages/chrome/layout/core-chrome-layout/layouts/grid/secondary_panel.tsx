@@ -23,7 +23,7 @@ import {
   type UseEuiTheme,
 } from '@elastic/eui';
 import { layoutVar, layoutVarName } from '@kbn/ui-chrome-layout';
-import type { SecondaryApplicationStart } from '@kbn/core-application-browser';
+import type { SecondaryApplicationStart, SecondaryViewMode } from '@kbn/core-application-browser';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
 const VIEW_MODE_SHORTCUT = IS_MAC ? '⇧⌘;' : 'Ctrl+Shift+;';
@@ -278,8 +278,6 @@ export function useSecondaryPanel(
 
   return { isOpen, canDock, width, isResizing, onResizeStart };
 }
-
-export type SecondaryViewMode = 'sideBySide' | 'full';
 
 interface SecondaryPanelToolbarProps {
   viewMode: SecondaryViewMode;

@@ -148,6 +148,7 @@ export function createSecondaryController({
         return savedPrimary;
       }
     }
+    // POC: hardcodes app IDs in Core; Phase 1 should fall back to defaultRoute instead.
     const fallbackAppId =
       ['home', 'discover'].find((id) => {
         const app = availableApps.get(id);
@@ -200,13 +201,14 @@ export function createSecondaryController({
       return;
     }
     const route = getRelativeAppPath(active.memoryHistory.location, active.appRoute);
-    close();
     writeSavedSecondary(storageKey, {
       appId: active.appId,
       path: route,
       isOpen: false,
       mode: 'full',
     });
+    active.unlisten();
+    session$.next(null);
     await navigateToApp(active.appId, { path: route });
   };
 

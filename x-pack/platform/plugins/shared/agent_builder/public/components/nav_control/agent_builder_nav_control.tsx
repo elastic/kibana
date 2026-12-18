@@ -28,6 +28,7 @@ import type { AgentBuilderPluginStart, AgentBuilderStartDependencies } from '../
 import { useUiPrivileges } from '../../application/hooks/use_ui_privileges';
 
 const isSemicolon = (event: KeyboardEvent) => event.code === 'Semicolon' || event.key === ';';
+// POC: infers project rail collapsed state from hardcoded widths; Phase 1 should read it from chrome.sideNav or topContent.
 const SIDE_NAV_COLLAPSED_WIDTH = 48;
 const SIDE_NAV_COLLAPSED_WITH_PANEL_WIDTH = 48 + 248;
 
