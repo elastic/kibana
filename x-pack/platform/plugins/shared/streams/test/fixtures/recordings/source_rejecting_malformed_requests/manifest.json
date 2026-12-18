@@ -1,0 +1,17 @@
+{
+  "description": "The default unit publishes, then valid traffic mixed with malformed requests that the source rejects with HTTP 400. Destinations stay healthy. Recorded on 2026-12-18.",
+  "run": "bash /private/tmp/claude-501/s/971135371020/scratchpad/run_source_400.sh",
+  "window": {
+    "start": "2026-12-18T20:30:00.000Z",
+    "end": "2026-12-18T20:50:20.000Z"
+  },
+  "metrics": {
+    "stream": "metrics-streams.otel-default",
+    "unitId": "default",
+    "documents": 180
+  },
+  "distributor": {
+    "exchanges": 2
+  },
+  "expectedStats": "The real _stats answer for the window, series included."
+}

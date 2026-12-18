@@ -8,6 +8,8 @@
 import {
   findExchange,
   getRequestKey,
+  redactRecording,
+  SEALED_PLACEHOLDER,
   toPathTemplate,
   type DistributorRecording,
   type RecordedExchange,
@@ -71,6 +73,34 @@ describe('getRequestKey', () => {
   it('keeps a body that is not JSON as text', () => {
     expect(getRequestKey('not json')).not.toBe('');
     expect(getRequestKey('not json')).toBe(getRequestKey('not json'));
+  });
+});
+
+describe('redactRecording', () => {
+  const compiled = (sealed: string): string =>
+    JSON.stringify({
+      compiled_config: `config:\n  - name: api_key\n    sealed: ${sealed}\n  - name: index`,
+    });
+
+  it('replaces every sealed credential and keeps the rest of the answer', () => {
+    const recording: DistributorRecording = {
+      version: 1,
+      exchanges: [
+        exchange({
+          body: compiled('v1.20261218_182209_5ccd0c97.c0ZneFHrcLtUuiSc.ZLZtrk_MTtGfI93'),
+        }),
+      ],
+    };
+
+    expect(redactRecording(recording).exchanges[0].body).toBe(
+      compiled(SEALED_PLACEHOLDER.replace('sealed: ', ''))
+    );
+  });
+
+  it('leaves a recording without sealed credentials as it is', () => {
+    const recording: DistributorRecording = { version: 1, exchanges: [exchange({})] };
+
+    expect(redactRecording(recording)).toStrictEqual(recording);
   });
 });
 

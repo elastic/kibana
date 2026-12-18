@@ -15,6 +15,7 @@ import { findExchange, type DistributorRecording } from './recording';
 import {
   RECORD_START_PATH,
   RECORD_STOP_PATH,
+  RECORD_UNIT_PARAM,
   startRecordingProxy,
   type RecordingProxy,
 } from './recording_proxy';
@@ -104,6 +105,15 @@ describe('startRecordingProxy', () => {
       findExchange(recording, { method: 'PUT', path: '/v1/units/another-id', body: PUT_BODY })
         .exchange?.status
     ).toBe(204);
+  });
+
+  it('keeps only the PUTs of the unit it records, not the republish of other units', async () => {
+    await send(`${RECORD_START_PATH}?${RECORD_UNIT_PARAM}=default`, { method: 'POST' });
+    await send('/v1/units/reuse-test', { method: 'PUT', body: '{"unit_yaml":"other"}' });
+    await send('/v1/units/default', { method: 'PUT', body: PUT_BODY });
+    const { exchanges } = await stop();
+
+    expect(exchanges.map(({ request }) => request)).toEqual([{ unit_yaml: 'sources: []' }]);
   });
 
   it('keeps the request without volatile fields and only the replay headers', async () => {

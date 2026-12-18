@@ -97,8 +97,8 @@ describe('runRecord', () => {
         calls.push(`run ${command}`);
         return 0;
       },
-      startCapture: async () => {
-        calls.push('start');
+      startCapture: async (unitId) => {
+        calls.push(`start ${unitId}`);
       },
       stopCapture: async () => {
         calls.push('stop');
@@ -124,7 +124,13 @@ describe('runRecord', () => {
 
     await runRecord({ options, deps });
 
-    expect(calls).toStrictEqual(['start', 'run publish && traffic', 'sleep 45000', 'stop', 'save']);
+    expect(calls).toStrictEqual([
+      'start default',
+      'run publish && traffic',
+      'sleep 45000',
+      'stop',
+      'save',
+    ]);
     expect(Object.keys(written).sort()).toStrictEqual(
       ['distributor.json', 'expected_stats.json', 'manifest.json', 'unit.json'].map((file) =>
         join(directory, file)
@@ -132,6 +138,21 @@ describe('runRecord', () => {
     );
     expect(written[join(directory, 'expected_stats.json')]).toStrictEqual({
       components: { 'es-prod': { series: [1], value: 2 } },
+    });
+  });
+
+  it('writes the description that the user gave into the manifest', async () => {
+    const { deps, written } = createDeps();
+    const described = resolveRecordOptions({
+      name: 'demo',
+      run: 'publish && traffic',
+      description: 'Every destination rejects events with authentication errors.',
+    });
+
+    await runRecord({ options: described, deps });
+
+    expect(written[join(directory, 'manifest.json')]).toMatchObject({
+      description: 'Every destination rejects events with authentication errors.',
     });
   });
 
