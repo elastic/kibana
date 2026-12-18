@@ -10,7 +10,11 @@ import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import React from 'react';
-import { DREAMING_DISABLED, type AiIndexDreamingConfig } from '../../../../../common/dreaming';
+import {
+  DREAMING_DISABLED,
+  maintenanceConfigOf,
+  type AiIndexDreamingConfig,
+} from '../../../../../common/dreaming';
 import type { AiIndexHttpItem } from '../../../../../common/http_api/ai_indices';
 import type { BudgetTier } from '../../../../../common/run_settings_model';
 import { useAiIndexDreaming } from '../../../hooks/use_ai_index_dreaming';
@@ -20,6 +24,7 @@ import { loadErrorTitle } from '../../dreaming_setup/translations';
 import { DreamingInstructionsRow } from './dreaming_instructions_row';
 import { DreamingLearnsRows } from './dreaming_learns_rows';
 import { DreamingStatusHeader } from './dreaming_status_header';
+import { MaintenanceSettings } from './maintenance_settings';
 import { SettingsRow } from './settings_row';
 import { useSaveBarSection } from './settings_save_bar';
 import { StartingPointSelect } from './starting_point_select';
@@ -34,6 +39,18 @@ const startingPointDescription = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.dreaming.startingPointDescription',
   {
     defaultMessage: 'Fills instructions and types for a common use. You can change both after.',
+  }
+);
+
+const tidyUpTitle = i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.maintenance.title', {
+  defaultMessage: 'Tidy up',
+});
+
+const tidyUpDescription = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.dreaming.maintenance.help',
+  {
+    defaultMessage:
+      'Merges duplicates, settles contradictions and removes items whose memories are gone. Items a person edited are only changed when a person decides so in review.',
   }
 );
 
@@ -113,6 +130,18 @@ const DreamingContent = ({ aiIndexId, dreaming, isSetUp, shownTier }: DreamingCo
         isDisabled={editor.isSaving || isSaving}
         {...(editor.suggestedEntities && { suggestedEntities: editor.suggestedEntities })}
       />
+      {isSetUp && maintenanceConfigOf(dreaming.maintenance).enabled && (
+        <>
+          <EuiHorizontalRule margin="m" />
+          <SettingsRow title={tidyUpTitle} description={tidyUpDescription}>
+            <MaintenanceSettings
+              conflictResolution={editor.conflictResolution}
+              onChange={editor.setConflictResolution}
+              isDisabled={editor.isSaving || isSaving}
+            />
+          </SettingsRow>
+        </>
+      )}
       {editor.draftError && (
         <>
           <EuiSpacer size="m" />

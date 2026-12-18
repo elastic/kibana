@@ -152,7 +152,7 @@ export interface MaintenanceConflictOverrides {
 export interface DreamingMaintenanceConfig {
   /** Whether maintenance runs on its schedule. */
   enabled: boolean;
-  /** Defaults to `report`. */
+  /** Defaults to `apply`. */
   mode?: MaintenanceMode;
   /** How often maintenance runs. Defaults to {@link DEFAULT_MAINTENANCE_INTERVAL}. */
   schedule?: { interval: string };
@@ -186,8 +186,8 @@ export type ResolvedMaintenanceConfig = Required<
 export const maintenanceConfigOf = (
   maintenance: DreamingMaintenanceConfig | undefined
 ): ResolvedMaintenanceConfig => ({
-  enabled: maintenance?.enabled ?? false,
-  mode: maintenance?.mode ?? 'report',
+  enabled: maintenance?.enabled ?? true,
+  mode: maintenance?.mode ?? 'apply',
   schedule: { interval: maintenance?.schedule?.interval ?? DEFAULT_MAINTENANCE_INTERVAL },
   neighbors: maintenance?.neighbors ?? DEFAULT_MAINTENANCE_NEIGHBORS,
   sweep_size: maintenance?.sweep_size ?? DEFAULT_MAINTENANCE_SWEEP_SIZE,
@@ -274,7 +274,7 @@ export interface AiIndexDreamingConfig {
    * also link to the entities they are about, with the built-in `about` type.
    */
   relationships?: DreamingRelationshipType[] | null;
-  /** Missing: maintenance does not run. */
+  /** Missing: maintenance runs with its defaults. */
   maintenance?: DreamingMaintenanceConfig;
 }
 

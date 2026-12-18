@@ -39,6 +39,7 @@ export {
   MANAGED_WORKFLOW_SOLUTIONS,
 } from './types';
 export {
+  ACTION_NON_RETRYABLE_ERROR_TYPE,
   ACTION_WORKFLOW_INPUT,
   ACTION_WORKFLOW_TAG,
   actionApprovalPolicySchema,

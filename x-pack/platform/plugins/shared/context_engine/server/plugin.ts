@@ -33,12 +33,15 @@ import type {
 import type { KiVerifierWorkflowRunner } from './ki_verification';
 import { registerFeatures } from './features';
 import { registerAiIndexRoutes } from './routes/ai_indices';
+import { installActionWorkflows } from './proposals/install_action_workflows';
+import type { ProposalsProvider } from './proposals/provider';
 import { registerAiIndexExportRoute } from './routes/ai_index_export';
 import { registerAutomationSuggestionRoutes } from './routes/automation_suggestions';
 import { registerSessionEventsRoutes } from './routes/session_events';
 import { registerRecallRoutes } from './routes/recall';
 import { registerSessionMemoryRoutes } from './routes/session_memory';
 import { registerSessionMemoryListRoute } from './routes/session_memory_list';
+import { registerReviewItemRoutes } from './routes/review_items';
 import { registerSignalRoutes } from './routes/signals';
 import { registerSpendRoutes } from './routes/spend';
 import { SpendService, createPriceCatalog, createWorkflowExecutionsSpendSource } from './spend';
@@ -113,6 +116,7 @@ export class ContextEnginePlugin implements Plugin<
   private runSettingsService?: RunSettingsService;
   /** Captured at setup because the schedule service, built at start, enables workflows with it. */
   private workflowsManagement?: WorkflowEnablementApi;
+  private proposalsProvider?: ProposalsProvider;
   private isFeedbackLoopEnabled: () => Promise<boolean> = async () => false;
   private isGlobalMemoryEnabled: () => Promise<boolean> = async () => false;
   private readonly aiIndexRegistry = new AiIndexRegistry();
@@ -424,6 +428,7 @@ export class ContextEnginePlugin implements Plugin<
       isDreamingAvailable,
       checkWritePrivilege,
       verifyKi,
+      getProposalsProvider: () => this.proposalsProvider,
       feedbackAnalysis: {
         getAiIndexService,
         getImprovementsService,
@@ -501,9 +506,26 @@ export class ContextEnginePlugin implements Plugin<
       return contextEngineStart.getRecallClient(request);
     };
     registerRecallRoutes({ router, logger: this.logger.get('recall'), getRecallClient });
+    registerReviewItemRoutes({
+      router,
+      logger: this.logger.get('routes'),
+      getAiIndexService,
+      getProposalsProvider: () => this.proposalsProvider,
+      getSessionMemoryService: async () => {
+        const [coreStart] = await coreSetup.getStartServices();
+        return createSessionMemoryService(coreStart.elasticsearch.client.asInternalUser);
+      },
+      isMemoryEnabled,
+    });
 
     return {
       registerAiIndex: (id, properties) => this.aiIndexRegistry.register(id, properties),
+      registerProposalsProvider: (provider) => {
+        if (this.proposalsProvider) {
+          throw new Error('A proposals provider is already registered for the Context Engine');
+        }
+        this.proposalsProvider = provider;
+      },
     };
   }
 
@@ -687,14 +709,22 @@ export class ContextEnginePlugin implements Plugin<
       recordCreatedWhilePaused: createPausedSnapshotRecorder(() => aiIndexService),
     });
 
+    const getManagedWorkflowsClient = () =>
+      startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER);
+    // Changes left for a person are put up as proposals that run these, so they are only needed
+    // with proposals. Installed before the upgrade, which removes the static workflows not installed.
+    const actionWorkflowsInstalled = this.proposalsProvider
+      ? installActionWorkflows({ logger: this.logger, getManagedWorkflowsClient })
+      : Promise.resolve();
     // Not awaited: it backfills the batch workflows, then upgrades the stored workflows, and logs
     // its own failures.
-    void upgradeManagedWorkflows({
-      logger: this.logger,
-      installMissingBatchWorkflows: () => dreamingScheduleService.installMissingBatchWorkflows(),
-      getManagedWorkflowsClient: () =>
-        startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
-    });
+    void actionWorkflowsInstalled.then(() =>
+      upgradeManagedWorkflows({
+        logger: this.logger,
+        installMissingBatchWorkflows: () => dreamingScheduleService.installMissingBatchWorkflows(),
+        getManagedWorkflowsClient,
+      })
+    );
 
     const soClient = coreStart.savedObjects.createInternalRepository();
     const globalUiSettings = coreStart.uiSettings.globalAsScopedToClient(soClient);

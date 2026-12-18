@@ -101,6 +101,8 @@ export interface ApplyContext {
    * Each KI keeps its own permissions. `own` accepts any KI.
    */
   audience?: { permissions?: KiPermissions } | 'own';
+  /** A person decided the writes, so they may rewrite and tombstone KIs a person edited. */
+  personDecided?: boolean;
   abortSignal?: AbortSignal;
   /** Collects the writes by KI id instead of storing them. */
   dryRun?: Map<string, PlannedWrite>;
@@ -233,13 +235,15 @@ const withDerivedPermissions =
     build: BuildDocument
   ): BuildPermittedDocument =>
   (current) => {
-    const { spaceId, memoryPermissions, audience } = context;
+    const { spaceId, memoryPermissions, audience, personDecided = false } = context;
     if (audience !== undefined) {
       if (current && !fitsAudience(audience, current.permissions)) {
         return 'rejected';
       }
       const built = build(current);
-      return built && current && isPersonEdited(current) ? keepPersonEdits(current, built) : built;
+      return built && current && isPersonEdited(current) && !personDecided
+        ? keepPersonEdits(current, built)
+        : built;
     }
     const cited = new Set(current ? citedMemoryIds(current) : []);
     const sources = sourceMemoryIds.filter((id) => memoryPermissions.has(id) || !cited.has(id));
@@ -549,10 +553,10 @@ const deletable = async (
     return 'skipped';
   }
   const source = revision.source as DreamedKi;
-  if (isPersonEdited(source)) {
+  const { audience, personDecided = false } = context;
+  if (isPersonEdited(source) && !personDecided) {
     return 'person_edited';
   }
-  const { audience } = context;
   const fits =
     audience !== undefined
       ? fitsAudience(audience, source.permissions)

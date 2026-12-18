@@ -12,6 +12,7 @@ export const CONTEXT_ENGINE_PATHS = {
   detailKnowledgeDocuments: '/ai_index/:id/knowledge_documents',
   /** A selected Knowledge document: backing index in the path, document id in `?doc=`. */
   detailKnowledgeDocument: '/ai_index/:id/knowledge_documents/:index',
+  detailReviewItems: '/ai_index/:id/review_items',
   detailSettings: '/ai_index/:id/settings',
   /** The page that used to set up dreaming; it redirects to the AI index Overview. */
   dreamingTemplate: '/ai_index/:id/dreaming_template',
@@ -30,6 +31,8 @@ export const getAiIndexSourcesPath = (id: string): string => `/ai_index/${id}/so
 
 export const getAiIndexKnowledgeDocumentsPath = (id: string): string =>
   `/ai_index/${id}/knowledge_documents`;
+
+export const getAiIndexReviewItemsPath = (id: string): string => `/ai_index/${id}/review_items`;
 
 export const getAiIndexSettingsPath = (id: string): string => `/ai_index/${id}/settings`;
 
