@@ -42,6 +42,7 @@
     "@kbn/inference-common",
     "@kbn/std",
     "@kbn/safer-lodash-set",
-    "@kbn/securitysolution-utils"
+    "@kbn/securitysolution-utils",
+    "@kbn/zod"
   ]
 }
