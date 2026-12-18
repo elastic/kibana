@@ -42,6 +42,11 @@ import type {
 import { FleetNotFoundError } from '../../errors';
 import * as AgentService from '../../services/agents';
 import { fetchAndAssignAgentMetrics } from '../../services/agents/agent_metrics';
+import {
+  getVersionSummaryAggregations,
+  parseVersionSummaryAggregation,
+} from '../../services/agents/version_summary';
+import { isAgentListOverviewEnabled } from '../../services/utils/agent_list_overview';
 import { getPendingRestartActions } from '../../services/agents/pending_restart';
 import { throwIfAgentInAgentlessPolicy } from '../../services/agents/hosted_agent';
 import { getAgentStatusForAgentPolicy } from '../../services/agents';
@@ -265,6 +270,10 @@ export const getAgentsHandler: FleetRequestHandler<
     }
   }
 
+  // The version summary is part of the agent list overview, which is gated by a feature flag.
+  const withVersionSummary =
+    request.query.getVersionSummary && (await isAgentListOverviewEnabled(context));
+
   const agentRes = await agentClient.asCurrentUser.listAgents({
     page: request.query.page,
     perPage: request.query.perPage,
@@ -279,10 +288,14 @@ export const getAgentsHandler: FleetRequestHandler<
     pitId: request.query.pitId,
     pitKeepAlive: request.query.pitKeepAlive,
     getStatusSummary: request.query.getStatusSummary,
+    ...(withVersionSummary ? { aggregations: getVersionSummaryAggregations() } : {}),
   });
 
   const { total, page, perPage, statusSummary, pit } = agentRes;
   let { agents } = agentRes;
+  const versionSummaryResult = withVersionSummary
+    ? parseVersionSummaryAggregation(agentRes.aggregations)
+    : undefined;
 
   // Assign metrics
   if (request.query.withMetrics) {
@@ -303,6 +316,13 @@ export const getAgentsHandler: FleetRequestHandler<
     ...(lastAgent && lastAgent.sort ? { nextSearchAfter: JSON.stringify(lastAgent.sort) } : {}),
     ...(pit ? { pit } : {}),
     ...(statusSummary ? { statusSummary } : {}),
+    ...(versionSummaryResult
+      ? {
+          versionSummary: versionSummaryResult.versionSummary,
+          versionSummaryOtherAgents: versionSummaryResult.otherAgents,
+          agentPolicyIds: versionSummaryResult.policyIds,
+        }
+      : {}),
   };
   return response.ok({ body });
 };

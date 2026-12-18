@@ -29,6 +29,10 @@ export const AgentTableHeader: React.FunctionComponent<{
   setSelectedAgents: (agents: Agent[]) => void;
   clearFilters: () => void;
   isUsingFilter: boolean;
+  /** Hide the badges with the number of agents by status: the insights panel shows them. */
+  hideStatusLegend?: boolean;
+  /** Shown at the end of the row, where the status legend is. */
+  endContent?: React.ReactNode;
 }> = ({
   agentStatus,
   totalAgents,
@@ -41,10 +45,12 @@ export const AgentTableHeader: React.FunctionComponent<{
   setSelectedAgents,
   clearFilters,
   isUsingFilter,
+  hideStatusLegend = false,
+  endContent,
 }) => {
   return (
     <>
-      <EuiFlexGroup justifyContent="spaceBetween" gutterSize="m">
+      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" gutterSize="m">
         <EuiFlexGroup justifyContent="flexStart" alignItems="center" gutterSize="s">
           <EuiFlexItem grow={false}>
             <AgentsSelectionStatus
@@ -70,7 +76,8 @@ export const AgentTableHeader: React.FunctionComponent<{
           ) : null}
         </EuiFlexGroup>
         <EuiFlexItem grow={false}>
-          {agentStatus && <AgentStatusBadges agentStatus={agentStatus} />}
+          {endContent ??
+            (agentStatus && !hideStatusLegend && <AgentStatusBadges agentStatus={agentStatus} />)}
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="s" />

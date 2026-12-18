@@ -150,6 +150,12 @@ describe('Fleet - isAgentUpgradeAvailable', () => {
       isAgentUpgradeAvailable(getAgent({ version: '7.9.0-SNAPSHOT', upgradeable: true }), '7.9.0')
     ).toBe(false);
   });
+  it('does not throw, and returns false, when the agent has no version', () => {
+    const agent = getAgent({ version: '7.9.0', upgradeable: true });
+    delete agent.local_metadata.elastic.agent.version;
+
+    expect(isAgentUpgradeAvailable(agent, '8.0.0')).toBeFalsy();
+  });
 });
 describe('Fleet - isAgentUpgradeable', () => {
   it('returns false if agent reports upgradeable, but agent is unenrolling', () => {

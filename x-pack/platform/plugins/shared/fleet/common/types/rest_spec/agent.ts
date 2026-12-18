@@ -30,13 +30,27 @@ export interface GetAgentsRequest {
     openPit?: boolean;
     pitId?: string;
     pitKeepAlive?: string;
+    getVersionSummary?: boolean;
   };
+}
+
+export interface AgentVersionSummaryItem {
+  /** The agent version as reported by the agent, or `__unknown__` when it reports none. */
+  version: string;
+  total: number;
+  statusSummary: Record<AgentStatus, number>;
 }
 
 export interface GetAgentsResponse extends ListResult<Agent> {
   pit?: string;
   nextSearchAfter?: string;
   statusSummary?: Record<AgentStatus, number>;
+  /** Agent counts per version. Only returned when the agent list overview is enabled. */
+  versionSummary?: AgentVersionSummaryItem[];
+  /** Number of agents on versions that are not part of `versionSummary` because of its size cap. */
+  versionSummaryOtherAgents?: number;
+  /** Ids of the policies the agents of the result are enrolled in, most agents first. Returned with `getVersionSummary`. */
+  agentPolicyIds?: string[];
 }
 
 export interface GetAgentTagsResponse {

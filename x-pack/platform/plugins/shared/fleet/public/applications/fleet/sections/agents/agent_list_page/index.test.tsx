@@ -11,14 +11,19 @@ import type { RenderResult } from '@testing-library/react';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import type { GetAgentPoliciesResponse } from '../../../../../../common';
+import { ENABLE_AGENT_LIST_OVERVIEW_FLAG } from '../../../../../../common/constants';
 import { createFleetTestRendererMock } from '../../../../../mock';
 import { sendGetAgentsForRq, sendGetAgentStatus } from '../../../hooks';
 
 import { AgentListPage } from '.';
+import { useAgentInsights } from './hooks/use_agent_insights';
+import { FAILED_UPGRADES_KUERY } from './utils/insight_signals';
 
 jest.mock('../../../../integrations/hooks/use_confirm_force_install', () => ({
   useConfirmForceInstall: jest.fn(),
 }));
+
+jest.mock('./hooks/use_agent_insights');
 
 jest.mock('./hooks/use_missing_encryption_key_callout', () => ({
   useMissingEncryptionKeyCallout: jest.fn().mockReturnValue([true, jest.fn()]),
@@ -188,9 +193,14 @@ jest.mock('./components/add_collector_flyout', () => ({
 
 const mockedSendGetAgentsForRq = sendGetAgentsForRq as jest.Mock;
 const mockedSendGetAgentStatus = sendGetAgentStatus as jest.Mock;
+const mockedUseAgentInsights = jest.mocked(useAgentInsights);
 
-function renderAgentList() {
+function renderAgentList({ isAgentListOverviewEnabled = false } = {}) {
   const renderer = createFleetTestRendererMock();
+  (renderer.startServices.featureFlags.useBooleanValue as jest.Mock).mockImplementation(
+    (flag: string, fallback: boolean) =>
+      flag === ENABLE_AGENT_LIST_OVERVIEW_FLAG ? isAgentListOverviewEnabled : fallback
+  );
 
   const utils = renderer.render(<AgentListPage />);
 
@@ -255,6 +265,274 @@ describe('agent_list_page', () => {
       });
 
       expect(mockedSendGetAgentStatus).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('agent list overview', () => {
+    const mockListResponses = () => {
+      // Drop the responses the previous tests left queued
+      mockedSendGetAgentsForRq.mockReset();
+      mockedSendGetAgentStatus.mockReset();
+      mockedSendGetAgentsForRq.mockResolvedValue({
+        items: mapAgents(['agent1', 'agent2']),
+        total: 2,
+        statusSummary: { online: 2 },
+      });
+      mockedSendGetAgentStatus.mockResolvedValue({
+        data: { results: { inactive: 0 }, totalInactive: 0 },
+      });
+    };
+
+    beforeEach(() => {
+      mockedUseAgentInsights.mockReturnValue({
+        tiles: [
+          {
+            id: 'upgradeProblems',
+            count: 5,
+            failedUpgrades: 5,
+            stuckUpgrades: 0,
+            action: { type: 'kuery', kuery: FAILED_UPGRADES_KUERY },
+          },
+          {
+            id: 'upgradeAvailable',
+            count: 9,
+            versions: 1,
+            action: { type: 'byVersion', behindLatestOnly: true },
+          },
+          {
+            id: 'offline',
+            count: 4,
+            total: 20,
+            action: { type: 'status', statuses: ['unhealthy'] },
+          },
+        ],
+        enrolledAgents: 20,
+        isLoading: false,
+        isError: false,
+      });
+    });
+
+    afterEach(() => {
+      delete (mockSessionState as any).viewMode;
+      delete (mockSessionState as any).insightsCollapsed;
+      mockSessionState.search = '';
+      mockUpdateTableState.mockClear();
+    });
+
+    it('shows no insights panel when the feature flag is off', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: false }));
+      });
+
+      await waitFor(() => {
+        expect(utils.getByText('Showing 2 agents')).toBeInTheDocument();
+      });
+      expect(utils.queryByTestId('fleetInsightsPanel')).not.toBeInTheDocument();
+    });
+
+    it('shows the insights panel when the feature flag is on', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightsPanel')).toBeInTheDocument();
+      });
+      expect(utils.getByTestId('fleetInsightTileCount-upgradeProblems')).toHaveTextContent('5');
+    });
+
+    it('shows the status legend with the flag off and hides it with the flag on', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: false }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('agentStatusLegend')).toBeInTheDocument();
+      });
+      utils.unmount();
+
+      mockListResponses();
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightsPanel')).toBeInTheDocument();
+      });
+      expect(utils.queryByTestId('agentStatusLegend')).not.toBeInTheDocument();
+    });
+
+    it('lists the agents of a tile that has a query, within the search of the list', async () => {
+      mockListResponses();
+      mockSessionState.search = 'tags:prod';
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightTile-upgradeProblems')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightTile-upgradeProblems'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith({
+        viewMode: 'list',
+        search: `(tags:prod) and ${FAILED_UPGRADES_KUERY}`,
+        selectedInsight: {
+          id: 'upgradeProblems',
+          action: { type: 'kuery', kuery: FAILED_UPGRADES_KUERY },
+        },
+        // The Status filter, as it was
+        selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],
+        page: expect.objectContaining({ index: 0 }),
+      });
+    });
+
+    it('does not add the query of a tile to the search a second time', async () => {
+      mockListResponses();
+      mockSessionState.search = FAILED_UPGRADES_KUERY;
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightTile-upgradeProblems')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightTile-upgradeProblems'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith(
+        expect.objectContaining({ search: FAILED_UPGRADES_KUERY })
+      );
+    });
+
+    it('lists the agents with a status for a tile that filters by status', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightTile-offline')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightTile-offline'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith(
+        expect.objectContaining({ viewMode: 'list', selectedStatus: ['unhealthy'] })
+      );
+    });
+
+    it('opens the by version view from the upgrade available tile', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightTile-upgradeAvailable')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightTile-upgradeAvailable'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith({
+        viewMode: 'byVersion',
+        behindLatestOnly: true,
+        selectedInsight: {
+          id: 'upgradeAvailable',
+          action: { type: 'byVersion', behindLatestOnly: true },
+        },
+        search: '',
+        selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],
+      });
+    });
+
+    it('remembers when the insights are collapsed', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightsToggle')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('fleetInsightsToggle'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith({ insightsCollapsed: true });
+    });
+
+    it('shows no view toggle when the feature flag is off', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: false }));
+      });
+
+      await waitFor(() => {
+        expect(utils.getByText('Showing 2 agents')).toBeInTheDocument();
+      });
+      expect(utils.queryByTestId('agentListViewToggle')).not.toBeInTheDocument();
+    });
+
+    it('keeps the list when the feature flag is off even if the by version view was stored', async () => {
+      mockListResponses();
+      (mockSessionState as any).viewMode = 'byVersion';
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: false }));
+      });
+
+      await waitFor(() => {
+        expect(utils.getByText('Showing 2 agents')).toBeInTheDocument();
+      });
+      expect(utils.queryByTestId('agentVersionViewEmpty')).not.toBeInTheDocument();
+    });
+
+    it('switches to the by version view from the toggle when the feature flag is on', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+
+      await waitFor(() => {
+        expect(utils.getByTestId('agentListViewToggle')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        fireEvent.click(utils.getByTestId('agentListViewToggleByVersion'));
+      });
+
+      expect(mockUpdateTableState).toHaveBeenCalledWith({ viewMode: 'byVersion' });
+    });
+
+    it('shows the by version view instead of the table when it is selected', async () => {
+      mockListResponses();
+      (mockSessionState as any).viewMode = 'byVersion';
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+
+      await waitFor(() => {
+        expect(utils.getByTestId('agentVersionViewEmpty')).toBeInTheDocument();
+      });
+      expect(utils.queryByText('Showing 2 agents')).not.toBeInTheDocument();
     });
   });
 

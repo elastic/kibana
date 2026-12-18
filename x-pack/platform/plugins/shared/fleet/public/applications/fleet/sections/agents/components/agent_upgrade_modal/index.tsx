@@ -74,6 +74,11 @@ export interface AgentUpgradeAgentModalProps {
   agentCount: number;
   isScheduled?: boolean;
   isUpdating?: boolean;
+  /**
+   * Called once a bulk upgrade is created, with the id of the action that tracks it. Not called
+   * when a single agent is upgraded directly.
+   */
+  onActionCreated?: (action: { actionId: string; version: string; agentCount: number }) => void;
 }
 
 const getVersion = (version: Array<EuiComboBoxOptionOption<string>>) => version[0]?.value as string;
@@ -92,6 +97,7 @@ export const AgentUpgradeAgentModal: React.FunctionComponent<AgentUpgradeAgentMo
   agentCount,
   isScheduled = false,
   isUpdating = false,
+  onActionCreated,
 }) => {
   const confirmModalTitleId = useGeneratedHtmlId();
 
@@ -340,7 +346,7 @@ export const AgentUpgradeAgentModal: React.FunctionComponent<AgentUpgradeAgentMo
       setIsSubmitting(true);
       const getQuery = (agentsOrQuery: Agent[] | string) =>
         Array.isArray(agentsOrQuery) ? agentsOrQuery.map((agent) => agent.id) : agentsOrQuery;
-      const { error } =
+      const { data, error } =
         isSingleAgent &&
         !isScheduled &&
         isAgentUpgradeableToVersion(agents[0], selectedVersion[0].value)
@@ -363,6 +369,10 @@ export const AgentUpgradeAgentModal: React.FunctionComponent<AgentUpgradeAgentMo
       }
 
       setIsSubmitting(false);
+
+      if (onActionCreated && data && 'actionId' in data) {
+        onActionCreated({ actionId: data.actionId, version, agentCount });
+      }
 
       notifications.toasts.addSuccess(
         i18n.translate('xpack.fleet.upgradeAgents.successNotificationTitle', {

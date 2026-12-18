@@ -429,6 +429,54 @@ describe('AgentUpgradeAgentModal', () => {
       );
     });
 
+    it('should report the action created by a bulk upgrade', async () => {
+      mockSendPostBulkAgentUpgrade.mockResolvedValue({ data: { actionId: 'action-1' } });
+      const onActionCreated = jest.fn();
+      const { utils } = renderAgentUpgradeAgentModal({
+        agents: '*',
+        agentCount: 3,
+        onActionCreated,
+      });
+
+      const btn = utils.getByTestId('confirmModalConfirmButton');
+      await waitFor(() => {
+        expect(btn).toBeEnabled();
+      });
+
+      await act(async () => {
+        fireEvent.click(btn);
+      });
+
+      await waitFor(() => {
+        expect(onActionCreated).toHaveBeenCalledWith({
+          actionId: 'action-1',
+          version: expect.any(String),
+          agentCount: 3,
+        });
+      });
+    });
+
+    it('should not report an action when the upgrade fails', async () => {
+      mockSendPostBulkAgentUpgrade.mockResolvedValue({ error: { statusCode: 500, message: 'x' } });
+      const onActionCreated = jest.fn();
+      const { utils } = renderAgentUpgradeAgentModal({
+        agents: '*',
+        agentCount: 3,
+        onActionCreated,
+      });
+
+      const btn = utils.getByTestId('confirmModalConfirmButton');
+      await waitFor(() => {
+        expect(btn).toBeEnabled();
+      });
+
+      await act(async () => {
+        fireEvent.click(btn);
+      });
+
+      expect(onActionCreated).not.toHaveBeenCalled();
+    });
+
     it('should disable submit button if no agents stuck updating', () => {
       const { utils } = renderAgentUpgradeAgentModal({
         agents: [
