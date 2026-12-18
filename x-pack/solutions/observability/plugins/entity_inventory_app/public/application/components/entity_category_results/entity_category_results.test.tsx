@@ -345,11 +345,15 @@ describe('EntityCategoryResults', () => {
   it('leaves out a type whose id looks like the category but declares none', async () => {
     const fixtureClient = createFixtureEntityInventoryApiClient();
     const { types } = await fixtureClient.getTypes({});
-    const deployment = types.find(({ type }) => type === 'k8s.deployment')!;
     const getTypes = async () => ({
       types: [
         ...types,
-        { ...deployment, type: 'k8s.statefulset', name: 'K8s StatefulSet', category: undefined },
+        {
+          ...K8S_DEPLOYMENT_TYPE_FIXTURE,
+          type: 'k8s.statefulset',
+          name: 'K8s StatefulSet',
+          category: undefined,
+        },
       ],
     });
     const getEntities = jest.fn(fixtureClient.getEntities);
