@@ -4390,6 +4390,7 @@ describe('CasesService', () => {
         // carries `external_service.connector_id` into the strict mapping.
         const persistedSO = createCaseSavedObjectResponse({
           externalService: createExternalService({ connector_id: 'push-connector-1' }),
+          overrides: { observables: [], total_observables: 75 },
         });
         const externalModelOriginalCase = transformSavedObjectToExternalModel(persistedSO);
 
@@ -4417,6 +4418,7 @@ describe('CasesService', () => {
         // string external-model values.
         expect(dispatchedDoc.attributes.status).toBe(CasePersistedStatus.OPEN);
         expect(dispatchedDoc.attributes.severity).toBe(CasePersistedSeverity.LOW);
+        expect(dispatchedDoc.attributes.total_observables).toBe(75);
 
         // connector_id must not appear — it's stored as a reference, not a
         // mapping field. Its presence in the doc triggers a
@@ -4431,6 +4433,7 @@ describe('CasesService', () => {
         // synthesize-from-originalCase pattern and need the same fix.
         const persistedSO = createCaseSavedObjectResponse({
           externalService: createExternalService({ connector_id: 'push-connector-2' }),
+          overrides: { observables: [], total_observables: 80 },
         });
         const externalModelOriginalCase = transformSavedObjectToExternalModel(persistedSO);
 
@@ -4466,6 +4469,7 @@ describe('CasesService', () => {
 
         expect(dispatchedDoc.attributes.status).toBe(CasePersistedStatus.OPEN);
         expect(dispatchedDoc.attributes.severity).toBe(CasePersistedSeverity.LOW);
+        expect(dispatchedDoc.attributes.total_observables).toBe(80);
         expect(dispatchedDoc.attributes.external_service).not.toHaveProperty('connector_id');
       });
     });

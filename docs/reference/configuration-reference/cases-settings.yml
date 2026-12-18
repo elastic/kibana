@@ -35,6 +35,8 @@ groups:
       - setting: xpack.cases.analytics.index.enabled
         description: |
           Set to `true` to enable the Cases analytics index, which stores case data in a dedicated index for analytics purposes.
+
+          {applies_to}`stack: ga 9.7+` This index might not include all of a case's observables. To get the same observables as the case API, plus the total number of observables on each case, use the `.cases` index described in [Case analytics indices](docs-content://explore-analyze/cases/case-analytics-indices.md).
         datatype: bool
         default: false
         applies_to:
