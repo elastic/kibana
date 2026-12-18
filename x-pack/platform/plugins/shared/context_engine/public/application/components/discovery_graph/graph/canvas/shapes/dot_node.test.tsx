@@ -89,25 +89,11 @@ describe('DotNode', () => {
     expect(screen.getByRole('img', { name: KI_DATA.label })).toBeInTheDocument();
   });
 
-  it('sets title when the label is not shown', () => {
-    mockUseIsLargeOnScreen.mockReturnValue(false);
-
-    renderDotNode(KI_DATA);
-
-    expect(screen.getByRole('img', { name: KI_DATA.label })).toHaveAttribute(
-      'title',
-      KI_DATA.label
-    );
-    expect(screen.queryByText(KI_DATA.label)).not.toBeInTheDocument();
-  });
-
   it('shows the visible label only when isLabelVisible and useIsLargeOnScreen are true', () => {
     mockUseIsLargeOnScreen.mockReturnValue(true);
 
     renderDotNode(KI_DATA);
 
-    const img = screen.getByRole('img', { name: KI_DATA.label });
-    expect(img).not.toHaveAttribute('title');
     expect(screen.getByText(KI_DATA.label)).toBeInTheDocument();
     expect(mockUseIsLargeOnScreen).toHaveBeenCalledWith(KI_DATA.r, LEVELS.ki.labelMinRadiusPx);
   });
@@ -117,10 +103,6 @@ describe('DotNode', () => {
 
     renderDotNode({ ...KI_DATA, isLabelVisible: false });
 
-    expect(screen.getByRole('img', { name: KI_DATA.label })).toHaveAttribute(
-      'title',
-      KI_DATA.label
-    );
     expect(screen.queryByText(KI_DATA.label)).not.toBeInTheDocument();
   });
 
@@ -190,7 +172,6 @@ describe('DotNode', () => {
 
     expect(screen.getByTestId('contextDiscoveryGraphKiSelectedLabel')).toBeInTheDocument();
     expect(screen.getByText(KI_DATA.label)).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: KI_DATA.label })).not.toHaveAttribute('title');
   });
 
   it.each([

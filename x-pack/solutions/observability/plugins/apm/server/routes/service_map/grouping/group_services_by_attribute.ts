@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AttributeGroupingSource, ServiceGroupingStrategy } from '@kbn/apm-types';
+import type { AttributeGroupingSource, ServiceGroupingPartition } from '@kbn/apm-types';
 import { NO_VALUE_GROUP_ID } from './constants';
 import { assignGroups } from './utils';
 
@@ -16,7 +16,7 @@ import { assignGroups } from './utils';
  * attribute, so a service called by everyone still sits with its value.
  *
  * `assignment[i]` is the index in `groups` of `services[i]`, and groups are listed in the order
- * their first service appears. Whether the grouping reads well, `passes`, is for the caller to add.
+ * their first service appears. Whether the grouping reads well is for the caller to judge.
  */
 export function groupServicesByAttribute({
   source,
@@ -26,7 +26,7 @@ export function groupServicesByAttribute({
   source: AttributeGroupingSource;
   services: readonly string[];
   valueOfService: (service: string) => string | undefined;
-}): Omit<ServiceGroupingStrategy, 'passes'> {
+}): ServiceGroupingPartition {
   const { groups, assignment } = assignGroups({
     services,
     groupOf: (service) => {

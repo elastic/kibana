@@ -57,8 +57,6 @@ const DotNodeComponent = ({ data, selected }: NodeProps<DiscoveryFlowNode>): Rea
       <div
         role="img"
         aria-label={label}
-        // Without a visible label, hovering the dot still tells what it is.
-        title={!selected && !showLabel ? label : undefined}
         css={css({
           width: `${2 * dotR}px`,
           aspectRatio: '1',

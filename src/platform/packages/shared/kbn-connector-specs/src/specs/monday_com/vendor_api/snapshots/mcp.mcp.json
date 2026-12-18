@@ -1,0 +1,489 @@
+{
+  "tools": [
+    {
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "boardId": {
+            "type": "number"
+          },
+          "columnValues": {
+            "type": "string"
+          },
+          "createLabelsIfMissing": {
+            "type": "boolean"
+          },
+          "itemId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "boardId",
+          "itemId",
+          "columnValues"
+        ],
+        "type": "object"
+      },
+      "name": "change_item_column_values"
+    },
+    {
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "boardId": {
+            "type": "number"
+          },
+          "columnValues": {
+            "type": "string"
+          },
+          "createLabelsIfMissing": {
+            "type": "boolean"
+          },
+          "duplicateFromItemId": {
+            "type": "number"
+          },
+          "groupId": {
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "parentItemId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "boardId",
+          "name",
+          "columnValues"
+        ],
+        "type": "object"
+      },
+      "name": "create_item"
+    },
+    {
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "target_id": {
+            "type": "string"
+          },
+          "target_type": {
+            "enum": [
+              "Post",
+              "Project"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "target_id",
+          "text",
+          "target_type"
+        ],
+        "type": "object"
+      },
+      "name": "create_notification"
+    },
+    {
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "number"
+          },
+          "mentionsList": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "itemId",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "create_update"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "boardId": {
+            "type": "number"
+          },
+          "filters": {
+            "additionalProperties": false,
+            "properties": {
+              "columns": {
+                "additionalProperties": false,
+                "properties": {
+                  "ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "only": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "views": {
+                "additionalProperties": false,
+                "properties": {
+                  "ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "names": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "only": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "includeKnowledge": {
+            "type": "boolean"
+          },
+          "includeSubscribers": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "boardId"
+        ],
+        "type": "object"
+      },
+      "name": "get_board_info"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "boardId": {
+            "type": "number"
+          },
+          "columnIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "filters": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "columnId": {
+                  "type": "string"
+                },
+                "compareAttribute": {
+                  "type": "string"
+                },
+                "compareValue": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "items": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  ]
+                },
+                "operator": {
+                  "default": "any_of",
+                  "enum": [
+                    "any_of",
+                    "between",
+                    "contains_terms",
+                    "contains_text",
+                    "ends_with",
+                    "greater_than",
+                    "greater_than_or_equals",
+                    "is_empty",
+                    "is_not_empty",
+                    "lower_than",
+                    "lower_than_or_equal",
+                    "not_any_of",
+                    "not_contains_text",
+                    "starts_with",
+                    "within_the_last",
+                    "within_the_next"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "columnId",
+                "compareValue"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "filtersOperator": {
+            "default": "and",
+            "enum": [
+              "and",
+              "or"
+            ],
+            "type": "string"
+          },
+          "includeColumns": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeGroup": {
+            "default": true,
+            "type": "boolean"
+          },
+          "includeItemDescription": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeSubItems": {
+            "default": false,
+            "type": "boolean"
+          },
+          "itemIds": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 500,
+            "minimum": 1,
+            "type": "number"
+          },
+          "orderBy": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "columnId": {
+                  "type": "string"
+                },
+                "direction": {
+                  "default": "asc",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "columnId"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "searchTerm": {
+            "type": "string"
+          },
+          "subItemLimit": {
+            "default": 25,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "boardId"
+        ],
+        "type": "object"
+      },
+      "name": "get_board_items_page"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "fromDate": {
+            "type": "string"
+          },
+          "includeAssets": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeFullText": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeItemUpdates": {
+            "default": false,
+            "type": "boolean"
+          },
+          "includeReplies": {
+            "default": false,
+            "type": "boolean"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "objectIds": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 25,
+            "minItems": 1,
+            "type": "array"
+          },
+          "objectType": {
+            "enum": [
+              "Item",
+              "Board"
+            ],
+            "type": "string"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "type": "number"
+          },
+          "toDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "objectType"
+        ],
+        "type": "object"
+      },
+      "name": "get_updates"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object"
+      },
+      "name": "get_user_context"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "boardIds": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "creatorIds": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "docIds": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "default": 20,
+            "type": "number"
+          },
+          "searchTerm": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "searchType": {
+            "enum": [
+              "BOARD",
+              "DOCUMENTS",
+              "FOLDERS",
+              "WORKSPACES",
+              "UPDATES",
+              "ITEMS",
+              "TIMELINE_ITEMS",
+              "DASHBOARDS"
+            ],
+            "type": "string"
+          },
+          "workspaceIds": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "searchType"
+        ],
+        "type": "object"
+      },
+      "name": "search"
+    }
+  ]
+}

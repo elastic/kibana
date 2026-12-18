@@ -20,6 +20,7 @@ import { EDGE_LABEL_Z_INDEX, GROUP_COLORS, LEVELS } from '../levels';
 import { DiscoveryGraphControls } from './discovery_graph_controls';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
 import { DiscoveryGraphLegend } from './discovery_graph_legend';
+import { useHoverCardFlowHandlers } from './hover_card/hover_card_context';
 import { DotNode } from './shapes/dot_node';
 import { ShapeNode } from './shapes/shape_node';
 import { toFlowNode, type DiscoveryFlowNode } from './to_flow_node';
@@ -158,6 +159,7 @@ export const DiscoveryGraphCanvas = ({
   );
 
   const reactFlowColorMode = colorMode === COLOR_MODES_STANDARD.dark ? 'dark' : 'light';
+  const { onNodeMouseEnter, onNodeMouseLeave } = useHoverCardFlowHandlers();
 
   return (
     <DiscoveryGraphFrame
@@ -196,6 +198,8 @@ export const DiscoveryGraphCanvas = ({
         // `selected` only marks the focused node; elevating it would cover its children.
         elevateNodesOnSelect={false}
         onNodeClick={handleNodeClick}
+        onNodeMouseEnter={onNodeMouseEnter}
+        onNodeMouseLeave={onNodeMouseLeave}
         onPaneClick={handlePaneClick}
         onMove={handleMove}
         proOptions={{ hideAttribution: true }}

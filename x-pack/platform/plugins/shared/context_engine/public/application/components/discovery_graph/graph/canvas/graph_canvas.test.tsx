@@ -19,6 +19,7 @@ import {
   EDGE_STROKE_WIDTH_HOVER,
 } from './edges/edge_constants';
 import type { DiscoveryFlowEdge } from './edges/to_flow_edge';
+import { HoverCardActionsContext, type HoverCardActions } from './hover_card/hover_card_context';
 import { DiscoveryGraphCanvas, type DiscoveryGraphCanvasProps } from './graph_canvas';
 import type { DiscoveryFlowNode } from './to_flow_node';
 
@@ -48,6 +49,8 @@ interface MockReactFlowProps {
   onEdgeClick?: (event: React.MouseEvent, edge: DiscoveryFlowEdge) => void;
   onEdgeMouseEnter?: (event: React.MouseEvent, edge: DiscoveryFlowEdge) => void;
   onEdgeMouseLeave?: (event: React.MouseEvent, edge: DiscoveryFlowEdge) => void;
+  onNodeMouseEnter?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
+  onNodeMouseLeave?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
   onMove?: MoveHandler;
   children?: React.ReactNode;
 }
@@ -81,6 +84,8 @@ jest.mock('@xyflow/react', () => {
         edges,
         onPaneClick,
         onNodeClick,
+        onNodeMouseEnter,
+        onNodeMouseLeave,
         onEdgeClick,
         onEdgeMouseEnter,
         onEdgeMouseLeave,
@@ -99,6 +104,8 @@ jest.mock('@xyflow/react', () => {
               type="button"
               data-test-subj={`mockDiscoveryNode-${node.id}`}
               onClick={(event) => onNodeClick?.(event, node)}
+              onMouseEnter={(event) => onNodeMouseEnter?.(event, node)}
+              onMouseLeave={(event) => onNodeMouseLeave?.(event, node)}
             />
           ))}
           {edges?.map((edge) => (
@@ -191,14 +198,25 @@ const defaultProps = (): DiscoveryGraphCanvasProps => ({
   onUserMove: jest.fn(),
 });
 
-const renderCanvas = (overrides: Partial<DiscoveryGraphCanvasProps> = {}) =>
-  render(
+const renderCanvas = (
+  overrides: Partial<DiscoveryGraphCanvasProps> = {},
+  hoverActions?: HoverCardActions
+) => {
+  const canvas = <DiscoveryGraphCanvas {...defaultProps()} {...overrides} />;
+  return render(
     <EuiProvider>
       <I18nProvider>
-        <DiscoveryGraphCanvas {...defaultProps()} {...overrides} />
+        {hoverActions === undefined ? (
+          canvas
+        ) : (
+          <HoverCardActionsContext.Provider value={hoverActions}>
+            {canvas}
+          </HoverCardActionsContext.Provider>
+        )}
       </I18nProvider>
     </EuiProvider>
   );
+};
 
 describe('DiscoveryGraphCanvas', () => {
   beforeEach(() => {
@@ -217,6 +235,23 @@ describe('DiscoveryGraphCanvas', () => {
     mockZoomOut.mockResolvedValue(true);
     mockGetViewport.mockReturnValue(AFTER_ZOOM_VIEWPORT);
     lastReactFlowProps = undefined;
+  });
+
+  it('calls show with the node id when a node is hovered', () => {
+    const show = jest.fn();
+    const hide = jest.fn();
+    renderCanvas(
+      {
+        renderedNodes: [createRenderedNode({ node: createGroupNode({ id: 'group-hover' }) })],
+      },
+      { show, showOnFocus: jest.fn(), hide, setNotices: jest.fn() }
+    );
+
+    const nodeButton = screen.getByTestId('mockDiscoveryNode-group-hover');
+
+    fireEvent.mouseEnter(nodeButton);
+
+    expect(show).toHaveBeenCalledWith('group-hover', nodeButton);
   });
 
   it('calls onFocusUp when the pane is clicked on empty space', () => {
@@ -276,7 +311,7 @@ describe('DiscoveryGraphCanvas', () => {
       onKiDeselect,
       renderedNodes: [
         createRenderedNode({
-          node: createKiNode({ id: 'ki-1' }),
+          node: createKiNode(),
         }),
       ],
     });

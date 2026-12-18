@@ -11,7 +11,7 @@ import { createHash, randomUUID } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { z } from '@kbn/zod/v4';
-import { readOptional } from './load_vendor_specs';
+import { readOptional } from '../common/vendor_api_files';
 
 const cacheEntrySchema = z.object({
   url: z.string(),
