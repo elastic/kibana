@@ -56,9 +56,8 @@ kbn-evals-suite-detection-watch-rule-tuning/
 ## Prerequisites
 
 1. A Kibana on the suite's Scout config set (`evals_detection_watch_rule_tuning`), which enables
-   `xpack.alertzero.enabled`, `xpack.agenticInvestigations.enabled`, `xpack.inbox.enabled` and the
-   workflows UI/AI-agent settings. Without `agenticInvestigations` the managed workflow is never
-   installed and every request 404s.
+   workflows UI/AI-agent settings and relies on `alertzero` being on by default in stateful.
+   Without the workflows settings the managed workflow is never installed and every request 404s.
 2. A connector configured for the review's `ai.agent` step (space default) and one for the LLM
    judge. `node scripts/evals init` walks through connector discovery.
 3. **Agent Builder spans exported to a tracing cluster.** Point the suite at it with the tracing

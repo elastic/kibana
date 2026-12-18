@@ -14,20 +14,15 @@ const serverArgs = servers.kbnTestServer.serverArgs ?? [];
 
 /**
  * Every flag below is load-bearing at BOOT time, so no runtime setting can substitute for it:
- * `alertzero` does not start when a required plugin is disabled, `inbox` owns the respond route
- * the suite resumes the review gate through, and the Workflows UI/agent flags gate the
- * `ai.agent` step the tuning workflow's diagnose node runs. Dropping one does not fail loudly —
- * the workflow is simply never installed and every fixture 404s on `Workflow not found`, which
- * reads downstream as a model failure.
+ * the Workflows UI/agent flags gate the `ai.agent` step the tuning workflow's diagnose node
+ * runs. Dropping one does not fail loudly — the workflow is simply never installed and every
+ * fixture 404s on `Workflow not found`, which reads downstream as a model failure.
  *
- * `--xpack.alertzero.enabled=true` and `--xpack.agenticInvestigations.enabled=true` are a pair:
- * `agenticInvestigations` is a requiredPlugin of `alertzero` and its own `enabled` defaults to
- * false, so enabling alertzero without it silently gets the plugin disabled by core anyway.
+ * `alertzero`, `agenticInvestigations` and `proposals` are on by default in stateful and the
+ * inbox plugin was removed, so they are deliberately NOT listed: re-adding a flag for them here
+ * would be dead config that hides the real boot-time dependencies below.
  */
 const REQUIRED_SERVER_ARGS = [
-  '--xpack.alertzero.enabled=true',
-  '--xpack.agenticInvestigations.enabled=true',
-  '--xpack.inbox.enabled=true',
   '--uiSettings.overrides.workflows:ui:enabled=true',
   '--uiSettings.overrides.workflows:aiAgent:enabled=true',
   // The suite calls /internal/alertzero/workers, which 404s while this per-space setting is off.
@@ -71,5 +66,11 @@ describe('evals_detection_watch_rule_tuning Scout config set', () => {
       (arg) => serverArgs.filter((present) => present === arg).length !== 1
     );
     expect(duplicated).toEqual([]);
+  });
+
+  it('passes no flag for plugins that are on by default or were removed', () => {
+    expect(
+      serverArgs.filter((arg) => /^--xpack\.(alertzero|agenticInvestigations|inbox)\./.test(arg))
+    ).toEqual([]);
   });
 });

@@ -14,14 +14,12 @@ import { serviceAccountsServerArgs } from '../../service_accounts/shared';
 /**
  * Config set for the detection-watch-rule-tuning eval suite. The suite drives the managed
  * rule-tuning worker + review workflows the alertzero plugin installs at start, so everything
- * the rule-creation set enables (alertzero, the Workflows UI and agent settings, and the inbox
- * plugin's respond route that resumes the review child's approval gate) is required here too.
+ * the rule-creation set enables (alertzero, the Workflows UI and agent settings) is required
+ * here too.
  *
- * Additionally, `agenticInvestigations` is a requiredPlugin of alertzero
- * (x-pack/solutions/security/plugins/alertzero/kibana.jsonc) whose `enabled` config defaults to
- * false, so it must be turned on explicitly. Kibana otherwise disables alertzero entirely (core
- * refuses to start a plugin whose required plugins are disabled), the managed tuning workflows
- * are never installed, and every test 404s on `Workflow not found`.
+ * `alertzero`, `agenticInvestigations` and `proposals` are on by default in stateful since
+ * #302608, and the inbox plugin is gone since #309001 (`xpack.inbox` now only draws a config
+ * deprecation warning), so none of them is passed as a plugin flag.
  *
  * `securitySolution:enableAlertZero` is overridden on too: unlike rule-creation, this suite calls
  * `/internal/alertzero/workers` (list + PATCH, to bind the service account), and every alertzero
@@ -63,7 +61,6 @@ export const servers: ScoutServerConfig = {
           !arg.startsWith(ENABLE_EXPERIMENTAL_PREFIX) &&
           arg !== '--xpack.agenticInvestigations.enabled=true'
       ),
-      '--xpack.agenticInvestigations.enabled=true',
       ENABLE_ALERTZERO_ARG,
       DEFAULT_SECURITY_SOLUTION_ARG,
       ...serviceAccountsServerArgs,
