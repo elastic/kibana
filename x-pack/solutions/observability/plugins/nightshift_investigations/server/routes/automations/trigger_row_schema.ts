@@ -13,6 +13,7 @@ import {
   MAX_ALERT_SOURCE_LENGTH,
   MAX_RULE_NAMES,
 } from '../../../common/automation_limits';
+import { isRe2Pattern } from '../../lib/automations/slack_message_filter';
 
 export const triggerRowSchema = lazySchema(() =>
   z.union([
@@ -46,13 +47,23 @@ export const triggerRowSchema = lazySchema(() =>
         users: z.array(z.string().max(500)).max(100).optional(),
         bots: z.array(z.string().max(500)).max(100).optional(),
         messageFilter: z.string().max(1000).optional(),
+        messageFilterMatchMode: z.enum(['substring', 'regex']).optional(),
       })
       .refine(
-        ({ channels, users, bots, messageFilter }) =>
-          [...(channels ?? []), ...(users ?? []), ...(bots ?? []), messageFilter ?? ''].some(
-            (value) => value.trim() !== ''
-          ),
+        ({ channels, users, bots, messageFilter, messageFilterMatchMode }) =>
+          [
+            ...(channels ?? []),
+            ...(users ?? []),
+            ...(bots ?? []),
+            // A regex filter is checked after the run starts, so it cannot narrow the trigger.
+            ...(messageFilterMatchMode === 'regex' ? [] : [messageFilter ?? '']),
+          ].some((value) => value.trim() !== ''),
         { message: 'A Slack trigger needs at least one of channels, users, bots or messageFilter' }
+      )
+      .refine(
+        ({ messageFilter, messageFilterMatchMode }) =>
+          messageFilterMatchMode !== 'regex' || isRe2Pattern(messageFilter?.trim() ?? ''),
+        { message: 'messageFilter must be a valid RE2 regular expression', path: ['messageFilter'] }
       ),
   ])
 );

@@ -1042,6 +1042,14 @@ describe('generateWorkflowYaml', () => {
         expect(matches(filtered('   '), { text: 'anything' })).toBe(true);
       });
 
+      it('leaves a regex filter to the trigger step and keeps the other filters', () => {
+        const automation = slackAutomation(
+          slackRow({ channels: ['C1'], messageFilter: '^FIRING', messageFilterMatchMode: 'regex' })
+        );
+        expect(matches(automation, { text: 'RESOLVED' })).toBe(true);
+        expect(matches(automation, { text: 'FIRING', channel: 'C2' })).toBe(false);
+      });
+
       it('needs no workflow step, so every run has matched the filter already', () => {
         const yaml = parse(
           generateWorkflowYaml({ automationId: 'auto-123', automation: filtered('disk full') })

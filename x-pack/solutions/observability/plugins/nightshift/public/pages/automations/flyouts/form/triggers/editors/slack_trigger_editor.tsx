@@ -6,7 +6,16 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiIcon, EuiPanel, EuiSpacer, EuiText, EuiTextArea } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFormRow,
+  EuiIcon,
+  EuiPanel,
+  EuiSpacer,
+  EuiSwitch,
+  EuiText,
+  EuiTextArea,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
   formatChannelValue,
@@ -21,6 +30,7 @@ import { ListPill } from '../pills/list_pill';
 import { PillPopover } from '../pills/pill_popover';
 import { Sentence, SentenceIcon } from '../pills/sentence';
 import { triggerLabels, slackTriggerLeads } from '../translations';
+import { getMessageFilterError } from '../../validation';
 
 const getNoNoticeMessage = (channels: string) =>
   i18n.translate('xpack.nightshift.automations.flyout.slackTriggerNoNotice', {
@@ -91,6 +101,13 @@ export const SlackTriggerEditor = ({
 }) => {
   const connected = useAllRelayAppBindings();
   const unconnected = findUnconnectedChannels(trigger.channels, connected);
+  const messageFilter = trigger.messageFilter.trim();
+  const messageLabel = !messageFilter
+    ? triggerLabels.anyMessage
+    : trigger.messageFilterRegex
+      ? `/${messageFilter}/`
+      : messageFilter;
+  const messageFilterError = getMessageFilterError(trigger);
   return (
     <>
       <Sentence>
@@ -106,36 +123,59 @@ export const SlackTriggerEditor = ({
           readOnly={readOnly}
         />
         {readOnly ? (
-          <EuiBadge>{trigger.messageFilter || triggerLabels.anyMessage}</EuiBadge>
+          <EuiBadge>{messageLabel}</EuiBadge>
         ) : (
           <PillPopover
             ariaLabel={triggerLabels.anyMessage}
-            label={trigger.messageFilter.trim() || triggerLabels.anyMessage}
+            label={messageLabel}
+            isInvalid={messageFilterError !== undefined}
             testSubject="automationSlackTriggerMessage"
           >
             {(close) => (
               <EuiPanel paddingSize="s" hasShadow={false} color="transparent" css={{ width: 340 }}>
-                <EuiTextArea
-                  compressed
+                <EuiFormRow
                   fullWidth
-                  rows={2}
-                  resize="none"
-                  autoFocus
-                  aria-label={triggerLabels.anyMessage}
-                  placeholder={triggerLabels.messageContains}
-                  value={trigger.messageFilter}
+                  isInvalid={messageFilterError !== undefined}
+                  error={messageFilterError}
+                  helpText={trigger.messageFilterRegex ? triggerLabels.regexHelp : undefined}
+                >
+                  <EuiTextArea
+                    compressed
+                    fullWidth
+                    rows={2}
+                    resize="none"
+                    autoFocus
+                    isInvalid={messageFilterError !== undefined}
+                    aria-label={triggerLabels.anyMessage}
+                    placeholder={
+                      trigger.messageFilterRegex
+                        ? triggerLabels.messageMatches
+                        : triggerLabels.messageContains
+                    }
+                    value={trigger.messageFilter}
+                    onChange={(event) =>
+                      onChange({
+                        ...trigger,
+                        messageFilter: event.target.value.replace(/[\r\n]/g, ''),
+                      })
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                      event.preventDefault();
+                      close();
+                    }}
+                    data-test-subj="automationSlackTriggerMessageInput"
+                  />
+                </EuiFormRow>
+                <EuiSpacer size="s" />
+                <EuiSwitch
+                  compressed
+                  label={triggerLabels.useRegex}
+                  checked={trigger.messageFilterRegex}
                   onChange={(event) =>
-                    onChange({
-                      ...trigger,
-                      messageFilter: event.target.value.replace(/[\r\n]/g, ''),
-                    })
+                    onChange({ ...trigger, messageFilterRegex: event.target.checked })
                   }
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-                    event.preventDefault();
-                    close();
-                  }}
-                  data-test-subj="automationSlackTriggerMessageInput"
+                  data-test-subj="automationSlackTriggerMessageRegex"
                 />
               </EuiPanel>
             )}

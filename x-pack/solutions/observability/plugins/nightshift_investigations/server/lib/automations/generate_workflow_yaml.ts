@@ -54,7 +54,7 @@ export const SLACK_MESSAGE_TEXT_LIMIT = 4000;
 const SLACK_MESSAGE_PROMPT = `Slack message from {{ event.botName | default: event.sender | default: event.botId }} in channel {{ event.channel }}:\n\n{{ event.text | truncate: ${SLACK_MESSAGE_TEXT_LIMIT} }}`;
 
 type AlertRow = Extract<NightshiftTriggerRow, { kind: 'alert' }>;
-type SlackRow = Extract<NightshiftTriggerRow, { kind: 'slack' }>;
+export type SlackRow = Extract<NightshiftTriggerRow, { kind: 'slack' }>;
 
 // Maps our OverlapPolicy type to workflow engine concurrency strategy strings.
 const OVERLAP_POLICY_TO_STRATEGY: Record<OverlapPolicy, string> = {
@@ -450,7 +450,7 @@ function buildNotificationDestinations(
   return destinations.length > 0 ? destinations : undefined;
 }
 
-function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
+export function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
   return row.kind === 'slack';
 }
 
@@ -459,8 +459,9 @@ function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
  *
  * `channels` and `users` are matched against `event.channel` and `event.sender`, which are Slack
  * ids, so a channel name never matches. `bots` are matched by app id, bot id or bot name. The
- * message filter is a case sensitive contains check, see `buildMessageFilterTerms`. A row with no
- * filters matches every message the exclusions let through.
+ * message filter is a case sensitive contains check, see `buildMessageFilterTerms`. KQL cannot
+ * express a regex filter, so the trigger step checks it, see `matchesSlackMessageFilters`. A row
+ * with no filters matches every message the exclusions let through.
  */
 function buildSlackCondition(rows: SlackRow[]): string {
   const exclusions = SLACK_MESSAGE_EXCLUSIONS.join(' and ');
@@ -476,7 +477,7 @@ function buildSlackCondition(rows: SlackRow[]): string {
   return condition;
 }
 
-function buildSlackRowCondition(row: SlackRow): string {
+export function buildSlackRowCondition(row: SlackRow): string {
   const parts: string[] = [];
 
   const channels = cleanValues(row.channels);
@@ -495,7 +496,7 @@ function buildSlackRowCondition(row: SlackRow): string {
   }
 
   const messageFilter = row.messageFilter?.trim();
-  if (messageFilter) {
+  if (messageFilter && row.messageFilterMatchMode !== 'regex') {
     parts.push(buildMessageFilterTerms(messageFilter));
   }
 

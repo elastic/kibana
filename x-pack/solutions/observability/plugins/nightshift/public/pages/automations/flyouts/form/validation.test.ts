@@ -174,6 +174,16 @@ describe('automation validation', () => {
       ).toBeUndefined();
     });
 
+    it('blocks a regex message filter that RE2 cannot compile', () => {
+      const trigger = {
+        ...createTriggerFormValues('slack_message'),
+        channels: ['#oncall'],
+        messageFilter: '^(?!Recovered)',
+        messageFilterRegex: true,
+      } as TriggerFormValues;
+      expect(getSaveBlocker({ ...values, trigger })).toContain('Invalid regular expression');
+    });
+
     it('asks for a trigger before saving', () => {
       expect(getSaveBlocker(values)).toBe('Select a trigger to save');
     });
