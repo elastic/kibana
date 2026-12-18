@@ -204,7 +204,6 @@ export const importPluginOverrides: OxlintOverride[] = [
       'x-pack/platform/packages/private/security',
       'x-pack/platform/packages/shared/security',
       'x-pack/platform/test/security_api_integration',
-      'x-pack/platform/test/security_functional',
       'x-pack/platform/plugins/shared/spaces',
       'x-pack/platform/test/spaces_api_integration',
       'x-pack/platform/plugins/shared/workflows_management',
