@@ -14,8 +14,9 @@ export const DEFAULT_READ_PAGE_SIZE = 100;
 export const MAX_READ_PAGE_SIZE = 1_000;
 
 /**
- * How long a read waits for `upTo` to be visible to search. A checkpoint the index never reaches,
- * after a restore or a recreated index, fails the read after this, instead of after 30 seconds.
+ * How long a read waits for `upTo` to be visible to search, instead of 30 seconds. An `upTo` past
+ * every position the index issued, after a restore or a recreated index, fails at once; this bounds
+ * the wait for a position that was issued but is not visible yet.
  */
 const WAIT_FOR_CHECKPOINT_TIMEOUT = '10s';
 
@@ -35,8 +36,8 @@ export interface ReadEventsRequest {
   /** Returns events strictly after this position. `-1` reads from the start. */
   readonly after: number;
   /**
-   * A global checkpoint the caller has seen. Events above it may still be in flight. If the index
-   * does not reach it within a few seconds, the read fails.
+   * A global checkpoint the caller has seen. Events above it may still be in flight. The read fails
+   * if the index never issued it, or if it is not visible to search within a few seconds.
    */
   readonly upTo: number;
   /** At most this many events. Defaults to {@link DEFAULT_READ_PAGE_SIZE}. */

@@ -168,16 +168,14 @@ describe('reading durable events from Elasticsearch', () => {
     });
   });
 
-  it('fails within seconds, without returning events, when the index never reaches upTo', async () => {
+  it('fails, without returning events, when upTo is past every position the index issued', async () => {
     await publish(PLUGIN, ordersTopic, { id: 'order-1', data: { n: 1 } });
     const checkpoint = await readCheckpoint();
-    const startedAt = Date.now();
 
     await expect(
       createEventReader(nodeB).read({ topic: ordersTopic.name, after: -1, upTo: checkpoint + 5 })
-    ).rejects.toThrow();
-    expect(Date.now() - startedAt).toBeLessThan(20_000);
-  }, 30_000);
+    ).rejects.toThrow('Cannot wait for unissued seqNo checkpoint');
+  });
 
   it('wakes up a node when another node stores an event', async () => {
     const globalCheckpoints = jest.spyOn(nodeB.fleet, 'globalCheckpoints');
