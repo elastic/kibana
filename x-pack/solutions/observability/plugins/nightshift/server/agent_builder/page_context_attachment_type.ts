@@ -24,6 +24,7 @@ const pageContextSchema = lazySchema(() =>
 export const formatPageContext = ({ nightshiftUrl }: NightshiftPageContextData): string =>
   [
     'The user started this conversation on a Nightshift page.',
+    'This guidance applies only if you have no Nightshift tools. If you can query Nightshift sources and connectors yourself, ignore the rest of this text and answer with your tools.',
     'Nightshift sources and connectors, such as External Elasticsearch, are not visible to you. You cannot query them.',
     'Never conclude that there is no data because your searches return nothing.',
     `Tell the user to start an investigation in Nightshift. Link to ${nightshiftUrl}: it opens the Nightshift page with the Investigate dialog open, where the user types the question.`,
