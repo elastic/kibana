@@ -23,6 +23,7 @@ import {
   isColumnOfType,
 } from '../datasources/form_based/helpers';
 import { DEFAULT_STATIC_VALUE } from './constants';
+import { usesImplicitTimeFilter } from './uses_implicit_time_filter';
 import { convertToAbsoluteDateRange } from './date_range';
 import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
 import { buildOuterTopNFilter } from './build_outer_top_n_filter';
@@ -213,7 +214,11 @@ export function generateEsqlQuery(
   const queryParts: string[] = [`FROM ${source}`];
 
   let timeFilter: string | undefined;
-  if (indexPattern.timeFieldName) {
+  const omitTimeFilter = usesImplicitTimeFilter({
+    indexPattern,
+    columns: esAggEntries.map(([, col]) => col),
+  });
+  if (indexPattern.timeFieldName && !omitTimeFilter) {
     const [ESQL_TIME_RANGE_START, ESQL_TIME_RANGE_END] = TIME_SYSTEM_PARAMS;
     const timeField = `${esql.col(indexPattern.timeFieldName)}`;
     timeFilter = `WHERE ${timeField} >= ${ESQL_TIME_RANGE_START} AND ${timeField} <= ${ESQL_TIME_RANGE_END}`;

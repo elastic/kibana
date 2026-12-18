@@ -10,7 +10,6 @@ import { lazySchema, z } from '@kbn/zod/v4';
 import {
   esqlQuerySchema,
   queryFeatureSchema,
-  queryTypeSchema,
   significantEventTypeSchema,
   type StreamQuery,
 } from '../../queries';
@@ -54,7 +53,6 @@ interface QueryOccurrencesResponse {
 
 export const generatedSignificantEventQuerySchema = lazySchema(() =>
   z.object({
-    type: queryTypeSchema,
     title: z.string().max(MAX_TITLE_LENGTH),
     esql: esqlQuerySchema,
     category: significantEventTypeSchema.optional(),
