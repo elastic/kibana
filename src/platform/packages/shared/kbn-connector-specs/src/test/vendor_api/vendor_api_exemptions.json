@@ -40,6 +40,11 @@
     "apiType": "no_public_spec",
     "reason": "Dynatrace publishes the Environment API v2 spec only per tenant, behind authentication (https://{env}.live.dynatrace.com/rest/v2/spec.json returns 401 without a token). There is no public copy on docs.dynatrace.com, in the Dynatrace GitHub org or on APIs.guru; the only downloadable files are community dumps of tenant specs, which are not vendor-published."
   },
+  ".f5_big_ip": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "F5 publishes no public machine-readable specification for the BIG-IP iControl REST API (/mgmt/tm). The reference at clouddocs.f5.com/api/icontrol-rest is HTML only, stops at BIG-IP 12.1 and has no page for the ASM endpoints, and common openapi/swagger paths on the docs site return the HTML shell. No OpenAPI or Swagger file for the tm/ltm, tm/security or tm/asm APIs exists in the F5Networks or f5devcentral GitHub organisations. The connector is written against the HTML reference, the iControl REST API User Guide (16.1+) and behaviour confirmed on a live BIG-IP 17.1 device."
+  },
   ".forescout_dex": {
     "category": "permanent",
     "apiType": "no_public_spec",

@@ -114,6 +114,7 @@
 **Network security**
 
 - [Cisco Secure Firewall Management Center](/reference/connectors-kibana/cisco-fmc-action-type.md): Block addresses with network groups and access rules, review staged changes, and deploy them to managed firewalls.
+- [F5 BIG-IP](/reference/connectors-kibana/f5-big-ip-action-type.md): Block IP addresses on AFM address lists, take LTM pool members offline, and add WAF IP exceptions on a BIG-IP device.
 - [Cisco FTD](/reference/connectors-kibana/cisco-ftd-action-type.md): Block IP addresses and manage access rules, network objects, network groups and deployments on a Cisco FTD device managed by Firewall Device Manager.
 - [Forescout DEX](/reference/connectors-kibana/forescout-dex-action-type.md): Update host properties and add or remove values in Forescout lists to drive policy enforcement.
 - [Cato Networks](/reference/connectors-kibana/cato-action-type.md): Block domains and IP addresses, quarantine users, isolate hosts, revoke sessions, and read XDR stories, events and policy rules in Cato SASE Cloud.
