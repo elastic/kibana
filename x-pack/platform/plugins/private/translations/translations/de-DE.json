@@ -54019,7 +54019,6 @@
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.inconclusiveBadgeLabel": "Nicht eindeutig",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.label": "Analyseurteil",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.rationaleTitle": "Begründung",
-    "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.subtitle": "Analyse falsch positiver/richtig positiver Ergebnisse",
     "xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.truePositiveBadgeLabel": "Richtig positiv",
     "xpack.securitySolution.agentBuilder.embeddedRedux.loadingAriaLabel": "Lade Entitätsüberblick",
     "xpack.securitySolution.agentBuilder.entityAnalyticsDashboard.canvasTitle": "Entity Analytics",
