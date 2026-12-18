@@ -165,7 +165,10 @@ for (const testCase of CASES) {
         return (await getAgentDoc(esClient)).policy_id;
       };
 
-      /** Latest `.fleet-policies` doc of every version specific policy of the agent policy. */
+      /**
+       * Latest `.fleet-policies` doc of every version specific policy of the agent policy. Fleet
+       * doesn't wait for these writes to be searchable, so poll when a doc was just written.
+       */
       const getVariantPolicyDocs = async (esClient: EsClient) => {
         const response = await esClient.search<FleetPolicyDoc>({
           index: '.fleet-policies',
@@ -261,6 +264,12 @@ for (const testCase of CASES) {
           expect(isOlderThanMinAgentVersion(agentVariantPolicyId)).toBe(false);
           expect((await getAgentDoc(esClient)).policy_base_id).toBe(agentPolicyId);
 
+          await expect
+            .poll(async () => (await getVariantPolicyDocs(esClient)).has(agentVariantPolicyId), {
+              timeout: POLL_TIMEOUT_MS,
+              intervals: POLL_INTERVALS_MS,
+            })
+            .toBe(true);
           const variants = await getVariantPolicyDocs(esClient);
           const agentVariant = variants.get(agentVariantPolicyId)!;
           expect(agentVariant).toBeDefined();
@@ -284,6 +293,12 @@ for (const testCase of CASES) {
           apiTest.setTimeout(TEST_TIMEOUT_MS);
           // does not depend on the previous test: the policy of the agent is looked up here
           const agentVariantPolicyId = await waitForAgentVariantPolicyId(esClient);
+          await expect
+            .poll(async () => (await getVariantPolicyDocs(esClient)).has(agentVariantPolicyId), {
+              timeout: POLL_TIMEOUT_MS,
+              intervals: POLL_INTERVALS_MS,
+            })
+            .toBe(true);
           const agentVariant = (await getVariantPolicyDocs(esClient)).get(agentVariantPolicyId)!;
           expect(agentVariant).toBeDefined();
 

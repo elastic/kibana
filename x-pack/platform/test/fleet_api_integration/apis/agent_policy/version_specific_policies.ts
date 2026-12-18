@@ -159,6 +159,7 @@ export default function (providerContext: FtrProviderContext) {
           .expect(200);
         expect(body.item.has_agent_version_conditions).to.eql(true);
 
+        await es.indices.refresh({ index: '.fleet-policies' });
         const policies = await es.search({
           index: '.fleet-policies',
           _source: ['data.inputs', 'policy_id'],
@@ -359,6 +360,7 @@ export default function (providerContext: FtrProviderContext) {
         }
 
         // check version specific policies created
+        await es.indices.refresh({ index: '.fleet-policies' });
         const policies = await es.search({
           index: '.fleet-policies',
           _source: ['data.inputs', 'policy_id'],

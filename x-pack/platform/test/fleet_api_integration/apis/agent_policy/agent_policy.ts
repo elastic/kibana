@@ -353,6 +353,7 @@ export default function (providerContext: FtrProviderContext) {
           },
         ]);
 
+        await es.indices.refresh({ index: '.fleet-policies' });
         const policyDocRes = await es.search({
           index: '.fleet-policies',
           query: {
@@ -381,6 +382,7 @@ export default function (providerContext: FtrProviderContext) {
           })
           .expect(200);
 
+        await es.indices.refresh({ index: '.fleet-policies' });
         const policyDocRes = await es.search({
           index: '.fleet-policies',
           query: {

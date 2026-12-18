@@ -161,6 +161,8 @@ describe('upgrade agent policy schema version', () => {
       // all 3 should be up-to-date after upgrade
       expect(policies.total).toBe(3);
 
+      // .fleet-policies writes don't wait for a refresh
+      await esClient.indices.refresh({ index: AGENT_POLICY_INDEX });
       esRes = await esClient.search({
         index: AGENT_POLICY_INDEX,
         query: { match: { revision_idx: 2 } },

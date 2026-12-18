@@ -582,6 +582,44 @@ function validateAgentlessForPackagePolicy(
   );
 }
 
+/**
+ * Package policy fields that Fleet finds package policies by with a search, for example the
+ * package policies of an agent policy, the unique name check, and the checks that run before
+ * deleting a cloud connector or an output.
+ */
+const SEARCHED_PACKAGE_POLICY_FIELDS = [
+  'name',
+  'is_managed',
+  'supports_agentless',
+  'output_id',
+  'cloud_connector_id',
+  'onboarding_deployment_id',
+  'secret_references',
+  'latest_revision',
+  'bump_agent_policy_revision',
+] as const;
+
+function changesSearchedPackagePolicyField(
+  existing: PackagePolicy,
+  updated: Partial<PackagePolicySOAttributes>
+) {
+  if (updated.policy_ids && xor(existing.policy_ids, updated.policy_ids).length > 0) {
+    return true;
+  }
+  if (
+    updated.package &&
+    (updated.package.name !== existing.package?.name ||
+      updated.package.version !== existing.package?.version)
+  ) {
+    return true;
+  }
+  return SEARCHED_PACKAGE_POLICY_FIELDS.some((field) => {
+    const value = updated[field as keyof PackagePolicySOAttributes];
+    // Undefined values are not written
+    return value !== undefined && !isEqual(value, existing[field as keyof PackagePolicy] ?? null);
+  });
+}
+
 class PackagePolicyClientImpl implements PackagePolicyClient {
   protected getLogger(...childContextPaths: string[]): Logger {
     return appContextService.getLogger().get('PackagePolicyClient', ...childContextPaths);
@@ -604,6 +642,8 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       createDatasetTemplates?: boolean;
       /** Proceed even if some active agents don't satisfy the package's agent version condition. */
       acknowledgeAgentVersionIncompatibility?: boolean;
+      /** Don't wait for the agent policy revision bumps to be searchable. See `update`. */
+      skipRefreshWait?: boolean;
     } = {},
     context?: RequestHandlerContext,
     request?: KibanaRequest
@@ -906,6 +946,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           // An overwrite replaces a policy whose conditions may be removed.
           agentVersionConditionsUnchanged:
             !options?.overwrite && addsNoAgentVersionConditions(pkgInfo, assetsMap),
+          skipRefreshWait: options?.skipRefreshWait,
         }
       );
     }
@@ -1077,6 +1118,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       agentVersionConditionsUnchanged?: boolean;
       updatedPackageNames?: string[];
       asyncDeploy?: boolean;
+      skipRefreshWait?: boolean;
     } = {}
   ) {
     return runWithCache(() =>
@@ -1091,6 +1133,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
               : undefined,
             agentVersionConditionsUnchanged: options.agentVersionConditionsUnchanged,
             updatedPackageNames: options.updatedPackageNames,
+            skipRefreshWait: options.skipRefreshWait,
           }),
         {
           concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS_10,
@@ -1548,6 +1591,8 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         ),
         perPage: SO_SEARCH_LIMIT,
         namespaces: isSpacesEnabled ? options.spaceIds : undefined,
+        // Only the IDs are used, the content is read by ID below.
+        fields: ['name'],
       })
       .catch(
         catchAndSetErrorStackTrace.withMessage(
@@ -1555,23 +1600,31 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         )
       );
 
-    if (!packagePolicySO) {
+    if (!packagePolicySO || packagePolicySO.saved_objects.length === 0) {
       logger.debug(() => `No package policies found for agent policy id [${agentPolicyId}]`);
       return [];
     }
 
-    const packagePolicies = packagePolicySO.saved_objects.map((so) =>
-      mapPackagePolicySavedObjectToPackagePolicy(so)
-    );
-
-    for (const packagePolicy of packagePolicies) {
+    for (const so of packagePolicySO.saved_objects) {
       auditLoggingService.writeCustomSoAuditLog({
         action: 'find',
-        id: packagePolicy.id,
-        name: packagePolicy.name,
+        id: so.id,
+        name: so.attributes.name,
         savedObjectType,
       });
     }
+
+    // Search only sees writes up to the last index refresh, and package policy updates don't
+    // wait for one. Read the hits by ID, which is realtime, so the agent policy is always built
+    // from the latest content. Drop hits that were deleted or moved to other agent policies
+    // since the last refresh.
+    const packagePolicies = (
+      await this.getByIDs(
+        soClient,
+        packagePolicySO.saved_objects.map((so) => so.id),
+        { ignoreMissing: true, spaceIds: options.spaceIds }
+      )
+    ).filter((packagePolicy) => packagePolicy.policy_ids?.includes(agentPolicyId));
 
     logger.debug(
       () =>
@@ -1931,6 +1984,13 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       asyncDeploy?: boolean;
       /** Proceed even if some active agents don't satisfy the package's agent version condition. */
       acknowledgeAgentVersionIncompatibility?: boolean;
+      /**
+       * Return without waiting for the package policy and agent policy writes to be searchable.
+       * For Fleet's own save routes, whose follow-up reads get policies by ID. Callers that search
+       * package policies right after updating them (and then update with the version they found)
+       * should leave this unset. Updates that change a field Fleet searches on always wait.
+       */
+      skipRefreshWait?: boolean;
     },
     context?: RequestHandlerContext
   ): Promise<PackagePolicy> {
@@ -2189,41 +2249,43 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     }
 
     logger.debug(`Updating SO with revision ${oldPackagePolicy.revision + 1}`);
+    const updatedAttributes: Partial<PackagePolicySOAttributes> = {
+      // The condition is derived from the package below, never taken from the request.
+      ...omit(restOfPackagePolicy, 'cloud_connector_name', 'package_agent_version_condition'),
+      ...(restOfPackagePolicy.package
+        ? { package: omit(restOfPackagePolicy.package, 'experimental_data_stream_features') }
+        : {}),
+      inputs,
+      ...(elasticsearchPrivileges && {
+        elasticsearch: { privileges: elasticsearchPrivileges },
+      }),
+      // Write the array when non-empty, or when the old policy had refs (to clear stale entries).
+      // Skip when both old and new are empty to avoid spurious changes on policies that never
+      // had secrets. `undefined` means secret storage is disabled — omit the key.
+      ...(secretReferences !== undefined &&
+        (secretReferences.length > 0 || (oldPackagePolicy.secret_references?.length ?? 0) > 0) && {
+          secret_references: secretReferences,
+        }),
+      revision: oldPackagePolicy.revision + 1,
+      updated_at: new Date().toISOString(),
+      updated_by: options?.user?.username ?? 'system',
+      // See bulkUpdate: clear a stale condition with '' only when there is one to clear.
+      ...((pkgInfo?.conditions?.agent?.version !== undefined ||
+        oldPackagePolicy.package_agent_version_condition) && {
+        package_agent_version_condition: pkgInfo?.conditions?.agent?.version ?? '',
+      }),
+    };
     await soClient
-      .update<PackagePolicySOAttributes>(
-        savedObjectType,
-        id,
-        {
-          // The condition is derived from the package below, never taken from the request.
-          ...omit(restOfPackagePolicy, 'cloud_connector_name', 'package_agent_version_condition'),
-          ...(restOfPackagePolicy.package
-            ? { package: omit(restOfPackagePolicy.package, 'experimental_data_stream_features') }
-            : {}),
-          inputs,
-          ...(elasticsearchPrivileges && {
-            elasticsearch: { privileges: elasticsearchPrivileges },
-          }),
-          // Write the array when non-empty, or when the old policy had refs (to clear stale entries).
-          // Skip when both old and new are empty to avoid spurious changes on policies that never
-          // had secrets. `undefined` means secret storage is disabled — omit the key.
-          ...(secretReferences !== undefined &&
-            (secretReferences.length > 0 ||
-              (oldPackagePolicy.secret_references?.length ?? 0) > 0) && {
-              secret_references: secretReferences,
-            }),
-          revision: oldPackagePolicy.revision + 1,
-          updated_at: new Date().toISOString(),
-          updated_by: options?.user?.username ?? 'system',
-          // See bulkUpdate: clear a stale condition with '' only when there is one to clear.
-          ...((pkgInfo?.conditions?.agent?.version !== undefined ||
-            oldPackagePolicy.package_agent_version_condition) && {
-            package_agent_version_condition: pkgInfo?.conditions?.agent?.version ?? '',
-          }),
-        },
-        {
-          version,
-        }
-      )
+      .update<PackagePolicySOAttributes>(savedObjectType, id, updatedAttributes, {
+        version,
+        // The agent policies are rebuilt below with findAllForAgentPolicy, which reads by ID, so
+        // callers that opt in don't need to wait for a refresh. Still wait when a field that Fleet
+        // finds package policies by changes (including moving to other agent policies).
+        ...(options?.skipRefreshWait &&
+        !changesSearchedPackagePolicyField(oldPackagePolicy, updatedAttributes)
+          ? { refresh: false as const }
+          : {}),
+      })
       .catch(catchAndSetErrorStackTrace.withMessage(`update of package policy [${id}] failed`));
 
     const newPolicy = (await this.get(soClient, id)) as PackagePolicy;
@@ -2285,6 +2347,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       ? this.bumpAgentPoliciesRevision({ soClient, esClient }, [...associatedPolicyIds], {
           user: options?.user,
           asyncDeploy: options?.asyncDeploy,
+          skipRefreshWait: options?.skipRefreshWait,
           agentVersionConditionsUnchanged:
             !clearedInputsForVersions &&
             keepsAgentVersionConditions({
