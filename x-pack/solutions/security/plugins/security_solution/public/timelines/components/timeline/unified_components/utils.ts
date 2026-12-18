@@ -44,15 +44,25 @@ export function transformTimelineItemToUnifiedRows(
      * so we create a combined data format for timeline item and DataTableRecord
      *
      * */
+    const flattened = flattenHit(hit, dataView, {
+      includeIgnoredValues: true,
+    });
+    /*
+     * `ecs` only holds a fixed list of fields, so columns outside of it (e.g. `url.full`) are only
+     * available in `data`. Cell actions read values from `flattened`, so add the missing ones.
+     */
+    data.forEach(({ field, value }) => {
+      if (!(field in flattened) && value != null) {
+        flattened[field] = value;
+      }
+    });
     return {
       _id,
       id: _id,
       data,
       ecs,
       raw: hit,
-      flattened: flattenHit(hit, dataView, {
-        includeIgnoredValues: true,
-      }),
+      flattened,
     };
   });
 

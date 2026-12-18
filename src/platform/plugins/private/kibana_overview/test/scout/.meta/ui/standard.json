@@ -1,5 +1,5 @@
 {
-  "sha1": "e7d3e26fe3c05d052c800c1491a3eaaa11e534af",
+  "sha1": "d9bded4f22ce41abfdee1e0f47013ab685eaab1e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/analytics.spec.ts",
-        "line": 24,
-        "column": 7
+        "line": 17,
+        "column": 21
       }
     },
     {
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/analytics.spec.ts",
-        "line": 32,
-        "column": 7
+        "line": 22,
+        "column": 21
       }
     },
     {
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/footer.spec.ts",
-        "line": 26,
-        "column": 7
+        "line": 19,
+        "column": 42
       }
     },
     {
@@ -56,8 +56,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/overview_a11y.spec.ts",
-        "line": 24,
-        "column": 7
+        "line": 17,
+        "column": 21
       }
     },
     {
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/page_header.spec.ts",
-        "line": 24,
-        "column": 7
+        "line": 17,
+        "column": 21
       }
     },
     {
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/page_header.spec.ts",
-        "line": 31,
-        "column": 7
+        "line": 22,
+        "column": 21
       }
     },
     {
@@ -98,8 +98,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/page_header.spec.ts",
-        "line": 38,
-        "column": 7
+        "line": 26,
+        "column": 11
       }
     },
     {
@@ -112,8 +112,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/solutions.spec.ts",
-        "line": 24,
-        "column": 7
+        "line": 17,
+        "column": 21
       }
     },
     {
@@ -126,8 +126,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/solutions.spec.ts",
-        "line": 38,
-        "column": 7
+        "line": 29,
+        "column": 11
       }
     },
     {
@@ -140,8 +140,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/kibana_overview/test/scout/ui/tests/solutions.spec.ts",
-        "line": 50,
-        "column": 7
+        "line": 37,
+        "column": 5
       }
     }
   ]

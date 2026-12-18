@@ -47,6 +47,32 @@ describe('usePrevalence', () => {
     expect(hookResult.result.current.data).toEqual([]);
   });
 
+  it('should fetch the prevalence data by default', () => {
+    (useHighlightedFields as jest.Mock).mockReturnValue({});
+    (useFetchPrevalence as jest.Mock).mockReturnValue({
+      loading: true,
+      error: false,
+      data: undefined,
+    });
+
+    renderHook(() => usePrevalence({ interval, hit, investigationFields }));
+
+    expect(useFetchPrevalence).toHaveBeenCalledWith(expect.objectContaining({ enabled: true }));
+  });
+
+  it('should not fetch the prevalence data when disabled, to wait for the investigation fields', () => {
+    (useHighlightedFields as jest.Mock).mockReturnValue({});
+    (useFetchPrevalence as jest.Mock).mockReturnValue({
+      loading: true,
+      error: false,
+      data: undefined,
+    });
+
+    renderHook(() => usePrevalence({ interval, hit, investigationFields, enabled: false }));
+
+    expect(useFetchPrevalence).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+  });
+
   it('should return error true', () => {
     (useHighlightedFields as jest.Mock).mockReturnValue({
       'host.name': {

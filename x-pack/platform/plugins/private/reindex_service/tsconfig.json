@@ -11,7 +11,8 @@
     "server/**/*",
     // have to declare *.json explicitly due to https://github.com/microsoft/TypeScript/issues/25636
     "public/**/*.json",
-    "server/**/*.json"
+    "server/**/*.json",
+    "test/scout/**/*"
   ],
   "kbn_references": [
     "@kbn/security-plugin",
@@ -28,6 +29,10 @@
     "@kbn/i18n",
     "@kbn/upgrade-assistant-pkg-common",
     "@kbn/std",
+    "@kbn/scout",
+    "@kbn/es",
+    "@kbn/test-es-server",
+    "@kbn/core-test-helpers-kbn-server",
   ],
   "exclude": [
     "target/**/*",

@@ -35,6 +35,7 @@ import {
 } from '../../common';
 import { buildTimeRangeFilter } from '../api/lib/build_time_range_filter';
 import {
+  buildUnmanagedWorkflowExecutionsFilter,
   buildWorkflowExecutionsSearchQuery,
   buildWorkflowExecutionsSpaceFilter,
   emptyWorkflowExecutionsSearchResponse,
@@ -165,6 +166,7 @@ export class WorkflowExecutionQueryService {
     const must: estypes.QueryDslQueryContainer[] = [
       ...(params.workflowId ? [{ term: { workflowId: params.workflowId } }] : []),
       buildWorkflowExecutionsSpaceFilter(spaceId),
+      ...(params.excludeManagedExecutions ? [buildUnmanagedWorkflowExecutionsFilter()] : []),
     ];
 
     if (params.statuses) {

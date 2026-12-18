@@ -68,26 +68,32 @@ export const parseArtifactName = (artifactName: string) => {
 
 /**
  * Generates the artifact name for Security Labs content.
- * Format: security-labs-{version}[--{inferenceId}].zip
+ * Format: security-labs-[encrypted-]{version}[--{inferenceId}].zip
  * Version uses date format: YYYY.MM.DD
+ *
+ * Encrypted artifacts use a distinct name so Kibana versions that can only read plaintext
+ * content files never select them.
  */
 export const getSecurityLabsArtifactName = ({
   version,
   excludeExtension = false,
   inferenceId,
+  encrypted = false,
 }: {
   version: string;
   excludeExtension?: boolean;
   inferenceId?: string;
+  encrypted?: boolean;
 }): string => {
   const ext = excludeExtension ? '' : '.zip';
-  return `security-labs-${version}${
+  return `security-labs-${encrypted ? 'encrypted-' : ''}${version}${
     inferenceId && !isImpliedDefaultElserInferenceId(inferenceId) ? `--${inferenceId}` : ''
   }${ext}`.toLowerCase();
 };
 
 /**
- * Parses a Security Labs artifact name to extract version and optional inference ID.
+ * Parses a Security Labs artifact name to extract version, optional inference ID, and whether
+ * the artifact content is encrypted.
  */
 export const parseSecurityLabsArtifactName = (
   artifactName: string
@@ -95,6 +101,7 @@ export const parseSecurityLabsArtifactName = (
   | {
       version: string;
       inferenceId?: string;
+      encrypted: boolean;
       resourceType: typeof ResourceTypes.securityLabs;
     }
   | undefined => {
@@ -109,14 +116,15 @@ export const parseSecurityLabsArtifactName = (
     name = name.slice(0, lastDashDash);
   }
 
-  // match the pattern security-labs-<version>
-  const match = name.match(/^security-labs-(\d{4}\.\d{2}\.\d{2})$/);
+  // match the pattern security-labs-[encrypted-]<version>
+  const match = name.match(/^security-labs-(encrypted-)?(\d{4}\.\d{2}\.\d{2})$/);
   if (!match) return;
 
-  const version = match[1];
+  const version = match[2];
 
   return {
     version,
+    encrypted: Boolean(match[1]),
     resourceType: ResourceTypes.securityLabs,
     ...(inferenceId ? { inferenceId } : {}),
   };

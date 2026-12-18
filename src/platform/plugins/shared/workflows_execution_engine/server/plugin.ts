@@ -31,6 +31,7 @@ import {
   WorkflowExecutionInvalidStatusError,
   WorkflowExecutionNotFoundError,
 } from '@kbn/workflows/common/errors';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 import { ConcurrencyManager } from './concurrency/concurrency_manager';
 import { maybeDrainConcurrencyQueueBeforeEnqueue } from './concurrency/concurrency_queue_drainer';
 import { handleConcurrencyBlockedExecution } from './concurrency/maybe_schedule_dormant_queued_run';
@@ -451,10 +452,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           const taskAbortController = createWorkflowTaskAbortController(abortController);
           return {
             run: async () => {
-              const { workflowId, spaceId } = taskInstance.params as {
+              const { workflowId, spaceId, definitionHash } = taskInstance.params as {
                 workflowId: string;
                 spaceId: string;
                 triggerType: string;
+                definitionHash?: string;
               };
 
               // Add queue delay metrics to APM trace for observability
@@ -521,6 +523,28 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   shouldDeleteTask: true,
                 };
               }
+              // A workflow whose triggers no longer include a scheduled one has nothing to run on
+              // this schedule, for example after an upgrade by registered code dropped the trigger
+              // and left the task behind.
+              if (!workflow.definition?.triggers?.some(({ type }) => type === 'scheduled')) {
+                logger.warn(
+                  `Skipping scheduled workflow ${workflowId}: it has no scheduled trigger anymore.`
+                );
+                return { state: taskInstance.state };
+              }
+              // A task that carries a hash runs only when it matches what the workflow is bound to
+              // now. A mismatch means the workflow was saved again after the task was created or
+              // refreshed, so the run is skipped until the schedule is refreshed. A task without
+              // a hash was created before this check and runs as it always did.
+              if (
+                definitionHash !== undefined &&
+                definitionHash !== computeDefinitionBinding(workflow)
+              ) {
+                logger.warn(
+                  `Skipping scheduled workflow ${workflowId}: its schedule does not match the saved definition. Save the workflow again to refresh it.`
+                );
+                return { state: taskInstance.state };
+              }
               logger.debug(`Running scheduled workflow task for workflow ${workflow.id}`);
 
               // Overlap / recovery: always run so past-tick abandoned `pending` orphans are
@@ -585,6 +609,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
               const workflowExecution = buildWorkflowExecutionDocument({
                 workflow: toWorkflowExecutionEngineModel(workflow),
+                spaceId,
                 context: executionContext,
                 defaultTriggeredBy: 'scheduled',
                 authenticatedUser: executedBy,
@@ -739,6 +764,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
     const buildExecutionDocument = async (args: {
       workflow: WorkflowExecutionEngineModel;
+      spaceId: string;
       context: Record<string, unknown>;
       defaultTriggeredBy: string;
       authenticatedUser: string;
@@ -769,7 +795,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     }> => {
       await this.initialize(coreStart);
 
-      await ensureWorkflowEnabled(workflow, (context.spaceId as string | undefined) || 'default');
+      const spaceId = (context.spaceId as string | undefined) || 'default';
+      await ensureWorkflowEnabled(workflow, spaceId);
 
       const authenticatedUser = await getAuthenticatedUser(
         request,
@@ -779,6 +806,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       const workflowExecution = await buildExecutionDocument({
         workflow,
+        spaceId,
         context,
         defaultTriggeredBy,
         authenticatedUser,
@@ -1028,8 +1056,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       for (let idx = 0; idx < items.length; idx++) {
         const item = items[idx];
         try {
+          const spaceId = spaceIdFor(item);
           if (!item.workflow.isEphemeral) {
-            const spaceId = spaceIdFor(item);
             const enabled = enabledMap.get(`${spaceId}:${item.workflow.id}`) ?? false;
             if (!enabled) {
               throw new Error(
@@ -1039,6 +1067,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           }
           const workflowExecution = await buildExecutionDocument({
             workflow: item.workflow,
+            spaceId,
             context: item.context,
             defaultTriggeredBy: 'alert',
             authenticatedUser,
@@ -1176,11 +1205,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       await checkLicense(plugins.licensing);
 
       await this.initialize(coreStart);
-      await ensureWorkflowEnabled(workflow, workflow.spaceId || 'default');
-
       const spaceId = workflow.spaceId || 'default';
+      await ensureWorkflowEnabled(workflow, spaceId);
       const context: Record<string, unknown> = {
-        spaceId,
         ...(executionContext ?? {}),
         contextOverride,
       };
@@ -1192,6 +1219,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       );
       const workflowExecution = await buildExecutionDocument({
         workflow,
+        spaceId,
         context,
         defaultTriggeredBy: 'manual',
         authenticatedUser: executedBy,

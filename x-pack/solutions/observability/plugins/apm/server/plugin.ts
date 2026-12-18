@@ -159,6 +159,7 @@ export class APMPlugin implements Plugin<
               apmConfig: currentConfig,
               apmIndices,
               cloud: plugins.cloud,
+              docLinks: core.docLinks,
               observability: plugins.observability,
               isFleetPluginEnabled: !isEmpty(resourcePlugins.fleet),
               isManagedOtlpServiceFeatureEnabled,

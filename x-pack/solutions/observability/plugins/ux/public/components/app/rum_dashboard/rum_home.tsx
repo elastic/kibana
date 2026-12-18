@@ -92,7 +92,10 @@ export function RumHome() {
       isEmptyState={isLoading}
     >
       {isLoading && <EmptyStateLoading />}
-      <div style={{ visibility: isLoading ? 'hidden' : 'initial' }}>
+      <div
+        data-test-subj={`uxDashboard-${isLoading ? 'loading' : 'loaded'}`}
+        style={{ visibility: isLoading ? 'hidden' : 'initial' }}
+      >
         <RumOverview />
       </div>
     </PageTemplateComponent>

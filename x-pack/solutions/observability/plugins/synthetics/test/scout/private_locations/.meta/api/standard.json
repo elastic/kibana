@@ -1,5 +1,5 @@
 {
-  "sha1": "ff585f81ab8bff2b1fb1fa2ab9c19f9aaf1afc53",
+  "sha1": "64830c19e924d5ecd2b7a83594d0042521926f8d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -80,8 +80,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/clean_up_extra_package_policies.spec.ts",
-        "line": 49,
-        "column": 13
+        "line": 54,
+        "column": 40
       }
     },
     {

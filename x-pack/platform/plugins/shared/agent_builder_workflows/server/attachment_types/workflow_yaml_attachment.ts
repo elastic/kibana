@@ -15,7 +15,10 @@ import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
-import { hasWorkflowReadPrivilege } from '@kbn/agent-builder-tools-base/workflows';
+import {
+  hasWorkflowReadManagedPrivilege,
+  hasWorkflowReadPrivilege,
+} from '@kbn/agent-builder-tools-base/workflows';
 import { workflowTools } from '../../common/constants';
 
 type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
@@ -64,11 +67,19 @@ const createWorkflowYamlAttachmentType = (
     origin: string,
     { request, spaceId }: AttachmentResolveContext
   ): Promise<WorkflowYamlData | undefined> => {
-    if (!(await hasWorkflowReadPrivilege({ security: getSecurity(), request, spaceId }))) {
+    const security = getSecurity();
+    if (!(await hasWorkflowReadPrivilege({ security, request, spaceId }))) {
       return undefined;
     }
     const workflow = await api.getWorkflow(origin, spaceId);
     if (!workflow) return undefined;
+    // Managed workflows need the managed read privilege, as in the Workflows API.
+    if (
+      workflow.managed === true &&
+      !(await hasWorkflowReadManagedPrivilege({ security, request, spaceId }))
+    ) {
+      return undefined;
+    }
     return { yaml: workflow.yaml, workflowId: workflow.id, name: workflow.name };
   },
   format: (attachment: { data: WorkflowYamlData }, context: AttachmentFormatContext) => {

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isArtifactContentFilePath } from './artifact_content';
+import { isArtifactContentFilePath, isEncryptedArtifactContentFilePath } from './artifact_content';
 
 describe('isArtifactContentFilePath', () => {
   it('returns true for filenames matching the pattern', () => {
@@ -19,5 +19,16 @@ describe('isArtifactContentFilePath', () => {
     expect(isArtifactContentFilePath('content/content-0')).toEqual(false);
     expect(isArtifactContentFilePath('content/content.ndjson')).toEqual(false);
     expect(isArtifactContentFilePath('content/content-9042.json')).toEqual(false);
+  });
+});
+
+describe('isEncryptedArtifactContentFilePath', () => {
+  it('returns true for encrypted content files', () => {
+    expect(isEncryptedArtifactContentFilePath('content/content-0.ndjson.enc')).toEqual(true);
+  });
+
+  it('returns false for plaintext content files', () => {
+    expect(isEncryptedArtifactContentFilePath('content/content-0.ndjson')).toEqual(false);
+    expect(isArtifactContentFilePath('content/content-0.ndjson.enc')).toEqual(false);
   });
 });

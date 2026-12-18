@@ -18,11 +18,19 @@ import {
 import { SCOUT_SERVERS_ROOT } from '@kbn/scout-info';
 import type { ScoutPlaywrightOptions, ScoutTestOptions } from '../types';
 import { VALID_CONFIG_MARKER } from '../types';
+import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../../common/constants';
 import { getBrowserEnvWithoutProxy } from '../utils/browser_env';
 
 const DEFAULT_CI_RETRIES = 1;
 
-/** Half of the Cloud projects' 90 s test timeout, so a stalled navigation still fails as one. */
+/**
+ * Cloud SAML auth hits a real service and is slower than the local mock. The test body keeps its
+ * default 60 s and the Cloud login gets its own retry budget on top, so a login waiting out a rate
+ * limit does not use up the time of the test or hook that triggered it.
+ */
+const CLOUD_TEST_TIMEOUT_MS = 60_000 + CLOUD_LOGIN_RETRY_BUDGET_MS;
+
+/** Kept below the 60 s test body, so a stalled navigation fails as one instead of as a test timeout. */
 const CLOUD_NAVIGATION_TIMEOUT_MS = 45_000;
 
 const isBuildkiteStepRetry = (): boolean => {
@@ -68,9 +76,7 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     },
     {
       name: 'ech',
-      // Cloud SAML auth hits a real service and is slower than the local mock; 90 s gives
-      // enough headroom for auth + test body within a single Playwright test timeout.
-      timeout: 90_000,
+      timeout: CLOUD_TEST_TIMEOUT_MS,
       testIgnore: [
         // TODO: remove when AI suggestions are supported on ECH or when the new tagging system is in place
         '**/ai_suggestions_*.spec.ts',
@@ -87,9 +93,7 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     },
     {
       name: 'mki',
-      // Cloud SAML auth hits a real service and is slower than the local mock; 90 s gives
-      // enough headroom for auth + test body within a single Playwright test timeout.
-      timeout: 90_000,
+      timeout: CLOUD_TEST_TIMEOUT_MS,
       testIgnore: [
         // TODO: remove when we find a way to run "no data" tests without being affected by others
         '**/no_data_*.spec.ts',

@@ -93,6 +93,37 @@ describe('workflow_yaml_attachment', () => {
         expect(getWorkflow).not.toHaveBeenCalled();
       }
     });
+
+    it('resolves a managed workflow only with the managed read privilege', async () => {
+      const managedWorkflow = {
+        id: 'workflow-1',
+        yaml: 'name: Managed',
+        name: 'Managed',
+        managed: true,
+      };
+      const createSecurity = (canReadManaged: boolean) =>
+        ({
+          authz: {
+            actions: { api: { get: (action: string) => `api:${action}` } },
+            checkPrivilegesWithRequest: () => ({
+              atSpace: async (_spaceId: string, { kibana }: { kibana: string[] }) => ({
+                hasAllRequested:
+                  canReadManaged ||
+                  !kibana.includes(`api:${WorkflowsManagementApiActions.readManaged}`),
+              }),
+            }),
+          },
+        }) as unknown as SecurityPluginStart;
+      const context = { spaceId: 'default', request: httpServerMock.createKibanaRequest() };
+      const getWorkflow = jest.fn().mockResolvedValue(managedWorkflow);
+
+      await expect(
+        registerAndCapture({ getWorkflow }, createSecurity(false)).resolve('workflow-1', context)
+      ).resolves.toBeUndefined();
+      await expect(
+        registerAndCapture({ getWorkflow }, createSecurity(true)).resolve('workflow-1', context)
+      ).resolves.toEqual({ yaml: 'name: Managed', workflowId: 'workflow-1', name: 'Managed' });
+    });
   });
 
   describe('getTools', () => {

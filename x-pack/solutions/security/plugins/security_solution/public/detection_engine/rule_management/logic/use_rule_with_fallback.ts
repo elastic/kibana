@@ -22,6 +22,13 @@ import { useRule } from './use_rule';
 interface UseRuleWithFallback {
   error: unknown;
   loading: boolean;
+  /**
+   * True once the rule request has completed since the hook started observing it, whether it succeeded or failed.
+   * Cached data that is still being revalidated does not count. It only goes from false to true, also while the alert
+   * fallback loads and during later background refetches of the same rule. True right away when the rule is not
+   * fetched at all (no rule id, or no rules read privilege).
+   */
+  isSettled: boolean;
   isExistingRule: boolean;
   refresh: () => void;
   rule: RuleResponse | null;
@@ -54,6 +61,10 @@ interface RACRule {
   };
 }
 
+// A 404 means the rule was deleted; retrying it only delays the alert fallback.
+export const retryUnlessNotFound = (failureCount: number, error: unknown) =>
+  !isNotFoundError(error) && failureCount < 3;
+
 const buildLastAlertQuery = (ruleId: string) => ({
   query: {
     bool: {
@@ -80,11 +91,14 @@ const buildLastAlertQuery = (ruleId: string) => ({
 export const useRuleWithFallback = (ruleId: string): UseRuleWithFallback => {
   const {
     isFetching: ruleLoading,
+    isFetchedAfterMount: isRuleFetchedAfterMount,
+    fetchStatus: ruleFetchStatus,
     data: ruleData,
     error,
     refetch,
   } = useRule(ruleId, false, {
     refetchOnWindowFocus: false,
+    retry: retryUnlessNotFound,
   });
   const { addError } = useAppToasts();
 
@@ -116,6 +130,9 @@ export const useRuleWithFallback = (ruleId: string): UseRuleWithFallback => {
   return {
     error,
     loading: ruleLoading || alertsLoading,
+    // A disabled rule query (no rule id, or no rules read privilege) stays idle, so it is settled right away. A paused
+    // fetch (for example a retry in a background tab) is not idle, so it is not settled yet.
+    isSettled: isRuleFetchedAfterMount || ruleFetchStatus === 'idle',
     refresh: refetch,
     rule: rule ?? null,
     isExistingRule,

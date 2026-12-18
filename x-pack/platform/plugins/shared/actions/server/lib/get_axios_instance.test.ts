@@ -291,6 +291,34 @@ describe('getAxiosInstance', () => {
     expect(getCustomAgents).toHaveBeenCalledWith(configurationUtilities, logger, 'http://test3');
   });
 
+  test('beforeRedirect drops headers set by the auth type on a cross-origin redirect', async () => {
+    const getAxios = getAxiosInstanceWithAuth({
+      authTypeRegistry,
+      configurationUtilities,
+      logger,
+    });
+    const result = await getAxios({
+      connectorId: '1',
+      additionalHeaders: { 'Accept-Language': 'en' },
+      // The secret is stored under a header name that is on the cross-origin safe list.
+      secrets: { authType: 'api_key_header', Accept: 'secret-api-key' },
+    });
+    const headers: Record<string, string> = {
+      Accept: 'secret-api-key',
+      'Accept-Language': 'en',
+    };
+
+    const { beforeRedirect } = result.defaults;
+    expect(beforeRedirect).toBeDefined();
+    beforeRedirect?.(
+      { hostname: 'other.example.com', href: 'https://other.example.com/', headers },
+      { headers: {}, statusCode: 302 },
+      { headers: { ...headers }, method: 'GET', url: 'https://api.example.com/' }
+    );
+
+    expect(headers).toEqual({ 'Accept-Language': 'en' });
+  });
+
   test('returns axios instance configured for oauth client credentials auth when connector token client is undefined', async () => {
     (requestOAuthClientCredentialsToken as jest.Mock).mockResolvedValueOnce({
       tokenType: 'Bearer',

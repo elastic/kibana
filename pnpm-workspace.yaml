@@ -19,7 +19,6 @@ storeDir: .pnpm-store
 strictDepBuilds: true
 allowBuilds:
   # Allowed — the script does required work:
-  'chromedriver': true # downloads the chromedriver binary for functional tests
   'cypress': true # downloads the Cypress binary for functional tests
   'esbuild': true # downloads the platform esbuild binary (transitive via esbuild-register)
   'geckodriver': true # downloads the geckodriver binary for functional tests
@@ -52,7 +51,7 @@ overrides:
   # Generated from package.json#resolutions by `kbn bootstrap` — edit
   # resolutions, not this block (yarn keys are mapped: `**/a` -> `a`, `a/b` -> `a>b`).
   # START GENERATED OVERRIDES
-  '@actions/http-client>undici': '6.29.1'
+  '@actions/http-client>undici': '6.29.2'
   '@aws-sdk/client-bedrock-agent-runtime': '3.1089.0'
   '@aws-sdk/client-bedrock-runtime': '3.1089.0'
   '@aws-sdk/client-kendra': '3.1089.0'
@@ -68,8 +67,8 @@ overrides:
   '@babel/runtime': '7.29.7'
   '@babel/traverse': '7.29.8'
   '@babel/types': '7.29.8'
-  '@elastic/opamp-client-node>undici': '6.29.1'
-  '@elastic/transport@8>undici': '6.29.1'
+  '@elastic/opamp-client-node>undici': '6.29.2'
+  '@elastic/transport@8>undici': '6.29.2'
   '@emotion/sheet': 'npm:@elastic/emotion-sheet@1.4.1'
   '@hapi/mimos>mime-db': '1.53.0'
   '@hello-pangea/dnd': '18.0.1'
@@ -162,13 +161,14 @@ overrides:
   # vega-lite pulls newer copies, and pnpm fails to dedupe onto the shared line the
   # way yarn does, leaving two parallel Vega runtimes. A split runtime breaks the
   # custom kibana* expression functions (visTypeVega). Pin the whole subtree to
-  # yarn's resolved versions so there is one runtime (matches main).
+  # yarn's resolved versions so there is one runtime, with compatible updates
+  # to vega-functions and vega-time.
   'vega-crossfilter': '5.1.0'
   'vega-dataflow': '6.1.0'
   'vega-expression': '6.1.0'
   'vega-force': '5.1.0'
   'vega-format': '2.1.0'
-  'vega-functions': '6.1.1'
+  'vega-functions': '6.2.2'
   'vega-geo': '5.1.0'
   'vega-hierarchy': '5.1.0'
   'vega-label': '2.1.0'
@@ -180,7 +180,8 @@ overrides:
   'vega-scale': '8.1.0'
   'vega-scenegraph': '5.1.0'
   'vega-selections': '6.1.2'
-  'vega-time': '3.1.0'
+  # vega-functions@6.2.2 imports isoweek and utcisoweek, added in vega-time@3.3.0.
+  'vega-time': '3.3.0'
   'vega-view': '6.1.0'
   'vega-voronoi': '5.1.0'
   'vega-wordcloud': '5.1.0'
@@ -775,6 +776,7 @@ packages:
   - 'src/platform/packages/shared/kbn-encrypted-saved-objects-shared'
   - 'src/platform/packages/shared/kbn-es'
   - 'src/platform/packages/shared/kbn-es-archiver'
+  - 'src/platform/packages/shared/kbn-es-date-rounding'
   - 'src/platform/packages/shared/kbn-es-errors'
   - 'src/platform/packages/shared/kbn-es-mappings'
   - 'src/platform/packages/shared/kbn-es-query'
