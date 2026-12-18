@@ -17,6 +17,7 @@ import {
   TRIAGER_SEVERITIES,
   TRIAGER_SEVERITY_FLOOR,
 } from '../../../common/detection_triager_answer';
+import { SIGNAL_EVIDENCE_ID } from '../../lib/judge_case/constants';
 import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
 
 /**
@@ -185,9 +186,27 @@ export const validateAnswer = ({
   const impact =
     answer.impact && withLookedUpTopology(answer.impact, dependencyLookups, corrections);
 
+  // A refuted signal makes no event and joins none, so a join it names is dropped.
+  const refutesSignal = verdicts.some(
+    ({ evidence_id: id, verdict }) => id === SIGNAL_EVIDENCE_ID && verdict === 'refutes'
+  );
+  const { join_event_id: joinEventId, join_reason: _joinReason, ...withoutJoin } = answer;
+  if (refutesSignal && joinEventId !== undefined) {
+    corrections.push({
+      code: 'join_on_refuted_signal',
+      path: 'join_event_id',
+      message: `The signal is refuted, so the join to ${joinEventId} was dropped.`,
+    });
+  }
+
   return {
     status: 'valid',
-    answer: { ...answer, verdicts, severity, ...(impact ? { impact } : {}) },
+    answer: {
+      ...(refutesSignal ? withoutJoin : answer),
+      verdicts,
+      severity,
+      ...(impact ? { impact } : {}),
+    },
     corrections,
   };
 };
@@ -216,10 +235,10 @@ const withLookedUpTopology = (
     if (
       inTopology === false &&
       gaps.length < TRIAGER_ANSWER_LIMITS.max_gaps &&
-      !gaps.some(({ name }) => name === entry.name)
+      !gaps.some(({ name }) => name === lookedUpName)
     ) {
       gaps.push({
-        name: entry.name,
+        name: lookedUpName,
         note: 'Seen in the rows, not in the dependency map.',
         evidence_ids: entry.evidence_ids,
       });

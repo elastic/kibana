@@ -32,7 +32,9 @@ export type ReadEvidenceToolResult =
   | { status: 'empty'; evidence_id: string }
   | { status: 'error' | 'skipped'; evidence_id: string; reason: string }
   | { status: 'unknown_evidence'; evidence_id: string }
-  | { status: 'capped'; cap: 'case_tool_calls' | 'run_queries' };
+  | { status: 'capped'; cap: 'case_tool_calls' | 'run_queries' }
+  /** The run is not on this node, so the case is not here: the runner fails the run. */
+  | { status: 'missing_run_state' };
 
 const toResult = (data: ReadEvidenceToolResult) => ({
   results: [{ type: ToolResultType.other, data }],
@@ -66,7 +68,7 @@ Args:
   excludeFromMcp: true,
   handler: async ({ evidence_id: evidenceId }, { runContext }) => {
     const state = registry.forRun(runContext);
-    if (!state) return toResult({ status: 'unknown_evidence', evidence_id: evidenceId });
+    if (!state) return toResult({ status: 'missing_run_state' });
 
     if (state.toolCallsLeft <= 0) return toResult({ status: 'capped', cap: 'case_tool_calls' });
     state.toolCallsLeft -= 1;

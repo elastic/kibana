@@ -7,6 +7,7 @@
 
 import { AgentAccessControlMode } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { NightshiftSpaceGate } from '@kbn/nightshift-shared';
 import { NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE } from '@kbn/nightshift-shared';
 import {
@@ -24,10 +25,13 @@ export const installDetectionTriagerAgent = async ({
   agentBuilder,
   spaceId,
   spaceGate,
+  availability,
 }: {
   agentBuilder: AgentBuilderPluginStart;
   spaceId: string;
   spaceGate: Pick<NightshiftSpaceGate, 'isSupportedSpace'>;
+  /** The agent is hidden wherever its tools are, so it never offers tools that cannot run. */
+  availability: AgentAvailabilityConfig;
 }): Promise<void> => {
   // The agent must not show up in a space Nightshift does not run in (the same rule as the
   // Discovery agent's install).
@@ -36,6 +40,7 @@ export const installDetectionTriagerAgent = async ({
   }
   await agentBuilder.agents.ensure({
     spaceId,
+    availability,
     agent: {
       id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
       type: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,

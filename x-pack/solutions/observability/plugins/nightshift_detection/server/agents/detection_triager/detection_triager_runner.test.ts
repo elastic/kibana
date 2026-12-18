@@ -20,6 +20,12 @@ const messageComplete = (structuredOutput?: object) => ({
   data: { message_id: 'm', message_content: '', structured_output: structuredOutput },
 });
 
+const toolResult = (data: object) => ({
+  type: ChatEventType.toolResult,
+  id: 'event-2',
+  data: { tool_call_id: 'call-1', tool_id: 'tool', results: [{ type: 'other', data }] },
+});
+
 /** An `executeAgent` that, like the tool, records that `E1` returned 2 rows, then ends with `events`. */
 const setup = ({
   events = [messageComplete(validAnswer)],
@@ -123,19 +129,33 @@ describe('createDetectionTriagerRunner', () => {
   });
 
   it.each([
-    ['the agent cannot start', () => Promise.reject(new Error('no connector'))],
+    ['the agent cannot start', { executeResult: () => Promise.reject(new Error('no connector')) }],
     [
       'the run errors',
-      () => Promise.resolve({ executionId: 'x', events$: throwError(() => new Error('turn cap')) }),
+      {
+        executeResult: () =>
+          Promise.resolve({ executionId: 'x', events$: throwError(() => new Error('turn cap')) }),
+      },
     ],
-  ])('fails, typed and with its reason, when %s', async (_name, executeResult) => {
-    const { runner, registry, executeAgent } = setup({ executeResult });
+    [
+      'a tool ran where the case is not held',
+      { events: [toolResult({ status: 'missing_run_state' }), messageComplete(validAnswer)] },
+    ],
+  ])('fails, typed and with its reason, when %s', async (_name, overrides) => {
+    const { runner, registry, executeAgent } = setup(overrides);
 
     const outcome = await run(runner);
 
     expect(outcome.status).toBe('failed');
-    const { executionId } = executeAgent.mock.calls[0][0];
-    expect(registry.get(executionId)).toBeUndefined();
+    expect(registry.get(executeAgent.mock.calls[0][0].executionId)).toBeUndefined();
+  });
+
+  it('fails without registering the case when the timeout cannot be created', async () => {
+    const { runner, registry } = setup({ timeoutMs: -1 });
+    const register = jest.spyOn(registry, 'register');
+
+    expect((await run(runner)).status).toBe('failed');
+    expect(register).not.toHaveBeenCalled();
   });
 
   it('fails when the run does not end within the timeout', async () => {

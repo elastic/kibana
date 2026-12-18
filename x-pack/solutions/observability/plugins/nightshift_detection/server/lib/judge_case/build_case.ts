@@ -98,8 +98,9 @@ const planEvent = ({
     query: member.evidence_esql,
   }));
   const { members: _members, symptom_hypothesis: hypothesis, ...eventFields } = event;
+  // A member whose query is planned under another id is a repeat, not an unread one.
   const unreadTitles = others
-    .filter((member) => !kept.includes(member))
+    .filter((member) => !kept.includes(member) && !plannedQueries.has(member.evidence_esql))
     .slice(0, UNREAD_MEMBER_TITLES_PER_EVENT)
     .map(({ title }) => cutFreeText(title));
   return {

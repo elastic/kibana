@@ -46,7 +46,9 @@ export type ReadDependenciesToolResult =
       }>;
       omitted_edges: number;
     }
-  | { status: 'capped'; cap: 'case_tool_calls' };
+  | { status: 'capped'; cap: 'case_tool_calls' }
+  /** The run is not on this node, so the case is not here: the runner fails the run. */
+  | { status: 'missing_run_state' };
 
 const toResult = (data: ReadDependenciesToolResult) => ({
   results: [{ type: ToolResultType.other, data }],
@@ -88,7 +90,7 @@ Args:
   excludeFromMcp: true,
   handler: async ({ name }, { runContext }) => {
     const state = registry.forRun(runContext);
-    if (!state) return toResult(NOT_READ);
+    if (!state) return toResult({ status: 'missing_run_state' });
 
     if (state.toolCallsLeft <= 0) return toResult({ status: 'capped', cap: 'case_tool_calls' });
     state.toolCallsLeft -= 1;

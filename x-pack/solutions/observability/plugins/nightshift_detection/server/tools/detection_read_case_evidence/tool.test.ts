@@ -73,12 +73,9 @@ describe('detection_read_case_evidence', () => {
     expect(await read('E1')).toEqual({ status: 'capped', cap: 'run_queries' });
   });
 
-  it('returns unknown_evidence for a run that has no registered case', async () => {
+  it('returns missing_run_state for a run that has no registered case', async () => {
     const { read } = setup();
 
-    expect(await read('E1', 'another-execution')).toEqual({
-      status: 'unknown_evidence',
-      evidence_id: 'E1',
-    });
+    expect(await read('E1', 'another-execution')).toEqual({ status: 'missing_run_state' });
   });
 });

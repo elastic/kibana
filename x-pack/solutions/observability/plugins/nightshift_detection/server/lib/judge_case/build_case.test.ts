@@ -235,6 +235,8 @@ describe('buildCase', () => {
     expect(reader.reads).toEqual(['FROM signal', 'FROM shared', 'FROM c', 'FROM d']);
     expect(result.evidence.map(({ id }) => id)).toEqual(['E1', 'E2', 'E3', 'E4']);
     expect(diagnostics.omitted.members).toBe(1);
+    // The repeat is not unread: its rows are already under E2.
+    expect(result.candidates?.[1].event.unread_member_titles).toBeUndefined();
   });
 
   it('still reports the query cap when the budget then drops the skipped item', async () => {

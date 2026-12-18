@@ -43,17 +43,30 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
 
   // `OnStart` is not awaited: a failed install is logged and the next start retries it.
   bind(OnStart).toResolvedValue(
-    (agentBuilder, spaceGate, logger) => () => {
-      installDetectionTriagerAgent({ agentBuilder, spaceId: DEFAULT_SPACE_ID, spaceGate }).catch(
-        (error) => {
-          logger.error(
-            `Could not install the detection triager agent: ${
-              error instanceof Error ? (error.stack ?? error.message) : String(error)
-            }`
-          );
-        }
-      );
+    (agentBuilder, spaceGate, availabilityService, logger) => () => {
+      const availability = createToolAvailability({
+        getAvailability: () => availabilityService,
+        spaceGate: () => spaceGate,
+        logger,
+      });
+      installDetectionTriagerAgent({
+        agentBuilder,
+        spaceId: DEFAULT_SPACE_ID,
+        spaceGate,
+        availability,
+      }).catch((error) => {
+        logger.error(
+          `Could not install the detection triager agent: ${
+            error instanceof Error ? (error.stack ?? error.message) : String(error)
+          }`
+        );
+      });
     },
-    [PluginStart<AgentBuilderPluginStart>('agentBuilder'), NightshiftSpaceGate, Logger]
+    [
+      PluginStart<AgentBuilderPluginStart>('agentBuilder'),
+      NightshiftSpaceGate,
+      AvailabilityService,
+      Logger,
+    ]
   );
 }

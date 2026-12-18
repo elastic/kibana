@@ -174,6 +174,19 @@ describe('validateAnswer', () => {
       expect(result.answer.verdicts[0].verdict).toBe('refutes');
     });
 
+    it('drops the join of a refuted signal and says so', () => {
+      const result = run({
+        ...validAnswer,
+        verdicts: [{ evidence_id: 'E1', verdict: 'refutes', note: 'healthy', row_refs: ['E1#2'] }],
+      });
+
+      expect(result).toMatchObject({ status: 'valid' });
+      if (result.status !== 'valid') return;
+      expect(result.answer).not.toHaveProperty('join_event_id');
+      expect(result.answer).not.toHaveProperty('join_reason');
+      expect(result.corrections.map(({ code }) => code)).toContain('join_on_refuted_signal');
+    });
+
     it.each([
       ['a lowering with no row', { severity: 'low' as const }, 'medium', 'unsupported_lowering'],
       ['critical with no row', { severity: 'critical' as const }, 'high', 'unsupported_critical'],
@@ -226,7 +239,10 @@ describe('validateAnswer', () => {
 
     it('lists a name the map does not hold as a gap, once', () => {
       const result = run(
-        { ...validAnswer, impact: { affected: [affected(), affected()], gaps: [] } },
+        {
+          ...validAnswer,
+          impact: { affected: [affected(), affected({ name: ' checkout ' })], gaps: [] },
+        },
         { dependencyLookups: { checkout: false } }
       );
 

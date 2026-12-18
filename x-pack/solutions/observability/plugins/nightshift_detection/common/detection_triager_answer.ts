@@ -195,6 +195,7 @@ export const VALIDATION_CORRECTION_CODES = [
   'unsupported_lowering',
   'unsupported_critical',
   'in_topology_overwritten',
+  'join_on_refuted_signal',
 ] as const;
 
 export type ValidationCorrectionCode = (typeof VALIDATION_CORRECTION_CODES)[number];

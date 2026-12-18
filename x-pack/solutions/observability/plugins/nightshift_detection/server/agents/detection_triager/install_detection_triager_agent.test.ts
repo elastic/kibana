@@ -19,6 +19,7 @@ describe('installDetectionTriagerAgent', () => {
         agentBuilder,
         spaceId: 'marketing',
         spaceGate: createNightshiftSpaceGate(),
+        availability: { cacheMode: 'space', handler: jest.fn() },
       })
     ).rejects.toThrow(/only available in the "default" space/);
     expect(ensure).not.toHaveBeenCalled();
