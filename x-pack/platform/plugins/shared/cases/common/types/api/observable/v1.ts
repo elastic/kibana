@@ -135,6 +135,7 @@ export const ObservableSortFieldSchema = lazySchema(() => z.enum(OBSERVABLE_SORT
 export const FindObservablesRequestSchema = lazySchema(() =>
   z.object({
     perPage: z.number().int().min(1).max(MAX_OBSERVABLES_FIND_PER_PAGE).optional(),
+    inCommonWithCaseId: InCommonWithCaseIdSchema.optional(),
     /** The `cursor` of the previous page; leave it out for the first page. */
     cursor: z.string().max(MAX_OBSERVABLES_CURSOR_LENGTH).optional(),
     sortField: ObservableSortFieldSchema.optional(),
