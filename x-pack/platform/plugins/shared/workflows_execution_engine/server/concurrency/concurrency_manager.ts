@@ -21,6 +21,19 @@ import { WorkflowTemplatingEngine } from '../templating_engine';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
+const queueFullReason = (queueSize: number): string => `Queue full (queue-size: ${queueSize})`;
+
+const droppedReason = (maxConcurrency: number): string =>
+  `Dropped due to concurrency limit (max: ${maxConcurrency})`;
+
+const skippedByConcurrency = (cancellationReason: string): Partial<EsWorkflowExecution> => ({
+  status: ExecutionStatus.SKIPPED,
+  cancelRequested: true,
+  cancellationReason,
+  cancelledAt: new Date().toISOString(),
+  cancelledBy: 'system',
+});
+
 /**
  * Manages concurrency control for workflow executions.
  *
@@ -73,6 +86,45 @@ export class ConcurrencyManager {
     } catch (error) {
       return keyExpression;
     }
+  }
+
+  /**
+   * Skip fields for a new execution whose `queue` or `drop` group can take no more runs. Admission
+   * calls this before writing the execution, so a skipped run needs no refresh: no slot or queue
+   * count includes skipped runs.
+   */
+  public async getOverflowSkip(
+    concurrencySettings: ConcurrencySettings,
+    concurrencyGroupKey: string,
+    spaceId: string
+  ): Promise<Partial<EsWorkflowExecution> | undefined> {
+    const { strategy } = concurrencySettings;
+    if (strategy !== 'queue' && strategy !== 'drop') {
+      return undefined;
+    }
+
+    const maxConcurrency = concurrencySettings.max ?? 1;
+    const occupiedSlots =
+      await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
+        concurrencyGroupKey,
+        spaceId,
+        ConcurrencySlotOccupyingExecutionStatuses
+      );
+    if (occupiedSlots < maxConcurrency) {
+      return undefined;
+    }
+    if (strategy === 'drop') {
+      return skippedByConcurrency(droppedReason(maxConcurrency));
+    }
+
+    const queueSize = concurrencySettings['queue-size'] ?? DEFAULT_CONCURRENCY_QUEUE_SIZE;
+    const queuedCount =
+      await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
+        concurrencyGroupKey,
+        spaceId,
+        [ExecutionStatus.QUEUED]
+      );
+    return queuedCount >= queueSize ? skippedByConcurrency(queueFullReason(queueSize)) : undefined;
   }
 
   /**
@@ -135,27 +187,15 @@ export class ConcurrencyManager {
       const queueMax = concurrencySettings['queue-size'] ?? DEFAULT_CONCURRENCY_QUEUE_SIZE;
 
       if (queuedCount >= queueMax) {
-        const skipTimestamp = new Date().toISOString();
-        const cancellationReason = `Queue full (queue-size: ${queueMax})`;
+        const skip = skippedByConcurrency(queueFullReason(queueMax));
         await this.workflowExecutionRepository.updateWorkflowExecution(
-          {
-            id: currentExecutionId,
-            status: ExecutionStatus.SKIPPED,
-            cancelRequested: true,
-            cancellationReason,
-            cancelledAt: skipTimestamp,
-            cancelledBy: 'system',
-          },
+          { id: currentExecutionId, ...skip },
           { refresh: true }
         );
         await publishFinishedWorkflowExecution(currentExecution, {
           id: currentExecutionId,
           spaceId,
-          status: ExecutionStatus.SKIPPED,
-          cancelRequested: true,
-          cancellationReason,
-          cancelledAt: skipTimestamp,
-          cancelledBy: 'system',
+          ...skip,
         });
         return false;
       }
@@ -187,27 +227,15 @@ export class ConcurrencyManager {
 
     // Handle 'drop' strategy: mark new execution as SKIPPED if limit is exceeded
     if (strategy === 'drop') {
-      const skipTimestamp = new Date().toISOString();
-      const cancellationReason = `Dropped due to concurrency limit (max: ${maxConcurrency})`;
+      const skip = skippedByConcurrency(droppedReason(maxConcurrency));
       await this.workflowExecutionRepository.updateWorkflowExecution(
-        {
-          id: currentExecutionId,
-          status: ExecutionStatus.SKIPPED,
-          cancelRequested: true,
-          cancellationReason,
-          cancelledAt: skipTimestamp,
-          cancelledBy: 'system',
-        },
+        { id: currentExecutionId, ...skip },
         { refresh: true }
       );
       await publishFinishedWorkflowExecution(currentExecution, {
         id: currentExecutionId,
         spaceId,
-        status: ExecutionStatus.SKIPPED,
-        cancelRequested: true,
-        cancellationReason,
-        cancelledAt: skipTimestamp,
-        cancelledBy: 'system',
+        ...skip,
       });
       return false; // Drop the new execution
     }

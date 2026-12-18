@@ -1730,13 +1730,16 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             logger: this.logger,
             failureLogLabel: 'Concurrency queue drain before enqueue failed',
           });
+          const overflowSkip = await this.getConcurrencyOverflowSkip(workflowExecution);
+          Object.assign(workflowExecution, overflowSkip);
 
           // Bound executions must be searchable before the final admission check so
-          // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
+          // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh,
+          // which a skipped run doesn't need.
           await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
             refresh: workflowExecution.effectiveIdentity
               ? options.refresh || 'wait_for'
-              : workflowExecution.concurrencyGroupKey
+              : workflowExecution.concurrencyGroupKey && !overflowSkip
                 ? options.refresh
                 : false,
           });
@@ -1746,6 +1749,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             workflowExecutionRepository
           );
           await publishFinishedWorkflowExecution(workflowExecution);
+          if (overflowSkip) {
+            return 'blocked' as const;
+          }
           if (!afterPersist) {
             return 'proceed' as const;
           }
@@ -2633,6 +2639,40 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
    * @param workflowExecution - The workflow execution (might be partial)
    * @returns Promise<boolean> - true if execution can proceed, false if it should be dropped
    */
+  /**
+   * Skip fields when the execution's concurrency group is already full, decided before the
+   * execution is written. On error, admission falls back to `checkConcurrencyIfNeeded`.
+   */
+  private async getConcurrencyOverflowSkip(
+    workflowExecution: Partial<EsWorkflowExecution>
+  ): Promise<Partial<EsWorkflowExecution> | undefined> {
+    const concurrency = workflowExecution.workflowDefinition?.settings?.concurrency;
+    const { concurrencyGroupKey, spaceId, status } = workflowExecution;
+    if (
+      !this.concurrencyManager ||
+      !concurrency ||
+      !concurrencyGroupKey ||
+      !spaceId ||
+      status === ExecutionStatus.FAILED
+    ) {
+      return undefined;
+    }
+    try {
+      return await this.concurrencyManager.getOverflowSkip(
+        concurrency,
+        concurrencyGroupKey,
+        spaceId
+      );
+    } catch (error) {
+      this.logger.debug(
+        `Concurrency overflow check failed for execution ${workflowExecution.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return undefined;
+    }
+  }
+
   private async checkConcurrencyIfNeeded(
     workflowExecution: Partial<EsWorkflowExecution>
   ): Promise<boolean> {
