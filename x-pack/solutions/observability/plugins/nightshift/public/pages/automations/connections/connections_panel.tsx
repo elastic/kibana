@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiFlexGroup,
@@ -22,16 +22,13 @@ import {
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
-import { useKibana } from '../../../hooks/use_kibana';
 import { ConnectGithubButton } from './connect_github_button';
 import { ConnectSlackChannelButton } from './connect_slack_channel_button';
+import { ManageConnectionFlyout } from './manage_connection_flyout';
 import { DIMMED_OPACITY, getRequirementName, REQUIREMENT_ICON } from './requirement_meta';
 import type { AutomationRequirement, ConnectionState } from './types';
 import { useAutomationConnections } from './use_automation_connections';
-
-const SETTINGS_PATH = '/settings/general';
 
 interface Step {
   readonly text: string;
@@ -101,7 +98,7 @@ interface IntegrationRowProps {
 
 const IntegrationRow = ({ state, isHighlighted }: IntegrationRowProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const { application } = useKibana().services;
+  const [isManaging, setIsManaging] = useState(false);
   const { id, status, detail } = state;
   const name = getRequirementName(id);
   const isConnected = status === 'connected';
@@ -153,8 +150,7 @@ const IntegrationRow = ({ state, isHighlighted }: IntegrationRowProps): React.Re
               <EuiFlexItem grow={false}>
                 <EuiLink
                   data-test-subj="nightshiftIntegrationRowManageLink"
-                  href={application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: SETTINGS_PATH })}
-                  target="_blank"
+                  onClick={() => setIsManaging(true)}
                   {...getEbtProps({
                     action: NIGHTSHIFT_EBT_ACTIONS.MANAGE_CONNECTORS,
                     element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
@@ -180,6 +176,7 @@ const IntegrationRow = ({ state, isHighlighted }: IntegrationRowProps): React.Re
           {id === 'slack' ? <ConnectSlackChannelButton /> : <ConnectGithubButton fill />}
         </>
       )}
+      {isManaging && <ManageConnectionFlyout id={id} onClose={() => setIsManaging(false)} />}
     </EuiPanel>
   );
 };

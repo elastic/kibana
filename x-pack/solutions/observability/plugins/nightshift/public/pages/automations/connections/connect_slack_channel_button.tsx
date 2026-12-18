@@ -9,7 +9,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { EuiButton, EuiLink, EuiText, EuiToolTip } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { RELAY_APP_CONNECTION_STATUS } from '@kbn/elastic-apps-common';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { useIsFetching } from '@kbn/react-query';
@@ -21,8 +20,7 @@ import {
 import { useKibana } from '../../../hooks/use_kibana';
 import { ConnectChannelModal } from '../../settings/components/apps_section/connect_channel_modal';
 import { useRelayAppConnection } from '../../settings/components/apps_section/use_relay_app_connection';
-
-const SETTINGS_PATH = '/settings/general';
+import { ManageConnectionFlyout } from './manage_connection_flyout';
 
 const noPermissionReason = i18n.translate(
   'xpack.nightshift.automations.connections.slack.noPermission',
@@ -52,6 +50,7 @@ export const ConnectSlackChannelButton = ({
   const isFetchingBindings = useIsFetching({ queryKey: RELAY_APP_BINDINGS_QUERY_KEY }) > 0;
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isManaging, setIsManaging] = useState(false);
   const [isAwaitingBindings, setIsAwaitingBindings] = useState(false);
   const idsBeforeRef = useRef<ReadonlySet<string>>(new Set());
 
@@ -84,17 +83,21 @@ export const ConnectSlackChannelButton = ({
             })}{' '}
         <EuiLink
           data-test-subj="nightshiftConnectSlackChannelButtonOpenSettingsLink"
-          href={application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: SETTINGS_PATH })}
-          target="_blank"
+          onClick={() => setIsManaging(true)}
           {...getEbtProps({
             action: NIGHTSHIFT_EBT_ACTIONS.OPEN_FEATURE_SETTINGS,
             element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
           })}
         >
-          {i18n.translate('xpack.nightshift.automations.connections.slack.openSettings', {
-            defaultMessage: 'Open Settings',
-          })}
+          {isPending
+            ? i18n.translate('xpack.nightshift.automations.connections.slack.confirm', {
+                defaultMessage: 'Confirm workspace',
+              })
+            : i18n.translate('xpack.nightshift.automations.connections.slack.openSettings', {
+                defaultMessage: 'Open Settings',
+              })}
         </EuiLink>
+        {isManaging && <ManageConnectionFlyout id="slack" onClose={() => setIsManaging(false)} />}
       </EuiText>
     );
   }
