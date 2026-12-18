@@ -64,9 +64,14 @@ export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z
     | JSONSchema7
     | undefined;
 
-  // The fields of every `if`/`then`/`else` branch too, as optional: the run checks the rules.
-  const properties = getAllConditionalFields(normalizedInputs)?.properties;
-  if (!normalizedInputs || !properties) {
+  // A root field keeps its own schema. A field that only an `if`/`then`/`else` branch declares
+  // is optional and gets no default: the run applies the rules and the defaults of the branch.
+  const rootProperties = normalizedInputs?.properties ?? {};
+  const properties = {
+    ...getAllConditionalFields(normalizedInputs)?.properties,
+    ...rootProperties,
+  };
+  if (Object.keys(properties).length === 0) {
     return z.object({});
   }
 
@@ -84,13 +89,13 @@ export const generateSchema = ({ workflow }: { workflow: WorkflowDetailDto }): z
     }
 
     // Check if this property is required
-    const isRequired = normalizedInputs.required?.includes(propertyName) ?? false;
+    const isRequired = normalizedInputs?.required?.includes(propertyName) ?? false;
     if (!isRequired) {
       field = field.optional();
     }
 
     // Apply default value if present
-    if (jsonSchema.default !== undefined) {
+    if (jsonSchema.default !== undefined && Object.hasOwn(rootProperties, propertyName)) {
       field = field.default(jsonSchema.default);
     }
 

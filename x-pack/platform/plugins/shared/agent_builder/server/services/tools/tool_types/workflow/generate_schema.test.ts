@@ -197,4 +197,44 @@ describe('generateSchema', () => {
     });
     expect(jsonSchema.required).toEqual(['kind']);
   });
+
+  it('keeps root field schemas and leaves branch defaults to the run', () => {
+    const workflow = buildWorkflow({
+      definition: {
+        name: 'Test',
+        version: '1',
+        enabled: true,
+        steps: [],
+        triggers: [
+          {
+            type: 'manual',
+            inputs: {
+              properties: {
+                kind: { type: 'string' },
+                config: { type: 'object' },
+                headers: { type: 'object', additionalProperties: { type: 'string' } },
+              },
+              if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+              then: {
+                properties: {
+                  config: { properties: { value: { type: 'string' } } },
+                  headers: { properties: { 'x-bug': { type: 'string' } } },
+                  severity: { type: 'string', default: 'low' },
+                },
+              },
+              else: { properties: { config: { properties: { value: { type: 'number' } } } } },
+            },
+          },
+        ],
+      } as WorkflowDetailDto['definition'],
+    });
+
+    const parsed = generateSchema({ workflow }).parse({
+      kind: 'idea',
+      config: { value: 42 },
+      headers: { accept: 'json' },
+    });
+
+    expect(parsed).toEqual({ kind: 'idea', config: { value: 42 }, headers: { accept: 'json' } });
+  });
 });
