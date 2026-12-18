@@ -238,7 +238,7 @@ export const ruleContextOf = (
   const falsePositives = asArray<string>(flat['kibana.alert.rule.false_positives']);
   const guide = stringOf(flat['kibana.alert.rule.note']);
   return {
-    source: 'prebuilt_unmodified',
+    source: scenario.rule.source ?? 'prebuilt_unmodified',
     uuid: scenario.rule.ruleId,
     name: stringOf(flat['kibana.alert.rule.name']),
     description: stringOf(flat['kibana.alert.rule.description']),

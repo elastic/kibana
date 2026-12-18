@@ -10,6 +10,8 @@ import path from 'path';
 import {
   CLOUD_PACK,
   THIN_PACK,
+  NOVELTY_PACK,
+  noveltyRuleBodies,
   GENEVE_PACK,
   blindItemOf,
   blindOrder,
@@ -42,7 +44,7 @@ const USAGE = `usage:
   testbed review-sample <corpus dir> <out dir> [--leaks <file of record ids, one per line>]
   testbed render-replay <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>]
   testbed merge <out dir> <corpus dir> <corpus dir> [...] [--seed <seed>]
-  testbed render-pack <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams]`;
+  testbed render-pack <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty]`;
 
 const DEFAULT_SEED = 'alert-triage-testbed-v1';
 
@@ -165,12 +167,16 @@ const renderCloudPack = async (corpusDir: string, args: string[]): Promise<numbe
     user: flagFrom(args, '--user', 'elastic'),
     password: flagFrom(args, '--password', 'changeme'),
   });
+  const novelty = flagFrom(args, '--pack', 'main') === 'novelty';
   const result = await renderPack(
     stack,
-    [...CLOUD_PACK, ...THIN_PACK, ...GENEVE_PACK],
+    novelty ? NOVELTY_PACK : [...CLOUD_PACK, ...THIN_PACK, ...GENEVE_PACK],
     seed,
     (message) => process.stdout.write(`${message}\n`),
-    { resetStreams: args.includes('--reset-streams') }
+    {
+      resetStreams: args.includes('--reset-streams'),
+      ...(novelty ? { customRules: noveltyRuleBodies() } : {}),
+    }
   );
   const manifest = writeCorpus(result.records, corpusDir, seed);
   process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);

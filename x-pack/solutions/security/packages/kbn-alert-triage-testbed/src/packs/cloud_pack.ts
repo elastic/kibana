@@ -6,7 +6,7 @@
  */
 
 import { sha256 } from '../canonical';
-import type { Fields, PackScenario, RulePin, SourceBuilder } from '../pack';
+import type { Fields, PackScenario, PoolBuilder, RulePin } from '../pack';
 import type { VariantKind } from '../schema';
 
 export type ProfileName =
@@ -318,7 +318,7 @@ const K8S: Builder = {
   },
 };
 
-const BUILDERS: Record<SourceBuilder, Builder> = {
+const BUILDERS: Record<PoolBuilder, Builder> = {
   aws: AWS,
   okta: OKTA,
   github: GITHUB,
@@ -337,7 +337,7 @@ const PROFILE_HOURS: Record<PoolProfileName, number> = {
 const hashOf = (slug: string, part: string): number =>
   parseInt(sha256(`${slug}:${part}`).slice(0, 8), 16);
 
-export const profilesOf = (builder: SourceBuilder, slug: string): ProfileSet => {
+export const profilesOf = (builder: PoolBuilder, slug: string): ProfileSet => {
   const { principals, tooling, place } = BUILDERS[builder];
   const profileOf = (name: PoolProfileName): Profile => {
     const who = (hashOf(slug, 'who') + PRINCIPAL_OFFSET[name]) % principals.length;
@@ -368,7 +368,7 @@ export const profilesOf = (builder: SourceBuilder, slug: string): ProfileSet => 
 export interface RuleSpec {
   slug: string;
   rule: RulePin;
-  builder: SourceBuilder;
+  builder: PoolBuilder;
   fields: Fields;
   profileFields?: Partial<Record<PoolProfileName, Fields>>;
   documentedFalsePositive?: { fields: Fields; groundedInText: boolean };

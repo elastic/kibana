@@ -9,7 +9,7 @@ import type { Burst, BurstLimits, Fields, PackScenario, RulePin, SourceBuilder }
 import { actor, changedAcross, CHROME, OKTA_CLIENT, TWINS } from './cloud_pack';
 import type { ProfileName } from './cloud_pack';
 
-interface ThinProfile {
+export interface ThinProfile {
   hour: number;
   fields: Fields;
   variants: [Fields, Fields];
@@ -17,7 +17,7 @@ interface ThinProfile {
   history?: [Fields, Fields];
 }
 
-interface ThinSpec {
+export interface ThinSpec {
   slug: string;
   rule: RulePin;
   builder: SourceBuilder;
@@ -46,7 +46,7 @@ const indicatorsOf = (spec: ThinSpec, base: ThinProfile, edited: ThinProfile): s
   return [...new Set(mapped.filter((key): key is string => Boolean(key)))].sort();
 };
 
-const thinScenariosOf = (spec: ThinSpec): PackScenario[] => {
+export const thinScenariosOf = (spec: ThinSpec): PackScenario[] => {
   const scenarioOf = (
     id: string,
     name: ProfileName,

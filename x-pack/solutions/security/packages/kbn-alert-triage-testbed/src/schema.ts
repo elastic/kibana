@@ -33,10 +33,19 @@ export const KINDS = [
   'okta',
   'gcp',
   'azure',
+  'docker',
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
-export const CLOUD_KINDS: readonly Kind[] = ['aws', 'github', 'kubernetes', 'okta', 'gcp', 'azure'];
+export const CLOUD_KINDS: readonly Kind[] = [
+  'aws',
+  'github',
+  'kubernetes',
+  'okta',
+  'gcp',
+  'azure',
+  'docker',
+];
 
 export const RULE_TYPES = [
   'query',

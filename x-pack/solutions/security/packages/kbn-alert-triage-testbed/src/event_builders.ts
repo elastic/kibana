@@ -50,6 +50,29 @@ const DEFAULTS: Record<SourceBuilder, Fields> = {
     'github.org': 'corp-example',
     'organization.name': 'corp-example',
   },
+  gcp: {
+    'ecs.version': '8.11.0',
+    'data_stream.type': 'logs',
+    'data_stream.dataset': 'gcp.audit',
+    'data_stream.namespace': 'default',
+    'event.kind': 'event',
+    'event.dataset': 'gcp.audit',
+    'event.module': 'gcp',
+    'event.category': ['iam'],
+    'event.outcome': 'success',
+    'cloud.provider': 'gcp',
+  },
+  docker: {
+    'ecs.version': '8.11.0',
+    'data_stream.type': 'logs',
+    'data_stream.dataset': 'docker.registry',
+    'data_stream.namespace': 'default',
+    'event.kind': 'event',
+    'event.dataset': 'docker.registry',
+    'event.module': 'docker',
+    'event.category': ['package'],
+    'event.outcome': 'success',
+  },
   k8s: {
     'ecs.version': '8.11.0',
     'data_stream.type': 'logs',
@@ -71,6 +94,8 @@ const DEFAULTS: Record<SourceBuilder, Fields> = {
 };
 
 const STREAMS: Record<SourceBuilder, string> = {
+  gcp: 'logs-gcp.audit-default',
+  docker: 'logs-docker.registry-default',
   aws: 'logs-aws.cloudtrail-default',
   okta: 'logs-okta.system-default',
   github: 'logs-github.audit-default',
