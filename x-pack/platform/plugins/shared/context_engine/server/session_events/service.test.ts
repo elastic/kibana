@@ -13,8 +13,8 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { MAX_RECALL_SESSION_IDS } from '@kbn/context-engine-common';
 import {
-  MAX_RECALL_SESSION_IDS,
   MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
   MAX_SESSION_EVENTS_SEARCH_SIZE,
 } from '../../common/constants';

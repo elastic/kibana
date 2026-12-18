@@ -63,15 +63,32 @@ describe('getAiIndicesInstructions', () => {
     );
   });
 
-  it('tells the agent not to call recall for unrelated requests, except to look up a memory', () => {
+  it('tells the agent not to call recall for unrelated requests, except for an earlier conversation', () => {
     expect(render()).toContain(
-      'If no AI Index relates to the request, do not call `recall`, unless the user refers to something saved or learned in an earlier conversation.'
+      'If no AI Index relates to the request and the user does not refer to an earlier conversation, do not call `recall`.'
     );
   });
 
-  it("tells the agent that recall also returns the user's saved memories, after the KIs", () => {
-    expect(render()).toContain(
-      "`recall` also returns the current user's saved memories, after the KIs, with the source `session_memory`."
+  it("tells the agent that recall searches the AI Indices by default, and the user's earlier conversations and memories only when needed", () => {
+    const instructions = render();
+
+    expect(instructions).toContain('`recall` searches these AI Indices by default.');
+    expect(instructions).toContain(
+      "Search the current user's earlier conversations and saved memories only when the request needs them"
+    );
+    expect(instructions).toContain(
+      'with `include` set to `session_events` for what was said, `session_memory` for saved memories, or both.'
+    );
+  });
+
+  it('tells the agent to go deeper with terms from the request or the KIs, and to read one conversation by its session_id', () => {
+    const instructions = render();
+
+    expect(instructions).toContain(
+      "Use terms from the user's request or from the KIs as the query"
+    );
+    expect(instructions).toContain(
+      'To read more of one conversation, call `recall` again with its `session_id` in `session_ids` and `include` set to `session_events`.'
     );
   });
 
@@ -138,7 +155,7 @@ describe('getAiIndicesInstructions', () => {
     const instructions = render();
 
     expect(instructions).toContain(
-      'From AI Indices it returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the `ki-retrieval` skill.'
+      'From AI Indices `recall` returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the `ki-retrieval` skill.'
     );
     expect(instructions.indexOf('call `recall`')).toBeLessThan(
       instructions.indexOf('load the `ki-retrieval` skill')
