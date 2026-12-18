@@ -7,30 +7,124 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { existsSync } from 'fs';
-import { join } from 'path';
+import { createHash } from 'crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { basename, join } from 'path';
+import { parse, stringify } from 'yaml';
 import type { ScoutServerConfig } from '../../../../types';
 
 const exporterPrefix = '--telemetry.tracing.exporters=';
+const TEMP_CONFIG_FILES_KEY = Symbol.for('kbn.nightshift.tempConfigFiles');
 
-// Keep trace exporter credentials out of Kibana process arguments: kibana.tracing.yml reads them
-// from the environment instead.
+const getTempConfigFiles = (): Set<string> => {
+  const store = globalThis as Record<symbol, Set<string> | undefined>;
+  let files = store[TEMP_CONFIG_FILES_KEY];
+  if (!files) {
+    files = new Set<string>();
+    store[TEMP_CONFIG_FILES_KEY] = files;
+    process.once('exit', () => {
+      for (const path of files!) {
+        rmSync(path, { force: true });
+      }
+      files!.clear();
+    });
+  }
+  return files;
+};
+
+const registerTempFileCleanup = (filePath: string) => {
+  getTempConfigFiles().add(filePath);
+};
+
+const replaceEnvVars = (
+  value: unknown,
+  env: NodeJS.ProcessEnv
+): { value: unknown; changed: boolean } => {
+  if (typeof value === 'string') {
+    let changed = false;
+    const replaced = value.replace(
+      /\$\{(\w+)(:(\w+))?\}/g,
+      (_match, envVarName, _fullDefault, defaultValue) => {
+        changed = true;
+        const envVarValue = env[envVarName];
+        if (envVarValue !== undefined) {
+          return envVarValue;
+        }
+        if (defaultValue !== undefined) {
+          return defaultValue;
+        }
+        throw new Error(`Unknown environment variable referenced in config : ${envVarName}`);
+      }
+    );
+    return { value: replaced, changed };
+  }
+
+  if (Array.isArray(value)) {
+    let changed = false;
+    const items = value.map((item) => {
+      const resolved = replaceEnvVars(item, env);
+      changed = changed || resolved.changed;
+      return resolved.value;
+    });
+    return { value: items, changed };
+  }
+
+  if (value !== null && typeof value === 'object') {
+    let changed = false;
+    const entries: Record<string, unknown> = {};
+    for (const [key, entryVal] of Object.entries(value)) {
+      const resolved = replaceEnvVars(entryVal, env);
+      changed = changed || resolved.changed;
+      entries[key] = resolved.value;
+    }
+    return { value: entries, changed };
+  }
+
+  return { value, changed: false };
+};
+
+/**
+ * Resolves `${VAR}` / `${VAR:default}` placeholders from `env` into a private (`0600`) temp YAML
+ * file so serverless Kibana (which does not expand env vars in YAML) receives concrete values
+ * without exposing credentials in process arguments.
+ */
+const resolveYamlTemplateToTempFile = (templatePath: string, env: NodeJS.ProcessEnv): string => {
+  const parsed = parse(readFileSync(templatePath, 'utf8'));
+  const { value, changed } = replaceEnvVars(parsed, env);
+  if (!changed) {
+    return templatePath;
+  }
+
+  const content = stringify(value);
+  const hash = createHash('sha256').update(content).digest('hex').slice(0, 16);
+  const dir = join(tmpdir(), `kbn-nightshift-config-${process.getuid?.() ?? 'user'}`);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const filePath = join(dir, `${hash}-${basename(templatePath)}`);
+  writeFileSync(filePath, content, { encoding: 'utf8', mode: 0o600 });
+  chmodSync(filePath, 0o600);
+  registerTempFileCleanup(filePath);
+  return filePath;
+};
+
+// Keep trace exporter credentials out of Kibana process arguments by writing them to a private
+// (`0600`) temp YAML file rather than passing `--telemetry.tracing.exporters` in argv.
 const withSafeTracing = (tracing: ScoutServerConfig): ScoutServerConfig => {
   const parentArgs = tracing.kbnTestServer.serverArgs;
   const exporters = parentArgs
     .find((arg) => arg.startsWith(exporterPrefix))
     ?.slice(exporterPrefix.length);
+  const tracingConfigPath = resolveYamlTemplateToTempFile(join(__dirname, 'kibana.tracing.yml'), {
+    ...process.env,
+    NIGHTSHIFT_TRACING_EXPORTERS: exporters ?? '[]',
+  });
   return {
     ...tracing,
     kbnTestServer: {
       ...tracing.kbnTestServer,
-      env: {
-        ...tracing.kbnTestServer.env,
-        NIGHTSHIFT_TRACING_EXPORTERS: exporters ?? '[]',
-      },
       serverArgs: [
         ...parentArgs.filter((arg) => !arg.startsWith(exporterPrefix)),
-        `--config=${join(__dirname, 'kibana.tracing.yml')}`,
+        `--config=${tracingConfigPath}`,
       ],
     },
   };
@@ -75,6 +169,11 @@ const createInvestigationConfig = (
     );
   }
 
+  const resolvedSandboxConfig = resolveYamlTemplateToTempFile(sandboxKibanaConfig, process.env);
+  const resolvedConnectorsConfig = connectorsConfig
+    ? resolveYamlTemplateToTempFile(connectorsConfig, process.env)
+    : undefined;
+
   return {
     ...safeTracing,
     kbnTestServer: {
@@ -93,8 +192,8 @@ const createInvestigationConfig = (
         '--feature_flags.overrides.nightshift.onlineEvals.paused=true',
         ...knowledgeArgs(),
         '--xpack.nightshift_investigations.findings_recorder.enabled=false',
-        `--config=${sandboxKibanaConfig}`,
-        ...(connectorsConfig ? [`--config=${connectorsConfig}`] : []),
+        `--config=${resolvedSandboxConfig}`,
+        ...(resolvedConnectorsConfig ? [`--config=${resolvedConnectorsConfig}`] : []),
         '--uiSettings.overrides.workflows:ui:enabled=true',
         '--uiSettings.overrides.workflows:aiAgent:enabled=true',
         // The tracing config set already lifts the content redaction settings.

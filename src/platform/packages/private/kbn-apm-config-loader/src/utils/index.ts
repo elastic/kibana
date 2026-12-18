@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+export type { GetConfigFromFilesOptions } from './read_config';
 export { getConfigFromFiles } from './read_config';
 export { getConfigurationFilePaths } from './get_config_file_paths';
 export { applyConfigOverrides } from './apply_config_overrides';
+export { isServerlessArgv } from './read_argv';

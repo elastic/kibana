@@ -55,7 +55,8 @@ export function compileConfigStack({
     configs.unshift(distributionDefaults);
   }
 
-  const serverlessMode = validateServerlessMode(serverless) || getServerlessModeFromCfg(configs);
+  const serverlessMode =
+    validateServerlessMode(serverless) || getServerlessModeFromCfg(configs, serverless);
   if (serverlessMode) {
     configs.splice(
       hasDistributionDefaults ? 1 : 0,
@@ -85,7 +86,10 @@ export function compileConfigStack({
   }
 
   // Pricing specific tier configs
-  const config = getConfigFromFiles(configs.filter(isNotNull));
+  const config =
+    serverlessMode || serverless
+      ? getConfigFromFiles(configs.filter(isNotNull), { expandEnvVars: false })
+      : getConfigFromFiles(configs.filter(isNotNull));
   const isPricingTiersEnabled =
     _.get(unknownOptions, 'pricing.tiers.enabled') ?? _.get(config, 'pricing.tiers.enabled', false);
 
@@ -104,10 +108,13 @@ export function compileConfigStack({
 
 /**
  * @param {string[]} configs List of configuration file paths
+ * @param {string | true | undefined} serverless CLI serverless option
  * @returns {ServerlessProjectMode|undefined} The serverless mode in the summed configs
  */
-function getServerlessModeFromCfg(configs) {
-  const config = getConfigFromFiles(configs);
+function getServerlessModeFromCfg(configs, serverless) {
+  const config = serverless
+    ? getConfigFromFiles(configs, { expandEnvVars: false })
+    : getConfigFromFiles(configs);
 
   return config.serverless;
 }
@@ -125,7 +132,7 @@ function getServerlessSecurityTier(configs, unknownOptions) {
   );
   if (productTypeOverride) return productTypeOverride;
 
-  const config = getConfigFromFiles(configs.filter(isNotNull));
+  const config = getConfigFromFiles(configs.filter(isNotNull), { expandEnvVars: false });
 
   // A product type is always present and for multiple addons in the config the product type/tier is always the same for all of them,
   // and is the only element in the array, which is why we can access the first element for product type/tier

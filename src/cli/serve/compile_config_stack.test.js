@@ -71,6 +71,7 @@ describe('compileConfigStack', () => {
     }).map(toFileNames);
 
     expect(configList).toEqual(['serverless.yml', 'serverless.oblt.yml', 'kibana.yml']);
+    expect(getConfigFromFiles).toHaveBeenCalledWith(expect.any(Array), { expandEnvVars: false });
   });
 
   it('prefers --config options over default', async () => {
@@ -216,6 +217,14 @@ describe('compileConfigStack', () => {
       'serverless.dev.yml',
       'serverless.es.dev.yml',
     ]);
+  });
+
+  it('disables env var expansion for pricing tier check when bare --serverless has no yaml serverless key', () => {
+    compileConfigStack({ serverless: true });
+
+    expect(getConfigFromFiles).toHaveBeenLastCalledWith(expect.any(Array), {
+      expandEnvVars: false,
+    });
   });
 });
 

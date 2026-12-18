@@ -27,7 +27,11 @@ export const loadConfig = async ({
   logger: Logger;
   rawConfigAdapter: RawConfigAdapter;
 }): Promise<CliDevConfig> => {
-  const rawConfigService = new RawConfigService(env.configs, rawConfigAdapter);
+  const rawConfigService = new RawConfigService(
+    env.configs,
+    rawConfigAdapter,
+    env.cliArgs.serverless ? { expandEnvVars: false } : undefined
+  );
   rawConfigService.loadConfig();
 
   const configService = new ConfigService(rawConfigService, env, logger);
