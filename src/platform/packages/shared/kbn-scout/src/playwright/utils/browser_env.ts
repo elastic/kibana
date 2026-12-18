@@ -30,3 +30,45 @@ export const getBrowserEnvWithoutProxy = (): Record<string, string> | undefined 
   }
   return env;
 };
+
+export interface BrowserProxy {
+  server: string;
+  username?: string;
+  password?: string;
+  bypass?: string;
+}
+
+/**
+ * Returns the Citadel proxy in the form Playwright accepts on Citadel builds, `undefined` otherwise.
+ * Chromium drops credentials embedded in a proxy URL, but Playwright answers the proxy's
+ * authentication challenge itself when it gets them as separate options.
+ */
+export const getBrowserProxy = (): BrowserProxy | undefined => {
+  if (process.env.USE_CITADEL_PROXY !== 'true') {
+    return undefined;
+  }
+
+  const proxyUrl = process.env.HTTPS_PROXY || process.env.https_proxy;
+  if (!proxyUrl) {
+    return undefined;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(proxyUrl);
+  } catch (error) {
+    return undefined;
+  }
+
+  const noProxy = process.env.NO_PROXY || process.env.no_proxy;
+  return {
+    server: `${url.protocol}//${url.host}`,
+    ...(url.username
+      ? {
+          username: decodeURIComponent(url.username),
+          password: decodeURIComponent(url.password),
+        }
+      : {}),
+    ...(noProxy ? { bypass: noProxy } : {}),
+  };
+};

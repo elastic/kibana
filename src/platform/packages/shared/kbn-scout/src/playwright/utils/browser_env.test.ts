@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getBrowserEnvWithoutProxy } from './browser_env';
+import { getBrowserEnvWithoutProxy, getBrowserProxy } from './browser_env';
 
 const PROXY_ENV_VARS = [
   'HTTP_PROXY',
@@ -64,5 +64,58 @@ describe('getBrowserEnvWithoutProxy', () => {
       expect(env).not.toHaveProperty(name);
     }
     expect(env).toMatchObject({ USE_CITADEL_PROXY: 'true', NO_PROXY: 'localhost,127.0.0.1' });
+  });
+});
+
+describe('getBrowserProxy', () => {
+  const originalEnv = new Map(MANAGED_ENV_VARS.map((name) => [name, process.env[name]]));
+
+  beforeEach(() => {
+    for (const name of MANAGED_ENV_VARS) {
+      delete process.env[name];
+    }
+  });
+
+  afterAll(() => {
+    for (const [name, value] of originalEnv) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  });
+
+  it('returns undefined when the build does not use the Citadel proxy', () => {
+    process.env.HTTPS_PROXY = PROXY_URL;
+    expect(getBrowserProxy()).toBeUndefined();
+  });
+
+  it('returns undefined when no proxy is set or it cannot be parsed', () => {
+    process.env.USE_CITADEL_PROXY = 'true';
+    expect(getBrowserProxy()).toBeUndefined();
+
+    process.env.HTTPS_PROXY = 'not a url';
+    expect(getBrowserProxy()).toBeUndefined();
+  });
+
+  it('splits the credentials from the server and keeps the bypass list', () => {
+    process.env.USE_CITADEL_PROXY = 'true';
+    process.env.HTTPS_PROXY = 'http://job%40id:to%3Aken@proxy.test:3128';
+    process.env.NO_PROXY = 'localhost,127.0.0.1';
+
+    expect(getBrowserProxy()).toEqual({
+      server: 'http://proxy.test:3128',
+      username: 'job@id',
+      password: 'to:ken',
+      bypass: 'localhost,127.0.0.1',
+    });
+  });
+
+  it('omits the credentials and bypass list when the proxy has none', () => {
+    process.env.USE_CITADEL_PROXY = 'true';
+    process.env.https_proxy = 'http://proxy.test:3128';
+
+    expect(getBrowserProxy()).toEqual({ server: 'http://proxy.test:3128' });
   });
 });

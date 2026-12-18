@@ -341,6 +341,18 @@ describe('createPlaywrightConfig', () => {
       process.env.USE_CITADEL_PROXY = 'false';
       const config = createPlaywrightConfig({ testDir: './my_tests' });
       expect(config.use).not.toHaveProperty('launchOptions');
+      expect(config.use).not.toHaveProperty('proxy');
+    });
+
+    it('passes the Citadel proxy and its credentials to Playwright', () => {
+      process.env.USE_CITADEL_PROXY = 'true';
+      process.env.HTTPS_PROXY = 'http://job:token@proxy.test:3128';
+      const config = createPlaywrightConfig({ testDir: './my_tests' });
+      expect(config.use?.proxy).toEqual({
+        server: 'http://proxy.test:3128',
+        username: 'job',
+        password: 'token',
+      });
     });
 
     it('combines the IPv6-only arg with the Citadel environment', () => {
