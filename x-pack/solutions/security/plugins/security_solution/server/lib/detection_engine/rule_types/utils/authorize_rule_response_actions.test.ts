@@ -127,11 +127,12 @@ describe('createSecurityRuleParamsAuthorizer', () => {
       });
     });
 
-    it('does not re-authorize a response action that is unchanged from the previous params', async () => {
-      // User is NOT authorized, but since the response action is unchanged the
-      // authorizer must not block the write (mirrors the DE routes' behavior of
-      // only validating changed response actions). This also proves the internal
-      // camelCase params are correctly reconciled with the previous params.
+    it('re-authorizes a response action that is unchanged from the previous params', async () => {
+      // A retained (unchanged) response action must still be privilege-checked on every write,
+      // because the fields that select its targets (query/index/schedule) can change while the
+      // action object does not. An unauthorized caller is therefore blocked even when the response
+      // action is byte-for-byte unchanged. This also proves the internal camelCase params are
+      // reconciled with the previous params (otherwise the action would look "changed").
       endpointAppContextService.getEndpointAuthz.mockResolvedValue(
         getEndpointAuthzInitialStateMock({ canIsolateHost: false })
       );
@@ -142,7 +143,7 @@ describe('createSecurityRuleParamsAuthorizer', () => {
           request,
           previousParams: paramsWithResponseActions(responseActions),
         })
-      ).resolves.toBeUndefined();
+      ).rejects.toThrow('User is not authorized to create/update isolate response action');
 
       expect(endpointAppContextService.getEndpointAuthz).toHaveBeenCalledWith(request, {
         cache: true,

@@ -48,7 +48,10 @@ import {
   runReconcileTask,
   scheduleReconcileTask,
 } from './lib/reconcile_schedule_ids_task';
-import { checkResponseActionAuthz } from './lib/check_response_action_authz';
+import {
+  checkResponseActionAuthz,
+  checkResponseActionCapabilities,
+} from './lib/check_response_action_authz';
 import { SchemaService } from './lib/schema_service';
 
 export class OsqueryPlugin implements Plugin<OsqueryPluginSetup, OsqueryPluginStart> {
@@ -167,6 +170,8 @@ export class OsqueryPlugin implements Plugin<OsqueryPluginSetup, OsqueryPluginSt
           actionParams,
           plugins.spaces?.spacesService.getSpaceId(request)
         ),
+      checkResponseActionCapabilities: async (request, actionParams) =>
+        checkResponseActionCapabilities(core, request, actionParams),
     } satisfies OsqueryPluginSetup;
   }
 

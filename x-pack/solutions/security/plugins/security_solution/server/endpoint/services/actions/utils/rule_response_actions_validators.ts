@@ -134,6 +134,21 @@ export type CheckOsqueryResponseActionAuthz = (actionParams: {
   ecs_mapping?: Record<string, unknown>;
 }) => Promise<void>;
 
+/**
+ * Capability-only osquery authorization used for *retained* actions (present and unchanged on an
+ * update). It checks the caller's osquery capabilities (`writeLiveQueries` / `runSavedQueries` /
+ * `readPacks` / `readSavedQueries`) WITHOUT resolving the referenced saved query or pack, so a
+ * retained action whose referenced object was later deleted or moved spaces does not become
+ * uneditable. Added/changed actions still use {@link CheckOsqueryResponseActionAuthz}, which
+ * resolves the reference and checks the SQL.
+ */
+export type CheckOsqueryResponseActionCapabilities = (actionParams: {
+  saved_query_id?: string;
+  pack_id?: string;
+  query?: string;
+  queries?: Array<{ query?: string }>;
+}) => Promise<void>;
+
 export interface ValidateRuleResponseActionsOptions<
   T extends RuleResponseActions = RuleResponseActions,
 > {
@@ -155,6 +170,12 @@ export interface ValidateRuleResponseActionsOptions<
    * When provided, osquery response actions will be validated for privileges.
    */
   checkOsqueryResponseActionAuthz?: CheckOsqueryResponseActionAuthz;
+  /**
+   * Capability-only osquery checker for retained actions (see
+   * {@link CheckOsqueryResponseActionCapabilities}). When omitted, retained osquery actions are not
+   * re-authorized here (matching the behavior of `checkOsqueryResponseActionAuthz` when absent).
+   */
+  checkOsqueryResponseActionCapabilities?: CheckOsqueryResponseActionCapabilities;
   /**
    * Skip Elastic Defend runscript *payload* revalidation (script exists, OS,
    * required input). Endpoint authz and the runscript feature-flag check still run.
@@ -178,6 +199,7 @@ export const validateRuleResponseActions = async <
   rulePayload: { response_actions: ruleResponseActions },
   existingRule,
   checkOsqueryResponseActionAuthz,
+  checkOsqueryResponseActionCapabilities,
   skipRunscriptPayloadValidation,
 }: ValidateRuleResponseActionsOptions<T>): Promise<void> => {
   const logger = endpointService.createLogger('validateRuleResponseActions');
@@ -214,17 +236,47 @@ export const validateRuleResponseActions = async <
     normalizedPayloadActions,
     isEqual
   );
-  const responseActionsToValidate = [
-    ...excessOccurrences(normalizedPayloadActions, normalizedExistingActions, isEqual),
-    ...removedActions,
-  ];
+  // Actions that are new in the payload or whose object changed. These get FULL validation
+  // (privilege + payload) below.
+  const addedOrChangedActions = excessOccurrences(
+    normalizedPayloadActions,
+    normalizedExistingActions,
+    isEqual
+  );
+  // Actions that remain on the rule unchanged. `addedOrChangedActions` is a sub-multiset of the
+  // payload, so the payload minus it is exactly the retained occurrences. These get a
+  // PRIVILEGE/CAPABILITY-only re-check (no payload re-validation): a write that leaves the action
+  // object untouched can still change what hosts/processes it fires against (via query, index,
+  // schedule, enabled, ...), which is a *use* of the action and must be authorized.
+  const retainedActions = excessOccurrences(
+    normalizedPayloadActions,
+    addedOrChangedActions,
+    isEqual
+  );
+  const responseActionsToValidate = [...addedOrChangedActions, ...removedActions];
   // `excessOccurrences` returns the source objects themselves, so membership here identifies
   // the removed *occurrence*. A value check cannot: for `[A, A] -> [A]` the removed copy still
   // equals the one that stays.
   const removedOccurrences = new Set<unknown>(removedActions);
 
+  if (responseActionsToValidate.length === 0 && retainedActions.length === 0) {
+    logger.debug(() => `Nothing to do - no response actions to validate`);
+    return;
+  }
+
+  // Re-authorize retained actions first, privilege/capability only. Full payload validation here
+  // would make a rule uneditable once its referenced script/saved query/pack changed or was
+  // removed, which is the exact trap the removal carve-outs below already guard against.
+  await authorizeRetainedResponseActions(
+    retainedActions,
+    endpointAuthz,
+    checkOsqueryResponseActionCapabilities
+  );
+
   if (responseActionsToValidate.length === 0) {
-    logger.debug(() => `Nothing to do - no changes were made to response actions`);
+    logger.debug(
+      () => `No added, changed, or removed response actions - retained actions re-authorized`
+    );
     return;
   }
 
@@ -424,6 +476,38 @@ export const validateRuleImportResponseActions = async <
 
     return response;
   });
+
+/**
+ * Re-authorizes response actions that remain on a rule unchanged, privilege/capability ONLY (no
+ * payload re-validation). A write that leaves the action object untouched can still change what the
+ * action fires against (query, index, schedule, enabled, ...), which is a use of the action and must
+ * be authorized.
+ * @private
+ */
+const authorizeRetainedResponseActions = async (
+  retainedActions: Array<ResponseAction | RuleResponseAction>,
+  endpointAuthz: EndpointAuthz,
+  checkOsqueryResponseActionCapabilities?: CheckOsqueryResponseActionCapabilities
+): Promise<void> => {
+  for (const actionData of retainedActions) {
+    if (isEndpointResponseAction(actionData) && actionData.params.command) {
+      validateEndpointResponseActionAuthz(endpointAuthz, actionData.params.command);
+    } else if (isOsqueryResponseAction(actionData) && checkOsqueryResponseActionCapabilities) {
+      const params = actionData.params;
+      // API payload is snake_case; existing rules in ES are camelCase.
+      await checkOsqueryResponseActionCapabilities({
+        saved_query_id:
+          ('saved_query_id' in params ? params.saved_query_id : undefined) ??
+          ('savedQueryId' in params ? params.savedQueryId : undefined),
+        pack_id:
+          ('pack_id' in params ? params.pack_id : undefined) ??
+          ('packId' in params ? params.packId : undefined),
+        query: 'query' in params ? params.query : undefined,
+        queries: 'queries' in params ? params.queries : undefined,
+      });
+    }
+  }
+};
 
 /** @private */
 const validateEndpointResponseActionAuthz = (

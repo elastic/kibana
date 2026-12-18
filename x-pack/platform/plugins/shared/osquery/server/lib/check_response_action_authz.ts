@@ -267,3 +267,73 @@ export const checkResponseActionAuthz = async (
     );
   }
 };
+
+/**
+ * Capability-only authorization for an osquery response action: mirrors the capability gates of
+ * {@link authorizeOsqueryResponseAction} but does NOT resolve the referenced saved query/pack or
+ * check the SQL. Used to re-authorize a *retained* (unchanged) action on a rule write, where
+ * re-resolving a since-deleted reference would wrongly make the rule uneditable.
+ */
+export const isOsqueryResponseActionCapabilityAuthorized = async (
+  coreStart: CoreStart,
+  request: KibanaRequest,
+  actionParams: Pick<
+    CheckResponseActionAuthzParams,
+    'saved_query_id' | 'pack_id' | 'query' | 'queries'
+  >
+): Promise<boolean> => {
+  const { writeLiveQueries, runSavedQueries, readPacks, readSavedQueries } =
+    await getOsqueryCapabilities(coreStart, request);
+  const packId = actionParams.pack_id?.trim();
+  const savedQueryId = actionParams.saved_query_id?.trim();
+
+  // Dispatching a pack returns its name and every query's SQL, so even a caller who may write
+  // arbitrary SQL must be able to read packs to run one.
+  if (packId && !readPacks) {
+    return false;
+  }
+
+  if (writeLiveQueries) {
+    return true;
+  }
+
+  if (!runSavedQueries) {
+    return false;
+  }
+
+  // `runSavedQueries` only authorizes running a referenced saved query or pack, not inline SQL.
+  if (!packId && !savedQueryId) {
+    return false;
+  }
+
+  // A pack reference takes precedence over a saved query one, as in `resolveQueryReference`.
+  if (!packId && savedQueryId && !readSavedQueries) {
+    return false;
+  }
+
+  return true;
+};
+
+/** Throws 403 if the request lacks the osquery capability for a retained response action. */
+export const checkResponseActionCapabilities = async (
+  core: CoreSetup,
+  request: KibanaRequest,
+  actionParams: Pick<
+    CheckResponseActionAuthzParams,
+    'saved_query_id' | 'pack_id' | 'query' | 'queries'
+  >
+): Promise<void> => {
+  const [coreStart] = await core.getStartServices();
+  const isAuthorized = await isOsqueryResponseActionCapabilityAuthorized(
+    coreStart,
+    request,
+    actionParams
+  );
+
+  if (!isAuthorized) {
+    throw new CustomHttpRequestError(
+      'User is not authorized to create/update osquery response action',
+      403
+    );
+  }
+};

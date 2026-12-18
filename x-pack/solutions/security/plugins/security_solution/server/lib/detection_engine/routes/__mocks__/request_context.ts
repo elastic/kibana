@@ -153,6 +153,7 @@ const createSecuritySolutionRequestContextMock = (
       getEndpointAuthzInitialStateMock(overrides.endpointAuthz)
     ),
     getCheckOsqueryResponseActionAuthz: jest.fn(() => jest.fn()),
+    getCheckOsqueryResponseActionCapabilities: jest.fn(() => jest.fn()),
     getEndpointService: jest.fn(() => {
       if (overrides.endpointAppServices) {
         return overrides.endpointAppServices;

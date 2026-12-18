@@ -642,6 +642,12 @@ export class Plugin implements ISecuritySolutionPlugin {
             osquery?.checkResponseActionAuthz(request, actionParams) ?? Promise.resolve()
         : undefined;
 
+    const getOsqueryResponseActionsCapabilityChecker: CreateSecurityRuleTypeWrapperProps['getOsqueryResponseActionsCapabilityChecker'] =
+      osquery
+        ? (request) => (actionParams) =>
+            osquery?.checkResponseActionCapabilities(request, actionParams) ?? Promise.resolve()
+        : undefined;
+
     // Resolves the acting user's detection-rules authorization for a request.
     const getRulesAuthz: CreateSecurityRuleTypeWrapperProps['getRulesAuthz'] = async (request) => {
       const [coreStart] = await core.getStartServices();
@@ -676,6 +682,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       },
       getRulesAuthz,
       getOsqueryResponseActionsAuthzChecker,
+      getOsqueryResponseActionsCapabilityChecker,
     };
 
     const securityRuleTypeWrapper = createSecurityRuleTypeWrapper(securityRuleTypeOptions);

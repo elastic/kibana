@@ -98,6 +98,8 @@ export const patchRuleRoute = (router: SecuritySolutionPluginRouter) => {
             existingRule,
             checkOsqueryResponseActionAuthz:
               securitySolutionCtx.getCheckOsqueryResponseActionAuthz(),
+            checkOsqueryResponseActionCapabilities:
+              securitySolutionCtx.getCheckOsqueryResponseActionCapabilities(),
           });
 
           checkDefaultRuleExceptionListReferences({ exceptionLists: params.exceptions_list });

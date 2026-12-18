@@ -380,6 +380,8 @@ export const performBulkActionRoute = (
                     spaceId,
                     checkOsqueryResponseActionAuthz:
                       ctx.securitySolution.getCheckOsqueryResponseActionAuthz(),
+                    checkOsqueryResponseActionCapabilities:
+                      ctx.securitySolution.getCheckOsqueryResponseActionCapabilities(),
                     skipRunscriptPayloadValidation: true,
                   });
 
@@ -491,6 +493,25 @@ export const performBulkActionRoute = (
                       rule,
                       edit: body.edit,
                       ruleCustomizationStatus: detectionRulesClient.getRuleCustomizationStatus(),
+                      // Bulk edit never changes `response_actions`, so every response action is
+                      // retained; this re-authorizes them (privilege/capability only) so the dry
+                      // run matches the live path.
+                      validateResponseActionsAuthz: async (ruleToCheck) =>
+                        validateRuleResponseActions({
+                          rulePayload: {
+                            response_actions: (ruleToCheck.params.responseActions ?? []).map(
+                              transformAlertToRuleResponseAction
+                            ),
+                          },
+                          existingRule: ruleToCheck,
+                          endpointAuthz,
+                          endpointService,
+                          spaceId,
+                          checkOsqueryResponseActionAuthz:
+                            ctx.securitySolution.getCheckOsqueryResponseActionAuthz(),
+                          checkOsqueryResponseActionCapabilities:
+                            ctx.securitySolution.getCheckOsqueryResponseActionCapabilities(),
+                        }),
                     });
 
                     return rule;

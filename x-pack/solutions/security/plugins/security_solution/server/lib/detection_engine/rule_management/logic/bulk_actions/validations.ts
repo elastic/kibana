@@ -228,6 +228,14 @@ interface DryRunBulkEditBulkActionsValidationArgs {
   rulesAuthz: DetectionRulesAuthz;
   edit: BulkActionEditPayload[];
   ruleCustomizationStatus: PrebuiltRulesCustomizationStatus;
+  /**
+   * Authorizes the response actions that remain on the rule after the edit. A bulk edit never
+   * changes `response_actions`, so every response action is retained; the caller must hold the
+   * response-action privilege for each. The live path enforces this through the Alerting params
+   * authorizer; the dry run mirrors it here so dry run and live agree. Rejects with a 403 when
+   * unauthorized. Optional so callers without endpoint context (e.g. tests) can skip it.
+   */
+  validateResponseActionsAuthz?: (rule: RuleAlertType) => Promise<void>;
 }
 
 /**
@@ -239,6 +247,7 @@ export const dryRunValidateBulkEditRule = async ({
   mlAuthz,
   rulesAuthz,
   ruleCustomizationStatus,
+  validateResponseActionsAuthz,
 }: DryRunBulkEditBulkActionsValidationArgs) => {
   await validateBulkEditRule({
     ruleType: rule.params.type,
@@ -248,6 +257,14 @@ export const dryRunValidateBulkEditRule = async ({
     immutable: rule.params.immutable,
     ruleCustomizationStatus,
   });
+
+  // Retained response actions must stay authorized (parity with the live bulk-edit path).
+  if (validateResponseActionsAuthz) {
+    await throwDryRunError(
+      () => validateResponseActionsAuthz(rule),
+      BulkActionsDryRunErrCodeEnum.USER_INSUFFICIENT_RULE_PRIVILEGES
+    );
+  }
 
   // if rule is machine_learning, index pattern action can't be applied to it
   await throwDryRunError(

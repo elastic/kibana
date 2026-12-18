@@ -94,6 +94,8 @@ export const createRuleRoute = (router: SecuritySolutionPluginRouter): void => {
             spaceId: ctx.securitySolution.getSpaceId(),
             checkOsqueryResponseActionAuthz:
               ctx.securitySolution.getCheckOsqueryResponseActionAuthz(),
+            checkOsqueryResponseActionCapabilities:
+              ctx.securitySolution.getCheckOsqueryResponseActionCapabilities(),
           });
 
           const createdRule = await detectionRulesClient.createCustomRule({

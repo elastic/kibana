@@ -115,6 +115,7 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
     getEntityStore,
     getRulesAuthz,
     getOsqueryResponseActionsAuthzChecker,
+    getOsqueryResponseActionsCapabilityChecker,
   }) =>
   (type) => {
     const { alertIgnoreFields: ignoreFields, alertMergeStrategy: mergeStrategy } = config;
@@ -135,6 +136,7 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
           endpointAppContextService,
           getRulesAuthz,
           getOsqueryResponseActionsAuthzChecker,
+          getOsqueryResponseActionsCapabilityChecker,
         }),
       },
       cancelAlertsOnRuleTimeout: false,

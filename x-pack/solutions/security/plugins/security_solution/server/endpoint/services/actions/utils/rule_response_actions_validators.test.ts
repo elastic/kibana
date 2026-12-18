@@ -173,12 +173,62 @@ describe('Rules Endpoint response actions validators', () => {
       }
     );
 
-    it('should succeed if response actions have not been changed between payload and existing rule and user has no Authz', async () => {
+    // A response action that remains on the rule unchanged must still be privilege-checked on every
+    // write, because the fields that select its targets (query/index/schedule) can change while the
+    // action object does not.
+    it('should error if a retained (unchanged) response action is present and user has no Authz', async () => {
       endpointAuthz.canIsolateHost = false;
       options.existingRule = existingRule;
       existingRule.params.responseActions = [createExistingRuleResponseActionMock()];
 
+      await expect(validateRuleResponseActions(options)).rejects.toThrow(
+        'User is not authorized to create/update isolate response action'
+      );
+    });
+
+    it('should succeed if a retained (unchanged) response action is present and user has Authz', async () => {
+      endpointAuthz.canIsolateHost = true;
+      options.existingRule = existingRule;
+      existingRule.params.responseActions = [createExistingRuleResponseActionMock()];
+
       await expect(validateRuleResponseActions(options)).resolves.toBeUndefined();
+    });
+
+    it('should NOT re-validate the payload of a retained response action (only the privilege)', async () => {
+      // A kill-process action that is RETAINED unchanged must not re-run payload validation, so a
+      // config that would fail payload validation on add/change does not brick an unrelated edit.
+      endpointAuthz.canKillProcess = true;
+      const retained = { command: 'kill-process', config: { overwrite: true } };
+      rulePayload.response_actions = [createRulePayloadResponseActionMock({ params: retained })];
+      existingRule.params.responseActions = [
+        { actionTypeId: '.endpoint', params: retained } as RuleResponseAction,
+      ];
+      options.existingRule = existingRule;
+
+      // overwrite:true would normally trip payload validation on an added/changed action, but it is
+      // retained here, so only the privilege is checked and the write is allowed.
+      await expect(validateRuleResponseActions(options)).resolves.toBeUndefined();
+    });
+
+    it('uses the capability-only osquery checker for a retained osquery action, not the full authz checker', async () => {
+      const fullOsqueryAuthz = jest.fn().mockResolvedValue(undefined);
+      const capabilityOsqueryAuthz = jest.fn().mockResolvedValue(undefined);
+      const osqueryAction = { action_type_id: '.osquery', params: { pack_id: 'pack-1' } };
+      rulePayload.response_actions = [osqueryAction as ResponseAction];
+      existingRule.params.responseActions = [
+        { actionTypeId: '.osquery', params: { packId: 'pack-1' } } as unknown as RuleResponseAction,
+      ];
+      options.existingRule = existingRule;
+      options.checkOsqueryResponseActionAuthz = fullOsqueryAuthz;
+      options.checkOsqueryResponseActionCapabilities = capabilityOsqueryAuthz;
+
+      await expect(validateRuleResponseActions(options)).resolves.toBeUndefined();
+      // Retained osquery action: capability-only checker runs, reference-resolving one does not.
+      expect(capabilityOsqueryAuthz).toHaveBeenCalledTimes(1);
+      expect(capabilityOsqueryAuthz).toHaveBeenCalledWith(
+        expect.objectContaining({ pack_id: 'pack-1' })
+      );
+      expect(fullOsqueryAuthz).not.toHaveBeenCalled();
     });
 
     it('should error if user has no authz and is updating existing rule', async () => {

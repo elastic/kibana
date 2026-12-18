@@ -44,6 +44,17 @@ export interface OsqueryPluginSetup {
     request: KibanaRequest,
     actionParams: CheckResponseActionAuthzParams
   ) => Promise<void>;
+  /**
+   * Throws 403 if the request lacks the osquery capability for a *retained* (unchanged) response
+   * action. Capability-only: does not resolve the referenced saved query/pack.
+   */
+  checkResponseActionCapabilities: (
+    request: KibanaRequest,
+    actionParams: Pick<
+      CheckResponseActionAuthzParams,
+      'saved_query_id' | 'pack_id' | 'query' | 'queries'
+    >
+  ) => Promise<void>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
