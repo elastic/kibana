@@ -27,6 +27,7 @@ Path constants are defined in `@kbn/esql-types` (`kbn-esql-types/src/constants.t
 | POST | `/internal/esql/suggest_fix` | Suggest a fix for a query error (requires the inference plugin) |
 | POST | `/internal/esql/explain_error` | Explain a query error (requires the inference plugin) |
 | POST | `/internal/esql/optimize_query` | Suggest an optimized query (requires the inference plugin) |
+| GET | `/internal/esql/ai_availability` | Whether the current user can use the editor's AI features: `{ available }`. Resolves the connector the AI routes would use. False without the inference plugin, without a connector or when it can't be read, and, for an inference endpoint, without the `monitor_inference` cluster privilege. True for a stack connector, and when the privilege can't be checked |
 | GET | `/internal/esql_registry/extensions/{solutionId}/{query}` | Registered extensions that match a query's index pattern |
 
 ## Extensions registry

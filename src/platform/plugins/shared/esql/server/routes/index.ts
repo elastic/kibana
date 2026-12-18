@@ -27,6 +27,7 @@ import { registerSuggestFixRoute } from './suggest_fix_route';
 import { registerOptimizeQueryRoute } from './optimize_query_route';
 import type { ExplainErrorRouteOptions } from './explain_error_route';
 import { registerExplainErrorRoute } from './explain_error_route';
+import { registerAiAvailabilityRoute } from './ai_availability_route';
 
 export const registerRoutes = (
   setup: CoreSetup<EsqlServerPluginStart>,
@@ -51,4 +52,5 @@ export const registerRoutes = (
   registerSuggestFixRoute(router, setup.getStartServices, initContext);
   registerOptimizeQueryRoute(router, setup.getStartServices, initContext);
   registerExplainErrorRoute(router, setup.getStartServices, initContext, explainError);
+  registerAiAvailabilityRoute(router, setup.getStartServices, initContext);
 };
