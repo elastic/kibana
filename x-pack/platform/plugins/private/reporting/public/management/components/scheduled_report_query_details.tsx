@@ -5,14 +5,22 @@
  * 2.0.
  */
 
-import React from 'react';
-import { EuiBadge, EuiDescriptionList, EuiFlexGroup, EuiSpacer, EuiTitle } from '@elastic/eui';
+import React, { useEffect, useState } from 'react';
+import { EuiBadge, EuiDescriptionList, EuiFlexGroup } from '@elastic/eui';
 import type { LocatorParams } from '@kbn/reporting-common/types';
+import { useKibana } from '@kbn/reporting-public';
 import { i18n } from '@kbn/i18n';
+import { ResponsiveFormGroup } from './responsive_form_group';
 
 interface SearchFilter {
-  meta?: { alias?: string | null; key?: string; params?: unknown; negate?: boolean };
-  query?: unknown;
+  meta?: {
+    alias?: string | null;
+    key?: string;
+    type?: string;
+    params?: unknown;
+    negate?: boolean;
+  };
+  query?: Record<string, unknown>;
 }
 
 interface SearchParams {
@@ -29,19 +37,66 @@ interface ListItem {
   description: NonNullable<React.ReactNode>;
 }
 
-const stringify = (value: unknown) =>
+const stringify = (value: unknown): string =>
   typeof value === 'string' ? value : value === undefined ? '' : JSON.stringify(value);
 
-const getFilterLabel = (filter: SearchFilter): string => {
+const unwrapQuery = (value: unknown): unknown =>
+  value && typeof value === 'object' && 'query' in value
+    ? (value as { query: unknown }).query
+    : value;
+
+export const getFilterLabel = (filter: SearchFilter): string => {
   const { meta } = filter;
   if (meta?.alias) return meta.alias;
-  if (meta?.key) {
-    const params = stringify(
-      (meta.params as { query?: unknown } | undefined)?.query ?? meta.params
-    );
-    return `${meta.negate ? 'NOT ' : ''}${meta.key}${params ? `: ${params}` : ''}`;
+  const key = meta?.key;
+  if (!key) return stringify(filter.query);
+  const prefix = meta?.negate ? 'NOT ' : '';
+  if (meta?.type === 'exists') return `${prefix}${key}: exists`;
+  if (meta?.type === 'range') {
+    const { gte, gt, lte, lt } = (meta.params ?? {}) as Record<string, unknown>;
+    return `${prefix}${key}: ${stringify(gte ?? gt ?? '…')} – ${stringify(lte ?? lt ?? '…')}`;
   }
-  return stringify(filter.query);
+  const params = meta?.params;
+  const value = Array.isArray(params)
+    ? params.map(stringify).join(', ')
+    : stringify(unwrapQuery(params)) ||
+      stringify(unwrapQuery((filter.query?.match_phrase as Record<string, unknown>)?.[key]));
+  return `${prefix}${key}${value ? `: ${value}` : ''}`;
+};
+
+const RELATIVE_RANGE = /^now-(\d+)([smhdwMy])$/;
+
+export const getTimeRangeLabel = ({ from, to }: { from?: string; to?: string }): string => {
+  const match = from?.match(RELATIVE_RANGE);
+  if (match && to === 'now') {
+    return i18n.translate('xpack.reporting.scheduledReportQueryDetails.lastRange', {
+      defaultMessage:
+        'Last {count, number} {unit, select, s {{count, plural, one {second} other {seconds}}} m {{count, plural, one {minute} other {minutes}}} h {{count, plural, one {hour} other {hours}}} d {{count, plural, one {day} other {days}}} w {{count, plural, one {week} other {weeks}}} M {{count, plural, one {month} other {months}}} other {{count, plural, one {year} other {years}}}}',
+      values: { count: Number(match[1]), unit: match[2] },
+    });
+  }
+  return `${from} → ${to}`;
+};
+
+const useDataViewName = (params?: SearchParams) => {
+  const { data } = useKibana().services;
+  const specName = params?.dataViewSpec?.name ?? params?.dataViewSpec?.title;
+  const [name, setName] = useState<string | undefined>(specName);
+  const dataViewId = params?.dataViewId;
+
+  useEffect(() => {
+    if (specName || !dataViewId) return;
+    let cancelled = false;
+    data?.dataViews
+      ?.get(dataViewId)
+      .then((dataView) => !cancelled && setName(dataView.getName()))
+      .catch(() => !cancelled && setName(undefined));
+    return () => {
+      cancelled = true;
+    };
+  }, [data, dataViewId, specName]);
+
+  return name ?? (specName ? specName : dataViewId);
 };
 
 export interface ScheduledReportQueryDetailsProps {
@@ -53,28 +108,32 @@ export interface ScheduledReportQueryDetailsProps {
  * scheduled export will run. Rendered from the locator params stored with the schedule, so it is
  * available before the first run. Renders nothing for schedules that have no locator params.
  */
-export const ScheduledReportQueryDetails = ({ locatorParams }: ScheduledReportQueryDetailsProps) => {
+export const ScheduledReportQueryDetails = ({
+  locatorParams,
+}: ScheduledReportQueryDetailsProps) => {
   const params = locatorParams?.[0]?.params as SearchParams | undefined;
+  const dataView = useDataViewName(params);
   if (!params) {
     return null;
   }
 
-  const { query, filters, timeRange, columns, dataViewId, dataViewSpec } = params;
+  const { query, filters, timeRange, columns } = params;
   const queryText = query?.esql ?? stringify(query?.query);
-  const queryLanguage = query?.esql !== undefined ? 'ES|QL' : query?.language?.toUpperCase();
-  const dataView = dataViewSpec?.name ?? dataViewSpec?.title ?? dataViewId;
+  const queryLanguage =
+    query?.esql !== undefined
+      ? 'ES|QL'
+      : query?.language === 'kuery'
+      ? 'KQL'
+      : query?.language
+      ? query.language.charAt(0).toUpperCase() + query.language.slice(1)
+      : undefined;
 
   const items: Array<ListItem | false | undefined | ''> = [
     queryText && {
-      title: i18n.translate('xpack.reporting.scheduledReportQueryDetails.query', {
+      title: queryLanguage ?? i18n.translate('xpack.reporting.scheduledReportQueryDetails.query', {
         defaultMessage: 'Query',
       }),
-      description: (
-        <code data-test-subj="scheduledReportQuery">
-          {queryLanguage ? `${queryLanguage}: ` : ''}
-          {queryText}
-        </code>
-      ),
+      description: <code data-test-subj="scheduledReportQuery">{queryText}</code>,
     },
     Boolean(filters?.length) && {
       title: i18n.translate('xpack.reporting.scheduledReportQueryDetails.filters', {
@@ -94,7 +153,7 @@ export const ScheduledReportQueryDetails = ({ locatorParams }: ScheduledReportQu
       title: i18n.translate('xpack.reporting.scheduledReportQueryDetails.timeRange', {
         defaultMessage: 'Time range',
       }),
-      description: `${timeRange.from} → ${timeRange.to}`,
+      description: getTimeRangeLabel(timeRange),
     },
     dataView && {
       title: i18n.translate('xpack.reporting.scheduledReportQueryDetails.dataView', {
@@ -109,26 +168,28 @@ export const ScheduledReportQueryDetails = ({ locatorParams }: ScheduledReportQu
       description: (columns ?? []).join(', '),
     },
   ];
-  const listItems = items.filter(
-    (item): item is ListItem => Boolean(item)
-  );
+  const listItems = items.filter((item): item is ListItem => Boolean(item));
 
   if (!listItems.length) {
     return null;
   }
 
   return (
-    <div data-test-subj="scheduledReportQueryDetails">
-      <EuiTitle size="xs">
+    <ResponsiveFormGroup
+      title={
         <h3>
           {i18n.translate('xpack.reporting.scheduledReportQueryDetails.title', {
             defaultMessage: 'Search',
           })}
         </h3>
-      </EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiDescriptionList type="column" compressed listItems={listItems} />
-      <EuiSpacer size="l" />
-    </div>
+      }
+    >
+      <EuiDescriptionList
+        data-test-subj="scheduledReportQueryDetails"
+        type="column"
+        compressed
+        listItems={listItems}
+      />
+    </ResponsiveFormGroup>
   );
 };

@@ -502,6 +502,7 @@ export const ReportSchedulesTable = () => {
               unSetReportAndCloseConfigFlyout();
             }}
             scheduledReport={transformScheduledReport(selectedReport)}
+            locatorParams={(selectedReport.payload as BaseParamsV2 | undefined)?.locatorParams}
             availableReportTypes={[
               {
                 id: selectedReport.jobtype,
