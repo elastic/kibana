@@ -743,6 +743,66 @@ describe('RelayClient', () => {
     });
   });
 
+  describe('searchMessages', () => {
+    it('POSTs the query with the run execution id and maps the snake_case matches', async () => {
+      requestMock.mockResolvedValue({
+        status: 200,
+        data: {
+          matches: [
+            {
+              ts: '1700000000.000100',
+              channel: { id: 'C9', name: 'incident-42' },
+              author: { id: 'U1', name: 'ana', is_bot: false },
+              text: 'rolled back checkout',
+              permalink: 'https://example.slack.com/archives/C9/p1700000000000100',
+            },
+          ],
+          next_cursor: 'next',
+          truncated: false,
+          budget: { upstream_calls_remaining: 39 },
+        },
+      } as never);
+
+      await expect(
+        createClient()
+          .withRunContext({ conversationId: 'conv-1', executionId: 'exec-1' })
+          .searchMessages({ tenantKey: 'team-A', query: 'rollback', limit: 5 })
+      ).resolves.toEqual({
+        matches: [
+          {
+            ts: '1700000000.000100',
+            channel: { id: 'C9', name: 'incident-42' },
+            author: { id: 'U1', name: 'ana', isBot: false },
+            text: 'rolled back checkout',
+            permalink: 'https://example.slack.com/archives/C9/p1700000000000100',
+          },
+        ],
+        nextCursor: 'next',
+        truncated: false,
+      });
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://relay.test/v1/slack/tenants/team-A/search',
+          method: 'post',
+          data: { execution_id: 'exec-1', query: 'rollback', limit: 5 },
+        })
+      );
+    });
+
+    it('refuses a run without an execution id before calling the Relay', async () => {
+      await expect(
+        createClient()
+          .withRunContext({ conversationId: 'conv-1' })
+          .searchMessages({ tenantKey: 'team-A', query: 'rollback' })
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        reason: 'not_readable',
+        relayMessage: expect.stringMatching(/getConversationHistory/),
+      });
+      expect(requestMock).not.toHaveBeenCalled();
+    });
+  });
+
   describe('trigger', () => {
     it('posts the snake_case outbound body with the Relay SSL overrides', async () => {
       requestMock.mockResolvedValue({

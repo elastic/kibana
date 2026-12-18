@@ -15,9 +15,12 @@ import type {
   SlackGetConversationRepliesInput,
   SlackListChannelsInput,
   SlackResolveChannelIdInput,
+  SlackSearchMessagesInput,
   SlackSendMessageInput,
   SlackUpdateMessageInput,
 } from './types';
+import { SLACK_SEARCH_DEFAULT_COUNT } from './types';
+import { buildSearchQuery } from './search_query';
 
 const getRelaySupportedActions = () => Object.keys(slackRelay.actions);
 
@@ -313,12 +316,28 @@ const RELAY_MAX_READ_LIMIT = 200;
 const RELAY_DEFAULT_HISTORY_WINDOW_SECONDS = 2 * 60 * 60;
 
 /**
- * A read that failed for one channel. Returned, not thrown: Agent Builder hints every thrown 403
- * as bad credentials and every 429 as "do not move on".
+ * A read or search the Relay refused. Returned, not thrown: Agent Builder hints every thrown 403
+ * as bad credentials and every 429 as "do not move on". `not_ready` means the Relay has not
+ * recorded the @mention's run yet. The `search_*` reasons are Slack refusing the search itself, and
+ * `budget_exhausted` means this run has used up its Relay calls; retrying either won't help.
  */
 type RelayReadOutcome =
-  | { ok: false; reason: 'not_readable'; channel: string; message?: string }
-  | { ok: false; reason: 'throttled'; retry_after_seconds?: number };
+  | { ok: false; reason: RelayRefusalReason; channel?: string; message?: string }
+  | { ok: false; reason: 'not_ready' | 'throttled'; retry_after_seconds?: number };
+
+const RELAY_REFUSAL_REASONS = [
+  'not_readable',
+  'search_token_expired',
+  'search_not_granted',
+  'search_restricted',
+  'search_unavailable',
+  'budget_exhausted',
+] as const;
+
+type RelayRefusalReason = (typeof RELAY_REFUSAL_REASONS)[number];
+
+const isRelayRefusal = (reason: string | undefined): reason is RelayRefusalReason =>
+  (RELAY_REFUSAL_REASONS as readonly unknown[]).includes(reason);
 
 interface ReadWindow {
   oldest?: string;
@@ -340,22 +359,22 @@ const getRelayErrorDetails = (error: unknown) => {
   };
 };
 
-const toReadOutcome = (error: unknown, channel: string): RelayReadOutcome | undefined => {
+const toReadOutcome = (error: unknown, channel?: string): RelayReadOutcome | undefined => {
   const { statusCode, reason, relayMessage, retryAfterSeconds } = getRelayErrorDetails(error);
-  if (statusCode === 403 && reason === 'not_readable') {
+  if ((statusCode === 403 || statusCode === 429) && isRelayRefusal(reason)) {
     return {
       ok: false,
-      reason: 'not_readable',
-      channel,
+      reason,
+      ...(channel ? { channel } : {}),
       ...(relayMessage ? { message: relayMessage } : {}),
     };
   }
+  const retry = retryAfterSeconds !== undefined ? { retry_after_seconds: retryAfterSeconds } : {};
+  if (statusCode === 503 && reason === 'not_ready') {
+    return { ok: false, reason: 'not_ready', ...retry };
+  }
   if (statusCode === 429) {
-    return {
-      ok: false,
-      reason: 'throttled',
-      ...(retryAfterSeconds !== undefined ? { retry_after_seconds: retryAfterSeconds } : {}),
-    };
+    return { ok: false, reason: 'throttled', ...retry };
   }
   return undefined;
 };
@@ -536,6 +555,69 @@ export async function relayGetConversationReplies(
   return { ...toReadResult(page, nextCursor), ts: input.ts };
 }
 
+/** The Relay's own cap; the Slack schema allows longer queries. */
+const RELAY_MAX_SEARCH_QUERY_LENGTH = 1000;
+
+/**
+ * Results match the direct path's compact shape. `includeContextMessages`, `includeBots`,
+ * `includeMessageBlocks` and `raw` are ignored. The Relay always gets Slack's default order, most
+ * relevant first, and a timestamp sort returns different matches, so any other order is refused:
+ * https://docs.slack.dev/reference/methods/assistant.search.context#search-capabilities
+ */
+export async function relaySearchMessages(
+  connection: SlackRelayConnection,
+  ctx: ActionContext,
+  input: SlackSearchMessagesInput
+) {
+  if (input.sort === 'timestamp' || input.sortDir === 'asc') {
+    throw new Error(
+      'The Elastic Slack app returns search results most relevant first and cannot sort them by time. Search without sort and sortDir, and compare the ts of each match instead.'
+    );
+  }
+  const query = buildSearchQuery(input);
+  if (query.length > RELAY_MAX_SEARCH_QUERY_LENGTH) {
+    throw new Error(
+      `The search query is too long for the Elastic Slack app (at most ${RELAY_MAX_SEARCH_QUERY_LENGTH} characters with its filters).`
+    );
+  }
+  ctx.log.debug('Slack searchMessages request through relay');
+
+  let page: Awaited<ReturnType<SlackRelayClient['searchMessages']>>;
+  try {
+    page = await connection.client.searchMessages({
+      tenantKey: connection.tenantKey,
+      query,
+      limit: input.count ?? SLACK_SEARCH_DEFAULT_COUNT,
+      ...(input.cursor ? { cursor: input.cursor } : {}),
+    });
+  } catch (error) {
+    const outcome = toReadOutcome(error);
+    if (outcome) {
+      return outcome;
+    }
+    ctx.log.error(`Slack searchMessages through relay failed: ${(error as Error).message}`);
+    const { statusCode, relayMessage } = getRelayErrorDetails(error);
+    throw statusCode === 400 || statusCode === 403
+      ? new Error(relayMessage ?? 'The Elastic Slack app rejected the search.')
+      : toUserFacingError(error);
+  }
+
+  return {
+    ok: true as const,
+    query,
+    total: page.matches.length,
+    response_metadata: page.nextCursor ? { next_cursor: page.nextCursor } : undefined,
+    truncated: page.truncated,
+    matches: page.matches.map(({ ts, text, permalink, channel, author }) => ({
+      ts,
+      text,
+      permalink,
+      channel,
+      sender: { userId: author.id, username: author.name, is_bot: author.isBot },
+    })),
+  };
+}
+
 /**
  * Replaces `auth.test`, which needs a token this connector does not have. Reading one binding proves
  * the Relay accepts our identity and the workspace is still installed — the two ways this connector
@@ -573,5 +655,6 @@ export const slackRelay = {
     resolveChannelId: relayResolveChannelId,
     getConversationHistory: relayGetConversationHistory,
     getConversationReplies: relayGetConversationReplies,
+    searchMessages: relaySearchMessages,
   },
 };

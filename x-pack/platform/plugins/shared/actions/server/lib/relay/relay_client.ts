@@ -30,6 +30,8 @@ import type {
   RelayReadMessagesInput,
   RelayReadResponse,
   RelayReadThreadInput,
+  RelaySearchMessagesInput,
+  RelaySearchResponse,
   RelayTriggerInput,
   RelayTriggerResponse,
 } from './types';
@@ -95,6 +97,19 @@ interface RelayReadResponseBody {
     author?: { id?: string; name?: string; is_bot?: boolean };
     text?: string;
   }>;
+  truncated?: boolean;
+}
+
+/** Raw shape of the search response body. */
+interface RelaySearchResponseBody {
+  matches?: Array<{
+    ts: string;
+    channel?: { id?: string; name?: string };
+    author?: { id?: string; name?: string; is_bot?: boolean };
+    text?: string;
+    permalink?: string;
+  }>;
+  next_cursor?: string;
   truncated?: boolean;
 }
 
@@ -379,6 +394,51 @@ export class RelayClient implements RelayClientContract {
     return {
       channel: { id: body.channel.id, name: body.channel.name ?? body.channel.id },
       messages,
+      truncated: body.truncated === true,
+    };
+  }
+
+  async searchMessages({
+    tenantKey,
+    query,
+    limit,
+    cursor,
+  }: RelaySearchMessagesInput): Promise<RelaySearchResponse> {
+    const path = `/v1/slack/tenants/${encodeURIComponent(tenantKey)}/search`;
+    const executionId = this.options.runContext?.executionId;
+    if (!executionId) {
+      throw new RelayRequestError(
+        path,
+        403,
+        'Slack search is not available through the Elastic Slack app for this run. Read a connected channel with getConversationHistory instead.',
+        'not_readable'
+      );
+    }
+    const response = await this.post(path, {
+      execution_id: executionId,
+      query,
+      ...(limit !== undefined ? { limit } : {}),
+      ...(cursor ? { cursor } : {}),
+    });
+
+    const body = response.data as RelaySearchResponseBody | undefined;
+    if (!Array.isArray(body?.matches)) {
+      throw new RelayRequestError(
+        path,
+        response.status,
+        'Relay invalid response format missing expected `matches`'
+      );
+    }
+
+    return {
+      matches: body.matches.map(({ ts, channel, author, text, permalink }) => ({
+        ts,
+        channel: { id: channel?.id ?? '', name: channel?.name },
+        author: { id: author?.id, name: author?.name, isBot: author?.is_bot === true },
+        text: text ?? '',
+        ...(permalink ? { permalink } : {}),
+      })),
+      ...(body.next_cursor ? { nextCursor: body.next_cursor } : {}),
       truncated: body.truncated === true,
     };
   }
