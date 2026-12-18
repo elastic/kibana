@@ -11,6 +11,7 @@ import { HuntIocType, isHuntEligibleIoc } from '@kbn/alertzero-common';
 import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 import { buildHuntSpaceFilterTerms } from './space_filter';
 import { MAX_HUNT_TECHNIQUE_IDS } from './hunt_technique_limit';
+import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
 import { readReportTechnologies } from './report_technologies';
 import type { ReportTechnologies } from './report_technologies';
 
@@ -107,6 +108,8 @@ interface StoredReportSource {
   evidence?: Array<{
     space_id?: string;
     last_hunted_at?: string;
+    last_hunt_status?: string;
+    hunt_skip_version?: number;
     hunted_technique_ids?: string[];
     pending_technique_ids?: string[];
   }>;
@@ -219,6 +222,8 @@ export const loadReportHuntContext = async ({
       'lineage.extraction_method',
       'evidence.space_id',
       'evidence.last_hunted_at',
+      'evidence.last_hunt_status',
+      'evidence.hunt_skip_version',
       'evidence.hunted_technique_ids',
       'evidence.pending_technique_ids',
       'extracted.categories',
@@ -325,9 +330,18 @@ export const loadReportHuntContext = async ({
   const pending = (Array.isArray(ledger?.pending_technique_ids) ? ledger.pending_technique_ids : [])
     .filter(isHuntTechnique)
     .slice(0, MAX_HUNT_TECHNIQUE_IDS);
+  // A skip stamp from an older gate version says nothing about this one, so it is not a hunt.
+  const staleSkip =
+    ledger?.last_hunt_status === 'not_applicable' &&
+    !(
+      typeof ledger.hunt_skip_version === 'number' &&
+      ledger.hunt_skip_version >= CURRENT_TECHNOLOGY_GATE_VERSION
+    );
   const huntedBefore =
     ledger !== undefined &&
-    (typeof ledger.last_hunted_at === 'string' || alreadySearched.length > 0 || pending.length > 0);
+    ((typeof ledger.last_hunted_at === 'string' && !staleSkip) ||
+      alreadySearched.length > 0 ||
+      pending.length > 0);
   const hasTechniqueBehaviors =
     Array.isArray(source.extracted?.behaviors) &&
     source.extracted.behaviors.some(

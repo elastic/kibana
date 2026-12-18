@@ -11,7 +11,13 @@ import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { HUNT_REPORTS_INDEX } from '../../../../../../common/constants';
 import { MAX_HUNT_TECHNIQUE_IDS } from '../hunt_technique_limit';
-import { MAX_HUNT_RETRY_ATTEMPTS, writeHuntEvidence } from '../write_hunt_evidence';
+import {
+  MAX_HUNT_RETRY_ATTEMPTS,
+  TECHNOLOGY_GATE_SKIP_REASON,
+  writeHuntEvidence,
+  writeTechnologyGateStamp,
+} from '../write_hunt_evidence';
+import { CURRENT_TECHNOLOGY_GATE_VERSION } from '../technology_gate_version';
 import type { WriteHuntEvidenceParams } from '../write_hunt_evidence';
 
 interface StoredElement {
@@ -24,6 +30,9 @@ interface StoredElement {
   pending_technique_ids?: string[];
   coverage_pending?: boolean;
   hunt_retry_count?: number;
+  hunt_skip_reason?: string;
+  hunt_skip_detail?: string;
+  hunt_skip_version?: number;
   alert_hits_total?: number;
   alert_hits?: { window: string; ioc_match_hits: number };
 }
@@ -105,6 +114,9 @@ describe('writeHuntEvidence against Elasticsearch', () => {
               pending_technique_ids: { type: 'keyword' },
               coverage_pending: { type: 'boolean' },
               hunt_retry_count: { type: 'integer' },
+              hunt_skip_reason: { type: 'keyword' },
+              hunt_skip_detail: { type: 'keyword' },
+              hunt_skip_version: { type: 'integer' },
             },
           },
         },
@@ -963,5 +975,180 @@ describe('writeHuntEvidence against Elasticsearch', () => {
         searchedTechniqueIds: ['T1001'],
       })
     ).rejects.toThrow();
+  });
+
+  describe('a technology gate stamp', () => {
+    const stamp = (reportId: string, runId = 'gate-run') =>
+      writeTechnologyGateStamp(
+        esClient,
+        { spaceId: SPACE, reportId, runId, skipDetail: 'Siemens APE1808: nothing matched' },
+        logger
+      );
+
+    const olderSkip = (): StoredElement => ({
+      space_id: SPACE,
+      last_hunted_at: '2026-01-01T00:00:00.000Z',
+      last_hunt_status: 'not_applicable',
+      last_hunt_run_id: 'old-gate-run',
+      last_hunt_event_hit_count: 0,
+      coverage_pending: false,
+      pending_technique_ids: [],
+      hunt_retry_count: 0,
+      hunt_skip_reason: TECHNOLOGY_GATE_SKIP_REASON,
+      hunt_skip_detail: 'old detail',
+      hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION - 1,
+    });
+
+    it('stamps a never-hunted report as not applicable and settled', async () => {
+      const reportId = await newReport();
+
+      expect(await stamp(reportId)).toEqual({ recorded: true });
+
+      expect(await element(reportId)).toEqual(
+        expect.objectContaining({
+          last_hunt_status: 'not_applicable',
+          last_hunt_run_id: 'gate-run',
+          last_hunt_event_hit_count: 0,
+          coverage_pending: false,
+          pending_technique_ids: [],
+          hunt_retry_count: 0,
+          hunt_skip_reason: TECHNOLOGY_GATE_SKIP_REASON,
+          hunt_skip_detail: 'Siemens APE1808: nothing matched',
+          hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+          last_hunted_at: expect.any(String),
+        })
+      );
+    });
+
+    it('creates the space element when the report has none, and leaves other spaces alone', async () => {
+      const reportId = await newReport([{ space_id: 'other', last_hunt_status: 'hit' }]);
+
+      await stamp(reportId);
+
+      expect(await element(reportId)).toEqual(
+        expect.objectContaining({ last_hunt_status: 'not_applicable' })
+      );
+      expect(await element(reportId, 'other')).toEqual({
+        space_id: 'other',
+        last_hunt_status: 'hit',
+      });
+    });
+
+    it('does nothing to a report a real hunt already stamped', async () => {
+      const reportId = await newReport();
+      await write(reportId, { runId: 'hunt-run', hasConfirmedHit: true, completeness: 'complete' });
+      const before = await element(reportId);
+
+      expect(await stamp(reportId)).toEqual({ recorded: false });
+
+      expect(await element(reportId)).toEqual(before);
+    });
+
+    it('stamps a report whose earlier hunt ended retryable and never stamped', async () => {
+      const reportId = await newReport();
+      await write(reportId, {
+        runId: 'hunt-run',
+        hasConfirmedHit: false,
+        completeness: 'incomplete_retryable',
+        searchedTechniqueIds: ['T1001'],
+      });
+
+      expect(await stamp(reportId)).toEqual({ recorded: true });
+
+      expect((await element(reportId))?.last_hunt_status).toBe('not_applicable');
+    });
+
+    it('does nothing to a stamped report that still has coverage pending', async () => {
+      const reportId = await newReport([
+        {
+          space_id: SPACE,
+          last_hunted_at: '2026-01-01T00:00:00.000Z',
+          last_hunt_status: 'hit',
+          coverage_pending: true,
+        },
+      ]);
+
+      expect(await stamp(reportId)).toEqual({ recorded: false });
+
+      expect((await element(reportId))?.last_hunt_status).toBe('hit');
+    });
+
+    it('is idempotent when two stamps race', async () => {
+      const reportId = await newReport();
+
+      const results = await Promise.all([stamp(reportId, 'run-a'), stamp(reportId, 'run-b')]);
+
+      expect(results.filter(({ recorded }) => recorded)).toHaveLength(1);
+      expect((await element(reportId))?.last_hunt_status).toBe('not_applicable');
+    });
+
+    it('is cleared by a real hunt that stamps the report afterward', async () => {
+      const reportId = await newReport([olderSkip()]);
+
+      await write(reportId, {
+        runId: 'hunt-run',
+        hasConfirmedHit: false,
+        completeness: 'complete',
+      });
+
+      const stored = await element(reportId);
+      expect(stored).toEqual(
+        expect.objectContaining({ last_hunt_status: 'clean', last_hunt_run_id: 'hunt-run' })
+      );
+      expect(stored?.hunt_skip_reason).toBeUndefined();
+      expect(stored?.hunt_skip_detail).toBeUndefined();
+      expect(stored?.hunt_skip_version).toBeUndefined();
+    });
+
+    it('is overwritten by a restamp after the gate version moved on', async () => {
+      const reportId = await newReport([olderSkip()]);
+
+      expect(await stamp(reportId, 'new-gate-run')).toEqual({ recorded: true });
+
+      expect(await element(reportId)).toEqual(
+        expect.objectContaining({
+          last_hunt_run_id: 'new-gate-run',
+          hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+          hunt_skip_detail: 'Siemens APE1808: nothing matched',
+        })
+      );
+    });
+
+    it('does not overwrite a stamp from the current gate version', async () => {
+      const reportId = await newReport([
+        { ...olderSkip(), hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION },
+      ]);
+
+      expect(await stamp(reportId, 'again')).toEqual({ recorded: false });
+
+      expect((await element(reportId))?.last_hunt_run_id).toBe('old-gate-run');
+    });
+
+    it('lets a re-hunt of a stale skip give up and retire as incomplete, so it stops being picked', async () => {
+      const reportId = await newReport([olderSkip()]);
+      const gaveUp = (runId: string) => ({
+        runId,
+        hasConfirmedHit: false,
+        completeness: 'incomplete_retryable' as const,
+        gaveUp: true,
+      });
+      for (let run = 1; run < MAX_HUNT_RETRY_ATTEMPTS; run++) {
+        await write(reportId, gaveUp(`run-${run}`));
+        // Still the stale skip stamp: the report keeps being picked while it retries.
+        expect((await element(reportId))?.last_hunt_status).toBe('not_applicable');
+      }
+
+      await write(reportId, gaveUp('run-last'));
+
+      const stored = await element(reportId);
+      expect(stored).toEqual(
+        expect.objectContaining({
+          last_hunt_status: 'incomplete',
+          last_hunt_run_id: 'run-last',
+          coverage_pending: false,
+        })
+      );
+      expect(stored?.hunt_skip_version).toBeUndefined();
+    });
   });
 });

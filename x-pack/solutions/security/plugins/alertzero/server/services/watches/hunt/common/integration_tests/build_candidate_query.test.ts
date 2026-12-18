@@ -11,6 +11,7 @@ import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { HUNT_GLOBAL_SPACE_ID, HUNT_REPORTS_INDEX } from '../../../../../../common/constants';
 import { buildCandidateQuery } from '../build_candidate_query';
+import { CURRENT_TECHNOLOGY_GATE_VERSION } from '../technology_gate_version';
 
 const SPACE = 'default';
 const HELD_BACK_LINE = 'report(s) held back: nothing to hunt';
@@ -19,6 +20,8 @@ interface Evidence {
   space_id: string;
   last_hunted_at?: string;
   coverage_pending?: boolean;
+  last_hunt_status?: string;
+  hunt_skip_version?: number;
 }
 
 interface ReportFixture {
@@ -140,6 +143,34 @@ describe('buildCandidateQuery against Elasticsearch', () => {
       relevance: 0.2,
       evidence: [{ space_id: SPACE, last_hunted_at: recently }],
     },
+    {
+      id: 'skipped-current-gate',
+      title: 'KEV-shaped, skipped by the current gate',
+      method: 'kev',
+      relevance: 0.5,
+      evidence: [
+        {
+          space_id: SPACE,
+          last_hunted_at: recently,
+          last_hunt_status: 'not_applicable',
+          hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+        },
+      ],
+    },
+    {
+      id: 'skipped-older-gate',
+      title: 'KEV-shaped, skipped by an older gate',
+      method: 'kev',
+      relevance: 0.5,
+      evidence: [
+        {
+          space_id: SPACE,
+          last_hunted_at: recently,
+          last_hunt_status: 'not_applicable',
+          hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION - 1,
+        },
+      ],
+    },
   ];
 
   const toDocument = ({
@@ -219,6 +250,8 @@ describe('buildCandidateQuery against Elasticsearch', () => {
             properties: {
               space_id: { type: 'keyword' },
               last_hunted_at: { type: 'date' },
+              last_hunt_status: { type: 'keyword' },
+              hunt_skip_version: { type: 'integer' },
               coverage_pending: { type: 'boolean' },
               hunt_retry_count: { type: 'integer' },
               corroborated_rank_score: { type: 'float' },
@@ -254,9 +287,10 @@ describe('buildCandidateQuery against Elasticsearch', () => {
           'kev-baseline',
           'no-relevance',
           'hunted-and-pending',
+          'skipped-older-gate',
         ].sort()
       );
-      expect(result.total).toBe(7);
+      expect(result.total).toBe(8);
     });
 
     it('does not hold back a report enrich read only in part', async () => {
@@ -279,6 +313,16 @@ describe('buildCandidateQuery against Elasticsearch', () => {
     it('does not let a pending flag from another space exempt a report', async () => {
       const { result } = await sweep();
       expect(result.ids).not.toContain('hunted-in-other-space');
+    });
+
+    it('keeps a report the current gate skipped out of the sweep', async () => {
+      const { result } = await sweep();
+      expect(result.ids).not.toContain('skipped-current-gate');
+    });
+
+    it('selects again a report an older gate skipped', async () => {
+      const { result } = await sweep();
+      expect(result.ids).toContain('skipped-older-gate');
     });
 
     it('keeps hunt-once for a hunted report that is not pending', async () => {

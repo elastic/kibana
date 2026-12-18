@@ -830,6 +830,7 @@ describe('ThreatAttachmentInlineContent', () => {
     ['hit', 'Environment hits found'],
     ['clean', 'No environment hits'],
     ['incomplete', 'Not fully searched'],
+    ['not_applicable', 'Not hunted: no data for its technology'],
   ])('labels the %s hunt status the evidence step writes', async (status, expectedLabel) => {
     const http = {
       fetch: jest.fn().mockResolvedValue({

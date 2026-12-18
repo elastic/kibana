@@ -386,6 +386,12 @@ const threatReportsTemplate = {
             // writer retires the report once it reaches its bound, and candidate selection
             // ranks reports by it so a retry only takes a slot no new report wants.
             hunt_retry_count: { type: 'integer' as const },
+            // Why the technology gate skipped the hunt (`last_hunt_status: not_applicable`): the
+            // reason, a bounded note of what it checked, and the gate version that decided, so a
+            // fix to the gate can make an older skip count as unhunted. A real hunt clears them.
+            hunt_skip_reason: { type: 'keyword' as const },
+            hunt_skip_detail: { type: 'keyword' as const },
+            hunt_skip_version: { type: 'integer' as const },
             // rank_score * a boost derived from hunt feedback. Reserved mapping
             // only: no writer or reader exists yet, Hunt Watch's writer owns it.
             corroborated_rank_score: { type: 'float' as const },
@@ -993,8 +999,9 @@ const migrateExistingPublishedAtMapping = async (
 
 /**
  * `evidence.hunted_technique_ids`, `evidence.pending_technique_ids`,
- * `evidence.coverage_pending` and `evidence.hunt_retry_count`, the hunt coverage ledger, for
- * clusters whose reports index predates them. `evidence` is already `nested`, so the fragment
+ * `evidence.coverage_pending` and `evidence.hunt_retry_count`, the hunt coverage ledger, and
+ * `evidence.hunt_skip_reason`, `hunt_skip_detail` and `hunt_skip_version`, the technology gate's
+ * skip record, for clusters whose reports index predates them. `evidence` is already `nested`, so the fragment
  * declares it nested: an omitted `type` defaults to `object`, which Elasticsearch refuses to merge
  * into a nested field. An index without `evidence` is left to the stale-index check, since the
  * v30 object-to-nested change cannot be applied in place.
@@ -1025,7 +1032,10 @@ const migrateExistingHuntLedgerMapping = async (
         (!evidenceProps.hunted_technique_ids ||
           !evidenceProps.pending_technique_ids ||
           !evidenceProps.coverage_pending ||
-          !evidenceProps.hunt_retry_count)
+          !evidenceProps.hunt_retry_count ||
+          !evidenceProps.hunt_skip_reason ||
+          !evidenceProps.hunt_skip_detail ||
+          !evidenceProps.hunt_skip_version)
       ) {
         await esClient.indices.putMapping({
           index: indexName,
@@ -1037,6 +1047,9 @@ const migrateExistingHuntLedgerMapping = async (
                 pending_technique_ids: { type: 'keyword' },
                 coverage_pending: { type: 'boolean' },
                 hunt_retry_count: { type: 'integer' },
+                hunt_skip_reason: { type: 'keyword' },
+                hunt_skip_detail: { type: 'keyword' },
+                hunt_skip_version: { type: 'integer' },
               },
             },
           },
@@ -1764,6 +1777,9 @@ const REQUIRED_REPORT_FIELDS: readonly RequiredMapping[] = [
   { path: 'evidence.pending_technique_ids' },
   { path: 'evidence.coverage_pending' },
   { path: 'evidence.hunt_retry_count' },
+  { path: 'evidence.hunt_skip_reason' },
+  { path: 'evidence.hunt_skip_detail' },
+  { path: 'evidence.hunt_skip_version' },
   { path: 'extracted.iocs.value', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
   { path: 'extracted.iocs.defanged', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
   { path: 'extracted.iocs.reference', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },

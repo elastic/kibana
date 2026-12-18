@@ -12,6 +12,7 @@ import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 import { buildHuntSpaceFilterTerms } from './space_filter';
 import { buildHuntInvestigationConversationId } from './hunt_investigation_id';
 import { MIN_HUNT_RELEVANCE, NOTHING_TO_HUNT_FILTER } from './nothing_to_hunt_filter';
+import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
 
 export interface CandidateQueryParams {
   trigger: 'manual' | 'scheduled';
@@ -134,7 +135,24 @@ const buildScheduledClauses = (
                     { term: { 'evidence.space_id': spaceId } },
                     { exists: { field: 'evidence.last_hunted_at' } },
                   ],
-                  must_not: [{ term: { 'evidence.coverage_pending': true } }],
+                  must_not: [
+                    { term: { 'evidence.coverage_pending': true } },
+                    // A skip stamp from an older gate version is not a hunt: the gate decides again.
+                    {
+                      bool: {
+                        filter: [
+                          { term: { 'evidence.last_hunt_status': 'not_applicable' } },
+                          {
+                            range: {
+                              'evidence.hunt_skip_version': {
+                                lt: CURRENT_TECHNOLOGY_GATE_VERSION,
+                              },
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  ],
                 },
               },
             },

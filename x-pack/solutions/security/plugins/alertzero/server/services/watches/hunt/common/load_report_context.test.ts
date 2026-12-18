@@ -8,6 +8,7 @@
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loadReportHuntContext } from './load_report_context';
+import { CURRENT_TECHNOLOGY_GATE_VERSION } from './technology_gate_version';
 
 const respond = (hits: unknown[]): SearchResponse<unknown, unknown> =>
   ({
@@ -1041,7 +1042,41 @@ describe('loadReportHuntContext', () => {
     it('asks the index for the stamp', async () => {
       await load();
       const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
-      expect(source).toEqual(expect.arrayContaining(['evidence.last_hunted_at']));
+      expect(source).toEqual(
+        expect.arrayContaining([
+          'evidence.last_hunted_at',
+          'evidence.last_hunt_status',
+          'evidence.hunt_skip_version',
+        ])
+      );
+    });
+
+    it('is true from a skip stamp the current gate wrote', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([
+          {
+            space_id: 'hunt-a',
+            last_hunted_at: '2026-12-01T00:00:00.000Z',
+            last_hunt_status: 'not_applicable',
+            hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+          },
+        ])
+      );
+      expect((await load())?.hunted_before).toBe(true);
+    });
+
+    it('is false from a skip stamp an older gate wrote, so the report is gated again', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([
+          {
+            space_id: 'hunt-a',
+            last_hunted_at: '2026-12-01T00:00:00.000Z',
+            last_hunt_status: 'not_applicable',
+            hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION - 1,
+          },
+        ])
+      );
+      expect((await load())?.hunted_before).toBe(false);
     });
   });
 });

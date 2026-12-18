@@ -629,6 +629,10 @@ const HUNT_STATUS_LABELS: Record<string, string> = {
     'xpack.alertzero.agentBuilder.attachments.threat.huntStatusIncomplete',
     { defaultMessage: 'Not fully searched' }
   ),
+  not_applicable: i18n.translate(
+    'xpack.alertzero.agentBuilder.attachments.threat.huntStatusNotApplicable',
+    { defaultMessage: 'Not hunted: no data for its technology' }
+  ),
 };
 
 const renderEvidenceSection = (liveData: ThreatReportApiResponse): React.ReactNode => {
