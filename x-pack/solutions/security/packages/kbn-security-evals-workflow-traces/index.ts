@@ -12,6 +12,11 @@ export {
 } from './src/read_agent_tool_calls_from_traces';
 
 export {
+  createInternalToolCallsEvaluator,
+  INTERNAL_TOOL_CALLS_EVALUATOR_NAME,
+} from './src/internal_tool_calls_evaluator';
+
+export {
   extractAgentConversationIds,
   extractFirstAgentConversationId,
   type AgentConversationId,

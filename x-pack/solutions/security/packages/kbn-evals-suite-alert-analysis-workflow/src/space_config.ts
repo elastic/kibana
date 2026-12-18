@@ -10,6 +10,7 @@ import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
   ALERTS_INDEX,
+  ALERTS_INDEX_TEMPLATE,
   ALERT_ANALYSIS_WORKFLOW_SETTINGS_ROUTE,
   EVAL_TAG_PREFIX,
   SECURITY_SOLUTION_INTERNAL_API_VERSION,
@@ -32,6 +33,7 @@ export const configureAlertAnalysisWorkflow = async ({
   connectorId,
   agentId,
   usePrompt,
+  createConversation = false,
   tagPrefix = EVAL_TAG_PREFIX,
   autoCloseEnabled = false,
   autoCloseConfidenceScoreMinThreshold = 0.9,
@@ -43,6 +45,11 @@ export const configureAlertAnalysisWorkflow = async ({
   agentId: string;
   /** Classify with a single prompt instead of the agent. */
   usePrompt: boolean;
+  /**
+   * Save the agent's conversation. The trajectory evaluator finds the agent's tool calls through
+   * the conversation id, which the `ai.agent` step only returns for a saved conversation.
+   */
+  createConversation?: boolean;
   tagPrefix?: string;
   /** Close false positives inside the confidence range. Off by default so evals never mutate status. */
   autoCloseEnabled?: boolean;
@@ -61,7 +68,7 @@ export const configureAlertAnalysisWorkflow = async ({
       workflowEnabled: true,
       connectorId,
       agentId,
-      createConversation: false,
+      createConversation,
       usePrompt,
       autoCloseEnabled,
       autoCloseConfidenceScoreMinThreshold,
@@ -79,8 +86,30 @@ export const configureAlertAnalysisWorkflow = async ({
  * yet (it does so when a rule first runs), so writing to the missing alias would create a
  * dynamically mapped index instead and every run would fail on an unknown column. This creates
  * the first backing index, as the registry would.
+ *
+ * Kibana installs the alerts index template in the background after it reports available, so
+ * the index is only created once that template exists; created earlier, it gets no mappings.
  */
-export const ensureAlertsIndex = async (esClient: EsClient): Promise<void> => {
+export const ensureAlertsIndex = async (
+  esClient: EsClient,
+  {
+    maxWaitMs = 120_000,
+    pollIntervalMs = 2_000,
+  }: { maxWaitMs?: number; pollIntervalMs?: number } = {}
+): Promise<void> => {
+  if (await esClient.indices.existsAlias({ name: ALERTS_INDEX })) {
+    return;
+  }
+  const deadline = Date.now() + maxWaitMs;
+  while (!(await esClient.indices.existsIndexTemplate({ name: ALERTS_INDEX_TEMPLATE }))) {
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `Index template ${ALERTS_INDEX_TEMPLATE} was not installed within ${maxWaitMs}ms; refusing to create ${ALERTS_INDEX} without its mappings`
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+  }
+  // Kibana may have created the index itself while we waited.
   if (await esClient.indices.existsAlias({ name: ALERTS_INDEX })) {
     return;
   }

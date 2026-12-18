@@ -22,6 +22,7 @@ import type { HttpHandler } from '@kbn/core/public';
 import type { EvalConnector, EvaluationDataset, Example } from '@kbn/evals';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { createInternalToolCallsEvaluator } from '@kbn/security-evals-workflow-traces';
 import {
   FP_TP_INFERENCE_FEATURE_ID,
   FP_TP_MANAGED_WORKFLOW_ID,
@@ -246,6 +247,7 @@ evaluate.describe('Attack Discovery FP/TP analysis', { tag: tags.stateful.classi
           payloadConformance,
           skipFailedRuns(claimGrounding),
           createFpTpTrajectoryEvaluator(),
+          createInternalToolCallsEvaluator(),
           skipFailedRuns(evaluators.criteria(SUMMARY_CRITERIA)),
         ])
       );

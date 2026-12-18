@@ -33,7 +33,11 @@
  *   - ClassificationAccuracy (CODE, primary): predicted verdict == golden label.
  *   - ValidVerdict (CODE): structured output conforms (enum classification + confidence in [0,1]).
  *   - trajectory (CODE, agent only): zero-tool guardrail — agent must not call tools after
- *     pre-built context. A prompt has no tools, so the guardrail is not run for it.
+ *     pre-built context. Tools Agent Builder adds on its own count. A prompt has no tools, so
+ *     the guardrail is not run for it.
+ *   - InternalToolCalls (CODE, agent only): how many calls went to tools Agent Builder adds on
+ *     its own (attachment, file, API tools, ...), which `tools: []` does not remove; lower is
+ *     better.
  *   - RationaleQuality (LLM): the rationale is grounded in the alert's observable evidence and
  *     names the decision gate / confidence tier it applied.
  *
@@ -45,6 +49,7 @@ import { randomUUID } from 'crypto';
 import { tags } from '@kbn/scout';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { createInternalToolCallsEvaluator } from '@kbn/security-evals-workflow-traces';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import { selectEvaluators, type EvaluationDataset, type Example } from '@kbn/evals';
 import { evaluate } from '../src/evaluate';
@@ -129,6 +134,7 @@ evaluate.describe(
             connectorId: connector.id,
             agentId: agentBuilderDefaultAgentId,
             usePrompt: method === 'prompt',
+            createConversation: method === 'agent',
           });
 
           const examples: AlertAnalysisExample[] = ALERT_ANALYSIS_EVAL_ALERTS.map((alert) => ({
@@ -146,8 +152,10 @@ evaluate.describe(
           const selectedEvaluators = selectEvaluators([
             classificationAccuracy,
             validVerdict,
-            // A prompt has no tools to call, so the zero-tool guardrail only applies to the agent.
-            ...(method === 'agent' ? [createAlertAnalysisTrajectoryEvaluator()] : []),
+            // A prompt has no tools to call, so the tool checks only apply to the agent.
+            ...(method === 'agent'
+              ? [createAlertAnalysisTrajectoryEvaluator(), createInternalToolCallsEvaluator()]
+              : []),
             evaluators.criteria(RATIONALE_CRITERIA),
           ]);
 
