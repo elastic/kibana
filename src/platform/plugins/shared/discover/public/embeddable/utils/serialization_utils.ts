@@ -26,6 +26,7 @@ import type {
 import {
   applyTableSettingOverrides,
   fromSessionApiTab,
+  getNewSessionOverrides,
   getTableSettingsOverrides,
   toByValuePanelTab,
 } from './panel_tab';
@@ -105,17 +106,21 @@ export const serializeState = ({
     const { tab } = panelTab;
     const sessionTab = runtimeState.tabs?.find(({ id }) => id === selectedTabId)?.tab;
 
+    // A deleted tab or one without a Data View keeps its existing overrides.
+    let overrides = runtimeState.overrides ?? {};
+    if (tab && sessionTab) {
+      overrides = getTableSettingsOverrides(sessionTab, tab);
+    } else if (tab && !runtimeState.savedObjectId) {
+      overrides = getNewSessionOverrides(tab);
+    }
+
     return {
       ...serializeTitles(),
       ...serializeTimeRange(),
       ...serializeDynamicActions?.(),
       ref_id: savedObjectId,
       selected_tab_id: selectedTabId,
-      // A deleted tab or one without a Data View shows no table, so the overrides stay as they are
-      overrides:
-        sessionTab && tab
-          ? getTableSettingsOverrides(sessionTab, tab)
-          : (runtimeState.overrides ?? {}),
+      overrides,
     };
   }
 

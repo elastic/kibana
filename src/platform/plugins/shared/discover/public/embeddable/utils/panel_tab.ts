@@ -248,6 +248,10 @@ export const getTableSettingsOverrides = (
   // An override cannot store a cleared setting, so the tab keeps its own value
   getChangedTableSettings(tab, { ...tab, ...omitBy(tableSettings, isUndefined) });
 
+/** Keeps panel settings that the new library session cannot store. */
+export const getNewSessionOverrides = (tab: DiscoverSessionApiEmbeddableTab): TableSettings =>
+  isDiscoverSessionEsqlTab(tab) ? getTableSettingsOverrides(pickEsqlTabFields(tab), tab) : {};
+
 /** Applies the panel's table settings to a tab, keeping the tab's value of each unchanged one. */
 const applyTableSettings = (
   tab: DiscoverSessionApiEmbeddableTab,

@@ -563,16 +563,16 @@ describe('saved search embeddable', () => {
   });
 
   describe('search embeddable api', () => {
-    describe('applySerializedState', () => {
-      const initialTabTypeState: DiscoverSessionTabTypeState = {
-        type: DiscoverTabType.Metrics,
-        dimensions: ['initial.dimension'],
-        searchTerm: 'cpu',
-        counterAggregation: 'max',
-        gaugeAggregation: 'avg',
-        histogramPercentile: 'p99',
-      };
+    const initialTabTypeState: DiscoverSessionTabTypeState = {
+      type: DiscoverTabType.Metrics,
+      dimensions: ['initial.dimension'],
+      searchTerm: 'cpu',
+      counterAggregation: 'max',
+      gaugeAggregation: 'avg',
+      histogramPercentile: 'p99',
+    };
 
+    describe('applySerializedState', () => {
       it.each([
         {
           type: DiscoverTabType.Metrics,
@@ -1167,6 +1167,22 @@ describe('saved search embeddable', () => {
         });
         expect(panelTab.tab?.column_order).toEqual(['extension']);
       });
+
+      it.each([getEsqlTab(), getEsqlTab(initialTabTypeState)])(
+        'keeps the sample size as an override when saving a $type ES|QL panel to the library',
+        async (tab) => {
+          mockCreateSession();
+          const api = await buildPanel({
+            panelTab: { tab: { ...tab, rows_per_page: 25, sample_size: 200 } },
+          });
+
+          const id = await api.saveToLibrary('Metrics');
+
+          expect(api.getSerializedStateByReference(id)).toHaveProperty('overrides', {
+            sample_size: 200,
+          });
+        }
+      );
 
       it('saves the inline Data View with the ID used by its filter', async () => {
         const create = mockCreateSession();
