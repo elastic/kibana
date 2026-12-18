@@ -7,10 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DebugState } from '@elastic/charts';
-import type { ScoutPage } from '@kbn/scout';
 import { findImportedSavedObjectId, spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { enableChartDebug, getPieSliceCount } from '../chart_debug';
 import { CONTROLS_DASHBOARD_ARCHIVE, OPTIONS_LIST_DASHBOARD_TITLE } from '../constants';
 
 // How the request is built from the dashboard query, time range and filters is covered by unit
@@ -18,21 +17,6 @@ import { CONTROLS_DASHBOARD_ARCHIVE, OPTIONS_LIST_DASHBOARD_TITLE } from '../con
 // rest of the dashboard are wired together.
 
 let dashboardId = '';
-
-/**
- * Reads the number of slices of the pie chart from the `@elastic/charts` debug state, which the
- * chart only renders after `_echDebugStateFlag` is set before the page loads
- */
-const getPieSliceCount = async (page: ScoutPage): Promise<number> => {
-  const status = page.testSubj
-    .locator('partitionVisChart')
-    .locator('.echChartStatus[data-ech-render-complete="true"]');
-  await status.waitFor({ state: 'attached' });
-  const debugState = JSON.parse(
-    (await status.getAttribute('data-ech-debug-state')) ?? '{}'
-  ) as DebugState;
-  return debugState.partition?.[0]?.partitions?.length ?? 0;
-};
 
 spaceTest.describe(
   'Controls - options list and dashboard interaction',
@@ -44,9 +28,7 @@ spaceTest.describe(
     });
 
     spaceTest.beforeEach(async ({ browserAuth, context }) => {
-      await context.addInitScript(() => {
-        (window as unknown as { _echDebugStateFlag?: boolean })._echDebugStateFlag = true;
-      });
+      await enableChartDebug(context);
       // The privileged role can't read the animals-* index in serverless security projects
       await browserAuth.loginAsAdmin();
     });
@@ -65,8 +47,9 @@ spaceTest.describe(
 
       await spaceTest.step('selecting options filters the pie chart', async () => {
         await optionsList.openPopover(controlId);
-        await optionsList.selectOption('hiss');
-        await optionsList.selectOption('grr');
+        // Options are clicked without searching for them first: the search text stays in the control
+        await optionsList.selectOption('hiss', { search: false });
+        await optionsList.selectOption('grr', { search: false });
         await optionsList.ensurePopoverIsClosed();
 
         await expect(optionsList.getSelectionsLocator(controlId)).toHaveText('hiss, grr', {

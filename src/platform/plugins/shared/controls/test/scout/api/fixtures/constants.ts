@@ -73,3 +73,22 @@ export const WEIGHT_FIELD = {
     searchable: true,
   },
 } as const;
+
+const RUNTIME_FIELD_DEFINITION = {
+  type: 'keyword',
+  script: { source: "emit(doc['sound.keyword'].value.substring(0, 1).toUpperCase())" },
+} as const;
+
+/** A keyword runtime field of the data view: the upper-cased first letter of the sound. */
+export const RUNTIME_FIELD = {
+  fieldName: 'testRuntimeField',
+  fieldSpec: {
+    name: 'testRuntimeField',
+    type: 'string',
+    esTypes: ['keyword'],
+    aggregatable: true,
+    searchable: true,
+    runtimeField: RUNTIME_FIELD_DEFINITION,
+  },
+  runtimeFieldMap: { testRuntimeField: RUNTIME_FIELD_DEFINITION },
+} as const;
