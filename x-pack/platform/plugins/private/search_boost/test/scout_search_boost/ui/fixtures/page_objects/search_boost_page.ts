@@ -172,7 +172,7 @@ export class SearchBoostPage {
   async openEdit(table: Locator, name: string) {
     await this.dismissToasts();
     await this.row(table, name)
-      .getByTestId(/^(searchBoostEditRule|content-list-table-action-edit)$/)
+      .getByTestId(/^searchBoostEdit(Rule|Profile)$/)
       .click();
   }
 

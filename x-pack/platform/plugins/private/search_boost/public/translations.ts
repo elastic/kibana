@@ -352,10 +352,6 @@ export const MANAGED_PROFILE_BADGE = i18n.translate('xpack.searchBoost.profiles.
   defaultMessage: 'Managed',
 });
 
-export const MANAGED_EDIT_REASON = i18n.translate('xpack.searchBoost.profiles.managedEditReason', {
-  defaultMessage: "Elastic manages this profile, so it can't be edited.",
-});
-
 export const USED_BY_DEFAULT_RULE_REASONS: Readonly<Record<BoostProfileType, string>> = {
   indices: i18n.translate('xpack.searchBoost.profiles.usedByDefaultIndicesRule', {
     defaultMessage: "The default rule for indices uses this profile, so it can't be deleted.",
