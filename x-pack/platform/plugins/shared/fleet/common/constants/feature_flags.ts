@@ -17,7 +17,7 @@ export const ENABLE_KAFKA_OAUTH2_AUTH_FLAG = 'fleet.enableKafkaOAuth2Auth';
 /** Feature flag that gates the Kerberos authentication method of the Kafka output. Fallback is false. */
 export const ENABLE_KAFKA_KERBEROS_AUTH_FLAG = 'fleet.enableKafkaKerberosAuth';
 
-/** LaunchDarkly flag that gates creation and management of OTLP outputs. Fallback is false. */
+/** LaunchDarkly flag that gates creation and management of OTLP outputs. Fallback is true. */
 export const ENABLE_OTLP_OUTPUT_FLAG = 'fleet.enableOtlpOutput';
 
 /**
