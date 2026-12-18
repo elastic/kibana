@@ -13,11 +13,21 @@ import type { ScoutServerConfig } from '../../../../../types';
 /**
  * Streams V2 (the unit canvas) registers its saved object types and the `streamsV2`
  * Kibana feature at boot, so `xpack.streams.canvas.enabled` cannot be toggled at runtime.
+ *
+ * The distributor URL points at a replay mock that the tests start on this port. Without it,
+ * saving a unit answers 503, because nothing is there to validate and publish the unit.
+ *
+ * Only API specs use this set, so Kibana skips the UI optimizer. A UI spec needs its own set.
  */
 export const servers: ScoutServerConfig = {
   ...defaultConfig,
   kbnTestServer: {
     ...defaultConfig.kbnTestServer,
-    serverArgs: [...defaultConfig.kbnTestServer.serverArgs, '--xpack.streams.canvas.enabled=true'],
+    sourceArgs: [...defaultConfig.kbnTestServer.sourceArgs, '--no-optimizer'],
+    serverArgs: [
+      ...defaultConfig.kbnTestServer.serverArgs,
+      '--xpack.streams.canvas.enabled=true',
+      '--xpack.streams.distributor.url=http://localhost:9100',
+    ],
   },
 };

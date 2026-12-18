@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "exchanges": [
+    {
+      "method": "POST",
+      "pathTemplate": "/v1/units/validate",
+      "requestKey": "2851ac12ca4145c4",
+      "request": { "unit_yaml": "sources: []\ndestinations: []\npipelines: []\n" },
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": "{\"valid\":true,\"diagnostics\":[]}"
+    },
+    {
+      "method": "PUT",
+      "pathTemplate": "/v1/units/{id}",
+      "requestKey": "2851ac12ca4145c4",
+      "request": { "unit_yaml": "sources: []\ndestinations: []\npipelines: []\n" },
+      "status": 204,
+      "headers": {},
+      "body": ""
+    }
+  ]
+}
