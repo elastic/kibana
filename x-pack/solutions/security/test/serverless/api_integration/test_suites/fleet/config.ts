@@ -20,5 +20,8 @@ export default createTestConfig({
   // https://github.com/elastic/project-controller/blob/main/internal/project/security/config/elasticsearch.yml
   esServerArgs: ['xpack.ml.nlp.enabled=false'],
 
-  kbnServerArgs,
+  kbnServerArgs: [
+    ...kbnServerArgs,
+    '--feature_flags.overrides.fleet.serverlessSelfManagedFleetServerEnabled=false',
+  ],
 });

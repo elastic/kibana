@@ -17,6 +17,7 @@ import {
   useComboInput,
   useInput,
   useStartServices,
+  useIsSelfManagedFleetServerAllowed,
   useSwitchInput,
   validateInputs,
   useSecretInput,
@@ -144,7 +145,7 @@ export function useFleetServerHostsForm(
   defaultFleetServerHost?: FleetServerHost
 ) {
   const [isLoading, setIsLoading] = useState(false);
-  const { notifications, cloud } = useStartServices();
+  const { notifications } = useStartServices();
   const authz = useAuthz();
   const { confirm } = useConfirmModal();
   const isEditDisabled = (fleetServerHost?.is_preconfigured || !authz.fleet.allSettings) ?? false;
@@ -157,17 +158,18 @@ export function useFleetServerHostsForm(
     (isEditDisabled && !allowEdit.includes('is_default')) || !!fleetServerHost?.is_default
   );
 
-  const isServerless = cloud?.isServerlessEnabled;
+  // In serverless, host URLs are restricted to the managed hosts unless self-managed Fleet Servers are allowed.
+  const isHostUrlsRestricted = !useIsSelfManagedFleetServerAllowed();
 
   // For an existing row always show that row's own URLs; only fall back to the default
   // host URLs when creating a new Fleet Server host in serverless (no fleetServerHost yet).
   const hostUrlsDefaultValue = fleetServerHost?.host_urls?.length
     ? fleetServerHost.host_urls
-    : isServerless
+    : isHostUrlsRestricted
       ? defaultFleetServerHost?.host_urls || []
       : [];
 
-  const hostUrlsDisabled = isEditDisabled || isServerless;
+  const hostUrlsDisabled = isEditDisabled || isHostUrlsRestricted;
   const hostUrlsInput = useComboInput(
     'hostUrls',
     hostUrlsDefaultValue,

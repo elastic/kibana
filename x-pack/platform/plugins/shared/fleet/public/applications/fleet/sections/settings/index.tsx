@@ -18,6 +18,7 @@ import {
   useFlyoutContext,
   useGetFleetProxies,
   useStartServices,
+  useIsSelfManagedFleetServerAllowed,
 } from '../../hooks';
 import { FLEET_ROUTING_PATHS, pagePathGetters } from '../../constants';
 import { DefaultLayout } from '../../layouts';
@@ -91,6 +92,7 @@ export const SettingsApp = withConfirmModalProvider(() => {
 
   const { cloud } = useStartServices();
   const isServerlessEnabled = cloud?.isServerlessEnabled;
+  const isSelfManagedFleetServerAllowed = useIsSelfManagedFleetServerAllowed();
 
   if (
     (outputs.isLoading && outputs.isInitialRequest) ||
@@ -141,7 +143,7 @@ export const SettingsApp = withConfirmModalProvider(() => {
         </Route>
         <Route path={FLEET_ROUTING_PATHS.settings_create_fleet_server_hosts}>
           <EuiPortal>
-            {isServerlessEnabled ? (
+            {!isSelfManagedFleetServerAllowed ? (
               <FleetServerHostsFlyout
                 proxies={proxies.data?.items ?? []}
                 onClose={onCloseCallback}
