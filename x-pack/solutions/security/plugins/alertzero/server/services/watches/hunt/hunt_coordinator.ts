@@ -367,7 +367,10 @@ const buildArticleContext = (
     // An asset seen only on technique-id alerts matched no indicator, so it ties nothing.
     const onIndicator = ({ name, indicator_hit_count: count = 0 }: AffectedAsset): boolean =>
       name.length > 0 && count > 0;
-    const indicatorHosts = tier1.affected_assets.hosts.filter(onIndicator).map((h) => h.name);
+    // Matched by name alone, a host seen only on a remote cluster would tie a same-named local machine.
+    const indicatorHosts = tier1.affected_assets.hosts
+      .filter((host) => onIndicator(host) && host.local !== false)
+      .map((h) => h.name);
     // Behavior Hunt reads a role or service account as `user.name`, so it ties a match like a person.
     const indicatorUsers = [...tier1.affected_assets.users, ...tier1.affected_assets.services]
       .filter(onIndicator)

@@ -2128,6 +2128,32 @@ describe('huntCoordinator', () => {
       );
     });
 
+    it('does not tie a match to an indicator host seen only on a remote cluster', async () => {
+      const articleContext = await articleContextFor({
+        hosts: [
+          {
+            name: 'ubuntu',
+            hit_count: 2,
+            indicator_hit_count: 2,
+            local: false,
+            remote_clusters: ['cluster_b'],
+          },
+          {
+            name: 'web-host',
+            hit_count: 2,
+            indicator_hit_count: 2,
+            local: true,
+            remote_clusters: ['cluster_b'],
+          },
+          { name: 'db-host', hit_count: 1, indicator_hit_count: 1 },
+        ],
+        users: [],
+        services: [],
+      });
+
+      expect(articleContext.indicator_hosts).toEqual(['web-host', 'db-host']);
+    });
+
     it('keeps every indicator host and user in a context the route accepts when IOC Hunt lists more assets than its top 50', async () => {
       const onIndicator = (prefix: string) =>
         named(`${prefix}-indicator`, 50, { hit_count: 1, indicator_hit_count: 1 });

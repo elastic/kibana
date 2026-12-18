@@ -301,27 +301,35 @@ const collectConstantColumns = (
  * cannot distinguish documents, whatever value it carries.
  *
  * The whole comparison is searched, so a field wrapped in a function still counts and an alias
- * wrapped in one is still refused.
+ * wrapped in one is still refused. A function that picks between values (`COALESCE`, `CASE`) is
+ * the exception: it can hand the literal to every row whose column is null.
  */
+const VALUE_PICKING_FUNCTIONS: ReadonlySet<string> = new Set(['coalesce', 'case']);
+
 const readsTheDocument = (
   comparison: ESQLFunction,
   constantColumns: ReadonlySet<string>
 ): boolean => {
   let found = false;
+  let picksValue = false;
   Walker.walk(comparison, {
     visitColumn: (column) => {
       const name = column.name.toLowerCase();
       if (!METADATA_COLUMNS.has(name) && !constantColumns.has(name)) found = true;
     },
+    visitFunction: (fn) => {
+      if (VALUE_PICKING_FUNCTIONS.has(fn.name.toLowerCase())) picksValue = true;
+    },
   });
-  return found;
+  return found && !picksValue;
 };
 
 const LIKE_WILDCARDS = /[*?]+/;
 /** Wildcards and anchors a pattern may wrap its core in: they widen where it matches, not what. */
 const REGEXP_SURROUND = /^[\^]?(?:\.[*+?])*|(?:\.[*+?])*\$?$/g;
 /** Anything left in the core that gives regex syntax a say in what the core matches. */
-const REGEXP_METACHARACTER = /[.*+?()[\]{}^$|]/;
+/** Lucene's optional operators too (`@` any string, `&` intersection, `~` complement, `<1-5>` interval, `#`). */
+const REGEXP_METACHARACTER = /[.*+?()[\]{}^$|@&~<>#]/;
 
 /**
  * The core of one regular-expression alternative: the text every row it matches has to contain,

@@ -959,6 +959,11 @@ describe('esqlHuntsExtractedIoc', () => {
         `${FROM} process.command_line == "ping -c 1 evil-example.org.attacker.test"`,
         `${FROM} user.email LIKE "*.admin@evil-corp.example"`,
         `${FROM} url.full LIKE "*.https://cdn.evil-example.net/update/setup.exe"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org@"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org<1-5>"`,
+        `${FROM} dns.question.name == COALESCE(dns.question.name, "evil-example.org")`,
+        `${FROM} COALESCE(dns.question.name, "evil-example.org") == "evil-example.org"`,
+        `${FROM} CASE(dns.question.name IS NULL, "evil-example.org", "x") == "evil-example.org"`,
       ],
       'a pattern that lets the indicator grow': [
         `${FROM} url.full LIKE "*evil-example.org*"`,
