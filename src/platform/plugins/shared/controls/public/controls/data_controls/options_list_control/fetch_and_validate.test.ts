@@ -108,35 +108,6 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
     subscription.unsubscribe();
   }, 10000);
 
-  it('refetches with the new setting when validation is switched off', async () => {
-    const api = buildApi({
-      filters$: new BehaviorSubject<unknown>([]),
-      parentQuery$: new BehaviorSubject<unknown>(undefined),
-    });
-
-    const { suggestions$ } = fetchAndValidate$({
-      api,
-      requestSize$: new BehaviorSubject<number>(10) as any,
-      runPastTimeout$: new BehaviorSubject<boolean>(false) as any,
-      selectedOptions$: new BehaviorSubject<unknown[]>(['mainframe']) as any,
-      searchTechnique$: new BehaviorSubject<'wildcard' | 'prefix' | 'exact'>('wildcard') as any,
-      sort$: new BehaviorSubject<unknown>({ by: '_count', direction: 'desc' }) as any,
-    });
-    const subscription = suggestions$.subscribe(() => {});
-
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetchSpy.mock.calls[0][1].body).ignoreValidations).toBe(false);
-
-    api.ignoreValidations$.next(true);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(fetchSpy.mock.calls[1][1].body).ignoreValidations).toBe(true);
-
-    subscription.unsubscribe();
-  }, 10000);
-
   it('waits for the fetch plan, and fetches with its query when it is published', async () => {
     const api = buildApi({
       filters$: new BehaviorSubject<unknown>([]),

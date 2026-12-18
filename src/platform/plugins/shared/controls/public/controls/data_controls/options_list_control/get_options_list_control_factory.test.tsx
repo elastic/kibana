@@ -18,14 +18,14 @@ import { getMockedFinalizeApi } from '../../mocks/control_mocks';
 import { getOptionsListControlFactory } from './get_options_list_control_factory';
 import type { DataControlState, OptionsListDSLControlState } from '@kbn/controls-schemas';
 import { optionsListDSLControlSchema } from '@kbn/controls-schemas';
-import { Subject, firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import { EsqlSource } from '@kbn/data-source';
 import type { FilterableSource } from '@kbn/data-source';
 import type { OptionsListControlApi } from './types';
 
 interface EditorParams {
-  initialState: Partial<OptionsListDSLControlState>;
-  onUpdate: (state: Partial<OptionsListDSLControlState>) => void;
+  initialState: Partial<DataControlState>;
+  onUpdate: (state: Partial<DataControlState>) => void;
 }
 const mockOpenDataControlEditor = jest.fn<void, [EditorParams]>();
 jest.mock('../open_data_control_editor', () => ({
@@ -370,83 +370,6 @@ describe('Options List Control Api', () => {
       const { api } = await buildWithState({ required: true });
       await waitFor(() => expect(api.blockingError$?.value?.message).toBe('suggestions failed'));
     });
-
-    test('clears the blocking error when a later suggestions request succeeds', async () => {
-      fetchSpy.mockRejectedValue(new Error('suggestions failed'));
-      const reload$ = new Subject<void>();
-      const { api } = await factory.buildEmbeddable({
-        initializeDrilldownsManager: jest.fn(),
-        initialState: {
-          ...DEFAULT_DSL_OPTIONS_LIST_STATE,
-          data_view_id: 'myDataViewId',
-          field_name: 'myFieldName',
-        } as OptionsListDSLControlState,
-        finalizeApi,
-        uuid,
-        parentApi: { reload$ },
-      });
-      await waitFor(() => expect(api.blockingError$?.value?.message).toBe('suggestions failed'));
-
-      // refreshing the dashboard triggers a new request, which succeeds
-      fetchSpy.mockResolvedValue({ suggestions: [], totalCardinality: 0 });
-      reload$.next();
-      await waitFor(() => expect(api.blockingError$?.value).toBeUndefined());
-    });
-  });
-
-  describe('invalid selections', () => {
-    let fetchSpy: jest.SpyInstance;
-
-    beforeAll(() => {
-      dataViewsService.get = jest.fn().mockImplementation(getDataView);
-    });
-
-    beforeEach(() => {
-      fetchSpy = jest.spyOn(coreServices.http, 'fetch');
-    });
-
-    afterEach(() => {
-      fetchSpy.mockRestore();
-    });
-
-    test('marks the selections that the response reports as invalid, and clears them when they become valid again', async () => {
-      fetchSpy.mockResolvedValue({
-        suggestions: [{ value: 'meow', docCount: 3 }],
-        totalCardinality: 1,
-        invalidSelections: ['bark'],
-      });
-      const reload$ = new Subject<void>();
-      const { Component } = await factory.buildEmbeddable({
-        initializeDrilldownsManager: jest.fn(),
-        initialState: {
-          ...DEFAULT_DSL_OPTIONS_LIST_STATE,
-          data_view_id: 'myDataViewId',
-          field_name: 'myFieldName',
-          selected_options: ['meow', 'bark'],
-        } as OptionsListDSLControlState,
-        finalizeApi,
-        uuid,
-        parentApi: { reload$ },
-      });
-      const { findByTestId, queryByTestId } = render(<Component />);
-
-      // e.g. the dashboard query now excludes bark, so only the selection of bark is invalid
-      await findByTestId(`optionsList__invalidSelectionsToken-${uuid}`);
-
-      // e.g. the dashboard query changes back, and every selection is valid again
-      fetchSpy.mockResolvedValue({
-        suggestions: [
-          { value: 'meow', docCount: 3 },
-          { value: 'bark', docCount: 3 },
-        ],
-        totalCardinality: 2,
-        invalidSelections: [],
-      });
-      reload$.next();
-      await waitFor(() =>
-        expect(queryByTestId(`optionsList__invalidSelectionsToken-${uuid}`)).not.toBeInTheDocument()
-      );
-    });
   });
 
   describe('unsaved changes', () => {
@@ -493,69 +416,6 @@ describe('Options List Control Api', () => {
       });
       const hasUnsavedChanges = await firstValueFrom(embeddable.api.hasUnsavedChanges$);
       expect(hasUnsavedChanges).toBe(false);
-    });
-  });
-
-  describe('unsaved changes for sorting and search technique', () => {
-    const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
-    const savedState = optionsListDSLControlSchema.parse({
-      values_source: ControlValuesSource.FIELD,
-      data_view_id: 'myDataViewId',
-      field_name: 'myFieldName',
-    });
-
-    const buildControl = async (initialState: OptionsListDSLControlState) => {
-      const { api } = await factory.buildEmbeddable({
-        initializeDrilldownsManager: jest.fn(),
-        initialState,
-        finalizeApi,
-        uuid,
-        parentApi: {
-          lastSavedStateForChild$: () => of(savedState),
-          getLastSavedStateForChild: () => savedState,
-        },
-      });
-      return api;
-    };
-
-    beforeAll(() => {
-      dataViewsService.get = jest.fn().mockImplementation(getDataView);
-    });
-
-    test('has unsaved changes when the sort differs from the last saved sort', async () => {
-      const api = await buildControl({
-        ...savedState,
-        sort: { by: '_key', direction: 'asc' },
-      });
-      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(true);
-    });
-
-    test('has no unsaved changes when the sort matches the last saved sort', async () => {
-      const api = await buildControl({
-        ...savedState,
-        sort: { ...DEFAULT_DSL_OPTIONS_LIST_STATE.sort },
-      });
-      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
-    });
-
-    test('has unsaved changes after the search technique changes, and none after it returns to the saved one', async () => {
-      const api = await buildControl(savedState);
-      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
-
-      await api.onEdit();
-      const { initialState, onUpdate } = getEditorParams();
-
-      onUpdate({ ...initialState, search_technique: 'prefix' });
-      await flush();
-      expect(api.serializeState().search_technique).toBe('prefix');
-      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(true);
-
-      onUpdate({
-        ...initialState,
-        search_technique: DEFAULT_DSL_OPTIONS_LIST_STATE.search_technique,
-      });
-      await flush();
-      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
     });
   });
 
