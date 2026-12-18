@@ -6,10 +6,12 @@
  */
 
 import type {
+  NoticeTimelineEvent,
   ConversationEvent,
   ConversationRoundAuthor,
   EventActor,
   ConverseInput,
+  DynamicToolDefinition,
   MetadataFieldValue,
   SubagentEntry,
   UserMessageEventData,
@@ -22,6 +24,7 @@ import {
   isTimelineEvent,
   isMessageEvent,
 } from '@kbn/agent-builder-common';
+import type { CompactionSummary } from '@kbn/agent-builder-common/chat';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
 import type { ProcessedAttachmentType, ProcessedRoundInput } from '@kbn/agent-builder-server';
@@ -36,7 +39,7 @@ import { mergeAttachmentInputs } from '../../../attachments/merge_attachment_inp
 import { authorAndOrigin } from '../../../conversation/client/events_to_rounds';
 import { formatAttachmentEvent } from './attachment_event_presentation';
 import { formatThreadEvent } from './thread_event_presentation';
-import type { ResumeAnchors } from './attachment_placement';
+import type { ResumeAnchors } from './notice_placement';
 import { formatAttachmentsMetadata } from './attachment_presentation';
 import type {
   ContextTimelineEvent,
@@ -63,6 +66,26 @@ export interface ProcessedConversation {
   attachmentTypes: ProcessedAttachmentType[];
   /** Description of an attachment type, resolved when rendering (types can appear mid-run). */
   describeAttachmentType?: (type: string) => string | undefined;
+  /**
+   * The definitions of the tools an attachment event or a skill load makes available through
+   * `execute_dynamic_tool`, resolved before rendering (see `AttachmentDynamicTools` and
+   * `SkillDynamicTools`). Set by the chat agent run; absent on the paths that do not render
+   * these events.
+   */
+  boundToolDefinitions?: (event: NoticeTimelineEvent) => DynamicToolDefinition[] | undefined;
+  /**
+   * The definitions of the tools bound to active attachments no event announces, so no event
+   * renders them: the attachments of a conversation stored before attachment events existed.
+   * Rendered in a notice ahead of the history, and resolved when the prompt is built so that an
+   * attachment a tool updated or deleted during the run is reflected.
+   */
+  unannouncedBoundToolDefinitions?: () => Promise<DynamicToolDefinition[]>;
+  /**
+   * The definitions of a compaction summary's snapshot that the notice ahead of the history
+   * carries: the snapshot but the tools no longer registered (a deleted attachment's). Set by the
+   * chat agent run, which decides it once per summary; without it the snapshot renders whole.
+   */
+  summaryDynamicToolDefinitions?: (summary: CompactionSummary) => DynamicToolDefinition[];
   /** Where each resume's input attachments render: `prompt_response` id → the items its pause waited on. */
   resumeAnchors?: ResumeAnchors;
   attachmentStateManager: AttachmentStateManager;

@@ -36,6 +36,9 @@ interface AgentResponseProps {
   triggerAttachmentRefs?: AttachmentVersionRef[];
   /** The execution id; enables the feedback buttons when set. */
   executionId?: string;
+  isLatest: boolean;
+  isActive: boolean;
+  startedAt: string;
 }
 
 /** The assistant's turn: shared presenter for both the finished run and the in-flight one. */
@@ -48,6 +51,9 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
   attachmentRefs,
   triggerAttachmentRefs,
   executionId,
+  isLatest,
+  isActive,
+  startedAt,
 }) => {
   const conversationId = useConversationId();
 
@@ -73,6 +79,9 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
           attachmentRefs={attachmentRefs}
           conversationId={conversationId}
           executionId={executionId}
+          isLatest={isLatest}
+          isActive={isActive}
+          startedAt={startedAt}
         />
       </EuiFlexItem>
       {!isLoading && (

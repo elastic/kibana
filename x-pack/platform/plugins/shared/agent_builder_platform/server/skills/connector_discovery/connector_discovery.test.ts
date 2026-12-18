@@ -5,26 +5,15 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type {
   ToolHandlerContext,
   ToolHandlerStandardReturn,
 } from '@kbn/agent-builder-server/tools';
-import { getConnectorSpec, isToolAction, isSelectedActionEnabled } from '@kbn/connector-specs';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { createListConnectorsTool } from './list_connectors_tool';
 import { createGetConnectorSubActionsTool } from './get_connector_sub_actions_tool';
-
-jest.mock('@kbn/connector-specs', () => ({
-  connectorsSpecs: {},
-  getConnectorSpec: jest.fn(),
-  isEarsExperimentalConnector: jest.fn().mockReturnValue(false),
-  resolveActionScope: jest.fn().mockReturnValue('read'),
-  isToolAction: jest.fn(),
-  isSelectedActionEnabled: jest.fn().mockReturnValue(true),
-}));
 
 jest.mock('@kbn/agent-builder-server', () => {
   const actual = jest.requireActual('@kbn/agent-builder-server');
@@ -39,10 +28,6 @@ jest.mock('@kbn/agent-builder-server', () => {
   };
 });
 
-const mockGetConnectorSpec = getConnectorSpec as jest.Mock;
-const mockIsToolAction = isToolAction as jest.Mock;
-const mockIsSelectedActionEnabled = isSelectedActionEnabled as jest.Mock;
-
 const makeConnector = (
   overrides: Partial<{ id: string; name: string; actionTypeId: string }> = {}
 ) => ({
@@ -52,10 +37,51 @@ const makeConnector = (
   ...overrides,
 });
 
-const makeSpec = (description = 'GitHub connector', actions: Record<string, unknown> = {}) => ({
-  metadata: { id: '.github', description },
-  actions,
+interface SpecFixture {
+  description?: string;
+  actions: Array<{
+    name: string;
+    description?: string;
+    isTool: boolean;
+    inputSchema?: Record<string, unknown>;
+  }>;
+}
+
+const makeSpec = (
+  description = 'GitHub connector',
+  actions: SpecFixture['actions'] = []
+): SpecFixture => ({ description, actions });
+
+/** Spec the actions plugin serves for each connector type id; set per test with `givenSpecs`. */
+let specsByType: Record<string, SpecFixture> = {};
+const givenSpecs = (specs: Record<string, SpecFixture> = {}) => {
+  specsByType = specs;
+};
+
+const toSummary = (id: string, { description, actions }: SpecFixture) => ({
+  id,
+  displayName: id,
+  description,
+  isTechnicalPreview: false,
+  authTypeIds: [],
+  isEarsExperimental: false,
+  actions: actions.map(({ name, description: actionText, isTool }) => ({
+    name,
+    isTool,
+    scope: 'read',
+    ...(actionText !== undefined ? { description: actionText } : {}),
+  })),
 });
+
+const listTypes = () =>
+  Object.entries(specsByType).map(([id, spec]) => ({ id, specSummary: toSummary(id, spec) }));
+
+const getConnectorSpec = jest.fn(async ({ id }: { id: string }) => ({
+  actions: specsByType[id].actions.map((action) => ({
+    ...toSummary(id, specsByType[id]).actions.find(({ name }) => name === action.name),
+    inputSchema: action.inputSchema ?? { type: 'object', properties: {} },
+  })),
+}));
 
 const makeActionsStart = (connectors: ReturnType<typeof makeConnector>[] = []) => {
   const mockGetAll = jest.fn().mockResolvedValue(connectors);
@@ -64,10 +90,10 @@ const makeActionsStart = (connectors: ReturnType<typeof makeConnector>[] = []) =
     if (!c) throw new Error(`Connector '${id}' not found`);
     return Promise.resolve(c);
   });
-  const actionsClient = { getAll: mockGetAll, get: mockGet };
+  const actionsClient = { getAll: mockGetAll, get: mockGet, getConnectorSpec };
   const getActionsClientWithRequest = jest.fn().mockResolvedValue(actionsClient);
   return {
-    actionsStart: { getActionsClientWithRequest } as unknown as ActionsPluginStart,
+    actionsStart: { getActionsClientWithRequest, listTypes } as unknown as ActionsPluginStart,
     mockGetAll,
     mockGet,
     getActionsClientWithRequest,
@@ -86,9 +112,7 @@ const makeContextWithConfiguration = (agentConfiguration: { connector_ids?: stri
 describe('connector-discovery inline tools', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetConnectorSpec.mockReturnValue(undefined);
-    mockIsToolAction.mockReturnValue(false);
-    mockIsSelectedActionEnabled.mockReturnValue(true);
+    givenSpecs();
   });
 
   describe('list_connectors', () => {
@@ -109,9 +133,7 @@ describe('connector-discovery inline tools', () => {
         makeConnector({ id: 'c1', actionTypeId: '.email' }),
         makeConnector({ id: 'c2', actionTypeId: '.github' }),
       ]);
-      mockGetConnectorSpec.mockImplementation((id: string) =>
-        id === '.github' ? makeSpec() : undefined
-      );
+      givenSpecs({ '.github': makeSpec() });
       const tool = createListConnectorsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler({}, makeContext())) as ToolHandlerStandardReturn;
@@ -123,7 +145,7 @@ describe('connector-discovery inline tools', () => {
 
     it('excludes MCP connectors (they surface as direct tools, not via discovery)', async () => {
       const { actionsStart } = makeActionsStart([makeConnector({ actionTypeId: '.mcp' })]);
-      mockGetConnectorSpec.mockReturnValue(undefined);
+      givenSpecs();
       const tool = createListConnectorsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler({}, makeContext())) as ToolHandlerStandardReturn;
@@ -137,9 +159,7 @@ describe('connector-discovery inline tools', () => {
       const { actionsStart } = makeActionsStart([
         makeConnector({ id: 'c1', name: 'My GitHub', actionTypeId: '.github' }),
       ]);
-      mockGetConnectorSpec.mockImplementation((id: string) =>
-        id === '.github' ? makeSpec('Manage GitHub issues') : undefined
-      );
+      givenSpecs({ '.github': makeSpec('Manage GitHub issues') });
       const tool = createListConnectorsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler({}, makeContext())) as ToolHandlerStandardReturn;
@@ -167,7 +187,7 @@ describe('connector-discovery inline tools', () => {
         makeConnector({ id: 'c1', actionTypeId: '.github' }),
         makeConnector({ id: 'c2', actionTypeId: '.github' }),
       ]);
-      mockGetConnectorSpec.mockReturnValue(makeSpec());
+      givenSpecs({ '.github': makeSpec() });
       const tool = createListConnectorsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler({}, makeContext(['c1']))) as ToolHandlerStandardReturn;
@@ -181,7 +201,7 @@ describe('connector-discovery inline tools', () => {
       const { actionsStart } = makeActionsStart([
         makeConnector({ id: 'c1', actionTypeId: '.github' }),
       ]);
-      mockGetConnectorSpec.mockReturnValue(makeSpec());
+      givenSpecs({ '.github': makeSpec() });
       const tool = createListConnectorsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler({}, makeContext([]))) as ToolHandlerStandardReturn;
@@ -196,7 +216,7 @@ describe('connector-discovery inline tools', () => {
         makeConnector({ id: 'c1', actionTypeId: '.github' }),
         makeConnector({ id: 'c2', actionTypeId: '.github' }),
       ]);
-      mockGetConnectorSpec.mockReturnValue(makeSpec());
+      givenSpecs({ '.github': makeSpec() });
       const tool = createListConnectorsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler({}, makeContext())) as ToolHandlerStandardReturn;
@@ -209,7 +229,7 @@ describe('connector-discovery inline tools', () => {
       const { actionsStart } = makeActionsStart([
         makeConnector({ id: 'c1', actionTypeId: '.github' }),
       ]);
-      mockGetConnectorSpec.mockReturnValue(makeSpec());
+      givenSpecs({ '.github': makeSpec() });
       const tool = createListConnectorsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler(
@@ -234,7 +254,7 @@ describe('connector-discovery inline tools', () => {
         makeConnector({ id: 'c1', actionTypeId: '.github' }),
         makeConnector({ id: 'c2', actionTypeId: '.github' }),
       ]);
-      mockGetConnectorSpec.mockReturnValue(makeSpec());
+      givenSpecs({ '.github': makeSpec() });
       const tool = createListConnectorsTool({ getActionsStart: async () => actionsStart });
       const result = (await tool.handler(
         { include_unassigned: true },
@@ -271,7 +291,7 @@ describe('connector-discovery inline tools', () => {
         makeConnector({ id: 'c1', actionTypeId: '.github' }),
         makeConnector({ id: 'c2', actionTypeId: '.github' }),
       ]);
-      mockGetConnectorSpec.mockReturnValue(makeSpec());
+      givenSpecs({ '.github': makeSpec() });
       const tool = createListConnectorsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler({}, makeContext(['c1']))) as ToolHandlerStandardReturn;
@@ -285,7 +305,7 @@ describe('connector-discovery inline tools', () => {
   describe('get_connector_sub_actions', () => {
     it('returns an error when the connector type has no spec', async () => {
       const { actionsStart } = makeActionsStart([makeConnector({ actionTypeId: '.email' })]);
-      mockGetConnectorSpec.mockReturnValue(undefined);
+      givenSpecs();
       const tool = createGetConnectorSubActionsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler(
@@ -301,16 +321,24 @@ describe('connector-discovery inline tools', () => {
 
     it('returns only isTool:true sub-actions with formatted parameter schemas', async () => {
       const { actionsStart } = makeActionsStart([makeConnector()]);
-      const createIssueInput = z.object({
-        title: z.string().describe('Issue title'),
-        body: z.string().optional(),
+      givenSpecs({
+        '.github': makeSpec('GitHub connector', [
+          {
+            name: 'createIssue',
+            isTool: true,
+            description: 'Create an issue',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string', description: 'Issue title' },
+                body: { type: 'string' },
+              },
+              required: ['title'],
+            },
+          },
+          { name: 'internalOp', isTool: false, description: 'Internal' },
+        ]),
       });
-      const spec = makeSpec('GitHub connector', {
-        createIssue: { isTool: true, description: 'Create an issue', input: createIssueInput },
-        internalOp: { isTool: false, description: 'Internal', input: z.object({}) },
-      });
-      mockGetConnectorSpec.mockReturnValue(spec);
-      mockIsToolAction.mockImplementation((_: unknown, name: string) => name === 'createIssue');
       const tool = createGetConnectorSubActionsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler(
@@ -333,11 +361,11 @@ describe('connector-discovery inline tools', () => {
       const { actionsStart } = makeActionsStart([
         makeConnector({ id: 'abc', name: 'My GitHub', actionTypeId: '.github' }),
       ]);
-      const spec = makeSpec('Manage GitHub issues', {
-        createIssue: { isTool: true, description: 'Create an issue', input: z.object({}) },
+      givenSpecs({
+        '.github': makeSpec('Manage GitHub issues', [
+          { name: 'createIssue', isTool: true, description: 'Create an issue' },
+        ]),
       });
-      mockGetConnectorSpec.mockReturnValue(spec);
-      mockIsToolAction.mockReturnValue(true);
       const tool = createGetConnectorSubActionsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler(
@@ -362,7 +390,7 @@ describe('connector-discovery inline tools', () => {
 
     it('falls back to connector name when spec has no description', async () => {
       const { actionsStart } = makeActionsStart([makeConnector({ name: 'My Connector' })]);
-      mockGetConnectorSpec.mockReturnValue({ metadata: { id: '.github' }, actions: {} });
+      givenSpecs({ '.github': { actions: [] } });
       const tool = createGetConnectorSubActionsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler(
@@ -400,10 +428,9 @@ describe('connector-discovery inline tools', () => {
       ['the agent configuration has no connector_ids', makeContextWithConfiguration({})],
     ])('says the connector is not assigned when %s', async (_, context) => {
       const { actionsStart, mockGet } = makeActionsStart([makeConnector({ id: 'conn-1' })]);
-      mockGetConnectorSpec.mockReturnValue(
-        makeSpec('GitHub connector', { createIssue: { isTool: true, input: z.object({}) } })
-      );
-      mockIsToolAction.mockReturnValue(true);
+      givenSpecs({
+        '.github': makeSpec('GitHub connector', [{ name: 'createIssue', isTool: true }]),
+      });
       const tool = createGetConnectorSubActionsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler(
@@ -423,7 +450,7 @@ describe('connector-discovery inline tools', () => {
 
     it('says an unassigned connector without a spec has no spec', async () => {
       const { actionsStart } = makeActionsStart([makeConnector({ actionTypeId: '.email' })]);
-      mockGetConnectorSpec.mockReturnValue(undefined);
+      givenSpecs();
       const tool = createGetConnectorSubActionsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler(
@@ -464,7 +491,7 @@ describe('connector-discovery inline tools', () => {
 
     it('allows access when connector_id is in agentConfiguration.connector_ids', async () => {
       const { actionsStart } = makeActionsStart([makeConnector({ id: 'conn-1' })]);
-      mockGetConnectorSpec.mockReturnValue(makeSpec());
+      givenSpecs({ '.github': makeSpec() });
       const tool = createGetConnectorSubActionsTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler(

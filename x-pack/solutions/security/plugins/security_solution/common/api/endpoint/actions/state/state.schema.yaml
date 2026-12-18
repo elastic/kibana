@@ -5,6 +5,7 @@ info:
 paths:
   /api/endpoint/action/state:
     get:
+      x-space-isolated: false
       summary: Get actions state
       description: Get a response actions state, which reports whether encryption is enabled.
       operationId: EndpointGetActionsState

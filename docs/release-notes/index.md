@@ -11,6 +11,8 @@ Review the changes, fixes, and more in each version of Kibana.
 
 To check for security updates, go to [Security announcements for the Elastic stack](https://discuss.elastic.co/c/announcements/security-announcements/31).
 
+For Elastic's statement on post-quantum cryptography readiness and PQC support across the stack, go to the [Post-quantum security blog](https://www.elastic.co/blog/post-quantum-security-how-elastic-is-prepared).
+
 % Release notes include only features, enhancements, and fixes. Add breaking changes, deprecations, and known issues to the applicable release notes sections.
 
 % ## version.next [kibana-X.X.X-release-notes]
@@ -486,6 +488,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Fix the version-specific policy message showing in the **Agents** list for agents that meet the integration version requirements [#287504]({{kib-pull}}287504).
 * Fix the agent policy filter in the **Agents** list showing no agents for agents on version-specific policies [#281195]({{kib-pull}}281195).
 * Fix the **Agents** page showing the **Add a Fleet Server** onboarding screen, even though a healthy {{fleet-server}} agent is online, after {{fleet}} moves that agent to a version-specific policy [#281092]({{kib-pull}}281092).
+* Fix agents on version-specific policies reloading their configuration on almost every check-in, and agents staying on an outdated version-specific policy after you remove the integration or input that required it [#280250]({{kib-pull}}280250).
 * Fix adding and removing agent tags when you select a checkbox in the tag list. Only selecting the label worked [#279874]({{kib-pull}}279874).
 * Fix the output edit flyout freezing, or showing no counts, when thousands of agent policies use the default output [#291972]({{kib-pull}}291972).
 * Speed up fetching {{fleet}} outputs by sharing one request between the components that need them and by skipping decryption when {{fleet}} cleans up preconfigured outputs [#287113]({{kib-pull}}287113).
@@ -1597,6 +1600,7 @@ For the {{elastic-sec}} 9.5.1 release information, refer to [{{elastic-sec}} Sol
 * Fix managed OTLP API keys being created without the required APM privileges, which caused the managed OTLP endpoint to reject events [#281261]({{kib-pull}}281261).
 * Fix the agent policy filter on the agents list page to match agents assigned to version-specific policies [#281195]({{kib-pull}}281195).
 * Fix Fleet Server detection to recognize agents assigned to version-specific Fleet Server policies, which could leave the onboarding screen showing indefinitely [#281092]({{kib-pull}}281092).
+* Fix agents on version-specific policies reloading their configuration on almost every check-in, and agents staying on an outdated version-specific policy after you remove the integration or input that required it [#280250]({{kib-pull}}280250).
 * Fix Fleet secrets being stored inline instead of in the secrets index when package policies are created in bulk [#282213]({{kib-pull}}282213).
 * Fix the agent policy download endpoint returning an HTTP 500 error for policies that reuse the same permissions object in more than one place [#280669]({{kib-pull}}280669).
 
@@ -2420,6 +2424,7 @@ For the {{elastic-sec}} 9.4.6 release information, refer to [{{elastic-sec}} Sol
 * Fix OpenTelemetry integration metrics not defaulting to the `time_series` index mode [#281295]({{kib-pull}}281295).
 * Fix the agent policy filter on the **Agents** list returning no agents for version-specific policies [#281195]({{kib-pull}}281195).
 * Fix the **Add Fleet Server** onboarding continuing to show after the Fleet Server agent moves to a version-specific policy [#281092]({{kib-pull}}281092).
+* Fix agents on version-specific policies reloading their configuration on almost every check-in, and agents staying on an outdated version-specific policy after you remove the integration or input that required it [#280250]({{kib-pull}}280250).
 * Fix preconfigured Fleet proxies being rewritten on every setup, which needlessly bumped every dependent agent policy [#281059]({{kib-pull}}281059).
 
 **Data management**:

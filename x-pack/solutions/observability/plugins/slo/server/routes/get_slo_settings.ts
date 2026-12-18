@@ -6,7 +6,6 @@
  */
 
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const getSloSettingsRoute = createSloServerRoute({
   endpoint: 'GET /internal/slo/settings',
@@ -16,8 +15,7 @@ export const getSloSettingsRoute = createSloServerRoute({
       requiredPrivileges: ['slo_read'],
     },
   },
-  handler: async ({ plugins, request, logger, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, getScopedClients }) => {
     const { settingsRepository } = await getScopedClients({
       request,
       logger,
