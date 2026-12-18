@@ -137,6 +137,12 @@ export function getUncountableReason(esql: string): string | undefined {
  */
 const COUNT_FORMAT_VERSION = 1;
 
+/** The series key of filters already sliced, so a caller that holds them does not parse again. */
+const hashSeries = ({ filters, cpsEnabled }: { filters: string[]; cpsEnabled: boolean }): string =>
+  createHash('sha256')
+    .update(JSON.stringify([COUNT_FORMAT_VERSION, filters, cpsEnabled]))
+    .digest('hex');
+
 /**
  * The series a knowledge indicator's per-minute counts are stored under. It hashes what decides the
  * counts: the indicator's `FROM` and `WHERE` as written, and whether the query reaches every linked
@@ -154,10 +160,7 @@ export function getKnownFailureSeriesKey({
   esql: string;
   cpsEnabled: boolean;
 }): string {
-  const { filters } = getCountableCommands(esql);
-  return createHash('sha256')
-    .update(JSON.stringify([COUNT_FORMAT_VERSION, filters, cpsEnabled]))
-    .digest('hex');
+  return hashSeries({ filters: getCountableCommands(esql).filters, cpsEnabled });
 }
 
 /**
@@ -213,7 +216,9 @@ export function compileKnownFailureQuery({
       commands: [
         'EVAL minute_count = CONCAT(TO_STRING(minute), "=", TO_STRING(count))',
         `STATS ${MINUTE_COUNTS_FIELD} = MV_SORT(VALUES(minute_count))`,
-        `EVAL ${SERIES_FIELD} = ${JSON.stringify(getKnownFailureSeriesKey({ esql, cpsEnabled }))}`,
+        `EVAL ${SERIES_FIELD} = ${JSON.stringify(
+          hashSeries({ filters: filter.commands, cpsEnabled })
+        )}`,
       ],
     },
   ]);
