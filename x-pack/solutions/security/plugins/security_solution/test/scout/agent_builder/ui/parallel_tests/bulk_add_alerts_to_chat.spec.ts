@@ -16,8 +16,7 @@ import { AUDITBEAT_ARCHIVE_INDEX, spaceTest } from '../fixtures';
 
 const ALERT_COUNT = 3;
 
-// Failing: See https://github.com/elastic/kibana/issues/311857
-spaceTest.describe.skip(
+spaceTest.describe(
   'Bulk add alerts to chat',
   // Local stateful only: the LLM proxy binds to the runner's loopback, unreachable from a Cloud Kibana.
   { tag: getPlaywrightTagsFor('stateful', 'classic', 'local') },
