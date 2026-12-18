@@ -359,6 +359,10 @@ paths:
           content:
             application/json:
               examples:
+                bothSelectors:
+                  value:
+                    message: '[request body]: Invalid input'
+                    status_code: 400
                 duplicateAlert:
                   summary: An alert listed in two entries
                   value:
@@ -2088,10 +2092,9 @@ components:
         - zeek
       type: string
     RuntimeFieldMapping:
-      description: A runtime field included in the status-update query so the query
-        can match fields that are not in the alerts index mapping, for example
-        scripted fields on a data view. Elasticsearch evaluates the field at
-        query time.
+      description: A runtime field included in the update query so the query can match
+        fields that are not in the alerts index mapping, for example scripted
+        fields on a data view. Elasticsearch evaluates the field at query time.
       type: object
       properties:
         format:

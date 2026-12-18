@@ -129,13 +129,13 @@ components:
           type: object
           maxProperties: 100
           additionalProperties:
-            $ref: '../../detection_engine/signals/set_signal_status/set_signals_status_route.schema.yaml#/components/schemas/RuntimeFieldType'
+            $ref: '../../detection_engine/model/runtime_field_mapping.schema.yaml#/components/schemas/RuntimeFieldType'
           description: Map of field name to runtime field type, read from `_source`, for fields that `query` references.
         runtime_mappings:
           type: object
           maxProperties: 100
           additionalProperties:
-            $ref: '../../detection_engine/signals/set_signal_status/set_signals_status_route.schema.yaml#/components/schemas/RuntimeFieldMapping'
+            $ref: '../../detection_engine/model/runtime_field_mapping.schema.yaml#/components/schemas/RuntimeFieldMapping'
           description: Runtime field mappings with scripts, for data view runtime fields that `query` references.
         note:
           type: string

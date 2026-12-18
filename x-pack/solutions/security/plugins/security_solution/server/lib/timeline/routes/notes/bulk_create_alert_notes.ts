@@ -19,8 +19,8 @@ import { buildSiemResponse } from '../../../detection_engine/routes/utils';
 import {
   MAX_RUNTIME_FIELDS_PER_REQUEST,
   buildRuntimeMappingsFromFieldTypes,
-  mergeBulkCloseRuntimeMappings,
-} from '../../../detection_engine/routes/signals/bulk_close_runtime_mappings';
+  mergeAlertQueryRuntimeMappings,
+} from '../../../detection_engine/routes/signals/alert_query_runtime_mappings';
 import { buildFrameworkRequest } from '../../utils/common';
 import {
   BulkCreateAlertNotesRequestBody,
@@ -138,7 +138,7 @@ export const bulkCreateAlertNotesRoute = (
               esClient,
               index,
               query: query as estypes.QueryDslQueryContainer,
-              runtimeMappings: mergeBulkCloseRuntimeMappings(
+              runtimeMappings: mergeAlertQueryRuntimeMappings(
                 buildRuntimeMappingsFromFieldTypes(runtimeFields),
                 passthroughRuntimeMappings
               ),

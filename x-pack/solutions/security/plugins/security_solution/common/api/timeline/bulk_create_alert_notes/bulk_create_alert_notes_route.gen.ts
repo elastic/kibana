@@ -20,7 +20,7 @@ import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 import {
   RuntimeFieldType,
   RuntimeFieldMapping,
-} from '../../detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+} from '../../detection_engine/model/runtime_field_mapping.gen';
 
 export const BulkCreateAlertNotesEntry = lazySchema(() =>
   z.object({
