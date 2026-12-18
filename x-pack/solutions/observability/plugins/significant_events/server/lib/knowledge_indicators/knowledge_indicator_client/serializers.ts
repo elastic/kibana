@@ -11,8 +11,7 @@ import type {
   QueryLink,
   StreamQuery,
 } from '@kbn/significant-events-schema';
-import { deriveQueryType } from '@kbn/streams-schema';
-import { normalizeFeatureSlug, QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
+import { normalizeFeatureSlug } from '@kbn/significant-events-schema';
 import { computeFeatureUuid } from '@kbn/nightshift-ai';
 import {
   computeRevisionId,
@@ -115,10 +114,8 @@ export function toStoredQuery({
   expiresAt,
 }: ToStoredQueryParams): StoredQueryKnowledgeIndicator {
   const embedding = buildSearchEmbeddingQuery(query, sourceId);
-  const derivedType = deriveQueryType(query.esql.query);
   // Storage default only — promote/sync paths set rule_backed explicitly via QueryRuleOrchestrator.
-  const ruleBacked =
-    query.rule_backed !== undefined ? Boolean(query.rule_backed) : derivedType !== QUERY_TYPE_STATS;
+  const ruleBacked = query.rule_backed ?? true;
   const ruleId = query.rule_id ?? computeRuleId(space, sourceId, query.id, query.esql.query);
   const timestamp = new Date().toISOString();
   return {
@@ -133,7 +130,9 @@ export function toStoredQuery({
     ...(expiresAt ? { expires_at: expiresAt } : {}),
     query: {
       esql: query.esql.query,
-      query_type: derivedType,
+      // The previous release filters on this field in ES|QL and drops revisions that lack it.
+      // Remove, with the StoredQuery field, once no supported release reads it.
+      query_type: 'match',
       category: query.category,
       severity_score: query.severity_score,
       rule_backed: ruleBacked,
@@ -187,15 +186,7 @@ export function fromStoredFeature(doc: StoredFeatureKnowledgeIndicator): Feature
 }
 
 export function fromStoredQuery(doc: StoredQueryKnowledgeIndicator): QueryLink {
-  const {
-    query_type: type,
-    category,
-    rule_backed,
-    rule_id,
-    esql: esqlQuery,
-    severity_score,
-    features,
-  } = doc.query;
+  const { category, rule_backed, rule_id, esql: esqlQuery, severity_score, features } = doc.query;
   const ruleBacked = rule_backed;
 
   return {
@@ -206,7 +197,6 @@ export function fromStoredQuery(doc: StoredQueryKnowledgeIndicator): QueryLink {
     expires_at: doc.expires_at,
     query: {
       id: doc.id,
-      type,
       title: doc.title,
       description: doc.description,
       esql: { query: esqlQuery },

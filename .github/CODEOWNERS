@@ -50,7 +50,7 @@ examples/unified_tabs_examples @elastic/kibana-discover
 examples/user_activity_example @elastic/kibana-core
 examples/user_profile_examples @elastic/kibana-security
 examples/v8_profiler_examples @elastic/response-ops
-examples/vega_sandbox_example @elastic/kibana-visualizations
+examples/vega_sandbox_example @elastic/kibana-dashboards
 examples/workflows_extensions_example @elastic/workflows-eng
 oas_docs @elastic/kibana-core
 packages/kbn-api-contracts @elastic/kibana-core
@@ -465,7 +465,7 @@ src/platform/packages/private/kbn-transpose-utils @elastic/kibana-dashboards
 src/platform/packages/private/kbn-ui-shared-deps-npm @elastic/kibana-operations
 src/platform/packages/private/kbn-ui-shared-deps-src @elastic/kibana-operations
 src/platform/packages/private/kbn-validate-oas @elastic/kibana-core
-src/platform/packages/private/kbn-vega-sandbox @elastic/kibana-visualizations
+src/platform/packages/private/kbn-vega-sandbox @elastic/kibana-dashboards
 src/platform/packages/private/kbn-workflow-graph-screenshot-cli @elastic/workflows-eng
 src/platform/packages/private/kbn-workflow-step-schema-cli @elastic/workflows-eng
 src/platform/packages/private/kbn-workflow-yaml-validate-cli @elastic/workflows-eng
@@ -4247,14 +4247,14 @@ pnpm-workspace.yaml @elastic/kibana-operations
 /x-pack/performance/journeys_e2e/web_logs_dashboard_esql_long_running.ts @elastic/kibana-dashboards
 /x-pack/performance/journeys_e2e/promotion_tracking_dashboard.ts @elastic/kibana-dashboards
 /x-pack/performance/journeys_e2e/ecommerce_dashboard_map_only.ts @elastic/kibana-dashboards
-/x-pack/performance/journeys_e2e/ecommerce_dashboard_tsvb_gauge_only.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/data_stress_test_lens.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/data_stress_test_lens_esql.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/many_fields_lens_editor.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/many_points_chart_dashboard.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/million_points_chart_dashboard.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/many_series_chart_dashboard.ts @elastic/kibana-visualizations
-/x-pack/performance/journeys_e2e/many_series_chart_line_dashboard.ts @elastic/kibana-visualizations
+/x-pack/performance/journeys_e2e/ecommerce_dashboard_tsvb_gauge_only.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/data_stress_test_lens.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/data_stress_test_lens_esql.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/many_fields_lens_editor.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/many_points_chart_dashboard.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/million_points_chart_dashboard.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/many_series_chart_dashboard.ts @elastic/kibana-dashboards
+/x-pack/performance/journeys_e2e/many_series_chart_line_dashboard.ts @elastic/kibana-dashboards
 
 ####
 ## These rules are always last so they take ultimate priority over everything else

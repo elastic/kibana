@@ -24,7 +24,6 @@ function makeQuery(overrides: Partial<StreamQuery> = {}): StreamQuery {
     id: 'q-1',
     title: 'Test query',
     description: 'desc',
-    type: 'match',
     esql: { query: 'FROM logs-* | WHERE x == 1' },
     ...overrides,
   };
@@ -62,6 +61,10 @@ describe('toStoredQuery', () => {
     const stored = storeQuery(makeQuery());
 
     expect(stored.query.features).toBeUndefined();
+  });
+
+  it('stores the query type the previous release filters on', () => {
+    expect(storeQuery(makeQuery()).query.query_type).toBe('match');
   });
 
   it('keys the revision by source id', () => {
