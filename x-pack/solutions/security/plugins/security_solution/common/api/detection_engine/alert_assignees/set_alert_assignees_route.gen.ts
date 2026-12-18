@@ -61,7 +61,7 @@ export const SetAlertAssigneesResponse = lazySchema(() =>
         .min(0)
         .describe('The number of alerts that the request updated.'),
       /**
-       * The alerts that the request did not update, with one entry for each alert. An alert that had a version conflict is not in this list when `conflicts` is `proceed`. Elasticsearch gives only the count of such alerts, in `version_conflicts`. Elasticsearch stops the update at the first failure. An alert that it did not process is not updated and is not in this list, so compare `affected_count` with `total`.
+       * The alerts that the request did not update, with one entry for each alert. An alert that had a version conflict is not in this list when `conflicts` is `proceed`. Elasticsearch gives only the count of such alerts, in `version_conflicts`. Elasticsearch stops the update at the first failure. An alert that it did not process is not updated and is not in this list, so compare `affected_count` with `total`. A search failure of a shard is not a failure of one alert. It is in `failures` only.
        */
       errors: z
         .array(
@@ -81,7 +81,7 @@ export const SetAlertAssigneesResponse = lazySchema(() =>
           })
         )
         .describe(
-          'The alerts that the request did not update, with one entry for each alert. An alert that had a version conflict is not in this list when `conflicts` is `proceed`. Elasticsearch gives only the count of such alerts, in `version_conflicts`. Elasticsearch stops the update at the first failure. An alert that it did not process is not updated and is not in this list, so compare `affected_count` with `total`.'
+          'The alerts that the request did not update, with one entry for each alert. An alert that had a version conflict is not in this list when `conflicts` is `proceed`. Elasticsearch gives only the count of such alerts, in `version_conflicts`. Elasticsearch stops the update at the first failure. An alert that it did not process is not updated and is not in this list, so compare `affected_count` with `total`. A search failure of a shard is not a failure of one alert. It is in `failures` only.'
         ),
     })
     .catchall(z.unknown())
