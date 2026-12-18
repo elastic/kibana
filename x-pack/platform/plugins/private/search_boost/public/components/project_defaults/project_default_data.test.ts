@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import { mockProfiles, mockRules } from '../test_utils/mock_boost_data';
 import { getProjectDefaults } from './project_default_data';
 
@@ -16,12 +17,12 @@ describe('getProjectDefaults', () => {
     expect(getProjectDefaults(mockProfiles, mockRules)).toEqual({
       indices: {
         ruleName: 'default_indices',
-        profile: getProfile('default_indices'),
+        profile: getProfile(LABELED_PROFILE_NAME.defaultIndices),
         matches: getRule('default_indices')?.matches,
       },
       dataStreams: {
         ruleName: 'default_data_streams',
-        profile: getProfile('default_data_streams_7d'),
+        profile: getProfile(LABELED_PROFILE_NAME.defaultDataStreams7d),
         matches: getRule('default_data_streams')?.matches,
       },
     });
@@ -47,7 +48,9 @@ describe('getProjectDefaults', () => {
   });
 
   it("leaves out a type whose default rule's profile isn't loaded", () => {
-    const profiles = mockProfiles.filter(({ name }) => name !== 'default_indices');
+    const profiles = mockProfiles.filter(
+      ({ name }) => name !== LABELED_PROFILE_NAME.defaultIndices
+    );
 
     expect(getProjectDefaults(profiles, mockRules)).toEqual({
       indices: undefined,
