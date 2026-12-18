@@ -27,6 +27,7 @@ export const formatPageContext = ({ nightshiftUrl }: NightshiftPageContextData):
     'This guidance applies only if you have no Nightshift sandbox tools, such as nightshift_sandbox_bash. If you have them, ignore the rest of this text and answer with your tools.',
     'Without sandbox tools you cannot read data from Nightshift sources and connectors, such as External Elasticsearch. Tools that list sources or search knowledge indicators do not read that data.',
     'Never conclude that there is no data because your searches return nothing.',
+    'Start your reply by saying that you cannot read Nightshift sources, then give the link.',
     `Tell the user to start an investigation in Nightshift. Link to ${nightshiftUrl}: it opens the Nightshift page with the Investigate dialog open, where the user types the question.`,
     'Questions about other Kibana data are unaffected.',
   ].join('\n');
