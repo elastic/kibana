@@ -16,8 +16,8 @@ import { buildNewEntityCountQuery } from '../queries/new_entity_query';
 import { EMPTY_ENTITY_FILTERS } from '../../entities_grid/common';
 import type { TimeRange } from '../../queries/time_range';
 import type { EntityFilters } from '../../entities_grid/common';
-import { TILE_QUERY_CACHE_OPTIONS } from './tile_query_cache';
-import { isTileQueryTimeout, retryUnlessTimedOut, runWithTileTimeout } from './tile_query_timeout';
+import { QUERY_CACHE_OPTIONS } from '../../queries/query_cache';
+import { isQueryTimeout, retryUnlessTimedOut, runWithQueryTimeout } from '../../queries/query_timeout';
 
 export const useNewEntityCount = ({
   spaceId,
@@ -58,7 +58,7 @@ export const useNewEntityCount = ({
     queryKey,
     async ({ signal }) => {
       if (!query) return { count: 0, entityIds: [] };
-      const rawResponse = await runWithTileTimeout(signal, (tileSignal) =>
+      const rawResponse = await runWithQueryTimeout(signal, (tileSignal) =>
         runEsqlQuery(
           data.search,
           query,
@@ -82,7 +82,7 @@ export const useNewEntityCount = ({
     },
     {
       keepPreviousData: true,
-      ...TILE_QUERY_CACHE_OPTIONS,
+      ...QUERY_CACHE_OPTIONS,
       refetchOnWindowFocus: false,
       enabled: isEnabled,
       retry: retryUnlessTimedOut,
@@ -91,7 +91,7 @@ export const useNewEntityCount = ({
 
   // The inputs can time out too (the group filter overrides). Either way the tile says so, and a
   // timed-out refetch does not leave the last count on show as if it were current.
-  const isTimedOut = isTileQueryTimeout(error) || isTileQueryTimeout(indexError);
+  const isTimedOut = isQueryTimeout(error) || isQueryTimeout(indexError);
   const shownResult = isTimedOut ? undefined : result;
 
   return {

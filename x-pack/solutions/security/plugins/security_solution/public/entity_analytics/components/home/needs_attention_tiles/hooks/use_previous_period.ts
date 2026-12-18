@@ -11,8 +11,8 @@ import type { SecurityAppError } from '@kbn/securitysolution-t-grid';
 import { runEsqlQuery } from '../../queries/run_esql_query';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { REACHES_BACK_COLUMN } from '../queries/history_reaches_back';
-import { TILE_QUERY_CACHE_OPTIONS } from './tile_query_cache';
-import { retryUnlessTimedOut, runWithTileTimeout } from './tile_query_timeout';
+import { QUERY_CACHE_OPTIONS } from '../../queries/query_cache';
+import { retryUnlessTimedOut, runWithQueryTimeout } from '../../queries/query_timeout';
 import type { TileDeltaFailure } from '../data';
 
 interface PreviousPeriodQueryOptions<T> {
@@ -42,7 +42,7 @@ const usePreviousPeriodQuery = <T>({
     [queryKey, query],
     async ({ signal }) => {
       if (!query) return undefined;
-      const result = await runWithTileTimeout(signal, (tileSignal) =>
+      const result = await runWithQueryTimeout(signal, (tileSignal) =>
         runEsqlQuery(services.search, query, `needs_attention_tile_${queryKey}`, tileSignal)
       );
       return parse(result);
@@ -50,7 +50,7 @@ const usePreviousPeriodQuery = <T>({
     {
       enabled: enabled && Boolean(query),
       keepPreviousData: true,
-      ...TILE_QUERY_CACHE_OPTIONS,
+      ...QUERY_CACHE_OPTIONS,
       refetchOnWindowFocus: false,
       retry: retryUnlessTimedOut,
     }

@@ -10,7 +10,7 @@ import { useQuery } from '@kbn/react-query';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { isDeltaStillComing, parseReachesBack, usePreviousPeriod } from './use_previous_period';
-import { retryUnlessTimedOut } from './tile_query_timeout';
+import { retryUnlessTimedOut } from '../../queries/query_timeout';
 
 jest.mock('@kbn/react-query', () => ({ useQuery: jest.fn() }));
 jest.mock('../../../../../common/lib/kibana', () => ({ useKibana: jest.fn() }));

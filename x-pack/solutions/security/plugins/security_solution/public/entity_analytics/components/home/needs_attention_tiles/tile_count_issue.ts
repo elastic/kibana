@@ -8,7 +8,7 @@
 import { i18n } from '@kbn/i18n';
 
 import type { TileCountIssue } from './data';
-import { TILE_QUERY_TIMEOUT_MS } from './hooks/tile_query_timeout';
+import { QUERY_TIMEOUT_MS } from '../queries/query_timeout';
 
 export type TileNoAccess = 'alerts' | 'anomalies' | 'risk';
 export type TileMissingPrerequisite = 'alertsIndex' | 'anomalyJobs' | 'riskData';
@@ -74,7 +74,7 @@ const TIMED_OUT: TileCountIssue = {
   tooltip: i18n.translate('xpack.securitySolution.entityAnalytics.home.tiles.countTimedOutTip', {
     defaultMessage:
       'This metric took more than {seconds} seconds to load and was stopped. Try a shorter time range or narrower filters.',
-    values: { seconds: TILE_QUERY_TIMEOUT_MS / 1000 },
+    values: { seconds: QUERY_TIMEOUT_MS / 1000 },
   }),
 };
 

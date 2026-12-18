@@ -17,8 +17,8 @@ import { EMPTY_ENTITY_IDS } from '../data';
 import type { TimeRange } from '../../queries/time_range';
 import { EMPTY_ENTITY_FILTERS, type EntityFilters } from '../../entities_grid/common';
 import { isMissingIndexError } from '../../is_missing_index_error';
-import { TILE_QUERY_CACHE_OPTIONS } from './tile_query_cache';
-import { isTileQueryTimeout, retryUnlessTimedOut, runWithTileTimeout } from './tile_query_timeout';
+import { QUERY_CACHE_OPTIONS } from '../../queries/query_cache';
+import { isQueryTimeout, retryUnlessTimedOut, runWithQueryTimeout } from '../../queries/query_timeout';
 
 interface AlertBasedTilesResult {
   severeAlertsCount: number;
@@ -106,7 +106,7 @@ export const useAlertBasedTiles = ({
     ['alertBasedTiles', query],
     async ({ signal }) => {
       if (!query) return EMPTY_RESULT;
-      const raw = await runWithTileTimeout(signal, (tileSignal) =>
+      const raw = await runWithQueryTimeout(signal, (tileSignal) =>
         runEsqlQuery(
           data.search,
           query,
@@ -119,7 +119,7 @@ export const useAlertBasedTiles = ({
     {
       enabled: isEnabled && Boolean(query),
       keepPreviousData: true,
-      ...TILE_QUERY_CACHE_OPTIONS,
+      ...QUERY_CACHE_OPTIONS,
       refetchOnWindowFocus: false,
       retry: retryUnlessTimedOut,
     }
@@ -132,7 +132,7 @@ export const useAlertBasedTiles = ({
 
   // The inputs can time out too (the group filter overrides). Either way the tile says so, and a
   // timed-out refetch does not leave the last count on show as if it were current.
-  const isTimedOut = isTileQueryTimeout(error) || isTileQueryTimeout(indexError);
+  const isTimedOut = isQueryTimeout(error) || isQueryTimeout(indexError);
   const shownResult = isTimedOut ? undefined : queryResult;
 
   return {
