@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import type { EuiDataGridCellValueElementProps, EuiDataGridSetCellProps } from '@elastic/eui';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import { esqlSourceWithCustomField, generateEsHits } from '@kbn/discover-utils/src/__mocks__';
@@ -55,8 +56,7 @@ const fieldColumnId = 'fieldColumnId';
 
 const renderComparisonCellValue = (props: Partial<UseComparisonCellValueProps> = {}) => {
   const defaultProps: UseComparisonCellValueProps = {
-    dataView: dataViewWithTimefieldMock,
-    dataSource: undefined,
+    dataSource: new DataViewSource(dataViewWithTimefieldMock),
     comparisonFields: ['message', 'extension', 'bytes'],
     fieldColumnId,
     selectedDocIds: ['0', '1', '2'],

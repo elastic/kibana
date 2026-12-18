@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DataView } from '@kbn/data-views-plugin/public';
 import { NULL_PLACEHOLDER } from '@kbn/field-formats-common';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { DataTableRecord, ShouldShowFieldInTableHandler } from '@kbn/discover-utils/types';
@@ -19,9 +18,11 @@ import {
   serializeCell,
 } from '@kbn/discover-utils';
 import type { DataSource } from '@kbn/data-source';
-import type { CopyValueConverters, DocumentsDisplayMode } from '../types';
+import type { CopyValueConverter, DocumentsDisplayMode } from '../types';
 import { SOURCE_COLUMN } from './columns';
 import { sourceDocumentToJsonString } from './build_document_tree';
+
+type CopiedValue = ReturnType<CopyValueConverter>;
 
 interface ConvertedResult {
   formattedString: string;
@@ -32,7 +33,6 @@ export const convertValueToString = ({
   rowIndex,
   rows,
   columnId,
-  dataView,
   fieldFormats,
   dataSource,
   options,
@@ -44,14 +44,14 @@ export const convertValueToString = ({
   rowIndex: number;
   rows: DataTableRecord[];
   columnId: string;
-  dataView: DataView;
   fieldFormats: FieldFormatsStart;
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   options?: CopyValueOptions;
   documentsDisplayMode?: DocumentsDisplayMode;
   shouldShowFieldHandler?: ShouldShowFieldInTableHandler;
   selectedColumns?: string[];
-  copyValueConverters?: CopyValueConverters;
+  /** Converters for the columns that provide their own copied value, already bound to what they need. */
+  copyValueConverters?: Record<string, (row: DataTableRecord, columnId: string) => CopiedValue>;
 }): ConvertedResult => {
   const row = rows[rowIndex];
   if (!row) {
@@ -65,7 +65,7 @@ export const convertValueToString = ({
     const multiline = !(options?.compatibleWithCSV || options?.compatibleWithMarkdown);
     return {
       formattedString: sourceDocumentToJsonString(
-        { row, dataView, shouldShowFieldHandler, selectedColumns },
+        { row, dataSource, shouldShowFieldHandler, selectedColumns },
         { multiline }
       ),
       withFormula: false,
@@ -77,13 +77,7 @@ export const convertValueToString = ({
       ? copyValueConverters[columnId]
       : undefined;
   if (copyValueConverter) {
-    const convertedValue = copyValueConverter({
-      row,
-      columnId,
-      dataView,
-      fieldFormats,
-      dataSource,
-    });
+    const convertedValue = copyValueConverter(row, columnId);
     const values: ReadonlyArray<string | null | undefined> =
       typeof convertedValue === 'string' || convertedValue == null
         ? [convertedValue]
@@ -96,7 +90,7 @@ export const convertValueToString = ({
   }
 
   const value = row.flattened?.[columnId];
-  const field = getDataViewFieldFromDataSource({ dataView, dataSource, fieldName: columnId });
+  const field = getDataViewFieldFromDataSource(dataSource, columnId);
 
   // The summary column represents the whole document, also when the data view, e.g. a temporary
   // or ES|QL one, has no _source field.
@@ -105,7 +99,7 @@ export const convertValueToString = ({
   }
 
   return commonConvertValueToString({
-    dataView,
+    dataSource,
     dataViewField: field,
     flattenedValue: value,
     dataTableRecord: row,

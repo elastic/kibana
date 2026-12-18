@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import { renderHook, act } from '@testing-library/react';
 import { Storage } from '@kbn/kibana-utils-browser';
 import {
@@ -39,28 +40,25 @@ const rowExtensionKeyword = new FieldRow({
   name: 'extension.keyword',
   flattenedValue: 'zip',
   hit,
-  dataView,
   fieldFormats: {} as FieldFormatsStart,
   isPinned: false,
-  dataSource: undefined,
+  dataSource: new DataViewSource(dataView),
 });
 const rowBytes = new FieldRow({
   name: 'bytes',
   flattenedValue: 500,
   hit,
-  dataView,
   fieldFormats: {} as FieldFormatsStart,
   isPinned: false,
-  dataSource: undefined,
+  dataSource: new DataViewSource(dataView),
 });
 const rowTimestamp = new FieldRow({
   name: '@timestamp',
   flattenedValue: '2021-01-01T00:00:00',
   hit,
-  dataView,
   fieldFormats: {} as FieldFormatsStart,
   isPinned: false,
-  dataSource: undefined,
+  dataSource: new DataViewSource(dataView),
 });
 // machine.os and geo.src both exist in stubLogstashDataView, so the data view's
 // formatter is used (avoids needing a real fieldFormats mock).
@@ -68,19 +66,17 @@ const rowMachineOs = new FieldRow({
   name: 'machine.os',
   flattenedValue: 'osx',
   hit,
-  dataView,
   fieldFormats: {} as FieldFormatsStart,
   isPinned: false,
-  dataSource: undefined,
+  dataSource: new DataViewSource(dataView),
 });
 const rowGeoSrc = new FieldRow({
   name: 'geo.src',
   flattenedValue: 'US',
   hit,
-  dataView,
   fieldFormats: {} as FieldFormatsStart,
   isPinned: false,
-  dataSource: undefined,
+  dataSource: new DataViewSource(dataView),
 });
 
 describe('useTableFilters', () => {

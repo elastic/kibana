@@ -25,7 +25,7 @@ import { MESSAGE_FIELD } from '@kbn/discover-utils';
 import type { EuiThemeComputed } from '@elastic/eui';
 import { makeHighContrastColor, useEuiTheme } from '@elastic/eui';
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
-import type { DataSource } from '@kbn/data-source';
+import { DataViewSource, type DataSource } from '@kbn/data-source';
 import { formatJsonDocumentForContent } from './utils';
 
 interface ContentProps extends DataGridCellValueElementProps {
@@ -230,14 +230,24 @@ type FormattedSourceDocumentProps = Pick<
   'columnId' | 'dataView' | 'fieldFormats' | 'isCompressed' | 'row' | 'shouldShowFieldHandler'
 > & { dataSource: DataSource | undefined };
 
-const FormattedSourceDocument = ({ row, ...props }: FormattedSourceDocumentProps) => {
+const FormattedSourceDocument = ({
+  row,
+  dataSource,
+  dataView,
+  ...props
+}: FormattedSourceDocumentProps) => {
   const formattedRow = useMemo(() => formatJsonDocumentForContent(row), [row]);
+  const resolvedDataSource = useMemo(
+    () => dataSource ?? new DataViewSource(dataView),
+    [dataSource, dataView]
+  );
 
   return (
     <SourceDocument
       maxEntries={50}
       row={formattedRow}
       useTopLevelObjectColumns={false}
+      dataSource={resolvedDataSource}
       {...props}
     />
   );

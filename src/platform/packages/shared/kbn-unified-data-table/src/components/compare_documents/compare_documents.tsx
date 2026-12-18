@@ -18,7 +18,6 @@ import type {
   EuiDataGridToolBarVisibilityOptions,
 } from '@elastic/eui';
 import { EuiDataGrid, useGeneratedHtmlId } from '@elastic/eui';
-import type { DataView } from '@kbn/data-views-plugin/common';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import React, { forwardRef, useCallback, useMemo, useState } from 'react';
 import type { ForwardedRef } from 'react';
@@ -40,8 +39,7 @@ export interface CompareDocumentsProps {
   consumer: string;
   ariaDescribedBy: string;
   ariaLabelledBy: string;
-  dataView: DataView;
-  dataSource?: DataSource;
+  dataSource: DataSource;
   selectedFieldNames: string[];
   selectedDocIds: string[];
   schemaDetectors: EuiDataGridSchemaDetector[];
@@ -79,7 +77,6 @@ const CompareDocumentsComponent = (
     consumer,
     ariaDescribedBy,
     ariaLabelledBy,
-    dataView,
     dataSource,
     selectedFieldNames,
     selectedDocIds: originalSelectedDocIds,
@@ -135,7 +132,6 @@ const CompareDocumentsComponent = (
 
   const fieldColumnId = useGeneratedHtmlId({ prefix: 'fields' });
   const { comparisonFields, totalFields } = useComparisonFields({
-    dataView,
     dataSource,
     selectedFieldNames,
     selectedDocIds,
@@ -220,7 +216,6 @@ const CompareDocumentsComponent = (
       renderCustomToolbar({ toolbar: renderToolbar(toolbarProps), toolbarProps });
   }, [additionalControls, comparisonFields, totalFields, renderCustomToolbar]);
   const renderCellValue = useComparisonCellValue({
-    dataView,
     dataSource,
     comparisonFields,
     fieldColumnId,

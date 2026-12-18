@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import type { EuiDataGridColumnCellActionProps } from '@elastic/eui';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
 import React from 'react';
@@ -262,11 +263,17 @@ describe('Default cell actions ', () => {
         esTypes: ['text'],
       } as unknown as DataViewField;
 
+      const timeBasedDataView = {
+        ...dataTableContextMock.dataView,
+        isTimeBased: () => true,
+      } as never;
+
       renderWithI18n(
         <UnifiedDataTableContext.Provider
           value={{
             ...dataTableContextMock,
-            dataView: { ...dataTableContextMock.dataView, isTimeBased: () => true } as never,
+            dataView: timeBasedDataView,
+            dataSource: new DataViewSource(timeBasedDataView),
             getRowByIndex: () =>
               buildDataTableRecord(
                 { _index: 'i', _id: '0', _source: { message: 'hi' } },
@@ -311,18 +318,20 @@ describe('Default cell actions ', () => {
     const renderSummaryBtn = (messageEsTypes: string[]) => {
       const executeTriggerActions = jest.fn();
       const summaryMessageField = { name: 'message', esTypes: messageEsTypes };
+      const summaryDataView = {
+        ...dataTableContextMock.dataView,
+        isTimeBased: () => true,
+        fields: {
+          getByName: (name: string) => (name === 'message' ? summaryMessageField : undefined),
+        },
+      } as never;
 
       renderWithI18n(
         <UnifiedDataTableContext.Provider
           value={{
             ...dataTableContextMock,
-            dataView: {
-              ...dataTableContextMock.dataView,
-              isTimeBased: () => true,
-              fields: {
-                getByName: (name: string) => (name === 'message' ? summaryMessageField : undefined),
-              },
-            } as never,
+            dataView: summaryDataView,
+            dataSource: new DataViewSource(summaryDataView),
             getRowByIndex: () =>
               buildDataTableRecord(
                 { _index: 'i', _id: '0', _source: { message: 'a log message' } },

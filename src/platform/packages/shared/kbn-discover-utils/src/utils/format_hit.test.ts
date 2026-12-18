@@ -16,6 +16,7 @@ import {
   createFormatFieldValueReactSpy,
   expectFieldCallToMatch,
 } from '../__mocks__';
+import { DataViewSource } from '@kbn/data-source';
 import { formatHitReact } from './format_hit';
 import { fieldFormatsMock } from '@kbn/field-formats-plugin/common/mocks';
 import type { DataTableRecord, EsHitRecord } from '../types';
@@ -45,11 +46,10 @@ describe('formatHitReact', () => {
   it('formats a document as expected using convertToReact', () => {
     const formatted = formatHitReact(
       row,
-      dataViewMock,
+      new DataViewSource(dataViewMock),
       (fieldName) => ['_index', 'message', 'extension', 'object.value'].includes(fieldName),
       220,
-      fieldFormatsMock,
-      undefined
+      fieldFormatsMock
     );
     expect(formatted).toEqual([
       ['extension', 'formatted:png', 'extension'],
@@ -71,11 +71,10 @@ describe('formatHitReact', () => {
 
     const formatted = formatHitReact(
       highlightHit,
-      dataViewMock,
+      new DataViewSource(dataViewMock),
       (fieldName) => ['_index', 'message', 'extension', 'object.value'].includes(fieldName),
       220,
-      fieldFormatsMock,
-      undefined
+      fieldFormatsMock
     );
     expect(formatted.map(([fieldName]) => fieldName)).toEqual([
       'message',
@@ -96,11 +95,10 @@ describe('formatHitReact', () => {
     );
     const formatted = formatHitReact(
       highlightHit,
-      dataViewMock,
+      new DataViewSource(dataViewMock),
       (fieldName) => ['_index', 'message', 'extension', 'object.value'].includes(fieldName),
       220,
-      fieldFormatsMock,
-      undefined
+      fieldFormatsMock
     );
     expect(formatted.map(([fieldName]) => fieldName)).toEqual([
       'message',
@@ -114,11 +112,10 @@ describe('formatHitReact', () => {
   it('only limits count of pairs based on advanced setting', () => {
     const formatted = formatHitReact(
       row,
-      dataViewMock,
+      new DataViewSource(dataViewMock),
       (fieldName) => ['_index', 'message', 'extension', 'object.value'].includes(fieldName),
       2,
-      fieldFormatsMock,
-      undefined
+      fieldFormatsMock
     );
     expect(formatted).toEqual([
       ['extension', 'formatted:png', 'extension'],
@@ -130,7 +127,7 @@ describe('formatHitReact', () => {
   it('passes the max display length to formatFieldValueReact', () => {
     const formatFieldValueReactSpy = createFormatFieldValueReactSpy();
 
-    formatHitReact(row, dataViewMock, () => true, 220, fieldFormatsMock, undefined);
+    formatHitReact(row, new DataViewSource(dataViewMock), () => true, 220, fieldFormatsMock);
 
     expect(formatFieldValueReactSpy).toHaveBeenCalledWith(
       expect.objectContaining({ maxDisplayLength: MAX_RENDERED_FIELD_VALUE_LENGTH })
@@ -141,11 +138,10 @@ describe('formatHitReact', () => {
   it('should not include fields not mentioned in fieldsToShow', () => {
     const formatted = formatHitReact(
       row,
-      dataViewMock,
+      new DataViewSource(dataViewMock),
       (fieldName) => ['_index', 'message', 'object.value'].includes(fieldName),
       220,
-      fieldFormatsMock,
-      undefined
+      fieldFormatsMock
     );
     expect(formatted).toEqual([
       ['message', 'formatted:foobar', 'message'],
@@ -171,11 +167,10 @@ describe('formatHitReact', () => {
 
     const formatted = formatHitReact(
       highlightHit,
-      dataViewMock,
+      new DataViewSource(dataViewMock),
       (fieldName) => ['_index', 'object'].includes(fieldName),
       220,
-      fieldFormatsMock,
-      undefined
+      fieldFormatsMock
     );
 
     expect(formatted).toEqual([
@@ -189,11 +184,10 @@ describe('formatHitReact', () => {
   it('should filter fields based on their real name not displayName', () => {
     const formatted = formatHitReact(
       row,
-      dataViewMock,
+      new DataViewSource(dataViewMock),
       (fieldName) => ['_index', 'bytes'].includes(fieldName),
       220,
-      fieldFormatsMock,
-      undefined
+      fieldFormatsMock
     );
     expect(formatted).toEqual([
       ['bytesDisplayName', 'formatted:123', 'bytes'],
@@ -216,15 +210,20 @@ describe('formatHitReact', () => {
       dataViewMock
     );
 
-    formatHitReact(rowWithNullishFields, dataViewMock, () => true, 2, fieldFormatsMock, undefined);
+    formatHitReact(
+      rowWithNullishFields,
+      new DataViewSource(dataViewMock),
+      () => true,
+      2,
+      fieldFormatsMock
+    );
 
     const formatted = formatHitReact(
       rowWithNullishFields,
-      dataViewMock,
+      new DataViewSource(dataViewMock),
       () => true,
       2,
       fieldFormatsMock,
-      undefined,
       { skipNullishValues: true }
     );
 
@@ -253,11 +252,10 @@ describe('formatHitReact', () => {
 
     const formatted = formatHitReact(
       rowWithFalsyFields,
-      dataViewMock,
+      new DataViewSource(dataViewMock),
       () => true,
       3,
       fieldFormatsMock,
-      undefined,
       { skipNullishValues: true }
     );
 
@@ -289,7 +287,7 @@ describe('formatHitReact', () => {
         testDataView
       );
 
-      formatHitReact(testHit, testDataView, () => true, 220, fieldFormatsMock, undefined);
+      formatHitReact(testHit, new DataViewSource(testDataView), () => true, 220, fieldFormatsMock);
 
       expectFieldCallToMatch(formatFieldValueReactSpy, 'bytes', 'number');
     });
@@ -301,14 +299,7 @@ describe('formatHitReact', () => {
         testDataView
       );
 
-      formatHitReact(
-        testHit,
-        testDataView,
-        () => true,
-        220,
-        fieldFormatsMock,
-        esqlSourceOverridingBytesType
-      );
+      formatHitReact(testHit, esqlSourceOverridingBytesType, () => true, 220, fieldFormatsMock);
 
       expectFieldCallToMatch(formatFieldValueReactSpy, 'bytes', 'string', ['keyword']);
     });
@@ -320,14 +311,7 @@ describe('formatHitReact', () => {
         testDataView
       );
 
-      formatHitReact(
-        testHit,
-        testDataView,
-        () => true,
-        220,
-        fieldFormatsMock,
-        esqlSourceWithCustomField
-      );
+      formatHitReact(testHit, esqlSourceWithCustomField, () => true, 220, fieldFormatsMock);
 
       expectFieldCallToMatch(formatFieldValueReactSpy, 'custom_esql_field', 'number', ['long']);
     });

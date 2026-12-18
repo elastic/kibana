@@ -52,7 +52,7 @@ import type { ToastsStart, IUiSettingsClient } from '@kbn/core/public';
 import type { Serializable } from '@kbn/utility-types';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { RowControlColumn } from '@kbn/discover-utils';
-import type { DataSource } from '@kbn/data-source';
+import { DataViewSource, type DataSource } from '@kbn/data-source';
 import {
   getShouldShowFieldHandler,
   canPrependTimeFieldColumn,
@@ -600,7 +600,7 @@ const InternalUnifiedDataTable = React.forwardRef<
     {
       ariaLabelledBy,
       columns,
-      dataSource,
+      dataSource: givenDataSource,
       showColumnTokens,
       canDragAndDropColumns,
       configHeaderRowHeight,
@@ -691,6 +691,10 @@ const InternalUnifiedDataTable = React.forwardRef<
     ref
   ) => {
     const styles = useMemoCss(componentStyles);
+    const dataSource = useMemo(
+      () => givenDataSource ?? new DataViewSource(dataView),
+      [givenDataSource, dataView]
+    );
     const {
       fieldFormats,
       toastNotifications,
@@ -790,8 +794,8 @@ const InternalUnifiedDataTable = React.forwardRef<
 
     const shouldPrependTimeFieldColumn = useCallback(
       (activeColumns: string[]) =>
-        canPrependTimeFieldColumn(activeColumns, dataView, dataSource, showTimeCol),
-      [dataView, showTimeCol, dataSource]
+        canPrependTimeFieldColumn(activeColumns, dataSource, showTimeCol),
+      [showTimeCol, dataSource]
     );
 
     const visibleColumns = useMemo(() => {
@@ -838,12 +842,24 @@ const InternalUnifiedDataTable = React.forwardRef<
       return getShouldShowFieldHandler(dataViewFields, dataView, showMultiFields);
     }, [dataView, showMultiFields]);
 
+    const boundCopyValueConverters = useMemo(
+      () =>
+        copyValueConverters &&
+        Object.fromEntries(
+          Object.entries(copyValueConverters).map(([convertedColumnId, convert]) => [
+            convertedColumnId,
+            (row: DataTableRecord, columnId: string) =>
+              convert({ row, columnId, dataView, fieldFormats, dataSource }),
+          ])
+        ),
+      [copyValueConverters, dataView, fieldFormats, dataSource]
+    );
+
     const valueToStringConverter: ValueToStringConverter = useCallback(
       (rowIndex, columnId, options) => {
         return convertValueToString({
           rowIndex,
           rows: displayedRows,
-          dataView,
           columnId,
           fieldFormats,
           dataSource,
@@ -851,18 +867,17 @@ const InternalUnifiedDataTable = React.forwardRef<
           documentsDisplayMode,
           shouldShowFieldHandler,
           selectedColumns: columns,
-          copyValueConverters,
+          copyValueConverters: boundCopyValueConverters,
         });
       },
       [
         displayedRows,
-        dataView,
         fieldFormats,
         dataSource,
         documentsDisplayMode,
         shouldShowFieldHandler,
         columns,
-        copyValueConverters,
+        boundCopyValueConverters,
       ]
     );
 
@@ -1021,7 +1036,6 @@ const InternalUnifiedDataTable = React.forwardRef<
     const renderCellValue = useMemo(
       () =>
         getRenderCellValueFn({
-          dataView,
           rows: displayedRows,
           shouldShowFieldHandler,
           closePopover: () => dataGridRef.current?.closeCellPopover(),
@@ -1036,7 +1050,6 @@ const InternalUnifiedDataTable = React.forwardRef<
           isInteractive,
         }),
       [
-        dataView,
         displayedRows,
         shouldShowFieldHandler,
         maxDocFieldsDisplayed,
@@ -1167,11 +1180,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       }
 
       return visibleColumns.map((columnName) => {
-        const field = getDataViewFieldFromDataSource({
-          dataView,
-          dataSource,
-          fieldName: columnName,
-        });
+        const field = getDataViewFieldFromDataSource(dataSource, columnName);
         return (
           field?.toSpec() ?? {
             name: '',
@@ -1181,7 +1190,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           }
         );
       });
-    }, [cellActionsTriggerId, visibleColumns, dataView, dataSource]);
+    }, [cellActionsTriggerId, visibleColumns, dataSource]);
 
     const allCellActionsMetadata = useMemo(
       () => ({ dataViewId: dataView.id, ...(cellActionsMetadata ?? {}) }),
@@ -1246,7 +1255,6 @@ const InternalUnifiedDataTable = React.forwardRef<
           cellActionsHandling,
           rowsCount: displayedRows.length,
           settings,
-          dataView,
           isSummaryOnlyColumn,
           isSortEnabled,
           services: {
@@ -1276,7 +1284,6 @@ const InternalUnifiedDataTable = React.forwardRef<
         dataSource,
         columnsCellActions,
         customGridColumnsConfiguration,
-        dataView,
         dataViewFieldEditor,
         isSummaryOnlyColumn,
         displayedRows.length,
@@ -1700,7 +1707,6 @@ const InternalUnifiedDataTable = React.forwardRef<
                 consumer={consumer}
                 ariaDescribedBy={randomId}
                 ariaLabelledBy={ariaLabelledBy}
-                dataView={dataView}
                 dataSource={dataSource}
                 selectedFieldNames={visibleColumns}
                 selectedDocIds={docIdsInSelectionOrder}
@@ -1787,7 +1793,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           {canSetExpandedDoc &&
             expandedDoc &&
             typeof renderDocumentView === 'function' &&
-            renderDocumentView(expandedDoc, displayedRows, displayedColumns, dataSource)}
+            renderDocumentView(expandedDoc, displayedRows, displayedColumns, givenDataSource)}
         </span>
       </UnifiedDataTableContext.Provider>
     );

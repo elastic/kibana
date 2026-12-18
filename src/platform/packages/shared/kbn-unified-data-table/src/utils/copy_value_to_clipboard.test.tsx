@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import {
   dataTableContextComplexMock,
   dataTableContextComplexRowsMock,
@@ -30,11 +31,10 @@ describe('copyValueToClipboard', () => {
   const valueToStringConverter: ValueToStringConverter = (rowIndex, columnId, options) =>
     convertValueToString({
       rows: dataTableContextComplexRowsMock,
-      dataView: dataTableContextComplexMock.dataView,
       fieldFormats: servicesMock.fieldFormats,
       rowIndex,
       columnId,
-      dataSource: undefined,
+      dataSource: new DataViewSource(dataTableContextComplexMock.dataView),
       options,
     });
 
@@ -340,14 +340,13 @@ describe('copyValueToClipboard', () => {
     const valueConverter: ValueToStringConverter = (rowIndex, columnId, options) =>
       convertValueToString({
         rows: dataTableContextComplexRowsMock,
-        dataView: dataTableContextComplexMock.dataView,
         fieldFormats: servicesMock.fieldFormats,
         rowIndex,
         columnId,
-        dataSource: undefined,
+        dataSource: new DataViewSource(dataTableContextComplexMock.dataView),
         options,
         copyValueConverters: {
-          derived_col: ({ row }) =>
+          derived_col: (row) =>
             row === dataTableContextComplexRowsMock[1] ? '=FORMULA(1)' : ['prod', 'ops'],
         },
       });

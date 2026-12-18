@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import type { EsHitRecord } from '@kbn/discover-utils/src/types';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import React from 'react';
@@ -53,7 +54,6 @@ describe('Unified data table source document cell rendering', () => {
       <SourceDocument
         columnId="_source"
         dataSource={createMockEsqlSource()}
-        dataView={dataViewMock}
         fieldFormats={mockServices.fieldFormats as unknown as FieldFormatsStart}
         maxEntries={100}
         row={rows[0]}
@@ -88,7 +88,6 @@ describe('Unified data table source document cell rendering', () => {
       <SourceDocument
         columnId="foo"
         dataSource={createMockEsqlSource()}
-        dataView={dataViewMock}
         fieldFormats={mockFieldFormats as unknown as FieldFormatsStart}
         maxEntries={100}
         row={row}
@@ -124,7 +123,6 @@ describe('Unified data table source document cell rendering', () => {
       <SourceDocument
         columnId="foo"
         dataSource={createMockEsqlSource()}
-        dataView={dataViewMock}
         fieldFormats={mockFieldFormats as unknown as FieldFormatsStart}
         maxEntries={2}
         row={row}
@@ -151,8 +149,13 @@ describe('Unified data table source document cell rendering', () => {
     renderWithI18n(
       <SourceDocument
         columnId="_source"
-        dataSource={createMockEsqlSource()}
-        dataView={dataViewMock}
+        dataSource={createMockEsqlSource(
+          ['_id', '_index', '_score', 'bytes', 'extension'].map((name) => ({
+            name,
+            type: 'string',
+            source: 'index' as const,
+          }))
+        )}
         fieldFormats={mockServices.fieldFormats as unknown as FieldFormatsStart}
         maxEntries={100}
         row={row}
@@ -182,7 +185,6 @@ describe('Unified data table source document cell rendering', () => {
       <SourceDocument
         columnId="_source"
         dataSource={createMockEsqlSource()}
-        dataView={dataViewMock}
         fieldFormats={mockServices.fieldFormats as unknown as FieldFormatsStart}
         maxEntries={2}
         row={row}
@@ -201,7 +203,7 @@ describe('Unified data table source document cell rendering', () => {
   });
 
   describe('with ES|QL columns', () => {
-    it('should use data view field type without ES|QL columns', () => {
+    it('should use data view field type for a data view source', () => {
       const formatFieldValueReactSpy = createFormatFieldValueReactSpy();
       const testDataView = createDataViewWithBytesField();
 
@@ -218,8 +220,7 @@ describe('Unified data table source document cell rendering', () => {
       renderWithI18n(
         <SourceDocument
           columnId="_source"
-          dataSource={createMockEsqlSource()}
-          dataView={testDataView}
+          dataSource={new DataViewSource(testDataView)}
           fieldFormats={mockServices.fieldFormats as unknown as FieldFormatsStart}
           maxEntries={100}
           row={row}
@@ -255,7 +256,6 @@ describe('Unified data table source document cell rendering', () => {
         <SourceDocument
           columnId="_source"
           dataSource={esqlSourceOverridingBytesType}
-          dataView={testDataView}
           fieldFormats={mockServices.fieldFormats as unknown as FieldFormatsStart}
           maxEntries={100}
           row={row}

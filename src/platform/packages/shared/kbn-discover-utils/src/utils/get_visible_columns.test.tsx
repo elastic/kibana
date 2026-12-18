@@ -8,6 +8,7 @@
  */
 
 import type { DataView } from '@kbn/data-views-plugin/public';
+import { DataViewSource } from '@kbn/data-source';
 import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import {
   buildDataViewMock,
@@ -58,7 +59,9 @@ describe('getVisibleColumns utils', function () {
       return createMockEsqlSource(
         dataView.fields
           .filter(({ name }) => name !== except)
-          .map(({ name, type }) => ({ name, type, source: 'index' as const }))
+          .map(({ name, type }) => ({ name, type, source: 'index' as const })),
+        [],
+        dataView.timeFieldName
       );
     }
 
@@ -68,8 +71,7 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['extension', 'message'],
-              dataViewMockWithTimeField,
-              undefined,
+              new DataViewSource(dataViewMockWithTimeField),
               showTimeCol
             )
           ).toBe(showTimeCol);
@@ -81,7 +83,6 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['extension', 'message'],
-              dataViewMockWithTimeField,
               buildEsqlSource(dataViewMockWithTimeField),
               showTimeCol
             )
@@ -94,8 +95,7 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['_source'],
-              dataViewMockWithTimeField,
-              undefined,
+              new DataViewSource(dataViewMockWithTimeField),
               showTimeCol
             )
           ).toBe(showTimeCol);
@@ -107,7 +107,6 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['_source'],
-              dataViewMockWithTimeField,
               buildEsqlSource(dataViewMockWithTimeField),
               showTimeCol
             )
@@ -121,14 +120,7 @@ describe('getVisibleColumns utils', function () {
           except: dataViewMockWithTimeField.timeFieldName,
         });
         for (const showTimeCol of [true, false]) {
-          expect(
-            canPrependTimeFieldColumn(
-              ['_source'],
-              dataViewMockWithTimeField,
-              dataSource,
-              showTimeCol
-            )
-          ).toBe(false);
+          expect(canPrependTimeFieldColumn(['_source'], dataSource, showTimeCol)).toBe(false);
         }
       });
     });
@@ -139,8 +131,7 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['extension', 'message'],
-              dataViewMockWithMissingTimeField,
-              undefined,
+              new DataViewSource(dataViewMockWithMissingTimeField),
               showTimeCol
             )
           ).toBe(false);
@@ -157,8 +148,7 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['_source'],
-              dataViewWithoutLoadedFields,
-              undefined,
+              new DataViewSource(dataViewWithoutLoadedFields),
               showTimeCol
             )
           ).toBe(showTimeCol);
@@ -166,19 +156,16 @@ describe('getVisibleColumns utils', function () {
       });
 
       it('should rely on the returned columns instead, text-based datasource', () => {
-        const dataSource = createMockEsqlSource([
-          { name: 'missing_time_field', type: 'date', source: 'index' },
-          { name: 'extension', type: 'string', source: 'index' },
-        ]);
+        const dataSource = createMockEsqlSource(
+          [
+            { name: 'missing_time_field', type: 'date', source: 'index' },
+            { name: 'extension', type: 'string', source: 'index' },
+          ],
+          [],
+          'missing_time_field'
+        );
         for (const showTimeCol of [true, false]) {
-          expect(
-            canPrependTimeFieldColumn(
-              ['_source'],
-              dataViewMockWithMissingTimeField,
-              dataSource,
-              showTimeCol
-            )
-          ).toBe(showTimeCol);
+          expect(canPrependTimeFieldColumn(['_source'], dataSource, showTimeCol)).toBe(showTimeCol);
         }
       });
     });
@@ -189,8 +176,7 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['extension', 'message'],
-              dataViewMockWithoutTimeField,
-              undefined,
+              new DataViewSource(dataViewMockWithoutTimeField),
               showTimeCol
             )
           ).toBe(false);
@@ -202,7 +188,6 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['extension', 'message'],
-              dataViewMockWithoutTimeField,
               buildEsqlSource(dataViewMockWithoutTimeField),
               showTimeCol
             )
@@ -215,8 +200,7 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['_source'],
-              dataViewMockWithoutTimeField,
-              undefined,
+              new DataViewSource(dataViewMockWithoutTimeField),
               showTimeCol
             )
           ).toBe(false);
@@ -228,7 +212,6 @@ describe('getVisibleColumns utils', function () {
           expect(
             canPrependTimeFieldColumn(
               ['_source'],
-              dataViewMockWithoutTimeField,
               buildEsqlSource(dataViewMockWithoutTimeField),
               showTimeCol
             )

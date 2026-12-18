@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import React from 'react';
 import type { DataViewField } from '@kbn/data-views-plugin/common';
 import {
@@ -46,10 +47,9 @@ const getRow = (fieldName = 'message', fieldValue: unknown = 'test'): FieldRow =
       },
       dataViewMockWithTimeField
     ),
-    dataView: dataViewMockWithTimeField,
     fieldFormats: {} as FieldFormatsStart,
     isPinned: false,
-    dataSource: undefined,
+    dataSource: new DataViewSource(dataViewMockWithTimeField),
   });
 
 const resolveActions = (

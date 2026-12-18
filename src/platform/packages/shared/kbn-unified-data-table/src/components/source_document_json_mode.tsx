@@ -10,7 +10,6 @@
 import React, { useCallback, useContext, useMemo } from 'react';
 import { EuiIconTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { DataView } from '@kbn/data-views-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import { InTableSearchCellContext } from '@kbn/data-grid-in-table-search';
 import type {
@@ -38,8 +37,7 @@ const treeExpansionStore = new WeakMap<EsHitRecord, TreeExpansionState>();
 
 export interface SourceDocumentJsonModeProps {
   row: DataTableRecord;
-  dataView: DataView;
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   shouldShowFieldHandler: ShouldShowFieldInTableHandler;
   fieldFormats: FieldFormatsStart;
   jsonModeSettings?: JsonModeSettings;
@@ -49,7 +47,6 @@ export interface SourceDocumentJsonModeProps {
 
 export const SourceDocumentJsonMode = ({
   row,
-  dataView,
   dataSource,
   shouldShowFieldHandler,
   fieldFormats,
@@ -69,7 +66,7 @@ export const SourceDocumentJsonMode = ({
     (node) => {
       const { path, value, isArrayItem } = node;
       const fieldName = fieldNameFromPath(path);
-      const field = getDataViewFieldFromDataSource({ dataView, dataSource, fieldName });
+      const field = getDataViewFieldFromDataSource(dataSource, fieldName);
       if (
         !shouldShowFieldFilterInOutActions({
           dataViewField: field,
@@ -82,7 +79,7 @@ export const SourceDocumentJsonMode = ({
         return [];
       }
       // For array items, we wrap the value in an array so it's filtered by using MV_CONTAINS.
-      const filterValue = dataSource?.kind === 'esql' && isArrayItem ? [value] : value;
+      const filterValue = dataSource.kind === 'esql' && isArrayItem ? [value] : value;
       const fieldDisplayName = field?.displayName ?? fieldName;
       return [
         {
@@ -107,7 +104,7 @@ export const SourceDocumentJsonMode = ({
         },
       ];
     },
-    [dataView, dataSource, onFilter, hideFilteringOnComputedColumns, row]
+    [dataSource, onFilter, hideFilteringOnComputedColumns, row]
   );
 
   const initialTreeState = useMemo(() => treeExpansionStore.get(row.raw), [row]);
@@ -120,7 +117,7 @@ export const SourceDocumentJsonMode = ({
   // hidden, so they take no part in search or the truncation budget.
   const { tree: documentTree, truncated } = flattenedToNestedDocument({
     row,
-    dataView,
+    dataSource,
     shouldShowFieldHandler,
     hideNulls,
     selectedColumns,
@@ -139,11 +136,10 @@ export const SourceDocumentJsonMode = ({
           value,
           hit: row.raw,
           fieldFormats,
-          dataView,
           fieldName,
         });
       },
-    [row, dataView, fieldFormats]
+    [row, fieldFormats]
   );
 
   const truncatedWarning = useMemo(

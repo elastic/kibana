@@ -12,7 +12,7 @@ import { EuiDataGrid } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
 import React, { useMemo } from 'react';
-import type { DataSource } from '@kbn/data-source';
+import { DataViewSource, type DataSource } from '@kbn/data-source';
 import { getUnifiedDocViewerServices } from '../../../../plugin';
 import { FieldRow } from '../../../doc_viewer_table/field_row';
 import { TableCell } from '../../../doc_viewer_table/table_cell';
@@ -61,6 +61,11 @@ export const AttributesTable = ({
     };
   }, [onRemoveColumn, onAddColumn, columns]);
 
+  const resolvedDataSource = useMemo(
+    () => dataSource ?? new DataViewSource(dataView),
+    [dataSource, dataView]
+  );
+
   const rows: FieldRow[] = useMemo(
     () =>
       fields.map(
@@ -70,13 +75,12 @@ export const AttributesTable = ({
             displayNameOverride: field.displayName,
             flattenedValue: flattened[field.name],
             hit,
-            dataView,
             fieldFormats,
             isPinned: false,
-            dataSource,
+            dataSource: resolvedDataSource,
           })
       ),
-    [fields, flattened, hit, dataView, fieldFormats, dataSource]
+    [fields, flattened, hit, fieldFormats, resolvedDataSource]
   );
 
   const fieldCellActionDefinitions = useMemo(

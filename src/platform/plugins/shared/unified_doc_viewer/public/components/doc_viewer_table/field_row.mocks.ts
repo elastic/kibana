@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import { buildDataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { fieldFormatsMock } from '@kbn/field-formats-plugin/common/mocks';
 import { buildDataTableRecord } from '@kbn/discover-utils';
@@ -17,10 +18,9 @@ export const buildFieldRowMock = (args: Partial<ConstructorParameters<typeof Fie
     name: 'field',
     flattenedValue: { foo: 'bar' },
     hit: buildDataTableRecord({}),
-    dataView: buildDataViewMock({}),
     fieldFormats: fieldFormatsMock,
     isPinned: false,
-    dataSource: undefined,
+    dataSource: new DataViewSource(buildDataViewMock({})),
   };
 
   return new FieldRow({

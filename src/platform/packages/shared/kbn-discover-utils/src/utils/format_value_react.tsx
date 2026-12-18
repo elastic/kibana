@@ -21,7 +21,7 @@ import {
   type FormatFieldValueBaseParams,
 } from './format_value';
 
-export interface FormatFieldValueReactParams extends FormatFieldValueBaseParams {
+export type FormatFieldValueReactParams = FormatFieldValueBaseParams & {
   hit: EsHitRecord;
   options?: ReactContextTypeOptions;
   /**
@@ -29,7 +29,7 @@ export interface FormatFieldValueReactParams extends FormatFieldValueBaseParams 
    * with a trailing '…'. Leave unset to render the full value.
    */
   maxDisplayLength?: number;
-}
+};
 
 const convertToReactWithMaxLength = (
   formatter: FieldFormat,
@@ -59,16 +59,14 @@ const convertToReactWithMaxLength = (
 export const formatFieldValueReact = ({
   value,
   hit,
-  fieldFormats,
-  dataView,
-  field,
   options,
   maxDisplayLength,
+  ...formatterParams
 }: FormatFieldValueReactParams): ReactNode => {
   return convertToReactWithMaxLength(
-    getFieldFormatter(fieldFormats, dataView, field),
+    getFieldFormatter(formatterParams),
     value,
-    { ...options, hit, field },
+    { ...options, hit, field: formatterParams.field },
     maxDisplayLength
   );
 };
