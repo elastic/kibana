@@ -181,6 +181,7 @@ export function createPluginStartContext<
     },
     userProfile: deps.userProfile,
     userStorage: deps.userStorage,
+    hotkeys: deps.hotkeys,
     plugins: {
       onStart: (...dependencyNames) => runtimeResolver.onStart(plugin.name, dependencyNames),
     },

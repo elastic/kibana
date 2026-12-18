@@ -44,6 +44,7 @@ import { CustomBrandingService } from '@kbn/core-custom-branding-browser-interna
 import { SecurityService } from '@kbn/core-security-browser-internal';
 import { UserProfileService } from '@kbn/core-user-profile-browser-internal';
 import { UserStorageService } from '@kbn/core-user-storage-browser-internal';
+import { HotkeysService } from '@kbn/core-hotkeys-browser-internal';
 import { version as REACT_VERSION } from 'react';
 import { muteLegacyRootWarning } from '@kbn/react-mute-legacy-root-warning';
 import { CoreInjectionService } from '@kbn/core-di-browser-internal';
@@ -117,6 +118,7 @@ export class CoreSystem {
   private readonly security: SecurityService;
   private readonly userProfile: UserProfileService;
   private readonly userStorage: UserStorageService;
+  private readonly hotkeys: HotkeysService;
   private readonly pricing: PricingService;
   private fatalErrorsSetup: FatalErrorsSetup | null = null;
   private overlayNavigationSubscription: Subscription | undefined;
@@ -163,6 +165,7 @@ export class CoreSystem {
     this.uiSettings = new UiSettingsService();
     this.settings = new SettingsService();
     this.userStorage = new UserStorageService();
+    this.hotkeys = new HotkeysService(this.coreContext);
     this.overlay = new OverlayService();
     this.chrome = new ChromeService({
       browserSupportsCsp,
@@ -274,6 +277,7 @@ export class CoreSystem {
       const uiSettings = this.uiSettings.setup({ http, injectedMetadata });
       const settings = this.settings.setup({ http, injectedMetadata });
       const userStorage = this.userStorage.setup({ http, injectedMetadata });
+      this.hotkeys.setup();
       const notifications = this.notifications.setup({ uiSettings, analytics });
       const customBranding = this.customBranding.setup({ injectedMetadata });
       const application = this.application.setup({ http, analytics });
@@ -363,6 +367,7 @@ export class CoreSystem {
       const executionContext = this.executionContext.start({
         curApp$: application.currentAppId$,
       });
+      const hotkeys = this.hotkeys.start({ currentAppId$: application.currentAppId$ });
 
       this.overlayNavigationSubscription = application.currentAppId$
         .pipe(pairwise())
@@ -446,6 +451,7 @@ export class CoreSystem {
         uiSettings,
         settings,
         userStorage,
+        hotkeys,
         fatalErrors,
         deprecations,
         customBranding,
@@ -521,6 +527,7 @@ export class CoreSystem {
     this.uiSettings.stop();
     this.settings.stop();
     this.userStorage.stop();
+    this.hotkeys.stop();
     this.chrome.stop();
     this.i18n.stop();
     this.application.stop();
