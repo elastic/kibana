@@ -7,12 +7,39 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { EuiScreenReaderOnly, useGeneratedHtmlId } from '@elastic/eui';
+import { EuiScreenReaderOnly, useEuiTheme, useGeneratedHtmlId } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useEffect, useState } from 'react';
 import useUnmount from 'react-use/lib/useUnmount';
 
-export const useFlyoutA11y = ({ isXlScreen }: { isXlScreen: boolean }) => {
+/**
+ * Matches EuiFlyout's `pushMinBreakpoint="xl"` check (viewport width when portalled without a
+ * `container` prop) instead of container-scoped `useIsWithinMinBreakpoint`, so push-flyout a11y
+ * props stay in sync with EuiFlyout's actual push vs. overlay mode.
+ */
+const useIsViewportXl = () => {
+  const {
+    euiTheme: {
+      breakpoint: { xl },
+    },
+  } = useEuiTheme();
+  const [isXl, setIsXl] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= xl : false
+  );
+
+  useEffect(() => {
+    const update = () => setIsXl(window.innerWidth >= xl);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [xl]);
+
+  return isXl;
+};
+
+export const useFlyoutA11y = ({ isPushFlyout = true }: { isPushFlyout?: boolean } = {}) => {
+  const isViewportXl = useIsViewportXl();
+  const isXlScreen = isPushFlyout && isViewportXl;
   const descriptionId = useGeneratedHtmlId();
   const [triggerEl] = useState(document.activeElement);
   const [flyoutEl, setFlyoutEl] = useState<HTMLElement | null>(null);
