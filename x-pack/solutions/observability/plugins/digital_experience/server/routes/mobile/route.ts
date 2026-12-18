@@ -8,10 +8,14 @@
 import type { Logger } from '@kbn/core/server';
 import { lazySchema, type z } from '@kbn/zod/v4';
 import { toSources } from '../../../common/indices';
-import { OTEL_TRACES_INDEX } from '../../../common/otel_data';
+import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFilterOptionsResponse, MobileKpisResponse } from '../../../common/types/mobile';
-import type { MobileNetworkResponse } from '../../../common/types/network';
+import type {
+  MobileNetworkResponse,
+  MobileRequestEnvironmentsResponse,
+  MobileRequestFilterOptionsResponse,
+} from '../../../common/types/network';
 import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -29,15 +33,20 @@ import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileNetwork } from './get_mobile_network';
+import { getMobileRequestEnvironments } from './get_mobile_request_environments';
+import { getMobileRequestFilterOptions } from './get_mobile_request_filter_options';
 import { getMobileReleases } from './get_mobile_releases';
+import { getMobileRendering } from './get_mobile_rendering';
+import { getMobileViews } from './get_mobile_views';
 import {
   mobileFiltersParams,
   mobileSeriesParams,
+  mobileTimeRangeParams,
   toMobilePanelFilters,
   type MobileSeriesSearch,
 } from './mobile_params';
 import { isMobilePartialRead } from './partial_read';
-import { getMobileComparisonFrom } from '../../services/sessions/summaries_reach';
+import { getMobileSummariesCoverage } from '../../services/sessions/summaries_reach';
 
 export const MOBILE_KPIS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/kpis';
@@ -62,6 +71,17 @@ export const MOBILE_FREEZE_RATES_ENDPOINT =
 
 export const MOBILE_NETWORK_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/network';
+
+export const MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/network/filter_options';
+
+export const MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/network/environments';
+export const MOBILE_VIEWS_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/views';
+
+export const MOBILE_RENDERING_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/rendering';
 
 type MobileSeriesHandlerResources = DigitalExperienceRouteHandlerResources & {
   params: z.infer<ReturnType<typeof mobileSeriesParams>>;
@@ -94,6 +114,31 @@ const mobileSeriesRoute = <TResponse>(
     });
   },
 });
+
+/**
+ * A `mobileSeriesRoute` on the raw OTel `indices`, not the summaries, whose response tells whether
+ * the user can read only some of them.
+ */
+const mobileRawEventsRoute = <TResponse extends object>(
+  fetchSeries: (params: MobileSeriesSearch & { logger: Logger }) => Promise<TResponse>,
+  indices: string[]
+) => {
+  const route = mobileSeriesRoute(fetchSeries);
+  return {
+    ...route,
+    handler: async (
+      resources: MobileSeriesHandlerResources
+    ): Promise<TResponse & { isPartial: boolean }> => {
+      const { context, request, logger } = resources;
+      const [series, isPartial] = await Promise.all([
+        route.handler(resources),
+        // The check covers this cluster's patterns only: the internal user can't resolve remote ones.
+        isMobilePartialRead({ context, request, logger, indices }),
+      ]);
+      return { ...series, isPartial };
+    },
+  };
+};
 
 const releasesRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_RELEASES_ENDPOINT,
@@ -138,7 +183,12 @@ const kpisRoute = createDigitalExperienceServerRoute({
         toApplicationSearch({ params, context, request, logger }),
         getSessionsServices(),
       ]);
-    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end, indices);
+    const { comparisonFrom, scoredFrom } = await getMobileSummariesCoverage(
+      taskManager,
+      logger,
+      end,
+      indices
+    );
     const [kpis, isPartial] = await Promise.all([
       getMobileKpis({
         esClient,
@@ -147,7 +197,8 @@ const kpisRoute = createDigitalExperienceServerRoute({
         start,
         end,
         environment,
-        summariesFrom,
+        summariesFrom: comparisonFrom,
+        scoredFrom,
       }),
       isMobilePartialRead({
         context,
@@ -190,7 +241,7 @@ const networkRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_NETWORK_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: lazySchema(mobileFiltersParams),
+  params: lazySchema(mobileSeriesParams),
   handler: async ({
     params,
     context,
@@ -198,14 +249,22 @@ const networkRoute = createDigitalExperienceServerRoute({
     logger,
     plugins,
   }): Promise<MobileNetworkResponse> => {
-    const { esClient, indices, serviceName, start, end, environment, kuery } =
-      await toApplicationSearch({ params, context, request, logger });
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
     const [network, isPartial] = await Promise.all([
       getMobileNetwork({
         esClient,
         logger,
         indices: toSources(indices.traces),
-        filters: toMobilePanelFilters(serviceName, params.query.filters, kuery),
+        filters: toMobilePanelFilters(serviceName, params.query.filters),
+        // Run as ES|QL `KQL()` in the user's time zone, as Lens runs the trends'; the route has
+        // already validated it.
+        kuery: params.query.kuery,
+        timeZone: params.query.timeZone,
         start,
         end,
         environment,
@@ -226,8 +285,89 @@ const networkRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/**
+ * The options of the page's filters on the Network tab, from the request spans it counts, with its
+ * KQL query on the span fields.
+ */
+const networkFilterOptionsRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(mobileSeriesParams),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+  }): Promise<MobileRequestFilterOptionsResponse> => {
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
+    return getMobileRequestFilterOptions({
+      esClient,
+      indices: toSources(indices.traces),
+      filters: toMobilePanelFilters(serviceName, params.query.filters),
+      // Run as ES|QL `KQL()` in the user's time zone, as Lens runs the trends'; the route has
+      // already validated it.
+      kuery: params.query.kuery,
+      timeZone: params.query.timeZone,
+      start,
+      end,
+      environment,
+    });
+  },
+});
+
+/**
+ * The environments of the Network tab's picker, over the time range alone, so a filter or KQL change
+ * doesn't read them again.
+ */
+const networkEnvironmentsRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(mobileTimeRangeParams),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+  }): Promise<MobileRequestEnvironmentsResponse> => {
+    const { esClient, indices, serviceName, start, end } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
+    return getMobileRequestEnvironments({
+      esClient,
+      indices: toSources(indices.traces),
+      serviceName,
+      start,
+      end,
+    });
+  },
+});
+
+/** The tables of the Views section, read from the raw events on the screens. */
+const viewsRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_VIEWS_ENDPOINT,
+  ...mobileRawEventsRoute(getMobileViews, [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX]),
+});
+
+/** The rendering quality of screen visits over time, read from the rendering events. */
+const renderingRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_RENDERING_ENDPOINT,
+  ...mobileRawEventsRoute(getMobileRendering, [OTEL_LOGS_INDEX]),
+});
+
 export const mobileRouteRepository = {
   ...networkRoute,
+  ...networkFilterOptionsRoute,
+  ...networkEnvironmentsRoute,
   ...kpisRoute,
   ...filterOptionsRoute,
   ...releasesRoute,
@@ -235,4 +375,6 @@ export const mobileRouteRepository = {
   ...appStartsRoute,
   ...freezesRoute,
   ...freezeRatesRoute,
+  ...viewsRoute,
+  ...renderingRoute,
 };

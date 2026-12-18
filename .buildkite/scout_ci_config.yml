@@ -77,6 +77,7 @@ plugins:
     - maps
     - ml
     - monitoring
+    - monitoring_collection
     - navigation
     - nightshift
     - nightshift_detection
@@ -120,6 +121,7 @@ plugins:
     - synthetics
     - task_manager
     - telemetry
+    - telemetry_collection_xpack
     - transform
     - triggers_actions_ui
     - unified_search

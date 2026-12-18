@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isReferenceValue } from '@kbn/workflows-yaml';
 import type { DataReferenceCatalog, DataReferenceItem } from './build_data_reference_catalog';
 import { formatValueReferenceToken, toReferenceIconType } from './build_data_reference_catalog';
 import type { ReferenceForm } from './reference_grammar';
@@ -37,6 +38,13 @@ export const parseWholeReference = (value: unknown): WholeReference | undefined 
   return { form: span.form, expression: span.expression };
 };
 
+/**
+ * Whether the value holds a reference anywhere: a whole one, a Liquid tag, or text with a reference
+ * in it (a trailing space, surrounding text). What a field takes from "Data" rather than "Fixed".
+ */
+export const containsReference = (value: unknown): boolean =>
+  isReferenceValue(value) || (typeof value === 'string' && scanReferenceSpans(value).length > 0);
+
 /** Rewrites a whole text-form reference (`{{ x }}`) as the value form (`${{ x }}`). */
 export const toValueFormToken = (token: string): string => {
   const reference = parseWholeReference(token);
@@ -50,20 +58,54 @@ export interface ReferenceInsertion {
   readonly to: number;
 }
 
+/** Whether `offset` falls between the quotes of a JSON string; only the text before it is read. */
+export const isInsideJsonString = (text: string, offset: number): boolean => {
+  let inside = false;
+  for (let index = 0; index < offset && index < text.length; index++) {
+    if (inside && text[index] === '\\') index++;
+    else if (text[index] === '"') inside = !inside;
+  }
+  return inside;
+};
+
+/**
+ * The value a JSON field's text stands for: what it parses to, or, when it does not parse, a whole
+ * `${{ }}` reference, which is a string that the engine reads as the data it points at. That is
+ * what a pick into the field stores, so it must read back as a value too.
+ */
+export const parseJsonDraft = (
+  text: string
+): { readonly ok: true; readonly value: unknown } | { readonly ok: false } => {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    const trimmed = text.trim();
+    return isReferenceValue(trimmed) ? { ok: true, value: trimmed } : { ok: false };
+  }
+};
+
 /**
  * What to write for a picked reference, and over which range. A field that asks for it
  * (`valueFormWhenWhole`) gets the value form when the pick fills the whole field, i.e. nothing
  * but whitespace is left outside `[start, end)`. The engine reads the value form only when the
  * value starts with `${{` and ends with `}}`, so that pick replaces the whole text, whitespace
  * included. Any other pick stays as picked, over `[start, end)`.
+ *
+ * In a JSON field (`json`), a pick outside a string is written as a JSON string holding the value
+ * form: a bare `{{ }}` is not JSON, and the field would stop parsing. Inside a string the pick is
+ * already part of a value, so it stays as picked.
  */
 export const referenceInsertion = (
   picked: string,
   text: string,
   start: number,
   end: number,
-  valueFormWhenWhole: boolean
+  valueFormWhenWhole: boolean,
+  json: boolean = false
 ): ReferenceInsertion => {
+  if (json && !isInsideJsonString(text, start)) {
+    return { token: JSON.stringify(toValueFormToken(picked)), from: start, to: end };
+  }
   const fillsField =
     valueFormWhenWhole && `${text.slice(0, start)}${text.slice(end)}`.trim() === '';
   const valueForm = fillsField ? toValueFormToken(picked) : picked;
@@ -109,6 +151,25 @@ export const normalizeReferenceForm = (text: string): string => {
   return rewriteReferenceSpans(text, (span, source) =>
     span.form === 'value' ? source.slice(1) : source
   );
+};
+
+/**
+ * The written-form rule for a value that is a nested object or list: every text in it is a value of its own. A
+ * whole reference in it stays as it was written, and a reference inside a sentence is text. Applied to the JSON
+ * text of the whole value, a `${{ }}` in it would not be the whole text and would become `{{ }}`, which changes
+ * what the engine reads.
+ */
+export const normalizeNestedReferenceForms = (value: unknown): unknown => {
+  if (typeof value === 'string') {
+    return parseWholeReference(value) ? value : normalizeReferenceForm(value);
+  }
+  if (Array.isArray(value)) return value.map(normalizeNestedReferenceForms);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, normalizeNestedReferenceForms(entry)])
+    );
+  }
+  return value;
 };
 
 const COMPARISON_OR_LOGIC = /==|!=|<>|<=|>=|<|>|\s(?:contains|and|or)\s/;

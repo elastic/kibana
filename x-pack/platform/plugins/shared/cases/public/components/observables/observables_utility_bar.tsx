@@ -4,9 +4,11 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import type { ReactNode } from 'react';
 import React from 'react';
 
 import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
+import { css } from '@emotion/react';
 import type { CaseUI } from '../../../common';
 import type { Observable } from '../../../common/types/domain/observable/v1';
 import { AddObservable } from './add_observable';
@@ -19,7 +21,10 @@ import * as i18n from './translations';
 
 export interface ObservablesUtilityBarProps {
   caseData: CaseUI;
-  isLoading: boolean;
+  /** How many observables match the search and filters, across every page. */
+  totalObservables: number;
+  /** Filter controls shown before the count. */
+  filters?: ReactNode;
   onExtractObservablesChanged: (isOn: boolean) => void;
   /** Currently selected observables for bulk operations. */
   selectedObservables: Observable[];
@@ -31,7 +36,8 @@ export interface ObservablesUtilityBarProps {
 
 export const ObservablesUtilityBar = ({
   caseData,
-  isLoading,
+  totalObservables,
+  filters,
   onExtractObservablesChanged,
   selectedObservables,
   canRunWorkflow,
@@ -42,50 +48,62 @@ export const ObservablesUtilityBar = ({
   const canUseBulkActions = canRunWorkflow || permissions.update;
 
   return (
-    <EuiFlexGroup alignItems="center" gutterSize="xs">
-      <EuiFlexItem>
-        {caseData.observables.length > 0 && (
+    // Wraps onto a second line when the controls don't fit, instead of squeezing the count.
+    <EuiFlexGroup alignItems="center" gutterSize="s" wrap>
+      {filters != null && <EuiFlexItem grow={false}>{filters}</EuiFlexItem>}
+      <EuiFlexItem grow={false}>
+        {totalObservables > 0 && (
           <EuiText size="xs" color="subdued" data-test-subj="cases-observables-table-results-count">
-            {i18n.SHOWING_OBSERVABLES(caseData.observables.length)}
+            {i18n.SHOWING_OBSERVABLES(totalObservables)}
           </EuiText>
         )}
       </EuiFlexItem>
 
-      {canUseBulkActions && (
-        <ObservablesBulkActions
-          caseData={caseData}
-          selectedObservables={selectedObservables}
-          canRunWorkflow={canRunWorkflow}
-          onActionSuccess={onBulkActionSuccess}
-        />
-      )}
+      {/* Right-aligned on whichever line it lands. */}
+      <EuiFlexItem
+        grow={false}
+        css={css`
+          margin-inline-start: auto;
+        `}
+      >
+        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
+          {canUseBulkActions && (
+            <ObservablesBulkActions
+              caseData={caseData}
+              selectedObservables={selectedObservables}
+              canRunWorkflow={canRunWorkflow}
+              onActionSuccess={onBulkActionSuccess}
+            />
+          )}
 
-      {permissions.update && observablesAuthorized && isExtractObservablesEnabled ? (
-        <>
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup alignItems="center" gutterSize="xs">
+          {permissions.update && observablesAuthorized && isExtractObservablesEnabled ? (
+            <>
               <EuiFlexItem grow={false}>
-                <ExtractObservablesSwitch
-                  disabled={isLoading}
-                  isEnabled={caseData.settings.extractObservables ?? false}
-                  onSwitchChange={onExtractObservablesChanged}
-                />
+                <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+                  <EuiFlexItem grow={false}>
+                    <ExtractObservablesSwitch
+                      disabled={false}
+                      isEnabled={caseData.settings.extractObservables ?? false}
+                      onSwitchChange={onExtractObservablesChanged}
+                    />
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiText size="xs" data-test-subj="auto-extract-observables-text">
+                      <p>{i18n.EXTRACT_OBSERVABLES_LABEL}</p>
+                    </EuiText>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <EuiText size="xs" data-test-subj="auto-extract-observables-text">
-                  <p>{i18n.EXTRACT_OBSERVABLES_LABEL}</p>
-                </EuiText>
+                <DefaultObservableTypesModal />
               </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <DefaultObservableTypesModal />
-          </EuiFlexItem>
-        </>
-      ) : null}
+            </>
+          ) : null}
 
-      <EuiFlexItem grow={false}>
-        <AddObservable caseData={caseData} />
+          <EuiFlexItem grow={false}>
+            <AddObservable caseData={caseData} />
+          </EuiFlexItem>
+        </EuiFlexGroup>
       </EuiFlexItem>
     </EuiFlexGroup>
   );

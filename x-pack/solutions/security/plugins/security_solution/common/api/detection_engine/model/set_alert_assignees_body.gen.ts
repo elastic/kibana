@@ -18,6 +18,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
 import { AlertIds } from '../../model/alert.gen';
+import { RuntimeFieldMapping } from './runtime_field_mapping.gen';
 
 export const AlertAssignees = lazySchema(() =>
   z.object({
@@ -56,14 +57,27 @@ export const SetAlertAssigneesByQuery = lazySchema(() =>
         'An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.'
       ),
     /**
-     * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.
+      * Use this when the query references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script.
+Kibana sends `type`, `script.source`, and `format` to Elasticsearch as `runtime_mappings` on the update query. Elasticsearch runs the script at query time.
+When a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert and the update continues.
+A request can include at most 100 entries. Larger maps are rejected with a 400.
+      */
+    runtime_mappings: z
+      .object({})
+      .catchall(RuntimeFieldMapping)
+      .optional()
+      .describe(
+        'Use this when the query references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script.\nKibana sends `type`, `script.source`, and `format` to Elasticsearch as `runtime_mappings` on the update query. Elasticsearch runs the script at query time.\nWhen a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert and the update continues.\nA request can include at most 100 entries. Larger maps are rejected with a 400.'
+      ),
+    /**
+     * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. Unlike `POST /api/detection_engine/signals/status`, which defaults to `abort`, this endpoint defaults to `proceed`.
      */
     conflicts: z
       .enum(['abort', 'proceed'])
       .optional()
       .default('proceed')
       .describe(
-        'How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.'
+        'How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. Unlike `POST /api/detection_engine/signals/status`, which defaults to `abort`, this endpoint defaults to `proceed`.'
       ),
   })
 );

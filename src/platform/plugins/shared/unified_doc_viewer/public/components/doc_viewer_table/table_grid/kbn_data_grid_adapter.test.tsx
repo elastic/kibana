@@ -20,6 +20,7 @@ import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
 import { buildHitMock, mockUnifiedDocViewerServices } from '../../../__mocks__';
 import { setUnifiedDocViewerServices } from '../../../plugin';
 import { FieldRow } from '../field_row';
+import { type DocViewerTableRestorableState, withRestorableState } from '../table';
 import { GRID_COLUMN_FIELD_VALUE, TableGrid, type TableGridProps } from '../table_grid';
 import type { TableGridCellContext } from './model';
 
@@ -72,6 +73,8 @@ const renderGrid = (props: Partial<TableGridProps> = {}) =>
 
 const getMountedFieldRows = () => screen.getAllByRole('row').slice(1);
 
+const RestorableTableGrid = withRestorableState(TableGrid);
+
 const getDetails = () => screen.getByRole('dialog', { name: 'Cell details' });
 
 const getCellActionNames = (cell: HTMLElement) =>
@@ -121,9 +124,9 @@ describe('KbnDataGridAdapter', () => {
           .getAllByRole('columnheader')
           .map(({ textContent }) => textContent)
       ).toEqual([expect.stringContaining('Field'), expect.stringContaining('Value')]);
-      expect(within(grid).getByRole('gridcell', { name: /field0/ })).toBeVisible();
+      expect(within(grid).getByRole('rowheader', { name: /field0/ })).toBeVisible();
       expect(within(grid).getByRole('gridcell', { name: 'value0' })).toBeVisible();
-      expect(within(grid).getByRole('gridcell', { name: /field1/ })).toBeVisible();
+      expect(within(grid).getByRole('rowheader', { name: /field1/ })).toBeVisible();
       expect(within(grid).getByRole('gridcell', { name: 'value1' })).toBeVisible();
     });
 
@@ -168,7 +171,7 @@ describe('KbnDataGridAdapter', () => {
       await user.keyboard('{ArrowUp}');
       expect(screen.getByRole('gridcell', { name: 'value2' })).toHaveFocus();
       await user.keyboard('{ArrowLeft}');
-      expect(screen.getByRole('gridcell', { name: /field2/ })).toHaveFocus();
+      expect(screen.getByRole('rowheader', { name: /field2/ })).toHaveFocus();
     });
   });
 
@@ -247,23 +250,63 @@ describe('KbnDataGridAdapter', () => {
     });
   });
 
+  describe('scroll restoration', () => {
+    // Every row is as tall as the grid's estimate of the rows it has not measured, so a scroll
+    // position maps to a field exactly.
+    const ROW_HEIGHT = 34;
+
+    beforeEach(() => {
+      restoreLayout();
+      restoreLayout = mockDataGridLayout({ rowHeight: ROW_HEIGHT });
+    });
+
+    it('starts at the field that was at the top of the view when the table was last shown', () => {
+      const rows = buildRows(200);
+      let restorableState: Partial<DocViewerTableRestorableState> | undefined;
+      const { unmount } = render(
+        <RestorableTableGrid
+          {...defaultProps}
+          rows={rows}
+          onInitialStateChange={(state) => {
+            restorableState = state;
+          }}
+        />
+      );
+      const grid = screen.getByRole('grid');
+      act(() => {
+        grid.scrollTop = 120 * ROW_HEIGHT + 5;
+        grid.dispatchEvent(new Event('scroll'));
+      });
+
+      unmount();
+      render(<RestorableTableGrid {...defaultProps} rows={rows} initialState={restorableState} />);
+
+      expect(restorableState?.scrollAnchor).toEqual({ rowId: 'field120', offset: 5 });
+      expect(screen.getByRole('gridcell', { name: 'value120' })).toBeVisible();
+      expect(screen.queryByRole('gridcell', { name: 'value0' })).toBeNull();
+    });
+  });
+
   describe('copying', () => {
     it.each([
-      { cell: 'field name', name: /field0/, copiedText: 'field0' },
-      { cell: 'field value', name: 'value0', copiedText: 'value0' },
-    ])('copies the plain-text $cell of the focused cell', async ({ name, copiedText }) => {
-      const user = userEvent.setup();
-      renderGrid();
-      const cell = screen.getByRole('gridcell', { name });
-      await user.click(cell);
-      const setData = jest.fn();
+      { cell: 'field name', role: 'rowheader', name: /field0/, copiedText: 'field0' },
+      { cell: 'field value', role: 'gridcell', name: 'value0', copiedText: 'value0' },
+    ] as const)(
+      'copies the plain-text $cell of the focused cell',
+      async ({ role, name, copiedText }) => {
+        const user = userEvent.setup();
+        renderGrid();
+        const cell = screen.getByRole(role, { name });
+        await user.click(cell);
+        const setData = jest.fn();
 
-      // user-event's copy() dispatches nothing without a text selection.
-      fireEvent.copy(cell, { clipboardData: { setData } });
+        // user-event's copy() dispatches nothing without a text selection.
+        fireEvent.copy(cell, { clipboardData: { setData } });
 
-      expect(setData).toHaveBeenCalledWith('text/plain', copiedText);
-      await screen.findByText('Cell value copied.');
-    });
+        expect(setData).toHaveBeenCalledWith('text/plain', copiedText);
+        await screen.findByText('Cell value copied.');
+      }
+    );
   });
 
   describe('cell actions', () => {
@@ -299,7 +342,7 @@ describe('KbnDataGridAdapter', () => {
         onAddColumn,
         onRemoveColumn: jest.fn(),
       });
-      const fieldCell = screen.getByRole('gridcell', { name: /extension/ });
+      const fieldCell = screen.getByRole('rowheader', { name: /extension/ });
 
       await user.click(fieldCell);
       await user.keyboard('{Enter}');
@@ -350,9 +393,90 @@ describe('KbnDataGridAdapter', () => {
     });
   });
 
+  describe('pin column', () => {
+    const getPinCell = (field: string) => {
+      const cell = screen
+        .getByTestId(`unifiedDocViewer_pinControlButton_${field}`)
+        .closest('[role="gridcell"]');
+      if (!(cell instanceof HTMLElement)) {
+        throw new Error(`Expected the pin cell of ${field}.`);
+      }
+      return cell;
+    };
+
+    it('renders the pin column before the field names, which name their rows', () => {
+      renderGrid({ onTogglePinned: jest.fn() });
+
+      expect(
+        ['Pin field column', 'Field', 'Value'].map((name) =>
+          screen.getByRole('columnheader', { name }).getAttribute('aria-colindex')
+        )
+      ).toEqual(['1', '2', '3']);
+      expect(getPinCell('field0')).toHaveAttribute('aria-colindex', '1');
+      expect(screen.getByRole('rowheader', { name: /field0/ })).toHaveAttribute(
+        'aria-colindex',
+        '2'
+      );
+    });
+
+    it('renders no pin column without a toggle handler, or when it is hidden', () => {
+      const { rerender } = renderGrid();
+      expect(screen.queryByRole('columnheader', { name: 'Pin field column' })).toBeNull();
+
+      rerender(<TableGrid {...defaultProps} onTogglePinned={jest.fn()} hidePinColumn />);
+      expect(screen.queryByRole('columnheader', { name: 'Pin field column' })).toBeNull();
+    });
+
+    it('shows the column name in a tooltip when the pointer rests on the header icon', async () => {
+      const user = userEvent.setup();
+      renderGrid({ onTogglePinned: jest.fn() });
+      const header = screen.getByRole('columnheader', { name: 'Pin field column' });
+      const icon = header.querySelector('[data-euiicon-type="info"]');
+      if (!(icon instanceof HTMLElement)) {
+        throw new Error('Expected the pin column header to show an info icon.');
+      }
+
+      // The grid names the header with hidden text, so the icon is decorative and takes no focus.
+      expect(icon.closest('[aria-hidden="true"]')).not.toBeNull();
+      expect(icon).not.toHaveAttribute('tabindex');
+      await user.hover(icon);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Pin field column');
+    });
+
+    it('takes one Tab stop, entered on the first pin cell', async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <input aria-label="Before the grid" />
+          <TableGrid {...defaultProps} onTogglePinned={jest.fn()} />
+          <input aria-label="After the grid" />
+        </>
+      );
+      const before = screen.getByRole('textbox', { name: 'Before the grid' });
+      const after = screen.getByRole('textbox', { name: 'After the grid' });
+
+      await user.click(before);
+      await user.tab();
+      expect(getPinCell('field0')).toHaveFocus();
+      await user.tab();
+      expect(after).toHaveFocus();
+      await user.tab({ shift: true });
+      expect(getPinCell('field0')).toHaveFocus();
+      await user.tab({ shift: true });
+      expect(before).toHaveFocus();
+    });
+  });
+
   describe('accessibility', () => {
     it('has no axe violations in the default state', async () => {
       const { container } = renderGrid();
+
+      await expectNoAxeViolations(container);
+    });
+
+    it('has no axe violations with the pin column', async () => {
+      const { container } = renderGrid({ onTogglePinned: jest.fn() });
 
       await expectNoAxeViolations(container);
     });

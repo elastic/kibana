@@ -22,7 +22,7 @@ import {
   validateAgainstSpec,
 } from './conditional_inputs';
 import { normalizeFieldsToJsonSchema } from './field_conversion';
-import { PAGE_INPUT_REQUIRED_MESSAGE, validatePageInputs } from './page_inputs';
+import { FORM_INPUT_REQUIRED_MESSAGE, validateFormInputs } from './form_inputs';
 import { JsonModelSchema } from '../schema/common/json_model_schema';
 
 // A bug report asks for steps, a feature request asks for a use case.
@@ -301,16 +301,16 @@ describe('buildFieldsZodShape', () => {
   });
 });
 
-describe('validatePageInputs with rules', () => {
+describe('validateFormInputs with rules', () => {
   it('reports a missing branch field as required', () => {
-    expect(validatePageInputs(reportSchema as never, { kind: 'bug' })).toEqual({
+    expect(validateFormInputs(reportSchema as never, { kind: 'bug' })).toEqual({
       success: false,
       issues: [{ path: ['steps'], message: 'This field is required' }],
     });
   });
 
   it('keeps the branch fields that apply', () => {
-    expect(validatePageInputs(reportSchema as never, { kind: 'bug', steps: '1. open' })).toEqual({
+    expect(validateFormInputs(reportSchema as never, { kind: 'bug', steps: '1. open' })).toEqual({
       success: true,
       data: { kind: 'bug', steps: '1. open' },
     });
@@ -393,8 +393,8 @@ describe('review findings', () => {
       if: { properties: { kind: { const: 'n' } }, required: ['kind'] },
       then: { properties: { value: { oneOf: [{ type: 'number' }, { type: 'integer' }] } } },
     };
-    expect(validatePageInputs(schema as never, { kind: 'n', value: 1 }).success).toBe(false);
-    expect(validatePageInputs(schema as never, { kind: 'n', value: 1.5 }).success).toBe(true);
+    expect(validateFormInputs(schema as never, { kind: 'n', value: 1 }).success).toBe(false);
+    expect(validateFormInputs(schema as never, { kind: 'n', value: 1.5 }).success).toBe(true);
   });
 
   it('keeps the formats of a definition that an `if` points to', () => {
@@ -501,10 +501,10 @@ describe('second review findings', () => {
   });
 
   it('checks an empty required list against the branch that the parsed values pick', () => {
-    const result = validatePageInputs(nestedDefaultSchema as never, { config: {} });
+    const result = validateFormInputs(nestedDefaultSchema as never, { config: {} });
     expect(result).toEqual({
       success: false,
-      issues: [{ path: ['tags'], message: PAGE_INPUT_REQUIRED_MESSAGE }],
+      issues: [{ path: ['tags'], message: FORM_INPUT_REQUIRED_MESSAGE }],
     });
   });
 

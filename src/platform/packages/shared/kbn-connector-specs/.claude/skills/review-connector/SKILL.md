@@ -149,7 +149,9 @@ See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/tes
 - **Unmatched requests** (`manifest.json` `unmatched`): each `reason` links the vendor's docs for the
   endpoint, or a follow-up issue. Check the request isn't a connector bug (a typo in the path, a wrong API
   version prefix): compare it with the vendor's docs. If the docs document the endpoint, an overlay action
-  adding it is better than an `unmatched` entry, as the contract test then checks the request too.
+  adding it is better than an `unmatched` entry, as the contract test then checks the request too. An
+  entry whose `reason` says the vendor removed or retired the endpoint needs `"status": "removed"`, or
+  the drift check shows the broken action as not checked.
 - **Pagination** (`manifest.json` `pagination`): for each descriptor, check the vendor's docs for the page
   selector parameter, the page size parameter, where the next cursor or link sits and what marks the
   last page. The contract test only checks that a descriptor is declared and doesn't page with it, so it
@@ -559,6 +561,10 @@ Report documentation issues alongside code issues.
   Do not read the first row as a reason to make every error a result. An ordinary `GET` that 404s or 500s
   is an error, and should stay one; the row applies to an action whose non-2xx answer is part of what the
   caller asked for.
+- **Workflow visual builder coverage**: A PR that adds `'workflows'` to `supportedFeatureIds` must add a step
+  of the connector to the graph rebuild `connectors` fixture
+  (`x-pack/platform/plugins/shared/workflows_management/test/scout/ui/fixtures/graph_rebuild/`). Flag the PR when
+  the fixture has no step of this connector, or when a `knownGaps` entry was added without a reason.
 
 ### Security
 
