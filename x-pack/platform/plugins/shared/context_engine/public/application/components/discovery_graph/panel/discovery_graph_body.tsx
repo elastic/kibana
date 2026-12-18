@@ -11,6 +11,7 @@ import { MAX_TYPES_PER_GROUP } from '../constants';
 import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
 import { DiscoveryHoverCardProvider } from '../graph/canvas/hover_card/discovery_hover_card_provider';
 import { getFocusPath } from '../graph/focus/focus';
+import { applyKiSelectionDimming } from '../graph/focus/apply_ki_selection_dimming';
 import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
 import type { DiscoveryEdge, DiscoveryLayout } from '../types';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
@@ -46,6 +47,16 @@ export const DiscoveryGraphBody = ({
   );
 
   const edges = useDiscoveryKiEdges({ aiIndexId, layout, renderedNodes, selectedKi });
+
+  const canvasNodes = useMemo(
+    () =>
+      applyKiSelectionDimming({
+        renderedNodes,
+        edges,
+        selectedKiId: selectedKi?.id,
+      }),
+    [renderedNodes, edges, selectedKi?.id]
+  );
 
   const handleEdgeNavigate = useCallback(
     ({ destination: { typeId, kiNodeId } }: DiscoveryEdge) => {
@@ -97,7 +108,7 @@ export const DiscoveryGraphBody = ({
       onNoticesChange={setHoverCardNotices}
     >
       <DiscoveryGraphCanvas
-        renderedNodes={renderedNodes}
+        renderedNodes={canvasNodes}
         edges={edges}
         isLoading={isPending}
         canFocusUp={focus !== undefined}
