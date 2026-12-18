@@ -72,11 +72,16 @@ describe('compatibility of the control types with a field', () => {
       expect(isOptionsListCompatible?.(field({ scripted: true }))).toBe(false);
     });
 
-    it('the range slider only supports an aggregatable number field', () => {
+    it('the range slider supports an aggregatable number field', () => {
       expect(isRangeSliderCompatible?.(field({ type: 'number' }))).toBe(true);
+    });
+
+    it.each(['string', 'date'])('the range slider does not support a %s field', (type) => {
+      expect(isRangeSliderCompatible?.(field({ type }))).toBe(false);
+    });
+
+    it('the range slider does not support a field that cannot be aggregated', () => {
       expect(isRangeSliderCompatible?.(field({ type: 'number', aggregatable: false }))).toBe(false);
-      expect(isRangeSliderCompatible?.(field({ type: 'string' }))).toBe(false);
-      expect(isRangeSliderCompatible?.(field({ type: 'date' }))).toBe(false);
     });
   });
 

@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { waitFor } from '@testing-library/react';
 import type { Subscription } from 'rxjs';
 import { BehaviorSubject, Subject } from 'rxjs';
 import type {
@@ -28,16 +29,34 @@ const phraseFilter = (field: string, value: string) =>
     query: { match_phrase: { [field]: value } },
   }) as any;
 
+const dslDataSource: FilterableSource = {
+  id: 'data-view-id',
+  title: 'logs-*',
+  fields: [],
+  getFieldByName: () => undefined,
+  isTimeBased: () => false,
+};
+const dslField: FilterableField = { name: 'host', type: 'string', toSpec: () => ({}) as any };
+
 const buildApi = ({
   filters$,
   parentQuery$,
   projectRouting$,
   searchSessionId$,
+  fetchMode = 'esql',
+  executionContext,
+  title,
+  defaultTitle,
 }: {
   filters$: BehaviorSubject<unknown>;
   parentQuery$: BehaviorSubject<unknown>;
   projectRouting$?: BehaviorSubject<string | undefined>;
   searchSessionId$?: BehaviorSubject<string | undefined>;
+  /** `dsl` also gives the control a data source and a field to fetch the options of */
+  fetchMode?: 'esql' | 'dsl';
+  executionContext?: Record<string, unknown>;
+  title?: string;
+  defaultTitle?: string;
 }) => {
   const parentApi = {
     filters$,
@@ -45,19 +64,22 @@ const buildApi = ({
     timeRange$: new BehaviorSubject({ from: 'now-15m', to: 'now' }),
     ...(projectRouting$ ? { projectRouting$ } : {}),
     ...(searchSessionId$ ? { searchSessionId$, requestSearchSessionId: jest.fn() } : {}),
+    ...(executionContext ? { executionContext } : {}),
   };
+  const isDsl = fetchMode === 'dsl';
   return {
     parentApi,
     uuid: 'test-uuid',
+    title$: new BehaviorSubject<string | undefined>(title),
+    defaultTitle$: new BehaviorSubject<string | undefined>(defaultTitle),
     loadMoreSubject: new Subject<void>(),
     loadingSuggestions$: new BehaviorSubject<boolean>(false),
     debouncedSearchString: new BehaviorSubject<string>(''),
-    dataSources$: new BehaviorSubject<unknown>(undefined),
-    field$: new BehaviorSubject<unknown>(undefined),
-    valuesSourceFetchPlan$: new BehaviorSubject<ValuesSourceFetchPlan | undefined>({
-      fetchMode: 'esql',
-      query: 'FROM logs | KEEP host',
-    }),
+    dataSources$: new BehaviorSubject<unknown>(isDsl ? [dslDataSource] : undefined),
+    field$: new BehaviorSubject<unknown>(isDsl ? dslField : undefined),
+    valuesSourceFetchPlan$: new BehaviorSubject<ValuesSourceFetchPlan | undefined>(
+      isDsl ? { fetchMode: 'dsl' } : { fetchMode: 'esql', query: 'FROM logs | KEEP host' }
+    ),
     useGlobalFilters$: new BehaviorSubject<boolean>(true),
     ignoreValidations$: new BehaviorSubject<boolean>(false),
   } as any;
@@ -101,21 +123,18 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
     });
     const subscription = suggestions$.subscribe(() => {});
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     const [firstParams] = fetchSpy.mock.calls[0];
     expect(firstParams.filter).toBeUndefined();
 
     filters$.next([phraseFilter('host', 'mainframe')]);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
     const [secondParams] = fetchSpy.mock.calls[1];
     expect(secondParams.filter).toBeDefined();
     expect(JSON.stringify(secondParams.filter)).toContain('mainframe');
 
     subscription.unsubscribe();
-  }, 10000);
+  });
 
   it('waits for the fetch plan, and fetches with its query when it is published', async () => {
     const api = buildApi({
@@ -135,18 +154,17 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
     const emitted: unknown[] = [];
     const subscription = suggestions$.subscribe((result) => emitted.push(result));
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
+    // Without a plan the control emits an empty result instead of fetching.
+    await waitFor(() =>
+      expect(emitted).toEqual([{ suggestions: [], totalCardinality: 0, isPartial: false }])
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(emitted).toEqual([{ suggestions: [], totalCardinality: 0, isPartial: false }]);
 
     api.valuesSourceFetchPlan$.next({ fetchMode: 'esql', query: 'FROM logs-*\n| STATS BY host' });
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     expect(fetchSpy.mock.calls[0][0]).toMatchObject({ query: 'FROM logs-*\n| STATS BY host' });
     subscription.unsubscribe();
-  }, 10000);
+  });
 
   it('forwards the parent CPS project routing into the ES|QL search', async () => {
     const filters$ = new BehaviorSubject<unknown>([]);
@@ -170,13 +188,11 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
     });
     const subscription = suggestions$.subscribe(() => {});
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     expect(fetchSpy.mock.calls[0][0].projectRouting).toBe('_alias:*');
 
     subscription.unsubscribe();
-  }, 10000);
+  });
 
   it('runs the ES|QL search in the parent search session', async () => {
     const api = buildApi({
@@ -198,13 +214,11 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
     });
     const subscription = suggestions$.subscribe(() => {});
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     expect(fetchSpy.mock.calls[0][1].sessionId).toBe('session-1');
 
     subscription.unsubscribe();
-  }, 10000);
+  });
 
   it('unsubscribing aborts a request that is still in flight', async () => {
     // The fetch never settles, so the request is still running when the subscriber leaves.
@@ -225,16 +239,14 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
     const emitted: unknown[] = [];
     const subscription = suggestions$.subscribe((result) => emitted.push(result));
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     expect(emitted).toEqual([]);
     const signal: AbortSignal = fetchSpy.mock.calls[0][1].abortSignal;
     expect(signal.aborted).toBe(false);
 
     subscription.unsubscribe();
     expect(signal.aborted).toBe(true);
-  }, 10000);
+  });
 
   describe('cancellation', () => {
     let filters$: BehaviorSubject<unknown>;
@@ -264,7 +276,7 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
       cancelRequests = result.cancelRequests;
       subscription = result.suggestions$.subscribe(() => {});
 
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     });
 
     afterEach(() => {
@@ -284,10 +296,8 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
       expect(firstSignal.aborted).toBe(false);
 
       filters$.next([phraseFilter('host', 'mainframe')]);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
-      expect(firstSignal.aborted).toBe(true);
-    }, 10000);
+      await waitFor(() => expect(firstSignal.aborted).toBe(true));
+    });
 
     it('cancelRequests() should abort in-flight request', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -318,15 +328,6 @@ describe('fetchAndValidate$ execution context', () => {
     httpFetchSpy.mockRestore();
   });
 
-  const dslDataSource: FilterableSource = {
-    id: 'data-view-id',
-    title: 'logs-*',
-    fields: [],
-    getFieldByName: () => undefined,
-    isTimeBased: () => false,
-  };
-  const dslField: FilterableField = { name: 'host', type: 'string', toSpec: () => ({}) as any };
-
   /** Runs one fetch and returns the `context` option that was passed to `http.fetch`. */
   const getFetchContext = async ({
     parentExecutionContext,
@@ -340,14 +341,12 @@ describe('fetchAndValidate$ execution context', () => {
     const api = buildApi({
       filters$: new BehaviorSubject<unknown>([]),
       parentQuery$: new BehaviorSubject<unknown>(undefined),
+      // the execution context is only sent by the DSL route
+      fetchMode: 'dsl',
+      executionContext: parentExecutionContext,
+      title,
+      defaultTitle,
     });
-    // the execution context is only sent by the DSL route, so give the control a DSL plan with a usable field
-    api.valuesSourceFetchPlan$.next({ fetchMode: 'dsl' });
-    api.dataSources$.next([dslDataSource]);
-    api.field$.next(dslField);
-    api.parentApi.executionContext = parentExecutionContext;
-    api.title$ = new BehaviorSubject<string | undefined>(title);
-    api.defaultTitle$ = new BehaviorSubject<string | undefined>(defaultTitle);
 
     const { suggestions$ } = fetchAndValidate$({
       api,
@@ -358,10 +357,9 @@ describe('fetchAndValidate$ execution context', () => {
       sort$: new BehaviorSubject<unknown>({ by: '_count', direction: 'desc' }) as any,
     });
     const subscription = suggestions$.subscribe(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await waitFor(() => expect(httpFetchSpy).toHaveBeenCalledTimes(1));
     subscription.unsubscribe();
 
-    expect(httpFetchSpy).toHaveBeenCalledTimes(1);
     return httpFetchSpy.mock.calls[0][1].context;
   };
 
@@ -411,9 +409,9 @@ describe('fetchAndValidate$ execution context', () => {
     const api = buildApi({
       filters$: new BehaviorSubject<unknown>([]),
       parentQuery$: new BehaviorSubject<unknown>(undefined),
+      executionContext: parentExecutionContext,
+      title: 'My control',
     });
-    api.parentApi.executionContext = parentExecutionContext;
-    api.title$ = new BehaviorSubject<string | undefined>('My control');
 
     const { suggestions$ } = fetchAndValidate$({
       api,
@@ -424,10 +422,9 @@ describe('fetchAndValidate$ execution context', () => {
       sort$: new BehaviorSubject<unknown>({ by: '_count', direction: 'desc' }) as any,
     });
     const subscription = suggestions$.subscribe(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await waitFor(() => expect(esqlSpy).toHaveBeenCalledTimes(1));
     subscription.unsubscribe();
 
-    expect(esqlSpy).toHaveBeenCalledTimes(1);
     expect(esqlSpy.mock.calls[0][1]?.executionContext).toEqual({
       ...parentExecutionContext,
       child: controlContext('My control'),
@@ -458,18 +455,8 @@ describe('fetchAndValidate$ validation setting', () => {
     const api = buildApi({
       filters$: new BehaviorSubject<unknown>([]),
       parentQuery$: new BehaviorSubject<unknown>(undefined),
+      fetchMode: 'dsl',
     });
-    api.valuesSourceFetchPlan$.next({ fetchMode: 'dsl' });
-    api.dataSources$.next([
-      {
-        id: 'data-view-id',
-        title: 'logs-*',
-        fields: [],
-        getFieldByName: () => undefined,
-        isTimeBased: () => false,
-      } as FilterableSource,
-    ]);
-    api.field$.next({ name: 'host', type: 'string', toSpec: () => ({}) } as FilterableField);
 
     const { suggestions$ } = fetchAndValidate$({
       api,
@@ -481,16 +468,14 @@ describe('fetchAndValidate$ validation setting', () => {
     });
     const subscription = suggestions$.subscribe(() => {});
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(httpFetchSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(httpFetchSpy).toHaveBeenCalledTimes(1));
     expect(JSON.parse(httpFetchSpy.mock.calls[0][1].body).ignoreValidations).toBe(false);
 
     api.ignoreValidations$.next(true);
-    await new Promise((resolve) => setTimeout(resolve, 200));
 
-    expect(httpFetchSpy).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(httpFetchSpy).toHaveBeenCalledTimes(2));
     expect(JSON.parse(httpFetchSpy.mock.calls[1][1].body).ignoreValidations).toBe(true);
 
     subscription.unsubscribe();
-  }, 10000);
+  });
 });

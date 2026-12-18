@@ -8,9 +8,9 @@
  */
 
 import type { FilterableSource } from '@kbn/data-source';
-import { buildFilter } from './filter_utils';
+import { buildFilter as buildOptionsListFilter } from './filter_utils';
 
-describe('buildFilter', () => {
+describe('buildFilter - options list', () => {
   const CONTROL_ID = 'myControlId';
   const animalField = { name: 'animal.keyword', type: 'string' };
   const dataSource = {
@@ -21,37 +21,42 @@ describe('buildFilter', () => {
     isTimeBased: () => false,
   } as unknown as FilterableSource;
 
-  const build = (filterState: Partial<Parameters<typeof buildFilter>[2]> = {}) =>
-    buildFilter(dataSource, CONTROL_ID, { field_name: animalField.name, ...filterState });
+  const buildFilter = (filterState: Partial<Parameters<typeof buildOptionsListFilter>[2]> = {}) =>
+    buildOptionsListFilter(dataSource, CONTROL_ID, {
+      field_name: animalField.name,
+      ...filterState,
+    });
 
   it('has no filter without a field name', () => {
-    expect(build({ field_name: '', selected_options: ['dog'] })).toBeUndefined();
+    expect(buildFilter({ field_name: '', selected_options: ['dog'] })).toBeUndefined();
   });
 
   it('has no filter when the data source does not have the field', () => {
-    expect(build({ field_name: 'missing.keyword', selected_options: ['dog'] })).toBeUndefined();
+    expect(
+      buildFilter({ field_name: 'missing.keyword', selected_options: ['dog'] })
+    ).toBeUndefined();
   });
 
   it('has no filter without a selection', () => {
-    expect(build({ selected_options: [] })).toBeUndefined();
-    expect(build({ selected_options: undefined })).toBeUndefined();
+    expect(buildFilter({ selected_options: [] })).toBeUndefined();
+    expect(buildFilter({ selected_options: undefined })).toBeUndefined();
   });
 
   it('builds a phrase filter for a single selection', () => {
-    expect(build({ selected_options: ['dog'] })).toMatchObject({
+    expect(buildFilter({ selected_options: ['dog'] })).toMatchObject({
       meta: { key: animalField.name },
       query: { match_phrase: { [animalField.name]: 'dog' } },
     });
   });
 
   it('builds a phrases filter for multiple selections', () => {
-    expect(build({ selected_options: ['dog', 'cat'] })).toMatchObject({
+    expect(buildFilter({ selected_options: ['dog', 'cat'] })).toMatchObject({
       meta: { type: 'phrases', key: animalField.name, params: ['dog', 'cat'] },
     });
   });
 
   it('builds an exists filter when exists is selected, even when options are selected too', () => {
-    expect(build({ exists_selected: true, selected_options: ['dog'] })).toMatchObject({
+    expect(buildFilter({ exists_selected: true, selected_options: ['dog'] })).toMatchObject({
       meta: { key: animalField.name },
       query: { exists: { field: animalField.name } },
     });
@@ -62,18 +67,18 @@ describe('buildFilter', () => {
     ['multiple selections', { selected_options: ['dog', 'cat'] }],
     ['exists', { exists_selected: true }],
   ])('negates the filter for %s when the selections are excluded', (_, filterState) => {
-    expect(build({ ...filterState, exclude: true })?.meta.negate).toBe(true);
-    expect(build({ ...filterState, exclude: false })?.meta.negate).toBeFalsy();
+    expect(buildFilter({ ...filterState, exclude: true })?.meta.negate).toBe(true);
+    expect(buildFilter({ ...filterState, exclude: false })?.meta.negate).toBeFalsy();
   });
 
   it('marks the filter as controlled by the control', () => {
-    expect(build({ selected_options: ['dog'] })?.meta.controlledBy).toBe(CONTROL_ID);
+    expect(buildFilter({ selected_options: ['dog'] })?.meta.controlledBy).toBe(CONTROL_ID);
   });
 
-  it('adds the filter to the section of the control, when it is in one', () => {
-    expect(build({ selected_options: ['dog'], sectionId: 'mySection' })?.meta.group).toBe(
+  it('adds the section to the filter of the control, when it is in one', () => {
+    expect(buildFilter({ selected_options: ['dog'], sectionId: 'mySection' })?.meta.group).toBe(
       'mySection'
     );
-    expect(build({ selected_options: ['dog'] })?.meta.group).toBeUndefined();
+    expect(buildFilter({ selected_options: ['dog'] })?.meta.group).toBeUndefined();
   });
 });
