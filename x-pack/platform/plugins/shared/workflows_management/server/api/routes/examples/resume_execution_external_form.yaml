@@ -3,7 +3,7 @@ responses:
     description: 'Redirects to the form app, which renders the form for submitting external input to a paused waitForInput step'
     headers:
       Location:
-        description: 'The form app URL: /forms/resume/{executionId}/{stepId}?token={resumeToken}'
+        description: 'The URL of the external input form. It includes the Kibana base path and the space prefix, if applicable. For example, `/s/marketing/forms/resume/{executionId}/{stepId}?token={resumeToken}`.'
         schema:
           type: string
 x-codeSamples:
