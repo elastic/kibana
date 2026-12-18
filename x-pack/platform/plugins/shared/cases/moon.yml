@@ -135,6 +135,7 @@ dependsOn:
   - '@kbn/core-http-common'
   - '@kbn/workflows-ui'
   - '@kbn/zod-helpers'
+  - '@kbn/ui-callout'
 tags:
   - plugin
   - prod
