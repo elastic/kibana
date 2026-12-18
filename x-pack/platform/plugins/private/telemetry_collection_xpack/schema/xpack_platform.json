@@ -15988,6 +15988,144 @@
         }
       }
     },
+    "workflows_forms": {
+      "properties": {
+        "form_triggers": {
+          "type": "long",
+          "_meta": {
+            "description": "Number of workflows with a form trigger, in all spaces"
+          }
+        },
+        "published": {
+          "type": "long",
+          "_meta": {
+            "description": "Number of workflow forms with an access level"
+          }
+        },
+        "online": {
+          "type": "long",
+          "_meta": {
+            "description": "Number of published workflow forms that are enabled, with an encryption key in Kibana"
+          }
+        },
+        "submissions_30d": {
+          "properties": {
+            "forms_with_any": {
+              "type": "long",
+              "_meta": {
+                "description": "Number of workflows with a form run in the last 30 days"
+              }
+            },
+            "total": {
+              "type": "long",
+              "_meta": {
+                "description": "Number of form runs in the last 30 days"
+              }
+            },
+            "min": {
+              "type": "long",
+              "_meta": {
+                "description": "Minimum form runs per workflow with a form run in the last 30 days"
+              }
+            },
+            "avg": {
+              "type": "float",
+              "_meta": {
+                "description": "Average form runs per workflow with a form run in the last 30 days"
+              }
+            },
+            "p50": {
+              "type": "long",
+              "_meta": {
+                "description": "Median form runs per workflow with a form run in the last 30 days"
+              }
+            },
+            "p90": {
+              "type": "long",
+              "_meta": {
+                "description": "90th percentile of form runs per workflow with a form run in the last 30 days"
+              }
+            },
+            "max": {
+              "type": "long",
+              "_meta": {
+                "description": "Maximum form runs per workflow with a form run in the last 30 days"
+              }
+            },
+            "forms_by_range": {
+              "properties": {
+                "1_10": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of workflows with 1 to 10 form runs in 30 days"
+                  }
+                },
+                "11_100": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of workflows with 11 to 100 form runs in 30 days"
+                  }
+                },
+                "101_1000": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of workflows with 101 to 1000 form runs in 30 days"
+                  }
+                },
+                "over_1000": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of workflows with more than 1000 form runs in 30 days"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "online_without_submissions_30d": {
+          "type": "long",
+          "_meta": {
+            "description": "Number of online forms without a run in the last 30 days"
+          }
+        },
+        "fields": {
+          "properties": {
+            "max": {
+              "type": "long",
+              "_meta": {
+                "description": "Maximum number of fields in one form"
+              }
+            },
+            "avg": {
+              "type": "float",
+              "_meta": {
+                "description": "Average number of fields per form"
+              }
+            },
+            "by_type": {
+              "properties": {
+                "DYNAMIC_KEY": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of form fields per JSON Schema type, or other"
+                  }
+                }
+              }
+            },
+            "by_widget": {
+              "properties": {
+                "DYNAMIC_KEY": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of form fields per ui:widget, or default"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "workflows_library": {
       "properties": {
         "enabled": {
