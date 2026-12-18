@@ -72,6 +72,8 @@ export const DiscoveryKiEdgeLabels = ({
             data-test-subj={`contextDiscoveryGraphEdgeLabel-${edge.id}`}
             css={css({
               position: 'absolute',
+              // Brings the hovered label above overlapping ones.
+              zIndex: edge.id === hoveredEdgeId ? euiTheme.levels.menu : undefined,
               pointerEvents: 'none',
               fontSize,
               fontWeight: euiTheme.font.weight.semiBold,

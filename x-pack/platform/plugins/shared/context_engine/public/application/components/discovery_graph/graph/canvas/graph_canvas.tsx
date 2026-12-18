@@ -16,7 +16,7 @@ import type { DiscoveryEdge, DiscoveryFocus, RenderedNode } from '../../types';
 import { EDGE_STROKE_ALPHA, EDGE_STROKE_ALPHA_HOVER } from './edges/edge_constants';
 import { DiscoveryKiEdgeLabels } from './edges/discovery_ki_edge_labels';
 import { toFlowEdge, type DiscoveryFlowEdge } from './edges/to_flow_edge';
-import { GROUP_COLORS, LEVELS } from '../levels';
+import { EDGE_LABEL_Z_INDEX, GROUP_COLORS, LEVELS } from '../levels';
 import { DiscoveryGraphControls } from './discovery_graph_controls';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
 import { DiscoveryGraphLegend } from './discovery_graph_legend';
@@ -207,9 +207,9 @@ export const DiscoveryGraphCanvas = ({
           '& .react-flow__edge-interaction': {
             cursor: 'pointer',
           },
-          // KI edges set svg z-index to `LEVELS.ki.depth`; labels must sit above those strokes.
+          // Labels sit above edge strokes and KI dots.
           '& .react-flow__edgelabel-renderer': {
-            zIndex: LEVELS.ki.depth + 1,
+            zIndex: EDGE_LABEL_Z_INDEX,
           },
         }}
       >

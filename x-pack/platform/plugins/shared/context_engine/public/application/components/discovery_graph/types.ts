@@ -58,7 +58,7 @@ export interface RenderedNode {
   isContainer: boolean;
   /** The focused node, or the selected KI. */
   isSelected: boolean;
-  /** Outside the focused node and its path, so it fades out. */
+  /** Outside the focused node and its path, or a KI unrelated to the selected KI, so it fades out. */
   isDimmed: boolean;
   /** Whether its label is drawn below the shape. */
   isLabelVisible: boolean;

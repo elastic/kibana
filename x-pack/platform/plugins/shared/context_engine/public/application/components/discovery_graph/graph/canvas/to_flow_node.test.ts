@@ -7,7 +7,7 @@
 
 import { getBoundingBoxOrigin } from '../../helpers';
 import type { GroupNode, KiNode, RenderedNode, TypeNode } from '../../types';
-import { LEVELS } from '../levels';
+import { LEVELS, RELATED_KI_Z_INDEX } from '../levels';
 import { toFlowNode } from './to_flow_node';
 
 const groupNode: GroupNode = {
@@ -153,5 +153,29 @@ describe('toFlowNode', () => {
     expect(flow.position).toEqual(getBoundingBoxOrigin(kiNode));
     expect(flow.width).toBe(2 * kiNode.r);
     expect(flow.height).toBe(2 * kiNode.r);
+  });
+
+  it('assigns RELATED_KI_Z_INDEX to a non-dimmed KI node', () => {
+    const flow = toFlowNode({
+      node: kiNode,
+      isContainer: false,
+      isSelected: false,
+      isDimmed: false,
+      isLabelVisible: true,
+    });
+
+    expect(flow.zIndex).toBe(RELATED_KI_Z_INDEX);
+  });
+
+  it('keeps LEVELS.ki.depth zIndex when a KI node is dimmed', () => {
+    const flow = toFlowNode({
+      node: kiNode,
+      isContainer: false,
+      isSelected: false,
+      isDimmed: true,
+      isLabelVisible: true,
+    });
+
+    expect(flow.zIndex).toBe(LEVELS.ki.depth);
   });
 });

@@ -8,7 +8,7 @@
 import type { Node } from '@xyflow/react';
 import { getBoundingBoxOrigin } from '../../helpers';
 import type { RenderedNode } from '../../types';
-import { LEVELS, type GroupId, type LevelId, type NodeShape } from '../levels';
+import { LEVELS, RELATED_KI_Z_INDEX, type GroupId, type LevelId, type NodeShape } from '../levels';
 
 // React Flow requires node data to extend `Record<string, unknown>`.
 export interface DiscoveryNodeData extends Record<string, unknown> {
@@ -42,7 +42,7 @@ export const toFlowNode = ({
     position: getBoundingBoxOrigin({ cx, cy, r }),
     width: diameter,
     height: diameter,
-    zIndex: LEVELS[level].depth,
+    zIndex: level === 'ki' && !isDimmed ? RELATED_KI_Z_INDEX : LEVELS[level].depth,
     focusable: false,
     selectable: false,
     draggable: false,

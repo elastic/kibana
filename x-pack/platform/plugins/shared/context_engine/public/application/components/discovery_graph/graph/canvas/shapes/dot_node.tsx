@@ -25,7 +25,8 @@ const KI_SELECTED_RING_FILL_ALPHA = 0.18;
 const DotNodeComponent = ({ data, selected }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { background: canvasBackgroundColor } = useCanvasColors();
-  const { level, groupId, label, r, dotR = 0, isLabelVisible } = data;
+  const { level, groupId, label, r, dotR = 0, isLabelVisible, isDimmed } = data;
+  const { dimmedOpacity } = LEVELS[level];
   const color = GROUP_COLORS[groupId](euiTheme);
   const isLargeEnough = useIsLargeOnScreen(r, LEVELS[level].labelMinRadiusPx);
   const showLabel = isLabelVisible && isLargeEnough;
@@ -43,7 +44,15 @@ const DotNodeComponent = ({ data, selected }: NodeProps<DiscoveryFlowNode>): Rea
       gutterSize="none"
       responsive={false}
       // The box is the label room and overlaps its neighbours; only the dot catches the pointer.
-      css={css({ width: '100%', height: '100%', pointerEvents: 'none', position: 'relative' })}
+      css={css({
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+        position: 'relative',
+        opacity: isDimmed ? dimmedOpacity : 1,
+        [euiCanAnimate]: { transition: `opacity ${euiTheme.animation.fast} ease` },
+        ...(isDimmed ? { '&:hover': { opacity: 1 } } : {}),
+      })}
     >
       <div
         role="img"

@@ -10,7 +10,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
 import type { DiscoveryGraphCanvasProps } from '../graph/canvas/graph_canvas';
-import type { DiscoveryEdge, DiscoveryLayout, DiscoveryNode } from '../types';
+import type { DiscoveryEdge, DiscoveryLayout, DiscoveryNode, KiNode } from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 import { DiscoveryGraphBody } from './discovery_graph_body';
 
@@ -37,6 +37,10 @@ const mockDiscoveryGraphCanvas = jest.fn(
       data-loading={isLoading ? 'true' : 'false'}
       data-can-focus-up={canFocusUp ? 'true' : 'false'}
       data-rendered-count={renderedNodes.length}
+      data-dimmed-ids={renderedNodes
+        .filter(({ isDimmed }) => isDimmed)
+        .map(({ node }) => node.id)
+        .join(',')}
     >
       <div data-test-subj="mockCanvasNotices">{notices}</div>
     </div>
@@ -301,6 +305,55 @@ describe('DiscoveryGraphBody', () => {
       );
     }
   );
+
+  it('dims unrelated KIs on the canvas when a KI is selected', () => {
+    const kiFixture = (id: string): KiNode => ({
+      id,
+      level: 'ki',
+      groupId: 'fact',
+      key: `${id}-key`,
+      label: id,
+      parentId: typeNode.id,
+      cx: 10,
+      cy: 20,
+      r: 15,
+      dotR: 3,
+      ki: { id: `${id}-doc`, index: 'idx' },
+    });
+
+    const sourceKi = kiFixture('ki:source');
+    const connectedKi = kiFixture('ki:connected');
+    const unrelatedKi = kiFixture('ki:unrelated');
+
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
+    mockUseDiscoveryKiNodes.mockReturnValue({
+      ...emptyKiHookResult,
+      kiNodes: [sourceKi, connectedKi, unrelatedKi],
+    });
+    mockUseSelectedKiNode.mockReturnValue({
+      selectedKi: sourceKi,
+      selectKi: mockSelectKi,
+      deselectKi: mockDeselectKi,
+    });
+    mockUseDiscoveryKiEdges.mockReturnValue([
+      {
+        id: 'edge-1',
+        sourceId: sourceKi.id,
+        targetId: connectedKi.id,
+        targetGroupId: 'fact',
+        label: 'Ref',
+        relation: 'about',
+        destination: { typeId: typeNode.id, kiNodeId: connectedKi.id },
+      },
+    ]);
+
+    renderBody();
+
+    expect(screen.getByTestId('mockDiscoveryGraphCanvas')).toHaveAttribute(
+      'data-dimmed-ids',
+      unrelatedKi.id
+    );
+  });
 
   it('passes onUserMove from revealFromViewport to the canvas', () => {
     mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));

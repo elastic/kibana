@@ -193,6 +193,21 @@ describe('DotNode', () => {
     expect(screen.getByRole('img', { name: KI_DATA.label })).not.toHaveAttribute('title');
   });
 
+  it.each([
+    { isDimmed: false, expectedOpacity: '1' },
+    { isDimmed: true, expectedOpacity: String(LEVELS.ki.dimmedOpacity) },
+  ])(
+    'sets wrapper opacity to $expectedOpacity when isDimmed is $isDimmed',
+    ({ isDimmed, expectedOpacity }) => {
+      mockUseIsLargeOnScreen.mockReturnValue(false);
+
+      renderDotNode({ ...KI_DATA, isDimmed });
+
+      const wrapper = screen.getByRole('img', { name: KI_DATA.label }).parentElement;
+      expect(wrapper).toHaveStyle({ opacity: expectedOpacity });
+    }
+  );
+
   it('uses the same dot width for different label-room radii when dotR matches', () => {
     mockUseIsLargeOnScreen.mockReturnValue(false);
 

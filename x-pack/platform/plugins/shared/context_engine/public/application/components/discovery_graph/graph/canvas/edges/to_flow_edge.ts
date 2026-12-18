@@ -7,7 +7,7 @@
 
 import type { Edge } from '@xyflow/react';
 import type { DiscoveryEdge } from '../../../types';
-import { LEVELS } from '../../levels';
+import { EDGE_Z_INDEX } from '../../levels';
 import {
   EDGE_INTERACTION_WIDTH,
   EDGE_STROKE_WIDTH,
@@ -36,7 +36,7 @@ export const toFlowEdge = (
   source: edge.sourceId,
   target: edge.targetId,
   type: 'simplebezier',
-  zIndex: LEVELS.ki.depth,
+  zIndex: EDGE_Z_INDEX,
   interactionWidth: EDGE_INTERACTION_WIDTH,
   ariaLabel,
   data: { edge },
