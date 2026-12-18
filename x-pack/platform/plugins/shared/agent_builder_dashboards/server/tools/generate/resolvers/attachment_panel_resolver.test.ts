@@ -137,6 +137,24 @@ describe('createAttachmentPanelResolver', () => {
     });
   });
 
+  it('copies an embeddable panel type and config verbatim', () => {
+    const config = { title: 'Top paths', layers: [] };
+    const resolve = createAttachmentPanelResolver({
+      attachments: makeAttachments(
+        makeVisualizationAttachment({
+          renderer: 'embeddable',
+          query: '',
+          visualization: { type: 'map', config },
+        })
+      ),
+    });
+
+    expect(resolve('att-1')).toEqual({
+      type: 'success',
+      panelContent: { type: 'map', config },
+    });
+  });
+
   it('fails when the attachment is not a visualization', () => {
     const resolve = createAttachmentPanelResolver({
       attachments: makeAttachments({

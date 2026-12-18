@@ -20,6 +20,11 @@ export const APPLICATIONS_LABEL = i18n.translate('xpack.digitalExperience.applic
   defaultMessage: 'Applications',
 });
 
+/** In-app navigations to a page that did not reload it (soft navigations). */
+export const ROUTE_CHANGES_LABEL = i18n.translate('xpack.digitalExperience.routeChanges.label', {
+  defaultMessage: 'Route changes',
+});
+
 export const PAGE_LOADS_LABEL = i18n.translate('xpack.digitalExperience.pageLoads.label', {
   defaultMessage: 'Page loads',
 });
@@ -67,6 +72,19 @@ export const loadTimeLabel = (percentile: number): string =>
     defaultMessage: 'Load time (p{percentile})',
     values: { percentile },
   });
+
+export const FIRST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.firstSeen.label', {
+  defaultMessage: 'First seen',
+});
+
+export const VERSION_LABEL = i18n.translate('xpack.digitalExperience.version.label', {
+  defaultMessage: 'Version',
+});
+
+export const JS_ERRORS_PER_PAGE_LOAD_LABEL = i18n.translate(
+  'xpack.digitalExperience.jsErrorsPerPageLoad.label',
+  { defaultMessage: 'JS errors per page load' }
+);
 
 export const LAST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.lastSeen.label', {
   defaultMessage: 'Last seen',

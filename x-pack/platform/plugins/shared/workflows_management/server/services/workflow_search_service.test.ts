@@ -9,6 +9,8 @@ import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, userProfileServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
+  CREATE_PROPOSAL_WORKFLOW_ID,
   getManagedWorkflowSelectorVisibilityContext,
   getManagedWorkflowSolutionVisibilityContext,
 } from '@kbn/workflows/managed';
@@ -191,6 +193,37 @@ describe('WorkflowSearchService', () => {
       expect(callers.map(({ id, managed }) => [id, managed])).toEqual([
         ['a', true],
         ['b', false],
+      ]);
+    });
+
+    it('returns whether a managed caller’s definition lets unmanaged workflows run it', async () => {
+      const { deps, esClient } = makeDeps();
+      esClient.openPointInTime.mockResolvedValue({ id: 'pit-1' } as any);
+      const managedFrom = (originManagedWorkflowId: string) => ({
+        name: originManagedWorkflowId,
+        enabled: true,
+        definition: {},
+        managed: true,
+        originManagedWorkflowId,
+      });
+      esClient.search.mockResolvedValue({
+        hits: {
+          hits: [
+            { _id: 'bridge', _source: managedFrom(ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID) },
+            { _id: 'gate', _source: managedFrom(CREATE_PROPOSAL_WORKFLOW_ID) },
+          ],
+        },
+      } as any);
+
+      const service = new WorkflowSearchService(deps);
+      const callers = await service.findWorkflowsCalling(['child'], 'default', {});
+
+      expect((esClient.search.mock.calls[0][0] as any)._source).toContain(
+        'originManagedWorkflowId'
+      );
+      expect(callers.map(({ id, callableFromUnmanaged }) => [id, callableFromUnmanaged])).toEqual([
+        ['bridge', true],
+        ['gate', false],
       ]);
     });
   });

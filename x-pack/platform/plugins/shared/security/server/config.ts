@@ -338,6 +338,33 @@ export const ConfigSchema = schema.object({
         }
       },
     }),
+    bindingCleanup: schema.object({
+      // How often the stale binding cleanup task runs. Each run examines a bounded number of
+      // bindings, so this also sets how long a full pass over many bindings takes.
+      interval: schema.duration({
+        defaultValue: '1h',
+        validate(value) {
+          const milliseconds = value.asMilliseconds();
+          if (milliseconds < 60_000) {
+            return 'the value must be at least 1 minute.';
+          }
+          if (!Number.isSafeInteger(milliseconds) || milliseconds % 1000 !== 0) {
+            return 'the value must be a whole number of seconds.';
+          }
+        },
+      }),
+      // How old a binding must be before the cleanup considers it. A minimum age, not a deadline.
+      gracePeriod: schema.duration({
+        defaultValue: '24h',
+        validate(value) {
+          if (value.asMilliseconds() < 0) {
+            return 'the value must not be negative.';
+          }
+        },
+      }),
+      // Logs and counts what would be removed, without removing anything.
+      dryRun: schema.boolean({ defaultValue: false }),
+    }),
   }),
 
   authz: schema.object({

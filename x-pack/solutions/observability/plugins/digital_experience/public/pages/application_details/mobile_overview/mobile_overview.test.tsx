@@ -9,6 +9,8 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import { encode } from '@kbn/rison';
+import { FILTERS_PARAM_MAX_LENGTH } from '../../../../common/filters_param';
 import { mobileFiltersParam, type MobileFilters } from '../../../../common/mobile/mobile_filters';
 import type { MobileFilterOptions, MobileKpisResponse } from '../../../../common/types/mobile';
 import { EnvironmentFilter } from '../../../components/environment_filter';
@@ -23,6 +25,8 @@ import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { MobileOverview } from './mobile_overview';
 import { ReleaseHealth } from './release_health/release_health';
+import { useMobileRendering } from './performance/use_mobile_rendering';
+import { useMobileViews } from './views/use_mobile_views';
 import { useMobileAppStarts, type MobileAppStartsState } from './performance/use_mobile_app_starts';
 import { useMobileReleases, type MobileReleasesState } from './release_health/use_mobile_releases';
 import { useMobileCrashRate, type MobileCrashRateState } from './stability/use_mobile_crash_rate';
@@ -38,6 +42,8 @@ jest.mock('./release_health/use_mobile_releases');
 jest.mock('./use_mobile_filter_options');
 jest.mock('./stability/use_mobile_crash_rate');
 jest.mock('./performance/use_mobile_app_starts');
+jest.mock('./performance/use_mobile_rendering');
+jest.mock('./views/use_mobile_views');
 jest.mock('./stability/use_mobile_freezes');
 jest.mock('./stability/use_mobile_freeze_rates');
 jest.mock('./release_health/release_health', () => ({
@@ -65,6 +71,7 @@ jest.mock('../../../components/time_range_picker', () => ({
   ),
 }));
 jest.mock('../../../components/environment_filter', () => ({
+  ...jest.requireActual('../../../components/environment_filter'),
   EnvironmentFilter: jest.fn(() => null),
 }));
 jest.mock('../../../components/multi_facet_filter', () => ({
@@ -81,6 +88,8 @@ const KPIS: MobileKpisResponse = {
   crashFreeSessions: { value: 0.995, previous: 0.985, delta: 0.01 },
   crashFreeUsers: { value: 0.975, previous: 0.99, delta: -0.015 },
   errorRate: { value: 0.5, previous: 0.25, delta: 0.25 },
+  failedHttpRequests: { value: 0.04, previous: 0.02, delta: 0.02 },
+  requestLatency: { value: 350, previous: 500, delta: -150 },
   coldStart: { value: 2000, previous: 1500, delta: 500, count: 3, previousCount: 2 },
   warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
   platforms: ['android', 'ios'],
@@ -101,6 +110,7 @@ const FILTER_OPTIONS: MobileFilterOptions = {
   device: [{ key: 'iPhone15,2', count: 6 }],
   network: [{ key: 'wifi', count: 10 }],
   country: [{ key: 'ES', count: 3 }],
+  screen: [],
 };
 
 const fetch = jest.fn();
@@ -120,14 +130,15 @@ const include = (...values: string[]) => values.map((value) => ({ value, exclude
 
 const mockParams = ({
   filters = {},
+  mobileFilters = mobileFiltersParam.encode(filters),
   compare,
-}: { filters?: MobileFilters; compare?: 'true' } = {}) =>
+}: { filters?: MobileFilters; mobileFilters?: string; compare?: 'true' } = {}) =>
   jest.mocked(useDigitalExperienceParams).mockReturnValue({
     path: { serviceName: 'shop-mobile' },
     query: {
       source: 'otel',
       applicationType: 'mobile',
-      mobileFilters: mobileFiltersParam.encode(filters),
+      mobileFilters,
       compare,
     },
   } as unknown as ReturnType<typeof useDigitalExperienceParams>);
@@ -192,6 +203,25 @@ beforeEach(() => {
   jest.mocked(useMobileReleases).mockReturnValue(RELEASES_STATE);
   jest.mocked(useMobileCrashRate).mockReturnValue(CRASH_RATE_STATE);
   jest.mocked(useMobileAppStarts).mockReturnValue(APP_STARTS_STATE);
+  jest.mocked(useMobileRendering).mockReturnValue({
+    rendering: undefined,
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  });
+  jest.mocked(useMobileViews).mockReturnValue({
+    views: {
+      byUsage: [],
+      byErrors: [],
+      slowest: [],
+      crashes: [],
+      isPartial: false,
+      failedTables: [],
+    },
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  });
   jest.mocked(useMobileFreezes).mockReturnValue(FREEZES_STATE);
   jest.mocked(useMobileFreezeRates).mockReturnValue(FREEZE_RATES_STATE);
   fetch.mockResolvedValue(KPIS);
@@ -267,6 +297,12 @@ describe('MobileOverview', () => {
       '0.50'
     );
     expect(
+      screen.getByTestId('digitalExperienceMobileKpiFailedHttpRequestsValue')
+    ).toHaveTextContent('4.00%');
+    expect(screen.getByTestId('digitalExperienceMobileKpiRequestLatencyValue')).toHaveTextContent(
+      '350 ms'
+    );
+    expect(
       Array.from(
         screen
           .getByTestId('digitalExperienceMobileKpis')
@@ -280,6 +316,8 @@ describe('MobileOverview', () => {
       'digitalExperienceMobileKpiCrashFreeSessionsValue',
       'digitalExperienceMobileKpiCrashFreeUsersValue',
       'digitalExperienceMobileKpiErrorRateValue',
+      'digitalExperienceMobileKpiFailedHttpRequestsValue',
+      'digitalExperienceMobileKpiRequestLatencyValue',
       'digitalExperienceMobileKpiColdStartValue',
       'digitalExperienceMobileKpiWarmStartValue',
     ]);
@@ -464,24 +502,24 @@ describe('MobileOverview', () => {
     await screen.findByTestId('digitalExperienceMobileKpis');
 
     expect(useMobileFilterOptions).toHaveBeenCalledWith('shop-mobile');
-    expect(filterProps('digitalExperienceMobileReleaseFilter')).toMatchObject({
+    expect(filterProps('digitalExperienceMobileFilter-release')).toMatchObject({
       buckets: FILTER_OPTIONS.release,
       values: include('0.9.0'),
     });
-    expect(filterProps('digitalExperienceMobileOsFilter')).toMatchObject({
+    expect(filterProps('digitalExperienceMobileFilter-os')).toMatchObject({
       buckets: FILTER_OPTIONS.os,
       values: [],
     });
-    expect(filterProps('digitalExperienceMobileOsVersionFilter')?.buckets).toEqual(
+    expect(filterProps('digitalExperienceMobileFilter-osVersion')?.buckets).toEqual(
       FILTER_OPTIONS.osVersion
     );
-    expect(filterProps('digitalExperienceMobileDeviceFilter')?.buckets).toEqual(
+    expect(filterProps('digitalExperienceMobileFilter-device')?.buckets).toEqual(
       FILTER_OPTIONS.device
     );
-    expect(filterProps('digitalExperienceMobileNetworkFilter')?.buckets).toEqual(
+    expect(filterProps('digitalExperienceMobileFilter-network')?.buckets).toEqual(
       FILTER_OPTIONS.network
     );
-    expect(filterProps('digitalExperienceMobileCountryFilter')?.buckets).toEqual(
+    expect(filterProps('digitalExperienceMobileFilter-country')?.buckets).toEqual(
       FILTER_OPTIONS.country
     );
   });
@@ -491,7 +529,7 @@ describe('MobileOverview', () => {
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    expect(filterProps('digitalExperienceMobileReleaseFilter')).toMatchObject({
+    expect(filterProps('digitalExperienceMobileFilter-release')).toMatchObject({
       buckets: [],
       isLoading: true,
     });
@@ -534,7 +572,7 @@ describe('MobileOverview', () => {
     const { unmount } = renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    filterProps('digitalExperienceMobileReleaseFilter')?.onChange(picked);
+    filterProps('digitalExperienceMobileFilter-release')?.onChange(picked);
     expect(updateUrlQuery).toHaveBeenLastCalledWith({
       mobileFilters: mobileFiltersParam.encode({ release: picked }),
     });
@@ -544,8 +582,27 @@ describe('MobileOverview', () => {
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    filterProps('digitalExperienceMobileReleaseFilter')?.onChange([]);
+    filterProps('digitalExperienceMobileFilter-release')?.onChange([]);
     expect(updateUrlQuery).toHaveBeenLastCalledWith({ mobileFilters: undefined });
+  });
+
+  it('allows removing a release in All filters when only the compact URL fits', async () => {
+    const compact = (params: string[]) =>
+      encode([{ meta: { key: 'release', type: 'phrases', params } }]);
+    const releases = Array.from({ length: 8 }, (_, index) => String(index).repeat(1000));
+    const last = 'x'.repeat(FILTERS_PARAM_MAX_LENGTH - compact([...releases, 'a', '']).length - 10);
+    mockParams({ mobileFilters: compact([...releases, 'a', last]) });
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    const prefix = 'digitalExperienceMobileToolbarFilters';
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileToolbarAllFilters'));
+    fireEvent.click(await screen.findByTestId(`${prefix}FlyoutOverlay`));
+    fireEvent.click(await screen.findByTestId(`${prefix}Flyout-releaseOption-a`));
+    const apply = screen.getByTestId(`${prefix}Apply`);
+    expect(apply).toBeEnabled();
+    fireEvent.click(apply);
+    expect(updateUrlQuery).toHaveBeenCalledWith({ mobileFilters: compact([...releases, last]) });
   });
 
   it('keeps the other filters when one changes', async () => {
@@ -553,7 +610,7 @@ describe('MobileOverview', () => {
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
-    filterProps('digitalExperienceMobileNetworkFilter')?.onChange(include('wifi'));
+    filterProps('digitalExperienceMobileFilter-network')?.onChange(include('wifi'));
 
     expect(updateUrlQuery).toHaveBeenCalledWith({
       mobileFilters: mobileFiltersParam.encode({ os: include('iPadOS'), network: include('wifi') }),
@@ -699,11 +756,24 @@ describe('MobileOverview', () => {
       'vs 10'
     );
     // The warm start has no previous value in the fixture, so it shows no change
-    ['Users', 'CrashRate', 'CrashFreeSessions', 'CrashFreeUsers', 'ErrorRate', 'ColdStart'].forEach(
-      (kpi) => {
-        expect(screen.getByTestId(`digitalExperienceMobileKpi${kpi}Change`)).toBeInTheDocument();
-        expect(screen.getByTestId(`digitalExperienceMobileKpi${kpi}Previous`)).toBeInTheDocument();
-      }
+    [
+      'Users',
+      'CrashRate',
+      'CrashFreeSessions',
+      'CrashFreeUsers',
+      'ErrorRate',
+      'FailedHttpRequests',
+      'RequestLatency',
+      'ColdStart',
+    ].forEach((kpi) => {
+      expect(screen.getByTestId(`digitalExperienceMobileKpi${kpi}Change`)).toBeInTheDocument();
+      expect(screen.getByTestId(`digitalExperienceMobileKpi${kpi}Previous`)).toBeInTheDocument();
+    });
+    expect(
+      screen.getByTestId('digitalExperienceMobileKpiFailedHttpRequestsChange')
+    ).toHaveTextContent('+2 pp');
+    expect(screen.getByTestId('digitalExperienceMobileKpiRequestLatencyChange')).toHaveTextContent(
+      '-30%'
     );
     expect(screen.getByTestId('digitalExperienceMobileKpiCrashRateChange')).toHaveTextContent(
       '-1 pp'
@@ -838,6 +908,68 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobileUnreadableData')).toBeNull();
     expect(screen.queryByTestId('digitalExperienceMobileNoMatches')).toBeNull();
     expect(screen.queryByTestId('digitalExperienceMobileClearFilters')).toBeNull();
+    // An app that sends nothing has no events for the Views and rendering panels either
+    expect(screen.queryByTestId('digitalExperienceMobileViews')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobilePerformance')).toBeNull();
+  });
+
+  it('shows the panels on the events, not the setup docs, when the events outlive the summaries', async () => {
+    mockBuiltSummaries();
+    jest.mocked(useMobileViews).mockReturnValue({
+      views: {
+        byUsage: [{ screen: 'Checkout', loads: 30, users: 4 }],
+        byErrors: [],
+        slowest: [],
+        crashes: [],
+        isPartial: false,
+        failedTables: [],
+      },
+      isLoading: false,
+      error: undefined,
+      refresh: jest.fn(),
+    });
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    // Once the KPIs say no session matched, the page leaves its KPI row
+    await waitFor(() => expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull());
+    expect(screen.getByTestId('digitalExperienceMobileViews')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobilePerformance')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileEmpty')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull();
+  });
+
+  it.each([
+    ['still loading', { isLoading: true, error: undefined }],
+    ['failed', { isLoading: false, error: new Error('timeout') }],
+  ])('shows the panels, not the setup docs, while the events are %s', async (_, eventsState) => {
+    mockBuiltSummaries();
+    jest
+      .mocked(useMobileViews)
+      .mockReturnValue({ views: undefined, ...eventsState, refresh: jest.fn() });
+    jest
+      .mocked(useMobileRendering)
+      .mockReturnValue({ rendering: undefined, ...eventsState, refresh: jest.fn() });
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    await waitFor(() => expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull());
+    // Their loading and error states show, rather than docs for an app that may send events
+    expect(screen.getByTestId('digitalExperienceMobileViews')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobilePerformance')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileEmpty')).toBeNull();
+  });
+
+  it('keeps the panels on the events when no session matches, as when excluding the entry screen', async () => {
+    mockParams({ filters: { screen: [{ value: 'Departures', exclude: true }] } });
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceMobileNoMatches')).toBeInTheDocument();
+    // Every session showed the entry screen, but the events on the other screens still match
+    expect(screen.getByTestId('digitalExperienceMobileViews')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobilePerformance')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull();
   });
 
   it.each([

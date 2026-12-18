@@ -56,8 +56,8 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
       },
     };
 
-    const list = jest.fn().mockResolvedValue(aiIndices);
-    const getAiIndexDataReadService = jest.fn().mockReturnValue({ list });
+    const listByIds = jest.fn().mockResolvedValue(aiIndices);
+    const getAiIndexDataReadService = jest.fn().mockReturnValue({ listByIds });
     const getMemoryWritableAiIndexIds = jest.fn().mockResolvedValue(new Set(memoryWritableIds));
     const getSessionMemoryClient = jest.fn().mockReturnValue({ getMemoryWritableAiIndexIds });
     const asCurrentUser = {};
@@ -105,7 +105,7 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
     return {
       resolver,
       register,
-      list,
+      listByIds,
       getAiIndexDataReadService,
       getSessionMemoryClient,
       getMemoryWritableAiIndexIds,
@@ -198,7 +198,7 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
   });
 
   it('asks the service for the requested ids only, so just those are probed', async () => {
-    const { resolver, list } = setup({
+    const { resolver, listByIds } = setup({
       aiIndices: [
         {
           id: 'wanted',
@@ -211,8 +211,8 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
     expect(await resolver({ ids: ['wanted', 'unknown'], request })).toEqual([
       { id: 'wanted', esqlTarget: 'idx-wanted', canWriteMemories: false },
     ]);
-    expect(list).toHaveBeenCalledTimes(1);
-    expect(list).toHaveBeenCalledWith(['wanted', 'unknown']);
+    expect(listByIds).toHaveBeenCalledTimes(1);
+    expect(listByIds).toHaveBeenCalledWith(['wanted', 'unknown']);
   });
 
   it('checks the Context Engine read privilege for the request before disclosing details', async () => {
@@ -227,24 +227,24 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
   });
 
   it('returns no details when the user lacks the Context Engine read privilege', async () => {
-    const { resolver, list, getMemoryWritableAiIndexIds } = setup({
+    const { resolver, listByIds, getMemoryWritableAiIndexIds } = setup({
       aiIndices: [{ id: 'my-custom', dest: { type: 'index', value: 'idx-custom' } }],
       authorized: false,
     });
 
     expect(await resolver({ ids: ['my-custom'], request })).toEqual([]);
-    expect(list).not.toHaveBeenCalled();
+    expect(listByIds).not.toHaveBeenCalled();
     expect(getMemoryWritableAiIndexIds).not.toHaveBeenCalled();
   });
 
   it('propagates privilege-check failures so callers fail closed', async () => {
-    const { resolver, list } = setup({
+    const { resolver, listByIds } = setup({
       aiIndices: [{ id: 'my-custom', dest: { type: 'index', value: 'idx-custom' } }],
       authorized: new Error('cluster unreachable'),
     });
 
     await expect(resolver({ ids: ['my-custom'], request })).rejects.toThrow('cluster unreachable');
-    expect(list).not.toHaveBeenCalled();
+    expect(listByIds).not.toHaveBeenCalled();
   });
 
   it('registers the Context Engine Setup agent as a built-in during setup', () => {

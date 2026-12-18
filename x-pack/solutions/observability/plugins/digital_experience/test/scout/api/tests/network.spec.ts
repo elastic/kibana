@@ -21,6 +21,16 @@ const {
   applicationTabPath,
 } = testData;
 
+const emptyFilterOptions = {
+  browser: [],
+  country: [],
+  domain: [],
+  method: [],
+  os: [],
+  requestUrl: [],
+  statusCode: [],
+};
+
 apiTest.describe('Digital Experience network API', { tag: DIGITAL_EXPERIENCE_TAGS }, () => {
   apiTest.beforeAll(async ({ apiServices }) => {
     await apiServices.core.settings(FLAG_ON_OVERRIDE);
@@ -81,6 +91,7 @@ apiTest.describe('Digital Experience network API', { tag: DIGITAL_EXPERIENCE_TAG
         serviceName: 'no-such-application',
         httpRequests: [],
         slowestResources: [],
+        filterOptions: emptyFilterOptions,
         environments: [],
       });
 
@@ -93,6 +104,7 @@ apiTest.describe('Digital Experience network API', { tag: DIGITAL_EXPERIENCE_TAG
         serviceName: OTEL_APPS.shop,
         httpRequests: [],
         slowestResources: [],
+        filterOptions: emptyFilterOptions,
         environments: ['production'],
       });
     }
@@ -113,6 +125,7 @@ apiTest.describe('Digital Experience network API', { tag: DIGITAL_EXPERIENCE_TAG
         serviceName: OTEL_APPS.docs,
         httpRequests: [],
         slowestResources: [],
+        filterOptions: emptyFilterOptions,
         environments: [STAGING_ENVIRONMENT],
       });
     }
