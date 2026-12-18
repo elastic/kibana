@@ -237,7 +237,7 @@ exports[`<SimplePrivilegeForm> renders without crashing 1`] = `
                 "textParagraph": "#B4C1D5",
                 "textPrimary": "#61A2FF",
                 "textRisk": "#FF995E",
-                "textSubdued": "#98A8C3",
+                "textSubdued": "#8E9FBC",
                 "textSuccess": "#24C292",
                 "textWarning": "#FCD883",
                 "title": "#E3E8F2",
@@ -432,7 +432,7 @@ exports[`<SimplePrivilegeForm> renders without crashing 1`] = `
                 "textParagraph": "#384861",
                 "textPrimary": "#1750BA",
                 "textRisk": "#9E3A16",
-                "textSubdued": "#516381",
+                "textSubdued": "#5A6D8C",
                 "textSuccess": "#09724D",
                 "textWarning": "#825803",
                 "title": "#111C2C",
@@ -534,12 +534,7 @@ exports[`<SimplePrivilegeForm> renders without crashing 1`] = `
                     "colors.backgroundLightText",
                   ],
                 },
-                "breadcrumbsApplicationColor": Computed {
-                  "computer": [Function],
-                  "dependencies": Array [
-                    "colors.textSubdued",
-                  ],
-                },
+                "breadcrumbsApplicationColor": "#98A8C3",
                 "buttonGroupBackgroundDisabledSelected": Computed {
                   "computer": [Function],
                   "dependencies": Array [
@@ -942,12 +937,7 @@ exports[`<SimplePrivilegeForm> renders without crashing 1`] = `
                     "colors.backgroundLightText",
                   ],
                 },
-                "breadcrumbsApplicationColor": Computed {
-                  "computer": [Function],
-                  "dependencies": Array [
-                    "colors.textSubdued",
-                  ],
-                },
+                "breadcrumbsApplicationColor": "#516381",
                 "buttonGroupBackgroundDisabledSelected": Computed {
                   "computer": [Function],
                   "dependencies": Array [
