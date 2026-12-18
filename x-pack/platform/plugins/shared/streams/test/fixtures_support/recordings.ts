@@ -21,6 +21,8 @@ interface RecordingManifest {
 export interface RecordingFiles {
   unit: StreamsUnit.Configuration;
   expectedStats: { components: Record<string, unknown> };
+  /** The answer to the request of `componentsWithAllIncludes(unit)` for the same window. */
+  expectedStatsWithIncludes: { components: Record<string, unknown> };
   manifest: RecordingManifest;
   documents: MetricsDocument[];
   /** The dynamic template of each metric field, as the real stack mapped it. */
@@ -33,6 +35,7 @@ const readJson = <T>(recording: string, file: string): T =>
 export const loadRecordingFiles = (recording: string): RecordingFiles => ({
   unit: readJson(recording, 'unit.json'),
   expectedStats: readJson(recording, 'expected_stats.json'),
+  expectedStatsWithIncludes: readJson(recording, 'expected_stats_with_includes.json'),
   manifest: readJson(recording, 'manifest.json'),
   documents: readArchiveDocuments(join(RECORDINGS_DIR, recording, 'metrics', 'data.json.gz')),
   metricTemplates: resolveMetricTemplates(readJson(recording, join('metrics', 'mappings.json'))),

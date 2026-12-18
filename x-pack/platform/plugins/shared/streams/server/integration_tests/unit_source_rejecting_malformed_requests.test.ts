@@ -6,10 +6,15 @@
  */
 
 import { flattenStats } from '../../test/fixtures_support/metrics/stats_paths';
+import { componentsWithAllIncludes } from '../../test/fixtures_support/stats_requests';
 import {
+  allSeriesOf,
+  deliverySeriesOf,
   negativeValuePaths,
   outOfRangePercentagePaths,
   replayUnitStats,
+  requestsSeriesOf,
+  seriesPointProblems,
   seriesProblems,
 } from './replay_unit_stats';
 import type { ReplayedUnitStats } from './replay_unit_stats';
@@ -41,6 +46,85 @@ describe('A unit whose source rejects malformed requests', () => {
   describe('against the stats of the real stack', () => {
     it('matches every value and every series bucket', () => {
       expect(run.flatStats).toStrictEqual(flattenStats(run.replayed.expectedStats.components));
+    });
+  });
+
+  describe('with the include options', () => {
+    it('matches the answer of the real stack to a request with every option', async () => {
+      const { components } = await run.getStats({
+        components: componentsWithAllIncludes(run.replayed.unit),
+      });
+
+      expect(flattenStats(components)).toStrictEqual(
+        flattenStats(run.replayed.expectedStatsWithIncludes.components)
+      );
+    });
+
+    it('adds the requests series only to the source that asks for it', async () => {
+      const withSeries = await run.getStats({
+        components: [
+          { kind: 'source', id: 'input', include: { requests_series: true } },
+          { kind: 'destination', id: 'es-dev' },
+        ],
+      });
+      const withoutSeries = await run.getStats({
+        components: [{ kind: 'source', id: 'input' }],
+      });
+
+      expect([
+        requestsSeriesOf(withSeries.components, 'input') !== undefined,
+        deliverySeriesOf(withSeries.components, 'es-dev'),
+        requestsSeriesOf(withoutSeries.components, 'input'),
+      ]).toStrictEqual([true, undefined, undefined]);
+    });
+
+    it('fails some, and never all, of the requests of every bucket, and none for authentication', async () => {
+      const { components } = await run.getStats({
+        components: componentsWithAllIncludes(run.replayed.unit),
+      });
+      const points = requestsSeriesOf(components, 'input')?.points ?? [];
+
+      expect(points.length).toBeGreaterThan(0);
+      expect(
+        points
+          .filter(
+            ({ failed, total, authentication, authorization, throttled }) =>
+              !(failed > 0 && failed < total) || authentication + authorization + throttled !== 0
+          )
+          .map(({ start }) => start)
+      ).toStrictEqual([]);
+    });
+
+    it('shows no failure in any bucket of the destinations', async () => {
+      const { components } = await run.getStats({
+        components: componentsWithAllIncludes(run.replayed.unit),
+      });
+      const series = allSeriesOf(components);
+
+      expect(Object.keys(series).sort()).toStrictEqual([
+        'destination es-dev',
+        'destination es-prod',
+        'source input',
+      ]);
+      expect(
+        Object.entries(series)
+          .filter(([name]) => name.startsWith('destination'))
+          .flatMap(([name, { points }]) =>
+            points.filter(({ failed }) => failed !== 0).map(({ start }) => `${name} ${start}`)
+          )
+      ).toStrictEqual([]);
+    });
+
+    it('keeps every bucket of every series consistent', async () => {
+      const { components } = await run.getStats({
+        components: componentsWithAllIncludes(run.replayed.unit),
+      });
+
+      expect(
+        Object.entries(allSeriesOf(components)).flatMap(([name, series]) =>
+          seriesPointProblems(name, series)
+        )
+      ).toStrictEqual([]);
     });
   });
 
