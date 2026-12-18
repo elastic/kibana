@@ -20,12 +20,21 @@ const editScenario = (gold: Parameters<typeof layoutEditExample>[0]): DashboardD
 
 const severityColor = (index: number) => ({ type: 'from_palette', palette: 'severity', index });
 
+// The sample logs have no capacity measure. ROW supplies both without another index.
+const CAPACITY_QUERY = [
+  'ROW host = ["web-01", "web-02", "web-03", "web-04"]',
+  '| MV_EXPAND host',
+  '| EVAL `Memory used %` = CASE(host == "web-01", 64.0, host == "web-02", 38.5, host == "web-03", 82.1, 55.0),',
+  '`CPU used %` = CASE(host == "web-01", 12.3, host == "web-02", 45.0, host == "web-03", 71.8, 93.4)',
+  '| SORT `CPU used %` DESC',
+].join(' ');
+
 /**
  * Edits of the seeded sectioned logs dashboard beyond moving ES|QL panels:
  * the non-ES|QL panel kinds, controls, data the cluster does not have,
  * visualizations from earlier in the conversation, section renames, panel
- * display settings and time ranges, and dashboard settings (tagged
- * `settings_edit`). Each example combines several asks, so one run covers
+ * display settings and time ranges, table decorations, and dashboard settings
+ * (tagged `settings_edit`). Most examples combine several asks, so one run covers
  * more than one gap. The section rename must also leave every dashboard
  * setting alone.
  */
@@ -194,6 +203,34 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
                 ],
                 unassigned: severityColor(5),
               },
+            },
+          ],
+        },
+      },
+    ],
+  }),
+  editScenario({
+    question: `add a table of memory and CPU use per host to the Traffic section, using this ES|QL query: ${CAPACITY_QUERY}`,
+    layoutEdit: {
+      changes: ['traffic'],
+      placements: [{ item: { added: 'data_table' }, in: 'traffic' }],
+    },
+    structure: {
+      sections: [{ titleIncludesAny: ['traffic'], queries: [CAPACITY_QUERY] }],
+    },
+    panelEdits: [
+      {
+        // Both measures qualify, but only the one the query sorts by gets a bar.
+        panel: { added: 'data_table' },
+        decoratedTableColumns: ['CPU used %'],
+        config: {
+          metrics: [
+            { column: 'Memory used %' },
+            {
+              apply_color_to: 'progress_bar',
+              color: { type: 'auto' },
+              value_range: { type: 'custom', min: 0, max: 100 },
+              fill_mode: 'gradient',
             },
           ],
         },
