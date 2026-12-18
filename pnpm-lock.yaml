@@ -3466,10 +3466,10 @@ importers:
         version: link:x-pack/platform/packages/shared/kbn-search-index-documents
       '@kbn/search-inference-endpoints':
         specifier: workspace:*
-        version: link:x-pack/platform/plugins/shared/search_inference_endpoints
+        version: link:x-pack/platform/plugins/shared/inference_management
       '@kbn/search-inference-endpoints-fixture-plugin':
         specifier: workspace:*
-        version: link:x-pack/platform/test_plugins/search_inference_endpoints_fixtures
+        version: link:x-pack/platform/test_plugins/inference_management_fixtures
       '@kbn/search-navigation':
         specifier: workspace:*
         version: link:x-pack/solutions/search/plugins/search_navigation
@@ -9726,6 +9726,8 @@ importers:
 
   x-pack/platform/plugins/shared/inference_endpoint: {}
 
+  x-pack/platform/plugins/shared/inference_management: {}
+
   x-pack/platform/plugins/shared/inference_workflows: {}
 
   x-pack/platform/plugins/shared/ingest_pipelines: {}
@@ -9771,8 +9773,6 @@ importers:
   x-pack/platform/plugins/shared/saved_objects_tagging: {}
 
   x-pack/platform/plugins/shared/screenshotting: {}
-
-  x-pack/platform/plugins/shared/search_inference_endpoints: {}
 
   x-pack/platform/plugins/shared/searchprofiler: {}
 
@@ -9824,6 +9824,8 @@ importers:
 
   x-pack/platform/test_plugins/functional_execution_context/alerts: {}
 
+  x-pack/platform/test_plugins/inference_management_fixtures: {}
+
   x-pack/platform/test_plugins/licensing_plugin/plugins/test_feature_usage: {}
 
   x-pack/platform/test_plugins/plugin_api_integration/elasticsearch_client: {}
@@ -9855,8 +9857,6 @@ importers:
   x-pack/platform/test_plugins/response_ops/task_manager/service_accounts: {}
 
   x-pack/platform/test_plugins/saved_object_api_integration/common/plugins/saved_object_test_plugin: {}
-
-  x-pack/platform/test_plugins/search_inference_endpoints_fixtures: {}
 
   x-pack/platform/test_plugins/security_api_integration/packages/helpers: {}
 
