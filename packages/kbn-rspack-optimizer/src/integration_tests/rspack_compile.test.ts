@@ -228,6 +228,7 @@ describe('rspack compile integration', () => {
 
       expect(config.optimization).toBeDefined();
       expect(config.optimization!.splitChunks).toBeDefined();
+      expect(config.optimization!.sideEffects).toBe('flag');
     });
 
     it('sets production mode and minimizer when dist is true', async () => {
@@ -244,6 +245,7 @@ describe('rspack compile integration', () => {
       expect(config.mode).toBe('production');
       expect(config.devtool).toBe(false);
       expect(config.optimization!.minimize).toBe(true);
+      expect(config.optimization!.sideEffects).toBe(true);
       expect(config.optimization!.minimizer).toBeDefined();
       expect(config.optimization!.minimizer!.length).toBeGreaterThan(0);
     });
@@ -295,6 +297,74 @@ describe('rspack compile integration', () => {
       expect(bundleContent).toMatch(/MY_CONSTANT/);
       expect(bundleContent).toMatch(/SomeComponent/);
     }, 120_000);
+
+    it.each([
+      { dist: false, mode: 'development' },
+      { dist: true, mode: 'production' },
+    ])(
+      'prunes unused named re-exports and preserves declared initialization in $mode mode',
+      ({ dist }) => {
+        const { pluginDir, pluginId } = createFixturePlugin(tmpDir);
+        const outputDir = Path.join(tmpDir, 'output');
+
+        Fs.writeFileSync(
+          Path.join(pluginDir, 'package.json'),
+          JSON.stringify({ sideEffects: ['./public/effect.ts'] })
+        );
+        Fs.writeFileSync(
+          Path.join(pluginDir, 'public', 'index.ts'),
+          [
+            "import './effect';",
+            "import { selected } from './barrel';",
+            'export const plugin = () => selected;',
+          ].join('\n')
+        );
+        Fs.writeFileSync(
+          Path.join(pluginDir, 'public', 'barrel.ts'),
+          "export { selected } from './selected';\nexport { unused } from './unused';\n"
+        );
+        Fs.writeFileSync(
+          Path.join(pluginDir, 'public', 'selected.ts'),
+          'export const selected = 42;'
+        );
+        Fs.writeFileSync(
+          Path.join(pluginDir, 'public', 'unused.ts'),
+          "export const unused = 'UNUSED_BARREL_LEAF';"
+        );
+        Fs.writeFileSync(
+          Path.join(pluginDir, 'public', 'effect.ts'),
+          'globalThis.effectState.count += 1;'
+        );
+
+        const result = compileInWorker({ pluginDir, pluginId, outputDir, dist, dllManifestPath });
+        expect(result.errors).toEqual([]);
+        expect(result.success).toBe(true);
+
+        const bundle = Fs.readFileSync(Path.join(outputDir, `${pluginId}.plugin.js`), 'utf-8');
+        expect(bundle).not.toContain('UNUSED_BARREL_LEAF');
+
+        const effectState = { count: 0 };
+        let selectedValue: number | undefined;
+        runInNewContext(
+          bundle,
+          {
+            effectState,
+            __kbnBundles__: {
+              define: (id: string, getExports: () => { plugin: () => number }) => {
+                if (id === `plugin/${pluginId}/public`) {
+                  selectedValue = getExports().plugin();
+                }
+              },
+            },
+          },
+          { timeout: 1_000 }
+        );
+
+        expect(selectedValue).toBe(42);
+        expect(effectState.count).toBe(1);
+      },
+      120_000
+    );
 
     it('emits the RTL plugin as a module that MapLibre can load under Kibana CSP', () => {
       const { pluginDir, pluginId } = createFixturePlugin(tmpDir);
