@@ -151,6 +151,7 @@ describe('EndpointMetadataService', () => {
       esClient.search.mockRejectedValue({
         meta: { body: { error: { type: 'index_not_found_exception' } } },
       });
+      // unused by the list today, but without it a reintroduced CCS read stays local and passes
       testMockedContext.endpointAppContextService.isCcsEnabled.mockResolvedValue(true);
 
       const queryOptions = { page: 0, pageSize: 10, kuery: '', hostStatuses: [] };
