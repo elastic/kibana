@@ -33,6 +33,8 @@ import { setAlertAssignees } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';
 
+const ALERTS_INDEX = '.alerts-security.alerts-default';
+
 export default ({ getService }: FtrProviderContext) => {
   const supertest = getService('supertest');
   const esArchiver = getService('esArchiver');
@@ -755,7 +757,8 @@ export default ({ getService }: FtrProviderContext) => {
           expect(body.affected_count).to.eql(0);
         });
 
-        it('should report the updated alerts and the failed alert when a part of the alerts fails', async () => {
+        // On serverless the alerts are in a data stream, which does not accept a second index.
+        it('@skipInServerless should report the updated alerts and the failed alert when a part of the alerts fails', async () => {
           // Elasticsearch answers a partial update with an error status. The analyst must still
           // see which alerts changed, so the route reports the two groups.
           const { ruleId, alertIds } = await createAlertsForRule();
@@ -784,7 +787,7 @@ export default ({ getService }: FtrProviderContext) => {
                 {
                   add: {
                     index: blockedIndex,
-                    alias: '.alerts-security.alerts-default',
+                    alias: ALERTS_INDEX,
                     is_hidden: true,
                   },
                 },
@@ -820,18 +823,16 @@ export default ({ getService }: FtrProviderContext) => {
           // One request updates all the matched alerts, so the route rejects a selection that is
           // too large. The UI reads the code to tell the analyst to make the selection smaller.
           const { alertIds } = await createAlertsForRule();
-          const {
-            hits: {
-              hits: [{ _index: alertsIndex }],
-            },
-          } = await es.search({ index: '.alerts-security.alerts-*', size: 1 });
-          await es.bulk({
+          // The alerts are in an alias on ESS and in a data stream on serverless. A `create`
+          // through that name writes to the two.
+          const { errors: hasBulkErrors } = await es.bulk({
             refresh: true,
             operations: Array.from({ length: MAX_ALERTS_PER_QUERY_REQUEST + 1 }, () => [
-              { index: { _index: alertsIndex } },
+              { create: { _index: ALERTS_INDEX } },
               { '@timestamp': new Date().toISOString() },
             ]).flat(),
           });
+          expect(hasBulkErrors).to.be(false);
 
           const { body } = await supertest
             .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
