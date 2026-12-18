@@ -12,6 +12,7 @@ import {
   type SlackAppAvailableChannelsResponse,
   type SlackAppBindChannelResponse,
   type SlackAppBindingsResponse,
+  type SlackAppCancelReconnectResponse,
   type SlackAppConfirmResponse,
   type SlackAppConnectResponse,
   type SlackAppDisconnectResponse,
@@ -141,6 +142,34 @@ export const createSlackRoutes = ({
     },
   });
 
+  const cancelReconnectSlackAppRoute = createServerRoute({
+    endpoint: 'POST /internal/elastic_apps/slack/reconnect/cancel',
+    options: {
+      access: 'internal',
+      summary: 'Cancel a Slack workspace reconnect',
+      description:
+        'Discards the reconnect in progress and keeps the current connection. With `tenantKey`, returns 409 if a different workspace is awaiting confirmation.',
+    },
+    security: {
+      authz: {
+        requiredPrivileges: [manage, configure],
+      },
+    },
+    params: lazySchema(() =>
+      z.object({
+        body: z.object({ tenantKey: z.string().min(1).max(64).optional() }).nullish(),
+      })
+    ),
+    handler: async ({ params, request, server }): Promise<SlackAppCancelReconnectResponse> => {
+      try {
+        return await new SlackAppService(server).cancelReconnect(request, params?.body?.tenantKey);
+      } catch (error) {
+        if (error instanceof RelayRequestError) throwRelayError(error);
+        throw error;
+      }
+    },
+  });
+
   const bindingsSlackAppRoute = createServerRoute({
     endpoint: 'GET /internal/elastic_apps/slack/bindings',
     options: {
@@ -259,6 +288,7 @@ export const createSlackRoutes = ({
     ...statusSlackAppRoute,
     ...confirmSlackAppRoute,
     ...disconnectSlackAppRoute,
+    ...cancelReconnectSlackAppRoute,
     ...bindingsSlackAppRoute,
     ...availableChannelsSlackAppRoute,
     ...bindChannelSlackAppRoute,

@@ -250,6 +250,26 @@ describe('useRelayAppConnection', () => {
     expect(httpPost).toHaveBeenCalledWith('/internal/elastic_apps/slack/disconnect');
   });
 
+  it('cancelReconnect() posts to the reconnect cancel route, with the tenant key when given', async () => {
+    httpGet.mockResolvedValue(statusResponse(RELAY_APP_CONNECTION_STATUS.connected));
+    httpPost.mockResolvedValue({ status: 'cancelled' });
+    const { wrapper } = createSetup();
+    const { result } = renderHook(() => useRelayAppConnection(), { wrapper });
+    await flush();
+
+    await act(async () => {
+      await result.current.cancelReconnect();
+    });
+    expect(httpPost).toHaveBeenCalledWith('/internal/elastic_apps/slack/reconnect/cancel');
+
+    await act(async () => {
+      await result.current.cancelReconnect('T0123ABC');
+    });
+    expect(httpPost).toHaveBeenCalledWith('/internal/elastic_apps/slack/reconnect/cancel', {
+      body: JSON.stringify({ tenantKey: 'T0123ABC' }),
+    });
+  });
+
   it('does not poll while a workspace is awaiting confirmation, and exposes it', async () => {
     const workspace = { tenantKey: 'T0123ABC', name: 'Acme', url: 'https://acme.slack.com/' };
     httpGet.mockResolvedValue(

@@ -33,6 +33,7 @@ import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import {
   RELAY_APP_CONNECTION_STATUS,
   type RelayAppConnectionStatus,
+  type SlackAppStatusResponse,
   type SlackAppWorkspace,
 } from '@kbn/elastic-apps-common';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
@@ -64,10 +65,12 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
     workspace,
     createdBy,
     createdAt,
+    reconnect,
     isMutating,
     retryStatusRequest,
     connect,
     confirm,
+    cancelReconnect,
     disconnect,
   } = connection;
   const available = connection.available && !hasStatusRequestError;
@@ -198,9 +201,11 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
             createdAt={createdAt}
             canEdit={canEdit}
             isMutating={isMutating}
+            reconnect={reconnect}
             onConnect={connect}
             onCheckAgain={retryStatusRequest}
             onConfirm={confirm}
+            onCancelReconnect={cancelReconnect}
             onDisconnect={disconnect}
             onOpenConnect={openConnect}
           />
@@ -226,9 +231,11 @@ interface SlackConnectionBodyProps {
   createdAt?: string;
   canEdit: boolean;
   isMutating: boolean;
+  reconnect?: SlackAppStatusResponse['reconnect'];
   onConnect: () => void;
   onCheckAgain: () => void;
   onConfirm: (tenantKey: string) => Promise<void>;
+  onCancelReconnect: (tenantKey?: string) => Promise<void>;
   onDisconnect: (tenantKey?: string) => Promise<void>;
   onOpenConnect: () => void;
 }
@@ -244,9 +251,11 @@ function SlackConnectionBody({
   createdAt,
   canEdit,
   isMutating,
+  reconnect,
   onConnect,
   onCheckAgain,
   onConfirm,
+  onCancelReconnect,
   onDisconnect,
   onOpenConnect,
 }: SlackConnectionBodyProps) {
@@ -341,7 +350,64 @@ function SlackConnectionBody({
   }
 
   if (status === RELAY_APP_CONNECTION_STATUS.connected) {
-    return <SlackConnectionBindings canEdit={canEdit} onOpenConnect={onOpenConnect} />;
+    return (
+      <>
+        {reconnect?.status === RELAY_APP_CONNECTION_STATUS.pendingConfirmation &&
+          reconnect.workspace && (
+            <>
+              <ConfirmWorkspaceCallout
+                workspace={reconnect.workspace}
+                canEdit={canEdit}
+                isMutating={isMutating}
+                onConfirm={onConfirm}
+                onReject={onCancelReconnect}
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
+        {reconnect?.status === RELAY_APP_CONNECTION_STATUS.oauthInProgress && (
+          <>
+            <EuiFlexGroup
+              gutterSize="s"
+              alignItems="center"
+              responsive={false}
+              data-test-subj="streamsSlackAppReconnectInProgress"
+            >
+              <EuiFlexItem grow={false}>
+                <EuiLoadingSpinner size="s" />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiText size="s" color="subdued">
+                  {i18n.translate('xpack.nightshift.settings.apps.slackReconnectAwaitingAuth', {
+                    defaultMessage:
+                      'Waiting for authorization… The current workspace stays connected.',
+                  })}
+                </EuiText>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  size="s"
+                  color="danger"
+                  onClick={() => void onCancelReconnect().catch(() => undefined)}
+                  isDisabled={!canEdit || isMutating}
+                  data-test-subj="streamsSlackAppCancelReconnectButton"
+                  {...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_SLACK_CONNECTION,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                  })}
+                >
+                  {i18n.translate('xpack.nightshift.settings.apps.slackCancel', {
+                    defaultMessage: 'Cancel',
+                  })}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+            <EuiSpacer size="m" />
+          </>
+        )}
+        <SlackConnectionBindings canEdit={canEdit} onOpenConnect={onOpenConnect} />
+      </>
+    );
   }
 
   // not_connected or error
