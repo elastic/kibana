@@ -1567,7 +1567,7 @@ describe('ComposeDiscoverFlyout', () => {
   describe('prefilled ES|QL creation', () => {
     const initialRule = {
       kind: 'alert',
-      metadata: { 
+      metadata: {
         name: 'High latency',
         description: 'Latency by service',
         tags: ['performance'],

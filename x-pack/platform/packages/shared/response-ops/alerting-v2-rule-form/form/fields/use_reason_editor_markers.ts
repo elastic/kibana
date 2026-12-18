@@ -112,7 +112,6 @@ const setMarkers = (
 export const useReasonEditorMarkers = (
   columnNames: readonly string[]
 ): ((editor: monaco.editor.IStandaloneCodeEditor) => () => void) => {
-
   const columnNamesRef = useRef<readonly string[]>([]);
   columnNamesRef.current = columnNames;
   const modelRef = useRef<monaco.editor.ITextModel | null>(null);
