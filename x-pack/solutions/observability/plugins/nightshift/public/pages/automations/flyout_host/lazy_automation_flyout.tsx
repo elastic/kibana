@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { EuiFlyout, EuiFlyoutBody, EuiLoadingElastic } from '@elastic/eui';
+import { EuiEmptyPrompt, EuiFlyout, EuiLoadingSpinner } from '@elastic/eui';
+import { css } from '@emotion/react';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import type { CoreStart } from '@kbn/core/public';
 import type {
@@ -19,6 +20,10 @@ import type { NightshiftStartDependencies } from '../../../types';
 
 const STATUS_FLYOUT_TITLE = i18n.translate('xpack.nightshift.flyout.automationFlyoutTitle', {
   defaultMessage: 'Automation',
+});
+
+const LOADING_TITLE = i18n.translate('xpack.nightshift.flyout.automationLoadingTitle', {
+  defaultMessage: 'Loading automation',
 });
 
 export const AutomationStatusFlyout = ({
@@ -39,13 +44,26 @@ export const AutomationStatusFlyout = ({
     aria-label={STATUS_FLYOUT_TITLE}
     data-test-subj="nightshiftAutomationFlyoutStatus"
   >
-    <EuiFlyoutBody>{children}</EuiFlyoutBody>
+    <div
+      css={css`
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+      `}
+    >
+      {children}
+    </div>
   </EuiFlyout>
 );
 
 export const AutomationLoadingFlyout = ({ onClose }: { onClose: () => void }) => (
   <AutomationStatusFlyout onClose={onClose}>
-    <EuiLoadingElastic size="xl" data-test-subj="nightshiftAutomationFlyoutLoading" />
+    <EuiEmptyPrompt
+      icon={<EuiLoadingSpinner size="xl" />}
+      title={<h3>{LOADING_TITLE}</h3>}
+      data-test-subj="nightshiftAutomationFlyoutLoading"
+    />
   </AutomationStatusFlyout>
 );
 
