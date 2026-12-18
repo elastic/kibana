@@ -242,7 +242,6 @@ export const deliverCallbackEvents = ({
               ...(intent ? { intent } : {}),
             });
           } else if (isToolResultEvent(event)) {
-            // Capture the intent before delivery queues the result and a later call can reuse its ID.
             const intent = toolCalls.get(event.data.tool_call_id)?.intent;
             if (intent) {
               return { ...event, data: { ...event.data, intent } };
