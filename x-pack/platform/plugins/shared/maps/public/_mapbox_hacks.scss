@@ -4,8 +4,8 @@
   flex-grow: 1;
 
   .maplibregl-ctrl-top-left .maplibregl-ctrl {
-    margin-left: $euiSizeM;
-    margin-top: $euiSizeM;
+    margin-left: $mapToolbarOffset;
+    margin-top: $mapToolbarOffset;
   }
 
   .maplibregl-ctrl-group:not(:empty) {
