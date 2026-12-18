@@ -13,10 +13,13 @@ import { downloadFileAs } from '@kbn/share-plugin/public';
 import { DASHBOARD_API_PATH, DASHBOARD_API_VERSION } from '../../../../../common/constants';
 import { coreServices } from '../../../../services/kibana_services';
 
-export const exportDashboards = (ids: string[]) =>
+export const exportDashboards = (
+  ids: string[],
+  exclude?: ReadonlyArray<{ type: string; id: string }>
+) =>
   coreServices.http.post<ExportReferencedObjectsResponse>(`${DASHBOARD_API_PATH}/_export`, {
     version: DASHBOARD_API_VERSION,
-    body: JSON.stringify({ ids }),
+    body: JSON.stringify({ ids, exclude }),
   });
 
 export const downloadExport = (filename: string, content: string) =>

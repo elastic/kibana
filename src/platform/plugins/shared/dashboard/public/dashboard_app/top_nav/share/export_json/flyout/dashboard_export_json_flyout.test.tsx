@@ -154,7 +154,208 @@ describe('DashboardExportJsonFlyout', () => {
       'Vega (1)',
       'Dashboards (1)',
     ]);
-    expect(within(list).queryAllByRole('checkbox')).toHaveLength(0);
+  });
+
+  it('gives every referenced object a checked checkbox, but not the Export file or the root', async () => {
+    renderFlyout();
+
+    const list = await screen.findByRole('list', { name: 'Files' });
+    const rowCheckboxes = within(list).getAllByRole('checkbox', { name: /^Include / });
+    expect(rowCheckboxes.map((checkbox) => checkbox.getAttribute('aria-label'))).toEqual([
+      'Include logs-* in export',
+      'Include Metrics in export',
+      'Include Prod in export',
+      'Include Bytes in export',
+      'Include Errors in export',
+      'Include k1 in export',
+      'Include Notes in export',
+      'Include Map of logs in export',
+      'Include Linked in export',
+    ]);
+    rowCheckboxes.forEach((checkbox) => expect(checkbox).toBeChecked());
+    expect(within(list).getByRole('checkbox', { name: 'Data views (2)' })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Include Sales in export' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Include Sales.json in export' })).toBeNull();
+  });
+
+  describe('choosing what to export', () => {
+    // What the server returns for a selection: everything but the excluded objects, and no problems for them.
+    const filterResponse = (exclude: ReadonlyArray<{ type: string; id: string }> = []) => {
+      const isExcluded = ({ type, id }: { type: string; id: string }) =>
+        exclude.some((excluded) => excluded.type === type && excluded.id === id);
+      return {
+        ...EXPORT_RESPONSE,
+        objects: EXPORT_RESPONSE.objects.filter((object) => !isExcluded(object)),
+        problems: EXPORT_RESPONSE.problems.filter((problem) => !isExcluded(problem)),
+      };
+    };
+    const exportDashboardsFiltering = () =>
+      jest.fn(async (_ids: string[], exclude?: Array<{ type: string; id: string }>) =>
+        filterResponse(exclude)
+      );
+    const exportFileOf = (response: ExportReferencedObjectsResponse) =>
+      JSON.stringify({ objects: response.objects, problems: response.problems }, null, 2);
+
+    it('dims and badges an excluded object, keeps it previewable, and leaves what it points to checked', async () => {
+      const user = userEvent.setup();
+      renderFlyout({ exportDashboards: exportDashboardsFiltering() });
+
+      await user.click(await screen.findByRole('checkbox', { name: 'Include Bytes in export' }));
+
+      expect(screen.getByRole('checkbox', { name: 'Include Bytes in export' })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Include logs-* in export' })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Include Metrics in export' })).toBeChecked();
+      expect(screen.getAllByText('Excluded')).toHaveLength(1);
+
+      await user.click(screen.getByRole('button', { name: 'Preview Bytes' }));
+      expect(previewValue()).toBe(JSON.stringify({ title: 'Bytes' }, null, 2));
+      expect(screen.getByRole('checkbox', { name: 'Include Bytes in export' })).not.toBeChecked();
+    });
+
+    it('sends the exclusions once the selection settles, and the Export file, download and Console follow that response', async () => {
+      const user = userEvent.setup();
+      const exportDashboards = exportDashboardsFiltering();
+      const { downloadExportJson } = renderFlyout({ exportDashboards });
+
+      await user.click(await screen.findByRole('checkbox', { name: 'Include logs-* in export' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Include Bytes in export' }));
+
+      const exclude = [
+        { type: 'index-pattern', id: 'dv1' },
+        { type: 'lens', id: 'l1' },
+      ];
+      await waitFor(() => expect(exportDashboards).toHaveBeenCalledTimes(2));
+      expect(exportDashboards).toHaveBeenLastCalledWith(['sales'], exclude);
+
+      const filtered = filterResponse(exclude);
+      await waitFor(() => expect(previewValue()).toBe(exportFileOf(filtered)));
+      expect(previewValue()).not.toContain('api_paths');
+      expect(previewValue()).not.toContain('type_labels');
+      await waitFor(() =>
+        expect(lastConsoleRequest()).toBe(
+          toConsoleData(
+            `POST kbn:/api/dashboards/_import\n${JSON.stringify(
+              { objects: filtered.objects },
+              null,
+              2
+            )}`
+          )
+        )
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Download JSON' }));
+      expect(downloadExportJson).toHaveBeenCalledWith('Sales.json', exportFileOf(filtered));
+    });
+
+    it('shows the Export file and the download loading until the filtered response arrives', async () => {
+      const user = userEvent.setup();
+      let resolveFiltered: (response: ExportReferencedObjectsResponse) => void = () => {};
+      const exportDashboards = jest.fn((_ids: string[], exclude?: unknown[]) =>
+        exclude
+          ? new Promise<ExportReferencedObjectsResponse>((resolve) => (resolveFiltered = resolve))
+          : Promise.resolve(EXPORT_RESPONSE)
+      );
+      const { downloadExportJson } = renderFlyout({ exportDashboards });
+
+      await user.click(await screen.findByRole('checkbox', { name: 'Include Prod in export' }));
+
+      expect(screen.getByRole('button', { name: /Download JSON/ })).toBeDisabled();
+      expect(screen.queryByTestId('mockedCodeEditor')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Download JSON/ }));
+      expect(downloadExportJson).not.toHaveBeenCalled();
+
+      await waitFor(() => expect(exportDashboards).toHaveBeenCalledTimes(2));
+      const filtered = filterResponse([{ type: 'tag', id: 't1' }]);
+      resolveFiltered(filtered);
+      await waitFor(() => expect(previewValue()).toBe(exportFileOf(filtered)));
+      expect(screen.getByRole('button', { name: 'Download JSON' })).toBeEnabled();
+    });
+
+    it('excludes and includes a whole type with select-all, which is mixed when the type is partly excluded', async () => {
+      const user = userEvent.setup();
+      const exportDashboards = exportDashboardsFiltering();
+      renderFlyout({ exportDashboards });
+
+      const selectAll = await screen.findByRole('checkbox', { name: 'Data views (2)' });
+      await user.click(screen.getByRole('checkbox', { name: 'Include Metrics in export' }));
+      expect(selectAll).toHaveProperty('indeterminate', true);
+
+      await user.click(selectAll);
+      expect(selectAll).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Include Metrics in export' })).toBeChecked();
+
+      await user.click(selectAll);
+      expect(selectAll).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Include logs-* in export' })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Include Metrics in export' })).not.toBeChecked();
+      await waitFor(() =>
+        expect(exportDashboards).toHaveBeenLastCalledWith(
+          ['sales'],
+          expect.arrayContaining([
+            { type: 'index-pattern', id: 'dv1' },
+            { type: 'index-pattern', id: 'dv2' },
+          ])
+        )
+      );
+    });
+
+    it('exports the dashboard alone when every referenced object is excluded', async () => {
+      const user = userEvent.setup();
+      const exportDashboards = exportDashboardsFiltering();
+      const { downloadExportJson } = renderFlyout({ exportDashboards });
+
+      await screen.findByRole('list', { name: 'Files' });
+      for (const selectAll of screen.getAllByRole('checkbox', { name: / \(\d+\)$/ })) {
+        await user.click(selectAll);
+      }
+
+      await waitFor(() => expect(exportDashboards).toHaveBeenCalledTimes(2));
+      const [, exclude] = exportDashboards.mock.calls[1];
+      const dashboardAlone = filterResponse(exclude);
+      expect(dashboardAlone.objects).toEqual([
+        { type: 'dashboard', id: 'sales', data: { title: 'Sales', panels: [] } },
+      ]);
+      await waitFor(() => expect(previewValue()).toBe(exportFileOf(dashboardAlone)));
+      await user.click(screen.getByRole('button', { name: 'Download JSON' }));
+      expect(downloadExportJson).toHaveBeenCalledWith('Sales.json', exportFileOf(dashboardAlone));
+    });
+
+    it('retries a failed filtered export without changing the selection', async () => {
+      const user = userEvent.setup();
+      const exportDashboards = jest
+        .fn()
+        .mockResolvedValueOnce(EXPORT_RESPONSE)
+        .mockRejectedValueOnce(httpError(500, 'Internal stack trace'))
+        .mockImplementation(async (_ids: string[], exclude?: Array<{ type: string; id: string }>) =>
+          filterResponse(exclude)
+        );
+      renderFlyout({ exportDashboards });
+
+      await user.click(await screen.findByRole('checkbox', { name: 'Include Prod in export' }));
+      const callout = await screen.findByTestId('dashboardExportJsonFilterError');
+      await user.click(within(callout).getByRole('button', { name: 'Retry' }));
+
+      const filtered = filterResponse([{ type: 'tag', id: 't1' }]);
+      await waitFor(() => expect(previewValue()).toBe(exportFileOf(filtered)));
+      expect(exportDashboards).toHaveBeenCalledTimes(3);
+      expect(screen.queryByTestId('dashboardExportJsonFilterError')).not.toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: 'Include Prod in export' })).not.toBeChecked();
+    });
+
+    it('shows the problems of the filtered response in the banner', async () => {
+      const user = userEvent.setup();
+      renderFlyout({
+        exportDashboards: jest.fn(async (_ids: string[], exclude?: unknown[]) =>
+          exclude ? { ...EXPORT_RESPONSE, problems: [] } : EXPORT_RESPONSE
+        ),
+      });
+
+      expect(await screen.findByTestId('dashboardExportJsonProblems')).toBeInTheDocument();
+      await user.click(screen.getByRole('checkbox', { name: 'Include Prod in export' }));
+      await waitFor(() =>
+        expect(screen.queryByTestId('dashboardExportJsonProblems')).not.toBeInTheDocument()
+      );
+    });
   });
 
   it('shows type labels, not saved object types, on the badges', async () => {
@@ -171,7 +372,7 @@ describe('DashboardExportJsonFlyout', () => {
     await screen.findByRole('list', { name: 'Files' });
     const { objects, problems } = EXPORT_RESPONSE;
     expect(previewValue()).toBe(JSON.stringify({ objects, problems }, null, 2));
-    expect(screen.getByRole('button', { name: 'Sales.json' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Preview Sales.json' })).toHaveAttribute(
       'aria-current',
       'true'
     );
@@ -212,7 +413,7 @@ describe('DashboardExportJsonFlyout', () => {
     const user = userEvent.setup();
     const { downloadExportJson } = renderFlyout();
 
-    await user.click(await screen.findByRole('button', { name: 'logs-*' }));
+    await user.click(await screen.findByRole('button', { name: 'Preview logs-*' }));
     const body = JSON.stringify({ index_pattern: 'logs-*' }, null, 2);
     expect(previewValue()).toBe(body);
     await waitFor(() =>
@@ -228,7 +429,7 @@ describe('DashboardExportJsonFlyout', () => {
     const { downloadExportJson } = renderFlyout({ dashboardIds: ['sales', 'linked'] });
 
     const list = await screen.findByRole('list', { name: 'Files' });
-    expect(within(list).getByRole('button', { name: 'export.json' })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: 'Preview export.json' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Download JSON' }));
     expect(downloadExportJson).toHaveBeenCalledWith('export.json', expect.any(String));
   });
