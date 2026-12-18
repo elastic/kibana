@@ -667,4 +667,8 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+  [
+    '.cyberhaven',
+    lazy(() => import(/* webpackChunkName: "connectorIconCyberhaven" */ './specs/cyberhaven/icon')),
+  ],
 ]);

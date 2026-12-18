@@ -34,6 +34,11 @@
     "apiType": "jsonrpc",
     "reason": "JSON-RPC 2.0 API: every call is a POST to one endpoint per service ({baseUrl}/api/v1.x/jsonrpc/{service}, such as network or incidents) and the method name is in the request body. Bitdefender publishes no OpenAPI/Swagger description, only HTML documentation (https://www.bitdefender.com/business/support/en/77209-125277-public-api.html), and OpenAPI path templates cannot distinguish the methods of a service."
   },
+  ".cyberhaven": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Cyberhaven publishes its API v2 spec (Swagger 2.0) only on its documentation site behind the customer sign-in: every path of docs.cyberhaven.io redirects to a login page, and no public copy exists on the docs host, at common spec paths or in the CyberhavenInc GitHub organization. The Cyberhaven Enterprise Terms the spec cites state no terms for redistributing it, so no snapshot can be committed to record against."
+  },
   ".dynatrace": {
     "category": "temporary",
     "blockedBy": 310909,
