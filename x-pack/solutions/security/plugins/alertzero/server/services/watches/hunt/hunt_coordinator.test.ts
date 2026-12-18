@@ -2064,6 +2064,8 @@ describe('huntCoordinator', () => {
       name: string;
       hit_count: number;
       indicator_hit_count?: number;
+      local?: boolean;
+      remote_clusters?: string[];
     }
     const articleContextFor = async (affectedAssets: Record<string, Asset[]>) => {
       mockT2.mockClear();
