@@ -27,12 +27,15 @@ export class WaitForResourcesStep implements DispatcherStep {
   constructor(@inject(ResourceManager) private readonly resourceManager: ResourceManagerContract) {}
 
   public async execute(
-    _: Readonly<DispatcherPipelineState>,
+    { input }: Readonly<DispatcherPipelineState>,
     logger: LoggerServiceContract
   ): Promise<DispatcherStepOutput> {
     logger.debug({ message: 'Waiting for resources to be ready' });
 
-    await this.resourceManager.waitForResources(DISPATCHER_RESOURCE_KEYS);
+    // The pipeline turns a throw after the tick signal fired into a clean `aborted` halt.
+    await this.resourceManager.waitForResources(DISPATCHER_RESOURCE_KEYS, {
+      signal: input.signal,
+    });
 
     logger.debug({ message: 'Resources ready' });
 

@@ -31,5 +31,6 @@ export default function loadTests(providerContext) {
     loadTestFile(require.resolve('./conditions'));
     loadTestFile(require.resolve('./agent_version_conditions'));
     loadTestFile(require.resolve('./variable_values'));
+    loadTestFile(require.resolve('./yaml_secrets'));
   });
 }

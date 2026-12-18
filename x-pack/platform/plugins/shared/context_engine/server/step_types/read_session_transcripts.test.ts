@@ -66,11 +66,11 @@ describe('readSessionTranscripts step', () => {
   });
 
   it('reads from since without an after, a default size, and takes the settle time it is given', async () => {
-    await run({ ...input, settle_minutes: 0 });
+    await run({ ...input, settle_minutes: 1 });
 
     expect(readSessionTranscripts).toHaveBeenCalledWith(
       expect.objectContaining({
-        until: NOW.toISOString(),
+        until: new Date(NOW.getTime() - 60 * 1000).toISOString(),
         size: DEFAULT_SESSION_TRANSCRIPTS_READ_SIZE,
       })
     );

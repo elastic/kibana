@@ -17,8 +17,9 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { LazyAgentPolicyIntegrationForm } from '../../../../..';
-import type { NewAgentPolicy, ValidationResults } from '../../../../..';
+import { LazyAgentPolicyIntegrationForm } from '../../../../lazy_fleet_components';
+import type { NewAgentPolicy } from '../../../../../../common/types/models/agent_policy';
+import type { ValidationResults } from '../../../../../applications/fleet/sections/agent_policy/components/agent_policy_validation';
 
 // ── AgentPolicyPanel component ────────────────────────────────────────────────
 

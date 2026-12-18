@@ -101,6 +101,43 @@ apiTest.describe('Rule executor', { tag: testData.API_ENGINE_TAG }, () => {
   });
 
   apiTest(
+    'persists metadata.routing_tags as routing.tags on the breach event',
+    async ({ apiServices }) => {
+      await apiServices.alertingV2.sourceIndex.indexDocs({
+        index: SOURCE_INDEX,
+        docs: [
+          {
+            '@timestamp': new Date().toISOString(),
+            'host.name': 'host-routing-tags',
+            severity: 'high',
+            value: 1,
+          },
+        ],
+      });
+
+      const rule = await apiServices.alertingV2.rules.create(
+        buildCreateRuleData({
+          metadata: {
+            name: 'executor-routing-tags',
+            routing_tags: ['sre', 'payments'],
+          },
+          query: {
+            base: `FROM ${SOURCE_INDEX} | WHERE host.name == "host-routing-tags" | STATS count = COUNT(*) BY host.name`,
+          },
+        })
+      );
+
+      await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'breached' });
+
+      const [breachEvent] = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+        status: 'breached',
+      });
+
+      expect(breachEvent.routing).toStrictEqual({ tags: ['sre', 'payments'] });
+    }
+  );
+
+  apiTest(
     'writes the columns returned by the query to the data field correctly',
     async ({ apiServices }) => {
       await apiServices.alertingV2.sourceIndex.indexDocs({

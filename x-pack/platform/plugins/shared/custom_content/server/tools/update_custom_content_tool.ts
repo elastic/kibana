@@ -59,6 +59,7 @@ export const createUpdateCustomContentTool = (): BuiltinToolDefinition<
 - Provide \`prompt\` to describe what to create or change. The server generates the HTML template.
 - When only \`prompt\` is provided (style or layout change, no change to the data), the server refines the existing template directly — no query generation or sampling, preserving layout and design. The panel's queries are kept.
 - When the edit needs different data, such as a new measure ("also show the average bytes"), a new grouping or filter, or another time window, also pass \`dataQueries\` with an entry at the position of the query to change: \`{ description: "…", index: "…" }\`. Without it the stored query is kept and the new data can never appear. The server regenerates that query from the description, keeping the parts the request does not change, and samples the new schema before generating so the template matches the data. Do not write the query yourself; give \`esql\` only when the user supplied a query to use as it is.
+- To make values clickable so that they filter the dashboard, when the panel's query renames the column they come from (\`BY host = host.keyword\`, or a \`RENAME\`), also pass \`dataQueries\` with a \`description\` at that position that says the grouping column keeps its field name (\"the ten host.keyword values with the most requests, grouped by host.keyword under its own name\"), so the query is regenerated without the rename. A click can only filter on a column that keeps its field name, so with \`prompt\` alone the template cannot add it.
 - A panel can hold several queries (read by the template as \`queries[1]\`, \`queries[2]\`, … next to \`rows\`, the first query). In \`dataQueries\`, an entry with \`description\` regenerates the query at its position, one with \`esql\` replaces it, \`{}\` keeps it, \`{ remove: true }\` removes it (the later queries move up and the server updates the template), and an entry past the current queries adds one. Queries not listed are kept, and positions refer to the current queries. A description needs a \`prompt\` saying how the panel should now use the data.
 - Pass \`removeAllQueries: true\` to make the panel static, with no data. It cannot be combined with \`dataQueries\`.
 
@@ -124,6 +125,7 @@ On success this returns \`attachment_id\` and \`version\`. You MUST render the u
         resolveEsqlVariables: currentData?.esql_variables?.length
           ? async () => currentData.esql_variables
           : undefined,
+        timeRange: currentData?.time_range,
         existing: {
           esqlQueries: existingQueries,
           template: currentData?.panel_template || undefined,

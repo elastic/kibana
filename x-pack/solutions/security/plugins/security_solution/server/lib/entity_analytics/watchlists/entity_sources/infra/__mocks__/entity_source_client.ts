@@ -8,6 +8,7 @@
 export const mockCreateEntitySource = jest.fn();
 export const mockUpsertEntitySource = jest.fn();
 export const mockUpdateEntitySource = jest.fn();
+export const mockSetSyncMarkerIndex = jest.fn();
 export const mockGetEntitySource = jest.fn();
 export const mockDeleteEntitySource = jest.fn();
 export const mockFindEntitySources = jest.fn();
@@ -21,6 +22,7 @@ export class WatchlistEntitySourceClient {
   public create = mockCreateEntitySource;
   public upsert = mockUpsertEntitySource;
   public update = mockUpdateEntitySource;
+  public setSyncMarkerIndex = mockSetSyncMarkerIndex;
   public get = mockGetEntitySource;
   public delete = mockDeleteEntitySource;
   public find = mockFindEntitySources;

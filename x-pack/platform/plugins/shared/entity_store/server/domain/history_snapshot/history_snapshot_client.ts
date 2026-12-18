@@ -21,7 +21,7 @@ import {
 } from '../../infra/elasticsearch';
 import { getLatestEntitiesIndexName } from '../../../common/domain/entity_index';
 import { getErrorMessage } from '../../../common';
-import { DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS } from '../saved_objects';
+import { DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS, truncateErrorMessage } from '../saved_objects';
 import {
   getHistorySnapshotIndexName,
   getLegacySecurityHistorySnapshotIndexName,
@@ -33,6 +33,8 @@ import { EntityStoreTaskType } from '../../tasks/constants';
 import type { HistorySnapshotState } from '../saved_objects';
 import { HISTORY_SNAPSHOT_STAMP_SCRIPT } from './constants';
 import { deleteExpiredHistorySnapshots } from './expire_history_snapshots';
+import type { SystemEventsWriter, SystemEventTrigger } from '../system_events';
+import { SYSTEM_EVENT_ACTION, SYSTEM_EVENT_REASON } from '../system_events';
 
 /** An unfinished snapshot cycle, kept in task state so the next run can resume it. */
 export interface HistorySnapshotRun {
@@ -51,10 +53,13 @@ export type RunHistorySnapshotResult =
   | { ok: true; historySnapshotIndex: string; docCount: number }
   | { ok: true; skipped: true }
   | { ok: true; inProgress: true; run: HistorySnapshotRun }
-  | { ok: false; error: Error };
+  | { ok: false; error: Error; cause?: Error };
 
 export interface RunHistorySnapshotOptions {
   abortSignal?: AbortSignal;
+  /** Who started the run. Recorded on the run's system event. Defaults to `user`. */
+  trigger?: SystemEventTrigger;
+  executionUuid?: string;
   /** Unfinished cycle returned by a previous call. */
   run?: HistorySnapshotRun;
   /** Epoch milliseconds after which the call stops waiting and returns `inProgress`. */
@@ -73,6 +78,7 @@ export interface HistorySnapshotClientDependencies {
   namespace: string;
   globalStateClient: EntityStoreGlobalStateClient;
   taskManager: TaskManagerStartContract;
+  systemEventsWriter?: SystemEventsWriter;
 }
 
 export class HistorySnapshotClient {
@@ -82,6 +88,7 @@ export class HistorySnapshotClient {
   private readonly namespace: string;
   private readonly globalStateClient: EntityStoreGlobalStateClient;
   private readonly taskManager: TaskManagerStartContract;
+  private readonly systemEventsWriter?: SystemEventsWriter;
 
   constructor({
     logger,
@@ -90,6 +97,7 @@ export class HistorySnapshotClient {
     namespace,
     globalStateClient,
     taskManager,
+    systemEventsWriter,
   }: HistorySnapshotClientDependencies) {
     this.logger = logger;
     this.esClient = esClient;
@@ -97,6 +105,7 @@ export class HistorySnapshotClient {
     this.namespace = namespace;
     this.globalStateClient = globalStateClient;
     this.taskManager = taskManager;
+    this.systemEventsWriter = systemEventsWriter;
   }
 
   public async enable(request: KibanaRequest): Promise<void> {
@@ -324,8 +333,30 @@ export class HistorySnapshotClient {
   public async runHistorySnapshot(
     options: RunHistorySnapshotOptions = {}
   ): Promise<RunHistorySnapshotResult> {
-    const { abortSignal, deadline } = options;
+    const { abortSignal, trigger = 'user', executionUuid, run: previousRun } = options;
+    const startedAt = previousRun ? Date.parse(previousRun.cycleStartedAt) : Date.now();
+    const result = await this.runSnapshot(options);
+    if ('skipped' in result || 'inProgress' in result) {
+      return result;
+    }
+    await this.systemEventsWriter?.writeRun({
+      action: SYSTEM_EVENT_ACTION.historySnapshot,
+      startedAt,
+      trigger,
+      executionUuid,
+      ...(result.ok
+        ? { outcome: 'success', historySnapshot: { doc_count: result.docCount } }
+        : {
+            outcome: 'failure',
+            ...(abortSignal?.aborted ? { reason: SYSTEM_EVENT_REASON.aborted } : {}),
+            error: result.cause ?? result.error,
+          }),
+    });
+    return result;
+  }
 
+  private async runSnapshot(options: RunHistorySnapshotOptions): Promise<RunHistorySnapshotResult> {
+    const { abortSignal, deadline } = options;
     const globalState = await this.globalStateClient.findOrThrow();
 
     if (globalState.historySnapshot?.status !== 'started') {
@@ -343,10 +374,14 @@ export class HistorySnapshotClient {
         this.logger.info(
           `Resuming history snapshot ${run.phase} into ${run.historySnapshotIndex} (task ${run.esTaskId})`
         );
-      } else {
-        run = await this.startCycle(abortSignal);
       }
-      result = await this.advance(run, (current) => (run = current), deadline, abortSignal);
+      const cycle = run ?? (await this.startCycle(abortSignal));
+      if ('ok' in cycle) {
+        result = cycle;
+      } else {
+        run = cycle;
+        result = await this.advance(run, (current) => (run = current), deadline, abortSignal);
+      }
     } catch (err) {
       const caughtError = err instanceof Error ? err : new Error(String(err));
       const unfinishedRun = run;
@@ -363,7 +398,7 @@ export class HistorySnapshotClient {
       }
       this.logger.error(`history snapshot failed: ${caughtError.message}`, { error: caughtError });
       await this.updateGlobalStateOnError(caughtError);
-      result = { ok: false, error: new Error('History snapshot failed') };
+      result = { ok: false, error: new Error('History snapshot failed'), cause: caughtError };
     }
 
     if ('inProgress' in result) {
@@ -417,13 +452,25 @@ export class HistorySnapshotClient {
     }
   }
 
-  private async startCycle(abortSignal?: AbortSignal): Promise<HistorySnapshotRun> {
+  /**
+   * Starts the copy into a new history index, or completes the cycle without a copy when latest is
+   * empty, so no empty history index is created.
+   */
+  private async startCycle(
+    abortSignal?: AbortSignal
+  ): Promise<HistorySnapshotRun | RunHistorySnapshotResult> {
     const now = moment.utc();
     const latestIndex = await resolveLatestEntitiesIndexName(this.esClient, this.namespace);
     const historySnapshotIndex =
       latestIndex === getLatestEntitiesIndexName(this.namespace)
         ? getHistorySnapshotIndexName(this.namespace, now.toDate())
         : getLegacySecurityHistorySnapshotIndexName(this.namespace, now.toDate());
+
+    const { count } = await this.esClient.count({ index: latestIndex });
+    if (count === 0) {
+      this.logger.info(`Latest index ${latestIndex} is empty, skipping the history snapshot copy`);
+      return this.completeCycle(historySnapshotIndex, 0);
+    }
 
     await createIndex(this.esClient, historySnapshotIndex, { throwIfExists: false });
 
@@ -576,7 +623,7 @@ export class HistorySnapshotClient {
       await this.globalStateClient.update({
         historySnapshot: {
           lastError: {
-            message: error.message,
+            message: truncateErrorMessage(error.message),
             timestamp: moment.utc().toISOString(),
           },
         },

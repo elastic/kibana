@@ -11,7 +11,7 @@ import { z } from '@kbn/zod';
 import { MAX_SAVED_OBJECT_ID_LENGTH } from '@kbn/core-saved-objects-server';
 import { MAP_API_VERSION, MAPS_API_PATH } from '../../../common/constants';
 import { read } from './read';
-import { readResponseBodySchema } from './schemas';
+import { getReadResponseBodySchema } from './schemas';
 
 export function registerReadRoute(
   router: { versioned: VersionedRouter<RequestHandlerContext> },
@@ -32,17 +32,17 @@ export function registerReadRoute(
     .addVersion(
       {
         version: MAP_API_VERSION,
-        validate: {
+        validate: () => ({
           request: {
             params: z.object({ id: z.string().max(MAX_SAVED_OBJECT_ID_LENGTH) }).strict(),
           },
           response: {
-            200: { body: () => readResponseBodySchema, description: 'success' },
+            200: { body: () => getReadResponseBodySchema(), description: 'success' },
             403: { description: 'forbidden' },
             404: { description: 'not found' },
             500: { description: 'internal server error' },
           },
-        },
+        }),
       },
       async (ctx, req, res) => {
         try {

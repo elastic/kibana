@@ -138,6 +138,12 @@ export class BrowserUnexpectedlyClosedError extends ReportingError {
   public get code(): string {
     return BrowserUnexpectedlyClosedError.code;
   }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.browserUnexpectedlyClosedErrorMessage', {
+      defaultMessage: `Can't generate this report because the browser closed unexpectedly. Try reducing the amount of data in the report.`,
+    });
+  }
 }
 
 export class BrowserScreenshotError extends ReportingError {
@@ -151,6 +157,19 @@ export class KibanaShuttingDownError extends ReportingError {
   static code = 'kibana_shutting_down_error' as const;
   public get code(): string {
     return KibanaShuttingDownError.code;
+  }
+}
+
+export class KibanaStoppedUnexpectedlyError extends ReportingError {
+  static code = 'kibana_stopped_unexpectedly_error' as const;
+  public get code(): string {
+    return KibanaStoppedUnexpectedlyError.code;
+  }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.kibanaStoppedUnexpectedlyErrorMessage', {
+      defaultMessage: `Can't generate this report because Kibana stopped unexpectedly while generating it. Try reducing the amount of data in the report.`,
+    });
   }
 }
 

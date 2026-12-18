@@ -11,26 +11,32 @@ import type {
   SearchResponse,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
+import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
+import { CORE_WEB_VITALS } from '../../../common/core_web_vitals';
+import { partitionFilterValues, type FilterValue } from '../../../common/filter_values';
+import { clusterOfIndex, type DigitalExperienceIndices } from '../../../common/indices';
 import {
-  SESSIONS_INDEX_PATTERN,
-  SESSIONS_LOOKBACK_DAYS,
+  ANONYMOUS_SEARCH_TERM,
+  SESSIONS_LIST_MAX_FACET_LENGTHS,
   emptyWebVitals,
   type SessionListFacets,
+  type SessionListKpiCounts,
   type SessionListResponse,
   type SessionSortField,
   type SessionSummary,
+  type SessionsHistogramResponse,
 } from '../../../common/sessions';
+import { MAX_ENVIRONMENTS } from '../../lib/constants';
 import {
-  bucketCounts,
-  getPercentile,
-  p75Of,
-  percentileOf,
-  type CountedTermsAggregation,
-  type PercentilesAggregation,
+  bucketKeys,
+  facetAggregations,
+  facetBuckets,
+  type FacetAggregation,
+  type TermsAggregation,
 } from '../../lib/helpers/aggregations';
-import { environmentFilter } from '../../lib/helpers/environment';
+import { environmentFilter, sortEnvironments } from '../../lib/helpers/environment';
 import { numberOr, stringOrNull, totalHitsOf } from '../../lib/helpers/values';
+import { sessionOverlapFilters } from '../../lib/helpers/session_overlap';
 import type { SessionDocument } from '../../services/sessions/sessions_index';
 
 /** Elasticsearch `index.max_result_window` default. */
@@ -42,20 +48,38 @@ export const SESSION_FACET_FIELDS = {
   browsers: 'user_agent.browser',
   os: 'user_agent.os',
   countries: 'geo.country_iso',
+  appVersions: 'service.version',
   entryPages: 'entry_page',
 } as const satisfies Record<keyof SessionListFacets, string>;
 
 type FacetName = keyof typeof SESSION_FACET_FIELDS;
+
+const selectableBuckets = (
+  aggregation: FacetAggregation | undefined,
+  name: keyof typeof SESSIONS_LIST_MAX_FACET_LENGTHS
+) =>
+  facetBuckets(aggregation).filter(
+    ({ key }) => key.length > 0 && key.length <= SESSIONS_LIST_MAX_FACET_LENGTHS[name]
+  );
 
 /** Narrow the list and every count; unlike facets, they have no values to pick from. */
 export interface SessionListFilters {
   withJsErrors?: boolean;
   withFailedRequests?: boolean;
   withFrustration?: boolean;
+  /** Sessions with a recording. */
+  withReplay?: boolean;
+  /** Sessions with no user, which the list labels "Anonymous". */
+  withoutUser?: boolean;
   /** CSS selector of an element with a frustration signal. */
   frustrationTarget?: string;
   /** Path of a page with a frustration signal. */
   frustrationPage?: string;
+  /**
+   * A page the session viewed, among its first `SESSIONS_JOURNEY_SIZE` pages, as Top pages names
+   * it: the route the app reports, or the path of its URL without one.
+   */
+  visitedPage?: string;
   /** Inclusive lower bound of the session duration. */
   minDurationMs?: number;
   /** Exclusive upper bound of the session duration. */
@@ -69,27 +93,20 @@ export interface ListSessionsParams {
   /** All environments when left out. */
   environment?: string;
   query?: string;
-  facets?: Partial<Record<FacetName, string>>;
+  facets?: Partial<Record<FacetName, string | FilterValue[]>>;
   filters?: SessionListFilters;
   sortField: SessionSortField;
   sortDirection: 'asc' | 'desc';
   page: number;
   perPage: number;
+  /** The index expressions the summaries are read from: this cluster's and the remote clusters'. */
+  indices: DigitalExperienceIndices;
 }
 
 /** A summary as read back; written by the summaries task, so missing fields are defensive. */
 export type StoredSessionDocument = Partial<SessionDocument>;
 
 const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
-
-/** Sessions that overlap the [start, end] range. */
-export const sessionOverlapFilters = ({
-  start,
-  end,
-}: Pick<ListSessionsParams, 'start' | 'end'>): QueryDslQueryContainer[] => [
-  { range: { start_time: { lte: end } } },
-  { range: { end_time: { gte: start } } },
-];
 
 /** Sessions of `serviceName` and the environment that overlap the [start, end] range. */
 export const sessionScopeFilters = ({
@@ -106,39 +123,120 @@ export const sessionScopeFilters = ({
   environmentFilter([ENVIRONMENT_FIELD], environment),
 ];
 
-/** Sessions with the search term anywhere in their id, user, user agent, geo or pages. */
+/** Sessions without a user: an empty one is not stored. */
+const WITHOUT_USER: QueryDslQueryContainer = {
+  bool: { must_not: { exists: { field: 'user.key' } } },
+};
+
+/**
+ * Sessions with the search term anywhere in their id, user, user agent, geo or pages. The term
+ * `anonymous` also lists the sessions without a user, as the table labels them, since an empty
+ * value is not part of the searched values.
+ */
 const searchFilter = (query: string | undefined): QueryDslQueryContainer[] => {
   const term = query?.trim().toLowerCase();
-  return term ? [{ wildcard: { search: { value: `*${escapeWildcard(term)}*` } } }] : [];
+  if (!term) return [];
+  const matchesValues: QueryDslQueryContainer = {
+    wildcard: { search: { value: `*${escapeWildcard(term)}*` } },
+  };
+  if (term !== ANONYMOUS_SEARCH_TERM) return [matchesValues];
+  return [
+    {
+      bool: {
+        should: [matchesValues, WITHOUT_USER],
+        minimum_should_match: 1,
+      },
+    },
+  ];
+};
+
+/**
+ * The fields an entry page matches: the path the session started on, or its route, as Top pages
+ * names a page, so a page of Top pages opens the sessions that started on it.
+ */
+const ENTRY_PAGE_FIELDS = [SESSION_FACET_FIELDS.entryPages, 'entry_route'] as const;
+
+const matchesEntryPage = (values: string[]): QueryDslQueryContainer => ({
+  bool: {
+    should: ENTRY_PAGE_FIELDS.map((field) => ({ terms: { [field]: values } })),
+    minimum_should_match: 1,
+  },
+});
+
+const entryPageClauses = (selection: string | FilterValue[]): QueryDslQueryContainer[] => {
+  if (typeof selection === 'string') return [matchesEntryPage([selection])];
+  const { include, exclude } = partitionFilterValues(selection);
+  return [
+    ...(include.length ? [matchesEntryPage(include)] : []),
+    ...(exclude.length ? [{ bool: { must_not: [matchesEntryPage(exclude)] } }] : []),
+  ];
+};
+
+/**
+ * A facet's values and the count of each selected value. An entry page is counted as the list
+ * matches it, by its path or its route, so a route opened from Top pages isn't counted as 0.
+ */
+const facetAggregationsOf = (name: FacetName, selection?: string | FilterValue[]) => {
+  const aggs = facetAggregations(SESSION_FACET_FIELDS[name], FACET_SIZE, selection);
+  if (name !== 'entryPages' || !aggs.selected || !selection) return aggs;
+  const keys = typeof selection === 'string' ? [selection] : selection.map(({ value }) => value);
+  const filters = Object.fromEntries(keys.map((key) => [key, matchesEntryPage([key])]));
+  return { ...aggs, selected: { filters: { filters, keyed: false } } };
 };
 
 const facetFilters = (
   facets: ListSessionsParams['facets'] = {},
   exclude?: FacetName
 ): QueryDslQueryContainer[] =>
-  (Object.keys(SESSION_FACET_FIELDS) as FacetName[])
-    .filter((name) => name !== exclude && facets[name])
-    .map((name) => ({ term: { [SESSION_FACET_FIELDS[name]]: facets[name] } }));
+  (Object.keys(SESSION_FACET_FIELDS) as FacetName[]).flatMap<QueryDslQueryContainer>((name) => {
+    const selection = facets[name];
+    if (name === exclude || !selection) return [];
+    if (name === 'entryPages') return entryPageClauses(selection);
+    const field = SESSION_FACET_FIELDS[name];
+    if (typeof selection === 'string') return [{ term: { [field]: selection } }];
+    const { include, exclude: excluded } = partitionFilterValues(selection);
+    return [
+      ...(include.length ? [{ terms: { [field]: include } }] : []),
+      ...(excluded.length ? [{ bool: { must_not: [{ terms: { [field]: excluded } }] } }] : []),
+    ];
+  });
 
 const atLeastOne = (field: string): QueryDslQueryContainer => ({ range: { [field]: { gte: 1 } } });
 const WITH_JS_ERRORS = atLeastOne('js_error_count');
 const WITH_FAILED_REQUESTS = atLeastOne('http_failed_request_count');
 const WITH_FRUSTRATION = atLeastOne('frustration_count');
+const WITH_REPLAY: QueryDslQueryContainer = { term: { has_replay: true } };
 
-const sessionFilters = ({
+/** The issue the KPI tiles and the chart count sessions by; the list filters by the selected ones. */
+const issueFilters = ({
   withJsErrors,
   withFailedRequests,
   withFrustration,
-  frustrationTarget,
-  frustrationPage,
-  minDurationMs,
-  maxDurationMs,
 }: SessionListFilters = {}): QueryDslQueryContainer[] => [
   ...(withJsErrors ? [WITH_JS_ERRORS] : []),
   ...(withFailedRequests ? [WITH_FAILED_REQUESTS] : []),
   ...(withFrustration ? [WITH_FRUSTRATION] : []),
+];
+
+const sessionFilters = (
+  {
+    withReplay,
+    withoutUser,
+    frustrationTarget,
+    frustrationPage,
+    visitedPage,
+    minDurationMs,
+    maxDurationMs,
+    ...issues
+  }: SessionListFilters = {},
+  { withIssues = true }: { withIssues?: boolean } = {}
+): QueryDslQueryContainer[] => [
+  ...(withIssues ? issueFilters(issues) : []),
+  ...(withReplay ? [WITH_REPLAY] : []),
+  ...(withoutUser ? [WITHOUT_USER] : []),
   ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
   ...(frustrationPage ? [{ term: { frustration_pages: frustrationPage } }] : []),
+  ...(visitedPage ? [{ term: { journey_routes: visitedPage } }] : []),
   ...(minDurationMs !== undefined || maxDurationMs !== undefined
     ? [
         {
@@ -156,10 +254,21 @@ const sessionFilters = ({
 /** The listed sessions: selected filters and facets. */
 const listedFilter = (
   { facets, filters }: Pick<ListSessionsParams, 'facets' | 'filters'>,
-  exclude?: FacetName
+  exclude?: FacetName,
+  options?: { withIssues?: boolean }
 ): QueryDslQueryContainer => ({
-  bool: { filter: [...sessionFilters(filters), ...facetFilters(facets, exclude)] },
+  bool: { filter: [...sessionFilters(filters, options), ...facetFilters(facets, exclude)] },
 });
+
+/** Keep the same denominator as issue filters are combined. */
+const unselectedFilter = (params: Pick<ListSessionsParams, 'facets' | 'filters'>) =>
+  listedFilter(params, undefined, { withIssues: false });
+
+const KPI_AGGS = {
+  with_js_errors: { filter: WITH_JS_ERRORS },
+  with_failed_requests: { filter: WITH_FAILED_REQUESTS },
+  with_frustration: { filter: WITH_FRUSTRATION },
+} as const;
 
 /** `unmapped_type` keeps a sort on the field from failing on an index created before its mapping. */
 const sortOf = ({
@@ -175,59 +284,96 @@ const sortOf = ({
   { 'session.id': 'asc' },
 ];
 
-const vitalAggregationName = (vital: CoreWebVital) => `vital_${vital}` as const;
-
 export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequest => {
   // Elasticsearch rejects `from + size` past the result window, so a later page is empty instead.
   const from = Math.min(params.page * params.perPage, MAX_RESULT_WINDOW);
   const size = Math.max(0, Math.min(params.perPage, MAX_RESULT_WINDOW - from));
+  // The environment picker must still offer the other environments of this application.
+  const inEnvironment = (filter: QueryDslQueryContainer): QueryDslQueryContainer =>
+    params.environment
+      ? { bool: { filter: [environmentFilter([ENVIRONMENT_FIELD], params.environment), filter] } }
+      : filter;
   const facetAggs = Object.fromEntries(
     (Object.keys(SESSION_FACET_FIELDS) as FacetName[]).map((name) => [
       name,
       {
         // Each facet ignores its own selection so its other values stay selectable.
-        filter: listedFilter(params, name),
-        aggs: { values: { terms: { field: SESSION_FACET_FIELDS[name], size: FACET_SIZE } } },
+        filter: inEnvironment(listedFilter(params, name)),
+        aggs: facetAggregationsOf(name, params.facets?.[name]),
       },
     ])
   );
 
   return {
-    index: SESSIONS_INDEX_PATTERN,
+    index: params.indices.browserSessions,
     ignore_unavailable: true,
     allow_no_indices: true,
     track_total_hits: true,
     from,
     size,
     sort: sortOf(params),
-    query: { bool: { filter: [...sessionScopeFilters(params), ...searchFilter(params.query)] } },
-    post_filter: listedFilter(params),
+    query: {
+      bool: {
+        filter: [
+          ...sessionScopeFilters({ ...params, environment: undefined }),
+          ...searchFilter(params.query),
+        ],
+      },
+    },
+    post_filter: inEnvironment(listedFilter(params)),
     aggs: {
       ...facetAggs,
-      kpis: {
-        filter: listedFilter(params),
-        aggs: {
-          median_duration: percentileOf('duration_ms', 50),
-          avg_page_views: { avg: { field: 'page_view_count' } },
-          // Bounce rate is over sessions with a page view; without one there was no page to leave.
-          with_page_views: { filter: atLeastOne('page_view_count') },
-          bounced: { filter: { term: { bounced: true } } },
-          with_js_errors: { filter: WITH_JS_ERRORS },
-          with_failed_requests: { filter: WITH_FAILED_REQUESTS },
-          with_frustration: { filter: WITH_FRUSTRATION },
-          ...Object.fromEntries(
-            CORE_WEB_VITALS.map((vital) => [
-              vitalAggregationName(vital),
-              p75Of(`web_vitals.${vital}`),
-            ])
-          ),
+      environments: {
+        terms: {
+          field: ENVIRONMENT_FIELD,
+          size: MAX_ENVIRONMENTS,
+          missing: ENVIRONMENT_NOT_DEFINED_VALUE,
         },
       },
+      kpis: { filter: inEnvironment(unselectedFilter(params)), aggs: KPI_AGGS },
     },
   };
 };
 
-export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => {
+/** Keep the previous period aligned, excluding the same unsummarized tail from both periods. */
+export const previousPeriodOf = ({
+  start,
+  end,
+  comparisonLagMs = 0,
+}: Pick<ListSessionsParams, 'start' | 'end'> & { comparisonLagMs?: number }): Pick<
+  ListSessionsParams,
+  'start' | 'end'
+> => {
+  const startMs = Date.parse(start);
+  return {
+    start: new Date(startMs - (Date.parse(end) - startMs)).toISOString(),
+    end: new Date(startMs - comparisonLagMs).toISOString(),
+  };
+};
+
+export const buildPreviousKpisRequest = (
+  params: ListSessionsParams,
+  period: Pick<ListSessionsParams, 'start' | 'end'>
+): SearchRequest => ({
+  index: params.indices.browserSessions,
+  ignore_unavailable: true,
+  allow_no_indices: true,
+  track_total_hits: true,
+  size: 0,
+  query: {
+    bool: {
+      filter: [
+        ...sessionScopeFilters({ ...params, ...period }),
+        ...searchFilter(params.query),
+        unselectedFilter(params),
+      ],
+    },
+  },
+  aggs: KPI_AGGS,
+});
+
+/** The summary a stored document holds, found in `index`, whose cluster prefix names where it lives. */
+export const toSessionSummary = (doc: StoredSessionDocument, index?: string): SessionSummary => {
   const webVitals = emptyWebVitals();
   for (const vital of CORE_WEB_VITALS) {
     webVitals[vital] = numberOr(doc.web_vitals?.[vital], null);
@@ -257,7 +403,13 @@ export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => 
     entryPage: stringOrNull(doc.entry_page),
     exitPage: stringOrNull(doc.exit_page),
     journey: Array.isArray(doc.journey) ? doc.journey : [],
+    jsErrorPages: doc.js_error_pages ?? [],
+    failedRequestPages: doc.failed_request_pages ?? [],
+    frustrationPages: doc.frustration_pages ?? [],
     environment: stringOrNull(doc.environment),
+    release: stringOrNull(doc.service?.version),
+    cluster: (index && clusterOfIndex(index)) || null,
+    kibanaUrl: stringOrNull(doc.kibana_url),
     user: stringOrNull(doc.user?.key),
     userAgent: {
       browser: stringOrNull(doc.user_agent?.browser),
@@ -274,75 +426,188 @@ export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => 
   };
 };
 
-interface FacetAggregation {
-  values: CountedTermsAggregation;
-}
-
 interface DocCount {
   doc_count: number;
 }
 
+export interface KpiAggs {
+  with_js_errors: DocCount;
+  with_failed_requests: DocCount;
+  with_frustration: DocCount;
+}
+
 export type ListSessionsAggs = Record<FacetName, FacetAggregation> & {
-  kpis: DocCount & {
-    median_duration: PercentilesAggregation;
-    avg_page_views: { value: number | null };
-    with_page_views: DocCount;
-    bounced: DocCount;
-    with_js_errors: DocCount;
-    with_failed_requests: DocCount;
-    with_frustration: DocCount;
-  } & Record<ReturnType<typeof vitalAggregationName>, PercentilesAggregation>;
+  kpis: DocCount & KpiAggs;
+  environments?: TermsAggregation;
 };
+
+const kpiCountsOf = (
+  kpis: (KpiAggs & Partial<DocCount>) | undefined,
+  totalSessions: number | undefined = kpis?.doc_count
+): SessionListKpiCounts => ({
+  totalSessions: totalSessions ?? 0,
+  sessionsWithJsErrors: kpis?.with_js_errors.doc_count ?? 0,
+  sessionsWithFailedRequests: kpis?.with_failed_requests.doc_count ?? 0,
+  sessionsWithFrustration: kpis?.with_frustration.doc_count ?? 0,
+});
 
 export const parseListSessionsResponse = (
   response: SearchResponse<StoredSessionDocument, ListSessionsAggs>,
-  { page, perPage }: Pick<ListSessionsParams, 'page' | 'perPage'>
+  { page, perPage }: Pick<ListSessionsParams, 'page' | 'perPage'>,
+  previous: SearchResponse<StoredSessionDocument, KpiAggs> | undefined
 ): SessionListResponse => {
   const aggs = response.aggregations;
-  const kpis = aggs?.kpis;
-  const sessionsWithPageViews = kpis?.with_page_views.doc_count ?? 0;
-  const webVitals = emptyWebVitals();
-  for (const vital of CORE_WEB_VITALS) {
-    const aggregation = kpis?.[vitalAggregationName(vital)];
-    webVitals[vital] = aggregation ? getPercentile(aggregation) : null;
-  }
 
   return {
     // A summary without ids can't be opened; the task skips empty ids, so this is defensive.
-    sessions: response.hits.hits.flatMap(({ _source: doc }) =>
-      doc?.session?.id && doc.service?.name ? [toSessionSummary(doc)] : []
+    sessions: response.hits.hits.flatMap(({ _source: doc, _index: index }) =>
+      doc?.session?.id && doc.service?.name ? [toSessionSummary(doc, index)] : []
     ),
     total: totalHitsOf(response.hits.total),
+    environments: sortEnvironments(bucketKeys(aggs?.environments)),
     page,
     perPage,
-    retentionDays: SESSIONS_LOOKBACK_DAYS,
     facets: {
-      browsers: bucketCounts(aggs?.browsers.values),
-      os: bucketCounts(aggs?.os.values),
-      countries: bucketCounts(aggs?.countries.values),
-      entryPages: bucketCounts(aggs?.entryPages.values),
+      browsers: selectableBuckets(aggs?.browsers, 'browser'),
+      os: selectableBuckets(aggs?.os, 'os'),
+      countries: selectableBuckets(aggs?.countries, 'country'),
+      appVersions: selectableBuckets(aggs?.appVersions, 'appVersion'),
+      entryPages: selectableBuckets(aggs?.entryPages, 'entryPage'),
     },
     kpis: {
-      totalSessions: kpis?.doc_count ?? 0,
-      medianDurationMs: kpis ? getPercentile(kpis.median_duration) : null,
-      avgPageViews: numberOr(kpis?.avg_page_views.value, null),
-      bounceRate:
-        sessionsWithPageViews > 0 ? (kpis?.bounced.doc_count ?? 0) / sessionsWithPageViews : null,
-      sessionsWithJsErrors: kpis?.with_js_errors.doc_count ?? 0,
-      sessionsWithFailedRequests: kpis?.with_failed_requests.doc_count ?? 0,
-      sessionsWithFrustration: kpis?.with_frustration.doc_count ?? 0,
-      webVitals,
+      ...kpiCountsOf(aggs?.kpis),
+      previous: previous
+        ? kpiCountsOf(previous.aggregations, totalHitsOf(previous.hits.total))
+        : null,
     },
   };
 };
 
-/** Queries the sessions index as the given (current) user. */
 export const listSessions = async (
   client: ElasticsearchClient,
-  params: ListSessionsParams
+  params: ListSessionsParams & { summariesFrom: number | null; comparisonLagMs?: number }
 ): Promise<SessionListResponse> => {
-  const response = await client.search<StoredSessionDocument, ListSessionsAggs>(
-    buildListSessionsRequest(params)
+  const period = previousPeriodOf(params);
+  const compare = params.summariesFrom !== null && Date.parse(period.start) >= params.summariesFrom;
+  const [response, previous] = await Promise.all([
+    client.search<StoredSessionDocument, ListSessionsAggs>(buildListSessionsRequest(params)),
+    compare
+      ? client.search<StoredSessionDocument, KpiAggs>(buildPreviousKpisRequest(params, period))
+      : undefined,
+  ]);
+  return parseListSessionsResponse(response, params, previous);
+};
+
+const HISTOGRAM_TARGET_BUCKETS = 60;
+const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const HISTOGRAM_INTERVALS_MS = [
+  10 * SECOND_MS,
+  30 * SECOND_MS,
+  MINUTE_MS,
+  5 * MINUTE_MS,
+  10 * MINUTE_MS,
+  30 * MINUTE_MS,
+  HOUR_MS,
+  3 * HOUR_MS,
+  12 * HOUR_MS,
+  24 * HOUR_MS,
+] as const;
+
+/** The shortest interval that keeps the range to about 60 buckets. */
+export const histogramIntervalOf = ({
+  start,
+  end,
+}: Pick<ListSessionsParams, 'start' | 'end'>): number => {
+  const rangeMs = Date.parse(end) - Date.parse(start);
+  return (
+    HISTOGRAM_INTERVALS_MS.find((interval) => rangeMs / interval <= HISTOGRAM_TARGET_BUCKETS) ??
+    HISTOGRAM_INTERVALS_MS[HISTOGRAM_INTERVALS_MS.length - 1]
   );
-  return parseListSessionsResponse(response, params);
+};
+
+export type SessionsHistogramParams = Omit<
+  ListSessionsParams,
+  'sortField' | 'sortDirection' | 'page' | 'perPage'
+>;
+
+/** Highlight the selected intersection, or technical failures when no issue is selected. */
+export const buildSessionsHistogramRequest = (params: SessionsHistogramParams): SearchRequest => {
+  const selected = issueFilters(params.filters);
+  const interval = histogramIntervalOf(params);
+  const firstBucket = Math.floor(Date.parse(params.start) / interval) * interval;
+  const end = Date.parse(params.end);
+  const aggs = {
+    with_issues: {
+      filter: {
+        bool: selected.length
+          ? { filter: selected }
+          : { should: [WITH_JS_ERRORS, WITH_FAILED_REQUESTS], minimum_should_match: 1 },
+      },
+    },
+  };
+  return {
+    index: params.indices.browserSessions,
+    ignore_unavailable: true,
+    allow_no_indices: true,
+    size: 0,
+    track_total_hits: false,
+    query: {
+      bool: {
+        filter: [
+          ...sessionScopeFilters(params),
+          ...searchFilter(params.query),
+          unselectedFilter(params),
+        ],
+      },
+    },
+    aggs: {
+      // Count sessions already active before the first bucket without generating earlier buckets.
+      already_active: {
+        filter: { range: { start_time: { lt: firstBucket } } },
+        aggs,
+      },
+      sessions_over_time: {
+        date_histogram: {
+          field: 'start_time',
+          fixed_interval: `${interval}ms`,
+          min_doc_count: 0,
+          extended_bounds: { min: firstBucket, max: end },
+          hard_bounds: { min: firstBucket, max: end + interval },
+        },
+        aggs,
+      },
+    },
+  };
+};
+
+interface HistogramCounts extends DocCount {
+  with_issues: DocCount;
+}
+
+interface HistogramAggs {
+  already_active: HistogramCounts;
+  sessions_over_time: {
+    buckets: Array<HistogramCounts & { key: number }>;
+  };
+}
+
+export const getSessionsHistogram = async (
+  client: ElasticsearchClient,
+  params: SessionsHistogramParams
+): Promise<SessionsHistogramResponse> => {
+  const response = await client.search<StoredSessionDocument, HistogramAggs>(
+    buildSessionsHistogramRequest(params)
+  );
+  const active = response.aggregations?.already_active;
+  return {
+    intervalMs: histogramIntervalOf(params),
+    buckets: (response.aggregations?.sessions_over_time.buckets ?? []).map((bucket, index) => ({
+      timestamp: bucket.key,
+      sessions: bucket.doc_count + (index === 0 && active ? active.doc_count : 0),
+      withIssues:
+        bucket.with_issues.doc_count + (index === 0 && active ? active.with_issues.doc_count : 0),
+    })),
+  };
 };

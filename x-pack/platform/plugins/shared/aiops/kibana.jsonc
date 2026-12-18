@@ -15,6 +15,7 @@
     "requiredPlugins": [
       "charts",
       "data",
+      "esql",
       "lens",
       "licensing",
       "uiActions",
@@ -36,7 +37,6 @@
     "requiredBundles": [
       "fieldFormats",
       "kibanaReact",
-      "kibanaUtils",
       "cases",
       "savedSearch",
       "savedObjectsFinder",

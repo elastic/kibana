@@ -38,7 +38,7 @@ test.describe('Lens Convert to ES|QL', { tag: '@local-stateful-classic' }, () =>
     const { dashboard } = pageObjects;
 
     await dashboard.openDashboardWithIdInEditMode(testData.ESQL_CONVERSION_DASHBOARD_ID);
-    await dashboard.waitForPanelsToLoad(4);
+    await dashboard.waitForPanelsToLoad(5);
   });
 
   test.afterAll(async ({ kbnClient, uiSettings, apiServices }) => {

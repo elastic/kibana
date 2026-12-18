@@ -35,7 +35,7 @@ import type {
   WorkflowStatsDto,
 } from '@kbn/workflows';
 import { computeRetryDelayMs } from '@kbn/workflows';
-import { WORKFLOWS_PAGES_ENABLED_SETTING_ID } from '@kbn/workflows/common/constants';
+import { WORKFLOWS_FORMS_ENABLED_SETTING_ID } from '@kbn/workflows/common/constants';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import type { ManagedWorkflowId } from '@kbn/workflows/managed';
 import type { ManagedFilter } from '@kbn/workflows/server';
@@ -82,35 +82,35 @@ import type {
   SearchStepExecutionsParams,
 } from './workflows_management_api';
 
+import type { WorkflowFormStatus } from '../../common/forms';
 import type {
   RestoreWorkflowVersionResponseDto,
   WorkflowChangesHistoryResponse,
 } from '../../common/lib/workflow_change_history/types';
 import type { WorkflowLookupItem } from '../../common/lib/workflow_dependents/types';
-import type { WorkflowPageStatus } from '../../common/pages';
+import type { WorkflowFormObjectRef } from '../forms/form_secret';
+import type { WorkflowFormDto } from '../forms/types';
+import type { WorkflowFormsClient } from '../forms/workflow_forms_client';
+import type {
+  WorkflowFormsService,
+  WorkflowFormsServiceStart,
+} from '../forms/workflow_forms_service';
 import { getAuthenticatedUser } from '../lib/get_user';
 import { getHistoryForWorkflow } from '../lib/get_workflow_change_history';
-import { getWorkflowPageStatus } from '../lib/get_workflow_page_status';
+import { getWorkflowFormStatus } from '../lib/get_workflow_form_status';
 import {
   MANAGED_INSTALL_MAX_RETRIES,
   MANAGED_INSTALL_RETRY_DELAY,
   waitUnlessAborted,
 } from '../lib/managed_install_retry';
-import { resolveWorkflowPage } from '../lib/resolve_workflow_page';
-import type { ResolveWorkflowPageResult } from '../lib/resolve_workflow_page';
+import { resolveWorkflowForm } from '../lib/resolve_workflow_form';
+import type { ResolveWorkflowFormResult } from '../lib/resolve_workflow_form';
 import { isTransientEsError } from '../lib/transient_es_errors';
 import {
   type ManagedInstallReadinessResult,
   waitForManagedWorkflowInstallReadiness,
 } from '../lib/wait_for_managed_workflow_install_readiness';
 import { WorkflowsElasticsearchUnavailableError } from '../lib/workflows_elasticsearch_unavailable_error';
-import type { WorkflowPageRef } from '../pages/page_secret';
-import type { WorkflowPageDto } from '../pages/types';
-import type { WorkflowPagesClient } from '../pages/workflow_pages_client';
-import type {
-  WorkflowPagesService,
-  WorkflowPagesServiceStart,
-} from '../pages/workflow_pages_service';
 import { ManagedWorkflowsService } from '../services/managed_workflows_service';
 import type { HitlStepClaim } from '../services/mark_step_as_responded_updater';
 import { WorkflowAccessControlService } from '../services/workflow_access_control';
@@ -121,9 +121,7 @@ import {
   WorkflowCrudService,
 } from '../services/workflow_crud_service';
 import type {
-  ProcessedWaitForInputFacets,
-  ProcessedWaitForInputFilters,
-  WaitForInputListResult,
+  DescendantExecutionStatusCountsParams,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -186,6 +184,8 @@ export interface SearchWorkflowExecutionsParams {
   startedBefore?: string;
   /** Opaque `search_after` sort values from a prior page. */
   searchAfter?: estypes.FieldValue[];
+  /** Leaves out managed executions, for callers without the managed execution read privilege. */
+  excludeManagedExecutions?: boolean;
 }
 
 export class WorkflowsService {
@@ -202,7 +202,7 @@ export class WorkflowsService {
   private executionQueryService!: WorkflowExecutionQueryService;
   private searchService!: WorkflowSearchService;
   private crudService!: WorkflowCrudService;
-  private pages?: WorkflowPagesServiceStart;
+  private forms?: WorkflowFormsServiceStart;
   private accessControlService?: WorkflowAccessControlService;
   private managedWorkflowsService!: ManagedWorkflowsService;
   private readonly changeHistoryService: WorkflowChangeHistoryService;
@@ -220,8 +220,8 @@ export class WorkflowsService {
     public readonly plugins: WorkflowsServerPluginSetupDeps,
     private readonly logger: Logger,
     public readonly kibanaVersion: string,
-    /** Set up by the plugin. Without it, workflows have no pages. */
-    private readonly pagesService?: WorkflowPagesService
+    /** Set up by the plugin. Without it, workflows have no forms. */
+    private readonly formsService?: WorkflowFormsService
   ) {
     this.changeHistoryService = new WorkflowChangeHistoryService(logger, kibanaVersion);
     this.initPromise = this.initialize(core);
@@ -306,10 +306,10 @@ export class WorkflowsService {
           accessControlFilter: await access.readFilter(request),
         });
       },
-      pagesEnabled: this.pagesService !== undefined,
+      formsEnabled: this.formsService !== undefined,
     });
 
-    const { workflowExecutionsDataClient, stepExecutionsDataClient } =
+    const { workflowExecutionsDataClient, stepExecutionsDataClient, executionsIoDataClient } =
       this.workflowsExecutionEngine.__internalStorage;
     this.workflowExecutionsDataClient = workflowExecutionsDataClient;
 
@@ -318,6 +318,7 @@ export class WorkflowsService {
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
+      executionsIoDataClient,
       workflowEventLoggerService: this.workflowsExecutionEngine.workflowEventLoggerService,
     });
 
@@ -326,27 +327,28 @@ export class WorkflowsService {
       workflowStorage: this.workflowStorage,
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
+      userProfile: coreStart.userProfile,
     });
 
     await this.initializeChangeHistoryService(coreStart);
 
-    this.pages = this.pagesService?.start({
+    this.forms = this.formsService?.start({
       core: coreStart,
       encryptedSavedObjects: pluginsStart.encryptedSavedObjects,
       authz: pluginsStart.security?.authz,
-      getSpaceId: (request) => this.plugins.spaces.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       assertWorkflowAccess: async ({ workflowId, spaceId }, operation, request) => {
         const workflow = await this.getWorkflow(workflowId, spaceId);
         if (!workflow) throw new WorkflowNotFoundError(workflowId);
         await (await this.getAccessControl()).assertAccess(workflow, operation, request);
       },
       audit: new WorkflowManagementAuditLog({ service: this }),
-      logger: this.logger.get('pages'),
+      logger: this.logger.get('forms'),
     });
 
     this.crudService = new WorkflowCrudService({
       authz: this.pluginsStart.security?.authz,
-      getSpaceId: (request) => this.plugins.spaces.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       getServiceAccountBindings: () => this.workflowsExecutionEngine.serviceAccountBindings,
       logger: this.logger,
       workflowStorage: this.workflowStorage,
@@ -359,7 +361,7 @@ export class WorkflowsService {
       changeHistoryService: this.changeHistoryService,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
-      pagesSystemClient: this.pages?.getSystemClient(),
+      formsSystemClient: this.forms?.getSystemClient(),
     });
 
     this.managedWorkflowsService = new ManagedWorkflowsService({
@@ -391,60 +393,60 @@ export class WorkflowsService {
     return this.pluginsStart;
   }
 
-  /** Page operations for one request. Checks the caller's privileges and the workflow ACL. */
-  public async getPagesClient(request: KibanaRequest): Promise<WorkflowPagesClient> {
+  /** Form operations for one request. Checks the caller's privileges and the workflow ACL. */
+  public async getFormsClient(request: KibanaRequest): Promise<WorkflowFormsClient> {
     await this.ensureInitialized();
-    if (!this.pages) throw new Error('Workflow pages are not set up');
-    return this.pages.getClient({ request });
+    if (!this.forms) throw new Error('Workflow forms are not set up');
+    return this.forms.getClient({ request });
   }
 
-  /** Returns the workflow behind a page URL, or why the page must not run. */
-  public async resolveWorkflowPage(
-    ref: WorkflowPageRef,
+  /** Returns the workflow behind a form URL, or why the form must not run. */
+  public async resolveWorkflowForm(
+    form: WorkflowFormObjectRef,
     secret: string
-  ): Promise<ResolveWorkflowPageResult> {
+  ): Promise<ResolveWorkflowFormResult> {
     await this.ensureInitialized();
-    if (!this.pages) throw new Error('Workflow pages are not set up');
-    return resolveWorkflowPage(
+    if (!this.forms) throw new Error('Workflow forms are not set up');
+    return resolveWorkflowForm(
       {
-        getWorkflowSource: (id, spaceId) =>
-          this.crudService.getWorkflowDocumentSource(id, spaceId, { includeGlobal: false }),
-        pagesSystemClient: this.pages.getSystemClient(),
+        getWorkflowSource: (id, workflowSpaceId) =>
+          this.crudService.getWorkflowDocumentSource(id, workflowSpaceId, { includeGlobal: false }),
+        formsSystemClient: this.forms.getSystemClient(),
         serviceAccountBindings: this.workflowsExecutionEngine.serviceAccountBindings,
       },
-      { ref, secret }
+      { form, secret }
     );
   }
 
-  /** Lists every reason a page does not serve. The caller must have read the page already. */
-  public async getWorkflowPageStatus(
-    page: WorkflowPageDto,
+  /** Lists every reason a form does not serve. The caller must have read the form already. */
+  public async getWorkflowFormStatus(
+    form: WorkflowFormDto,
     spaceId: string
-  ): Promise<WorkflowPageStatus> {
+  ): Promise<WorkflowFormStatus> {
     await this.ensureInitialized();
-    if (!this.pages) throw new Error('Workflow pages are not set up');
-    const { canEncrypt } = this.pages;
-    const workflow = await this.crudService.getWorkflowDocumentSource(page.workflowId, spaceId, {
+    if (!this.forms) throw new Error('Workflow forms are not set up');
+    const { canEncrypt } = this.forms;
+    const workflow = await this.crudService.getWorkflowDocumentSource(form.workflowId, spaceId, {
       includeGlobal: false,
     });
-    if (!workflow) throw new WorkflowNotFoundError(page.workflowId);
-    return getWorkflowPageStatus(
+    if (!workflow) throw new WorkflowNotFoundError(form.workflowId);
+    return getWorkflowFormStatus(
       {
-        arePagesEnabled: () => this.arePagesEnabled(),
+        areFormsEnabled: () => this.areFormsEnabled(),
         canEncrypt,
         serviceAccountBindings: this.workflowsExecutionEngine.serviceAccountBindings,
       },
-      { page, workflow, spaceId }
+      { form, workflow, spaceId }
     );
   }
 
-  /** Reads the global page kill switch. Read on every page request, so it needs no restart. */
-  public async arePagesEnabled(): Promise<boolean> {
+  /** Reads the global form kill switch. Read on every form request, so it needs no restart. */
+  public async areFormsEnabled(): Promise<boolean> {
     await this.ensureInitialized();
     const client = this.coreStart.savedObjects.getUnsafeInternalClient();
     return this.coreStart.uiSettings
       .globalAsScopedToClient(client)
-      .get<boolean>(WORKFLOWS_PAGES_ENABLED_SETTING_ID);
+      .get<boolean>(WORKFLOWS_FORMS_ENABLED_SETTING_ID);
   }
 
   public async getAccessControl(): Promise<WorkflowAccessControlService> {
@@ -711,6 +713,14 @@ export class WorkflowsService {
     return this.executionQueryService.getWorkflowExecutionStatuses(executionIds, spaceId);
   }
 
+  public async getDescendantExecutionStatusCounts(
+    params: DescendantExecutionStatusCountsParams,
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    await this.ensureInitialized();
+    return this.executionQueryService.getDescendantExecutionStatusCounts(params, spaceId);
+  }
+
   public async getChildWorkflowExecutions(
     parentExecutionId: string,
     spaceId: string
@@ -751,53 +761,13 @@ export class WorkflowsService {
     return this.executionQueryService.searchExecutionsView(params, spaceId);
   }
 
-  public async listWaitingForInputSteps(
-    spaceId: string,
-    pagination: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } = {}
-  ): Promise<WaitForInputListResult> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listWaitingForInputSteps(spaceId, pagination);
-  }
-
-  public async listProcessedWaitForInputSteps(
-    spaceId: string,
-    options: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } & ProcessedWaitForInputFilters = {}
-  ): Promise<WaitForInputListResult> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listProcessedWaitForInputSteps(spaceId, options);
-  }
-
-  /** Facet buckets for processed wait-for-input rows. */
-  public async listProcessedWaitForInputFacets(
-    spaceId: string,
-    options: {
-      maxBuckets?: number;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } = {}
-  ): Promise<ProcessedWaitForInputFacets> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listProcessedWaitForInputFacets(spaceId, options);
-  }
-
   public async markStepAsResponded(
     stepExecutionId: string,
     executionId: string,
     request: KibanaRequest,
     channel: string | undefined,
-    spaceId: string
+    spaceId: string,
+    options?: { refreshImmediately?: boolean }
   ): Promise<HitlStepClaim | null> {
     await this.ensureInitialized();
     // Resolve responder identity server-side so callers cannot spoof audit metadata.
@@ -806,7 +776,8 @@ export class WorkflowsService {
       stepExecutionId,
       executionId,
       { respondedBy, respondedAt: new Date().toISOString(), channel },
-      spaceId
+      spaceId,
+      options
     );
   }
 
@@ -883,7 +854,7 @@ export class WorkflowsService {
   }
 
   public getTriggerSchemaOptions(): TriggerSchemaOptions {
-    return { includePageTrigger: this.pagesService !== undefined };
+    return { includeFormTrigger: this.formsService !== undefined };
   }
 
   public async getRegisteredCustomTriggerDefinitions(): Promise<ServerTriggerDefinition[]> {

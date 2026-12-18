@@ -155,10 +155,10 @@ describe('getGeoJsonWithMeta', () => {
   const createSource = () =>
     new ESQLSource({
       esql: ESQL,
-      geoField: 'geo.coordinates',
-      narrowByGlobalSearch: false,
-      narrowByMapBounds: false,
-      narrowByGlobalTime: false,
+      geo_field: 'geo.coordinates',
+      narrow_by_global_search: false,
+      narrow_by_map_bounds: false,
+      narrow_by_global_time: false,
     });
 
   beforeEach(() => {
@@ -217,16 +217,33 @@ describe('getGeoJsonWithMeta', () => {
     });
     expect(mockSearch.mock.calls[0][0].params.params).toEqual([{ geotile: 9 }]);
   });
+
+  test('should pass cache metadata to the inspector', async () => {
+    const rawResponse = makeEsqlResponse(1);
+    mockSearch.mockReturnValue(of({ rawResponse, requestParams: {}, isCached: true }));
+    const inspectorAdapters = makeInspectorAdapters();
+
+    await createSource().getGeoJsonWithMeta(
+      'test',
+      requestMeta as any,
+      jest.fn(),
+      jest.fn(),
+      inspectorAdapters as any
+    );
+
+    const { ok } = inspectorAdapters.requests.start.mock.results[0].value;
+    expect(ok).toHaveBeenCalledWith({ json: rawResponse, requestParams: {}, isCached: true });
+  });
 });
 
 describe('getSyncMeta', () => {
   const createSource = (esql: string) =>
     new ESQLSource({
       esql,
-      geoField: 'geo.coordinates',
-      narrowByGlobalSearch: false,
-      narrowByMapBounds: false,
-      narrowByGlobalTime: false,
+      geo_field: 'geo.coordinates',
+      narrow_by_global_search: false,
+      narrow_by_map_bounds: false,
+      narrow_by_global_time: false,
     });
   const GEOTILE_ESQL =
     'FROM logs | STATS count = COUNT(*) BY ST_GEOTILE(geo.coordinates, ?_geotile_precision)';
@@ -248,7 +265,7 @@ describe('getGeotilePrecision', () => {
   const createSource = (resolution?: GRID_RESOLUTION) =>
     new ESQLSource({
       esql: 'FROM logs | STATS BY ST_GEOTILE(geo.coordinates, ?_geotile_precision)',
-      geoField: 'geo.coordinates',
+      geo_field: 'geo.coordinates',
       resolution,
     });
 
@@ -274,7 +291,7 @@ describe('getGeotilePrecision', () => {
 describe('getGeohexPrecision', () => {
   const GEOHEX_ESQL = 'FROM logs | STATS BY ST_GEOHEX(geo.coordinates, ?_geohex_precision)';
   const createSource = (esql: string, resolution?: GRID_RESOLUTION) =>
-    new ESQLSource({ esql, geoField: 'geo.coordinates', resolution });
+    new ESQLSource({ esql, geo_field: 'geo.coordinates', resolution });
 
   test('should default to fine resolution', () => {
     expect(createSource(GEOHEX_ESQL).getSyncMeta({ zoom: 4.5 } as any)).toMatchObject({
@@ -304,7 +321,7 @@ describe('getGeohexPrecision', () => {
 describe('getGeohashPrecision', () => {
   const GEOHASH_ESQL = 'FROM logs | STATS BY ST_GEOHASH(geo.coordinates, ?_geohash_precision)';
   const createSource = (esql: string, resolution?: GRID_RESOLUTION) =>
-    new ESQLSource({ esql, geoField: 'geo.coordinates', resolution });
+    new ESQLSource({ esql, geo_field: 'geo.coordinates', resolution });
 
   test('should default to fine resolution', () => {
     expect(createSource(GEOHASH_ESQL).getSyncMeta({ zoom: 4.5 } as any)).toMatchObject({

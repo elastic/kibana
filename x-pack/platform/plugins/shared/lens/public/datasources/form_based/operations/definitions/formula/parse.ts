@@ -32,7 +32,7 @@ import { isFormulaIndexPatternColumn } from './formula';
 import { getColumnOrder } from '../../layer_helpers';
 
 /** @internal **/
-export function getManagedId(mainId: string, index: number) {
+function getManagedId(mainId: string, index: number) {
   return `${mainId}X${index}`;
 }
 

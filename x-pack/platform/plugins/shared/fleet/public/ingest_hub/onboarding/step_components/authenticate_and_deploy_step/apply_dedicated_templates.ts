@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { sendGetPackageInfoByKey, sendUpdatePackage } from '../../../..';
+import { sendGetPackageInfoByKey, sendUpdatePackage } from '../../../../hooks/use_request/epm';
 
 import type { DeployGroup } from './deploy_groups';
 

@@ -8,17 +8,38 @@
 import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { mapStatsResponse } from './map_stats_response';
-import type {
-  DestinationStatsView,
-  ProcessorInstanceStatsView,
-  SourceStatsView,
-  UnitStatsClient,
-} from './types';
+import type { DestinationStatsView, ProcessorInstanceStatsView, UnitStatsClient } from './types';
 
 const seconds = (value: number | null) => ({ value, unit: 's' });
 const items = (value: number | null) => ({ value, unit: '{item}' });
 const perSecond = (value: number | null) => ({ value, unit: '{item}', time_unit: 's' });
 const percent = (value: number | null) => ({ value, unit: '%' });
+const perSecondRequests = (value: number | null) => ({ value, unit: '{request}', time_unit: 's' });
+const requestFailure = (rate: number | null, percentage: number | null) => ({
+  rate: perSecondRequests(rate),
+  percentage: percent(percentage),
+});
+
+export const NO_REQUESTS: StreamsUnit.StatsSourceRequests = {
+  rate: perSecondRequests(null),
+  failed: {
+    ...requestFailure(null, null),
+    authentication: requestFailure(null, null),
+    authorization: requestFailure(null, null),
+    throttled: requestFailure(null, null),
+  },
+};
+
+const REFUSING_SOURCE_REQUESTS: StreamsUnit.StatsSourceRequests = {
+  rate: perSecondRequests(0.5),
+  failed: {
+    ...requestFailure(0.5, 100),
+    authentication: requestFailure(0.5, 100),
+    authorization: requestFailure(0, 0),
+    throttled: requestFailure(0, 0),
+    breakdown: [{ status_code: 401, ...requestFailure(0.5, 100) }],
+  },
+};
 
 const META: StreamsUnit.StatsMeta = {
   window: { start: '2026-10-27T12:00:00.000Z', end: '2026-10-27T12:15:00.000Z' },
@@ -142,12 +163,16 @@ const destinationResult = ({
 
 const sourceResult = ({
   acceptedRate = null,
+  requests = NO_REQUESTS,
   error,
-}: Partial<SourceStatsView> & {
+}: {
+  acceptedRate?: number | null;
+  requests?: StreamsUnit.StatsSourceRequests;
   error?: StreamsUnit.StatsError;
 } = {}): StreamsUnit.StatsSourceResult => ({
   ...(error ? { error } : {}),
   events: { accepted: { rate: perSecond(acceptedRate) } },
+  requests,
 });
 
 const processorInstance = ({
@@ -225,7 +250,8 @@ export type StatsFixtureScenario =
   | 'notFound'
   | 'authFailures'
   | 's3Failures'
-  | 'partialFailure';
+  | 'partialFailure'
+  | 'sourceFailures';
 
 export const STATS_FIXTURE_RESPONSES: Record<StatsFixtureScenario, StreamsUnit.StatsResponse> = {
   data: {
@@ -401,12 +427,67 @@ export const STATS_FIXTURE_RESPONSES: Record<StatsFixtureScenario, StreamsUnit.S
     },
     meta: META,
   },
+  // `otlp-input` refuses everything with a 401, `prw-input` has a few 401s and some 429s and 400s.
+  sourceFailures: {
+    components: {
+      destinations: {},
+      processors: {},
+      sources: {
+        'otlp-input': sourceResult({ acceptedRate: 0, requests: REFUSING_SOURCE_REQUESTS }),
+        'prw-input': sourceResult({
+          acceptedRate: 120,
+          requests: {
+            rate: perSecondRequests(2),
+            failed: {
+              ...requestFailure(0.34, 17),
+              authentication: requestFailure(0.04, 2),
+              authorization: requestFailure(0, 0),
+              throttled: requestFailure(0.2, 10),
+              breakdown: [
+                { status_code: 429, ...requestFailure(0.2, 10) },
+                { status_code: 400, ...requestFailure(0.1, 5) },
+                { status_code: 401, ...requestFailure(0.04, 2) },
+              ],
+            },
+            series: {
+              bucket_ms: 300000,
+              unit: '{request}',
+              points: [
+                {
+                  start: '2026-10-27T12:00:00.000Z',
+                  total: 600,
+                  failed: 72,
+                  authentication: 12,
+                  authorization: 0,
+                  throttled: 40,
+                },
+                {
+                  start: '2026-10-27T12:05:00.000Z',
+                  total: 600,
+                  failed: 102,
+                  authentication: 12,
+                  authorization: 0,
+                  throttled: 60,
+                },
+                {
+                  start: '2026-10-27T12:10:00.000Z',
+                  total: 600,
+                  failed: 132,
+                  authentication: 12,
+                  authorization: 0,
+                  throttled: 80,
+                },
+              ],
+            },
+          },
+        }),
+      },
+    },
+    meta: META,
+  },
 };
 
-/**
- * The response with the delivery series only on the destinations that ask for it, as the API
- * leaves it out of the others.
- */
+/** Keeps series only on the components that asked for them, as the API does. */
 const withRequestedSeries = (
   response: StreamsUnit.StatsResponse,
   components: StreamsUnit.StatsComponentRef[]
@@ -414,6 +495,11 @@ const withRequestedSeries = (
   const asked = new Set(
     components.flatMap((ref) =>
       ref.kind === 'destination' && ref.include?.delivery_series ? [ref.id] : []
+    )
+  );
+  const askedSources = new Set(
+    components.flatMap((ref) =>
+      ref.kind === 'source' && ref.include?.requests_series ? [ref.id] : []
     )
   );
 
@@ -425,6 +511,16 @@ const withRequestedSeries = (
         Object.entries(response.components.destinations).map(([id, { events, ...result }]) => {
           const { delivery, ...otherEvents } = events;
           return [id, { ...result, events: asked.has(id) && delivery ? events : otherEvents }];
+        })
+      ),
+      sources: Object.fromEntries(
+        Object.entries(response.components.sources).map(([id, { requests, ...result }]) => {
+          if (!requests) return [id, result];
+          const { series, ...otherRequests } = requests;
+          return [
+            id,
+            { ...result, requests: askedSources.has(id) && series ? requests : otherRequests },
+          ];
         })
       ),
     },

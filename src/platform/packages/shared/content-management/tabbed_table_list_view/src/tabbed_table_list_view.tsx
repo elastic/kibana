@@ -53,6 +53,10 @@ type TabbedTableListViewProps = Pick<
   rightSideItems?: EuiPageHeaderProps['rightSideItems'];
 };
 
+/**
+ * @deprecated Use `KibanaContentListPage` from `@kbn/content-list-page` for tabbed listings.
+ * @see {@link https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/content-management/content_list/kbn-content-list-page/README.md#tabbed-listing-pages | Content List tabbed listing guide}
+ */
 export const TabbedTableListView = ({
   title,
   description,
