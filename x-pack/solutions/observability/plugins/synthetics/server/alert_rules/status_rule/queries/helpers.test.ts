@@ -132,7 +132,11 @@ describe('helpers', () => {
       jest.useRealTimers();
     });
 
-    const pendingIds = (createdAt: string, cron?: typeof daily) => {
+    const pendingIds = (
+      createdAt: string,
+      cron?: typeof daily,
+      startedAtByLocation?: Record<string, string>
+    ) => {
       const monitor = {
         id: 'mon-1',
         type: 'synthetics-monitor',
@@ -155,7 +159,13 @@ describe('helpers', () => {
           upConfigs: {},
           downConfigs: {},
           monitorsData: {
-            'mon-1': { scheduleInMs: 1440 * 60000, locations: ['loc-1'], type: 'http', cron },
+            'mon-1': {
+              scheduleInMs: 1440 * 60000,
+              locations: ['loc-1'],
+              type: 'http',
+              cron,
+              startedAtByLocation,
+            },
           },
           monitors: [monitor] as any,
           logger,
@@ -172,8 +182,69 @@ describe('helpers', () => {
       expect(pendingIds('2026-12-15T14:30:00.000Z', daily)).toEqual(['mon-1-loc-1']);
     });
 
+    it('waits for the first run at a newly activated location on an older monitor', () => {
+      const created = '2026-11-01T00:00:00.000Z';
+      const activation = { 'loc-1': '2026-12-17T14:30:00.000Z' };
+      expect(pendingIds(created, daily, activation)).toEqual([]);
+      expect(pendingIds(created, daily, { 'loc-2': activation['loc-1'] })).toEqual(['mon-1-loc-1']);
+      jest.setSystemTime(new Date('2026-12-18T09:30:59Z'));
+      expect(pendingIds(created, daily, activation)).toEqual([]);
+      jest.setSystemTime(new Date('2026-12-18T09:31:01Z'));
+      expect(pendingIds(created, daily, activation)).toEqual(['mon-1-loc-1']);
+    });
+
     it('still marks an interval monitor pending a minute after it was created', () => {
       expect(pendingIds('2026-12-17T14:30:00.000Z')).toEqual(['mon-1-loc-1']);
+    });
+  });
+
+  describe('cron ping freshness', () => {
+    const businessHours = {
+      cron: { cron: '*/5 9-17 * * *', timezone: 'UTC' },
+      scheduleInMs: 905 * 60_000,
+      previousRunEndTimeISO: '2026-12-17T09:00:03Z',
+      type: 'http',
+    };
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('expires a missed five-minute check during business hours with grace for ingestion', () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-17T09:05:59Z'));
+      expect(calculateIsValidPing(businessHours)).toBe(true);
+      jest.setSystemTime(new Date('2026-12-17T09:06:01Z'));
+      expect(calculateIsValidPing(businessHours)).toBe(false);
+      expect(calculateIsValidPing({ ...businessHours, type: 'browser' })).toBe(true);
+      jest.setSystemTime(new Date('2026-12-17T09:10:01Z'));
+      expect(calculateIsValidPing({ ...businessHours, type: 'browser' })).toBe(false);
+    });
+
+    it('keeps the last ping current overnight until the first morning check is due', () => {
+      const last = { ...businessHours, previousRunEndTimeISO: '2026-12-17T17:55:02Z' };
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-18T08:59:59Z'));
+      expect(calculateIsValidPing(last)).toBe(true);
+      jest.setSystemTime(new Date('2026-12-18T09:01:01Z'));
+      expect(calculateIsValidPing(last)).toBe(false);
+    });
+
+    it('ignores a ping from before a schedule change or reactivation', () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-17T09:04:00Z'));
+      expect(calculateIsValidPing({ ...businessHours, startedAt: '2026-12-17T09:02:00Z' })).toBe(
+        false
+      );
+    });
+
+    it('skips the nonexistent 02:30 run on the spring transition day', () => {
+      const daily = {
+        cron: { cron: '30 2 * * *', timezone: 'America/New_York' },
+        scheduleInMs: 1440 * 60_000,
+        previousRunEndTimeISO: '2026-03-07T07:30:00Z',
+      };
+      jest.useFakeTimers().setSystemTime(new Date('2026-03-09T06:30:59Z'));
+      expect(calculateIsValidPing(daily)).toBe(true);
+      jest.setSystemTime(new Date('2026-03-09T06:31:01Z'));
+      expect(calculateIsValidPing(daily)).toBe(false);
     });
   });
 

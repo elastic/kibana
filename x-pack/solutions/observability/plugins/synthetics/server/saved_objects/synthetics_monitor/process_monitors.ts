@@ -12,6 +12,7 @@ import type { EncryptedSyntheticsMonitorAttributes } from '../../../common/runti
 import { ConfigKey, SourceType } from '../../../common/runtime_types';
 import type { CronSchedule } from '../../../common/lib/cron_schedule';
 import { DEFAULT_CRON_TIMEZONE } from '../../../common/lib/cron_schedule';
+import type { StoredSchedule } from './cron_activation';
 
 export interface MonitorData {
   scheduleInMs: number;
@@ -19,6 +20,7 @@ export interface MonitorData {
   type: string;
   /** Set for monitors that run on a cron schedule, `scheduleInMs` is then its longest gap. */
   cron?: CronSchedule;
+  startedAtByLocation?: Record<string, string>;
 }
 
 export const processMonitors = (
@@ -64,12 +66,14 @@ export const processMonitors = (
     } else {
       enabledMonitorQueryIds.push(attrs[ConfigKey.MONITOR_QUERY_ID]);
 
-      const { cron, timezone } = attrs[ConfigKey.SCHEDULE];
+      const { cron, timezone, startedAtByLocation }: StoredSchedule = attrs[ConfigKey.SCHEDULE];
       monitorsData[attrs[ConfigKey.MONITOR_QUERY_ID]] = {
         scheduleInMs: periodToMs(attrs[ConfigKey.SCHEDULE]),
         locations: queryLocations ? intersection(monitorLocIds, queryLocations) : monitorLocIds,
         type: attrs[ConfigKey.MONITOR_TYPE],
-        ...(cron ? { cron: { cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE } } : {}),
+        ...(cron
+          ? { cron: { cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE }, startedAtByLocation }
+          : {}),
       };
 
       listOfLocationsSet = new Set([...listOfLocationsSet, ...monitorLocIds]);

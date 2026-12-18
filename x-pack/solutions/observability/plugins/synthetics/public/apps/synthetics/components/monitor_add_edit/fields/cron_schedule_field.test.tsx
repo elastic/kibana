@@ -6,11 +6,12 @@
  */
 
 import React from 'react';
-import { fireEvent } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 import moment from 'moment-timezone';
 import { useController, useForm } from 'react-hook-form';
 import { render } from '../../../utils/testing/rtl_helpers';
 import { getCronScheduleError } from '../../../../../../common/lib/cron_schedule';
+import { formatRunTime, NextPlannedRun } from '../../common/components/cron_schedule_summary';
 import { CRON_PRESETS, CronScheduleField, CronTimezoneField } from './cron_schedule_field';
 
 describe('<CronScheduleField />', () => {
@@ -83,6 +84,38 @@ describe('<CronTimezoneField />', () => {
     );
 
     expect(getByTestId('syntheticsCronScheduleNextRuns')).toHaveTextContent('30 3 * * * UTC cron');
+  });
+
+  it('advances both previews at the next minute without editing the schedule', () => {
+    const start = Date.UTC(2026, 0, 15, 9, 0, 45);
+    jest.useFakeTimers().setSystemTime(start);
+    try {
+      const schedule = { cron: '* * * * *', timezone: 'UTC' };
+      const { getByTestId, unmount } = render(
+        <>
+          <CronTimezoneField {...schedule} onChange={jest.fn()} />
+          <NextPlannedRun schedule={schedule} />
+        </>
+      );
+      const form = getByTestId('syntheticsCronScheduleNextRuns');
+      const details = getByTestId('syntheticsNextPlannedRun');
+      const first = start + 15_000;
+      expect(details).toHaveTextContent(formatRunTime(first, 'UTC', 'medium'));
+      expect(form).toHaveTextContent(formatRunTime(first, 'UTC', 'short'));
+      act(() => {
+        jest.advanceTimersByTime(15_000);
+      });
+      expect(details).toHaveTextContent(formatRunTime(first + 60_000, 'UTC', 'medium'));
+      expect(form).not.toHaveTextContent(formatRunTime(first, 'UTC', 'short'));
+      expect(form).toHaveTextContent(formatRunTime(first + 180_000, 'UTC', 'short'));
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+      expect(details).toHaveTextContent(formatRunTime(first + 120_000, 'UTC', 'medium'));
+      unmount();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('hides the next runs for an invalid expression', () => {

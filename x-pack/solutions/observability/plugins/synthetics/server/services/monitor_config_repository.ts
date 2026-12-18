@@ -34,6 +34,7 @@ import {
   syntheticsMonitorSOTypes,
 } from '../../common/types/saved_objects';
 import { formatSecrets, normalizeSecrets } from '../synthetics_service/utils';
+import { withCronActivation } from '../saved_objects/synthetics_monitor/cron_activation';
 import { withScheduleInterval } from '../../common/lib/schedule_to_time';
 import type {
   EncryptedSyntheticsMonitorAttributes,
@@ -237,7 +238,7 @@ export class MonitorConfigRepository {
   ) {
     const soType = decryptedPreviousMonitor.type;
     const prevSpaces = (decryptedPreviousMonitor.namespaces || []).sort();
-    const next = withScheduleInterval(data);
+    const next = withScheduleInterval(withCronActivation(data, decryptedPreviousMonitor));
 
     const spaces = (data.spaces || []).sort();
     // If the spaces have changed, we need to delete the saved object and recreate it
@@ -289,7 +290,9 @@ export class MonitorConfigRepository {
 
     for (const monitor of monitors) {
       const { id, previousMonitor, references } = monitor;
-      const attributes = withScheduleInterval(monitor.attributes);
+      const attributes = withScheduleInterval(
+        withCronActivation(monitor.attributes, previousMonitor)
+      );
       const prevSpaces = (previousMonitor.namespaces || []).sort();
       const spaces = (attributes.spaces || []).sort();
       if (!isEqual(prevSpaces, spaces) && !isEmpty(spaces)) {

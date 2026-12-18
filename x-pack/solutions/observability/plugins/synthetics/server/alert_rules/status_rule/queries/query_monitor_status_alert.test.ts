@@ -33,29 +33,13 @@ describe('queryMonitorStatusAlert', () => {
   const esClient = createEsClientMock();
   const logger = createLoggerMock();
 
-  // Mock Date to return a fixed timestamp for 2025-05-27T14:25:00Z
-  const fixedDateString = '2025-05-27T14:25:00Z';
-  let originalDate: DateConstructor;
-
   beforeEach(() => {
-    originalDate = global.Date;
-    // @ts-ignore - We need to mock the Date constructor
-    global.Date = class extends originalDate {
-      constructor(date?: string | number | Date) {
-        if (date !== undefined) {
-          // If a date is provided, use the original Date behavior
-          super(date);
-        } else {
-          // If no date is provided, return our fixed date
-          super(fixedDateString);
-        }
-      }
-    } as DateConstructor;
+    jest.useFakeTimers().setSystemTime(new Date('2025-05-27T14:25:00Z'));
   });
 
   afterEach(() => {
     jest.clearAllMocks();
-    global.Date = originalDate;
+    jest.useRealTimers();
   });
 
   it('returns empty configs when no monitors are found', async () => {
@@ -359,6 +343,20 @@ describe('queryMonitorStatusAlert', () => {
         { range: { from: 'now-1440m', to: 'now' }, monitorQueryIds: ['utc'] },
         { range: { from: 'now-1500m', to: 'now' }, monitorQueryIds: ['newYork'] },
       ]);
+    });
+
+    it('searches past a skipped spring-forward run through the next grace period', () => {
+      jest.setSystemTime(new Date('2026-03-09T06:30:30Z'));
+      const monitor = daily('America/New_York');
+      monitor.cron.cron = '30 2 * * *';
+      expect(
+        getRangeGroups({
+          monitorQueryIds: ['skipped'],
+          monitorsData: { skipped: monitor },
+          getRange,
+          isRangeByPeriod: true,
+        })
+      ).toEqual([{ range: { from: 'now-2940m', to: 'now' }, monitorQueryIds: ['skipped'] }]);
     });
 
     it('returns no group without monitors', () => {

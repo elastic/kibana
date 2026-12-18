@@ -21,10 +21,10 @@ import type {
 } from '../../../../common/runtime_types';
 import type { SyntheticsEsClient } from '../../../lib';
 import { ALLOWED_SCHEDULES_IN_MINUTES } from '../../../../common/constants/monitor_defaults';
-import { DEFAULT_CRON_TIMEZONE } from '../../../../common/lib/cron_schedule';
+import { DEFAULT_CRON_TIMEZONE, getNextCronRuns } from '../../../../common/lib/cron_schedule';
 import { getSearchPingsParams } from './get_search_ping_params';
 import type { ConfigStats } from './helpers';
-import { calculateIsValidPing, getConfigStats, getPendingConfigs } from './helpers';
+import { calculateIsValidPing, getConfigStats, getPendingConfigs, gracePeriodMs } from './helpers';
 
 const DEFAULT_MAX_ES_BUCKET_SIZE = 10000;
 const MAX_INTERVAL_MS = Math.max(...ALLOWED_SCHEDULES_IN_MINUTES.map(Number)) * 60 * 1000;
@@ -37,8 +37,18 @@ interface Range {
 // When the clocks go back, a cron monitor in that time zone can go an hour longer than usual between runs.
 const DST_SLACK_MS = 60 * 60 * 1000;
 
-const getLookbackPeriod = ({ scheduleInMs, cron }: MonitorData): number =>
-  cron && cron.timezone !== DEFAULT_CRON_TIMEZONE ? scheduleInMs + DST_SLACK_MS : scheduleInMs;
+const getLookbackPeriod = ({ scheduleInMs, cron, type }: MonitorData): number => {
+  if (!cron || cron.timezone === DEFAULT_CRON_TIMEZONE) {
+    return scheduleInMs;
+  }
+
+  const period = scheduleInMs + DST_SLACK_MS;
+  // A spring-forward gap can skip an entire daily or weekly run. Reach the preceding
+  // ping when the usual lookback contains no planned run, including during ingestion.
+  const cutoff = Date.now() - gracePeriodMs(type);
+  const [firstRun] = getNextCronRuns(cron, cutoff - period);
+  return firstRun > cutoff ? period + scheduleInMs : period;
+};
 
 /**
  * Splits the monitors into the ranges their pings are searched in. Monitors that run at most every
@@ -178,8 +188,12 @@ export async function queryMonitorStatusAlert({
             const configId = latestPing.config_id;
             const monitorQueryId = latestPing.monitor.id;
 
+            const { scheduleInMs, cron, type, startedAtByLocation } = monitorsData[monitorQueryId];
             const isValidPing = calculateIsValidPing({
-              scheduleInMs: monitorsData[monitorQueryId].scheduleInMs,
+              scheduleInMs,
+              cron,
+              type,
+              startedAt: startedAtByLocation?.[monLocationId],
               previousRunEndTimeISO: latestPing['@timestamp'],
               previousRunDurationUs: latestPing.monitor.duration?.us,
             });

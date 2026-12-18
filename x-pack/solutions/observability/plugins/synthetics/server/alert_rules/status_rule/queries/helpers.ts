@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import moment from 'moment';
 import type { SavedObjectsFindResult } from '@kbn/core/server';
 import type { Logger } from '@kbn/core/server';
 import type { MonitorData } from '../../../saved_objects/synthetics_monitor/process_monitors';
@@ -16,7 +15,6 @@ import type {
 } from '../../../../common/runtime_types/alert_rules/common';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../../common/runtime_types';
 import { ConfigKey } from '../../../../common/runtime_types';
-import type { CronSchedule } from '../../../../common/lib/cron_schedule';
 import { getNextCronRuns } from '../../../../common/lib/cron_schedule';
 
 export interface ConfigStats {
@@ -67,24 +65,20 @@ export const getMissingPingMonitorInfo = ({
   };
 };
 
-const isMonitorReadyForData = ({
-  createdAt,
-  monitorType,
-  cron,
-}: {
-  createdAt?: string;
-  monitorType: string;
-  cron?: CronSchedule;
-}) => {
-  if (!createdAt) {
+export const gracePeriodMs = (type?: string) => (type === 'browser' ? 5 : 1) * 60_000;
+
+const isMonitorReadyForData = (
+  { type, cron, startedAtByLocation }: MonitorData,
+  locationId: string,
+  createdAt?: string
+) => {
+  const startedAt = startedAtByLocation?.[locationId] ?? createdAt;
+  if (!startedAt) {
     return true;
   }
-  const waitMinutesBeforePending = monitorType === 'browser' ? 5 : 1;
-  // A cron monitor does not run when it is saved, its first data comes at its first planned run.
-  const [firstRunMs] = cron ? getNextCronRuns(cron, Date.parse(createdAt)) : [];
-  return moment(firstRunMs ?? createdAt).isBefore(
-    moment().subtract(waitMinutesBeforePending, 'minutes')
-  );
+  const start = Date.parse(startedAt);
+  const [firstRun] = cron ? getNextCronRuns(cron, start) : [];
+  return Date.now() > (firstRun ?? start) + gracePeriodMs(type);
 };
 
 export const getPendingConfigs = ({
@@ -132,13 +126,7 @@ export const getPendingConfigs = ({
         });
         if (res) {
           const { createdAt, ...monitorInfo } = res;
-          if (
-            isMonitorReadyForData({
-              monitorType: monitorsData[monitorQueryId].type,
-              cron: monitorsData[monitorQueryId].cron,
-              createdAt,
-            })
-          ) {
+          if (isMonitorReadyForData(monitorsData[monitorQueryId], locationId, createdAt)) {
             pendingConfigs[configWithLocationId] = {
               status: 'pending',
               configId,
@@ -247,23 +235,37 @@ const getDefaultStalenessBufferMs = (scheduleInMs: number) =>
     Math.round(scheduleInMs * SCHEDULE_PROPORTIONAL_BUFFER_RATIO)
   );
 
-/**
- * `stalenessBufferMs` is the buffer portion added to `scheduleInMs`, not a total timeout.
- * Defaults to max(60s, 50% of schedule).
- */
+/** A ping stays current through the grace period after the next planned execution. */
 export const calculateIsValidPing = ({
   previousRunEndTimeISO,
   scheduleInMs,
+  cron,
+  type,
+  startedAt,
   previousRunDurationUs = 0,
   stalenessBufferMs,
 }: {
   previousRunEndTimeISO: string;
   scheduleInMs: number;
+  cron?: MonitorData['cron'];
+  type?: string;
+  startedAt?: string;
   previousRunDurationUs?: number;
   stalenessBufferMs?: number;
 }) => {
+  const previousRun = Date.parse(previousRunEndTimeISO);
+  if (cron) {
+    if (startedAt && previousRun < Date.parse(startedAt)) {
+      return false;
+    }
+    const [nextRun] = getNextCronRuns(cron, previousRun);
+    if (nextRun !== undefined) {
+      return Date.now() <= nextRun + Math.max(gracePeriodMs(type), previousRunDurationUs / 1000);
+    }
+  }
+
   const bufferMs = stalenessBufferMs ?? getDefaultStalenessBufferMs(scheduleInMs);
-  const msSincePreviousRunEnd = new Date().getTime() - new Date(previousRunEndTimeISO).getTime();
+  const msSincePreviousRunEnd = new Date().getTime() - previousRun;
   const stalenessThresholdMs = scheduleInMs + Math.max(bufferMs, previousRunDurationUs / 1000);
 
   // Example: a 1m monitor's last valid ping can be at (1+1)m; a 10m monitor's at (10+5)m.

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import {
   DEFAULT_CRON_TIMEZONE,
@@ -46,13 +46,32 @@ export const formatRunTime = (
   });
 };
 
+/** Refreshes the planned times and UTC offset at minute boundaries while the preview is visible. */
+export const useCronPreview = (
+  cron: string | null | undefined,
+  timezone: string,
+  count: number
+) => {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const nextMinute = now - (now % 60_000) + 60_000;
+    const timer = setTimeout(() => setNow(Date.now()), nextMinute - Date.now());
+    return () => clearTimeout(timer);
+  }, [now]);
+
+  return useMemo(() => {
+    if (typeof cron !== 'string' || !cron) {
+      return undefined;
+    }
+    const { value } = resolveCronSchedule({ cron, timezone }, now);
+    return value && { utcCron: value.utcCron, upcomingRuns: value.getNextRuns(count) };
+  }, [cron, timezone, count, now]);
+};
+
 /** The next planned run, shown in the schedule time zone and in UTC. */
 export const NextPlannedRun = ({ schedule }: { schedule: CronSchedule }) => {
   const { cron, timezone } = schedule;
-  const next = useMemo(
-    () => resolveCronSchedule({ cron, timezone }).value?.getNextRuns(1)[0],
-    [cron, timezone]
-  );
+  const next = useCronPreview(cron, timezone, 1)?.upcomingRuns[0];
   if (next === undefined) {
     return null;
   }

@@ -10,11 +10,8 @@ import { EuiComboBox, EuiFieldText, EuiSelect, EuiSpacer, EuiSwitch, EuiText } f
 import moment from 'moment-timezone';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import {
-  DEFAULT_CRON_TIMEZONE,
-  resolveCronSchedule,
-} from '../../../../../../common/lib/cron_schedule';
-import { formatRunTime } from '../../common/components/cron_schedule_summary';
+import { DEFAULT_CRON_TIMEZONE } from '../../../../../../common/lib/cron_schedule';
+import { formatRunTime, useCronPreview } from '../../common/components/cron_schedule_summary';
 
 const CUSTOM_PRESET = 'custom';
 
@@ -205,13 +202,7 @@ const CronTimezoneInput = (
   const timezoneOptions = useMemo(() => TIMEZONES.map((label) => ({ label })), []);
   const selectedTimezone = timezone || DEFAULT_CRON_TIMEZONE;
 
-  const preview = useMemo(() => {
-    if (typeof cron !== 'string') {
-      return undefined;
-    }
-    const { value } = resolveCronSchedule({ cron, timezone: selectedTimezone });
-    return value && { utcCron: value.utcCron, upcomingRuns: value.getNextRuns(3) };
-  }, [cron, selectedTimezone]);
+  const preview = useCronPreview(cron, selectedTimezone, 3);
 
   return (
     <>

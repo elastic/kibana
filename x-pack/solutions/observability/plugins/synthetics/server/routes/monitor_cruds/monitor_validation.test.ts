@@ -454,6 +454,7 @@ describe('validateMonitor', () => {
           number: '1',
           unit: ScheduleUnit.MINUTES,
           cron: ' 0  9 * * * ',
+          startedAtByLocation: { 'pl-1': '2099-01-01T00:00:00Z' },
           timezone: 'Asia/Kolkata',
         },
       } as unknown as MonitorFields;
