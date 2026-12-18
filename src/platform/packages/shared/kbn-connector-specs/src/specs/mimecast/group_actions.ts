@@ -46,11 +46,13 @@ const memberOf = (value: string) =>
 /**
  * A member change that left the group as it was answers 200 with success false on the member
  * (live: adding a member that is already in the group, removing a member that is not in it).
- * It is reported as changed false, not thrown.
+ * It is reported as changed false, not thrown. An answer with no member result confirms nothing,
+ * so it is changed false as well.
  */
 const memberChangeResult = (body: MemberChange) => ({
   ...body,
-  changed: !body.results?.some((result) => result.success === false),
+  changed:
+    Boolean(body.results?.length) && !body.results?.some((result) => result.success === false),
 });
 
 export const groupActions: ConnectorSpec['actions'] = {

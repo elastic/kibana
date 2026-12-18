@@ -94,6 +94,17 @@ describe('group actions', () => {
     expect(sent().data).toEqual({ groupMembers: [{ domain: 'bad.example' }] });
   });
 
+  it('reports changed false when Mimecast sends no member result', async () => {
+    answer({ results: [], meta: {} });
+    await expect(
+      run('addGroupMember', { groupId: GROUP_ID, value: 'bad.example' })
+    ).resolves.toEqual({ results: [], meta: {}, changed: false });
+    answer({ meta: {} });
+    await expect(
+      run('removeGroupMember', { groupId: GROUP_ID, value: 'bad.example' })
+    ).resolves.toEqual({ meta: {}, changed: false });
+  });
+
   it('addGroupMember throws the error[] code of a 400 answer', async () => {
     mockClient.request.mockRejectedValueOnce(
       httpError(400, { error: [{ code: 'err_group_not_cloud', message: 'Not a cloud group' }] })

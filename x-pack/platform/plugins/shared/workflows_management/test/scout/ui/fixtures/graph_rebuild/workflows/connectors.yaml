@@ -34,3 +34,4 @@ steps:
     connector-id: __MIMECAST_CONNECTOR_ID__
     with:
       admin: true
+      pageSize: 25
