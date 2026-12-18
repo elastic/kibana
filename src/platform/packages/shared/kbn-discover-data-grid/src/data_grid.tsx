@@ -338,13 +338,12 @@ export const DataGrid = <TRow extends object>({
         setAvailableWidth(rect.width);
         onRect(rect);
       }),
-    // Display scaling can make a row a fraction of a pixel taller, such as 32.4px at 250%. TanStack
-    // rounds the heights it observes to the nearest pixel, so the last row could end below the body
-    // and a grid that fits its rows would scroll. Rounding up keeps every row within its slot.
+    // Display scaling and page zoom can give a row a fractional height, such as 32.4px at 250%.
+    // TanStack rounds the heights it observes to whole pixels, so rows would overlap or leave a gap
+    // that shows the grid's background, and the last row could end below the body, making a grid
+    // that fits its rows scroll. The exact height keeps every row in its slot.
     measureElement: (row, entry, virtualizer) =>
-      entry
-        ? Math.ceil(entry.borderBoxSize[0].blockSize)
-        : defaultMeasureElement(row, entry, virtualizer),
+      entry ? entry.borderBoxSize[0].blockSize : defaultMeasureElement(row, entry, virtualizer),
     onChange: reportScrollAnchor,
     directDomUpdates: true,
   });
