@@ -566,9 +566,17 @@ export const Sentry: ConnectorSpec = {
             input.actions !== undefined ||
             input.filters !== undefined ||
             input.filterMatch !== undefined;
-          if (replacesActions && input.actions === undefined && currentActionFilters.length !== 1) {
+          // With several groups there is no single group to carry over, so the caller has to
+          // give both the actions and the filters of the one group that replaces them.
+          const needsFullGroup =
+            currentActionFilters.length > 1 &&
+            (input.actions === undefined || input.filters === undefined);
+          if (
+            replacesActions &&
+            (needsFullGroup || (input.actions === undefined && currentActionFilters.length !== 1))
+          ) {
             throw new Error(
-              `The alert has ${currentActionFilters.length} groups of actions: give actions to replace them along with the filters`
+              `The alert has ${currentActionFilters.length} groups of actions: give both actions and filters to replace them with one group`
             );
           }
           const [group] = currentActionFilters;

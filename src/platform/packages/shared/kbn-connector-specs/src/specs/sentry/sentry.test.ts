@@ -660,6 +660,20 @@ describe('Sentry', () => {
       expect(mockClient.put).not.toHaveBeenCalled();
     });
 
+    it('should refuse to replace the actions of an alert with several action groups without filters', async () => {
+      mockClient.get.mockResolvedValue({
+        data: { ...current, actionFilters: [current.actionFilters[0], current.actionFilters[0]] },
+      });
+
+      await expect(
+        Sentry.actions.updateAlert.handler(mockContext, {
+          alertId: '1',
+          actions: [{ type: 'email', config: { targetType: 'issue_owners' } }],
+        })
+      ).rejects.toThrow('The alert has 2 groups of actions');
+      expect(mockClient.put).not.toHaveBeenCalled();
+    });
+
     it('should pass back action IDs and data unchanged', async () => {
       const actions = [{ id: '30', type: 'webhook', config: {}, data: { id: '00123' } }];
       mockClient.get.mockResolvedValue({
