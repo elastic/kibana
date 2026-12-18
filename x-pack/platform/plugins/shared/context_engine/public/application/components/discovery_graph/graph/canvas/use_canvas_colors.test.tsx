@@ -28,16 +28,21 @@ describe('useCanvasColors', () => {
     expect(canvasColors).toEqual({
       background: colors.backgroundBasePrimary,
       grid: colors.backgroundLightPrimary,
+      edge: colors.borderStrongAccent,
     });
   });
 
   it('uses the design colors in dark mode', () => {
     const {
       result: {
-        current: { canvasColors },
+        current: { canvasColors, colors },
       },
     } = renderWithColorMode('dark');
 
-    expect(canvasColors).toEqual({ background: '#0A1730', grid: '#182A4E' });
+    expect(canvasColors).toEqual({
+      background: '#0A1730',
+      grid: '#182A4E',
+      edge: colors.borderStrongAccent,
+    });
   });
 });

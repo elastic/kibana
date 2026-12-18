@@ -14,6 +14,7 @@ import { toLabelLength, toScreenLength } from '../../../helpers';
 import { GROUP_COLORS, LEVELS } from '../../levels';
 import type { DiscoveryFlowNode } from '../to_flow_node';
 import { useIsLargeOnScreen } from '../use_is_large_on_screen';
+import { EdgeAnchor } from './edge_anchor';
 import { ShapeLabel, type ShapeLabelFontScale } from './shape_label';
 import { ShapeFigure, type FigureShape, isFigureShape } from './shape_figure';
 
@@ -83,6 +84,7 @@ const ShapeNodeComponent = ({
           isAriaHidden={interactive}
         />
       ) : null}
+      <EdgeAnchor />
     </div>
   );
 };

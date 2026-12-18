@@ -8,7 +8,7 @@
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
 import { getNodeId } from '../../helpers';
-import type { DiscoveryNode, RenderedNode } from '../../types';
+import type { KiNode, RenderedNode } from '../../types';
 import { packKiLayout, packTypeLayout } from '../layout/pack_layout';
 import { getRenderedNodes } from './get_rendered_nodes';
 
@@ -33,7 +33,9 @@ if (
   factGroup === undefined ||
   entityGroup === undefined ||
   factType === undefined ||
-  entityType === undefined
+  entityType === undefined ||
+  factType.level !== 'type' ||
+  entityType.level !== 'type'
 ) {
   throw new Error('fixture layout incomplete');
 }
@@ -83,7 +85,7 @@ describe('getRenderedNodes', () => {
   it('with type focus adds KIs whose parent is on the path and flags containers', () => {
     const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b')]);
     const entityKis = packKiLayout(entityType, [activeKi('c')]);
-    const kiNodes: DiscoveryNode[] = [...factKis, ...entityKis];
+    const kiNodes: KiNode[] = [...factKis, ...entityKis];
 
     const rendered = getRenderedNodes({ layout, kiNodes, focus: factTypeId });
 
@@ -127,5 +129,29 @@ describe('getRenderedNodes', () => {
     });
 
     expect(rendered.some(({ node }) => node.level === 'ki')).toBe(false);
+  });
+
+  it('marks the selected KI as selected without changing focus flags on the type', () => {
+    const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b')]);
+    const selectedKiId = factKis[1]?.id;
+    if (selectedKiId === undefined) {
+      throw new Error('expected second KI in fixture');
+    }
+
+    const rendered = getRenderedNodes({
+      layout,
+      kiNodes: factKis,
+      focus: factTypeId,
+      selectedKiId,
+    });
+
+    const focusedType = findRendered(rendered, factTypeId);
+    const selectedKi = findRendered(rendered, selectedKiId);
+    const unselectedKi =
+      factKis[0] === undefined ? undefined : findRendered(rendered, factKis[0].id);
+
+    expect(focusedType?.isSelected).toBe(true);
+    expect(selectedKi?.isSelected).toBe(true);
+    expect(unselectedKi?.isSelected).toBe(false);
   });
 });

@@ -38,11 +38,11 @@ const createDotNodeProps = (data: DiscoveryNodeData): NodeProps<DiscoveryFlowNod
   data,
 });
 
-const renderDotNode = (data: DiscoveryNodeData) =>
+const renderDotNode = (data: DiscoveryNodeData, options: { selected?: boolean } = {}) =>
   render(
     <EuiProvider>
       <ReactFlowProvider>
-        <DotNode {...createDotNodeProps(data)} />
+        <DotNode {...createDotNodeProps(data)} selected={options.selected ?? false} />
       </ReactFlowProvider>
     </EuiProvider>
   );
@@ -130,6 +130,24 @@ describe('DotNode', () => {
     expect(window.getComputedStyle(dot).boxShadow).toMatch(
       /0 0 0 calc\(1px \/ var\(--discoveryGraphZoom\)\)/
     );
+  });
+
+  it('shows the selected ring only when the node is selected', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+
+    const { rerender } = renderDotNode(KI_DATA, { selected: false });
+
+    expect(screen.queryByTestId('contextDiscoveryGraphKiSelectedRing')).not.toBeInTheDocument();
+
+    rerender(
+      <EuiProvider>
+        <ReactFlowProvider>
+          <DotNode {...createDotNodeProps(KI_DATA)} selected />
+        </ReactFlowProvider>
+      </EuiProvider>
+    );
+
+    expect(screen.getByTestId('contextDiscoveryGraphKiSelectedRing')).toBeInTheDocument();
   });
 
   it('uses the same dot width for different label-room radii when dotR matches', () => {

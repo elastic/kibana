@@ -5,31 +5,24 @@
  * 2.0.
  */
 
-import { useReactFlow, type FitViewOptions } from '@xyflow/react';
+import { useReactFlow, type FitBoundsOptions } from '@xyflow/react';
 import { useCallback } from 'react';
-import {
-  CAMERA_DURATION_MS,
-  FIT_PADDING,
-  INITIAL_VIEWPORT,
-  MAX_ZOOM,
-  MIN_ZOOM,
-} from '../../constants';
-import type { DiscoveryFocus } from '../../types';
+import { CAMERA_DURATION_MS, FIT_PADDING, INITIAL_VIEWPORT } from '../../constants';
+import { getBoundingBoxOrigin } from '../../helpers';
+import type { DiscoveryFocus, DiscoveryLayout } from '../../types';
 
-const FIT_VIEW_OPTIONS: FitViewOptions = {
+const FIT_BOUNDS_OPTIONS: FitBoundsOptions = {
   padding: FIT_PADDING,
   duration: CAMERA_DURATION_MS,
   interpolate: 'smooth',
-  minZoom: MIN_ZOOM,
-  maxZoom: MAX_ZOOM,
 };
 
 export interface DiscoveryCamera {
   flyToFocus: (focus: DiscoveryFocus) => void;
 }
 
-export const useDiscoveryCamera = (): DiscoveryCamera => {
-  const { fitView, setViewport } = useReactFlow();
+export const useDiscoveryCamera = (layout: DiscoveryLayout): DiscoveryCamera => {
+  const { fitBounds, setViewport } = useReactFlow();
 
   const resetViewport = useCallback(
     () => setViewport(INITIAL_VIEWPORT, { duration: CAMERA_DURATION_MS, interpolate: 'smooth' }),
@@ -42,9 +35,15 @@ export const useDiscoveryCamera = (): DiscoveryCamera => {
         resetViewport();
         return;
       }
-      fitView({ ...FIT_VIEW_OPTIONS, nodes: [{ id: focus }] });
+      const node = layout.byId.get(focus);
+      if (node === undefined) {
+        return;
+      }
+      const { x, y } = getBoundingBoxOrigin(node);
+      const diameter = 2 * node.r;
+      fitBounds({ x, y, width: diameter, height: diameter }, FIT_BOUNDS_OPTIONS);
     },
-    [fitView, resetViewport]
+    [fitBounds, layout, resetViewport]
   );
 
   return { flyToFocus };

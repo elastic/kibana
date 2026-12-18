@@ -24,7 +24,7 @@ interface UseDiscoveryFocusResult {
 
 export const useDiscoveryFocus = (layout: DiscoveryLayout): UseDiscoveryFocusResult => {
   const [focus, setFocus] = useState<DiscoveryFocus>();
-  const { flyToFocus } = useDiscoveryCamera();
+  const { flyToFocus } = useDiscoveryCamera(layout);
   const store = useStoreApi();
   // Where the camera is headed or was last revealed. `focus` lags behind it while zooming out.
   const destinationRef = useRef<DiscoveryFocus>();

@@ -7,12 +7,14 @@
 
 import { COLOR_MODES_STANDARD, EuiProgress, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { Panel, ReactFlow, type Edge, type OnMove, type Viewport } from '@xyflow/react';
+import { Panel, ReactFlow, type OnMove, type Viewport } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
 import '@xyflow/react/dist/style.css';
 import React, { useCallback, useMemo } from 'react';
 import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM } from '../../constants';
-import type { DiscoveryFocus, RenderedNode } from '../../types';
+import type { DiscoveryEdge, DiscoveryFocus, RenderedNode } from '../../types';
+import { EDGE_TYPES } from './edges/ki_edge';
+import { toFlowEdge, type DiscoveryFlowEdge } from './edges/to_flow_edge';
 import { LEVELS } from '../levels';
 import { DiscoveryGraphControls } from './discovery_graph_controls';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
@@ -25,7 +27,6 @@ import { useZoomCssVariable } from './use_zoom_css_variable';
 
 const NODE_TYPES = { circle: ShapeNode, diamond: ShapeNode, dot: DotNode };
 const GRID_GAP_PX = 20;
-const NO_EDGES: Edge[] = [];
 
 const canvasAriaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.canvasAriaLabel', {
   defaultMessage: 'Discovery graph. Select a group or type to zoom in.',
@@ -33,12 +34,18 @@ const canvasAriaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.canva
 
 export interface DiscoveryGraphCanvasProps {
   renderedNodes: readonly RenderedNode[];
+  /** Reference edges from the selected KI. */
+  edges: readonly DiscoveryEdge[];
   isLoading: boolean;
   /** Whether a node is focused, so there is a level to go back to. */
   canFocusUp: boolean;
   onFocusChange: (focus: DiscoveryFocus) => void;
+  /** Selects a KI dot on the canvas. */
+  onKiSelect: (kiNodeId: string) => void;
   /** Zooms out one level. */
   onFocusUp: () => void;
+  /** Navigates via a reference edge click. */
+  onEdgeNavigate: (edge: DiscoveryEdge) => void;
   /**
    * Called with the new viewport when the user pans or zooms, and once when a zoom button
    * animation ends. Not called for other programmatic camera flights.
@@ -52,10 +59,13 @@ export interface DiscoveryGraphCanvasProps {
 
 export const DiscoveryGraphCanvas = ({
   renderedNodes,
+  edges,
   isLoading,
   canFocusUp,
   onFocusChange,
+  onKiSelect,
   onFocusUp,
+  onEdgeNavigate,
   onUserMove,
   breadcrumbs,
   notices,
@@ -88,14 +98,30 @@ export const DiscoveryGraphCanvas = ({
 
   const flowNodes = useMemo(() => renderedNodes.map((node) => toFlowNode(node)), [renderedNodes]);
 
-  // Zoom into a clicked node; containers (already on the focus path) and KIs do nothing.
+  const flowEdges = useMemo(
+    () => edges.map((edge) => toFlowEdge(edge, canvasColors.edge)),
+    [edges, canvasColors.edge]
+  );
+
+  const handleEdgeClick = useCallback(
+    (_event: React.MouseEvent, { data }: DiscoveryFlowEdge) => {
+      onEdgeNavigate(data.edge);
+    },
+    [onEdgeNavigate]
+  );
+
+  // KI dots select; other focusable non-containers zoom in; containers and non-focusable levels do nothing.
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, { id, data }: DiscoveryFlowNode) => {
+      if (data.level === 'ki') {
+        onKiSelect(id);
+        return;
+      }
       if (LEVELS[data.level].isFocusable && !data.isContainer) {
         onFocusChange(id);
       }
     },
-    [onFocusChange]
+    [onFocusChange, onKiSelect]
   );
 
   const reactFlowColorMode = colorMode === COLOR_MODES_STANDARD.dark ? 'dark' : 'light';
@@ -117,7 +143,10 @@ export const DiscoveryGraphCanvas = ({
       <ReactFlow
         ref={zoomCssVariableRef}
         nodes={flowNodes}
-        edges={NO_EDGES}
+        edges={flowEdges}
+        edgeTypes={EDGE_TYPES}
+        edgesFocusable={false}
+        onEdgeClick={handleEdgeClick}
         nodeTypes={NODE_TYPES}
         colorMode={reactFlowColorMode}
         defaultViewport={INITIAL_VIEWPORT}

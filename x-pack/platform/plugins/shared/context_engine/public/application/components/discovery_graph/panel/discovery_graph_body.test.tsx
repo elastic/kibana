@@ -10,17 +10,27 @@ import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
 import type { DiscoveryGraphCanvasProps } from '../graph/canvas/graph_canvas';
-import type { DiscoveryLayout, DiscoveryNode } from '../types';
+import type { DiscoveryEdge, DiscoveryLayout, DiscoveryNode } from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 import { DiscoveryGraphBody } from './discovery_graph_body';
 
 const mockGoToFocus = jest.fn();
 const mockFocusUp = jest.fn();
 const mockRevealFromViewport = jest.fn();
+const mockSelectKi = jest.fn();
 const mockUseDiscoveryFocus = jest.fn();
 const mockUseDiscoveryKiNodes = jest.fn();
+const mockUseSelectedKiNode = jest.fn();
+const mockUseDiscoveryKiEdges = jest.fn();
+
+type MockCanvasProps = DiscoveryGraphCanvasProps & {
+  edges?: readonly DiscoveryEdge[];
+  onKiSelect?: (kiNodeId: string) => void;
+  onEdgeNavigate?: (edge: DiscoveryEdge) => void;
+};
+
 const mockDiscoveryGraphCanvas = jest.fn(
-  ({ isLoading, canFocusUp, notices, renderedNodes }: DiscoveryGraphCanvasProps) => (
+  ({ isLoading, canFocusUp, notices, renderedNodes }: MockCanvasProps) => (
     <div
       data-test-subj="mockDiscoveryGraphCanvas"
       data-loading={isLoading ? 'true' : 'false'}
@@ -49,7 +59,7 @@ const mockDiscoveryBreadcrumbs = jest.fn(
 );
 
 jest.mock('../graph/canvas/graph_canvas', () => ({
-  DiscoveryGraphCanvas: (props: DiscoveryGraphCanvasProps) => mockDiscoveryGraphCanvas(props),
+  DiscoveryGraphCanvas: (props: MockCanvasProps) => mockDiscoveryGraphCanvas(props),
 }));
 
 jest.mock('./discovery_breadcrumbs', () => ({
@@ -77,6 +87,16 @@ jest.mock('./use_discovery_focus', () => ({
 jest.mock('./use_discovery_ki_nodes', () => ({
   useDiscoveryKiNodes: (...args: Parameters<typeof mockUseDiscoveryKiNodes>) =>
     mockUseDiscoveryKiNodes(...args),
+}));
+
+jest.mock('./use_selected_ki_node', () => ({
+  useSelectedKiNode: (...args: Parameters<typeof mockUseSelectedKiNode>) =>
+    mockUseSelectedKiNode(...args),
+}));
+
+jest.mock('./use_discovery_ki_edges', () => ({
+  useDiscoveryKiEdges: (...args: Parameters<typeof mockUseDiscoveryKiEdges>) =>
+    mockUseDiscoveryKiEdges(...args),
 }));
 
 const typeNode: DiscoveryNode = {
@@ -154,7 +174,17 @@ const renderBody = (
     </I18nProvider>
   );
 
+const defaultSelectionHook = () => ({
+  selectedKi: undefined,
+  selectKi: mockSelectKi,
+});
+
 describe('DiscoveryGraphBody', () => {
+  beforeEach(() => {
+    mockUseSelectedKiNode.mockReturnValue(defaultSelectionHook());
+    mockUseDiscoveryKiEdges.mockReturnValue([]);
+  });
+
   afterEach(() => {
     jest.clearAllMocks();
   });
@@ -283,5 +313,49 @@ describe('DiscoveryGraphBody', () => {
         onFocusUp: mockFocusUp,
       })
     );
+  });
+
+  describe('edge navigation', () => {
+    const sampleEdge = (typeId: string, kiNodeId: string): DiscoveryEdge => ({
+      id: 'edge-1',
+      sourceId: 'ki:source',
+      targetId: 'ki:target',
+      label: 'Ref',
+      line: { x1: 0, y1: 0, x2: 1, y2: 1 },
+      destination: { typeId, kiNodeId },
+    });
+
+    const canvasEdgeNavigate = (): ((edge: DiscoveryEdge) => void) => {
+      const lastCall = mockDiscoveryGraphCanvas.mock.calls.at(-1)?.[0];
+      const navigate = lastCall?.onEdgeNavigate;
+      if (navigate === undefined) {
+        throw new Error('expected onEdgeNavigate on canvas');
+      }
+      return navigate;
+    };
+
+    it('focuses another type and selects the KI when the edge targets it', () => {
+      mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
+      mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+      renderBody();
+
+      canvasEdgeNavigate()(sampleEdge('type:other', 'ki:remote'));
+
+      expect(mockGoToFocus).toHaveBeenCalledWith('type:other');
+      expect(mockSelectKi).toHaveBeenCalledWith('ki:remote');
+    });
+
+    it('only selects the KI when the edge is within the current type focus', () => {
+      mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
+      mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+      renderBody();
+
+      canvasEdgeNavigate()(sampleEdge(typeNode.id, 'ki:local'));
+
+      expect(mockGoToFocus).not.toHaveBeenCalled();
+      expect(mockSelectKi).toHaveBeenCalledWith('ki:local');
+    });
   });
 });
