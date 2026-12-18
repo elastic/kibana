@@ -16,6 +16,8 @@ import { PARALLEL_HOST_SEED_TIMEOUT_MS } from '../../../edr_response_actions/com
 import { HOST_METADATA_LIST_ROUTE } from '../../../../../common/endpoint/constants';
 import { EndpointSortableField } from '../../../../../common/endpoint/types';
 
+// Local serverless only: seedEndpointHosts needs the file-realm system indices superuser,
+// which Cloud serverless (MKI) can't provision (see createSystemIndicesEsClient).
 const SPEC_TAGS = [...tags.stateful.classic, '@local-serverless-security_complete'];
 
 // enrolled_at is only the default sort; it has no column.
