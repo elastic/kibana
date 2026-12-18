@@ -213,4 +213,25 @@ describe('getApdexThresholds', () => {
     await getApdexThresholds(client, ['broken', 'forbidden', 'shop-web'], logger);
     expect(logger.warn).toHaveBeenCalledTimes(2);
   });
+
+  it('leaves every application at the default when the settings type is forbidden as a whole', async () => {
+    const client = savedObjectsClientMock.create();
+    client.bulkGet.mockRejectedValue(
+      SavedObjectsErrorHelpers.decorateForbiddenError(new Error('Unable to bulk_get'))
+    );
+
+    const thresholdOf = await getApdexThresholds(client, ['shop-web', 'docs'], logger);
+
+    expect(thresholdOf('shop-web')).toEqual(DEFAULT);
+    expect(thresholdOf('docs')).toEqual(DEFAULT);
+    expect(thresholdOf.savedThresholds.size).toBe(0);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('rethrows a failed read other than a forbidden one', async () => {
+    const client = savedObjectsClientMock.create();
+    client.bulkGet.mockRejectedValue(new Error('boom'));
+
+    await expect(getApdexThresholds(client, ['shop-web'], logger)).rejects.toThrow('boom');
+  });
 });

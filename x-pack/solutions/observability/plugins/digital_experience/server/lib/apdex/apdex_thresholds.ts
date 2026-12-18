@@ -103,17 +103,29 @@ export const getApdexThresholds = async (
   if (serviceNames.length > 0) {
     const namespace = client.getCurrentNamespace();
     const ids = serviceNames.map((serviceName) => applicationSettingsId(serviceName, namespace));
-    const { saved_objects: savedObjects } = await client.bulkGet<ApplicationSettingsAttributes>(
-      ids.map((id) => ({ type: APPLICATION_SETTINGS_SO_TYPE, id }))
-    );
-    // `bulkGet` answers in the order of the request.
-    serviceNames.forEach((serviceName, index) => {
-      const { thresholdMs, isDefault } = toThreshold(
-        ids[index],
-        serviceName,
-        savedObjects[index] ?? {},
-        logger
+    const savedObjects = await client
+      .bulkGet<ApplicationSettingsAttributes>(
+        ids.map((id) => ({ type: APPLICATION_SETTINGS_SO_TYPE, id }))
+      )
+      .then(
+        ({ saved_objects: objects }) => objects,
+        (error) => {
+          // Without the read privilege on the type, the security extension fails the whole request.
+          if (!SavedObjectsErrorHelpers.isForbiddenError(error)) {
+            throw error;
+          }
+          warnOnce(
+            logger,
+            APPLICATION_SETTINGS_SO_TYPE,
+            `Could not read the Apdex thresholds: ${describeError(error)}`
+          );
+          return [];
+        }
       );
+    // `bulkGet` answers in the order of the request.
+    savedObjects.forEach((savedObject, index) => {
+      const serviceName = serviceNames[index];
+      const { thresholdMs, isDefault } = toThreshold(ids[index], serviceName, savedObject, logger);
       if (!isDefault) {
         thresholds.set(serviceName, thresholdMs);
       }
