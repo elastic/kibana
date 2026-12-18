@@ -16,14 +16,12 @@ import type {
 } from '@elastic/charts';
 import { Settings, TooltipType, Heatmap, Tooltip } from '@elastic/charts';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
-import { EmptyPlaceholder } from '@kbn/charts-plugin/public';
 import { createDatatableUtilitiesMock } from '@kbn/data-plugin/common/mocks';
 import { ESQL_TABLE_TYPE } from '@kbn/data-plugin/common';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 import type { Datatable } from '@kbn/expressions-plugin/public';
-import { mountWithIntl, shallowWithIntl } from '@kbn/test-jest-helpers';
-import { findTestSubject } from '@elastic/eui/es/test';
-import { act } from 'react-dom/test-utils';
+import { cleanup, screen } from '@testing-library/react';
+import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import type { HeatmapRenderProps, HeatmapArguments } from '../../common';
 import HeatmapComponent, {
   computeMinIntervalFromData,
@@ -32,16 +30,25 @@ import HeatmapComponent, {
 import { LegendSize } from '@kbn/chart-expressions-common';
 import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 
-const actWithTimeout = (action: Function, timer: number = 1) =>
-  act(
-    () =>
-      new Promise((resolve) =>
-        setTimeout(async () => {
-          await action();
-          resolve(void 0);
-        }, timer)
-      )
-  );
+jest.mock('@elastic/charts', () => {
+  const actual = jest.requireActual<typeof import('@elastic/charts')>('@elastic/charts');
+  return {
+    ...actual,
+    Settings: jest.fn((props: React.ComponentProps<typeof actual.Settings>) => (
+      <actual.Settings {...props} />
+    )),
+    Heatmap: jest.fn((props: React.ComponentProps<typeof actual.Heatmap>) => (
+      <actual.Heatmap {...props} />
+    )),
+    Tooltip: jest.fn((props: React.ComponentProps<typeof actual.Tooltip>) => (
+      <actual.Tooltip {...props} />
+    )),
+  };
+});
+
+const getLastProps = <Props,>(component: React.ComponentType<Props>) =>
+  jest.mocked(component).mock.lastCall?.[0];
+
 const chartStartContract = chartPluginMock.createStartContract();
 const chartsThemeService = chartPluginMock.createSetupContract().theme;
 const chartsActiveCursorService = chartStartContract.activeCursor;
@@ -107,7 +114,7 @@ const uiState = {
 describe('HeatmapComponent', function () {
   let wrapperProps: HeatmapRenderProps;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     wrapperProps = {
       data,
       chartsThemeService,
@@ -125,92 +132,81 @@ describe('HeatmapComponent', function () {
       syncCursor: true,
       renderComplete: jest.fn(),
     };
+
+    // Load the lazy LegendToggle once so later renders do not suspend.
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+    await screen.findByTestId('vislibToggleLegend');
+    cleanup();
   });
 
   it('renders the legend on the correct position', () => {
-    const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} />);
-    expect(component.find(Settings).prop('legendPosition')).toEqual('top');
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+    expect(getLastProps(Settings)?.legendPosition).toEqual('top');
   });
 
   it('sets correct legend sizes', () => {
-    const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} />);
-    expect(component.find(Settings).prop('legendSize')).toEqual(80);
+    const { rerender } = renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+    expect(getLastProps(Settings)?.legendSize).toEqual(80);
 
-    component.setProps({
-      args: {
-        ...args,
-        legend: {
-          ...args.legend,
-          legendSize: LegendSize.AUTO,
-        },
-      },
-    });
-    expect(component.find(Settings).prop('legendSize')).toBeUndefined();
+    rerender(
+      <HeatmapComponent
+        {...wrapperProps}
+        args={{
+          ...args,
+          legend: {
+            ...args.legend,
+            legendSize: LegendSize.AUTO,
+          },
+        }}
+      />
+    );
+    expect(getLastProps(Settings)?.legendSize).toBeUndefined();
 
-    component.setProps({
-      args: {
-        ...args,
-        legend: {
-          ...args.legend,
-          legendSize: undefined,
-        },
-      },
-    });
-    expect(component.find(Settings).prop('legendSize')).toEqual(130);
+    rerender(
+      <HeatmapComponent
+        {...wrapperProps}
+        args={{
+          ...args,
+          legend: {
+            ...args.legend,
+            legendSize: undefined,
+          },
+        }}
+      />
+    );
+    expect(getLastProps(Settings)?.legendSize).toEqual(130);
   });
 
   it('renders the legend toggle component if uiState is set', async () => {
-    const component = mountWithIntl(<HeatmapComponent {...wrapperProps} />);
-    await actWithTimeout(async () => {
-      await component.update();
-    });
-    await act(async () => {
-      expect(findTestSubject(component, 'vislibToggleLegend').length).toBe(1);
-    });
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+    expect(screen.getByTestId('vislibToggleLegend')).toBeInTheDocument();
   });
 
   it('not renders the legend toggle component if uiState is undefined', async () => {
     const newProps = { ...wrapperProps, uiState: undefined } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    await actWithTimeout(async () => {
-      await component.update();
-    });
-    await act(async () => {
-      expect(findTestSubject(component, 'vislibToggleLegend').length).toBe(0);
-    });
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(screen.queryByTestId('vislibToggleLegend')).not.toBeInTheDocument();
   });
 
   it('renders the legendColorPicker if uiState is set', async () => {
-    const component = mountWithIntl(<HeatmapComponent {...wrapperProps} />);
-    await actWithTimeout(async () => {
-      await component.update();
-    });
-    await act(async () => {
-      expect(component.find(Settings).prop('legendColorPicker')).toBeDefined();
-    });
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+    expect(getLastProps(Settings)?.legendColorPicker).toBeDefined();
   });
 
   it('not renders the legendColorPicker if uiState is undefined', async () => {
     const newProps = { ...wrapperProps, uiState: undefined } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    await actWithTimeout(async () => {
-      await component.update();
-    });
-    await act(async () => {
-      expect(component.find(Settings).prop('legendColorPicker')).toBeUndefined();
-    });
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Settings)?.legendColorPicker).toBeUndefined();
   });
 
   it('computes the bands correctly for infinite bounds', async () => {
-    const component = mountWithIntl(<HeatmapComponent {...wrapperProps} />);
-    await act(async () => {
-      expect(component.find(Heatmap).prop('colorScale')).toEqual({
-        bands: [
-          { color: 'rgb(0, 0, 0)', end: 0, start: 0 },
-          { color: 'rgb(112, 38, 231)', end: Infinity, start: 0 },
-        ],
-        type: 'bands',
-      });
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+    expect(getLastProps(Heatmap)?.colorScale).toEqual({
+      bands: [
+        { color: 'rgb(0, 0, 0)', end: 0, start: 0 },
+        { color: 'rgb(112, 38, 231)', end: Infinity, start: 0 },
+      ],
+      type: 'bands',
     });
   });
 
@@ -219,15 +215,13 @@ describe('HeatmapComponent', function () {
       ...wrapperProps,
       args: { ...wrapperProps.args, lastRangeIsRightOpen: false },
     } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    await act(async () => {
-      expect(component.find(Heatmap).prop('colorScale')).toEqual({
-        bands: [
-          { color: 'rgb(0, 0, 0)', end: 0, start: 0 },
-          { color: 'rgb(112, 38, 231)', end: 150.00001, start: 0 },
-        ],
-        type: 'bands',
-      });
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Heatmap)?.colorScale).toEqual({
+      bands: [
+        { color: 'rgb(0, 0, 0)', end: 0, start: 0 },
+        { color: 'rgb(112, 38, 231)', end: 150.00001, start: 0 },
+      ],
+      type: 'bands',
     });
   });
 
@@ -242,15 +236,13 @@ describe('HeatmapComponent', function () {
       data: newData,
       args: { ...wrapperProps.args, lastRangeIsRightOpen: false },
     } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    await act(async () => {
-      expect(component.find(Heatmap).prop('colorScale')).toEqual({
-        bands: [
-          { color: 'rgb(0, 0, 0)', end: 0, start: 0 },
-          { color: 'rgb(112, 38, 231)', end: Infinity, start: 0 },
-        ],
-        type: 'bands',
-      });
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Heatmap)?.colorScale).toEqual({
+      bands: [
+        { color: 'rgb(0, 0, 0)', end: 0, start: 0 },
+        { color: 'rgb(112, 38, 231)', end: Infinity, start: 0 },
+      ],
+      type: 'bands',
     });
   });
 
@@ -278,38 +270,36 @@ describe('HeatmapComponent', function () {
         },
       },
     } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    await act(async () => {
-      expect(component.find(Heatmap).prop('colorScale')).toEqual({
-        bands: [
-          {
-            start: 3,
-            end: 3,
-            color: '#6092c0',
-          },
-          {
-            start: 3,
-            end: 3,
-            color: '#a8bfda',
-          },
-          {
-            start: 3,
-            end: 3,
-            color: '#ebeff5',
-          },
-          {
-            start: 3,
-            end: 3,
-            color: '#ecb385',
-          },
-          {
-            start: 3,
-            end: Infinity,
-            color: '#e7664c',
-          },
-        ],
-        type: 'bands',
-      });
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Heatmap)?.colorScale).toEqual({
+      bands: [
+        {
+          start: 3,
+          end: 3,
+          color: '#6092c0',
+        },
+        {
+          start: 3,
+          end: 3,
+          color: '#a8bfda',
+        },
+        {
+          start: 3,
+          end: 3,
+          color: '#ebeff5',
+        },
+        {
+          start: 3,
+          end: 3,
+          color: '#ecb385',
+        },
+        {
+          start: 3,
+          end: Infinity,
+          color: '#e7664c',
+        },
+      ],
+      type: 'bands',
     });
   });
 
@@ -337,38 +327,36 @@ describe('HeatmapComponent', function () {
         },
       },
     } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    act(() => {
-      expect(component.find(Heatmap).prop('colorScale')).toEqual({
-        bands: [
-          {
-            start: 284,
-            end: 323.39,
-            color: '#6092c0',
-          },
-          {
-            start: 323.39,
-            end: 362.8,
-            color: '#a8bfda',
-          },
-          {
-            start: 362.8,
-            end: 402.2,
-            color: '#ebeff5',
-          },
-          {
-            start: 402.2,
-            end: 500,
-            color: '#ecb385',
-          },
-          {
-            start: 500,
-            end: Infinity,
-            color: '#e7664c',
-          },
-        ],
-        type: 'bands',
-      });
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Heatmap)?.colorScale).toEqual({
+      bands: [
+        {
+          start: 284,
+          end: 323.39,
+          color: '#6092c0',
+        },
+        {
+          start: 323.39,
+          end: 362.8,
+          color: '#a8bfda',
+        },
+        {
+          start: 362.8,
+          end: 402.2,
+          color: '#ebeff5',
+        },
+        {
+          start: 402.2,
+          end: 500,
+          color: '#ecb385',
+        },
+        {
+          start: 500,
+          end: Infinity,
+          color: '#e7664c',
+        },
+      ],
+      type: 'bands',
     });
   });
 
@@ -396,8 +384,8 @@ describe('HeatmapComponent', function () {
         },
       },
     } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    expect(component.find(Heatmap).prop('colorScale')).toEqual({
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Heatmap)?.colorScale).toEqual({
       bands: [
         {
           start: -Infinity,
@@ -430,9 +418,9 @@ describe('HeatmapComponent', function () {
   });
 
   it('renders the axis titles', () => {
-    const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} />);
-    expect(component.find(Heatmap).prop('xAxisTitle')).toEqual('Dest');
-    expect(component.find(Heatmap).prop('yAxisTitle')).toEqual('Test');
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+    expect(getLastProps(Heatmap)?.xAxisTitle).toEqual('Dest');
+    expect(getLastProps(Heatmap)?.yAxisTitle).toEqual('Test');
   });
 
   it('renders custom axis titles if given', () => {
@@ -443,9 +431,9 @@ describe('HeatmapComponent', function () {
         gridConfig: { ...wrapperProps.args.gridConfig, xTitle: 'test1', yTitle: 'test2' },
       },
     } as unknown as HeatmapRenderProps;
-    const component = shallowWithIntl(<HeatmapComponent {...newProps} />);
-    expect(component.find(Heatmap).prop('xAxisTitle')).toEqual('test1');
-    expect(component.find(Heatmap).prop('yAxisTitle')).toEqual('test2');
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Heatmap)?.xAxisTitle).toEqual('test1');
+    expect(getLastProps(Heatmap)?.yAxisTitle).toEqual('test2');
   });
 
   it('does not render the custom y axis title when there is no y axis column', () => {
@@ -457,8 +445,8 @@ describe('HeatmapComponent', function () {
         gridConfig: { ...wrapperProps.args.gridConfig, yTitle: 'test2', isYAxisTitleVisible: true },
       },
     } as unknown as HeatmapRenderProps;
-    const component = shallowWithIntl(<HeatmapComponent {...newProps} />);
-    expect(component.find(Heatmap).prop('yAxisTitle')).toBeUndefined();
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Heatmap)?.yAxisTitle).toBeUndefined();
   });
 
   it('hides the legend if the legend isVisible args is false', async () => {
@@ -466,13 +454,13 @@ describe('HeatmapComponent', function () {
       ...wrapperProps,
       args: { ...wrapperProps.args, legend: { ...wrapperProps.args.legend, isVisible: false } },
     } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    expect(component.find(Settings).prop('showLegend')).toEqual(false);
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Settings)?.showLegend).toEqual(false);
   });
 
   it('defaults on displaying the tooltip', () => {
-    const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} />);
-    expect(component.find(Tooltip).prop('type')).toBe(TooltipType.Follow);
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+    expect(getLastProps(Tooltip)?.type).toBe(TooltipType.Follow);
   });
 
   it('hides the legend if the showTooltip is false', async () => {
@@ -480,8 +468,8 @@ describe('HeatmapComponent', function () {
       ...wrapperProps,
       args: { ...wrapperProps.args, showTooltip: false },
     } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    expect(component.find(Tooltip).prop('type')).toBe(TooltipType.None);
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(getLastProps(Tooltip)?.type).toBe(TooltipType.None);
   });
 
   it('does not add a footer to the tooltip when a column of an ES|QL query is computed, as it can be filtered', () => {
@@ -503,9 +491,9 @@ describe('HeatmapComponent', function () {
       ],
     };
 
-    const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} data={computedYData} />);
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} data={computedYData} />);
 
-    expect(component.find(Tooltip).prop('footer')).toBeUndefined();
+    expect(getLastProps(Tooltip)?.footer).toBeUndefined();
   });
 
   describe('missing numeric Y buckets', () => {
@@ -528,8 +516,8 @@ describe('HeatmapComponent', function () {
         { id: 'col-2-3', name: 'Bytes', meta: yMeta },
       ],
     });
-    const heatmap = (datatable: Datatable, ySortPredicate?: 'asc' | 'desc') =>
-      shallowWithIntl(
+    const heatmap = (datatable: Datatable, ySortPredicate?: 'asc' | 'desc') => {
+      renderWithKibanaRenderContext(
         <HeatmapComponent
           {...wrapperProps}
           data={datatable}
@@ -538,13 +526,15 @@ describe('HeatmapComponent', function () {
             gridConfig: { ...wrapperProps.args.gridConfig, ySortPredicate },
           }}
         />
-      ).find(Heatmap);
+      );
+      return getLastProps(Heatmap);
+    };
 
     it('fills a missing ES|QL histogram step from the column interval', () => {
       const chart = heatmap(
         table([row(0, 1), row(2, 2)], { type: 'number', esMeta: { bucket: { interval: 1 } } }, true)
       );
-      const chartData = chart.prop('data') as Datatable['rows'];
+      const chartData = chart?.data as Datatable['rows'];
 
       expect(chartData.map((entry) => entry['col-2-3'])).toEqual([0, 1, 2]);
       expect(chartData[1]['col-0-1']).toBeNull();
@@ -560,7 +550,7 @@ describe('HeatmapComponent', function () {
         })
       );
 
-      expect(chart.prop('data')).toEqual(rows);
+      expect(chart?.data).toEqual(rows);
     });
 
     it('fills a 9-to-11 range gap and tells the chart to keep that row order', () => {
@@ -573,18 +563,17 @@ describe('HeatmapComponent', function () {
         ),
         'desc'
       );
-      const chartData = chart.prop('data') as Datatable['rows'];
+      const chartData = chart?.data as Datatable['rows'];
 
       expect(chartData.map((entry) => entry['col-2-3'])).toEqual(['11..12', '10..11', '9..10']);
       expect(chartData[1]['col-0-1']).toBeNull();
-      expect(chart.prop('ySortPredicate')).toBe('dataIndex');
+      expect(chart?.ySortPredicate).toBe('dataIndex');
     });
   });
 
   it('not renders the component if no value accessor is given', () => {
     const newProps = { ...wrapperProps, valueAccessor: undefined } as unknown as HeatmapRenderProps;
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    expect(component).toEqual({});
+    expect(() => renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />)).not.toThrow();
   });
 
   it('renders the EmptyPlaceholder if no data are provided', () => {
@@ -597,12 +586,12 @@ describe('HeatmapComponent', function () {
       ],
     };
     const newProps = { ...wrapperProps, data: newData };
-    const component = mountWithIntl(<HeatmapComponent {...newProps} />);
-    expect(component.find(EmptyPlaceholder).length).toBe(1);
+    renderWithKibanaRenderContext(<HeatmapComponent {...newProps} />);
+    expect(screen.getByTestId('emptyPlaceholder')).toBeInTheDocument();
   });
 
   it('preformats non-primitive types in the data table before passing it to the chart and maps them back in the click handler', () => {
-    const component = shallowWithIntl(
+    renderWithKibanaRenderContext(
       <HeatmapComponent
         {...wrapperProps}
         formatFactory={(format) =>
@@ -624,12 +613,12 @@ describe('HeatmapComponent', function () {
         }}
       />
     );
-    expect(component.find(Heatmap).prop('data')).toEqual([
+    expect(getLastProps(Heatmap)?.data).toEqual([
       ...data.rows,
       { 'col-0-1': 148, 'col-1-2': '[object Object]', 'col-2-3': '[object Object]' },
     ]);
     // clicking the "object" row
-    component.find(Settings).first().prop('onElementClick')!([
+    getLastProps(Settings)?.onElementClick?.([
       [
         {
           datum: {
@@ -648,7 +637,7 @@ describe('HeatmapComponent', function () {
     });
 
     // clicking the "object" column
-    component.find(Settings).first().prop('onElementClick')!([
+    getLastProps(Settings)?.onElementClick?.([
       [
         {
           datum: {
@@ -668,8 +657,8 @@ describe('HeatmapComponent', function () {
   });
 
   it('calls filter callback', () => {
-    const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} />);
-    component.find(Settings).first().prop('onElementClick')!([
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+    getLastProps(Settings)?.onElementClick?.([
       [
         {
           x: 436.68671874999995,
@@ -706,37 +695,35 @@ describe('HeatmapComponent', function () {
   });
 
   it('does not add callbacks when not interactive', () => {
-    const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} interactive={false} />);
-    expect(component.find(Settings).first().prop('onElementClick')).toBeUndefined();
-    expect(component.find(Settings).first().prop('onBrushEnd')).toBeUndefined();
+    renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} interactive={false} />);
+    expect(getLastProps(Settings)?.onElementClick).toBeUndefined();
+    expect(getLastProps(Settings)?.onBrushEnd).toBeUndefined();
   });
 
   describe('overrides', () => {
     it('should apply overrides to the settings component', () => {
-      const component = shallowWithIntl(
+      renderWithKibanaRenderContext(
         <HeatmapComponent
           {...wrapperProps}
           overrides={{ settings: { onBrushEnd: 'ignore', ariaUseDefaultSummary: true } }}
         />
       );
 
-      const settingsComponent = component.find(Settings);
-      expect(settingsComponent.prop('onBrushEnd')).toBeUndefined();
-      expect(settingsComponent.prop('ariaUseDefaultSummary')).toEqual(true);
+      const settingsProps = getLastProps(Settings);
+      expect(settingsProps?.onBrushEnd).toBeUndefined();
+      expect(settingsProps?.ariaUseDefaultSummary).toEqual(true);
     });
   });
 
   describe('tooltip', () => {
     it('should not have actions if chart is not interactive', () => {
-      const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} interactive={false} />);
-      const tooltip = component.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} interactive={false} />);
+      const actions = getLastProps(Tooltip)?.actions;
       expect(actions).toBeUndefined();
     });
     it('should have tooltip actions when the chart is fully configured and interactive', () => {
-      const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} />);
-      const tooltip = component.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+      const actions = getLastProps(Tooltip)?.actions;
       expect(actions?.length).toBe(1);
       expect(actions).toEqual(
         expect.arrayContaining([
@@ -749,9 +736,8 @@ describe('HeatmapComponent', function () {
     });
 
     it('selecting correct actions calls a callback with correct filter data', () => {
-      const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} />);
-      const tooltip = component.find(Tooltip);
-      const actions = tooltip.prop('actions') as TooltipAction[];
+      renderWithKibanaRenderContext(<HeatmapComponent {...wrapperProps} />);
+      const actions = getLastProps(Tooltip)?.actions as TooltipAction[];
       actions[0].onSelect!(
         [
           {
@@ -816,18 +802,15 @@ describe('HeatmapComponent', function () {
     });
 
     const renderHeatmap = async (timeData: Datatable, heatmapArgs: HeatmapArguments = timeArgs) => {
-      const component = mountWithIntl(
+      renderWithKibanaRenderContext(
         <HeatmapComponent {...wrapperProps} data={timeData} args={heatmapArgs} />
       );
-      await act(async () => {
-        await component.update();
-      });
-      return component.find(Heatmap);
+      return getLastProps(Heatmap);
     };
 
     const renderXScale = async (timeData: Datatable) => {
       const heatmap = await renderHeatmap(timeData);
-      return heatmap.prop('xScale');
+      return heatmap?.xScale;
     };
 
     it('renders time-based heatmap with ES|QL data using the bucket interval', async () => {
@@ -934,17 +917,17 @@ describe('HeatmapComponent', function () {
         ordinalArgs
       );
 
-      expect(heatmap.prop('xScale')).toEqual({
+      expect(heatmap?.xScale).toEqual({
         type: 'time',
         interval: { type: 'fixed', unit: 'ms', value: fiveMinutesMs },
       });
-      expect(heatmap.prop('xSortPredicate')).toBeUndefined();
+      expect(heatmap?.xSortPredicate).toBeUndefined();
     });
 
     it('brushes a time range filter even when no bucket metadata is available', async () => {
       const onSelectRange = jest.fn();
       const onClickValue = jest.fn();
-      const component = mountWithIntl(
+      renderWithKibanaRenderContext(
         <HeatmapComponent
           {...wrapperProps}
           data={buildTimeData([
@@ -957,11 +940,8 @@ describe('HeatmapComponent', function () {
           onClickValue={onClickValue}
         />
       );
-      await act(async () => {
-        await component.update();
-      });
 
-      const onBrushEnd = component.find(Settings).first().prop('onBrushEnd') as (e: {
+      const onBrushEnd = getLastProps(Settings)?.onBrushEnd as (e: {
         x: number[];
         y: unknown[];
       }) => void;
