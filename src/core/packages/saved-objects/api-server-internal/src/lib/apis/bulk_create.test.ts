@@ -1195,6 +1195,7 @@ describe('#bulkCreate', () => {
           await bulkCreateSuccess(client, repository, [obj1NoAccessControl, obj2AccessControl]);
 
           expect(securityExtension.authorizeBulkCreate).toHaveBeenCalledWith({
+            auditScope: expect.anything(),
             objects: [
               {
                 type: 'config',
@@ -1260,6 +1261,7 @@ describe('#bulkCreate', () => {
           );
 
           expect(securityExtension.authorizeBulkCreate).toHaveBeenCalledWith({
+            auditScope: expect.anything(),
             objects: [
               {
                 type: ACCESS_CONTROL_TYPE,

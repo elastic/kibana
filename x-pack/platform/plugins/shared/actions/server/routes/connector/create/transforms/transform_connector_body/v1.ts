@@ -16,6 +16,7 @@ export const transformCreateConnectorBody = ({
   spec_version: specVersion,
   is_inbound_events_enabled: isInboundEventsEnabled,
   is_outbound_actions_enabled: isOutboundActionsEnabled,
+  acl,
 }: CreateConnectorRequestBodyV1): ConnectorCreateParams['action'] => ({
   actionTypeId,
   name,
@@ -24,4 +25,5 @@ export const transformCreateConnectorBody = ({
   ...(specVersion !== undefined ? { specVersion } : {}),
   ...(isInboundEventsEnabled !== undefined ? { isInboundEventsEnabled } : {}),
   ...(isOutboundActionsEnabled !== undefined ? { isOutboundActionsEnabled } : {}),
+  ...(acl ? { acl } : {}),
 });

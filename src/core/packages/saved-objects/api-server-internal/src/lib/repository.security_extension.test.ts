@@ -529,6 +529,7 @@ describe('SavedObjectsRepository Security Extension', () => {
 
       expect(mockSecurityExt.authorizeDelete).toHaveBeenCalledTimes(1);
       expect(mockSecurityExt.authorizeDelete).toHaveBeenCalledWith({
+        auditScope: expect.anything(),
         namespace,
         object: { type, id },
       });
@@ -1765,6 +1766,7 @@ describe('SavedObjectsRepository Security Extension', () => {
 
       expect(mockSecurityExt.authorizeBulkDelete).toHaveBeenCalledTimes(1);
       expect(mockSecurityExt.authorizeBulkDelete).toHaveBeenCalledWith({
+        auditScope: expect.anything(),
         namespace,
         objects: [
           { type: obj1.type, id: obj1.id, existingNamespaces: [], name: 'Testing' },

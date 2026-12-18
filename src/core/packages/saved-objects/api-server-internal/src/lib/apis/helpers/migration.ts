@@ -59,13 +59,14 @@ export class MigrationHelper {
 
   /**
    * Migrate and decrypt the given SO document fetched from the index. A model version can set an
-   * ACL, so the result leaves it out again unless `includeAcl` is set.
+   * ACL, so the result leaves it out again unless `includeAcl` is set. Without `includeAcl`, the
+   * result keeps an ACL only when the document already had one, so the read's choice holds (PoC).
    */
   async migrateAndDecryptStorageDocument<T, A extends string>({
     document,
     typeMap,
     originalAttributes,
-    includeAcl = false,
+    includeAcl = 'acl' in document,
   }: {
     document: SavedObjectUnsanitizedDoc<T> | SavedObject<T>;
     typeMap: AuthorizationTypeMap<A> | undefined;

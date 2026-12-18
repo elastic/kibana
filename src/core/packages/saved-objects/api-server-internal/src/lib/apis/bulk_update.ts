@@ -36,6 +36,7 @@ import {
   type SavedObjectsBulkUpdateResponse,
   type SavedObjectsUpdateResponse,
 } from '@kbn/core-saved-objects-api-server';
+import type { AclObjectDecision } from '@kbn/ols';
 import { DEFAULT_REFRESH_SETTING } from '../constants';
 import {
   getBulkOperationError,
@@ -46,11 +47,14 @@ import {
   getSavedObjectFromSource,
   mergeForUpdate,
 } from './utils';
+import type { OlsHelperObject, RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 
 export interface PerformUpdateParams<T = unknown> {
   objects: Array<SavedObjectsBulkUpdateObject<T>>;
   options: SavedObjectsBulkUpdateOptions;
+  /** The audit scope of the call. */
+  auditScope: RepositoryAuditScope;
 }
 
 type DocumentToSave = Record<string, unknown>;
@@ -81,7 +85,7 @@ type ExpectedBulkUpdateResult = Either<
 >;
 
 export const performBulkUpdate = async <T>(
-  { objects, options }: PerformUpdateParams<T>,
+  { objects, options, auditScope }: PerformUpdateParams<T>,
   { registry, helpers, allowedTypes, client, serializer, extensions = {} }: ApiExecutionContext
 ): Promise<SavedObjectsBulkUpdateResponse<T>> => {
   const {
@@ -90,6 +94,7 @@ export const performBulkUpdate = async <T>(
     migration: migrationHelper,
     user: userHelper,
     validation: validationHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension } = extensions;
   const { migrationVersionCompatibility } = options;
@@ -227,6 +232,7 @@ export const performBulkUpdate = async <T>(
 
   const authorizationResult = await securityExtension?.authorizeBulkUpdate({
     namespace,
+    auditScope,
     objects: authObjects,
   });
 
@@ -239,6 +245,25 @@ export const performBulkUpdate = async <T>(
     inaccessibleObjects,
     'bulk_update'
   );
+
+  // OLS decides each object in the space it is updated in, as `bulkGet` does for reads.
+  const olsObjectsBySpace = new Map<string | undefined, OlsHelperObject[]>();
+  for (const {
+    value: { type, id, esRequestIndex, objectNamespace },
+  } of validObjects) {
+    const doc = bulkGetResponse?.body.docs[esRequestIndex];
+    if (isMgetDoc(doc) && doc.found) {
+      const space = getNamespaceId(objectNamespace);
+      const olsObjects = olsObjectsBySpace.get(space) ?? [];
+      olsObjects.push({ type, id, source: doc._source });
+      olsObjectsBySpace.set(space, olsObjects);
+    }
+  }
+  const aclDecisions = new Map<string, AclObjectDecision>();
+  for (const [space, olsObjects] of olsObjectsBySpace) {
+    const decisions = await olsHelper.authorize('edit', space, olsObjects, auditScope);
+    decisions.forEach((decision, key) => aclDecisions.set(key, decision));
+  }
 
   let bulkUpdateRequestIndexCounter = 0;
   const bulkUpdateParams: object[] = [];
@@ -260,10 +285,14 @@ export const performBulkUpdate = async <T>(
           mergeAttributes,
         } = expectedBulkGetResult.value;
 
-        const versionProperties = getExpectedVersionProperties(version);
         const indexFound = bulkGetResponse?.statusCode !== 404;
         const actualResult = indexFound ? bulkGetResponse?.body.docs[esRequestIndex] : undefined;
         const docFound = indexFound && isMgetDoc(actualResult) && actualResult.found;
+        // With object-level security, the write is bound to the document that was authorized.
+        const versionProperties = getExpectedVersionProperties(
+          version,
+          docFound && olsHelper.isEnforced(type) ? (actualResult as SavedObjectsRawDoc) : undefined
+        );
         const isMultiNS = registry.isMultiNamespace(type);
 
         if (
@@ -280,6 +309,11 @@ export const performBulkUpdate = async <T>(
             type,
             error: errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id)),
           });
+        }
+
+        const aclError = olsHelper.getError(aclDecisions, { type, id });
+        if (aclError) {
+          return left({ id, type, error: errorContent(aclError) });
         }
 
         let savedObjectNamespace: string | undefined;

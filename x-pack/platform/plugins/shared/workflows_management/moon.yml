@@ -157,6 +157,7 @@ dependsOn:
   - '@kbn/usage-collection-plugin'
   - '@kbn/kibana-utils-browser'
   - '@kbn/tooling-log'
+  - '@kbn/ols'
 tags:
   - plugin
   - prod

@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { ISavedObjectTypeRegistry } from '@kbn/core-saved-objects-server';
 import { normalizeAclSource, type StoredAcl } from '@kbn/ols';
 
 /**
@@ -21,3 +22,21 @@ import { normalizeAclSource, type StoredAcl } from '@kbn/ols';
 export const readAclFromRawSource = (
   source: Readonly<Record<string, unknown>> | undefined
 ): StoredAcl | undefined => normalizeAclSource(source);
+
+/**
+ * Returns whether a read includes the stored ACL of an object. The caller's `includeAcl` wins.
+ * Without it, only a type with an access policy includes its ACL.
+ *
+ * PoC only: consumers such as Actions still read the ACL of a connector from ordinary reads, which
+ * have no `includeAcl` option. Each other type leaves the ACL out, as Core does without the PoC.
+ *
+ * @param registry The type registry that holds the access policies.
+ * @param type The object type.
+ * @param includeAcl The caller's explicit choice, if any.
+ * @returns `true` when the read includes the ACL.
+ */
+export const shouldIncludeAcl = (
+  registry: Pick<ISavedObjectTypeRegistry, 'getAccessPolicy'>,
+  type: string,
+  includeAcl?: boolean
+): boolean => includeAcl ?? registry.getAccessPolicy(type) !== undefined;
