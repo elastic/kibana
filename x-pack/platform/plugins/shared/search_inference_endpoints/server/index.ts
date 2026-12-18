@@ -6,6 +6,7 @@
  */
 
 import type { PluginInitializerContext } from '@kbn/core/server';
+import type { InferenceManagementPluginSetup, InferenceManagementPluginStart } from './types';
 
 export { config } from './config';
 export {
@@ -14,13 +15,13 @@ export {
 } from './lib/resolve_feature_id_from_features';
 
 export async function plugin(initializerContext: PluginInitializerContext) {
-  const { SearchInferenceEndpointsPlugin } = await import('./plugin');
-  return new SearchInferenceEndpointsPlugin(initializerContext);
+  const { InferenceManagementPlugin } = await import('./plugin');
+  return new InferenceManagementPlugin(initializerContext);
 }
 
 export type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
   InferenceFeatureConfig,
   RecommendedEndpoint,
   RecommendedEndpointInput,
@@ -31,3 +32,8 @@ export type {
   InferenceEndpointsContract,
   ResolvedInferenceEndpoints,
 } from './types';
+
+/** @deprecated Use `InferenceManagementPluginSetup`. */
+export type SearchInferenceEndpointsPluginSetup = InferenceManagementPluginSetup;
+/** @deprecated Use `InferenceManagementPluginStart`. */
+export type SearchInferenceEndpointsPluginStart = InferenceManagementPluginStart;
