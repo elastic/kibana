@@ -37,7 +37,8 @@
     "@kbn/react-kibana-mount",
     "@kbn/ui-callout",
     "@kbn/cloud-plugin",
-    "@kbn/projects-solutions-groups"
+    "@kbn/projects-solutions-groups",
+    "@kbn/usage-collection-plugin"
   ],
   "exclude": [
     "target/**/*"

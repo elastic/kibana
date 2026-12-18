@@ -15162,6 +15162,46 @@
         }
       }
     },
+    "search_boost": {
+      "properties": {
+        "default_profiles": {
+          "properties": {
+            "indices": {
+              "type": "keyword",
+              "_meta": {
+                "description": "Whether the project default for indices points to a builtin, custom or converted profile, or none when there is no default."
+              }
+            },
+            "data_streams": {
+              "type": "keyword",
+              "_meta": {
+                "description": "Whether the project default for data streams points to a builtin, custom or converted profile, or none when there is no default."
+              }
+            }
+          }
+        },
+        "indices_rules": {
+          "properties": {
+            "count": {
+              "type": "long",
+              "_meta": {
+                "description": "Number of active boost rules for indices."
+              }
+            }
+          }
+        },
+        "data_streams_rules": {
+          "properties": {
+            "count": {
+              "type": "long",
+              "_meta": {
+                "description": "Number of active boost rules for data streams."
+              }
+            }
+          }
+        }
+      }
+    },
     "security": {
       "properties": {
         "auditLoggingEnabled": {
