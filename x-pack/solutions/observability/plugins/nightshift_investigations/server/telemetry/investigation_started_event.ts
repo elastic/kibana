@@ -12,7 +12,7 @@ export const NIGHTSHIFT_INVESTIGATION_STARTED_EVENT = 'nightshift-investigation-
 
 export interface InvestigationStartedEvent extends AlertIdentity {
   investigation_id: string;
-  workflow_execution_id: string;
+  workflow_execution_id?: string;
   trigger_type: string;
   entry_point: string;
   subject_type: string;
@@ -31,7 +31,8 @@ const investigationStartedSchema: RootSchema<InvestigationStartedEvent> = {
     type: 'keyword',
     _meta: {
       description:
-        'Workflow Engine execution ID of this investigation run; joins to Workflow Engine terminal telemetry.',
+        'Workflow Engine execution ID of this investigation run; joins to Workflow Engine terminal telemetry. Absent for an investigation opened from chat.',
+      optional: true,
     },
   },
   trigger_type: {

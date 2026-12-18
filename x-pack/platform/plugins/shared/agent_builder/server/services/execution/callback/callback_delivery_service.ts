@@ -15,6 +15,7 @@ import type {
   OnBeforeNewConversationRelease,
   CallbackConversationResolver,
   CallbackConversationResolverContext,
+  CallbackConversationResolverRelease,
   CallbacksSetup,
   CallbackTransportDefinition,
 } from '@kbn/agent-builder-server';
@@ -30,6 +31,7 @@ import type { ConversationClient } from '../../conversation';
 export interface ConversationResolution {
   conversationId: string;
   agentId?: string;
+  release?: CallbackConversationResolverRelease;
 }
 
 const CALLBACK_RETRIES = 2;
@@ -81,11 +83,18 @@ export class CallbackDeliveryService {
         continue;
       }
 
+      const release = resolved.release && this.neverThrow(resolved.release);
+
       try {
         const conversation = await conversationClient.get(resolved.conversationId);
 
-        return { conversationId: conversation.id, agentId: conversation.agent_id };
+        return {
+          conversationId: conversation.id,
+          agentId: conversation.agent_id,
+          ...(release ? { release } : {}),
+        };
       } catch (error) {
+        await release?.();
         if (!isConversationNotFoundError(error)) {
           throw error;
         }
@@ -138,6 +147,20 @@ export class CallbackDeliveryService {
       throw error;
     }
     return releaseAll;
+  }
+
+  private neverThrow(release: CallbackConversationResolverRelease): () => Promise<void> {
+    return async () => {
+      try {
+        await release();
+      } catch (error) {
+        this.logger.warn(
+          `Could not release a conversation resolver: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    };
   }
 
   validateCallbackUrl(callbackUrl: string): void {

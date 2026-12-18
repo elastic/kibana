@@ -23,6 +23,7 @@ const admit = (agentId: string, callback?: InvestigationQuotaCallback) =>
     origin: { type: ConversationOriginType.Slack, external_conversation_id: 'slack:T1:C1:1.1' },
     spaceId: 'default',
     request: {} as KibanaRequest,
+    input: 'hello',
     agentId,
   });
 
