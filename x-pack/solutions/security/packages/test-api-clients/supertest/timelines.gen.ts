@@ -54,6 +54,7 @@ Each `notes` entry adds its note to its own alerts, so different alerts can get 
 An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
 A `query` adds `note` to every alert it matches. A `query` that matches more than 2000 alerts is rejected and creates no notes.
 Listed alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+An alert that already has 100 notes that are not attached to a timeline gets no note and is reported in `errors` with status code 403.
 A failure on one alert does not fail the request.
 
 Requires the **Timeline and Notes** write privilege (`notes_write`).

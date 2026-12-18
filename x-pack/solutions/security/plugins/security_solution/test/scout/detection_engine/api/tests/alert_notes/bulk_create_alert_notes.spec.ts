@@ -108,10 +108,11 @@ apiTest.describe(
     const idsQuery = (ids: string[]) => ({ ids: { values: ids } });
     let createdSeedIndex = false;
 
-    apiTest.beforeAll(async ({ esClient }) => {
+    apiTest.beforeAll(async ({ esClient, kbnClient }) => {
       createdSeedIndex = await seedAlerts(esClient, alertIds);
       await seedAlerts(esClient, queryAlertIds);
       await seedAlerts(esClient, overLimitAlertIds);
+      await seedAlerts(esClient, [fullAlertId, spareAlertId, apiKeyAlertId]);
       await seedAlerts(esClient, [otherSpaceAlertId], otherSpaceSeed);
 
       // Fill the alert to the cap in parallel batches, as one by one would exceed the test timeout.
@@ -136,7 +137,14 @@ apiTest.describe(
     apiTest.afterAll(async ({ esClient, kbnClient }) => {
       await esClient.deleteByQuery({
         index: ALERTS_ALIAS,
-        query: idsQuery([...alertIds, ...queryAlertIds, ...overLimitAlertIds]),
+        query: idsQuery([
+          ...alertIds,
+          ...queryAlertIds,
+          ...overLimitAlertIds,
+          fullAlertId,
+          spareAlertId,
+          apiKeyAlertId,
+        ]),
         refresh: true,
         conflicts: 'proceed',
       });
@@ -144,22 +152,23 @@ apiTest.describe(
       if (createdSeedIndex) {
         await esClient.indices.delete({ index: SEED_INDEX, ignore_unavailable: true });
       }
-      const noteDocumentIds = [
-        ...alertIds,
-        ...queryAlertIds,
-        otherSpaceAlertId,
-        `missing-${runId}`,
+      const noteDocumentIdGroups = [
+        [
+          ...alertIds,
+          ...queryAlertIds,
+          otherSpaceAlertId,
+          spareAlertId,
+          apiKeyAlertId,
+          `missing-${runId}`,
+        ],
+        [fullAlertId],
       ];
-      const { data } = await kbnClient.request<{ notes: Array<{ noteId: string }> }>({
-        method: 'GET',
-        path: `${NOTE_URL}?perPage=100&documentIds=${noteDocumentIds.join('&documentIds=')}`,
-        headers: PUBLIC_HEADERS,
-      });
-      const noteIds = data.notes.map(({ noteId }) => noteId);
-      if (noteIds.length) {
-        await kbnClient.request({
-          method: 'DELETE',
-          path: NOTE_URL,
+      for (const documentIds of noteDocumentIdGroups) {
+        const { data } = await kbnClient.request<{ notes: Array<{ noteId: string }> }>({
+          method: 'GET',
+          path: `${NOTE_URL}?perPage=${MAX_NOTES_PER_DOCUMENT}&documentIds=${documentIds.join(
+            '&documentIds='
+          )}`,
           headers: PUBLIC_HEADERS,
         });
         const noteIds = data.notes.map(({ noteId }) => noteId);

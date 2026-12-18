@@ -18,6 +18,7 @@ paths:
         An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
         A `query` adds `note` to every alert it matches. A `query` that matches more than 2000 alerts is rejected and creates no notes.
         Listed alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+        An alert that already has 100 notes that are not attached to a timeline gets no note and is reported in `errors` with status code 403.
         A failure on one alert does not fail the request.
 
         Requires the **Timeline and Notes** write privilege (`notes_write`).
@@ -68,7 +69,7 @@ paths:
                         message: Alert not found
                         status_code: 404
         '400':
-          description: The request is invalid, for example an alert is listed in more than one entry or the entries list more than 2000 alerts.
+          description: The request is invalid, for example an alert is listed in more than one entry, the selection is larger than 2000 alerts, or `notes` and `query` are both set.
           content:
             application/json:
               schema:
@@ -156,7 +157,7 @@ components:
             minLength: 1
             maxLength: 256
             format: nonempty
-          description: Elasticsearch `_id`s of the alerts to add the note to.
+          description: The `_id` of each alert to add the note to.
         note:
           type: string
           minLength: 1

@@ -332,6 +332,17 @@ paths:
                     - alert_ids:
                         - 9b8d6f4e2c0a1b3d5f7e9a33
                       note: Benign. Scheduled backup job.
+              oneNoteForQueryMatches:
+                summary: Add one note to every alert a query matches
+                value:
+                  note: Reviewed as part of the web-01 incident.
+                  query:
+                    bool:
+                      filter:
+                        - term:
+                            host.name: web-01
+                        - term:
+                            kibana.alert.workflow_status: open
             schema:
               oneOf:
                 - $ref: '#/components/schemas/BulkCreateAlertNotesByNotes'
@@ -369,12 +380,17 @@ paths:
                     message: Alert [id=5d4f1a7e9c1b3d2e8f6a0b11] is listed in more than one notes
                       entry
                     status_code: 400
+                queryOverLimit:
+                  value:
+                    message: The query matches more than 2000 alerts
+                    status_code: 400
               schema:
                 oneOf:
                   - $ref: '#/components/schemas/PlatformErrorResponse'
                   - $ref: '#/components/schemas/SiemErrorResponse'
           description: The request is invalid, for example an alert is listed in more than
-            one entry or the entries list more than 2000 alerts.
+            one entry, the selection is larger than 2000 alerts, or `notes` and
+            `query` are both set.
         '403':
           content:
             application/json:

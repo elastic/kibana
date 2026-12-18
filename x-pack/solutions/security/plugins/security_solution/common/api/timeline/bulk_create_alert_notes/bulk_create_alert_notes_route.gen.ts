@@ -25,13 +25,13 @@ import {
 export const BulkCreateAlertNotesEntry = lazySchema(() =>
   z.object({
     /**
-     * Elasticsearch `_id`s of the alerts to add the note to.
+     * The `_id` of each alert to add the note to.
      */
     alert_ids: z
       .array(z.string().min(1).max(256).superRefine(isNonEmptyString))
       .min(1)
       .max(2000)
-      .describe('Elasticsearch `_id`s of the alerts to add the note to.'),
+      .describe('The `_id` of each alert to add the note to.'),
     /**
      * The text of the note.
      */
