@@ -11,6 +11,7 @@ import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { EmbeddableConversationList } from './embeddable_conversation_list';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useConversationList } from '../../../hooks/use_conversation_list';
+import { useAgentId } from '../../../hooks/use_conversation';
 
 jest.mock('../../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
@@ -20,6 +21,10 @@ jest.mock('../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: jest.fn(() => ({
     conversationTemplatesService: { getTemplateUIDefinition: jest.fn() },
   })),
+}));
+
+jest.mock('../../../hooks/use_conversation', () => ({
+  useAgentId: jest.fn(),
 }));
 
 jest.mock('../../../hooks/use_conversation_list', () => ({
@@ -42,6 +47,7 @@ jest.mock('../conversation_list_item_styles', () => ({
 
 const mockUseConversationContext = jest.mocked(useConversationContext);
 const mockUseConversationList = jest.mocked(useConversationList);
+const mockUseAgentId = jest.mocked(useAgentId);
 
 const renderList = (props: { searchValue?: string; onClose?: () => void } = {}) => {
   return render(
@@ -62,6 +68,7 @@ describe('EmbeddableConversationList', () => {
     setConversationId = jest.fn();
     resetAttachments = jest.fn();
 
+    mockUseAgentId.mockReturnValue('agent-1');
     mockUseConversationContext.mockReturnValue({
       agentId: 'agent-1',
       conversationId: 'conv-1',
@@ -116,5 +123,14 @@ describe('EmbeddableConversationList', () => {
     expect(resetAttachments).not.toHaveBeenCalled();
     expect(setConversationId).toHaveBeenCalledWith('conv-1');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists the conversations of the agent of the open conversation, not of the context', () => {
+    mockUseAgentId.mockReturnValue('agent-of-open-chat');
+    renderList({ onClose: jest.fn() });
+
+    expect(mockUseConversationList).toHaveBeenCalledWith(
+      expect.objectContaining({ agentId: 'agent-of-open-chat' })
+    );
   });
 });

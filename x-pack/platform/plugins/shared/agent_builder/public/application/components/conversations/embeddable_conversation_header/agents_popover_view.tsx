@@ -23,6 +23,7 @@ import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
+import { useAgentId } from '../../../hooks/use_conversation';
 import { useNavigation } from '../../../hooks/use_navigation';
 import { appPaths } from '../../../utils/app_paths';
 import { useAgentOptions } from '../../common/agent_selector/use_agent_options';
@@ -56,7 +57,8 @@ export const AgentsPopoverView: React.FC<AgentsPopoverViewProps> = ({
   onClose,
 }) => {
   const { euiTheme } = useEuiTheme();
-  const { agentId, setAgentId } = useConversationContext();
+  const { setAgentId } = useConversationContext();
+  const agentId = useAgentId();
   const { agents } = useAgentBuilderAgents();
   const { agentOptions, renderAgentOption } = useAgentOptions({ agents, selectedAgentId: agentId });
 

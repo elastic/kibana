@@ -17,6 +17,7 @@ import {
 import { css } from '@emotion/react';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useConversationList } from '../../../hooks/use_conversation_list';
+import { useAgentId } from '../../../hooks/use_conversation';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { getConversationTemplateIcon } from '../../../hooks/use_conversation_template_display';
 import { useInfiniteScroll } from '../../../hooks/use_infinite_scroll';
@@ -36,7 +37,8 @@ export const EmbeddableConversationList: React.FC<EmbeddableConversationListProp
   onClose,
 }) => {
   const { euiTheme } = useEuiTheme();
-  const { agentId, conversationId, setConversationId, resetAttachments } = useConversationContext();
+  const { conversationId, setConversationId, resetAttachments } = useConversationContext();
+  const agentId = useAgentId();
   const { conversationTemplatesService } = useAgentBuilderServices();
   const {
     conversations: rawConversations,
