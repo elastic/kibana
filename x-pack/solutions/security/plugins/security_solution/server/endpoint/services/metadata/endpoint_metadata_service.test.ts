@@ -75,7 +75,7 @@ describe('EndpointMetadataService', () => {
       );
     });
 
-    it('should never query remote clusters for the united index, even when CCS is enabled', async () => {
+    it('should search the metadata current index on remote clusters when CCS is enabled', async () => {
       testMockedContext.endpointAppContextService.isCcsEnabled.mockResolvedValue(true);
       await metadataService.findHostMetadataForFleetAgents(fleetAgentIds);
       expect(esClient.search).toHaveBeenCalledWith(
@@ -395,7 +395,7 @@ describe('EndpointMetadataService', () => {
       });
     });
 
-    it('should never query remote clusters for the united index, even when CCS is enabled', async () => {
+    it('should search the metadata current index on remote clusters when CCS is enabled', async () => {
       const endpointMetadataDoc = endpointDocGenerator.generateHostMetadata();
       esClient.search.mockResponse(legacyMetadataSearchResponseMock(endpointMetadataDoc));
       testMockedContext.endpointAppContextService.isCcsEnabled.mockResolvedValue(true);
