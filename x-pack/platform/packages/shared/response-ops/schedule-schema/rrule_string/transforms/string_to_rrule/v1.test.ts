@@ -87,9 +87,24 @@ describe('parseRruleString', () => {
           interval: 1,
           tzid: 'UTC',
           bymonthday: [1, 15],
-          byweekday: ['+1MO', '-1FR', '+2TU'],
+          byweekday: ['+1MO', '+2TU', '-1FR'],
         },
       });
+    });
+
+    it('sorts the BYDAY weekdays keeping each ordinal with its weekday', () => {
+      expect(parseRruleString('RRULE:FREQ=MONTHLY;BYDAY=-1FR,1MO').rrule?.byweekday).toEqual([
+        '+1MO',
+        '-1FR',
+      ]);
+    });
+
+    it.each([
+      ['a DAILY rule without BYDAY', 'RRULE:FREQ=DAILY;INTERVAL=2'],
+      ['a MONTHLY rule with ordinal weekdays', 'RRULE:FREQ=MONTHLY;INTERVAL=2;BYDAY=1MO'],
+      ['a WEEKLY rule with BYDAY', 'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO'],
+    ])('accepts an INTERVAL greater than 1 in %s', (_, value) => {
+      expect(parseRruleString(value).rrule?.interval).toBe(2);
     });
 
     it('is case insensitive and ignores blank lines, CRLF and trailing semicolons', () => {
@@ -133,6 +148,16 @@ describe('parseRruleString', () => {
         'Invalid time zone specified',
       ],
       ['an invalid TZID part', 'RRULE:FREQ=DAILY;TZID=Mars/Olympus', 'Invalid TZID "Mars/Olympus"'],
+      [
+        'an INTERVAL greater than 1 with a DAILY rule and BYDAY',
+        'RRULE:FREQ=DAILY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR',
+        'INTERVAL greater than 1 is not supported with FREQ=DAILY and BYDAY',
+      ],
+      [
+        'an INTERVAL greater than 1 with a MONTHLY rule and plain BYDAY weekdays',
+        'RRULE:FREQ=MONTHLY;INTERVAL=2;BYDAY=MO',
+        'INTERVAL greater than 1 is not supported with FREQ=MONTHLY and BYDAY',
+      ],
     ])('rejects %s', (_, value, expectedError) => {
       const { rrule, error } = parseRruleString(value);
       expect(rrule).toBeUndefined();

@@ -20,10 +20,11 @@ export type ParseRruleStringResult =
 
 // Only used to know whether to store the dtstart, rrule-temporal parses the line itself
 const DTSTART_LINE_REGEX = /^\s*DTSTART[:;]/im;
-// rrule-temporal ignores a TZID in the RRULE line. Rules without a DTSTART are serialized with one,
-// so read it to keep their timezone. The line can have the RRULE: prefix or not, and TZID can be
-// in any position.
-const RRULE_TZID_REGEX = /^\s*(?:RRULE:)?(?:.*;)?TZID=([^;\s]+)/im;
+const RRULE_PREFIX_REGEX = /^RRULE:/i;
+const TZID_PART_PREFIX = 'TZID=';
+const ORDINAL_WEEKDAY_REGEX = /^[+-]?\d/;
+// Same order @kbn/rrule sorts BYDAY weekdays in (week starting on Monday)
+const WEEKDAY_ORDER = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 
 class RruleStringError extends Error {}
 
@@ -36,11 +37,29 @@ const isValidTimeZone = (tzid: string): boolean => {
   }
 };
 
+/**
+ * rrule-temporal ignores a TZID in the RRULE line. Rules without a DTSTART are serialized with one,
+ * so read it to keep their timezone. The line can have the RRULE: prefix or not, and TZID can be
+ * in any position.
+ */
+const getRruleLineTzid = (value: string): string | undefined => {
+  for (const line of value.split('\n')) {
+    const tzidPart = line
+      .trim()
+      .replace(RRULE_PREFIX_REGEX, '')
+      .split(';')
+      .find((part) => part.toUpperCase().startsWith(TZID_PART_PREFIX));
+    if (tzidPart !== undefined) {
+      return tzidPart.slice(TZID_PART_PREFIX.length).trim() || undefined;
+    }
+  }
+};
+
 const isRruleStringFrequency = (value: string): value is RruleStringFrequency =>
   value in RRULE_STRING_FREQUENCIES;
 
 const parseWithLibrary = (value: string, hasDtstart: boolean): RRuleTemporal => {
-  const tzid = hasDtstart ? undefined : value.match(RRULE_TZID_REGEX)?.[1];
+  const tzid = hasDtstart ? undefined : getRruleLineTzid(value);
   // Without this check the library reports an invalid TZID as an invalid dtstart
   if (tzid && !isValidTimeZone(tzid)) {
     throw new RruleStringError(`Invalid TZID "${tzid}"`);
@@ -60,6 +79,15 @@ const parseWithLibrary = (value: string, hasDtstart: boolean): RRuleTemporal => 
 // The task manager schema needs an explicit sign on BYDAY ordinals
 const normalizeWeekday = (weekday: string) =>
   /^\d/.test(weekday) ? `+${weekday.toUpperCase()}` : weekday.toUpperCase();
+
+const getWeekdayOrder = (weekday: string) => WEEKDAY_ORDER.indexOf(weekday.slice(-2));
+
+/**
+ * @kbn/rrule sorts the BYDAY weekdays but keeps the ordinals in their original order,
+ * so sort the pairs the same way to keep each ordinal with its weekday.
+ */
+const toTaskManagerWeekdays = (byDay: string[]) =>
+  byDay.map(normalizeWeekday).sort((a, b) => getWeekdayOrder(a) - getWeekdayOrder(b));
 
 /**
  * Converts the rule parsed by rrule-temporal into the rrule shape task manager schedules with.
@@ -86,7 +114,20 @@ const toTaskManagerRrule = (
   };
   const byminute = byMinute?.length ? { byminute: byMinute } : {};
   const byhour = byHour?.length ? { byhour: byHour } : {};
-  const byweekday = byDay?.length ? { byweekday: byDay.map(normalizeWeekday) } : {};
+  const byweekday = byDay?.length ? { byweekday: toTaskManagerWeekdays(byDay) } : {};
+
+  // @kbn/rrule runs DAILY and MONTHLY rules with plain BYDAY weekdays as WEEKLY rules,
+  // so it would count the interval in weeks
+  const isRunAsWeekly =
+    byDay !== undefined &&
+    byDay.length > 0 &&
+    (freq === 'DAILY' ||
+      (freq === 'MONTHLY' && !byDay.some((weekday) => ORDINAL_WEEKDAY_REGEX.test(weekday))));
+  if (isRunAsWeekly && common.interval > 1) {
+    throw new RruleStringError(
+      `INTERVAL greater than 1 is not supported with FREQ=${freq} and BYDAY`
+    );
+  }
 
   switch (freq) {
     case 'MONTHLY':
