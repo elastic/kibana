@@ -12,6 +12,7 @@ import {
   RenderCapacityTimeoutError,
   RenderFailedError,
   RenderRequestRejectedError,
+  RenderTooLargeError,
   RenderServiceError,
   RenderServiceRetryClass,
   RenderServiceSaturatedError,
@@ -94,7 +95,9 @@ function describeFailure(response: Response, body: RenderPageErrorBody | undefin
     ? ` (phase: ${body.phase}${
         body.documentStatus ? `, documentStatus: ${body.documentStatus}` : ''
       })`
-    : '';
+    : body?.limit
+      ? ` (limit: ${body.limit.name} ${body.limit.value ?? '?'}/${body.limit.max ?? '?'})`
+      : '';
   return `page-render-service request failed: ${response.status} ${
     body?.error ?? response.statusText
   }${detail}`;
@@ -108,6 +111,19 @@ const ERRORS_BY_CLASS: Record<
   [RenderServiceRetryClass.RENDER_FAILURE]: RenderFailedError,
   [RenderServiceRetryClass.UNRECOVERABLE]: RenderRequestRejectedError,
 };
+
+// Limits the service refuses with 422 because the page is too big to capture.
+const SIZE_LIMITS = new Set(['deviceMpx', 'browserMemory']);
+
+function isTooLarge(status: number, body: RenderPageErrorBody | undefined): boolean {
+  const limit: unknown = body?.limit;
+  return (
+    status === 422 &&
+    typeof limit === 'object' &&
+    limit !== null &&
+    SIZE_LIMITS.has((limit as { name?: unknown }).name as string)
+  );
+}
 
 /** Undici's own message for any network failure is just "fetch failed"; the cause says which. */
 function describeNetworkError(err: unknown): string {
@@ -192,6 +208,9 @@ async function postWithRetry(
       // Only a 5xx with a phase means the service took a slot.
       if (response.status >= 500 && body?.phase) {
         pageRenderTelemetry.recordCapacityWait((sentAt - waitStartedAt) / 1000);
+      }
+      if (isTooLarge(response.status, body)) {
+        throw new RenderTooLargeError(describeFailure(response, body));
       }
       throw new ERRORS_BY_CLASS[retryClass](describeFailure(response, body));
     }

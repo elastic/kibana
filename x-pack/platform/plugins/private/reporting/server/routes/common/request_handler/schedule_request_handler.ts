@@ -228,6 +228,11 @@ export class ScheduleRequestHandler extends RequestHandler<
       return disabledErrorResponse;
     }
 
+    const tooLargeResponse = await this.checkCaptureSize(exportTypeId, jobParams);
+    if (tooLargeResponse) {
+      return tooLargeResponse;
+    }
+
     // check that security requirements are met
     const reportingHealth = await reporting.getHealthInfo();
     if (!reportingHealth.hasPermanentEncryptionKey) {

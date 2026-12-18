@@ -8,6 +8,7 @@
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import type { PdfScreenshotOptions, PngScreenshotOptions } from '@kbn/screenshotting-plugin/server';
+import { RenderTooLargeError } from '@kbn/reporting-common';
 import { buildRenderPageRequest, withCaptureOrigin } from './build_payload';
 
 const REDIRECT_URL = 'http://localhost:5601/app/reportingRedirect?forceNow=2026-01-01';
@@ -193,12 +194,12 @@ describe('buildRenderPageRequest', () => {
     });
 
     it('caps the width at 7680px and decides the zoom on the capped size', () => {
-      // 14400 x 400 at zoom 2 would be 23Mpx; capped to 7680 x 400 it is 12.3Mpx, still zoom 2.
+      // 14400 x 400 capped to 7680 x 400 is 12.3Mpx at zoom 2, within the zoom-2 budget.
       const wide = buildRenderPageRequest(
         pngOptions({ layout: preserveLayout(14400, 400) }),
         security
       );
-      // 7680 x 1000 at zoom 2 is 30.7Mpx, over the budget.
+      // 7680 x 1000 at zoom 2 is 30.7Mpx, over it.
       const wideAndTall = buildRenderPageRequest(
         pngOptions({ layout: preserveLayout(14400, 1000) }),
         security
@@ -210,6 +211,24 @@ describe('buildRenderPageRequest', () => {
         height: 1200,
         deviceScaleFactor: 1,
       });
+    });
+
+    it('renders a capped capture that fits the output pixel budget', () => {
+      // 14400 x 13000 lays out at 7680 x 13000: 99.8Mpx at zoom 1.
+      const payload = buildRenderPageRequest(
+        pdfOptions({ layout: preserveLayout(14400, 13000) }),
+        security
+      );
+
+      expect(payload.browser?.viewport?.width).toBe(7680);
+      expect(payload.browser?.viewport?.deviceScaleFactor).toBe(1);
+    });
+
+    it('refuses a capture over the 100Mpx output pixel budget, before calling the service', () => {
+      // 7680 x 13100 at zoom 1 is 100.6Mpx.
+      expect(() =>
+        buildRenderPageRequest(pdfOptions({ layout: preserveLayout(7680, 13100) }), security)
+      ).toThrow(RenderTooLargeError);
     });
 
     it('steps the zoom down to 1 when the measured height is over 8000px', () => {
