@@ -61,3 +61,11 @@ export const NO_TIMELINES_ATTACHED = i18n.translate(
     defaultMessage: 'No timelines have been attached to this case yet.',
   }
 );
+
+export const NO_TIMELINE_PRIVILEGES = i18n.translate(
+  'xpack.securitySolution.cases.timelineAttachment.tab.noPrivileges',
+  {
+    defaultMessage:
+      "You don't have permission to view timelines. Contact your administrator for access.",
+  }
+);

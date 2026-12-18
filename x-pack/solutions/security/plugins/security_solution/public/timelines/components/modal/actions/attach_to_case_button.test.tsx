@@ -18,6 +18,7 @@ import { useKibana } from '../../../../common/lib/kibana';
 import { mockTimelineModel, TestProviders } from '../../../../common/mock';
 import { AttachToCaseButton } from './attach_to_case_button';
 import { SecurityPageName } from '../../../../../common/constants';
+import { TimelineStatusEnum, TimelineTypeEnum } from '../../../../../common/api/timeline';
 
 jest.mock('../../../../common/components/link_to', () => {
   const original = jest.requireActual('../../../../common/components/link_to');
@@ -29,12 +30,13 @@ jest.mock('../../../../common/components/link_to', () => {
     }),
   };
 });
+const mockSelectTimeline = jest.fn();
 jest.mock('react-redux', () => {
   const original = jest.requireActual('react-redux');
   return {
     ...original,
     useDispatch: () => jest.fn(),
-    useSelector: () => mockTimelineModel,
+    useSelector: () => mockSelectTimeline(),
   };
 });
 jest.mock('../../../../common/lib/kibana');
@@ -53,6 +55,7 @@ describe('AttachToCaseButton', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSelectTimeline.mockReturnValue(mockTimelineModel);
     useKibanaMock().services.application.navigateToApp = navigateToApp;
     useKibanaMock().services.cases.config = {
       ...useKibanaMock().services.cases.config,
@@ -79,6 +82,54 @@ describe('AttachToCaseButton', () => {
     expect(getByTestId('timeline-modal-attach-timeline-to-existing-case')).toHaveTextContent(
       'Attach to existing case'
     );
+  });
+
+  it('is enabled for a saved timeline', () => {
+    const { getByTestId } = renderAttachToCaseButton();
+
+    expect(getByTestId('timeline-modal-attach-to-case-dropdown-button')).toBeEnabled();
+  });
+
+  it('is disabled for a draft timeline', () => {
+    mockSelectTimeline.mockReturnValue({
+      ...mockTimelineModel,
+      status: TimelineStatusEnum.draft,
+    });
+    const { getByTestId } = renderAttachToCaseButton();
+
+    expect(getByTestId('timeline-modal-attach-to-case-dropdown-button')).toBeDisabled();
+  });
+
+  it('is disabled for a never-saved timeline, and its tooltip anchor explains why', async () => {
+    mockSelectTimeline.mockReturnValue({
+      ...mockTimelineModel,
+      status: TimelineStatusEnum.active,
+      savedObjectId: null,
+    });
+    const { getByTestId, findByText } = renderAttachToCaseButton();
+
+    const button = getByTestId('timeline-modal-attach-to-case-dropdown-button');
+    expect(button).toBeDisabled();
+
+    // A disabled button gets no pointer events, so EUI anchors the tooltip on its wrapper.
+    await userEvent.hover(button.parentElement as HTMLElement);
+    expect(
+      await findByText('Save the timeline before you attach it to a case.')
+    ).toBeInTheDocument();
+  });
+
+  it('is disabled for a timeline template, and its tooltip anchor explains why', async () => {
+    mockSelectTimeline.mockReturnValue({
+      ...mockTimelineModel,
+      timelineType: TimelineTypeEnum.template,
+    });
+    const { getByTestId, findByText } = renderAttachToCaseButton();
+
+    const button = getByTestId('timeline-modal-attach-to-case-dropdown-button');
+    expect(button).toBeDisabled();
+
+    await userEvent.hover(button.parentElement as HTMLElement);
+    expect(await findByText("You can't attach a timeline template to a case.")).toBeInTheDocument();
   });
 
   describe('legacy flow (attachments framework disabled)', () => {
