@@ -9,6 +9,7 @@
 
 import type { Locator } from 'playwright-core';
 import type { ScoutPage } from '..';
+import { expect } from '..';
 
 interface OptionsListInteractionOptions {
   timeout?: number;
@@ -58,8 +59,16 @@ export class OptionsListControl {
    * Opens the options-list popover for the given control and waits for options to load.
    */
   async openPopover(controlId: string, options?: OptionsListInteractionOptions): Promise<void> {
-    await this.page.testSubj.locator(`optionsList-control-${controlId}`).click();
-    await this.availableOptions.waitFor({ state: 'visible', timeout: options?.timeout });
+    const control = this.page.testSubj.locator(`optionsList-control-${controlId}`);
+    // A click on a control that is still re-rendering, for example right after the dashboard
+    // changes were reset, is ignored. Click again only while the popover is not open, so that a
+    // click that did register is never undone.
+    await expect(async () => {
+      if (!(await this.availableOptions.isVisible())) {
+        await control.click();
+      }
+      await this.availableOptions.waitFor({ state: 'visible', timeout: 3000 });
+    }).toPass({ timeout: options?.timeout ?? 10000 });
   }
 
   /**
@@ -95,6 +104,9 @@ export class OptionsListControl {
     if (search) {
       await this.page.testSubj.locator('optionsList-control-search-input').fill(value);
     }
+    // The list reloads after every change to the selections and reports no options while it does.
+    // A click on a row of the list that is about to be replaced is lost, so wait for it to settle.
+    await expect(this.availableOptions).not.toHaveAttribute('data-option-count', '0', { timeout });
     await this.page.testSubj.locator(`optionsList-control-selection-${value}`).click({ timeout });
   }
 

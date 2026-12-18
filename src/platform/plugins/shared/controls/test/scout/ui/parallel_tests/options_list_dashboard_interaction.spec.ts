@@ -49,6 +49,10 @@ spaceTest.describe(
         await optionsList.openPopover(controlId);
         // Options are clicked without searching for them first: the search text stays in the control
         await optionsList.selectOption('hiss', { search: false });
+        // The next click can be lost if it comes before the control has registered this selection
+        await expect(optionsList.getSelectionsLocator(controlId)).toHaveText('hiss', {
+          useInnerText: true,
+        });
         await optionsList.selectOption('grr', { search: false });
         await optionsList.ensurePopoverIsClosed();
 
