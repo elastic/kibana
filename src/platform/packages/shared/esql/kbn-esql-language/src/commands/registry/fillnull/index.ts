@@ -17,6 +17,7 @@ export const fillNullCommand: ICommand = {
   methods: { autocomplete, validate },
   metadata: {
     docPreserving: true,
+    supportsDocumentRecount: true,
     description: i18n.translate('esqlLanguage.commands.fillnull.commandDescription', {
       defaultMessage:
         'Replaces null values in selected columns with a value or a type-appropriate default.',

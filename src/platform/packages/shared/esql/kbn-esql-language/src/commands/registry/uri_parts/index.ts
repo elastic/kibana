@@ -25,6 +25,7 @@ export const uriPartsCommand = {
   methods: uriPartsCommandMethods,
   metadata: {
     docPreserving: true,
+    supportsDocumentRecount: true,
     preview: true,
     description: i18n.translate('esqlLanguage.esql.definitions.uriPartsDoc', {
       defaultMessage: 'Parses a URI string and extracts its components into new columns',

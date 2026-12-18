@@ -309,6 +309,7 @@ describe('CascadedDocumentsLayout', () => {
 
       expect(mockGetCascadeRowHeaderConfiguration).toHaveBeenCalledWith({
         dataView: defaultLayoutProps.dataView,
+        timeFieldName: defaultLayoutProps.dataView.timeFieldName,
         query: contextValue.esqlQuery,
         esqlVariables: contextValue.esqlVariables,
         isHistogramComparisonAvailable: true,

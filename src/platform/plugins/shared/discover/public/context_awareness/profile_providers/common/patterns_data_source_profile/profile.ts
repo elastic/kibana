@@ -24,9 +24,9 @@ import { map, shareReplay } from 'rxjs';
 import { DataSourceType, isDataSourceType } from '../../../../../common/data_sources';
 import type { DataSourceProfileProvider } from '../../../profiles';
 import { DataSourceCategory } from '../../../profiles';
+import { getComparableCategorizeColumn } from './comparison_query_eligibility';
 import {
   createPatternsHistogramComparison,
-  getComparableCategorizeColumn,
   getPatternsCascadeRowHeaderConfiguration,
   getPatternsRowAdditionalLeadingControls,
   PatternComparisonSparkline,
@@ -99,17 +99,18 @@ export const createPatternsDataSourceProfileProvider = (
         );
 
         const query = searchContext?.query;
-        const comparableColumn =
-          histogramComparisonEnabled && isOfAggregateQueryType(query)
-            ? getComparableCategorizeColumn(query.esql)
+        const comparisonContext = {
+          query,
+          esqlVariables: searchContext?.esqlVariables,
+          timeFieldName: params.dataView.timeFieldName,
+          isHistogramComparisonAvailable: Boolean(histogramComparisonEnabled),
+        };
+        const comparisonController =
+          histogramComparisonEnabled &&
+          isOfAggregateQueryType(query) &&
+          getComparableCategorizeColumn(query.esql, comparisonContext)
+            ? createPatternsHistogramComparison(toolkit, comparisonContext)
             : undefined;
-        const comparisonController = comparableColumn
-          ? createPatternsHistogramComparison(toolkit, {
-              query,
-              esqlVariables: searchContext?.esqlVariables,
-              isHistogramComparisonAvailable: true,
-            })
-          : undefined;
 
         const sparklineRenderers = sparklineColumns.reduce(
           (acc, column) =>
@@ -198,7 +199,7 @@ export const createPatternsDataSourceProfileProvider = (
       (prev, { toolkit }) =>
       (params) => {
         const esql = isOfAggregateQueryType(params.query) ? params.query.esql : undefined;
-        if (!getComparableCategorizeColumn(esql)) {
+        if (!getComparableCategorizeColumn(esql, params)) {
           return prev(params);
         }
 

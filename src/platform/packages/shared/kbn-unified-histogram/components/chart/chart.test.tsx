@@ -930,7 +930,7 @@ describe('Chart', () => {
       expect(comparison.loadCounts).not.toHaveBeenCalled();
       expectComparisonStatus('unavailable');
       await expectComparisonExplanation(
-        'The comparison couldn’t be loaded. Refresh and try again. If the problem persists, check the histogram and comparison requests in Inspector.'
+        'The comparison couldn’t be displayed. Check the histogram and comparison requests in Inspect.'
       );
 
       await loadHistogram();

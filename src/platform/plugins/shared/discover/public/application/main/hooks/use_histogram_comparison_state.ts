@@ -18,6 +18,7 @@ import type {
 export const useHistogramComparisonController = ({
   query,
   esqlVariables,
+  timeFieldName,
   isHistogramComparisonAvailable,
 }: HistogramComparisonContext): HistogramComparisonController | undefined => {
   const getHistogramComparison = useProfileAccessor('getHistogramComparison');
@@ -26,9 +27,10 @@ export const useHistogramComparisonController = ({
       getHistogramComparison(() => undefined)({
         query,
         esqlVariables,
+        timeFieldName,
         isHistogramComparisonAvailable,
       }),
-    [esqlVariables, getHistogramComparison, isHistogramComparisonAvailable, query]
+    [esqlVariables, getHistogramComparison, isHistogramComparisonAvailable, query, timeFieldName]
   );
 };
 

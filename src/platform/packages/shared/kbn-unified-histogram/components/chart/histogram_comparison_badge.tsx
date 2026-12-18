@@ -44,7 +44,7 @@ const unavailableExplanation = i18n.translate(
   'unifiedHistogram.comparison.unavailableExplanation',
   {
     defaultMessage:
-      'The comparison couldn’t be loaded. Refresh and try again. If the problem persists, check the histogram and comparison requests in Inspector.',
+      'The comparison couldn’t be displayed. Check the histogram and comparison requests in Inspect.',
   }
 );
 

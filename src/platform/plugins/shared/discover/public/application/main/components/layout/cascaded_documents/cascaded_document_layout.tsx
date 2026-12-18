@@ -76,6 +76,7 @@ const ESQLDataCascade = React.memo(
         query: esqlQuery,
         esqlVariables,
         dataView,
+        timeFieldName: dataView.timeFieldName,
         isHistogramComparisonAvailable: histogramComparisonEnabled,
       }),
       [dataView, esqlQuery, esqlVariables, histogramComparisonEnabled]

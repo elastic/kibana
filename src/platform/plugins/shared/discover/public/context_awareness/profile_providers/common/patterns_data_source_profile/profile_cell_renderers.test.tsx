@@ -63,7 +63,12 @@ const getSparklineRenderer = (
   const renderers = getCellRenderers(() => ({}), {
     context: { patternColumns: ['Pattern'], sparklineColumns: ['Sparkline'] },
     toolkit,
-  } as Parameters<typeof getCellRenderers>[1])(params as CellRenderersExtensionParams);
+  } as Parameters<typeof getCellRenderers>[1])({
+    dataView,
+    density: undefined,
+    rowHeight: undefined,
+    ...params,
+  });
 
   return renderers.Sparkline as (props: DataGridCellValueElementProps) => React.ReactElement;
 };

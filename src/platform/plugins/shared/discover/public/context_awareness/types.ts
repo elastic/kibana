@@ -376,6 +376,7 @@ export type HistogramComparisonFetchEsql = (
 export interface HistogramComparisonContext {
   query?: DiscoverAppState['query'];
   esqlVariables?: ESQLControlVariable[];
+  timeFieldName?: string;
   isHistogramComparisonAvailable: boolean;
 }
 

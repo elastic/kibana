@@ -11,6 +11,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { BehaviorSubject, defer, finalize, firstValueFrom } from 'rxjs';
 import { createStubDataView } from '@kbn/data-views-plugin/common/stubs';
+import { buildDataTableRecord } from '@kbn/discover-utils';
 import * as esqlUtils from '@kbn/esql-utils';
 import {
   PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS,
@@ -21,7 +22,6 @@ import { DataSourceCategory } from '../../../profiles';
 import type { ContextAwarenessToolkit } from '../../../toolkit';
 import {
   createPatternsHistogramComparison,
-  getComparableCategorizeColumn,
   getPatternsRowAdditionalLeadingControls,
 } from './histogram_comparison';
 import { createPatternsDataSourceProfileProvider } from './profile';
@@ -49,16 +49,6 @@ const createToolkit = () => {
 };
 
 describe('patterns histogram comparison', () => {
-  it('accepts exactly one CATEGORIZE grouping', () => {
-    expect(getComparableCategorizeColumn(query.esql)).toBe('CATEGORIZE(message)');
-    expect(
-      getComparableCategorizeColumn(
-        'FROM logs | STATS count = COUNT(*) BY CATEGORIZE(message), host'
-      )
-    ).toBeUndefined();
-    expect(getComparableCategorizeColumn('FROM logs | STATS count = COUNT(*)')).toBeUndefined();
-  });
-
   it('stores one document query, replaces it, and hides it when the source query changes', async () => {
     const { toolkit, state$ } = createToolkit();
     const controller = createPatternsHistogramComparison(toolkit, {
@@ -296,7 +286,7 @@ describe('patterns histogram comparison', () => {
     expect(state$.getValue()).toEqual(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
   });
 
-  it('uses a stop tooltip while the pattern is selected', () => {
+  const setupRowControl = () => {
     const { toolkit } = createToolkit();
     const getControls = getPatternsRowAdditionalLeadingControls;
     if (!getControls) {
@@ -311,6 +301,18 @@ describe('patterns histogram comparison', () => {
     if (!compareControl) {
       throw new Error('Compare control was not created');
     }
+    return compareControl;
+  };
+
+  it('does not offer comparison for a null pattern in the flat table', () => {
+    const compareControl = setupRowControl();
+    const record = buildDataTableRecord({ _id: '1', _index: 'logs', _source: {} });
+    record.flattened['CATEGORIZE(message)'] = null;
+    expect(compareControl.isAvailable?.({ record, rowIndex: 0 })).toBe(false);
+  });
+
+  it('uses a stop tooltip while the pattern is selected', () => {
+    const compareControl = setupRowControl();
     const record = {
       flattened: { 'CATEGORIZE(message)': '.*?Failed login.*?' },
     } as unknown as Parameters<typeof compareControl.render>[1]['record'];

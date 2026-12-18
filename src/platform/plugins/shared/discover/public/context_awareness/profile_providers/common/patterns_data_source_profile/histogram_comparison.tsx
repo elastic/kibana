@@ -12,7 +12,6 @@ import { isOfAggregateQueryType } from '@kbn/es-query';
 import {
   constructCascadeQuery,
   extractCategorizeTokens,
-  getESQLStatsQueryMeta,
   GROUP_NOT_SET_VALUE,
 } from '@kbn/esql-utils';
 import type { RowControlColumn } from '@kbn/discover-utils';
@@ -29,6 +28,7 @@ import type { ContextAwarenessToolkit } from '../../../toolkit';
 import type { HistogramComparisonContext, RowControlsExtensionParams } from '../../../types';
 import type { DataSourceProfileProvider } from '../../../profiles';
 import { SparklineCellRenderer } from '../sparkline_data_source_profile/sparkline_cell_renderer';
+import { getComparableCategorizeColumn } from './comparison_query_eligibility';
 import {
   compareWithTotalLabel,
   compareWithTotalTooltip,
@@ -58,25 +58,12 @@ const variablesFingerprint = (variables: HistogramComparisonContext['esqlVariabl
 const selectionKey = (column: string, value: string, query: string, variables: string) =>
   JSON.stringify([column, value, query, variables]);
 
-export const getComparableCategorizeColumn = (esql: string | undefined): string | undefined => {
-  if (!esql) {
-    return undefined;
-  }
-
-  const { groupByFields } = getESQLStatsQueryMeta(esql);
-  if (groupByFields.length !== 1 || groupByFields[0].type !== 'categorize') {
-    return undefined;
-  }
-
-  return groupByFields[0].field;
-};
-
 const selectionFromState = (
   state: PatternsHistogramComparisonState,
   params: HistogramComparisonContext
 ): PatternSelection | undefined => {
   const esql = isOfAggregateQueryType(params.query) ? params.query.esql : undefined;
-  const column = getComparableCategorizeColumn(esql);
+  const column = getComparableCategorizeColumn(esql, params);
 
   if (
     !params.isHistogramComparisonAvailable ||
@@ -108,7 +95,7 @@ export const createPatternsHistogramComparison = (
   const clear = () => adapter.setState(PATTERNS_HISTOGRAM_COMPARISON_STATE_DEFAULTS);
   const select = (candidate: PatternCandidate) => {
     const esql = isOfAggregateQueryType(params.query) ? params.query.esql : undefined;
-    const column = getComparableCategorizeColumn(esql);
+    const column = getComparableCategorizeColumn(esql, params);
     if (!column || !esql || column !== candidate.column) {
       return;
     }
@@ -193,7 +180,7 @@ export const getPatternsCascadeRowHeaderConfiguration: DataSourceProfileProvider
       }
 
       const { esql } = params.query;
-      const column = getComparableCategorizeColumn(esql);
+      const column = getComparableCategorizeColumn(esql, params);
       if (!column) {
         return previous;
       }
@@ -238,22 +225,21 @@ export const getPatternsRowAdditionalLeadingControls: DataSourceProfileProvider[
     (prev, { toolkit }) =>
     (params: RowControlsExtensionParams) => {
       const additionalControls = prev(params) || [];
-      const esql = isOfAggregateQueryType(params.query) ? params.query.esql : undefined;
-      const column = getComparableCategorizeColumn(esql);
-      if (
-        !params.histogramComparisonEnabled ||
-        !column ||
-        !params.query ||
-        !isOfAggregateQueryType(params.query)
-      ) {
+      if (!params.histogramComparisonEnabled || !isOfAggregateQueryType(params.query)) {
         return additionalControls;
       }
 
-      const controller = createPatternsHistogramComparison(toolkit, {
+      const context = {
         query: params.query,
         esqlVariables: params.esqlVariables,
+        timeFieldName: params.dataView.timeFieldName,
         isHistogramComparisonAvailable: true,
-      });
+      };
+      const column = getComparableCategorizeColumn(params.query.esql, context);
+      if (!column) {
+        return additionalControls;
+      }
+      const controller = createPatternsHistogramComparison(toolkit, context);
       const control: RowControlColumn = {
         id: 'compareWithTotal',
         isAvailable: ({ record }) => formatPatternLabel(record.flattened[column]) !== undefined,
