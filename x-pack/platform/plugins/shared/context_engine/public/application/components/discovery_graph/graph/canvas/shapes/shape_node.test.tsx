@@ -8,11 +8,13 @@
 import { EuiProvider, transparentize, useEuiTheme } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { render, renderHook, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
 import { TYPE_LABEL_MIN_RADIUS_PX } from '../../../constants';
 import { toScreenLength } from '../../../helpers';
 import { GROUP_COLORS, LEVELS } from '../../levels';
+import { HoverCardActionsContext } from '../hover_card/hover_card_context';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 import { ShapeNode } from './shape_node';
 
@@ -56,12 +58,34 @@ const createNodeProps = (
   data,
 });
 
-const renderShapeNode = (props: NodeProps<DiscoveryFlowNode>) =>
+interface HoverActionMocks {
+  show: jest.Mock;
+  showOnFocus: jest.Mock;
+  hide: jest.Mock;
+  setNotices: jest.Mock;
+  cardId?: string;
+}
+
+const createHoverActions = (cardId = 'discovery-hover-card'): HoverActionMocks => ({
+  show: jest.fn(),
+  showOnFocus: jest.fn(),
+  hide: jest.fn(),
+  setNotices: jest.fn(),
+  cardId,
+});
+
+const renderShapeNode = (props: NodeProps<DiscoveryFlowNode>, hoverActions?: HoverActionMocks) =>
   render(
     <EuiProvider>
       <I18nProvider>
         <ReactFlowProvider>
-          <ShapeNode {...props} />
+          {hoverActions === undefined ? (
+            <ShapeNode {...props} />
+          ) : (
+            <HoverCardActionsContext.Provider value={hoverActions}>
+              <ShapeNode {...props} />
+            </HoverCardActionsContext.Provider>
+          )}
         </ReactFlowProvider>
       </I18nProvider>
     </EuiProvider>
@@ -83,7 +107,7 @@ describe('ShapeNode', () => {
       containerLevel: 'group' as const,
       containerR: 80,
       hiddenLabel: 'Facts',
-      presetBorderAlpha: 0.55,
+      presetBorderAlpha: 0.85,
     },
     {
       type: 'diamond' as const,
@@ -95,7 +119,7 @@ describe('ShapeNode', () => {
       containerLevel: 'type' as const,
       containerR: 60,
       hiddenLabel: 'Known issue',
-      presetBorderAlpha: 0.75,
+      presetBorderAlpha: 0.85,
     },
   ])(
     '$type node',
@@ -344,6 +368,30 @@ describe('ShapeNode', () => {
     );
 
     expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it('calls showOnFocus when the interactive shape button is focused', async () => {
+    const hoverActions = createHoverActions('hover-card-42');
+    const nodeId = 'circle-focus-node';
+    const user = userEvent.setup();
+    renderShapeNode(
+      createNodeProps(
+        'circle',
+        {
+          ...baseData,
+          level: 'group',
+          label: 'Facts',
+          r: 80,
+        },
+        { id: nodeId }
+      ),
+      hoverActions
+    );
+
+    const button = screen.getByRole('button', { name: 'Facts' });
+
+    await user.tab();
+    expect(hoverActions.showOnFocus).toHaveBeenCalledWith(nodeId, button);
   });
 
   it('renders nothing for a dot node', () => {
