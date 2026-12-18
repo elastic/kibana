@@ -67,11 +67,6 @@ export class ControlEditor {
       .waitFor({ state: 'visible' });
   }
 
-  /** Sets the title of the control. */
-  async setTitle(title: string): Promise<void> {
-    await this.flyout.locator('[data-test-subj="control-editor-title-input"]').fill(title);
-  }
-
   /** Sets the step of a range slider control. Requires the range slider type to be selected. */
   async setRangeSliderStep(step: number): Promise<void> {
     await this.flyout

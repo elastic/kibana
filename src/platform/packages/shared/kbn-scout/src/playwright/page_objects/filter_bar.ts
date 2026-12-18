@@ -75,16 +75,6 @@ export class FilterBar {
     return dataViews;
   }
 
-  /** Opens the filter editor and returns whether it offers a data view picker, then closes it. */
-  async hasFilterEditorDataViewPicker(): Promise<boolean> {
-    await this.page.testSubj.click('addFilter');
-    await this.page.testSubj.locator('filterFieldSuggestionList').waitFor({ state: 'visible' });
-    const hasPicker = await this.page.testSubj.locator('filterIndexPatternsSelect').isVisible();
-    await this.page.testSubj.click('cancelSaveFilter');
-    await expect(this.page.testSubj.locator('addFilterPopover')).toBeHidden();
-    return hasPicker;
-  }
-
   async addFilter(options: FilterCreationOptions) {
     const previousCount = await this.getFilterCount();
     await this.page.testSubj.click('addFilter');

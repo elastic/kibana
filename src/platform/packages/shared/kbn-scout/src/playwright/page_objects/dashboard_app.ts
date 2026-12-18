@@ -300,16 +300,6 @@ export class DashboardApp {
     await this.waitForViewMode('edit');
   }
 
-  /**
-   * Opens a dashboard that has unsaved changes from the dashboards listing page, with the
-   * changes restored, by clicking "Continue editing" on its unsaved changes callout.
-   */
-  async continueEditingUnsavedChanges(title: string) {
-    await this.page.testSubj.click(`edit-unsaved-${title.split(' ').join('-')}`);
-    await this.waitForRenderComplete();
-    await this.waitForViewMode('edit');
-  }
-
   private async waitForViewMode(mode: 'view' | 'edit') {
     await this.dashboardViewport
       .and(this.page.locator(`[data-view-mode="${mode}"]`))
