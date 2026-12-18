@@ -72,8 +72,9 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
 
     describe('when an idle OTel service only has an unknown service summary and SDK metrics', () => {
       const serviceName = 'synth-otel-idle-agent';
-      const otelStart = new Date('2024-01-01T00:00:00.000Z').getTime();
-      const otelEnd = otelStart + 15 * 60 * 1000;
+      // Recent timestamps keep the documents inside retention and the time-series write window of the data streams
+      const otelEnd = Date.now();
+      const otelStart = otelEnd - 15 * 60 * 1000;
 
       before(async () => {
         const resource = {
