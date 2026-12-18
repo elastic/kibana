@@ -141,6 +141,31 @@ const features: KibanaFeature[] = [
   }),
 ];
 describe('Query roles', () => {
+  it('preserves query body validation, defaults, and unknown-key rejection', () => {
+    const params = routeDefinitionParamsMock.create();
+    const router = params.router.versioned as MockedVersionedRouter;
+    defineQueryRolesRoutes(params);
+    const { config } = router.getRoute('post', '/api/security/role/_query').versions[
+      API_VERSIONS.roles.public.v1
+    ];
+    const body = (config.validate as any).request.body;
+
+    expect(body.parse({})).toEqual({});
+    expect(body.parse({ filters: {} })).toEqual({ filters: {} });
+    expect(body.parse({ filters: { showReservedRoles: false } })).toEqual({
+      filters: { showReservedRoles: false },
+    });
+    expect(body.parse({ query: '', from: '2', size: 3 })).toEqual({
+      query: '',
+      from: 2,
+      size: 3,
+    });
+    expect(() => body.parse({ unexpected: true })).toThrow();
+    expect(() => body.parse({ filters: { unexpected: true } })).toThrow();
+    expect(() => body.parse({ from: '' })).toThrow();
+    expect(() => body.parse({ size: null })).toThrow();
+  });
+
   const queryRolesTest = (
     description: string,
     {

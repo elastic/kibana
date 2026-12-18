@@ -32,17 +32,25 @@ describe('getBulkCreateOrUpdatePayloadSchema', () => {
       },
     };
 
-    expect(() => bulkCreateOrUpdatePayloadSchema.validate(payload)).not.toThrow();
+    expect(() => bulkCreateOrUpdatePayloadSchema.parse(payload)).not.toThrow();
   });
 
   it('should throw an error for missing roles', () => {
     const payload = {};
 
-    expect(() =>
-      bulkCreateOrUpdatePayloadSchema.validate(payload)
-    ).toThrowErrorMatchingInlineSnapshot(
-      `"[roles]: expected value of type [object] but got [undefined]"`
-    );
+    expect(() => bulkCreateOrUpdatePayloadSchema.parse(payload))
+      .toThrowErrorMatchingInlineSnapshot(`
+      "[
+        {
+          \\"expected\\": \\"record\\",
+          \\"code\\": \\"invalid_type\\",
+          \\"path\\": [
+            \\"roles\\"
+          ],
+          \\"message\\": \\"Invalid input: expected record, received undefined\\"
+        }
+      ]"
+    `);
   });
 
   it('should throw an error for invalid role structure', () => {
@@ -52,11 +60,20 @@ describe('getBulkCreateOrUpdatePayloadSchema', () => {
       },
     };
 
-    expect(() =>
-      bulkCreateOrUpdatePayloadSchema.validate(payload)
-    ).toThrowErrorMatchingInlineSnapshot(
-      `"[roles.role1]: could not parse object value from json input"`
-    );
+    expect(() => bulkCreateOrUpdatePayloadSchema.parse(payload))
+      .toThrowErrorMatchingInlineSnapshot(`
+      "[
+        {
+          \\"expected\\": \\"object\\",
+          \\"code\\": \\"invalid_type\\",
+          \\"path\\": [
+            \\"roles\\",
+            \\"role1\\"
+          ],
+          \\"message\\": \\"Invalid input: expected object, received string\\"
+        }
+      ]"
+    `);
   });
 
   it('should throw an error when too many roles are provided', () => {
@@ -64,15 +81,13 @@ describe('getBulkCreateOrUpdatePayloadSchema', () => {
       Array.from({ length: 1001 }, (_, i) => [`role${i}`, { kibana: [] }])
     );
 
-    expect(() => bulkCreateOrUpdatePayloadSchema.validate({ roles })).toThrow(
-      '[roles]: cannot contain more than 1000 roles'
+    expect(() => bulkCreateOrUpdatePayloadSchema.parse({ roles })).toThrow(
+      'cannot contain more than 1000 roles'
     );
   });
 
   it('should throw an error when no roles are provided', () => {
-    expect(() => bulkCreateOrUpdatePayloadSchema.validate({ roles: {} })).toThrow(
-      '[roles]: cannot be empty'
-    );
+    expect(() => bulkCreateOrUpdatePayloadSchema.parse({ roles: {} })).toThrow('cannot be empty');
   });
 
   it('should accept the maximum number of roles', () => {
@@ -80,18 +95,18 @@ describe('getBulkCreateOrUpdatePayloadSchema', () => {
       Array.from({ length: 1000 }, (_, i) => [`role${i}`, { kibana: [] }])
     );
 
-    expect(() => bulkCreateOrUpdatePayloadSchema.validate({ roles })).not.toThrow();
+    expect(() => bulkCreateOrUpdatePayloadSchema.parse({ roles })).not.toThrow();
   });
 
   it('should throw an error when a role name is too long', () => {
     expect(() =>
-      bulkCreateOrUpdatePayloadSchema.validate({ roles: { ['a'.repeat(1025)]: { kibana: [] } } })
-    ).toThrow(/key\("a+"\)/);
+      bulkCreateOrUpdatePayloadSchema.parse({ roles: { ['a'.repeat(1025)]: { kibana: [] } } })
+    ).toThrow();
   });
 
   it('should throw an error for an empty role name', () => {
     expect(() =>
-      bulkCreateOrUpdatePayloadSchema.validate({ roles: { '': { kibana: [] } } })
-    ).toThrow(/key\(""\)/);
+      bulkCreateOrUpdatePayloadSchema.parse({ roles: { '': { kibana: [] } } })
+    ).toThrow();
   });
 });

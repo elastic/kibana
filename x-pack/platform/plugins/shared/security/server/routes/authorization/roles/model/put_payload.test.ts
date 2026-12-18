@@ -17,24 +17,68 @@ const basePrivilegeNamesMap = {
 };
 
 describe('Put payload schema', () => {
+  test('preserves empty descriptions and rejects unknown role fields', () => {
+    const roleSchema = getPutPayloadSchema(() => basePrivilegeNamesMap);
+    expect(roleSchema.parse({ description: '' })).toEqual({ description: '', elasticsearch: {} });
+    expect(() => roleSchema.parse({ unexpected: true })).toThrow();
+    expect(() => roleSchema.parse({ elasticsearch: { unexpected: true } })).toThrow();
+  });
+
   test('only allows features that match the pattern', () => {
     expect(() =>
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         kibana: [{ feature: { '!foo': ['foo'] } }],
       })
-    ).toThrowErrorMatchingInlineSnapshot(
-      `"[kibana.0.feature.key(\\"!foo\\")]: only a-z, A-Z, 0-9, '_', and '-' are allowed"`
-    );
+    ).toThrowErrorMatchingInlineSnapshot(`
+      "[
+        {
+          \\"code\\": \\"invalid_key\\",
+          \\"origin\\": \\"record\\",
+          \\"issues\\": [
+            {
+              \\"origin\\": \\"string\\",
+              \\"code\\": \\"invalid_format\\",
+              \\"format\\": \\"regex\\",
+              \\"pattern\\": \\"/^[a-zA-Z0-9_-]+$/\\",
+              \\"path\\": [],
+              \\"message\\": \\"only a-z, A-Z, 0-9, '_', and '-' are allowed\\"
+            }
+          ],
+          \\"path\\": [
+            \\"kibana\\",
+            0,
+            \\"feature\\",
+            \\"!foo\\"
+          ],
+          \\"message\\": \\"Invalid key in record\\"
+        }
+      ]"
+    `);
   });
 
   test('only allows feature privileges that match the pattern', () => {
     expect(() =>
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         kibana: [{ feature: { foo: ['!foo'] } }],
       })
-    ).toThrowErrorMatchingInlineSnapshot(
-      `"[kibana.0.feature.foo.0]: only a-z, A-Z, 0-9, '_', and '-' are allowed"`
-    );
+    ).toThrowErrorMatchingInlineSnapshot(`
+      "[
+        {
+          \\"origin\\": \\"string\\",
+          \\"code\\": \\"invalid_format\\",
+          \\"format\\": \\"regex\\",
+          \\"pattern\\": \\"/^[a-zA-Z0-9_-]+$/\\",
+          \\"path\\": [
+            \\"kibana\\",
+            0,
+            \\"feature\\",
+            \\"foo\\",
+            0
+          ],
+          \\"message\\": \\"only a-z, A-Z, 0-9, '_', and '-' are allowed\\"
+        }
+      ]"
+    `);
   });
 
   test('requires either base or feature', () => {
@@ -47,121 +91,246 @@ describe('Put payload schema', () => {
       { base: [], feature: { foo: [], bar: [] } },
     ]) {
       expect(() =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           kibana: [kibanaPrivilege],
         })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[kibana.0]: either [base] or [feature] is expected, but none of them specified"`
-      );
+      ).toThrow('either [base] or [feature] is expected, but none of them specified');
     }
   });
 
   test(`doesn't allow both base and feature in the same entry`, () => {
     expect(() =>
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         kibana: [{ base: ['all'], feature: { foo: ['foo'] } }],
       })
-    ).toThrowErrorMatchingInlineSnapshot(
-      `"[kibana.0]: definition of [feature] isn't allowed when non-empty [base] is defined."`
-    );
+    ).toThrowErrorMatchingInlineSnapshot(`
+      "[
+        {
+          \\"code\\": \\"custom\\",
+          \\"message\\": \\"definition of [feature] isn't allowed when non-empty [base] is defined.\\",
+          \\"path\\": [
+            \\"kibana\\",
+            0
+          ]
+        }
+      ]"
+    `);
   });
 
   describe('global', () => {
     test(`only allows known Kibana global base privileges`, () => {
       expect(() =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           kibana: [{ base: ['foo'], spaces: ['*'] }],
         })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[kibana.0.base.0]: unknown global privilege \\"foo\\", must be one of [all,read]"`
-      );
+      ).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"code\\": \\"custom\\",
+            \\"path\\": [
+              \\"kibana\\",
+              0,
+              \\"base\\",
+              0
+            ],
+            \\"message\\": \\"unknown global privilege \\\\\\"foo\\\\\\", must be one of [all,read]\\"
+          }
+        ]"
+      `);
     });
 
     test(`doesn't allow Kibana reserved privileges`, () => {
       expect(() =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           kibana: [{ _reserved: ['customApplication1'], spaces: ['*'] }],
         })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[kibana.0._reserved]: Additional properties are not allowed ('_reserved' was unexpected)"`
-      );
+      ).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"code\\": \\"unrecognized_keys\\",
+            \\"keys\\": [
+              \\"_reserved\\"
+            ],
+            \\"path\\": [
+              \\"kibana\\",
+              0
+            ],
+            \\"message\\": \\"Unrecognized key: \\\\\\"_reserved\\\\\\"\\"
+          },
+          {
+            \\"code\\": \\"custom\\",
+            \\"message\\": \\"either [base] or [feature] is expected, but none of them specified\\",
+            \\"path\\": [
+              \\"kibana\\",
+              0
+            ]
+          }
+        ]"
+      `);
     });
 
     test(`only allows one global entry`, () => {
       expect(() =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           kibana: [
             { feature: { foo: ['foo-privilege-1'] }, spaces: ['*'] },
             { feature: { bar: ['bar-privilege-1'] }, spaces: ['*'] },
           ],
         })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[kibana]: more than one privilege is applied to the following spaces: [*]"`
-      );
+      ).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"code\\": \\"custom\\",
+            \\"message\\": \\"more than one privilege is applied to the following spaces: [*]\\",
+            \\"path\\": [
+              \\"kibana\\"
+            ]
+          }
+        ]"
+      `);
     });
   });
 
   describe('space', () => {
     test(`doesn't allow * in a space ID`, () => {
       expect(() =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           kibana: [{ spaces: ['foo-*'] }],
         })
       ).toThrowErrorMatchingInlineSnapshot(`
-        "[kibana.0.spaces]: types that failed validation:
-        - [kibana.0.spaces.0.0]: expected value to equal [*]
-        - [kibana.0.spaces.1.0]: must be lower case, a-z, 0-9, '_', and '-' are allowed"
+        "[
+          {
+            \\"origin\\": \\"string\\",
+            \\"code\\": \\"invalid_format\\",
+            \\"format\\": \\"regex\\",
+            \\"pattern\\": \\"/^[a-z0-9_-]+$/\\",
+            \\"path\\": [
+              \\"kibana\\",
+              0,
+              \\"spaces\\",
+              0
+            ],
+            \\"message\\": \\"must be lower case, a-z, 0-9, '_', and '-' are allowed\\"
+          },
+          {
+            \\"code\\": \\"custom\\",
+            \\"message\\": \\"either [base] or [feature] is expected, but none of them specified\\",
+            \\"path\\": [
+              \\"kibana\\",
+              0
+            ]
+          }
+        ]"
       `);
     });
 
     test(`can't assign space and global in same entry`, () => {
       expect(() =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           kibana: [{ spaces: ['*', 'foo-space'] }],
         })
       ).toThrowErrorMatchingInlineSnapshot(`
-        "[kibana.0.spaces]: types that failed validation:
-        - [kibana.0.spaces.0.1]: expected value to equal [*]
-        - [kibana.0.spaces.1.0]: must be lower case, a-z, 0-9, '_', and '-' are allowed"
+        "[
+          {
+            \\"origin\\": \\"string\\",
+            \\"code\\": \\"invalid_format\\",
+            \\"format\\": \\"regex\\",
+            \\"pattern\\": \\"/^[a-z0-9_-]+$/\\",
+            \\"path\\": [
+              \\"kibana\\",
+              0,
+              \\"spaces\\",
+              0
+            ],
+            \\"message\\": \\"must be lower case, a-z, 0-9, '_', and '-' are allowed\\"
+          },
+          {
+            \\"code\\": \\"custom\\",
+            \\"message\\": \\"either [base] or [feature] is expected, but none of them specified\\",
+            \\"path\\": [
+              \\"kibana\\",
+              0
+            ]
+          }
+        ]"
       `);
     });
 
     test(`only allows known Kibana space base privileges`, () => {
       expect(() =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           kibana: [{ base: ['foo'], spaces: ['foo-space'] }],
         })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[kibana.0.base.0]: unknown space privilege \\"foo\\", must be one of [all,read]"`
-      );
+      ).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"code\\": \\"custom\\",
+            \\"path\\": [
+              \\"kibana\\",
+              0,
+              \\"base\\",
+              0
+            ],
+            \\"message\\": \\"unknown space privilege \\\\\\"foo\\\\\\", must be one of [all,read]\\"
+          }
+        ]"
+      `);
     });
 
     test(`only allows space to be in one entry`, () => {
       expect(() =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           kibana: [
             { feature: { foo: ['foo-privilege-1'] }, spaces: ['marketing'] },
             { feature: { bar: ['bar-privilege-1'] }, spaces: ['sales', 'marketing'] },
           ],
         })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[kibana]: more than one privilege is applied to the following spaces: [marketing]"`
-      );
+      ).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"code\\": \\"custom\\",
+            \\"message\\": \\"more than one privilege is applied to the following spaces: [marketing]\\",
+            \\"path\\": [
+              \\"kibana\\"
+            ]
+          }
+        ]"
+      `);
     });
 
     test(`doesn't allow Kibana reserved privileges`, () => {
       expect(() =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           kibana: [{ _reserved: ['customApplication1'], spaces: ['marketing'] }],
         })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[kibana.0._reserved]: Additional properties are not allowed ('_reserved' was unexpected)"`
-      );
+      ).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"code\\": \\"unrecognized_keys\\",
+            \\"keys\\": [
+              \\"_reserved\\"
+            ],
+            \\"path\\": [
+              \\"kibana\\",
+              0
+            ],
+            \\"message\\": \\"Unrecognized key: \\\\\\"_reserved\\\\\\"\\"
+          },
+          {
+            \\"code\\": \\"custom\\",
+            \\"message\\": \\"either [base] or [feature] is expected, but none of them specified\\",
+            \\"path\\": [
+              \\"kibana\\",
+              0
+            ]
+          }
+        ]"
+      `);
     });
   });
 
   test('allows empty role', () => {
-    expect(getPutPayloadSchema(() => basePrivilegeNamesMap).validate({})).toMatchInlineSnapshot(`
+    expect(getPutPayloadSchema(() => basePrivilegeNamesMap).parse({})).toMatchInlineSnapshot(`
       Object {
         "elasticsearch": Object {},
       }
@@ -170,7 +339,7 @@ describe('Put payload schema', () => {
 
   test('if spaces is not specified, defaults to global', () => {
     expect(
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         kibana: [{ base: ['all'] }],
       })
     ).toMatchInlineSnapshot(`
@@ -192,7 +361,7 @@ describe('Put payload schema', () => {
 
   test('allows base with empty array and feature in the same entry', () => {
     expect(
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         kibana: [{ base: [], feature: { foo: ['foo'] } }],
       })
     ).toMatchInlineSnapshot(`
@@ -217,7 +386,7 @@ describe('Put payload schema', () => {
 
   test('allows base and feature with empty object in the same entry', () => {
     expect(
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         kibana: [{ base: ['all'], feature: {} }],
       })
     ).toMatchInlineSnapshot(`
@@ -240,7 +409,7 @@ describe('Put payload schema', () => {
 
   test('allows full set of fields', () => {
     expect(
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         metadata: {
           foo: 'test-metadata',
         },
@@ -392,7 +561,7 @@ describe('Put payload schema', () => {
 
   test('passes through remote_indices when specified', () => {
     expect(
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         elasticsearch: {
           remote_indices: [
             {
@@ -426,7 +595,7 @@ describe('Put payload schema', () => {
 
   test('passes through remote_cluster when specified', () => {
     expect(
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         elasticsearch: {
           remote_cluster: [
             {
@@ -456,7 +625,7 @@ describe('Put payload schema', () => {
 
   test('passes through global.data_source when specified', () => {
     expect(
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         elasticsearch: {
           global: {
             data_source: [
@@ -492,7 +661,7 @@ describe('Put payload schema', () => {
   test(`doesn't allow unknown global.data_source privileges`, () => {
     expect(
       () =>
-        getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+        getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
           elasticsearch: {
             global: {
               data_source: [
@@ -506,18 +675,33 @@ describe('Put payload schema', () => {
         })
       // todo not sure this makes sense
     ).toThrowErrorMatchingInlineSnapshot(`
-      "[elasticsearch.global.data_source.0.privileges.0]: types that failed validation:
-      - [elasticsearch.global.data_source.0.privileges.0.0]: expected value to equal [create]
-      - [elasticsearch.global.data_source.0.privileges.0.1]: expected value to equal [read_metadata]
-      - [elasticsearch.global.data_source.0.privileges.0.2]: expected value to equal [delete]
-      - [elasticsearch.global.data_source.0.privileges.0.3]: expected value to equal [read]
-      - [elasticsearch.global.data_source.0.privileges.0.4]: expected value to equal [manage]"
+      "[
+        {
+          \\"code\\": \\"invalid_value\\",
+          \\"values\\": [
+            \\"create\\",
+            \\"read_metadata\\",
+            \\"delete\\",
+            \\"read\\",
+            \\"manage\\"
+          ],
+          \\"path\\": [
+            \\"elasticsearch\\",
+            \\"global\\",
+            \\"data_source\\",
+            0,
+            \\"privileges\\",
+            0
+          ],
+          \\"message\\": \\"Invalid option: expected one of \\\\\\"create\\\\\\"|\\\\\\"read_metadata\\\\\\"|\\\\\\"delete\\\\\\"|\\\\\\"read\\\\\\"|\\\\\\"manage\\\\\\"\\"
+        }
+      ]"
     `);
   });
 
   test(`doesn't allow empty privilege for remote_cluster`, () => {
     expect(() =>
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         elasticsearch: {
           remote_cluster: [
             {
@@ -527,14 +711,28 @@ describe('Put payload schema', () => {
           ],
         },
       })
-    ).toThrowErrorMatchingInlineSnapshot(
-      `"[elasticsearch.remote_cluster.0.privileges]: array size is [0], but cannot be smaller than [1]"`
-    );
+    ).toThrowErrorMatchingInlineSnapshot(`
+      "[
+        {
+          \\"origin\\": \\"array\\",
+          \\"code\\": \\"too_small\\",
+          \\"minimum\\": 1,
+          \\"inclusive\\": true,
+          \\"path\\": [
+            \\"elasticsearch\\",
+            \\"remote_cluster\\",
+            0,
+            \\"privileges\\"
+          ],
+          \\"message\\": \\"Too small: expected array to have >=1 items\\"
+        }
+      ]"
+    `);
   });
 
   test(`doesn't allow empty clusters for remote_cluster`, () => {
     expect(() =>
-      getPutPayloadSchema(() => basePrivilegeNamesMap).validate({
+      getPutPayloadSchema(() => basePrivilegeNamesMap).parse({
         elasticsearch: {
           remote_cluster: [
             {
@@ -544,14 +742,28 @@ describe('Put payload schema', () => {
           ],
         },
       })
-    ).toThrowErrorMatchingInlineSnapshot(
-      `"[elasticsearch.remote_cluster.0.clusters]: array size is [0], but cannot be smaller than [1]"`
-    );
+    ).toThrowErrorMatchingInlineSnapshot(`
+      "[
+        {
+          \\"origin\\": \\"array\\",
+          \\"code\\": \\"too_small\\",
+          \\"minimum\\": 1,
+          \\"inclusive\\": true,
+          \\"path\\": [
+            \\"elasticsearch\\",
+            \\"remote_cluster\\",
+            0,
+            \\"clusters\\"
+          ],
+          \\"message\\": \\"Too small: expected array to have >=1 items\\"
+        }
+      ]"
+    `);
   });
 
   // This is important for backwards compatibility
   test('does not set default value for remote_indices/remote_cluster when not specified', () => {
-    expect(getPutPayloadSchema(() => basePrivilegeNamesMap).validate({})).toMatchInlineSnapshot(`
+    expect(getPutPayloadSchema(() => basePrivilegeNamesMap).parse({})).toMatchInlineSnapshot(`
       Object {
         "elasticsearch": Object {},
       }

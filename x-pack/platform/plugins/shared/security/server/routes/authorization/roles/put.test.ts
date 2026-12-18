@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import type { Type } from '@kbn/config-schema';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
 import { KibanaFeature } from '@kbn/features-plugin/server';
 import type { LicenseCheck } from '@kbn/licensing-types';
 import { GLOBAL_RESOURCE } from '@kbn/security-plugin-types-server';
+import type { z } from '@kbn/zod';
 
 import { definePutRolesRoutes } from './put';
 import { API_VERSIONS } from '../../../../common/constants';
@@ -156,7 +156,7 @@ const putRoleTest = (
       query: { createOnly },
       params: { name },
       body:
-        payload !== undefined ? (config.validate as any).request.body.validate(payload) : undefined,
+        payload !== undefined ? (config.validate as any).request.body.parse(payload) : undefined,
       headers,
     });
 
@@ -190,7 +190,7 @@ const putRoleTest = (
 
 describe('PUT role', () => {
   describe('request validation', () => {
-    let requestParamsSchema: Type<any>;
+    let requestParamsSchema: z.ZodType;
     beforeEach(() => {
       const mockRouteDefinitionParams = routeDefinitionParamsMock.create();
       const versionedRouterMock = mockRouteDefinitionParams.router
@@ -205,25 +205,51 @@ describe('PUT role', () => {
     });
 
     test('requires name in params', () => {
-      expect(() =>
-        requestParamsSchema.validate({}, {}, 'request params')
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[request params.name]: expected value of type [string] but got [undefined]"`
-      );
+      expect(() => requestParamsSchema.parse({})).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"expected\\": \\"string\\",
+            \\"code\\": \\"invalid_type\\",
+            \\"path\\": [
+              \\"name\\"
+            ],
+            \\"message\\": \\"Invalid input: expected string, received undefined\\"
+          }
+        ]"
+      `);
 
-      expect(() =>
-        requestParamsSchema.validate({ name: '' }, {}, 'request params')
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[request params.name]: value has length [0] but it must have a minimum length of [1]."`
-      );
+      expect(() => requestParamsSchema.parse({ name: '' })).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"origin\\": \\"string\\",
+            \\"code\\": \\"too_small\\",
+            \\"minimum\\": 1,
+            \\"inclusive\\": true,
+            \\"path\\": [
+              \\"name\\"
+            ],
+            \\"message\\": \\"Too small: expected string to have >=1 characters\\"
+          }
+        ]"
+      `);
     });
 
     test('requires name in params to not exceed 1024 characters', () => {
-      expect(() =>
-        requestParamsSchema.validate({ name: 'a'.repeat(1025) }, {}, 'request params')
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[request params.name]: value has length [1025] but it must have a maximum length of [1024]."`
-      );
+      expect(() => requestParamsSchema.parse({ name: 'a'.repeat(1025) }))
+        .toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"origin\\": \\"string\\",
+            \\"code\\": \\"too_big\\",
+            \\"maximum\\": 1024,
+            \\"inclusive\\": true,
+            \\"path\\": [
+              \\"name\\"
+            ],
+            \\"message\\": \\"Too big: expected string to have <=1024 characters\\"
+          }
+        ]"
+      `);
     });
   });
 
