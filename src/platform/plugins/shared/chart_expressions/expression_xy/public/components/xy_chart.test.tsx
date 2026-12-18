@@ -8,8 +8,8 @@
  */
 
 import React from 'react';
-import { mount, shallow } from 'enzyme';
-import { mountWithIntl } from '@kbn/test-jest-helpers';
+import { render, screen, within } from '@testing-library/react';
+import { renderWithI18n } from '@kbn/test-jest-helpers';
 
 import type {
   GeometryValue,
@@ -18,6 +18,9 @@ import type {
   AreaSeriesStyle,
   LineSeriesStyle,
   PartialTheme,
+  AreaSeriesProps,
+  BarSeriesProps,
+  LineSeriesProps,
 } from '@elastic/charts';
 import {
   AreaSeries,
@@ -40,7 +43,7 @@ import {
   LegendValue,
 } from '@elastic/charts';
 import type { Datatable, DatatableColumn, DatatableRow } from '@kbn/expressions-plugin/common';
-import { EmptyPlaceholder } from '@kbn/charts-plugin/public';
+import { Endzones } from '@kbn/charts-plugin/public';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { ESQL_TABLE_TYPE, getAggsFormats } from '@kbn/data-plugin/common';
 import { eventAnnotationServiceMock } from '@kbn/event-annotation-plugin/public/mocks';
@@ -84,6 +87,98 @@ import type { CoreSetup } from '@kbn/core/public';
 import type { SerializedFieldFormat } from '@kbn/field-formats-plugin/common';
 import { NULL_LABEL } from '@kbn/field-formats-common';
 
+jest.mock('@elastic/charts', () => {
+  const actual = jest.requireActual<typeof import('@elastic/charts')>('@elastic/charts');
+  return {
+    ...actual,
+    AreaSeries: jest.fn((props: React.ComponentProps<typeof actual.AreaSeries>) => (
+      <actual.AreaSeries {...props} />
+    )),
+    Axis: jest.fn((props: React.ComponentProps<typeof actual.Axis>) => <actual.Axis {...props} />),
+    BarSeries: jest.fn((props: React.ComponentProps<typeof actual.BarSeries>) => (
+      <actual.BarSeries {...props} />
+    )),
+    GroupBy: jest.fn((props: React.ComponentProps<typeof actual.GroupBy>) => (
+      <actual.GroupBy {...props} />
+    )),
+    LineAnnotation: jest.fn((props: React.ComponentProps<typeof actual.LineAnnotation>) => (
+      <actual.LineAnnotation {...props} />
+    )),
+    LineSeries: jest.fn((props: React.ComponentProps<typeof actual.LineSeries>) => (
+      <actual.LineSeries {...props} />
+    )),
+    RectAnnotation: jest.fn((props: React.ComponentProps<typeof actual.RectAnnotation>) => (
+      <actual.RectAnnotation {...props} />
+    )),
+    Settings: jest.fn((props: React.ComponentProps<typeof actual.Settings>) => (
+      <actual.Settings {...props} />
+    )),
+    SmallMultiples: jest.fn((props: React.ComponentProps<typeof actual.SmallMultiples>) => (
+      <actual.SmallMultiples {...props} />
+    )),
+    Tooltip: jest.fn((props: React.ComponentProps<typeof actual.Tooltip>) => (
+      <actual.Tooltip {...props} />
+    )),
+  };
+});
+
+jest.mock('@kbn/charts-plugin/public', () => {
+  const actual = jest.requireActual<typeof import('@kbn/charts-plugin/public')>(
+    '@kbn/charts-plugin/public'
+  );
+  return {
+    ...actual,
+    Endzones: jest.fn((props: React.ComponentProps<typeof actual.Endzones>) => (
+      <actual.Endzones {...props} />
+    )),
+  };
+});
+
+jest.mock('./x_domain', () => {
+  const actual = jest.requireActual<typeof import('./x_domain')>('./x_domain');
+  return {
+    ...actual,
+    XyEndzones: jest.fn((props: React.ComponentProps<typeof actual.XyEndzones>) => (
+      <actual.XyEndzones {...props} />
+    )),
+  };
+});
+
+jest.mock('./data_layers', () => {
+  const actual = jest.requireActual<typeof import('./data_layers')>('./data_layers');
+  return {
+    ...actual,
+    DataLayers: jest.fn((props: React.ComponentProps<typeof actual.DataLayers>) => (
+      <actual.DataLayers {...props} />
+    )),
+  };
+});
+
+jest.mock('./split_chart', () => {
+  const actual = jest.requireActual<typeof import('./split_chart')>('./split_chart');
+  return {
+    ...actual,
+    SplitChart: jest.fn((props: React.ComponentProps<typeof actual.SplitChart>) => (
+      <actual.SplitChart {...props} />
+    )),
+  };
+});
+
+const getLastProps = <Props,>(component: React.ComponentType<Props>) =>
+  jest.mocked(component).mock.lastCall?.[0];
+
+// Props of the given spec from the latest XYChart render pass, which starts with Settings.
+const getRenderedProps = <Props,>(component: React.ComponentType<Props>) => {
+  const lastPassStart = jest.mocked(Settings).mock.invocationCallOrder.at(-1) ?? 0;
+  const { calls, invocationCallOrder } = jest.mocked(component).mock;
+  return calls
+    .filter((_, index) => invocationCallOrder[index] > lastPassStart)
+    .map(([props]) => props);
+};
+
+// DataLayers spreads the same series props onto every series type.
+type SeriesSpec = LineSeriesProps & BarSeriesProps & AreaSeriesProps;
+
 const onClickValue = jest.fn();
 const onClickMultiValue = jest.fn();
 const layerCellValueActions: LayerCellValueActions = [];
@@ -124,7 +219,7 @@ describe('XYChart component', () => {
   };
 
   const getRenderedComponent = (args: XYProps) => {
-    return shallow(<XYChart {...defaultProps} args={args} />);
+    return renderWithI18n(<XYChart {...defaultProps} args={args} />);
   };
 
   const dataFromESQL: Datatable = {
@@ -195,7 +290,7 @@ describe('XYChart component', () => {
   test('it renders line', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -204,12 +299,10 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
-
-    const lineSeries = component.find(DataLayers).dive().find(LineSeries);
+    const lineSeries = getRenderedProps(LineSeries);
     expect(lineSeries).toHaveLength(2);
-    expect(lineSeries.at(0).prop('yAccessors')).toEqual(['a']);
-    expect(lineSeries.at(1).prop('yAccessors')).toEqual(['b']);
+    expect(lineSeries[0].yAccessors).toEqual(['a']);
+    expect(lineSeries[1].yAccessors).toEqual(['b']);
   });
 
   describe('date range', () => {
@@ -261,7 +354,7 @@ describe('XYChart component', () => {
     ]);
 
     test('it uses the full date range', () => {
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -278,7 +371,7 @@ describe('XYChart component', () => {
           minInterval={undefined}
         />
       );
-      expect(component.find(Settings).prop('xDomain')).toMatchInlineSnapshot(`
+      expect(getLastProps(Settings)?.xDomain).toMatchInlineSnapshot(`
         Object {
           "max": 1546491600000,
           "min": 1546405200000,
@@ -293,7 +386,7 @@ describe('XYChart component', () => {
       ]);
       const table2 = createSampleDatatableWithRows([]);
 
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -307,7 +400,7 @@ describe('XYChart component', () => {
       );
 
       // real auto interval is 30mins = 1800000
-      expect(component.find(Settings).prop('xDomain')).toMatchInlineSnapshot(`
+      expect(getLastProps(Settings)?.xDomain).toMatchInlineSnapshot(`
         Object {
           "max": NaN,
           "min": NaN,
@@ -345,7 +438,7 @@ describe('XYChart component', () => {
       };
 
       test('it should disable the new time axis for a line time layer when isHistogram is set to false', () => {
-        const instance = shallow(
+        renderWithI18n(
           <XYChart
             {...defaultProps}
             args={{
@@ -358,7 +451,7 @@ describe('XYChart component', () => {
           />
         );
 
-        const axisStyle = instance.find(Axis).first().prop('timeAxisLayerCount');
+        const axisStyle = getRenderedProps(Axis)[0].timeAxisLayerCount;
 
         // This prop is no longer set, since v70 Elastic Charts takes care of this internally.
         expect(axisStyle).toBe(undefined);
@@ -366,7 +459,7 @@ describe('XYChart component', () => {
       test('it should enable the new time axis for a line time layer when isHistogram is set to true', () => {
         const timeLayerArgs = createArgsWithLayers([defaultTimeLayer]);
 
-        const instance = shallow(
+        renderWithI18n(
           <XYChart
             {...defaultProps}
             args={{
@@ -379,7 +472,7 @@ describe('XYChart component', () => {
           />
         );
 
-        const axisStyle = instance.find(Axis).first().prop('timeAxisLayerCount');
+        const axisStyle = getRenderedProps(Axis)[0].timeAxisLayerCount;
 
         // This prop is no longer set, since v70 Elastic Charts takes care of this internally.
         expect(axisStyle).toBe(undefined);
@@ -391,7 +484,7 @@ describe('XYChart component', () => {
         };
         const timeLayerArgs = createArgsWithLayers([timeLayer]);
 
-        const instance = shallow(
+        renderWithI18n(
           <XYChart
             {...defaultProps}
             args={{
@@ -404,7 +497,7 @@ describe('XYChart component', () => {
           />
         );
 
-        const axisStyle = instance.find(Axis).first().prop('timeAxisLayerCount');
+        const axisStyle = getRenderedProps(Axis)[0].timeAxisLayerCount;
 
         // This prop is no longer set, since v70 Elastic Charts takes care of this internally.
         expect(axisStyle).toBe(undefined);
@@ -418,7 +511,7 @@ describe('XYChart component', () => {
         };
         const timeLayerArgs = createArgsWithLayers([timeLayer]);
 
-        const instance = shallow(
+        renderWithI18n(
           <XYChart
             {...defaultProps}
             args={{
@@ -431,7 +524,7 @@ describe('XYChart component', () => {
           />
         );
 
-        const axisStyle = instance.find(Axis).first().prop('timeAxisLayerCount');
+        const axisStyle = getRenderedProps(Axis)[0].timeAxisLayerCount;
 
         // This prop is no longer set, since v70 Elastic Charts takes care of this internally.
         expect(axisStyle).toBe(undefined);
@@ -483,11 +576,11 @@ describe('XYChart component', () => {
       };
 
       test('it extends interval if data is exceeding it', () => {
-        const component = shallow(
+        renderWithI18n(
           <XYChart {...defaultProps} minInterval={24 * 60 * 60 * 1000} args={timeArgs} />
         );
 
-        expect(component.find(Settings).prop('xDomain')).toEqual({
+        expect(getLastProps(Settings)?.xDomain).toEqual({
           // shortened to 24th midnight (elastic-charts automatically adds one min interval)
           max: new Date('2021-04-25').valueOf(),
           // extended to 22nd midnight because of first bucket
@@ -505,11 +598,11 @@ describe('XYChart component', () => {
       };
 
       test('it renders endzone component bridging gap between domain and extended domain', () => {
-        const component = shallow(
+        renderWithI18n(
           <XYChart {...defaultProps} minInterval={24 * 60 * 60 * 1000} args={timeArgs} />
         );
 
-        expect(component.find(XyEndzones).dive().find('Endzones').props()).toEqual(
+        expect(getLastProps(Endzones)).toEqual(
           expect.objectContaining({
             domainStart: new Date('2021-04-22T12:00:00.000Z').valueOf(),
             domainEnd: new Date('2021-04-24T12:00:00.000Z').valueOf(),
@@ -520,11 +613,11 @@ describe('XYChart component', () => {
       });
 
       test('should pass enabled histogram mode and min interval to endzones component', () => {
-        const component = shallow(
+        renderWithI18n(
           <XYChart {...defaultProps} minInterval={24 * 60 * 60 * 1000} args={timeArgs} />
         );
 
-        expect(component.find(XyEndzones).dive().find('Endzones').props()).toEqual(
+        expect(getLastProps(Endzones)).toEqual(
           expect.objectContaining({
             interval: 24 * 60 * 60 * 1000,
             isFullBin: false,
@@ -533,7 +626,7 @@ describe('XYChart component', () => {
       });
 
       test('should pass disabled histogram mode and min interval to endzones component', () => {
-        const component = shallow(
+        renderWithI18n(
           <XYChart
             {...defaultProps}
             minInterval={24 * 60 * 60 * 1000}
@@ -552,7 +645,7 @@ describe('XYChart component', () => {
           />
         );
 
-        expect(component.find(XyEndzones).dive().find('Endzones').props()).toEqual(
+        expect(getLastProps(Endzones)).toEqual(
           expect.objectContaining({
             interval: 24 * 60 * 60 * 1000,
             isFullBin: true,
@@ -561,7 +654,7 @@ describe('XYChart component', () => {
       });
 
       test('it does not render endzones if disabled via settings', () => {
-        const component = shallow(
+        renderWithI18n(
           <XYChart
             {...defaultProps}
             minInterval={24 * 60 * 60 * 1000}
@@ -569,7 +662,7 @@ describe('XYChart component', () => {
           />
         );
 
-        expect(component.find(XyEndzones).length).toEqual(0);
+        expect(XyEndzones).not.toHaveBeenCalled();
       });
     });
   });
@@ -579,7 +672,7 @@ describe('XYChart component', () => {
 
     test('it passes custom x axis extents to elastic-charts settings spec', () => {
       {
-        const component = shallow(
+        renderWithI18n(
           <XYChart
             {...defaultProps}
             args={{
@@ -605,7 +698,7 @@ describe('XYChart component', () => {
             }}
           />
         );
-        expect(component.find(Settings).prop('xDomain')).toEqual({
+        expect(getLastProps(Settings)?.xDomain).toEqual({
           min: 123,
           max: 456,
           minInterval: 50,
@@ -618,7 +711,7 @@ describe('XYChart component', () => {
     const { args } = sampleArgs();
 
     test('it passes custom y axis extents to elastic-charts axis spec', () => {
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -638,7 +731,7 @@ describe('XYChart component', () => {
           }}
         />
       );
-      expect(component.find(Axis).find('[id="left"]').prop('domain')).toEqual({
+      expect(getRenderedProps(Axis).find(({ id }) => id === 'left')?.domain).toEqual({
         fit: false,
         min: 123,
         max: 456,
@@ -647,7 +740,7 @@ describe('XYChart component', () => {
     });
 
     test('it passes fit to bounds y axis extents to elastic-charts axis spec', () => {
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -665,7 +758,7 @@ describe('XYChart component', () => {
           }}
         />
       );
-      expect(component.find(Axis).find('[id="left"]').prop('domain')).toEqual({
+      expect(getRenderedProps(Axis).find(({ id }) => id === 'left')?.domain).toEqual({
         fit: true,
         min: NaN,
         max: NaN,
@@ -674,7 +767,7 @@ describe('XYChart component', () => {
     });
 
     test('it does not allow fit for area chart', () => {
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -698,7 +791,7 @@ describe('XYChart component', () => {
           }}
         />
       );
-      expect(component.find(Axis).find('[id="left"]').prop('domain')).toEqual({
+      expect(getRenderedProps(Axis).find(({ id }) => id === 'left')?.domain).toEqual({
         fit: false,
         min: NaN,
         max: NaN,
@@ -707,7 +800,7 @@ describe('XYChart component', () => {
     });
 
     test('it does not allow positive lower bound for bar', () => {
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -727,7 +820,7 @@ describe('XYChart component', () => {
           }}
         />
       );
-      expect(component.find(Axis).find('[id="left"]').prop('domain')).toEqual({
+      expect(getRenderedProps(Axis).find(({ id }) => id === 'left')?.domain).toEqual({
         fit: false,
         min: 123,
         max: 456,
@@ -738,8 +831,8 @@ describe('XYChart component', () => {
     test('it does include referenceLine values when in full extent mode', () => {
       const { args: refArgs } = sampleArgsWithReferenceLine();
 
-      const component = shallow(<XYChart {...defaultProps} args={refArgs} />);
-      expect(component.find(Axis).find('[id="left"]').prop('domain')).toEqual({
+      renderWithI18n(<XYChart {...defaultProps} args={refArgs} />);
+      expect(getRenderedProps(Axis).find(({ id }) => id === 'left')?.domain).toEqual({
         fit: false,
         min: NaN,
         max: NaN,
@@ -751,7 +844,7 @@ describe('XYChart component', () => {
   test('it has xDomain undefined if the x is not a time scale or a histogram', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -766,14 +859,14 @@ describe('XYChart component', () => {
         }}
       />
     );
-    const xDomain = component.find(Settings).prop('xDomain');
+    const xDomain = getLastProps(Settings)?.xDomain;
     expect(xDomain).toEqual(undefined);
   });
 
   test('it uses min interval if interval is passed in and visualization is histogram', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         minInterval={101}
@@ -790,7 +883,7 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component.find(Settings).prop('xDomain')).toEqual({
+    expect(getLastProps(Settings)?.xDomain).toEqual({
       minInterval: 101,
       min: NaN,
       max: NaN,
@@ -799,13 +892,13 @@ describe('XYChart component', () => {
 
   test('disabled legend values by default', () => {
     const { args } = sampleArgs();
-    const component = shallow(<XYChart {...defaultProps} args={args} />);
-    expect(component.find(Settings).at(0).prop('legendValues')).toEqual([]);
+    renderWithI18n(<XYChart {...defaultProps} args={args} />);
+    expect(getLastProps(Settings)?.legendValues).toEqual([]);
   });
 
   test('ignores legend extra for ordinal chart', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -814,12 +907,12 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component.find(Settings).at(0).prop('legendValues')).toEqual([]);
+    expect(getLastProps(Settings)?.legendValues).toEqual([]);
   });
 
   test('shows legend extra for histogram chart', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -832,18 +925,14 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component.find(Settings).at(0).prop('legendValues')).toEqual([
-      LegendValue.CurrentAndLastValue,
-    ]);
+    expect(getLastProps(Settings)?.legendValues).toEqual([LegendValue.CurrentAndLastValue]);
   });
 
   test('applies the mark size ratio', () => {
     const { args } = sampleArgs();
     const markSizeRatioArg = { markSizeRatio: 50 };
-    const component = shallow(
-      <XYChart {...defaultProps} args={{ ...args, ...markSizeRatioArg }} />
-    );
-    expect(component.find(Settings).at(0).prop('theme')).toEqual(
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args, ...markSizeRatioArg }} />);
+    expect(getLastProps(Settings)?.theme).toEqual(
       expect.arrayContaining([expect.objectContaining(markSizeRatioArg)])
     );
   });
@@ -851,15 +940,14 @@ describe('XYChart component', () => {
   test('applies the mark size accessor', () => {
     const { args } = sampleArgs();
     const markSizeAccessorArg = { markSizeAccessor: 'b' };
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{ ...args, layers: [{ ...args.layers[0], ...markSizeAccessorArg }] }}
       />
     );
-    const dataLayers = component.find(DataLayers).dive();
-    const lineArea = dataLayers.find(LineSeries).at(0);
-    expect(lineArea.prop('markSizeAccessor')).toEqual(markSizeAccessorArg.markSizeAccessor);
+    const [lineArea] = getRenderedProps<SeriesSpec>(LineSeries);
+    expect(lineArea.markSizeAccessor).toEqual(markSizeAccessorArg.markSizeAccessor);
     const expectedSeriesStyle = expect.objectContaining({
       point: expect.objectContaining({
         visible: 'always',
@@ -867,27 +955,26 @@ describe('XYChart component', () => {
       }),
     });
 
-    expect(lineArea.prop('areaSeriesStyle')).toEqual(expectedSeriesStyle);
-    expect(lineArea.prop('lineSeriesStyle')).toEqual(expectedSeriesStyle);
+    expect(lineArea.areaSeriesStyle).toEqual(expectedSeriesStyle);
+    expect(lineArea.lineSeriesStyle).toEqual(expectedSeriesStyle);
   });
 
   test('applies the line width to the chart', () => {
     const { args } = sampleArgs();
     const lineWidthArg = { lineWidth: 10 };
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{ ...args, layers: [{ ...args.layers[0], ...lineWidthArg }] }}
       />
     );
-    const dataLayers = component.find(DataLayers).dive();
-    const lineArea = dataLayers.find(LineSeries).at(0);
+    const [lineArea] = getRenderedProps<SeriesSpec>(LineSeries);
     const expectedSeriesStyle = expect.objectContaining({
       line: expect.objectContaining({ strokeWidth: lineWidthArg.lineWidth }),
     });
 
-    expect(lineArea.prop('areaSeriesStyle')).toEqual(expectedSeriesStyle);
-    expect(lineArea.prop('lineSeriesStyle')).toEqual(expectedSeriesStyle);
+    expect(lineArea.areaSeriesStyle).toEqual(expectedSeriesStyle);
+    expect(lineArea.lineSeriesStyle).toEqual(expectedSeriesStyle);
   });
 
   describe('point visibility in line/area chart', () => {
@@ -899,7 +986,7 @@ describe('XYChart component', () => {
       showPoints?: boolean;
     }) => {
       const { args } = sampleArgs();
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -909,11 +996,10 @@ describe('XYChart component', () => {
           }}
         />
       );
-      const dataLayers = component.find(DataLayers).dive();
-      const lineArea = dataLayers.find(LineSeries).at(0);
+      const [lineArea] = getRenderedProps<SeriesSpec>(LineSeries);
       return {
-        areaPointStyle: (lineArea.prop('areaSeriesStyle') as AreaSeriesStyle).point as PointStyle,
-        linePointStyle: (lineArea.prop('lineSeriesStyle') as LineSeriesStyle).point as PointStyle,
+        areaPointStyle: (lineArea.areaSeriesStyle as AreaSeriesStyle).point as PointStyle,
+        linePointStyle: (lineArea.lineSeriesStyle as LineSeriesStyle).point as PointStyle,
       };
     };
 
@@ -956,7 +1042,7 @@ describe('XYChart component', () => {
       isStacked?: boolean;
     }) => {
       const { args } = sampleArgs();
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -967,8 +1053,8 @@ describe('XYChart component', () => {
           }}
         />
       );
-      const areaSeries = component.find(DataLayers).dive().find(AreaSeries).at(0);
-      return (areaSeries.prop('areaSeriesStyle') as AreaSeriesStyle).area;
+      const [areaSeries] = getRenderedProps(AreaSeries);
+      return (areaSeries.areaSeriesStyle as AreaSeriesStyle).area;
     };
 
     test('applies gradient fill when areaFill is gradient', () => {
@@ -1005,7 +1091,7 @@ describe('XYChart component', () => {
   test('applies point radius to the chart', () => {
     const pointsRadius = 10;
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1014,21 +1100,20 @@ describe('XYChart component', () => {
         }}
       />
     );
-    const dataLayers = component.find(DataLayers).dive();
-    const lineArea = dataLayers.find(LineSeries).at(0);
+    const [lineArea] = getRenderedProps<SeriesSpec>(LineSeries);
     const expectedSeriesStyle = expect.objectContaining({
       point: expect.objectContaining({
         radius: pointsRadius,
       }),
     });
-    expect(lineArea.prop('areaSeriesStyle')).toEqual(expectedSeriesStyle);
-    expect(lineArea.prop('lineSeriesStyle')).toEqual(expectedSeriesStyle);
+    expect(lineArea.areaSeriesStyle).toEqual(expectedSeriesStyle);
+    expect(lineArea.lineSeriesStyle).toEqual(expectedSeriesStyle);
   });
 
   test('changes lines visibility at the chart', () => {
     const checkIfLinesVisibilityIsApplied = (showLines: boolean) => {
       const { args } = sampleArgs();
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -1037,15 +1122,14 @@ describe('XYChart component', () => {
           }}
         />
       );
-      const dataLayers = component.find(DataLayers).dive();
-      const lineArea = dataLayers.find(LineSeries).at(0);
+      const [lineArea] = getRenderedProps<SeriesSpec>(LineSeries);
       const expectedSeriesStyle = expect.objectContaining({
         line: expect.objectContaining({
           visible: showLines,
         }),
       });
-      expect(lineArea.prop('areaSeriesStyle')).toEqual(expectedSeriesStyle);
-      expect(lineArea.prop('lineSeriesStyle')).toEqual(expectedSeriesStyle);
+      expect(lineArea.areaSeriesStyle).toEqual(expectedSeriesStyle);
+      expect(lineArea.lineSeriesStyle).toEqual(expectedSeriesStyle);
     };
 
     checkIfLinesVisibilityIsApplied(true);
@@ -1054,7 +1138,7 @@ describe('XYChart component', () => {
 
   test('it renders bar', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1063,17 +1147,15 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
-
-    const barSeries = component.find(DataLayers).dive().find(BarSeries);
+    const barSeries = getRenderedProps(BarSeries);
     expect(barSeries).toHaveLength(2);
-    expect(barSeries.at(0).prop('yAccessors')).toEqual(['a']);
-    expect(barSeries.at(1).prop('yAccessors')).toEqual(['b']);
+    expect(barSeries[0].yAccessors).toEqual(['a']);
+    expect(barSeries[1].yAccessors).toEqual(['b']);
   });
 
   test('it renders area', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1082,17 +1164,15 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
-
-    const areaSeries = component.find(DataLayers).dive().find(AreaSeries);
+    const areaSeries = getRenderedProps(AreaSeries);
     expect(areaSeries).toHaveLength(2);
-    expect(areaSeries.at(0).prop('yAccessors')).toEqual(['a']);
-    expect(areaSeries.at(1).prop('yAccessors')).toEqual(['b']);
+    expect(areaSeries[0].yAccessors).toEqual(['a']);
+    expect(areaSeries[1].yAccessors).toEqual(['b']);
   });
 
   test('it renders horizontal bar', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1103,18 +1183,16 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
-
-    const barSeries = component.find(DataLayers).dive().find(BarSeries);
+    const barSeries = getRenderedProps(BarSeries);
     expect(barSeries).toHaveLength(2);
-    expect(barSeries.at(0).prop('yAccessors')).toEqual(['a']);
-    expect(barSeries.at(1).prop('yAccessors')).toEqual(['b']);
-    expect(component.find(Settings).prop('rotation')).toEqual(90);
+    expect(barSeries[0].yAccessors).toEqual(['a']);
+    expect(barSeries[1].yAccessors).toEqual(['b']);
+    expect(getLastProps(Settings)?.rotation).toEqual(90);
   });
 
   describe('adds bar width safeguard on sparse categorical charts', () => {
     const getBarRectStyle = (rows: DatatableRow[], xScaleType: 'ordinal' | 'time' = 'ordinal') => {
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={createArgsWithLayers({
@@ -1126,7 +1204,7 @@ describe('XYChart component', () => {
           })}
         />
       );
-      const [themeOverrides] = component.find(Settings).prop('theme') as PartialTheme[];
+      const [themeOverrides] = getLastProps(Settings)?.theme as PartialTheme[];
       return themeOverrides.barSeriesStyle?.rect;
     };
 
@@ -1162,7 +1240,7 @@ describe('XYChart component', () => {
 
   test('it renders regular bar empty placeholder for no results', () => {
     const { data, args } = sampleArgs();
-    const component = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1172,8 +1250,8 @@ describe('XYChart component', () => {
       />
     );
 
-    expect(component.find(BarSeries)).toHaveLength(0);
-    expect(component.find(EmptyPlaceholder).prop('icon')).toBeDefined();
+    expect(BarSeries).not.toHaveBeenCalled();
+    expect(screen.getByTestId('emptyPlaceholder')).toBeInTheDocument();
   });
 
   test('it renders empty placeholder for no results with references layer', () => {
@@ -1185,7 +1263,7 @@ describe('XYChart component', () => {
         return layer;
       }
     });
-    const component = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1195,14 +1273,14 @@ describe('XYChart component', () => {
       />
     );
 
-    expect(component.find(BarSeries)).toHaveLength(0);
-    expect(component.find(EmptyPlaceholder).prop('icon')).toBeDefined();
+    expect(BarSeries).not.toHaveBeenCalled();
+    expect(screen.getByTestId('emptyPlaceholder')).toBeInTheDocument();
   });
 
   test('onBrushEnd returns correct context data for date histogram data', () => {
     const { args } = sampleArgs();
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1211,7 +1289,7 @@ describe('XYChart component', () => {
         }}
       />
     );
-    wrapper.find(Settings).first().prop('onBrushEnd')!({ x: [1585757732783, 1585758880838] });
+    getLastProps(Settings)?.onBrushEnd?.({ x: [1585757732783, 1585758880838] });
 
     expect(onSelectRange).toHaveBeenCalledWith({
       column: 0,
@@ -1275,7 +1353,7 @@ describe('XYChart component', () => {
       table: numberHistogramData,
     };
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1285,7 +1363,7 @@ describe('XYChart component', () => {
       />
     );
 
-    wrapper.find(Settings).first().prop('onBrushEnd')!({ x: [5, 8] });
+    getLastProps(Settings)?.onBrushEnd?.({ x: [5, 8] });
 
     expect(onSelectRange).toHaveBeenCalledWith({
       column: 0,
@@ -1336,7 +1414,7 @@ describe('XYChart component', () => {
       table: esqlNumberHistogramData,
     };
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1346,7 +1424,7 @@ describe('XYChart component', () => {
       />
     );
 
-    wrapper.find(Settings).first().prop('onBrushEnd')!({ x: [0, 2000] });
+    getLastProps(Settings)?.onBrushEnd?.({ x: [0, 2000] });
 
     expect(onSelectRange).not.toHaveBeenCalled();
   });
@@ -1354,15 +1432,15 @@ describe('XYChart component', () => {
   test('onBrushEnd is not set on non-interactive mode', () => {
     const { args } = sampleArgs();
 
-    const wrapper = mountWithIntl(<XYChart {...defaultProps} args={args} interactive={false} />);
+    renderWithI18n(<XYChart {...defaultProps} args={args} interactive={false} />);
 
-    expect(wrapper.find(Settings).first().prop('onBrushEnd')).toBeUndefined();
+    expect(getLastProps(Settings)?.onBrushEnd).toBeUndefined();
   });
 
   test('allowBrushingLastHistogramBin is true for date histogram data', () => {
     const { args } = sampleArgs();
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1371,12 +1449,12 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(wrapper.find(Settings).at(0).prop('allowBrushingLastHistogramBin')).toEqual(true);
+    expect(getLastProps(Settings)?.allowBrushingLastHistogramBin).toEqual(true);
   });
 
   test('should not render tooltip header if no x axis', () => {
     const { args, data } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1404,8 +1482,8 @@ describe('XYChart component', () => {
         }}
       />
     );
-    const tooltip = component.find(Tooltip);
-    const headerFormatter = tooltip.prop('headerFormatter');
+    const tooltip = getLastProps(Tooltip);
+    const headerFormatter = tooltip?.headerFormatter;
     expect(headerFormatter).toBeUndefined();
   });
 
@@ -1421,7 +1499,7 @@ describe('XYChart component', () => {
 
     const { args, data } = sampleArgs();
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1450,9 +1528,7 @@ describe('XYChart component', () => {
       />
     );
 
-    wrapper.find(Settings).first().prop('onElementClick')!([
-      [geometry, series as XYChartSeriesIdentifier],
-    ]);
+    getLastProps(Settings)?.onElementClick?.([[geometry, series as XYChartSeriesIdentifier]]);
 
     expect(onClickValue).toHaveBeenCalledWith({
       data: [
@@ -1508,7 +1584,7 @@ describe('XYChart component', () => {
 
     const { args, data } = sampleArgs();
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         overlays$={new BehaviorSubject<readonly XYOverlay[]>([overlay])}
@@ -1537,9 +1613,8 @@ describe('XYChart component', () => {
         }}
       />
     );
-    wrapper.update();
 
-    wrapper.find(Settings).first().prop('onElementClick')!([
+    getLastProps(Settings)?.onElementClick?.([
       [overlayGeometry, overlaySeries as XYChartSeriesIdentifier],
       [geometry, series as XYChartSeriesIdentifier],
     ]);
@@ -1570,7 +1645,7 @@ describe('XYChart component', () => {
 
     const { args } = sampleArgs();
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1580,9 +1655,7 @@ describe('XYChart component', () => {
       />
     );
 
-    wrapper.find(Settings).first().prop('onElementClick')!([
-      [geometry, series as XYChartSeriesIdentifier],
-    ]);
+    getLastProps(Settings)?.onElementClick?.([[geometry, series as XYChartSeriesIdentifier]]);
 
     expect(onClickValue).toHaveBeenCalledWith({
       data: [
@@ -1666,7 +1739,7 @@ describe('XYChart component', () => {
       seriesKeys: ['yAccessorId'],
     };
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1676,9 +1749,7 @@ describe('XYChart component', () => {
       />
     );
 
-    wrapper.find(Settings).first().prop('onElementClick')!([
-      [geometry, series as XYChartSeriesIdentifier],
-    ]);
+    getLastProps(Settings)?.onElementClick?.([[geometry, series as XYChartSeriesIdentifier]]);
 
     expect(onClickValue).toHaveBeenCalledWith({
       data: [
@@ -1727,7 +1798,7 @@ describe('XYChart component', () => {
       return c;
     });
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1755,9 +1826,7 @@ describe('XYChart component', () => {
       />
     );
 
-    wrapper.find(Settings).first().prop('onElementClick')!([
-      [geometry, series as XYChartSeriesIdentifier],
-    ]);
+    getLastProps(Settings)?.onElementClick?.([[geometry, series as XYChartSeriesIdentifier]]);
 
     expect(onClickValue).toHaveBeenCalledWith({
       data: [
@@ -1789,7 +1858,7 @@ describe('XYChart component', () => {
       ],
     };
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1817,13 +1886,13 @@ describe('XYChart component', () => {
       />
     );
 
-    expect(wrapper.find(LineSeries).at(0).prop('yScaleType')).toEqual('linear_binary');
+    expect(getRenderedProps(LineSeries)[0].yScaleType).toEqual('linear_binary');
   });
 
   test('allowBrushingLastHistogramBin should be fakse for ordinal data', () => {
     const { args, data } = sampleArgs();
 
-    const wrapper = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1851,23 +1920,23 @@ describe('XYChart component', () => {
       />
     );
 
-    expect(wrapper.find(Settings).at(0).prop('allowBrushingLastHistogramBin')).toEqual(false);
+    expect(getLastProps(Settings)?.allowBrushingLastHistogramBin).toEqual(false);
   });
 
   test('onElementClick is not triggering event on non-interactive mode', () => {
     const { args } = sampleArgs();
 
-    const wrapper = mountWithIntl(<XYChart {...defaultProps} args={args} interactive={false} />);
+    renderWithI18n(<XYChart {...defaultProps} args={args} interactive={false} />);
 
-    expect(wrapper.find(Settings).first().prop('onElementClick')).toBeUndefined();
+    expect(getLastProps(Settings)?.onElementClick).toBeUndefined();
   });
 
   test('legendAction is not triggering event on non-interactive mode', () => {
     const { args } = sampleArgs();
 
-    const wrapper = mountWithIntl(<XYChart {...defaultProps} args={args} interactive={false} />);
+    renderWithI18n(<XYChart {...defaultProps} args={args} interactive={false} />);
 
-    expect(wrapper.find(Settings).first().prop('legendAction')).toBeUndefined();
+    expect(getLastProps(Settings)?.legendAction).toBeUndefined();
   });
 
   test('legendAction is triggering event on ES|QL charts when unified search is on KQL/Lucene mode', () => {
@@ -1897,9 +1966,9 @@ describe('XYChart component', () => {
         },
       },
     };
-    const wrapper = mountWithIntl(<XYChart {...newProps} args={newArgs} interactive={true} />);
+    renderWithI18n(<XYChart {...newProps} args={newArgs} interactive={true} />);
 
-    expect(wrapper.find(Settings).first().prop('legendAction')).toBeDefined();
+    expect(getLastProps(Settings)?.legendAction).toBeDefined();
   });
 
   test('legendAction is triggering event on ES|QL charts when unified search is on ES|QL mode', () => {
@@ -1928,14 +1997,14 @@ describe('XYChart component', () => {
         },
       },
     };
-    const wrapper = mountWithIntl(<XYChart {...newProps} args={newArgs} interactive={true} />);
+    renderWithI18n(<XYChart {...newProps} args={newArgs} interactive={true} />);
 
-    expect(wrapper.find(Settings).first().prop('legendAction')).toBeDefined();
+    expect(getLastProps(Settings)?.legendAction).toBeDefined();
   });
 
   test('it renders stacked bar', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1944,17 +2013,15 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
-
-    const barSeries = component.find(DataLayers).dive().find(BarSeries);
+    const barSeries = getRenderedProps(BarSeries);
     expect(barSeries).toHaveLength(2);
-    expect(barSeries.at(0).prop('stackAccessors')).toHaveLength(1);
-    expect(barSeries.at(1).prop('stackAccessors')).toHaveLength(1);
+    expect(barSeries[0].stackAccessors).toHaveLength(1);
+    expect(barSeries[1].stackAccessors).toHaveLength(1);
   });
 
   test('it renders stacked area', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1963,17 +2030,15 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
-
-    const areaSeries = component.find(DataLayers).dive().find(AreaSeries);
+    const areaSeries = getRenderedProps(AreaSeries);
     expect(areaSeries).toHaveLength(2);
-    expect(areaSeries.at(0).prop('stackAccessors')).toHaveLength(1);
-    expect(areaSeries.at(1).prop('stackAccessors')).toHaveLength(1);
+    expect(areaSeries[0].stackAccessors).toHaveLength(1);
+    expect(areaSeries[1].stackAccessors).toHaveLength(1);
   });
 
   test('it renders stacked horizontal bar', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -1989,19 +2054,17 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component).toMatchSnapshot();
-
-    const barSeries = component.find(DataLayers).dive().find(BarSeries);
+    const barSeries = getRenderedProps(BarSeries);
     expect(barSeries).toHaveLength(2);
-    expect(barSeries.at(0).prop('stackAccessors')).toHaveLength(1);
-    expect(barSeries.at(1).prop('stackAccessors')).toHaveLength(1);
-    expect(component.find(Settings).prop('rotation')).toEqual(90);
+    expect(barSeries[0].stackAccessors).toHaveLength(1);
+    expect(barSeries[1].stackAccessors).toHaveLength(1);
+    expect(getLastProps(Settings)?.rotation).toEqual(90);
   });
 
   test('it renders stacked bar empty placeholder for no results', () => {
     const { args } = sampleArgs();
 
-    const component = mountWithIntl(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -2023,17 +2086,17 @@ describe('XYChart component', () => {
       />
     );
 
-    expect(component.find(DataLayers)).toHaveLength(0);
-    expect(component.find(EmptyPlaceholder).prop('icon')).toBeDefined();
+    expect(DataLayers).not.toHaveBeenCalled();
+    expect(screen.getByTestId('emptyPlaceholder')).toBeInTheDocument();
   });
 
   test('it passes time zone to the series', () => {
     const { args } = sampleArgs();
-    const component = shallow(<XYChart {...defaultProps} args={args} timeZone="CEST" />);
+    renderWithI18n(<XYChart {...defaultProps} args={args} timeZone="CEST" />);
 
-    const lineSeries = component.find(DataLayers).dive().find(LineSeries);
-    expect(lineSeries.at(0).prop('timeZone')).toEqual('CEST');
-    expect(lineSeries.at(1).prop('timeZone')).toEqual('CEST');
+    const lineSeries = getRenderedProps(LineSeries);
+    expect(lineSeries[0].timeZone).toEqual('CEST');
+    expect(lineSeries[1].timeZone).toEqual('CEST');
   });
 
   test('it applies histogram mode to the series for single series', () => {
@@ -2045,12 +2108,8 @@ describe('XYChart component', () => {
       isHistogram: true,
     } as DataLayerConfig;
     delete firstLayer.splitAccessors;
-    const component = shallow(
-      <XYChart {...defaultProps} args={{ ...args, layers: [firstLayer] }} />
-    );
-    expect(
-      component.find(DataLayers).dive().find(BarSeries).at(0).prop('enableHistogramMode')
-    ).toEqual(true);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args, layers: [firstLayer] }} />);
+    expect(getRenderedProps(BarSeries)[0].enableHistogramMode).toEqual(true);
   });
 
   test('it does not apply histogram mode to more than one bar series for unstacked bar chart', () => {
@@ -2061,13 +2120,11 @@ describe('XYChart component', () => {
       isHistogram: true,
     } as DataLayerConfig;
     delete firstLayer.splitAccessors;
-    const component = shallow(
-      <XYChart {...defaultProps} args={{ ...args, layers: [firstLayer] }} />
-    );
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args, layers: [firstLayer] }} />);
 
-    const barSeries = component.find(DataLayers).dive().find(BarSeries);
-    expect(barSeries.at(0).prop('enableHistogramMode')).toEqual(false);
-    expect(barSeries.at(1).prop('enableHistogramMode')).toEqual(false);
+    const barSeries = getRenderedProps(BarSeries);
+    expect(barSeries[0].enableHistogramMode).toEqual(false);
+    expect(barSeries[1].enableHistogramMode).toEqual(false);
   });
 
   test('it applies histogram mode to more than one the series for unstacked line/area chart', () => {
@@ -2084,18 +2141,18 @@ describe('XYChart component', () => {
       isHistogram: true,
     } as DataLayerConfig;
     delete secondLayer.splitAccessors;
-    const component = shallow(
+    renderWithI18n(
       <XYChart {...defaultProps} args={{ ...args, layers: [firstLayer, secondLayer] }} />
     );
 
-    const lineSeries = component.find(DataLayers).dive().find(LineSeries);
-    expect(lineSeries.at(0).prop('enableHistogramMode')).toEqual(true);
-    expect(lineSeries.at(1).prop('enableHistogramMode')).toEqual(true);
+    const lineSeries = getRenderedProps<SeriesSpec>(LineSeries);
+    expect(lineSeries[0].enableHistogramMode).toEqual(true);
+    expect(lineSeries[1].enableHistogramMode).toEqual(true);
   });
 
   test('it applies histogram mode to the series for stacked series', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -2112,14 +2169,14 @@ describe('XYChart component', () => {
       />
     );
 
-    const barSeries = component.find(DataLayers).dive().find(BarSeries);
-    expect(barSeries.at(0).prop('enableHistogramMode')).toEqual(true);
-    expect(barSeries.at(1).prop('enableHistogramMode')).toEqual(true);
+    const barSeries = getRenderedProps(BarSeries);
+    expect(barSeries[0].enableHistogramMode).toEqual(true);
+    expect(barSeries[1].enableHistogramMode).toEqual(true);
   });
 
   test('it does not apply histogram mode for splitted series', () => {
     const { args } = sampleArgs();
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -2131,9 +2188,9 @@ describe('XYChart component', () => {
       />
     );
 
-    const barSeries = component.find(DataLayers).dive().find(BarSeries);
-    expect(barSeries.at(0).prop('enableHistogramMode')).toEqual(false);
-    expect(barSeries.at(1).prop('enableHistogramMode')).toEqual(false);
+    const barSeries = getRenderedProps(BarSeries);
+    expect(barSeries[0].enableHistogramMode).toEqual(false);
+    expect(barSeries[1].enableHistogramMode).toEqual(false);
   });
 
   describe('y axes', () => {
@@ -2148,8 +2205,8 @@ describe('XYChart component', () => {
           table: dataWithoutFormats,
         })),
       };
-      const component = getRenderedComponent(newArgs);
-      const axes = component.find(Axis);
+      getRenderedComponent(newArgs);
+      const axes = getRenderedProps(Axis);
       expect(axes).toHaveLength(2);
     });
 
@@ -2189,13 +2246,13 @@ describe('XYChart component', () => {
         ],
       };
 
-      const component = getRenderedComponent(newArgs);
-      const axes = component.find(Axis);
+      getRenderedComponent(newArgs);
+      const axes = getRenderedProps(Axis);
       expect(axes).toHaveLength(3);
 
-      const lineSeries = component.find(DataLayers).dive().find(LineSeries);
-      expect(lineSeries.at(0).prop('groupId')).toEqual(axes.at(1).prop('groupId'));
-      expect(lineSeries.at(1).prop('groupId')).toEqual(axes.at(2).prop('groupId'));
+      const lineSeries = getRenderedProps(LineSeries);
+      expect(lineSeries[0].groupId).toEqual(axes[1].groupId);
+      expect(lineSeries[1].groupId).toEqual(axes[2].groupId);
     });
 
     test('multiple axes because of incompatible formatters', () => {
@@ -2210,13 +2267,13 @@ describe('XYChart component', () => {
         ],
       };
 
-      const component = getRenderedComponent(newArgs);
-      const axes = component.find(Axis);
+      getRenderedComponent(newArgs);
+      const axes = getRenderedProps(Axis);
       expect(axes).toHaveLength(3);
 
-      const lineSeries = component.find(DataLayers).dive().find(LineSeries);
-      expect(lineSeries.at(0).prop('groupId')).toEqual(axes.at(1).prop('groupId'));
-      expect(lineSeries.at(1).prop('groupId')).toEqual(axes.at(2).prop('groupId'));
+      const lineSeries = getRenderedProps(LineSeries);
+      expect(lineSeries[0].groupId).toEqual(axes[1].groupId);
+      expect(lineSeries[1].groupId).toEqual(axes[2].groupId);
     });
 
     test('single axis despite different formatters if enforced', () => {
@@ -2250,8 +2307,8 @@ describe('XYChart component', () => {
         ],
       };
 
-      const component = getRenderedComponent(newArgs);
-      const axes = component.find(Axis);
+      getRenderedComponent(newArgs);
+      const axes = getRenderedProps(Axis);
       expect(axes).toHaveLength(2);
     });
   });
@@ -2280,7 +2337,7 @@ describe('XYChart component', () => {
         ),
       };
 
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -2295,17 +2352,14 @@ describe('XYChart component', () => {
         />
       );
 
-      const yAxis = component
-        .find(Axis)
-        .filterWhere((axis) => axis.prop('id') !== 'x')
-        .first();
+      const yAxis = getRenderedProps(Axis).find(({ id }) => id !== 'x');
 
-      expect(yAxis.prop('maximumFractionDigits')).toEqual(2);
+      expect(yAxis?.maximumFractionDigits).toEqual(2);
     });
 
     test('does not set maximumFractionDigits when formatter does not include decimals', () => {
       const { args } = sampleArgs();
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -2319,12 +2373,9 @@ describe('XYChart component', () => {
         />
       );
 
-      const yAxis = component
-        .find(Axis)
-        .filterWhere((axis) => axis.prop('id') !== 'x')
-        .first();
+      const yAxis = getRenderedProps(Axis).find(({ id }) => id !== 'x');
 
-      expect(yAxis.prop('maximumFractionDigits')).toBeUndefined();
+      expect(yAxis?.maximumFractionDigits).toBeUndefined();
     });
   });
 
@@ -2372,22 +2423,22 @@ describe('XYChart component', () => {
         ],
       };
 
-      const component = getRenderedComponent(newArgs);
-      const lineSeries = component.find(DataLayers).dive().find(LineSeries);
+      getRenderedComponent(newArgs);
+      const lineSeries = getRenderedProps(LineSeries);
       expect(
-        (lineSeries.at(0).prop('color') as Function)!({
+        (lineSeries[0].color as Function)!({
           yAccessor: 'a',
           seriesKeys: ['a'],
         })
       ).toEqual('#550000');
       expect(
-        (lineSeries.at(1).prop('color') as Function)!({
+        (lineSeries[1].color as Function)!({
           yAccessor: 'b',
           seriesKeys: ['b'],
         })
       ).toEqual('#FFFF00');
       expect(
-        (lineSeries.at(2).prop('color') as Function)!({
+        (lineSeries[2].color as Function)!({
           yAccessor: 'c',
           seriesKeys: ['c'],
         })
@@ -2417,18 +2468,18 @@ describe('XYChart component', () => {
         ],
       };
 
-      const component = getRenderedComponent(newArgs);
+      getRenderedComponent(newArgs);
 
-      const lineSeries = component.find(DataLayers).dive().find(LineSeries);
+      const lineSeries = getRenderedProps(LineSeries);
       expect(
-        (lineSeries.at(0).prop('color') as Function)!({
+        (lineSeries[0].color as Function)!({
           yAccessor: 'a',
           seriesKeys: ['a'],
           splitAccessors: new Map(),
         })
       ).toEqual('blue');
       expect(
-        (lineSeries.at(1).prop('color') as Function)!({
+        (lineSeries[1].color as Function)!({
           yAccessor: 'c',
           seriesKeys: ['c'],
           splitAccessors: new Map(),
@@ -2440,7 +2491,7 @@ describe('XYChart component', () => {
   test('it set the scale of the x axis according to the args prop', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -2450,15 +2501,15 @@ describe('XYChart component', () => {
       />
     );
 
-    const lineSeries = component.find(DataLayers).dive().find(LineSeries);
-    expect(lineSeries.at(0).prop('xScaleType')).toEqual(ScaleType.Ordinal);
-    expect(lineSeries.at(1).prop('xScaleType')).toEqual(ScaleType.Ordinal);
+    const lineSeries = getRenderedProps(LineSeries);
+    expect(lineSeries[0].xScaleType).toEqual(ScaleType.Ordinal);
+    expect(lineSeries[1].xScaleType).toEqual(ScaleType.Ordinal);
   });
 
   test('it set the scale of the y axis according to the args prop', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -2475,15 +2526,15 @@ describe('XYChart component', () => {
       />
     );
 
-    const lineSeries = component.find(DataLayers).dive().find(LineSeries);
-    expect(lineSeries.at(0).prop('yScaleType')).toEqual(ScaleType.Sqrt);
-    expect(lineSeries.at(1).prop('yScaleType')).toEqual(ScaleType.Sqrt);
+    const lineSeries = getRenderedProps(LineSeries);
+    expect(lineSeries[0].yScaleType).toEqual(ScaleType.Sqrt);
+    expect(lineSeries[1].yScaleType).toEqual(ScaleType.Sqrt);
   });
 
   test('it gets the formatter for the x axis', () => {
     const { args } = sampleArgs();
 
-    shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
     expect(formatFactorySpy).toHaveBeenCalledWith({ id: 'string' });
   });
@@ -2491,7 +2542,7 @@ describe('XYChart component', () => {
   test('it gets the formatter for the y axis if there is only one accessor', () => {
     const { args } = sampleArgs();
 
-    shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -2516,7 +2567,7 @@ describe('XYChart component', () => {
 
     const { args } = sampleArgs();
 
-    shallow(<XYChart {...defaultProps} formatFactory={getFormatSpy} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} formatFactory={getFormatSpy} args={{ ...args }} />);
 
     expect(localConvertSpy).toHaveBeenCalledWith('Foo');
     expect(localConvertSpy).toHaveBeenCalledWith('Bar');
@@ -2545,9 +2596,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    const instance = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    const axisStyle = instance.find(Axis).first().prop('style');
+    const axisStyle = getRenderedProps(Axis)[0].style;
 
     expect(axisStyle).toMatchObject({
       tickLabel: {
@@ -2572,9 +2623,9 @@ describe('XYChart component', () => {
       },
     ];
 
-    const instance = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    const axisStyle = instance.find(Axis).at(1).prop('style');
+    const axisStyle = getRenderedProps(Axis)[1].style;
 
     expect(axisStyle).toMatchObject({
       tickLabel: {
@@ -2606,9 +2657,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    const instance = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    const axisStyle = instance.find(Axis).first().prop('style');
+    const axisStyle = getRenderedProps(Axis)[0].style;
 
     expect(axisStyle).toMatchObject({
       tickLabel: {
@@ -2641,9 +2692,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    const instance = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    const axisStyle = instance.find(Axis).first().prop('style');
+    const axisStyle = getRenderedProps(Axis)[0].style;
 
     expect(axisStyle).toMatchObject({
       tickLabel: {
@@ -2675,9 +2726,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    const instance = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    const axisStyle = instance.find(Axis).at(1).prop('style');
+    const axisStyle = getRenderedProps(Axis)[1].style;
 
     expect(axisStyle).toMatchObject({
       tickLabel: {
@@ -2710,9 +2761,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    const instance = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    const axisStyle = instance.find(Axis).at(1).prop('style');
+    const axisStyle = getRenderedProps(Axis)[1].style;
 
     expect(axisStyle).toMatchObject({
       tickLabel: {
@@ -2831,12 +2882,12 @@ describe('XYChart component', () => {
       ],
     };
 
-    const component = shallow(<XYChart {...defaultProps} args={args} />);
+    renderWithI18n(<XYChart {...defaultProps} args={args} />);
 
-    const series = component.find(DataLayers).dive().find(LineSeries);
+    const series = getRenderedProps(LineSeries);
 
     // 2 series are rendered, undefined values is casted to a NULL_LABEL
-    expect(series.prop('data')).toEqual([
+    expect(series[0].data).toEqual([
       { a: NULL_LABEL, b: 2, c: 'I', d: 'Row 1' },
       { a: '1', b: 5, c: 'J', d: 'Row 2' },
       { a: NULL_LABEL, b: 2, c: 'I', d: 'Row 3' },
@@ -2926,13 +2977,13 @@ describe('XYChart component', () => {
       ],
     };
 
-    const component = shallow(<XYChart {...defaultProps} args={args} />);
+    renderWithI18n(<XYChart {...defaultProps} args={args} />);
 
-    const series = component.find(DataLayers).dive().find(LineSeries);
+    const series = getRenderedProps(LineSeries);
 
     // accessors a and b (x and split) are formatted as text because the chart is
     // an ordinal chart
-    expect(series.prop('data')).toEqual([
+    expect(series[0].data).toEqual([
       { a: '0', b: '2', c: 5 },
       { a: '1', b: '0', c: 7 },
     ]);
@@ -3018,15 +3069,15 @@ describe('XYChart component', () => {
       ],
     };
 
-    const component = shallow(<XYChart {...defaultProps} args={args} />);
+    renderWithI18n(<XYChart {...defaultProps} args={args} />);
 
-    expect(component.find(Settings).prop('showLegend')).toEqual(true);
+    expect(getLastProps(Settings)?.showLegend).toEqual(true);
   });
 
   test('it should always show legend if showSingleSeries is set', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -3043,13 +3094,13 @@ describe('XYChart component', () => {
       />
     );
 
-    expect(component.find(Settings).prop('showLegend')).toEqual(true);
+    expect(getLastProps(Settings)?.showLegend).toEqual(true);
   });
 
   test('it should populate the correct legendPosition if isInside is set', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -3066,7 +3117,7 @@ describe('XYChart component', () => {
       />
     );
 
-    expect(component.find(Settings).prop('legendPosition')).toEqual({
+    expect(getLastProps(Settings)?.legendPosition).toEqual({
       vAlign: VerticalAlignment.Top,
       hAlign: HorizontalAlignment.Right,
       direction: LayoutDirection.Vertical,
@@ -3078,7 +3129,7 @@ describe('XYChart component', () => {
   test('it not show legend if isVisible is set to false', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -3088,13 +3139,13 @@ describe('XYChart component', () => {
       />
     );
 
-    expect(component.find(Settings).prop('showLegend')).toEqual(false);
+    expect(getLastProps(Settings)?.showLegend).toEqual(false);
   });
 
   test('it should show legend on right side', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -3104,13 +3155,13 @@ describe('XYChart component', () => {
       />
     );
 
-    expect(component.find(Settings).prop('legendPosition')).toEqual('top');
+    expect(getLastProps(Settings)?.legendPosition).toEqual('top');
   });
 
   it('computes correct legend sizes', () => {
     const { args } = sampleArgs();
 
-    const component = shallow(
+    const { rerender } = renderWithI18n(
       <XYChart
         {...defaultProps}
         args={{
@@ -3119,23 +3170,29 @@ describe('XYChart component', () => {
         }}
       />
     );
-    expect(component.find(Settings).prop('legendSize')).toEqual(80);
+    expect(getLastProps(Settings)?.legendSize).toEqual(80);
 
-    component.setProps({
-      args: {
-        ...args,
-        legend: { ...args.legend, legendSize: LegendSize.AUTO },
-      },
-    });
-    expect(component.find(Settings).prop('legendSize')).toBeUndefined();
+    rerender(
+      <XYChart
+        {...defaultProps}
+        args={{
+          ...args,
+          legend: { ...args.legend, legendSize: LegendSize.AUTO },
+        }}
+      />
+    );
+    expect(getLastProps(Settings)?.legendSize).toBeUndefined();
 
-    component.setProps({
-      args: {
-        ...args,
-        legend: { ...args.legend, legendSize: undefined },
-      },
-    });
-    expect(component.find(Settings).prop('legendSize')).toEqual(130);
+    rerender(
+      <XYChart
+        {...defaultProps}
+        args={{
+          ...args,
+          legend: { ...args.legend, legendSize: undefined },
+        }}
+      />
+    );
+    expect(getLastProps(Settings)?.legendSize).toEqual(130);
   });
 
   test('it should apply the fitting function to all non-bar series', () => {
@@ -3151,16 +3208,13 @@ describe('XYChart component', () => {
       { ...sampleLayer, seriesType: 'area', isStacked: true, accessors: ['a'], table: data },
     ]);
 
-    const component = shallow(
-      <XYChart {...defaultProps} args={{ ...args, fittingFunction: 'Carry' }} />
-    );
-    const dataLayers = component.find(DataLayers).dive();
-    expect(dataLayers.find(LineSeries).prop('fit')).toEqual({ type: Fit.Carry });
-    expect(dataLayers.find(BarSeries).prop('fit')).toEqual(undefined);
-    expect(dataLayers.find(AreaSeries).at(0).prop('fit')).toEqual({ type: Fit.Carry });
-    expect(dataLayers.find(AreaSeries).at(0).prop('stackAccessors')).toEqual([]);
-    expect(dataLayers.find(AreaSeries).at(1).prop('fit')).toEqual({ type: Fit.Carry });
-    expect(dataLayers.find(AreaSeries).at(1).prop('stackAccessors')).toEqual(['c']);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args, fittingFunction: 'Carry' }} />);
+    expect(getRenderedProps(LineSeries)[0].fit).toEqual({ type: Fit.Carry });
+    expect(getRenderedProps<SeriesSpec>(BarSeries)[0].fit).toEqual(undefined);
+    expect(getRenderedProps(AreaSeries)[0].fit).toEqual({ type: Fit.Carry });
+    expect(getRenderedProps(AreaSeries)[0].stackAccessors).toEqual([]);
+    expect(getRenderedProps(AreaSeries)[1].fit).toEqual({ type: Fit.Carry });
+    expect(getRenderedProps(AreaSeries)[1].stackAccessors).toEqual(['c']);
   });
 
   test('it should apply None fitting function if not specified', () => {
@@ -3168,9 +3222,9 @@ describe('XYChart component', () => {
 
     (args.layers[0] as DataLayerConfig).accessors = ['a'];
 
-    const component = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    expect(component.find(DataLayers).dive().find(LineSeries).prop('fit')).toEqual({
+    expect(getRenderedProps(LineSeries)[0].fit).toEqual({
       type: Fit.None,
     });
   });
@@ -3186,9 +3240,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    const component = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    expect(component.find(Axis).at(0).prop('title')).toEqual('My custom x-axis title');
+    expect(getRenderedProps(Axis)[0].title).toEqual('My custom x-axis title');
   });
 
   test('it should hide the X axis title if the corresponding switch is off', () => {
@@ -3216,9 +3270,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    const component = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    const axisStyle = component.find(Axis).first().prop('style');
+    const axisStyle = getRenderedProps(Axis)[0].style;
 
     expect(axisStyle).toMatchObject({
       axisTitle: {
@@ -3252,9 +3306,9 @@ describe('XYChart component', () => {
       position: 'bottom',
     };
 
-    const component = shallow(<XYChart {...defaultProps} args={{ ...args }} />);
+    renderWithI18n(<XYChart {...defaultProps} args={{ ...args }} />);
 
-    expect(component.find(Axis).at(0).prop('gridLine')).toMatchObject({
+    expect(getRenderedProps(Axis)[0].gridLine).toMatchObject({
       visible: true,
     });
   });
@@ -3313,11 +3367,11 @@ describe('XYChart component', () => {
       params: jest.fn(() => ({})),
     });
 
-    const component = shallow(
+    renderWithI18n(
       <XYChart {...defaultProps} formatFactory={getCustomFormatSpy} args={{ ...args }} />
     );
 
-    expect(component.find(DataLayers).dive().find(LineSeries).at(1).prop('data')).toEqual([
+    expect(getRenderedProps(LineSeries)[1].data).toEqual([
       {
         a: 5,
         b: 2,
@@ -3392,24 +3446,24 @@ describe('XYChart component', () => {
 
     test('should render basic line annotation', () => {
       const { args } = sampleArgsWithAnnotations();
-      const component = mount(<XYChart {...defaultProps} args={args} />);
-      expect(component.find('LineAnnotation')).toMatchSnapshot();
+      renderWithI18n(<XYChart {...defaultProps} args={args} />);
+      expect(getRenderedProps(LineAnnotation)).toMatchSnapshot();
     });
     test('should render basic range annotation', () => {
       const { args } = sampleArgsWithAnnotations([
         createLayerWithAnnotations([defaultLineStaticAnnotation, defaultRangeStaticAnnotation]),
       ]);
-      const component = mount(<XYChart {...defaultProps} args={args} />);
-      expect(component.find(RectAnnotation)).toMatchSnapshot();
+      renderWithI18n(<XYChart {...defaultProps} args={args} />);
+      expect(getRenderedProps(RectAnnotation)).toMatchSnapshot();
     });
     test('should render simplified annotations when simpleView is true', () => {
       const { args } = sampleArgsWithAnnotations([
         createLayerWithAnnotations([defaultLineStaticAnnotation, defaultRangeStaticAnnotation]),
       ]);
       args.annotations.layers[0].simpleView = true;
-      const component = mount(<XYChart {...defaultProps} args={args} />);
-      expect(component.find('LineAnnotation')).toMatchSnapshot();
-      expect(component.find('RectAnnotation')).toMatchSnapshot();
+      renderWithI18n(<XYChart {...defaultProps} args={args} />);
+      expect(getRenderedProps(LineAnnotation)).toMatchSnapshot();
+      expect(getRenderedProps(RectAnnotation)).toMatchSnapshot();
     });
 
     test('should render grouped line annotations preserving the shared styles', () => {
@@ -3424,33 +3478,34 @@ describe('XYChart component', () => {
           },
         ]),
       ]);
-      const component = mount(
+      renderWithI18n(
         <EuiThemeProvider>
           <XYChart {...defaultProps} args={args} />
         </EuiThemeProvider>
       );
-      const groupedAnnotation = component.find(LineAnnotation);
+      const groupedAnnotations = getRenderedProps(LineAnnotation);
+      const [groupedAnnotation] = groupedAnnotations;
 
-      expect(groupedAnnotation.length).toEqual(1);
+      expect(groupedAnnotations.length).toEqual(1);
       // styles are passed because they are shared, dataValues is rounded to the interval
       expect(groupedAnnotation).toMatchSnapshot();
       // renders numeric icon for grouped annotations
-      const marker = mount(
+      const marker = render(
         <EuiThemeProvider>
-          <div>{groupedAnnotation.prop('marker') as React.ReactNode}</div>
+          <div>{groupedAnnotation.marker as React.ReactNode}</div>
         </EuiThemeProvider>
       );
-      const numberIcon = marker.find('NumberIcon');
-      expect(numberIcon.length).toEqual(1);
-      expect(numberIcon.text()).toEqual('3');
+      const numberIcons = within(marker.container).getAllByTestId('xyVisGroupedAnnotationIcon');
+      expect(numberIcons.length).toEqual(1);
+      expect(numberIcons[0]).toHaveTextContent('3');
 
       // checking tooltip
-      const renderLinks = mount(
+      const renderLinks = render(
         <EuiThemeProvider>
-          <div>{(groupedAnnotation.prop('customTooltip') as Function)!()}</div>
+          <div>{(groupedAnnotation.customTooltip as Function)!()}</div>
         </EuiThemeProvider>
       );
-      expect(renderLinks.text()).toEqual(
+      expect(renderLinks.container.textContent).toEqual(
         'Event 1Mar 18, 2022 @ 04:25:00.000Event 2Mar 18, 2022 @ 04:25:00.020Event 3Mar 18, 2022 @ 04:25:00.001'
       );
     });
@@ -3470,10 +3525,11 @@ describe('XYChart component', () => {
           },
         ]),
       ]);
-      const component = mount(<XYChart {...defaultProps} args={args} />);
-      const groupedAnnotation = component.find(LineAnnotation);
+      renderWithI18n(<XYChart {...defaultProps} args={args} />);
+      const groupedAnnotations = getRenderedProps(LineAnnotation);
+      const [groupedAnnotation] = groupedAnnotations;
 
-      expect(groupedAnnotation.length).toEqual(1);
+      expect(groupedAnnotations.length).toEqual(1);
       // styles are default because they are different for both annotations
       expect(groupedAnnotation).toMatchSnapshot();
     });
@@ -3482,13 +3538,13 @@ describe('XYChart component', () => {
       const { args } = sampleArgsWithAnnotations([
         createLayerWithAnnotations([defaultLineStaticAnnotation, defaultRangeStaticAnnotation]),
       ]);
-      const component = mount(
+      renderWithI18n(
         <EuiThemeProvider colorMode="dark">
           <XYChart {...defaultProps} args={args} />
         </EuiThemeProvider>
       );
 
-      expect(component.find(LineAnnotation).prop('style')).toEqual({
+      expect(getRenderedProps(LineAnnotation)[0].style).toEqual({
         line: {
           dash: undefined,
           opacity: 1,
@@ -3496,7 +3552,7 @@ describe('XYChart component', () => {
           strokeWidth: 1,
         },
       });
-      expect(component.find(RectAnnotation).last().prop('style')).toEqual({
+      expect(getRenderedProps(RectAnnotation).at(-1)?.style).toEqual({
         fill: getResolvedAnnotationColor({ color: undefined, isDarkMode: true, isRange: true }),
         opacity: 1,
       });
@@ -3506,11 +3562,11 @@ describe('XYChart component', () => {
       const { args } = sampleArgsWithAnnotations([
         createLayerWithAnnotations([defaultLineStaticAnnotation, defaultRangeStaticAnnotation]),
       ]);
-      const wrapper = mount(<XYChart {...defaultProps} args={args} />);
-      const lineId = wrapper.find(LineAnnotation).first().prop('id') as string;
-      const rangeId = wrapper.find(RectAnnotation).last().prop('id') as string;
+      renderWithI18n(<XYChart {...defaultProps} args={args} />);
+      const lineId = getRenderedProps(LineAnnotation)[0].id as string;
+      const rangeId = getRenderedProps(RectAnnotation).at(-1)?.id as string;
 
-      wrapper.find(Settings).first().prop('onAnnotationClick')!({
+      getLastProps(Settings)?.onAnnotationClick?.({
         lines: [{ id: lineId, datum: { dataValue: defaultLineStaticAnnotation.time } }],
         rects: [
           {
@@ -3547,10 +3603,10 @@ describe('XYChart component', () => {
           'field:kibana.alert.uuid': 'alert-1',
         },
       ];
-      const wrapper = mount(<XYChart {...defaultProps} args={args} />);
-      const lineId = wrapper.find(LineAnnotation).first().prop('id') as string;
+      renderWithI18n(<XYChart {...defaultProps} args={args} />);
+      const lineId = getRenderedProps(LineAnnotation)[0].id as string;
 
-      wrapper.find(Settings).first().prop('onAnnotationClick')!({
+      getLastProps(Settings)?.onAnnotationClick?.({
         lines: [{ id: lineId, datum: { dataValue: defaultLineStaticAnnotation.time } }],
         rects: [],
       });
@@ -3567,8 +3623,8 @@ describe('XYChart component', () => {
 
     test('onAnnotationClick is not set on non-interactive mode', () => {
       const { args } = sampleArgsWithAnnotations();
-      const wrapper = mount(<XYChart {...defaultProps} interactive={false} args={args} />);
-      expect(wrapper.find(Settings).first().prop('onAnnotationClick')).toBeUndefined();
+      renderWithI18n(<XYChart {...defaultProps} interactive={false} args={args} />);
+      expect(getLastProps(Settings)?.onAnnotationClick).toBeUndefined();
     });
   });
 
@@ -3579,7 +3635,7 @@ describe('XYChart component', () => {
     it('should render split chart if splitRowAccessor is specified', () => {
       const { args } = sampleArgs();
       const splitRowAccessor = 'b';
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3589,23 +3645,21 @@ describe('XYChart component', () => {
           }}
         />
       );
-      expect(component).toMatchSnapshot();
+      const splitChart = getLastProps(SplitChart);
 
-      const splitChart = component.find(SplitChart);
+      expect(splitChart?.splitRowAccessor).toEqual(splitRowAccessor);
 
-      expect(splitChart.prop('splitRowAccessor')).toEqual(splitRowAccessor);
+      const groupBy = getRenderedProps(GroupBy);
+      const smallMultiples = getLastProps(SmallMultiples);
 
-      const groupBy = splitChart.dive().find(GroupBy);
-      const smallMultiples = splitChart.dive().find(SmallMultiples);
-
-      expect(groupBy.at(0).prop('id')).toEqual(SPLIT_ROW);
-      expect(smallMultiples.prop('splitVertically')).toEqual(SPLIT_ROW);
+      expect(groupBy[0].id).toEqual(SPLIT_ROW);
+      expect(smallMultiples?.splitVertically).toEqual(SPLIT_ROW);
     });
 
     it('should render split chart if splitColumnAccessor is specified', () => {
       const { args } = sampleArgs();
       const splitColumnAccessor = 'b';
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3615,17 +3669,15 @@ describe('XYChart component', () => {
           }}
         />
       );
-      expect(component).toMatchSnapshot();
+      const splitChart = getLastProps(SplitChart);
 
-      const splitChart = component.find(SplitChart);
+      expect(splitChart?.splitColumnAccessor).toEqual(splitColumnAccessor);
 
-      expect(splitChart.prop('splitColumnAccessor')).toEqual(splitColumnAccessor);
+      const groupBy = getRenderedProps(GroupBy);
+      const smallMultiples = getLastProps(SmallMultiples);
 
-      const groupBy = splitChart.dive().find(GroupBy);
-      const smallMultiples = splitChart.dive().find(SmallMultiples);
-
-      expect(groupBy.at(0).prop('id')).toEqual(SPLIT_COLUMN);
-      expect(smallMultiples.prop('splitHorizontally')).toEqual(SPLIT_COLUMN);
+      expect(groupBy[0].id).toEqual(SPLIT_COLUMN);
+      expect(smallMultiples?.splitHorizontally).toEqual(SPLIT_COLUMN);
     });
 
     it('should render split chart if both, splitRowAccessor and splitColumnAccessor are specified', () => {
@@ -3633,7 +3685,7 @@ describe('XYChart component', () => {
       const splitColumnAccessor = 'b';
       const splitRowAccessor = 'c';
 
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3644,28 +3696,26 @@ describe('XYChart component', () => {
           }}
         />
       );
-      expect(component).toMatchSnapshot();
+      const splitChart = getLastProps(SplitChart);
 
-      const splitChart = component.find(SplitChart);
+      expect(splitChart?.splitRowAccessor).toEqual(splitRowAccessor);
+      expect(splitChart?.splitColumnAccessor).toEqual(splitColumnAccessor);
 
-      expect(splitChart.prop('splitRowAccessor')).toEqual(splitRowAccessor);
-      expect(splitChart.prop('splitColumnAccessor')).toEqual(splitColumnAccessor);
+      const groupBy = getRenderedProps(GroupBy);
+      const smallMultiples = getLastProps(SmallMultiples);
 
-      const groupBy = splitChart.dive().find(GroupBy);
-      const smallMultiples = splitChart.dive().find(SmallMultiples);
+      expect(groupBy[0].id).toEqual(SPLIT_COLUMN);
+      expect(groupBy[1].id).toEqual(SPLIT_ROW);
 
-      expect(groupBy.at(0).prop('id')).toEqual(SPLIT_COLUMN);
-      expect(groupBy.at(1).prop('id')).toEqual(SPLIT_ROW);
-
-      expect(smallMultiples.prop('splitVertically')).toEqual(SPLIT_ROW);
-      expect(smallMultiples.prop('splitHorizontally')).toEqual(SPLIT_COLUMN);
+      expect(smallMultiples?.splitVertically).toEqual(SPLIT_ROW);
+      expect(smallMultiples?.splitHorizontally).toEqual(SPLIT_COLUMN);
     });
   });
 
   describe('detailed tooltip', () => {
     it('should render custom detailed tooltip', () => {
       const { args } = sampleArgs();
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3675,16 +3725,16 @@ describe('XYChart component', () => {
           }}
         />
       );
-      const tooltip = component.find(Tooltip);
-      const customTooltip = tooltip.prop('customTooltip');
+      const tooltip = getLastProps(Tooltip);
+      const customTooltip = tooltip?.customTooltip;
       expect(customTooltip).not.toBeUndefined();
-      const headerFormatter = tooltip.prop('headerFormatter');
+      const headerFormatter = tooltip?.headerFormatter;
       expect(headerFormatter).toBeUndefined();
     });
 
     it('should render default tooltip, if detailed tooltip is hidden', () => {
       const { args } = sampleArgs();
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3694,10 +3744,10 @@ describe('XYChart component', () => {
           }}
         />
       );
-      const tooltip = component.find(Tooltip);
-      const customTooltip = tooltip.prop('customTooltip');
+      const tooltip = getLastProps(Tooltip);
+      const customTooltip = tooltip?.customTooltip;
       expect(customTooltip).toBeUndefined();
-      const headerFormatter = tooltip.prop('headerFormatter');
+      const headerFormatter = tooltip?.headerFormatter;
       expect(headerFormatter).not.toBeUndefined();
     });
   });
@@ -3706,7 +3756,7 @@ describe('XYChart component', () => {
     it('should work for settings component', () => {
       const { args } = sampleArgs();
 
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3717,16 +3767,16 @@ describe('XYChart component', () => {
         />
       );
 
-      const settingsComponent = component.find(Settings);
-      expect(settingsComponent.prop('onBrushEnd')).toBeUndefined();
-      expect(settingsComponent.prop('ariaUseDefaultSummary')).toEqual(true);
+      const settingsProps = getLastProps(Settings);
+      expect(settingsProps?.onBrushEnd).toBeUndefined();
+      expect(settingsProps?.ariaUseDefaultSummary).toEqual(true);
     });
 
     it('should work for all axes components', () => {
       const args = createArgsWithLayers();
       const layer = args.layers[0] as DataLayerConfig;
 
-      const component = shallow(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3772,12 +3822,10 @@ describe('XYChart component', () => {
         />
       );
 
-      const axes = component.find(Axis);
+      const axes = getRenderedProps(Axis);
       expect(axes).toHaveLength(3);
-      if (Array.isArray(axes)) {
-        for (const axis of axes) {
-          expect(axis.prop('showOverlappingTicks').toEqual(true));
-        }
+      for (const axis of axes) {
+        expect(axis.showOverlappingTicks).toEqual(true);
       }
     });
   });
@@ -3786,7 +3834,7 @@ describe('XYChart component', () => {
     test('should not have tooltip actions for the detailed tooltip', () => {
       const { args, data } = sampleArgs();
 
-      const wrapper = mountWithIntl(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3816,14 +3864,14 @@ describe('XYChart component', () => {
         />
       );
 
-      const tooltip = wrapper.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      const tooltip = getLastProps(Tooltip);
+      const actions = tooltip?.actions;
       expect(actions).toBeUndefined();
     });
     test('should not have tooltip action when there is no split accessor nor x serie', () => {
       const { args, data } = sampleArgs();
 
-      const wrapper = mountWithIntl(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3852,14 +3900,14 @@ describe('XYChart component', () => {
         />
       );
 
-      const tooltip = wrapper.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      const tooltip = getLastProps(Tooltip);
+      const actions = tooltip?.actions;
       expect(actions).toBeUndefined();
     });
     test('should not have only x series tooltip action when there is no split accessor', () => {
       const { args, data } = sampleArgs();
 
-      const wrapper = mountWithIntl(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3888,8 +3936,8 @@ describe('XYChart component', () => {
         />
       );
 
-      const tooltip = wrapper.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      const tooltip = getLastProps(Tooltip);
+      const actions = tooltip?.actions;
       expect(actions?.length).toBe(1);
       expect(actions).toEqual(
         expect.arrayContaining([
@@ -3903,7 +3951,7 @@ describe('XYChart component', () => {
     test('should have tooltip actions for split accessor and x series', () => {
       const { args, data } = sampleArgs();
 
-      const wrapper = mountWithIntl(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3932,8 +3980,8 @@ describe('XYChart component', () => {
         />
       );
 
-      const tooltip = wrapper.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      const tooltip = getLastProps(Tooltip);
+      const actions = tooltip?.actions;
       expect(actions?.length).toBe(2);
       expect(actions).toEqual(
         expect.arrayContaining([
@@ -3947,7 +3995,7 @@ describe('XYChart component', () => {
     test('should have tooltip actions for split accessor', () => {
       const { args, data } = sampleArgs();
 
-      const wrapper = mountWithIntl(
+      renderWithI18n(
         <XYChart
           {...defaultProps}
           args={{
@@ -3975,8 +4023,8 @@ describe('XYChart component', () => {
         />
       );
 
-      const tooltip = wrapper.find(Tooltip);
-      const actions = tooltip.prop('actions');
+      const tooltip = getLastProps(Tooltip);
+      const actions = tooltip?.actions;
       expect(actions?.length).toBe(1);
       expect(actions).toEqual(
         expect.arrayContaining([
