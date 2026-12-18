@@ -176,7 +176,7 @@ describe('runtime fixtures', () => {
     ]);
 
     runtimeFixtures.clear({ id: 'getUser' });
-    expect((await get('/users/7')).body).toEqual({ id: 0, name: 'string' });
+    expect((await get('/users/7')).body).toEqual({ id: 7, name: 'string' });
     expect(runtimeFixtures.list()).toEqual([{ operation: listUsers, response: ok([]) }]);
 
     reset();
