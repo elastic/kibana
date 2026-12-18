@@ -14,7 +14,7 @@ export const TITLE = i18n.translate('xpack.cases.observableTypes.title', {
 });
 
 export const DESCRIPTION = i18n.translate('xpack.cases.observableTypes.description', {
-  defaultMessage: 'Add observable types for customized case collaboration.',
+  defaultMessage: 'Define observable types and which alert and event fields to extract them from.',
 });
 
 export const ADD_OBSERVABLE_TYPE = i18n.translate('xpack.cases.observableTypes.addObservableType', {
@@ -22,7 +22,7 @@ export const ADD_OBSERVABLE_TYPE = i18n.translate('xpack.cases.observableTypes.a
 });
 
 export const OBSERVABLE_TYPE_LABEL = i18n.translate('xpack.cases.observableTypes.fieldLabel', {
-  defaultMessage: 'Observable type label',
+  defaultMessage: 'Name',
 });
 
 export const REQUIRED_FIELD = (fieldName: string): string =>
@@ -76,6 +76,19 @@ export const FIELDS_COLUMN = i18n.translate('xpack.cases.observableTypes.fieldsC
   defaultMessage: 'Fields',
 });
 
+export const EXTRACTED_FROM_COLUMN = i18n.translate(
+  'xpack.cases.observableTypes.extractedFromColumn',
+  {
+    defaultMessage: 'Extracted from',
+  }
+);
+
+export const EXTRACTED_FROM_MORE = (count: number) =>
+  i18n.translate('xpack.cases.observableTypes.extractedFromMore', {
+    values: { count },
+    defaultMessage: '+{count} more',
+  });
+
 export const EXTRACT_COLUMN = i18n.translate('xpack.cases.observableTypes.extractColumn', {
   defaultMessage: 'Auto-extract',
 });
@@ -105,28 +118,14 @@ export const EXTRACTION_OFF = i18n.translate('xpack.cases.observableTypes.extrac
   defaultMessage: 'No',
 });
 
-export const EXTRACTION_STATUS = (enabled: number, total: number): string => {
-  if (total === 0) {
-    return i18n.translate('xpack.cases.observableTypes.extractionStatusNoFields', {
-      defaultMessage: 'No fields to extract from',
-    });
-  }
-  if (enabled === 0) {
-    return i18n.translate('xpack.cases.observableTypes.extractionStatusOff', {
-      defaultMessage: 'Extraction is off',
-    });
-  }
-  if (enabled === total) {
-    return i18n.translate('xpack.cases.observableTypes.extractionStatusAll', {
-      values: { total },
-      defaultMessage: 'Extracting from {total, plural, one {# field} other {# fields}}',
-    });
-  }
-  return i18n.translate('xpack.cases.observableTypes.extractionStatusSome', {
-    values: { enabled, total },
-    defaultMessage: 'Extracting from {enabled} of {total} fields',
-  });
-};
+export const EXTRACTION_STATUS = (total: number): string =>
+  total === 0
+    ? i18n.translate('xpack.cases.observableTypes.extractionStatusNoFields', {
+        defaultMessage: 'No fields to extract from',
+      })
+    : i18n.translate('xpack.cases.observableTypes.extractionStatusOff', {
+        defaultMessage: 'Extraction is off',
+      });
 
 export const ADD_FIELD_LABEL = i18n.translate('xpack.cases.observableTypes.addFieldLabel', {
   defaultMessage: 'Add a field',
@@ -134,7 +133,7 @@ export const ADD_FIELD_LABEL = i18n.translate('xpack.cases.observableTypes.addFi
 
 export const ADD_FIELD_HELP = i18n.translate('xpack.cases.observableTypes.addFieldHelp', {
   defaultMessage:
-    'Select an ECS field or enter the name of any field in the alert document. Extraction reads the flattened _source of the alert, not runtime fields.',
+    'Select an ECS field or enter the name of any field in the alert or event document. Extraction reads the flattened _source of the document, not runtime fields.',
 });
 
 export const SHOW_FIELDS = (typeLabel: string) =>
@@ -203,18 +202,26 @@ export const CANCEL = i18n.translate('xpack.cases.observableTypes.cancel', {
 });
 
 export const VALUE_PATTERN_LABEL = i18n.translate('xpack.cases.observableTypes.valuePatternLabel', {
-  defaultMessage: 'Value pattern (optional)',
+  defaultMessage: 'Match pattern (optional)',
 });
 
 export const VALUE_PATTERN_COLUMN = i18n.translate(
   'xpack.cases.observableTypes.valuePatternColumn',
   {
-    defaultMessage: 'Value pattern',
+    defaultMessage: 'Match pattern',
+  }
+);
+
+export const MATCH_PATTERN_TOOLTIP = i18n.translate(
+  'xpack.cases.observableTypes.matchPatternTooltip',
+  {
+    defaultMessage:
+      'Values must match this regular expression to be extracted. If empty, all values are allowed.',
   }
 );
 
 export const NO_VALUE_PATTERN = i18n.translate('xpack.cases.observableTypes.noValuePattern', {
-  defaultMessage: 'None',
+  defaultMessage: 'All values',
 });
 
 export const VALUE_PATTERN_HELP = i18n.translate('xpack.cases.observableTypes.valuePatternHelp', {
@@ -233,7 +240,7 @@ export const INVALID_VALUE_PATTERN = i18n.translate(
   'xpack.cases.observableTypes.invalidValuePattern',
   {
     defaultMessage:
-      'The value pattern is not a valid regular expression. Lookaheads, lookbehinds and backreferences are not supported.',
+      'The match pattern is not a valid regular expression. Lookaheads, lookbehinds and backreferences are not supported.',
   }
 );
 

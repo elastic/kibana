@@ -260,4 +260,26 @@ describe('withObservableTypeFormValue', () => {
 
     expect(result.find(({ key }) => key === 'employee-id')).not.toHaveProperty('valuePattern');
   });
+
+  it('replaces the stored fields with the fields of the flyout', () => {
+    const result = withObservableTypeFormValue(rows, {
+      key: 'employee-id',
+      label: 'Employee ID',
+      paths: [{ path: 'user.badge', enabled: false }],
+    });
+
+    expect(result.find(({ key }) => key === 'employee-id')?.paths).toEqual([
+      { path: 'user.badge', enabled: false },
+    ]);
+  });
+
+  it('adds a new custom type with the fields of the flyout', () => {
+    const result = withObservableTypeFormValue(rows, {
+      key: 'badge',
+      label: 'Badge',
+      paths: [{ path: 'user.badge', enabled: true }],
+    });
+
+    expect(result[result.length - 1].paths).toEqual([{ path: 'user.badge', enabled: true }]);
+  });
 });
