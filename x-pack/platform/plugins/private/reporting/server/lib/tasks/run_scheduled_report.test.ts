@@ -1172,6 +1172,80 @@ describe('Run Scheduled Report Task', () => {
 
       expect(result).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
     });
+
+    describe('when the schedule is edited while the occurrence waits', () => {
+      const resumedState = () => ({
+        queued: true,
+        reportId: thisSavedReport._id,
+        reportIndex: thisSavedReport._index,
+        occurrenceRunAt: occurrence.getTime(),
+      });
+
+      const mockLiveSchedule = (live: unknown) =>
+        jest
+          .spyOn(mockReporting, 'getTaskManager')
+          .mockResolvedValue({ get: jest.fn().mockResolvedValue({ schedule: live }) } as never);
+
+      beforeEach(async () => {
+        runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+        await registerExportType();
+      });
+
+      it('leaves the next run to Task Manager, so the edit is not overwritten', async () => {
+        mockLiveSchedule({ interval: '1d' });
+
+        const result = await (await createRunner({ state: resumedState() })).run();
+
+        expect(result).toEqual({ state: {} });
+      });
+
+      it('keeps the next occurrence when the schedule is unchanged', async () => {
+        mockLiveSchedule(schedule);
+
+        const result = await (await createRunner({ state: resumedState() })).run();
+
+        expect(result).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
+      });
+    });
+
+    describe('when the hand-back state of an earlier run was not saved', () => {
+      beforeEach(async () => {
+        runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+        await registerExportType();
+        soClient.get = jest.fn().mockResolvedValue({
+          ...scheduledReport,
+          attributes: { ...scheduledReport.attributes, jobType: 'PNGV2' },
+        });
+        const startDeps = await mockReporting.getPluginStartDeps();
+        jest
+          .spyOn(mockReporting, 'getPluginStartDeps')
+          .mockResolvedValue({ ...startDeps, pageRenderScreenshotting: {} } as never);
+      });
+
+      it('resumes the report it left processing instead of creating a second one', async () => {
+        store.findInterruptedScheduledReport = jest.fn().mockResolvedValue(thisSavedReport);
+
+        await (await createRunner({ state: {} })).run();
+
+        expect(store.findInterruptedScheduledReport).toHaveBeenCalledWith({
+          scheduledReportId: 'report-so-id',
+          runAt: occurrence,
+        });
+        expect(store.addReport).not.toHaveBeenCalled();
+        expect(store.findReportFromTask).toHaveBeenCalledWith({
+          id: thisSavedReport._id,
+          index: thisSavedReport._index,
+        });
+      });
+
+      it('creates the report when none was left processing', async () => {
+        store.findInterruptedScheduledReport = jest.fn().mockResolvedValue(undefined);
+
+        await (await createRunner({ state: {} })).run();
+
+        expect(store.addReport).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 
   it('fails without running the export type when a serverless feature flag has disabled it', async () => {

@@ -281,10 +281,10 @@ export abstract class RunReportTask<
   }
 
   /** The result of a run that is done with its report, whether it completed or finally failed. */
-  protected getFinishedRunResult(
+  protected async getFinishedRunResult(
     _report: SavedReport | undefined,
     _taskInstance: ConcreteTaskInstance
-  ): { runAt?: Date; state: Record<string, unknown> } | undefined {
+  ): Promise<{ runAt?: Date; state: Record<string, unknown> } | undefined> {
     return undefined;
   }
 
@@ -402,6 +402,15 @@ export abstract class RunReportTask<
     }
     const { pageRenderScreenshotting } = await this.opts.reporting.getPluginStartDeps();
     return !pageRenderScreenshotting;
+  }
+
+  /** True for a PNG or PDF report that is rendered by the page-render-service. */
+  protected async isRenderedByService(jobType: string): Promise<boolean> {
+    if (!BROWSER_RENDERED_JOB_TYPES.includes(jobType)) {
+      return false;
+    }
+    const { pageRenderScreenshotting } = await this.opts.reporting.getPluginStartDeps();
+    return Boolean(pageRenderScreenshotting);
   }
 
   /**
@@ -773,7 +782,7 @@ export abstract class RunReportTask<
             if (isAlreadyFinished) {
               // An unrecoverable error deletes a recurring task, so its schedule survives instead.
               if (taskInstance.schedule) {
-                return this.getFinishedRunResult(undefined, taskInstance);
+                return await this.getFinishedRunResult(undefined, taskInstance);
               }
               // Another run could only be rejected the same way, so the task ends here.
               throwUnrecoverableError(failedToClaimError);
@@ -947,7 +956,7 @@ export abstract class RunReportTask<
                 this.logger.debug(`Stopping ${jobId}.`, { tags: [jobId] });
               },
             });
-            return this.getFinishedRunResult(report, taskInstance);
+            return await this.getFinishedRunResult(report, taskInstance);
           } catch (failedToExecuteErr) {
             const renderRetryState = taskInstance.state as RenderRetryState | undefined;
             const renderRetry = this.reschedulesRenderRetries
@@ -1056,7 +1065,7 @@ export abstract class RunReportTask<
               if (taskInstance.schedule) {
                 // Reported as a failed run, so that Task Manager's metrics and event log show it.
                 return {
-                  ...this.getFinishedRunResult(report, taskInstance)!,
+                  ...(await this.getFinishedRunResult(report, taskInstance))!,
                   taskRunError: createTaskRunError(failedToExecuteErr, TaskErrorSource.FRAMEWORK),
                 };
               }

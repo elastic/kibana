@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isEqual } from 'lodash';
 import type { KibanaRequest, SavedObject } from '@kbn/core/server';
 import type { TaskRunResult } from '@kbn/reporting-common/types';
 import type { ConcreteTaskInstance, TaskInstance } from '@kbn/task-manager-plugin/server';
@@ -57,7 +58,7 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
 
   protected async prepareJob(taskInstance: ConcreteTaskInstance): Promise<PrepareJobResults> {
     const { params: scheduledReportTaskParams } = taskInstance;
-    const occurrence = taskInstance.state as ScheduledOccurrenceState | undefined;
+    let occurrence = taskInstance.state as ScheduledOccurrenceState | undefined;
 
     let report: SavedReport | undefined;
     let jobId: string;
@@ -84,6 +85,20 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
 
       // A run that follows a hand-back resumes its report instead of starting another occurrence.
       let startedAt = taskInstance.runAt;
+      if (!occurrence?.reportId) {
+        // A hand-back whose state was never saved (the run timed out, or Kibana stopped) left its
+        // report processing. Resume it rather than starting a second report for the occurrence.
+        const orphan = await this.findOrphanedRenderReport(scheduledReport, startedAt);
+        if (orphan) {
+          occurrence = {
+            ...occurrence,
+            reportId: orphan._id,
+            reportIndex: orphan._index,
+            occurrenceRunAt: startedAt.getTime(),
+            lastRunAt: startedAt.getTime(),
+          };
+        }
+      }
       let resumable = Boolean(occurrence?.reportId && occurrence.reportIndex);
       const lastRunAt = occurrence?.lastRunAt ?? occurrence?.occurrenceRunAt ?? 0;
       if (resumable && Date.now() - lastRunAt >= MAX_RESUME_GAP_MS) {
@@ -228,6 +243,29 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
     }
   }
 
+  private async findOrphanedRenderReport(
+    scheduledReport: SavedObject<ScheduledReportType>,
+    runAt: Date
+  ): Promise<SavedReport | undefined> {
+    try {
+      if (!(await this.isRenderedByService(scheduledReport.attributes.jobType))) {
+        return undefined;
+      }
+      const store = await this.opts.reporting.getStore();
+      return await store.findInterruptedScheduledReport({
+        scheduledReportId: scheduledReport.id,
+        runAt,
+      });
+    } catch (failedToFind) {
+      errorLogger(
+        this.logger,
+        `Error in finding an orphaned run of scheduled report ${scheduledReport.id}`,
+        failedToFind
+      );
+      return undefined;
+    }
+  }
+
   /** Fails the report of an occurrence that was never finished, so it does not stay processing. */
   private async expireOccurrence({ reportId, reportIndex }: ScheduledOccurrenceState) {
     try {
@@ -264,13 +302,17 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
   }
 
   /** Hands the schedule back its next occurrence, which a reschedule of this one could have moved. */
-  protected getFinishedRunResult(
+  protected async getFinishedRunResult(
     _report: SavedReport | undefined,
     taskInstance: ConcreteTaskInstance
   ) {
     const occurrenceRunAt = (taskInstance.state as ScheduledOccurrenceState | undefined)
       ?.occurrenceRunAt;
     if (occurrenceRunAt === undefined || !taskInstance.schedule) {
+      return { state: {} };
+    }
+    if (await this.isScheduleEdited(taskInstance)) {
+      // Task Manager sets the next run from the edited schedule when none is returned.
       return { state: {} };
     }
     const occurrenceDate = new Date(occurrenceRunAt);
@@ -280,6 +322,17 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
       previousRunAt: occurrenceDate,
     });
     return { state: {}, runAt: new Date(next) };
+  }
+
+  private async isScheduleEdited(taskInstance: ConcreteTaskInstance): Promise<boolean> {
+    try {
+      const taskManager = await this.opts.reporting.getTaskManager();
+      const live = await taskManager.get(taskInstance.id);
+      return !isEqual(live.schedule, taskInstance.schedule);
+    } catch (failedToGet) {
+      errorLogger(this.logger, `Error in reading task ${taskInstance.id}`, failedToGet);
+      return false;
+    }
   }
 
   protected getMaxAttempts() {
