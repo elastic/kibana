@@ -876,7 +876,6 @@ export class FileUploadManager {
       timeFieldName: this.timeFieldName ?? undefined,
       mappings,
       pipelines: pipelines.filter(isDefined),
-      importedDocCount: documentCounts.totalDocs - documentCounts.totalDocFailures,
       files: this.getFiles().map((file) => {
         const status = file.getStatus();
         return {

@@ -73,7 +73,6 @@ export const UploadFileWizard = () => {
           index={uploadedResults.index}
           mappings={uploadedResults.mappings}
           pipelines={uploadedResults.pipelines}
-          documentCount={uploadedResults.importedDocCount}
           requestFooter={<ApiKeySplitButton fill={false} />}
           testSubjPrefix="elasticsearchHomeUploadFileSearch"
           telemetryPrefix="uploadFile-search"

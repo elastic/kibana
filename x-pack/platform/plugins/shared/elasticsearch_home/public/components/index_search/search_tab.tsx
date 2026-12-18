@@ -29,7 +29,6 @@ interface SearchTabProps {
   onQueryTextChange: (queryText: string) => void;
   requestView: RequestView;
   onRequestViewChange: (view: RequestView) => void;
-  documentCount: number;
   requestFooter?: ReactNode;
   testSubjPrefix: string;
   telemetryPrefix: string;
@@ -42,14 +41,14 @@ export const SearchTab = ({
   onQueryTextChange,
   requestView,
   onRequestViewChange,
-  documentCount,
   requestFooter,
   testSubjPrefix,
   telemetryPrefix,
 }: SearchTabProps): JSX.Element => {
   const { fields } = option;
   const [field, setField] = useState(fields[0]);
-  const { isSearching, response, searchedField, error, runSearch } = useIndexSearch(index);
+  const { isSearching, response, searchedField, documentCount, error, runSearch } =
+    useIndexSearch(index);
 
   const requestBody = getSearchRequestBody(option, field, queryText);
 

@@ -55,12 +55,11 @@ export const SearchStep = ({ method, hasIngested, elasticsearchUrl }: SearchStep
     );
   }
 
-  const { indexName, mappings, documents } = GUIDED_API_SAMPLE_DATA.generate;
+  const { indexName, mappings } = GUIDED_API_SAMPLE_DATA.generate;
   return (
     <IndexSearch
       index={indexName}
       mappings={mappings}
-      documentCount={documents.length}
       testSubjPrefix="elasticsearchHomeGuidedApiSearch"
       telemetryPrefix="guidedApi-search"
     />

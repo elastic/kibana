@@ -20,7 +20,6 @@ interface IndexSearchProps {
   index: string;
   mappings: FileUploadResults['mappings'];
   pipelines?: FileUploadResults['pipelines'];
-  documentCount: number;
   requestFooter?: ReactNode;
   testSubjPrefix: string;
   telemetryPrefix: string;
@@ -54,7 +53,6 @@ export const IndexSearch = ({
   index,
   mappings,
   pipelines,
-  documentCount,
   requestFooter,
   testSubjPrefix,
   telemetryPrefix,
@@ -104,7 +102,6 @@ export const IndexSearch = ({
         onQueryTextChange={setQueryText}
         requestView={requestView}
         onRequestViewChange={setRequestView}
-        documentCount={documentCount}
         requestFooter={requestFooter}
         testSubjPrefix={testSubjPrefix}
         telemetryPrefix={telemetryPrefix}

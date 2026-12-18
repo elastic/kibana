@@ -25,7 +25,6 @@ const uploadResults: FileUploadResults = {
     { fileName: 'parks.ndjson', docCount: 3, fileFormat: 'ndjson', documentType: 'json' },
     { fileName: 'more_parks.ndjson', docCount: 2, fileFormat: 'ndjson', documentType: 'json' },
   ],
-  importedDocCount: 5,
   mappings: {
     properties: {
       name: { type: 'keyword' },
@@ -62,19 +61,13 @@ const searchResponse = {
 const data = dataPluginMock.createStartContract();
 const { dsl } = data.search as jest.Mocked<typeof data.search>;
 
-const renderSearch = ({
-  index,
-  mappings,
-  pipelines,
-  importedDocCount,
-}: FileUploadResults = uploadResults) =>
+const renderSearch = ({ index, mappings, pipelines }: FileUploadResults = uploadResults) =>
   renderWithHomeContext(
     <CodeLanguageProvider>
       <IndexSearch
         index={index}
         mappings={mappings}
         pipelines={pipelines}
-        documentCount={importedDocCount}
         testSubjPrefix="elasticsearchHomeUploadFileSearch"
         telemetryPrefix="uploadFile-search"
       />
@@ -145,7 +138,10 @@ describe('IndexSearch', () => {
   });
 
   it('runs the match query and lists the ranked results', async () => {
-    dsl.mockResolvedValue({ rawResponse: searchResponse });
+    const allDocuments = { ...searchResponse, hits: { total: 5, hits: [] } };
+    dsl.mockImplementation(async ({ trackTotalHits }) => ({
+      rawResponse: trackTotalHits ? allDocuments : searchResponse,
+    }));
     renderSearch();
 
     await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), 'geysers');
@@ -153,6 +149,10 @@ describe('IndexSearch', () => {
 
     expect(dsl).toHaveBeenCalledWith(
       { index: 'national-parks', query: { match: { content: 'geysers' } }, size: 3 },
+      { abortSignal: expect.any(AbortSignal) }
+    );
+    expect(dsl).toHaveBeenCalledWith(
+      { index: 'national-parks', size: 0, trackTotalHits: true },
       { abortSignal: expect.any(AbortSignal) }
     );
     expect(await screen.findByTestId('elasticsearchHomeUploadFileSearchResults')).toHaveTextContent(

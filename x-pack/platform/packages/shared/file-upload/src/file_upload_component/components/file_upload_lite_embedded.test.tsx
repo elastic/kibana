@@ -26,7 +26,6 @@ const mockUseFileUploadLiteContextValue = useFileUploadLiteContextValue as jest.
 const results: FileUploadResults = {
   index: 'parks',
   files: [{ fileName: 'parks.csv', docCount: 3, fileFormat: 'delimited', documentType: 'csv' }],
-  importedDocCount: 3,
 };
 
 const setContext = ({

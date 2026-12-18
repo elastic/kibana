@@ -19,7 +19,6 @@ export interface FileUploadResults {
   dataView?: { id: string; title: string };
   inferenceId?: string;
   files: Array<{ fileName: string; docCount: number; fileFormat: string; documentType: string }>;
-  importedDocCount: number;
   timeFieldName?: string;
   /** The mappings the data was imported with. */
   mappings?: MappingTypeMapping;

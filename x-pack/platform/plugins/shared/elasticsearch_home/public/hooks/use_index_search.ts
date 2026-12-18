@@ -16,9 +16,13 @@ export interface IndexSearch {
   response: estypes.SearchResponse | null;
   /** The field the current response was searched on. */
   searchedField: string | undefined;
+  documentCount: number;
   error: string | null;
   runSearch: (requestBody: SearchRequestBody, field: string) => Promise<void>;
 }
+
+const getTotalHits = ({ hits: { total } }: estypes.SearchResponse): number =>
+  typeof total === 'number' ? total : (total?.value ?? 0);
 
 /** Runs searches against the index, cancelling any search still in flight. */
 export const useIndexSearch = (index: string): IndexSearch => {
@@ -26,6 +30,7 @@ export const useIndexSearch = (index: string): IndexSearch => {
   const [isSearching, setIsSearching] = useState(false);
   const [response, setResponse] = useState<estypes.SearchResponse | null>(null);
   const [searchedField, setSearchedField] = useState<string | undefined>();
+  const [documentCount, setDocumentCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -40,15 +45,19 @@ export const useIndexSearch = (index: string): IndexSearch => {
       setIsSearching(true);
       setError(null);
       try {
-        const { rawResponse } = await data.search.dsl(
-          { index, ...requestBody },
-          { abortSignal: abortController.signal }
-        );
+        const options = { abortSignal: abortController.signal };
+        const [{ rawResponse }, { rawResponse: allDocuments }] = await Promise.all([
+          data.search.dsl({ index, ...requestBody }, options),
+          // A search only reports how many documents matched, so this counts the whole index without
+          // having to add an aggregation to the search, which would then show in the response body.
+          data.search.dsl({ index, size: 0, trackTotalHits: true }, options),
+        ]);
         if (abortController.signal.aborted) {
           return;
         }
         setResponse(rawResponse);
         setSearchedField(field);
+        setDocumentCount(getTotalHits(allDocuments));
       } catch (searchError) {
         if (abortController.signal.aborted) {
           return;
@@ -64,5 +73,5 @@ export const useIndexSearch = (index: string): IndexSearch => {
     [data, index]
   );
 
-  return { isSearching, response, searchedField, error, runSearch };
+  return { isSearching, response, searchedField, documentCount, error, runSearch };
 };
