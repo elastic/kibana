@@ -41,10 +41,12 @@ import {
   AGENT_BUILDER_BASH_SUPPORT_SETTING_ID,
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID,
+  AGENT_BUILDER_TOOL_QUERY_TIMEOUT_ENABLED_SETTING_ID,
+  AGENT_BUILDER_TOOL_QUERY_TIMEOUT_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
-import { uiSettingsServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock, uiSettingsServiceMock } from '@kbn/core/server/mocks';
 
 jest.mock('../run_agent/create_handler');
 jest.mock('@kbn/agent-builder-server/tools/utils');
@@ -239,6 +241,54 @@ describe('AgentBuilder runner', () => {
         HookLifecycle.beforeToolCall,
         expect.objectContaining({ toolId: 'test-tool' })
       );
+    });
+
+    describe('query timeout settings', () => {
+      const runWithSettings = async ({
+        enabled,
+        seconds,
+      }: {
+        enabled: boolean;
+        seconds: number;
+      }) => {
+        const runnerDeps = createRunnerDepsMock();
+        runnerDeps.toolsService.getRegistry.mockResolvedValue(registry);
+        const scopedClient = elasticsearchServiceMock.createScopedClusterClient();
+        runnerDeps.elasticsearch.client.asScoped.mockReturnValue(scopedClient);
+        const spaceSettings = uiSettingsServiceMock.createClient();
+        spaceSettings.get.mockImplementation(async (settingId: string) => {
+          if (settingId === AGENT_BUILDER_TOOL_QUERY_TIMEOUT_ENABLED_SETTING_ID) {
+            return enabled;
+          }
+          if (settingId === AGENT_BUILDER_TOOL_QUERY_TIMEOUT_SETTING_ID) {
+            return seconds;
+          }
+          return false;
+        });
+        (runnerDeps.uiSettings.asScopedToClient as jest.Mock).mockReturnValue(spaceSettings);
+
+        await createRunner(runnerDeps).runTool({
+          toolId: 'test-tool',
+          toolParams: { foo: 'bar' },
+          request: scopedRunnerDeps.request,
+        });
+
+        return { scopedClient, esClient: toolHandler.mock.calls[0][1].esClient };
+      };
+
+      it('hands tools a client with the configured timeout when the override is on', async () => {
+        const { scopedClient, esClient } = await runWithSettings({ enabled: true, seconds: 180 });
+
+        expect(esClient).not.toBe(scopedClient);
+        expect(scopedClient.asInternalUser.child).toHaveBeenCalledWith({ requestTimeout: 180_000 });
+      });
+
+      it('hands tools the scoped client as is when the override is off', async () => {
+        const { scopedClient, esClient } = await runWithSettings({ enabled: false, seconds: 180 });
+
+        expect(esClient).toBe(scopedClient);
+        expect(scopedClient.asInternalUser.child).not.toHaveBeenCalled();
+      });
     });
   });
 

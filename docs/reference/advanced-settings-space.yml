@@ -718,12 +718,26 @@ groups:
           self: ga
           serverless: unavailable
 
+      - setting: "agentBuilder:toolQueryTimeoutEnabled"
+        id: agent-builder-tool-query-timeout-enabled
+        description: |
+          Applies the `agentBuilder:toolQueryTimeout` setting to the Elasticsearch requests that Elastic Agent Builder tools make. When off, the Elasticsearch request timeout of the deployment applies.
+        datatype: bool
+        default: false
+        applies_to:
+          stack: ga 9.7+
+          ech: ga
+          ece: ga
+          eck: ga
+          self: ga
+          serverless: ga
+
       - setting: "agentBuilder:toolQueryTimeout"
         id: agent-builder-tool-query-timeout
         description: |
-          Maximum number of seconds an Elastic Agent Builder tool waits for an Elasticsearch request before giving up. `0` keeps the Elasticsearch request timeout of the deployment. The maximum is `300`.
+          Maximum number of seconds an Elastic Agent Builder tool waits for an Elasticsearch request before giving up. Ignored unless the `agentBuilder:toolQueryTimeoutEnabled` setting is on. The maximum is `300`.
         datatype: int
-        default: 0
+        default: 120
         applies_to:
           stack: ga 9.7+
           ech: ga
