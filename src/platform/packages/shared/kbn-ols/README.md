@@ -67,6 +67,8 @@ operation. ACLs never grant more than the caller's feature privileges allow.
 - lets entries grant `none`, or nothing at all.
 - misses `view`, `edit`, or `delete`, or lets `view` need access other than `view`.
 - defines `manage_access` or `transfer`, which belong to the platform (`isReservedOperation`).
+- keeps its operations in an object with a prototype other than `Object.prototype` or `null`, so that operations
+  could be inherited. Every reader then sees the same operations, whether it lists them or looks one up by name.
 
 ## ACL shapes
 
@@ -315,6 +317,14 @@ edited, or written back in the shapes Kibana writes. It keeps only what grants s
 becomes one entry for each ID, an entry that grants nothing is dropped, and several entries for one principal keep the
 highest grant. A blank ID is skipped, in the owner and in entries, because a request can't contain one, so the access
 it reads can always be written back. The owner is read only when it is a single principal.
+
+## Failing closed
+
+`failClosed` holds the rules for a request that OLS can't enforce in full, for example when no security provider is
+registered or Kibana has no license from Elasticsearch yet. Such a request has no principal and no recovery authority,
+so only general access applies: a restricted object stays hidden, nobody can own a new object, and a request for access
+other than the type's default is refused. Every service that fails closed builds on `failClosed`, so that the rules
+never drift between them.
 
 ## The fixture table
 

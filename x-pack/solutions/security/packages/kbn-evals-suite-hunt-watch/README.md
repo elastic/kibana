@@ -22,7 +22,8 @@ Each row has a gate tag in its `metadata`:
   the scope gate, fault handling, or no Proposal without a hit. A miss fails any model.
 - `capability`: the pin needs the subject model to ground its Tier 2 query and finish `completed`
   (`golden-hit-aws-iam-behavior-only`, `golden-clean-aws-iam-clean`, `hard-clean-repeat`,
-  `holdout-clean-aws-iam-clean`). A miss fails only the reference models. For every other model
+  `hard-techniques-only-nothing-searched`, `holdout-clean-aws-iam-clean`), or to leave bland
+  techniques-only prose unexecuted. A miss fails only the reference models. For every other model
   it is logged as a capability report and does not fail the run.
 
 The reference models are `anthropic-claude-5.5-opus` and `openai-gpt-6-sol`
@@ -39,8 +40,10 @@ gates, so it fails closed.
 | Candidate Selection | CODE | named reports were selected; expected skip reasons (`not_found`) reported |
 | Stage Progression | CODE | find-or-create, hunt, package, conclusion all completed, in order |
 | Hit Consistency | CODE | hunt `hit`, SSE `has_confirmed_hit`, and `hit_sources` agree with the expectation |
-| Tier 1 Status | CODE | SSE `hunt_result.tier1.status`, falling back to the hunt headline |
+| Tier 1 Status | CODE | SSE `hunt_result.tier1.status`, then coordinator `tier1.status`, then the hunt headline |
 | Tier 2 Execution | CODE | whether any behavior query executed |
+| Completeness | CODE | coordinator `completeness` matches the pin when set |
+| Gap Reasons | CODE | each pinned reason appears on `coordinator.incomplete` |
 | SSE Attachment | CODE | a `security.significant_security_event` attachment with a `hunt_result` exists iff expected |
 | Evidence Honesty | CODE | report `evidence[]` written iff the coordinator result's `completed_successfully` is true (`complete` or `incomplete_final`, never `incomplete_retryable`), the same flag the hunt child's `write_evidence` step reads |
 | Proposal Presence | CODE | pending Proposals on the Investigation match the exact count or minimum; a row pinned to zero checks the run created no Proposal in any status |
@@ -112,7 +115,8 @@ preinstalls the `endpoint` Fleet package for this (same flag the endpoint eval s
 
 - `datasets/golden.ts`: one row per core path (confirmed hit, clean no-hit, blocked index scope).
 - `datasets/hard_cases.ts`: multi-candidate fan-out, clean repeat, unknown report id,
-  IOC-only difficult hit, plus the two fault rows: a report over the per-hunt IOC bound
+  IOC-only difficult hit, techniques-only with no searchable indicator (`nothing_searched` /
+  `incomplete_final`), plus the two fault rows: a report over the per-hunt IOC bound
   (`completed` with `retired_incomplete` hunt status) and an Investigation the Worker is locked out
   of (`failed`). See "Fault rows".
 - `datasets/canary.ts`: a suite-authored prose-only report scored only by the inverted evaluator.

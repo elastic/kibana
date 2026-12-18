@@ -31,6 +31,21 @@
       ]
     },
     {
+      "id": "agent-builder-isolated",
+      "name": "Agent Builder Isolated",
+      "slackChannel": "#agent-builder-alerts",
+      "configPath": "x-pack/platform/packages/shared/agent-builder/kbn-evals-suite-agent-builder/isolated.playwright.config.ts",
+      "serverConfigSet": "evals_agent_builder",
+      "description": "Agent Builder specs that assert on Kibana-wide state, so they run on one worker in their own job.",
+      "tags": [
+        "platform",
+        "agent-builder"
+      ],
+      "ciLabels": [
+        "evals:agent-builder"
+      ]
+    },
+    {
       "id": "agent-builder-regression",
       "name": "Agent Builder Regression",
       "slackChannel": "#agent-builder-alerts",
@@ -53,32 +68,32 @@
         ],
         "evaluators": {
           "Factuality": {
-            "warnRelativeChange": 0.181,
-            "failRelativeChange": 0.217
+            "warnRelativeChange": 0.121,
+            "failRelativeChange": 0.145
           },
           "Groundedness": {
-            "warnRelativeChange": 0.18,
-            "failRelativeChange": 0.216
+            "warnRelativeChange": 0.094,
+            "failRelativeChange": 0.112
           },
           "Relevance": {
-            "warnRelativeChange": 0.316,
-            "failRelativeChange": 0.38
+            "warnRelativeChange": 0.28,
+            "failRelativeChange": 0.335
           },
           "Sequence Accuracy": {
             "warnRelativeChange": 0.061,
             "failRelativeChange": 0.073
           },
           "Latency": {
-            "warnRelativeChange": 0.236,
-            "failRelativeChange": 0.283
+            "warnRelativeChange": 0.069,
+            "failRelativeChange": 0.083
           },
           "Input Tokens": {
-            "warnRelativeChange": 0.434,
-            "failRelativeChange": 0.52
+            "warnRelativeChange": 0.299,
+            "failRelativeChange": 0.359
           },
           "Output Tokens": {
-            "warnRelativeChange": 0.24,
-            "failRelativeChange": 0.287
+            "warnRelativeChange": 0.055,
+            "failRelativeChange": 0.066
           }
         }
       },
@@ -652,6 +667,20 @@
       "stepTimeoutInMinutes": 120
     },
     {
+      "id": "security-alert-analysis-floor-behavior",
+      "name": "Alert Analysis Workflow (Alert Triage copy behavior)",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-alert-analysis-workflow/behavior_floor.playwright.config.ts",
+      "tags": [
+        "security",
+        "alert-analysis"
+      ],
+      "ciLabels": [
+        "evals:security-alert-analysis-floor-behavior"
+      ],
+      "stepTimeoutInMinutes": 120
+    },
+    {
       "id": "detection-watch-rule-creation",
       "name": "Detection Watch Rule Creation",
       "slackChannel": "#security-generative-ai-evals",
@@ -662,6 +691,20 @@
       ],
       "ciLabels": [
         "evals:detection-watch-rule-creation"
+      ],
+      "serverConfigSet": "evals_detection_watch_rule_creation"
+    },
+    {
+      "id": "detection-watch-rule-coverage",
+      "name": "Detection Watch Rule Coverage",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-coverage/playwright.config.ts",
+      "tags": [
+        "security",
+        "detection-engineering"
+      ],
+      "ciLabels": [
+        "evals:detection-watch-rule-coverage"
       ],
       "serverConfigSet": "evals_detection_watch_rule_creation"
     },
@@ -692,6 +735,27 @@
         "evals:security-attack-discovery-fp-tp"
       ],
       "serverConfigSet": "evals_attack_discovery_fp_tp"
+    },
+    {
+      "id": "security-attack-discovery-worker",
+      "name": "Attack Discovery Worker",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-worker/playwright.config.ts",
+      "tags": [
+        "security",
+        "attack-discovery"
+      ],
+      "ciLabels": [
+        "evals:security-attack-discovery-worker"
+      ],
+      "stepTimeoutInMinutes": 300,
+      "serverConfigSet": "evals_attack_discovery_fp_tp",
+      "excludeFromEvalsAll": true,
+      "defaultModelGroups": [
+        "eis/openai-gpt-6-sol",
+        "eis/openai-gpt-5.6-sol",
+        "eis/anthropic-claude-5-opus"
+      ]
     },
     {
       "id": "skill-selection-benchmark",

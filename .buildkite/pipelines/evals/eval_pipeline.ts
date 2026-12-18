@@ -69,6 +69,8 @@ export interface EvalsSuiteMetadataEntry {
   regressionGate?: EvalsRegressionGate;
   /** Compares PR runs against the suite's pinned baseline instead of the branch tip. */
   pinnedBaseline?: boolean;
+  /** `evals:all` leaves the suite out; only its own label selects it (for costly multi-model defaults). */
+  excludeFromEvalsAll?: boolean;
   /** Thresholds for the pinned-baseline regression report (`evals compare --report-gates`). */
   regressionReportGates?: EvalsRegressionReportGates;
 }
@@ -183,17 +185,17 @@ function normalizeEvaluationConnectorId(raw: string): string {
     return `eis-${normalizeBuildkiteKey(raw.slice('eis/'.length))}`;
   }
 
-  // `models:judge:openrouter/<provider>-<model>` (e.g. `openrouter/openai-gpt-5.4`).
-  if (raw.startsWith('openrouter/')) {
-    return `openrouter-${normalizeBuildkiteKey(raw.slice('openrouter/'.length))}`;
+  // `models:judge:llm-gateway/<provider>-<model>` (e.g. `llm-gateway/openai-gpt-5.4`).
+  if (raw.startsWith('llm-gateway/')) {
+    return `llm-gateway-${normalizeBuildkiteKey(raw.slice('llm-gateway/'.length))}`;
   }
 
-  // Native OpenRouter id (`openai/gpt-5.4`)
+  // Native model id (`openai/gpt-5.4`)
   if (raw.includes('/')) {
-    return `openrouter-${normalizeBuildkiteKey(raw)}`;
+    return `llm-gateway-${normalizeBuildkiteKey(raw)}`;
   }
 
-  // Already a connector id (e.g. `openrouter-*` / `eis-*`).
+  // Already a connector id (e.g. `llm-gateway-*` / `eis-*`).
   return raw;
 }
 
@@ -342,14 +344,15 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
   // Run eval suite(s) when their GH label(s) are present (see `evals.suites.json`).
   const evalSuites = readEvalsSuiteMetadata();
   const runAllEvals = parsedLabels.includes(EVALS_ALL_LABEL);
-  const selectedEvalSuites = (
-    runAllEvals
-      ? evalSuites
-      : evalSuites.filter((suite) => {
-          const labels = suite.ciLabels?.length ? suite.ciLabels : [`evals:${suite.id}`];
-          return labels.some((label) => parsedLabels.includes(label));
-        })
-  ).filter((suite) => !isSuiteSkipped(parsedLabels, suite));
+  const isSelectedByOwnLabel = (suite: EvalsSuiteMetadataEntry): boolean => {
+    const labels = suite.ciLabels?.length ? suite.ciLabels : [`evals:${suite.id}`];
+    return labels.some((label) => parsedLabels.includes(label));
+  };
+  const selectedEvalSuites = evalSuites
+    .filter(
+      (suite) => isSelectedByOwnLabel(suite) || (runAllEvals && suite.excludeFromEvalsAll !== true)
+    )
+    .filter((suite) => !isSuiteSkipped(parsedLabels, suite));
   // Model filtering (models:* labels): none => skip (explicit selection required);
   // `models:<group>` => run those groups; aliases (e.g. `models:weekly-eis-models`) expand.
   const rawEvaluationConnectorId = parsedLabels

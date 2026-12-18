@@ -13,8 +13,10 @@ import {
   loadManifestFileMock,
   openZipArchiveMock,
   validateArtifactArchiveMock,
+  validateEncryptedArtifactContentMock,
   validateOpenApiArtifactArchiveMock,
   fetchArtifactVersionsMock,
+  fetchSecurityLabsArtifactsMock,
   fetchSecurityLabsVersionsMock,
   ensureDefaultElserDeployedMock,
   ensureInferenceDeployedMock,
@@ -105,6 +107,7 @@ describe('PackageInstaller', () => {
     });
 
     validateArtifactArchiveMock.mockReturnValue({ valid: true });
+    validateEncryptedArtifactContentMock.mockResolvedValue({ valid: true });
     validateOpenApiArtifactArchiveMock.mockReturnValue({ valid: true });
     checkArtifactAvailableMock.mockResolvedValue(undefined);
     productDocClient.getInstallationStatusOrThrow.mockResolvedValue({} as never);
@@ -120,8 +123,10 @@ describe('PackageInstaller', () => {
     loadManifestFileMock.mockReset();
     openZipArchiveMock.mockReset();
     validateArtifactArchiveMock.mockReset();
+    validateEncryptedArtifactContentMock.mockReset();
     validateOpenApiArtifactArchiveMock.mockReset();
     fetchArtifactVersionsMock.mockReset();
+    fetchSecurityLabsArtifactsMock.mockReset();
     fetchSecurityLabsVersionsMock.mockReset();
     ensureDefaultElserDeployedMock.mockReset();
     ensureInferenceDeployedMock.mockReset();
@@ -1398,7 +1403,10 @@ describe('PackageInstaller', () => {
     it('downloads and installs the latest version when no version is provided', async () => {
       const zipArchive = { close: jest.fn() };
       openZipArchiveMock.mockResolvedValue(zipArchive);
-      fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION_OLD, VERSION_NEW]);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: VERSION_OLD, encrypted: false },
+        { version: VERSION_NEW, encrypted: false },
+      ]);
       downloadToDiskMock.mockResolvedValue(
         `${artifactsFolder}/${getSecurityLabsArtifactName({ version: VERSION_NEW })}`
       );
@@ -1425,8 +1433,8 @@ describe('PackageInstaller', () => {
 
       expect(ensureDefaultElserDeployedMock).toHaveBeenCalledTimes(1);
 
-      expect(fetchSecurityLabsVersionsMock).toHaveBeenCalledTimes(1);
-      expect(fetchSecurityLabsVersionsMock).toHaveBeenCalledWith({
+      expect(fetchSecurityLabsArtifactsMock).toHaveBeenCalledTimes(1);
+      expect(fetchSecurityLabsArtifactsMock).toHaveBeenCalledWith({
         artifactRepositoryUrl,
         artifactRepositoryProxyUrl: undefined,
         inferenceId: defaultInferenceEndpoints.ELSER,
@@ -1478,7 +1486,9 @@ describe('PackageInstaller', () => {
       const inferenceId = defaultInferenceEndpoints.ELSER_IN_EIS_INFERENCE_ID;
       const zipArchive = { close: jest.fn() };
       openZipArchiveMock.mockResolvedValue(zipArchive);
-      fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION_NEW]);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: VERSION_NEW, encrypted: false },
+      ]);
       downloadToDiskMock.mockResolvedValue(
         `${artifactsFolder}/${getSecurityLabsArtifactName({ version: VERSION_NEW, inferenceId })}`
       );
@@ -1502,7 +1512,9 @@ describe('PackageInstaller', () => {
     it('calls setSecurityLabsInstallationFailed if installation fails', async () => {
       const zipArchive = { close: jest.fn() };
       openZipArchiveMock.mockResolvedValue(zipArchive);
-      fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION_NEW]);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: VERSION_NEW, encrypted: false },
+      ]);
       const artifactName = getSecurityLabsArtifactName({
         version: VERSION_NEW,
         inferenceId: defaultInferenceEndpoints.ELSER,
@@ -1525,6 +1537,96 @@ describe('PackageInstaller', () => {
 
       expect(zipArchive.close).toHaveBeenCalledTimes(1);
     });
+
+    describe('encrypted artifacts', () => {
+      beforeEach(() => {
+        openZipArchiveMock.mockResolvedValue({ close: jest.fn() });
+        loadMappingFileMock.mockResolvedValue({
+          properties: { semantic: { inference_id: '.elser', type: 'semantic_text' } },
+        });
+        loadManifestFileMock.mockResolvedValue({ formatVersion: TEST_FORMAT_VERSION } as any);
+        downloadToDiskMock.mockImplementation(async (_url: string, path: string) => path);
+      });
+
+      const expectDownloaded = (artifactName: string) => {
+        expect(downloadToDiskMock).toHaveBeenCalledWith(
+          `${artifactRepositoryUrl}/${artifactName}`,
+          `${artifactsFolder}/${artifactName}`,
+          undefined
+        );
+      };
+
+      it('downloads the encrypted artifact when one is published for the latest version', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: true },
+          { version: VERSION_NEW, encrypted: false },
+          { version: VERSION_NEW, encrypted: true },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW, encrypted: true }));
+        expect(productDocClient.setSecurityLabsInstallationSuccessful).toHaveBeenCalledWith(
+          expect.objectContaining({ version: VERSION_NEW })
+        );
+      });
+
+      it('falls back to the plaintext artifact when the selected version is not encrypted', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: true },
+          { version: VERSION_NEW, encrypted: false },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW }));
+      });
+
+      it('reuses artifacts already listed by the caller instead of listing the repository again', async () => {
+        await packageInstaller.installSecurityLabs({
+          version: VERSION_NEW,
+          inferenceId: defaultInferenceEndpoints.ELSER,
+          availableArtifacts: [
+            { version: VERSION_NEW, encrypted: false },
+            { version: VERSION_NEW, encrypted: true },
+          ],
+        });
+
+        expect(fetchSecurityLabsArtifactsMock).not.toHaveBeenCalled();
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW, encrypted: true }));
+      });
+
+      it('installs an encrypted-only version', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: false },
+          { version: VERSION_NEW, encrypted: true },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_NEW, encrypted: true }));
+      });
+
+      it('downloads the encrypted artifact of an explicitly requested version', async () => {
+        fetchSecurityLabsArtifactsMock.mockResolvedValue([
+          { version: VERSION_OLD, encrypted: true },
+          { version: VERSION_NEW, encrypted: true },
+        ]);
+
+        await packageInstaller.installSecurityLabs({
+          version: VERSION_OLD,
+          inferenceId: defaultInferenceEndpoints.ELSER,
+        });
+
+        expectDownloaded(getSecurityLabsArtifactName({ version: VERSION_OLD, encrypted: true }));
+      });
+    });
   });
 
   describe('ensureSecurityLabsUpToDate', () => {
@@ -1537,13 +1639,20 @@ describe('PackageInstaller', () => {
         status: 'installed',
         version: '2026.07.10-152831',
       });
-      fetchSecurityLabsVersionsMock.mockResolvedValue(['2026.07.10-152831', '2026.07.28-052323']);
+      const availableArtifacts = [
+        { version: '2026.07.10-152831', encrypted: false },
+        { version: '2026.07.28-052323', encrypted: false },
+        { version: '2026.07.28-052323', encrypted: true },
+      ];
+      fetchSecurityLabsArtifactsMock.mockResolvedValue(availableArtifacts);
 
       await packageInstaller.ensureSecurityLabsUpToDate({ inferenceId: '.elser' });
 
+      expect(fetchSecurityLabsArtifactsMock).toHaveBeenCalledTimes(1);
       expect(packageInstaller.installSecurityLabs).toHaveBeenCalledWith({
         version: '2026.07.28-052323',
         inferenceId: '.elser',
+        availableArtifacts,
       });
     });
 
@@ -1552,7 +1661,8 @@ describe('PackageInstaller', () => {
         status: 'installed',
         version: '2026.07.28-052323',
       });
-      fetchSecurityLabsVersionsMock.mockResolvedValue(['2026.07.10-152831']);
+      const availableArtifacts = [{ version: '2026.07.10-152831', encrypted: false }];
+      fetchSecurityLabsArtifactsMock.mockResolvedValue(availableArtifacts);
 
       await packageInstaller.ensureSecurityLabsUpToDate({ inferenceId: '.elser' });
       expect(packageInstaller.installSecurityLabs).not.toHaveBeenCalled();
@@ -1564,6 +1674,7 @@ describe('PackageInstaller', () => {
       expect(packageInstaller.installSecurityLabs).toHaveBeenCalledWith({
         version: '2026.07.10-152831',
         inferenceId: '.elser',
+        availableArtifacts,
       });
     });
   });
@@ -1599,7 +1710,9 @@ describe('PackageInstaller', () => {
 
   describe('installSecurityLabs status preservation', () => {
     beforeEach(() => {
-      fetchSecurityLabsVersionsMock.mockResolvedValue(['2025.12.12']);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: '2025.12.12', encrypted: false },
+      ]);
     });
 
     it('keeps a previously installed status when the new archive cannot be prepared', async () => {
@@ -1612,6 +1725,27 @@ describe('PackageInstaller', () => {
       await expect(
         packageInstaller.installSecurityLabs({ inferenceId: defaultInferenceEndpoints.ELSER })
       ).rejects.toThrow('network down');
+
+      expect(productDocClient.setSecurityLabsInstallationStarted).not.toHaveBeenCalled();
+      expect(productDocClient.setSecurityLabsInstallationFailed).not.toHaveBeenCalled();
+      expect(esClient.indices.delete).not.toHaveBeenCalled();
+    });
+
+    it('keeps a previously installed status when the new archive cannot be decrypted', async () => {
+      productDocClient.getSecurityLabsInstallationStatus.mockResolvedValue({
+        status: 'installed',
+        version: '2025.11.01',
+      });
+      downloadToDiskMock.mockImplementation(async (_url: string, path: string) => path);
+      openZipArchiveMock.mockResolvedValue({ close: jest.fn() });
+      validateEncryptedArtifactContentMock.mockResolvedValue({
+        valid: false,
+        error: 'bad decrypt',
+      });
+
+      await expect(
+        packageInstaller.installSecurityLabs({ inferenceId: defaultInferenceEndpoints.ELSER })
+      ).rejects.toThrow('Artifact archive validation failed: bad decrypt');
 
       expect(productDocClient.setSecurityLabsInstallationStarted).not.toHaveBeenCalled();
       expect(productDocClient.setSecurityLabsInstallationFailed).not.toHaveBeenCalled();
@@ -1650,6 +1784,7 @@ describe('PackageInstaller', () => {
         properties: { semantic: { inference_id: '.elser', type: 'semantic_text' } },
       });
       loadManifestFileMock.mockResolvedValue({ formatVersion: TEST_FORMAT_VERSION } as any);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([{ version: VERSION, encrypted: false }]);
       fetchSecurityLabsVersionsMock.mockResolvedValue([VERSION]);
       downloadToDiskMock.mockResolvedValue(`${artifactsFolder}/artifact.zip`);
     });

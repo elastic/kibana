@@ -13,19 +13,17 @@ import { getMissingWorkflowsPrivileges } from '.';
 
 interface Grants {
   execute: boolean;
-  read: boolean;
 }
 
 const SPACE_ID = 'space-1';
 
 const mockRequest = {} as KibanaRequest;
 
-const allGranted: Grants = { execute: true, read: true };
+const allGranted: Grants = { execute: true };
 
 const createMockAuthz = (grants: Grants) => {
   const authorizedByApiPrivilege: Record<string, boolean> = {
     [WorkflowsManagementApiActions.execute]: grants.execute,
-    [WorkflowsManagementApiActions.read]: grants.read,
   };
 
   const get = jest.fn((apiPrivilege: string) => `api:${apiPrivilege}`);
@@ -62,7 +60,7 @@ const createMockAuthz = (grants: Grants) => {
 };
 
 describe('getMissingWorkflowsPrivileges', () => {
-  it('returns an empty array when both workflows privileges are granted', async () => {
+  it('returns an empty array when the execute privilege is granted, without read', async () => {
     const { authz } = createMockAuthz(allGranted);
 
     const result = await getMissingWorkflowsPrivileges({
@@ -72,18 +70,6 @@ describe('getMissingWorkflowsPrivileges', () => {
     });
 
     expect(result).toEqual([]);
-  });
-
-  it('reports the read privilege as missing when only read is absent', async () => {
-    const { authz } = createMockAuthz({ ...allGranted, read: false });
-
-    const result = await getMissingWorkflowsPrivileges({
-      authz,
-      request: mockRequest,
-      spaceId: SPACE_ID,
-    });
-
-    expect(result).toEqual([{ feature_id: WORKFLOWS_MANAGEMENT_FEATURE_ID, privileges: ['read'] }]);
   });
 
   it('reports the execute privilege as missing when only execute is absent', async () => {
@@ -97,20 +83,6 @@ describe('getMissingWorkflowsPrivileges', () => {
 
     expect(result).toEqual([
       { feature_id: WORKFLOWS_MANAGEMENT_FEATURE_ID, privileges: ['execute'] },
-    ]);
-  });
-
-  it('reports both privileges as missing when neither is granted', async () => {
-    const { authz } = createMockAuthz({ execute: false, read: false });
-
-    const result = await getMissingWorkflowsPrivileges({
-      authz,
-      request: mockRequest,
-      spaceId: SPACE_ID,
-    });
-
-    expect(result).toEqual([
-      { feature_id: WORKFLOWS_MANAGEMENT_FEATURE_ID, privileges: ['read', 'execute'] },
     ]);
   });
 
@@ -130,12 +102,12 @@ describe('getMissingWorkflowsPrivileges', () => {
     expect(atSpace).toHaveBeenCalledWith(SPACE_ID, expect.anything());
   });
 
-  it('requests the read api privilege', async () => {
+  it('does not request the read api privilege', async () => {
     const { authz, get } = createMockAuthz(allGranted);
 
     await getMissingWorkflowsPrivileges({ authz, request: mockRequest, spaceId: SPACE_ID });
 
-    expect(get).toHaveBeenCalledWith(WorkflowsManagementApiActions.read);
+    expect(get).not.toHaveBeenCalledWith(WorkflowsManagementApiActions.read);
   });
 
   it('requests the execute api privilege', async () => {

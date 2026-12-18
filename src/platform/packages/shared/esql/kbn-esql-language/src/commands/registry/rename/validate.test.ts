@@ -8,10 +8,10 @@
  */
 import { mockContext } from '../../../__tests__/commands/context_fixtures';
 import { expectErrors } from '../../../__tests__/commands/validation';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 
 const renameExpectErrors = (query: string, expectedErrors: string[], context = mockContext) => {
-  return expectErrors(query, expectedErrors, context, 'rename', validate);
+  return expectErrors(query, expectedErrors, context, 'rename', validateCommandArguments);
 };
 
 describe('RENAME Validation', () => {

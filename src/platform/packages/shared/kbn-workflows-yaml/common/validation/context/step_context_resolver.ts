@@ -16,7 +16,9 @@ import {
   type TemplateLocalSchemaCache,
 } from './extend_context_with_template_locals';
 import { getContextSchemaForStep } from './get_context_for_path';
+import { getWorkflowEndStepsSchema } from './get_steps_collection_schema';
 import type { StepEntrySchemaCache } from './get_steps_collection_schema';
+import { getVariablesSchema } from './get_variables_schema';
 import { getWorkflowContextSchema } from './get_workflow_context_schema';
 import type { WorkflowContextRegistry } from './registry';
 
@@ -26,6 +28,8 @@ export interface StepContextResolver {
   /** Template-local schemas built during this run, shared by the validators in it. */
   readonly templateLocalSchemaCache: TemplateLocalSchemaCache;
   forStep(stepName?: string): typeof DynamicStepContextSchema;
+  /** The context after every step has run, for what is evaluated once the run is over. */
+  forWorkflowEnd(): typeof DynamicStepContextSchema;
 }
 
 export function createStepContextResolver(
@@ -41,6 +45,7 @@ export function createStepContextResolver(
   const byStepName = new Map<string, typeof DynamicStepContextSchema>();
   // Share entries within this run; foreach entries still depend on each resolving context.
   const stepEntrySchemaCache: StepEntrySchemaCache = new WeakMap();
+  let workflowEndSchema: typeof DynamicStepContextSchema | undefined;
 
   return {
     baseSchema,
@@ -62,6 +67,27 @@ export function createStepContextResolver(
       );
       byStepName.set(stepName, schema);
       return schema;
+    },
+    forWorkflowEnd() {
+      if (!workflowEndSchema) {
+        const steps = getWorkflowEndStepsSchema(
+          registry,
+          baseSchema,
+          workflowGraph,
+          stepEntrySchemaCache
+        );
+        if (steps.size === 0) {
+          workflowEndSchema = baseSchema;
+        } else {
+          const withSteps = baseSchema.extend({ steps: steps.schema });
+          // Every data.set step has run by now, so all of them count, in execution order.
+          const allNodes = workflowGraph.topologicalOrder.map((id) => workflowGraph.getNode(id));
+          workflowEndSchema = withSteps.extend({
+            variables: getVariablesSchema(workflowGraph, '', allNodes, withSteps),
+          }) as typeof DynamicStepContextSchema;
+        }
+      }
+      return workflowEndSchema;
     },
   };
 }

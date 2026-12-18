@@ -37,6 +37,7 @@ const generate = (
     environments: false,
     geo: false,
     edgeCases: false,
+    backendSpans: false,
     replayRate: 0,
     errorReplayRate: 0,
     replaySize: 'light' as ReplaySize,
@@ -46,6 +47,8 @@ const generate = (
     seed: 'digital-experience-replay-test',
     frustration: true,
     idleRequests: true,
+    // Bots record no replay
+    bots: false,
     ...opts,
   }).flatMap((generator) =>
     Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
@@ -285,9 +288,11 @@ describe('digital experience session replay', () => {
       it('keeps typical sessions as they were before the option existed', () => {
         // Taken from the output of the scenario before `sessionLength` was added, with the browser
         // dataset's index names, and before users and frustration signals, which don't change
-        // anything else. Updated for app versions, diurnal traffic, incidents and the clicks
-        // retried after a failure but not after a slow success, and the page routes and the pages
-        // they come with, which do.
+        // anything else. Updated for app versions, diurnal traffic, incidents, the clicks retried
+        // after a failure but not after a slow success, the page routes and the pages they come
+        // with, the elastic-co-web catalogue app, the checkout journey, users who leave after a
+        // failure, web vital attribution, feature flags, the mid-run deploy, the error spike and
+        // the traffic drop.
         const docs = generate(
           {
             replaySize: 'light',
@@ -305,10 +310,10 @@ describe('digital experience session replay', () => {
           last: Math.max(...times),
           sha: createHash('sha256').update(JSON.stringify(docs)).digest('hex'),
         }).toEqual({
-          count: 7064,
-          first: 1792152000161,
+          count: 8282,
+          first: 1792152000053,
           last: 1792152597374,
-          sha: '3c041a8aecaf1ba379b4e61acf8f5659a03e6d7ea31d2f29385f256e0865074c',
+          sha: '5a8c69d9554760fb398302134aaad0b7d3da44b27a7b5a0f18c126728ab71285',
         });
       });
 

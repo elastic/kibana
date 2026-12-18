@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { PackagePolicyConditionField } from '../../../..';
+import { PackagePolicyConditionField } from '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_condition_field';
 
 export interface ConditionFieldProps {
   value: string;

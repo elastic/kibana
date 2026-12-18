@@ -168,6 +168,7 @@ describe('useInstalledIntegrationsActions', () => {
             installationInfo: {
               version: '1.0.0',
             },
+            packagePoliciesInfo: { count: 1 },
           },
         ] as any);
 

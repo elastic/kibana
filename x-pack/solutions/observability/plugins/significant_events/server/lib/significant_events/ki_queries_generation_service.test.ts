@@ -48,13 +48,11 @@ const makeDeps = (
         {
           query: {
             id: 'query-1',
-            title: 'Error rate',
-            type: 'stats',
+            title: 'Errors',
             severity_score: 65,
-            description: 'Tracks error rate',
+            description: 'Matches errors',
             esql: {
-              query:
-                'FROM $.nightshift.sources.default.checkout | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)',
+              query: 'FROM $.nightshift.sources.default.checkout | WHERE log.level == "error"',
             },
           },
         },
@@ -81,7 +79,6 @@ describe('generateKIQueries', () => {
     executeKIQueryGenerationAgentMock.mockResolvedValue({
       queries: [
         {
-          type: 'match',
           title: 'Detects failures',
           description: 'A query',
           esql: { query: 'FROM logs | WHERE message == "fail"' },
@@ -119,7 +116,6 @@ describe('generateKIQueries', () => {
     expect(result).toEqual({
       queries: [
         {
-          type: 'match',
           title: 'Detects failures',
           description: 'A query',
           esql: { query: 'FROM logs | WHERE message == "fail"' },
@@ -139,11 +135,10 @@ describe('generateKIQueries', () => {
         existingQueries: [
           {
             id: 'query-1',
-            title: 'Error rate',
-            type: 'stats',
+            title: 'Errors',
             severity_score: 65,
-            description: 'Tracks error rate',
-            esql: 'FROM $.nightshift.sources.default.checkout | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)',
+            description: 'Matches errors',
+            esql: 'FROM $.nightshift.sources.default.checkout | WHERE log.level == "error"',
           },
         ],
       })

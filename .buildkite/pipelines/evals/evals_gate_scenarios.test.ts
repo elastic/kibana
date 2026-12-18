@@ -41,9 +41,7 @@ const gate = async (changedFiles: string[], labels: string[] = []) => {
     }),
     findOpenPullRequestNumbers: async () => [],
     listChangedFiles: async () => changedFiles,
-    listCommitShas: async () => [HEAD],
     getStatus: async () => undefined,
-    listFilesBetween: async () => [],
     setStatus: async ({ state, description }) => {
       statuses.push({ state, description });
     },

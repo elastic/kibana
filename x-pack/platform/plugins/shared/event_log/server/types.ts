@@ -88,7 +88,8 @@ export interface IEventLogClient {
     authFilter: KueryNode,
     options?: Partial<AggregateOptionsType>,
     namespaces?: Array<string | undefined>,
-    includeSpaceAgnostic?: boolean
+    includeSpaceAgnostic?: boolean,
+    excludedIds?: string[]
   ): Promise<AggregateEventsBySavedObjectResult>;
   findEventsByDocumentIds(
     docs: Array<{ _id: string; _index: string }>
