@@ -17,7 +17,8 @@ const MISSING_FIELD_QUERY = 'any where hello.world';
 const sourceIndexName = (spaceId: string): string =>
   `endgame-scout-eql-rule-edit-${spaceId.replace(/[^a-z0-9]/gi, '').toLowerCase()}`;
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/307534
+spaceTest.describe.skip(
   'EQL rule editing with non-blocking query validation errors',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {

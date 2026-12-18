@@ -46,7 +46,6 @@ function makeFeature(overrides: Partial<Feature> = {}): Feature {
 function makeStreamQuery(overrides: Partial<StreamQuery> = {}): StreamQuery {
   return {
     id: 'query-id',
-    type: 'match',
     title: 'Query title',
     description: 'Query description',
     esql: { query: 'FROM logs-*' },
@@ -55,22 +54,20 @@ function makeStreamQuery(overrides: Partial<StreamQuery> = {}): StreamQuery {
 }
 
 function catalogFor(ids: string[]): SourceCatalog {
-  const sources = ids.map(
-    (id): NightshiftSource => ({
-      id,
-      slug: id,
-      title: id,
-      tags: [],
-      esql: '',
-      type: 'unknown',
-      view_name: `$.nightshift.sources.default.${id}`,
-      enabled: true,
-      created_by: 'user',
-      created_at: '2026-01-01T00:00:00.000Z',
-      updated_at: '2026-01-01T00:00:00.000Z',
-      esql_updated_at: '2026-01-01T00:00:00.000Z',
-    })
-  );
+  const sources = ids.map((id): NightshiftSource => ({
+    id,
+    slug: id,
+    title: id,
+    tags: [],
+    esql: '',
+    type: 'unknown',
+    view_name: `$.nightshift.sources.default.${id}`,
+    enabled: true,
+    created_by: 'user',
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    esql_updated_at: '2026-01-01T00:00:00.000Z',
+  }));
   return {
     bySlug: new Map(sources.map((source) => [source.slug, source])),
     byId: new Map(sources.map((source) => [source.id, source])),
@@ -159,7 +156,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
         kind: 'query',
         query: {
           id: 'q1',
-          type: 'match',
           title: 'Query title',
           description: 'Query description',
           esql: { query: 'FROM logs-*' },
@@ -184,7 +180,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
       params: {
         kind: ['query'],
         search_text: 'payment',
-        query_types: ['match'],
         rule_ids: ['rule-1'],
         rule_backed: true,
       },
@@ -193,7 +188,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
 
     expect(kiClient.findQueries).toHaveBeenCalledWith(['logs.test'], 'payment', {
       ruleUnbacked: 'exclude',
-      queryTypes: ['match'],
       queryIds: undefined,
       ruleIds: ['rule-1'],
     });
@@ -545,7 +539,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
       params: {
         feature_types: ['dependency', 'entity'],
         feature_ids: ['service-a'],
-        query_types: ['match'],
         query_ids: ['query-1'],
         rule_ids: ['rule-1'],
         rule_backed: true,
@@ -562,7 +555,6 @@ describe('searchKnowledgeIndicatorsToolHandler', () => {
     });
     expect(kiClient.getQueryLinks).toHaveBeenCalledWith(['logs.test'], {
       ruleUnbacked: 'exclude',
-      queryTypes: ['match'],
       queryIds: ['query-1'],
       ruleIds: ['rule-1'],
     });

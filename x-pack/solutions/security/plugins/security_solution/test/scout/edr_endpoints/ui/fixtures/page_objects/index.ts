@@ -8,9 +8,13 @@
 import type { ScoutPage, SecurityPageObjects } from '@kbn/scout-security';
 import { createLazyPageObject } from '@kbn/scout-security';
 import { EndpointDetailsInsightsPage } from './endpoint_details_insights';
+import { EndpointListEmptyStatePage } from './endpoint_list_empty_state';
+import { EndpointListPage } from '../../../../edr_response_actions/ui/fixtures/page_objects/endpoint_list_page';
 
 export interface EndpointsPageObjects extends SecurityPageObjects {
   endpointDetailsInsights: EndpointDetailsInsightsPage;
+  endpointListEmptyState: EndpointListEmptyStatePage;
+  endpointList: EndpointListPage;
 }
 
 export const extendPageObjects = (
@@ -19,4 +23,6 @@ export const extendPageObjects = (
 ): EndpointsPageObjects => ({
   ...pageObjects,
   endpointDetailsInsights: createLazyPageObject(EndpointDetailsInsightsPage, page),
+  endpointListEmptyState: createLazyPageObject(EndpointListEmptyStatePage, page),
+  endpointList: createLazyPageObject(EndpointListPage, page),
 });

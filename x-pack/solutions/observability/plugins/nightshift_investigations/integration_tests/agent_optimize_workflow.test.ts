@@ -27,6 +27,7 @@ import {
   resolveNightshiftModelForRequest,
   runWikiOptimize,
   runMemoryOptimize,
+  trackInvestigationAlertOutcome,
   type NightshiftWorkflowFixture,
 } from './nightshift_workflow_fixture';
 
@@ -217,7 +218,7 @@ describe('agent optimize workflow, an eligible investigator round', () => {
     const evaluate = jest.fn().mockResolvedValue([
       {
         status: 'ok',
-        evaluator: { name: 'nightshift_memory_read_judge', version: '1.0.0', kind: 'code' },
+        evaluator: { name: 'nightshift_memory_read_judge', version: '1.1.0', kind: 'code' },
         scores: [{ name: 'memory_read_utility', score: 0.5, label: 'RECALLED_OPENED' }],
       },
       {
@@ -265,7 +266,7 @@ describe('agent optimize workflow, an eligible investigator round', () => {
         evidence: expect.objectContaining({
           reference_data: {
             recalled_ids: ['mem-1', 'mem-2'],
-            opened_ids: ['wiki_service_checkout', 'mem-1'],
+            opened_ids: ['mem-1'],
             applied_writes: [
               expect.objectContaining({ store: 'wiki', item_id: 'wiki_service_checkout' }),
               expect.objectContaining({
@@ -440,7 +441,37 @@ describe('agent optimize workflow, one optimizer failing', () => {
       fixture.stepOutput<{ failed: number; succeeded: number; status: string }>(
         'optimize_workspaces'
       )
-    ).toMatchObject({ failed: 1, succeeded: 1, status: 'failed' });
+    ).toMatchObject({ failed: 1, succeeded: 2, status: 'failed' });
+  });
+
+  it('tracks external alert outcomes in the third parallel branch when enabled', async () => {
+    const fixture = createNightshiftWorkflowFixture({ alertOutcomesEnabled: true });
+
+    await fixture.runOptimize(ELIGIBLE_ROUND_INPUTS);
+
+    expect(fixture.executionStatus()).toBe(ExecutionStatus.COMPLETED);
+    expect(fixture.stepOutput('track_alert_outcome')).toEqual({
+      state: 'tracking',
+      source: 'elastic',
+    });
+    expect(trackInvestigationAlertOutcome).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        investigationId: 'conv-1',
+        roundId: 'round-1',
+        prompt: 'why is checkout slow?',
+      })
+    );
+  });
+
+  it('skips alert outcome tracking on replay runs', async () => {
+    const fixture = createNightshiftWorkflowFixture({ alertOutcomesEnabled: true });
+    jest.mocked(trackInvestigationAlertOutcome).mockClear();
+
+    await fixture.runOptimize({ ...ELIGIBLE_ROUND_INPUTS, replay: true });
+
+    expect(fixture.stepOutput('track_alert_outcome')).toEqual({ skip_reason: 'replay' });
+    expect(trackInvestigationAlertOutcome).not.toHaveBeenCalled();
   });
 
   // The same shape as a rejected optimizer, but the branch never finishes at all and only

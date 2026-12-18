@@ -10,7 +10,13 @@
 export { createEmulatorFetch } from './src/fetch/create_emulator_fetch';
 export { combineEmulators, emulatorCredential } from './src/fetch/combine_emulators';
 export type { CombinedEmulator } from './src/fetch/combine_emulators';
-export { issueAccessToken } from './src/openapi/token_endpoints';
+export {
+  GOOGLE_AUTHORIZATION_URL,
+  issueAccessToken,
+  JWT_BEARER,
+  resolveTokenUrlAgainstServers,
+} from './src/openapi/token_endpoints';
+export type { OAuthEndpoints, TokenGrant, TokenUrl } from './src/openapi/token_endpoints';
 export { createCertificateAuthority } from './src/server/certificate_authority';
 export type { CertificateAuthority, CertificateKeyPair } from './src/server/certificate_authority';
 export { createEmulatorProxy } from './src/server/create_emulator_proxy';
@@ -87,38 +93,20 @@ export type {
   ResponderContext,
   Violation,
 } from './src/contract/types';
-export {
-  convertMarkdownReference,
-  isMarkdownReferenceFormat,
-  MARKDOWN_REFERENCE_FORMATS,
-  readLlmsIndex,
-} from './src/markdown';
-export type {
-  MarkdownReferenceFormat,
-  MarkdownReferenceOptions,
-  MarkdownReferencePage,
-} from './src/markdown';
 export { applyOverlay, InvalidOverlayError, JsonPathError } from './src/overlay';
 export type { OverlayAction, OverlayDocument, OverlayFinding, OverlayResult } from './src/overlay';
+export { AWS_JSON_EXTENSION, isAwsJsonDocument } from './src/aws/aws_json';
+export type { AwsJsonServiceInfo } from './src/aws/aws_json';
 export {
-  AWS_JSON_EXTENSION,
-  convertSmithy,
-  isAwsJsonDocument,
-  isSmithyModel,
-  toAwsJsonDocument,
-} from './src/smithy';
-export type { AwsJsonServiceInfo, ConvertSmithyOptions, SmithyModel } from './src/smithy';
-export {
-  convertDiscovery,
-  convertSwagger2,
+  COLLECTION_FORMAT_EXTENSION,
   InvalidSchemaError,
-  isDiscoveryDocument,
   loadContractOperations,
 } from './src/openapi';
 export type {
   ContractOperation,
   ContractSpec,
   InvalidSchemaFailure,
+  JsonSchema,
   OpenApiDocument,
   SpecSchema,
 } from './src/openapi';

@@ -73,13 +73,7 @@ export const useScheduledDiscoverySettings = ({
   const [saved, setSaved] = useState<ScheduledDiscoveryState>(() => readSettingsFromClient(client));
   const [draft, setDraft] = useState<ScheduledDiscoveryState>(saved);
 
-  useSyncEnabledFromStatus({
-    client,
-    settingId: OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED,
-    enabledFromStatus,
-    setSaved,
-    setDraft,
-  });
+  useSyncEnabledFromStatus({ enabledFromStatus, setSaved, setDraft });
 
   const hasChanged = useMemo(
     () =>

@@ -5,62 +5,84 @@
  * 2.0.
  */
 
-import { APPLICATION_SOURCE } from '../../../../common/application_source';
-import type { ApplicationSummary, TimeSeriesPoint } from '../../../../common/types/applications';
-import { bucketKeys, ratio, toLastSeen } from '../../../lib/helpers/aggregations';
+import { experienceScore } from '../../../../common/experience_score';
+import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
+import type { ApdexThreshold } from '../../../../common/apdex';
+import {
+  toExperienceCounts,
+  toExperienceSamples,
+  type ExperienceAggregation,
+} from '../../../lib/helpers/experience_rating';
+import type { CoreWebVital } from '../../../../common/core_web_vitals';
+import type { TimeSeriesPoint, WebApplicationSummary } from '../../../../common/types/applications';
+import {
+  bucketKeys,
+  ratio,
+  toLastSeen,
+  type PercentilesAggregation,
+} from '../../../lib/helpers/aggregations';
 import { toHttpRequests } from '../../../lib/helpers/http_requests';
-import { toWebVitals, type VitalAggregation } from '../../../lib/helpers/web_vitals';
-import type {
-  SessionsAggregations,
-  SessionsBucket,
-  SessionsVitalBucket,
-} from './sessions_search_responses';
+import { toSummedVitalAggregation, toWebVitals } from '../../../lib/helpers/web_vitals';
+import type { SessionsAggregations, SessionsBucket } from './sessions_search_responses';
 
-/** The vital as `toWebVitals` reads it: the samples, and those up to each rating threshold. */
-const toVitalAggregation = ({
-  samples,
-  good,
-  needsImprovement,
-  p75,
-}: SessionsVitalBucket): VitalAggregation => ({
-  doc_count: samples.value,
-  p75,
-  upToGood: { doc_count: good.value },
-  upToNeedsImprovement: { doc_count: good.value + needsImprovement.value },
-});
+/**
+ * One application from its sessions bucket, with the p75 of its vitals from `sessionsVitalsSearch`,
+ * which has none when the application is missing there, and its Session Apdex at its T, `null`
+ * when it can't be scored.
+ */
+export const toSessionsApplication = (
+  bucket: SessionsBucket,
+  p75s: Partial<Record<CoreWebVital, PercentilesAggregation>> | undefined,
+  rated: {
+    threshold: ApdexThreshold;
+    /** The ratings at a saved T, from `savedExperienceSearch`; the bucket's own at the default. */
+    savedRatings?: ExperienceAggregation;
+  } | null
+): WebApplicationSummary => {
+  const {
+    key,
+    startedSessions,
+    environments,
+    pageLoads,
+    jsErrors,
+    httpRequests,
+    failedHttpRequests,
+    lcp,
+    inp,
+    cls,
+    fcp,
+    ttfb,
+    lastSeen,
+    experience,
+  } = bucket;
+  const ratings = rated?.threshold.isDefault ? experience : rated?.savedRatings;
+  const experienceCounts = toExperienceCounts(ratings);
 
-/** One application from its sessions bucket. */
-export const toSessionsApplication = ({
-  key,
-  startedSessions,
-  environments,
-  pageLoads,
-  jsErrors,
-  httpRequests,
-  failedHttpRequests,
-  lcp,
-  inp,
-  cls,
-  fcp,
-  ttfb,
-  lastSeen,
-}: SessionsBucket): ApplicationSummary => ({
-  serviceName: key,
-  source: APPLICATION_SOURCE.otel,
-  environments: bucketKeys(environments),
-  pageLoads: { count: pageLoads.value },
-  sessions: { count: startedSessions.doc_count },
-  webVitals: toWebVitals({
-    lcp: toVitalAggregation(lcp),
-    inp: toVitalAggregation(inp),
-    cls: toVitalAggregation(cls),
-    fcp: toVitalAggregation(fcp),
-    ttfb: toVitalAggregation(ttfb),
-  }),
-  jsErrors: { count: jsErrors.value, perPageLoad: ratio(jsErrors.value, pageLoads.value) },
-  httpRequests: toHttpRequests(httpRequests.value, failedHttpRequests.value),
-  lastSeen: toLastSeen(lastSeen.value),
-});
+  return {
+    serviceName: key,
+    source: APPLICATION_SOURCE.otel,
+    applicationType: APPLICATION_TYPE.web,
+    environments: bucketKeys(environments),
+    pageLoads: { count: pageLoads.value },
+    sessions: { count: startedSessions.doc_count },
+    webVitals: toWebVitals({
+      lcp: toSummedVitalAggregation(lcp, p75s?.lcp),
+      inp: toSummedVitalAggregation(inp, p75s?.inp),
+      cls: toSummedVitalAggregation(cls, p75s?.cls),
+      fcp: toSummedVitalAggregation(fcp, p75s?.fcp),
+      ttfb: toSummedVitalAggregation(ttfb, p75s?.ttfb),
+    }),
+    experience: rated && {
+      score: experienceScore(experienceCounts),
+      counts: experienceCounts,
+      samples: toExperienceSamples(ratings),
+      ...rated.threshold,
+    },
+    jsErrors: { count: jsErrors.value, perPageLoad: ratio(jsErrors.value, pageLoads.value) },
+    httpRequests: toHttpRequests(httpRequests.value, failedHttpRequests.value),
+    lastSeen: toLastSeen(lastSeen.value),
+  };
+};
 
 /** The page loads of the sessions that started in each bucket. */
 export const toSessionsTimeSeries = (

@@ -12,5 +12,12 @@ export {
   SavedObjectsClient,
   SavedObjectsClientProvider,
   PointInTimeFinder,
+  getUnsupportedFindAggsReason,
 } from './src';
 export type { ISavedObjectsClientProvider } from './src';
+export type {
+  SavedObjectsFindResponseWithAcl,
+  SavedObjectsRepositoryFindInternalOptions,
+  SavedObjectsRepositoryGetInternalOptions,
+  SavedObjectWithAcl,
+} from './src/lib/internal_options';

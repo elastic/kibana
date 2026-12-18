@@ -10,8 +10,8 @@
 import fs from 'fs';
 import { escape } from 'he';
 import Path from 'path';
+import type { InfraFailureReason } from '@kbn/scout-reporting';
 import { getScoutFailures, type ScoutTestFailureExtended } from './get_scout_failures';
-import type { InfraFailureReason } from './infra_failure_rules';
 import type { ProcessReportsParams } from './process_reports_types';
 import { createFailureIssue, updateFailureIssue, updateSuiteIssue } from './report_failure';
 import { reportFailuresToEs } from './report_failures_to_es';

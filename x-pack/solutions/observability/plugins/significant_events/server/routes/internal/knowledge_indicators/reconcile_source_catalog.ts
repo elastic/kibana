@@ -6,14 +6,17 @@
  */
 
 import { union } from 'lodash';
-import type { KibanaRequest } from '@kbn/core/server';
-import { isNightshiftSupportedSpace, type NightshiftSource } from '@kbn/nightshift-shared';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type { NightshiftSource } from '@kbn/nightshift-shared';
 import type {
   SourceChangeEvent,
   SourceChangeListener,
   SourcesClient,
 } from '@kbn/nightshift-sources-plugin/server';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
+import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { WorkflowExecutionListItemDto } from '@kbn/workflows';
+import { nightshiftSpaceGate } from '../../../lib/assert_nightshift_space';
 import type { SignificantEventsMaintenanceState } from '../../../../common/maintenance/state_machine';
 import type { SignificantEventsMaintenanceService } from '../../../lib/maintenance/maintenance_service';
 import type { DetectionClient } from '../../../lib/significant_events/detections/detection_client';
@@ -23,20 +26,30 @@ import {
   type ISourceRunIdentity,
 } from '../../../lib/workflows/onboarding_workflow_client';
 import { listAllSources } from '../../utils/list_all_sources';
-import type { SourceKnowledgeStateClient } from '../../../lib/knowledge_indicators/source_knowledge_state';
+import type {
+  SourceKnowledgeState,
+  SourceKnowledgeStateClient,
+} from '../../../lib/knowledge_indicators/source_knowledge_state';
 import { StatusError } from '../../../lib/errors/status_error';
+
+const ONBOARDING_RESERVATION_MS = 5 * 60_000;
 
 interface OnboardingClient {
   cancelBySource: (args: ISourceRunIdentity & { request: KibanaRequest }) => Promise<unknown>;
   getNonTerminalExecutions?: (args: {
     request: KibanaRequest;
   }) => Promise<WorkflowExecutionListItemDto[]>;
+  getLatestExecution?: (
+    args: ISourceRunIdentity & { request: KibanaRequest }
+  ) => Promise<WorkflowExecutionListItemDto | undefined>;
+  isFullOnboardingRun?: (args: { id: string; request: KibanaRequest }) => Promise<boolean>;
 }
 
 type CatalogKiClient = Pick<
   KnowledgeIndicatorClient,
   | 'setSourceRulesEnabled'
   | 'findSourceIdsWithOwnedRules'
+  | 'findSourceIdsWithRulesInState'
   | 'getSourceIdsToReconcile'
   | 'deleteOwnedRules'
   | 'deleteAllQueries'
@@ -171,7 +184,7 @@ export async function retireDeletedSource({
   });
 }
 
-/** Invalidates an unapplied query revision before scheduling its replacement onboarding. */
+/** Invalidates an unapplied query revision and defers onboarding until reconciliation finishes. */
 export async function reconcileSourceRevision({
   source,
   sourcesClient,
@@ -188,8 +201,24 @@ export async function reconcileSourceRevision({
   sourceKnowledgeState: SourceKnowledgeStateClient;
   scheduleSourceOnboarding?: (source: NightshiftSource) => Promise<boolean>;
   request: KibanaRequest;
-}): Promise<void> {
-  await sourceKnowledgeState.runExclusive({
+}): Promise<(() => Promise<void>) | undefined> {
+  let latestExecutionPromise: Promise<WorkflowExecutionListItemDto | undefined> | undefined;
+  // A reset cancels the runs of the previous query, and a run cancelled this way stays listed as
+  // going until it winds down, so it must not pass for a run onboarding the new query.
+  let cancelledRunsOfPreviousRevision = false;
+  const loadLatestExecution = ({
+    id: sourceId,
+    slug: sourceSlug,
+  }: Pick<NightshiftSource, 'id' | 'slug'>): Promise<WorkflowExecutionListItemDto | undefined> => {
+    latestExecutionPromise ??=
+      onboardingClient?.getLatestExecution?.({
+        sourceId,
+        sourceSlug,
+        request,
+      }) ?? Promise.resolve(undefined);
+    return latestExecutionPromise;
+  };
+  const sourceToSchedule = await sourceKnowledgeState.runExclusive({
     sourceId: source.id,
     run: async (state, checkpoint) => {
       // Another edit may have committed while this event was waiting for a write to finish.
@@ -199,26 +228,244 @@ export async function reconcileSourceRevision({
         // Every writer establishes the checkpoint before persisting knowledge, so an absent
         // checkpoint means there is no previous revision to clean up.
         if (state.revision !== undefined) {
+          cancelledRunsOfPreviousRevision = true;
           await resetSourceKnowledge({ source: current, kiClient, onboardingClient, request });
         }
-        await checkpoint({ revision: current.esql_updated_at, onboardingScheduled: false });
+        await checkpoint({
+          revision: current.esql_updated_at,
+          onboardingScheduled: false,
+          onboardingReservedAt: null,
+        });
       }
-      if (
-        current.enabled &&
-        (isRevisionChanged || !state.onboardingScheduled) &&
-        scheduleSourceOnboarding
-      ) {
-        const runningSources = await loadRunningSources(onboardingClient, request);
-        if (runningSources.has(current.id)) {
-          throw new StatusError('Waiting for the previous onboarding execution to finish', 409);
+      if (!current.enabled) {
+        return;
+      }
+      return isRevisionChanged ||
+        !(await isOnboardingScheduled(state, () => loadLatestExecution(current)))
+        ? current
+        : undefined;
+    },
+  });
+  if (!sourceToSchedule || !scheduleSourceOnboarding) {
+    return;
+  }
+
+  return async () => {
+    // Before waiting: a run of this revision that is still going would otherwise fail this step
+    // until it ends, then leave a second run to be scheduled for the same query.
+    const latestRun = cancelledRunsOfPreviousRevision
+      ? undefined
+      : await loadLatestExecution(sourceToSchedule);
+    // A bulk action can start a run of one step only, which does not onboard the source.
+    if (
+      latestRun &&
+      isRunOfRevision(latestRun, sourceToSchedule.esql_updated_at) &&
+      (await onboardingClient?.isFullOnboardingRun?.({ id: latestRun.id, request }))
+    ) {
+      // Recorded as the reservation only once it completed, so later runs (a denied one, say)
+      // cannot make the source look unscheduled again. A run that is going may still fail or be
+      // cancelled, and a reservation would then keep the query from ever being onboarded: it is
+      // looked at again on the next reconcile instead.
+      if (latestRun.status === ExecutionStatus.COMPLETED) {
+        await recordRunOfRevision({
+          source: sourceToSchedule,
+          sourceKnowledgeState,
+          startedAt: Date.parse(latestRun.startedAt),
+        });
+      }
+      return;
+    }
+    const runningSources = await loadRunningSources(onboardingClient, request);
+    if (runningSources.has(sourceToSchedule.id)) {
+      throw new StatusError('Waiting for the previous onboarding execution to finish', 409);
+    }
+    const reservedAt = Date.now();
+    const reserved = await sourceKnowledgeState.runExclusive({
+      sourceId: sourceToSchedule.id,
+      run: async (state, checkpoint) => {
+        if (
+          state.revision !== sourceToSchedule.esql_updated_at ||
+          (await isOnboardingScheduled(state, () => loadLatestExecution(sourceToSchedule)))
+        ) {
+          return false;
         }
-        if (await scheduleSourceOnboarding(current)) {
-          await checkpoint({ onboardingScheduled: true });
-        }
+        await checkpoint({ onboardingReservedAt: reservedAt });
+        return true;
+      },
+    });
+    if (!reserved) {
+      return;
+    }
+
+    try {
+      if (await scheduleSourceOnboarding(sourceToSchedule)) {
+        return;
+      }
+    } catch (error) {
+      await clearOnboardingReservation({
+        source: sourceToSchedule,
+        sourceKnowledgeState,
+        reservedAt,
+      });
+      throw error;
+    }
+    await clearOnboardingReservation({
+      source: sourceToSchedule,
+      sourceKnowledgeState,
+      reservedAt,
+    });
+  };
+}
+
+const recordRunOfRevision = async ({
+  source,
+  sourceKnowledgeState,
+  startedAt,
+}: {
+  source: NightshiftSource;
+  sourceKnowledgeState: SourceKnowledgeStateClient;
+  startedAt: number;
+}): Promise<void> => {
+  await sourceKnowledgeState.runExclusive({
+    sourceId: source.id,
+    run: async (state, checkpoint) => {
+      const hasReservation =
+        state.onboardingReservedAt !== undefined && state.onboardingReservedAt !== null;
+      if (state.revision === source.esql_updated_at && !hasReservation) {
+        await checkpoint({ onboardingReservedAt: startedAt });
       }
     },
   });
-}
+};
+
+const clearOnboardingReservation = async ({
+  source,
+  sourceKnowledgeState,
+  reservedAt,
+}: {
+  source: NightshiftSource;
+  sourceKnowledgeState: SourceKnowledgeStateClient;
+  reservedAt: number;
+}): Promise<void> => {
+  await sourceKnowledgeState.runExclusive({
+    sourceId: source.id,
+    run: async (state, checkpoint) => {
+      if (state.revision === source.esql_updated_at && state.onboardingReservedAt === reservedAt) {
+        await checkpoint({ onboardingReservedAt: null });
+      }
+    },
+  });
+};
+
+/**
+ * Whether a run is onboarding the current query, or did: it started at or after the revision of the
+ * source query and is going or completed. A cancelled or failed run onboarded nothing, so it does
+ * not count. Continuous onboarding starts runs without a reservation, so the knowledge state alone
+ * cannot tell. A revision that is not a date never matches.
+ */
+const isRunOfRevision = (
+  execution: Pick<WorkflowExecutionListItemDto, 'startedAt' | 'status'> | undefined,
+  revision: string
+): boolean =>
+  execution !== undefined &&
+  (execution.status === ExecutionStatus.COMPLETED || !isTerminalStatus(execution.status)) &&
+  Date.parse(execution.startedAt) >= Date.parse(revision);
+
+const isOnboardingScheduled = async (
+  state: {
+    onboardingScheduled?: boolean;
+    onboardingReservedAt?: number | null;
+  },
+  loadLatestExecution: () => Promise<WorkflowExecutionListItemDto | undefined>
+): Promise<boolean> => {
+  if (state.onboardingScheduled) {
+    return true;
+  }
+  const { onboardingReservedAt } = state;
+  if (onboardingReservedAt === undefined || onboardingReservedAt === null) {
+    return false;
+  }
+  if (Date.now() - onboardingReservedAt < ONBOARDING_RESERVATION_MS) {
+    return true;
+  }
+  const latestExecution = await loadLatestExecution();
+  const latestStartedAt = latestExecution?.startedAt
+    ? Date.parse(latestExecution.startedAt)
+    : Number.NaN;
+  return latestStartedAt >= onboardingReservedAt;
+};
+
+/**
+ * Whether `reconcileSourceRevision` has anything to do for a source, decided from a state read
+ * without its lease: the query changed since the checkpoint, there is no checkpoint, or an enabled
+ * source still needs onboarding. The locked path checks again, so a stale read only moves the
+ * work to the next sweep.
+ */
+const needsRevisionReconcile = async ({
+  source,
+  state,
+  canSchedule,
+  onboardingClient,
+  request,
+}: {
+  source: NightshiftSource;
+  state: SourceKnowledgeState | undefined;
+  canSchedule: boolean;
+  onboardingClient?: OnboardingClient;
+  request: KibanaRequest;
+}): Promise<boolean> => {
+  if (state?.revision !== source.esql_updated_at) {
+    return true;
+  }
+  if (!source.enabled || !canSchedule) {
+    return false;
+  }
+  return !(await isOnboardingScheduled(state, async () =>
+    onboardingClient?.getLatestExecution?.({
+      sourceId: source.id,
+      sourceSlug: source.slug,
+      request,
+    })
+  ));
+};
+
+/**
+ * The sources that own a rule in the wrong state: on for a disabled source, or off for an enabled
+ * one while maintenance is not paused (a pause keeps those rules off on purpose). If the rule
+ * states cannot be read, every source that owns rules is returned, so it is toggled as before.
+ */
+const findSourceIdsWithMisalignedRules = async ({
+  sources,
+  ownedRuleSourceIds,
+  maintenanceState,
+  kiClient,
+  logger,
+}: {
+  sources: NightshiftSource[];
+  ownedRuleSourceIds: Set<string>;
+  maintenanceState: SignificantEventsMaintenanceState;
+  kiClient: Pick<CatalogKiClient, 'findSourceIdsWithRulesInState'>;
+  logger: Logger;
+}): Promise<Set<string>> => {
+  const owners = sources.filter(({ id }) => ownedRuleSourceIds.has(id));
+  const disabledIds = owners.filter(({ enabled }) => !enabled).map(({ id }) => id);
+  const enabledIds =
+    maintenanceState === 'paused'
+      ? []
+      : owners.filter(({ enabled }) => enabled).map(({ id }) => id);
+  try {
+    const [withRulesOn, withRulesOff] = await Promise.all([
+      kiClient.findSourceIdsWithRulesInState(disabledIds, true),
+      kiClient.findSourceIdsWithRulesInState(enabledIds, false),
+    ]);
+    return new Set([...withRulesOn, ...withRulesOff]);
+  } catch (error) {
+    logger.warn(
+      `Could not read the rule states of the sources, so every source that owns rules has them toggled: ${error}`
+    );
+    return new Set(owners.map(({ id }) => id));
+  }
+};
 
 /**
  * Applies the enabled flag of one source to its onboarding and owned rules. A disabled source has
@@ -243,7 +490,7 @@ export async function applySourceEnabled({
   request: KibanaRequest;
   /** The reconcile knows which runs are going and skips the cancel; the listener does not, so it cancels. */
   skipCancel?: boolean;
-  /** The reconcile knows which sources own rules and skips the toggle; the listener does not, so it toggles. */
+  /** The reconcile knows which sources' rules are out of line and skips the others; the listener does not, so it toggles. */
   skipRuleToggle?: boolean;
   sourceKnowledgeState?: SourceKnowledgeStateClient;
 }): Promise<void> {
@@ -262,19 +509,23 @@ export async function applySourceEnabled({
         cancelError = error;
       }
     }
-    await sourceKnowledgeState.runExclusive({
-      sourceId: source.id,
-      run: () =>
-        applySourceEnabled({
-          source,
-          kiClient,
-          onboardingClient,
-          getMaintenanceState,
-          request,
-          skipCancel: true,
-          skipRuleToggle,
-        }),
-    });
+    // The cancel already ran above, so the lease would only guard a rule toggle. Without one,
+    // taking it costs a read and two writes for nothing.
+    if (!skipRuleToggle) {
+      await sourceKnowledgeState.runExclusive({
+        sourceId: source.id,
+        run: () =>
+          applySourceEnabled({
+            source,
+            kiClient,
+            onboardingClient,
+            getMaintenanceState,
+            request,
+            skipCancel: true,
+            skipRuleToggle,
+          }),
+      });
+    }
     if (cancelError !== undefined) {
       throw cancelError;
     }
@@ -301,6 +552,10 @@ export async function applySourceEnabled({
 }
 
 /** Queues source changes and enables periodic recovery independently so either can survive a failure. */
+/** A delete, or an update that disables the source: changes that only take work down. */
+const isSourceTeardown = (event: SourceChangeEvent): boolean =>
+  event.type === 'deleted' || (event.type === 'updated' && !event.source.enabled);
+
 export const createSourceChangeListener =
   ({
     enqueueReconciliation,
@@ -318,10 +573,13 @@ export const createSourceChangeListener =
     syncScheduledDiscovery: (event: SourceChangeEvent) => Promise<void>;
   }): SourceChangeListener =>
   async (event) => {
-    // Every branch below installs or enables a workflow in the event's space, and Nightshift only
-    // runs in the default one. The source routes refuse other spaces already; this also covers a
-    // write made through `getSourcesClient()`.
-    if (!isNightshiftSupportedSpace(event.request.spaceId)) {
+    // Outside a space Nightshift runs in, only a teardown goes through: it retires the source's
+    // rules and disables onboarding, so a space set up while the multi-space flag was on can still
+    // be taken down after it is turned off. Anything that would enable work there is skipped. The
+    // source routes refuse other spaces already; this also covers a write made through
+    // `getSourcesClient()`.
+    const supportedSpace = await nightshiftSpaceGate.isSupportedSpace(event.request.spaceId);
+    if (!supportedSpace && !isSourceTeardown(event)) {
       return;
     }
     if (
@@ -337,7 +595,8 @@ export const createSourceChangeListener =
         sourceSlug: event.source.slug,
         request: event.request,
       }),
-      ensurePeriodicReconciliation(event.request),
+      // Periodic repair enables a workflow, so a teardown outside a Nightshift space leaves it out.
+      supportedSpace ? ensurePeriodicReconciliation(event.request) : Promise.resolve(),
       syncContinuousOnboarding(event),
       syncScheduledDiscovery(event),
     ]);
@@ -361,6 +620,8 @@ export const createSourceChangeListener =
  * space's catalog only.
  * Ids that still have knowledge indicators, owned rules or a knowledge state object but
  * no catalog row are then retired.
+ * The knowledge states and rule states are read first, without leases, so a source with
+ * nothing to do takes no lease and a sweep where nothing changed writes nothing.
  */
 export async function reconcileSourceCatalog({
   sourcesClient,
@@ -372,6 +633,7 @@ export async function reconcileSourceCatalog({
   scheduleSourceOnboarding,
   maxScheduled,
   getDetectionClient,
+  logger,
 }: {
   sourcesClient: SourcesClient;
   kiClient: CatalogKiClient;
@@ -387,6 +649,8 @@ export async function reconcileSourceCatalog({
   maxScheduled?: number;
   maintenanceService: Pick<SignificantEventsMaintenanceService, 'getState'>;
   request: KibanaRequest;
+  /** Reports a failed state read, after which the sweep falls back to taking every lease. */
+  logger: Logger;
 }): Promise<{ sources: NightshiftSource[]; reconcileIds: string[] }> {
   // Listed before the catalog, so a source created during the sweep can't pass for an orphan.
   const stateSourceIds = await sourceKnowledgeState?.listSourceIds();
@@ -414,14 +678,42 @@ export async function reconcileSourceCatalog({
     : undefined;
   const catalogIds = new Set(sources.map((source) => source.id));
   const ownedRuleSourceIds = new Set(ownedRuleIds);
+  // Read without the leases, so a sweep where nothing changed writes nothing. If the read fails,
+  // every source takes the locked path, as if none had a state object.
+  const [states, misalignedRuleSourceIds] = await Promise.all([
+    sourceKnowledgeState?.getStates([...catalogIds]).catch((error) => {
+      logger.warn(
+        `Could not read the knowledge states of the sources, so every source takes its lease: ${error}`
+      );
+      return new Map<string, SourceKnowledgeState>();
+    }),
+    // Only these sources need their rules toggled, so only they take the second lease.
+    findSourceIdsWithMisalignedRules({
+      sources,
+      ownedRuleSourceIds,
+      maintenanceState,
+      kiClient,
+      logger,
+    }),
+  ]);
 
   // One failing source must not leave the others' rules firing or skip the steps below, so
   // failures are collected and thrown once everything else ran.
   const failures: unknown[] = [];
   for (const source of sources) {
     try {
-      if (sourceKnowledgeState) {
-        await reconcileSourceRevision({
+      let scheduleOnboarding: (() => Promise<void>) | undefined;
+      if (
+        sourceKnowledgeState &&
+        (await needsRevisionReconcile({
+          source,
+          state: states?.get(source.id),
+          canSchedule: scheduleWithinBudget !== undefined,
+          onboardingClient,
+          request,
+        }))
+      ) {
+        scheduleOnboarding = await reconcileSourceRevision({
           source,
           sourcesClient,
           kiClient,
@@ -439,8 +731,9 @@ export async function reconcileSourceCatalog({
         request,
         sourceKnowledgeState,
         skipCancel: !runningSources.has(source.id),
-        skipRuleToggle: !ownedRuleSourceIds.has(source.id),
+        skipRuleToggle: !misalignedRuleSourceIds.has(source.id),
       });
+      await scheduleOnboarding?.();
     } catch (error) {
       if (!isRetryableConflict(error)) {
         failures.push(error);
@@ -459,7 +752,9 @@ export async function reconcileSourceCatalog({
       try {
         await onboardingClient.cancelBySource({ ...runningSource, request });
       } catch (error) {
-        failures.push(error);
+        if (!isRetryableConflict(error)) {
+          failures.push(error);
+        }
       }
     }
   }
@@ -500,9 +795,16 @@ export async function reconcileSourceCatalog({
   return { sources, reconcileIds: survivingReconcileIds };
 }
 
-/** A 409 means a held lease or a cancelled run still winding down, which the next sweep retries. */
+/**
+ * A 409, or a Task Manager task that is already running, means a held lease or a cancelled run
+ * still winding down, which the next sweep retries. An aggregate is retryable only when every
+ * error in it is.
+ */
 export const isRetryableConflict = (error: unknown): boolean =>
-  error instanceof StatusError && error.statusCode === 409;
+  error instanceof AggregateError
+    ? error.errors.every(isRetryableConflict)
+    : (error instanceof StatusError && error.statusCode === 409) ||
+      error instanceof TaskAlreadyRunningError;
 
 /** The sources with a run going, by source id. A run carries the slug its source had at the time. */
 async function loadRunningSources(

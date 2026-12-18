@@ -16,6 +16,7 @@ import {
   VISUALIZATION_ATTACHMENT_TYPE,
   getEffectiveRenderer,
   isCustomContentVisualization,
+  isAgentEditableVisualization,
   readAttachmentQueries,
   type VisualizationAttachmentData,
   type VisualizationRenderer,
@@ -89,7 +90,7 @@ const dataQueriesField = lazySchema(() =>
   customContentDataQueriesSchema
     .optional()
     .describe(
-      '(custom content only) The panel\'s queries by position, for a panel that shows live data: one entry per query. A new panel needs this or "removeAllQueries". Each entry describes what ONE query returns, in words (not the layout, which stays in "query"), or gives one ready to use; the template reads the first as rows and the n-th as queries[n].rows. On an update an entry with a description regenerates the query at its position, one with esql replaces it, {} keeps it, and an entry past the current queries adds one; queries not listed are kept. Omit it to keep every query. Never pass an ES|QL query you wrote yourself.'
+      '(custom content only) The panel\'s queries by position, for a panel that shows live data: one entry per query. A new panel needs this or "removeAllQueries". Each entry describes what ONE query returns, in words (not the layout, which stays in "query"), or gives one ready to use; the template reads the first as rows and the n-th as queries[n].rows. On an update an entry with a description regenerates the query at its position, one with esql replaces it, {} keeps it, {"remove": true} removes it (the later queries move up and the template follows), and an entry past the current queries adds one; queries not listed are kept, and positions refer to the current queries. Omit it to keep every query. Never pass an ES|QL query you wrote yourself.'
     )
 );
 
@@ -110,11 +111,13 @@ const optionalChartTypeField = z
     '(optional) A Lens chart type used only as a styling hint. Omit it when no Lens chart type represents the requested form.'
   );
 
-const lensTargetSchema = z.object({
-  type: z.literal('lens').describe('A new standard Lens chart (the common case).'),
-  chartType: requiredChartTypeField,
-  esql: optionalEsqlField,
-});
+const lensTargetSchema = lazySchema(() =>
+  z.object({
+    type: z.literal('vis').describe('A new standard Lens chart (the common case).'),
+    chartType: requiredChartTypeField,
+    esql: optionalEsqlField,
+  })
+);
 
 const vegaTargetSchema = z.object({
   type: z
@@ -177,7 +180,7 @@ const targetSchema = lazySchema(() =>
       attachmentTargetSchema,
     ])
     .describe(
-      'What to build, discriminated by "type": a new "lens", "vega" or "custom_content" visualization, or an "attachment" update of an existing one. Each type accepts only the fields that apply to it.'
+      'What to build, discriminated by "type": a new "vis" (Lens), "vega" or "custom_content" visualization, or an "attachment" update of an existing one. Each type accepts only the fields that apply to it.'
     )
 );
 
@@ -252,9 +255,16 @@ type CreateVisualizationTarget = z.output<typeof targetSchema>;
  * Flattens the discriminated `target` into the handful of values the handler works with.
  * Leftover `esql: null` or `esql: ""` is treated as omitted (generate / keep), not as "no data".
  */
+const RENDERER_BY_TARGET_TYPE = {
+  vis: 'lens',
+  vega: 'vega',
+  custom_content: 'custom_content',
+} as const satisfies Record<string, VisualizationRenderer>;
+
 const readTarget = (target: CreateVisualizationTarget) => ({
   attachmentId: target.type === 'attachment' ? target.attachment_id : undefined,
-  requestedRenderer: target.type === 'attachment' ? undefined : target.type,
+  requestedRenderer:
+    target.type === 'attachment' ? undefined : RENDERER_BY_TARGET_TYPE[target.type],
   chartType: target.type === 'custom_content' ? undefined : target.chartType,
   esql: target.type === 'custom_content' ? undefined : target.esql || undefined,
   dataQueries:
@@ -276,11 +286,11 @@ export const createVisualizationTool = (): BuiltinToolDefinition<
     description: `Create or update a visualization from a natural language description. Supports BOTH standard Lens charts AND custom Vega-Lite visualizations (the Vega-Lite grammar only — NOT full Vega). Prefer this tool over telling the user a chart cannot be built whenever the request fits Lens or Vega-Lite; you do not author Vega specs by hand or ask the user to paste anything. If a request genuinely needs full Vega (custom signals/interactivity, imperative transforms, or bespoke rendering), it is not supported yet — be honest with the user and offer alternatives instead of producing a broken chart.
 
 You say what to build via "target", discriminated by "target.type":
-- "lens" for a standard Lens chart; requires "chartType" (${Object.values(SupportedChartType).join(
+- "vis" for a standard Lens chart; requires "chartType" (${Object.values(SupportedChartType).join(
       ', '
     )}).
 - "vega" for a custom Vega-Lite specification when no Lens chart type can express the request, e.g. small multiples / faceting, layered or combination charts (bars plus an overlaid line), scatter / bubble plots with an encoded size dimension, or custom tooltips/encodings. "chartType" is optional for Vega and acts only as a styling hint.
-- "custom_content" for an HTML/CSS layout neither chart grammar can express — a KPI scorecard with status badges, a health or status board, a panel mixing narrative text with live values. The HTML is generated server-side from your natural-language "query"; never author markup yourself. Always say whether the panel has data, since there is no default: "dataQueries" for live data, one entry per query, each describing what that query returns (the template reads the first as rows and the n-th as queries[n].rows, and "query" stays the layout), or "removeAllQueries": true when the panel genuinely has no data (a banner, a legend, a note). Put an ES|QL query the user supplied on its "dataQueries" entry as "esql".
+- "custom_content" for an HTML/CSS layout neither chart grammar can express — a KPI scorecard with status badges, a health or status board, a panel mixing narrative text with live values. The HTML is generated server-side from your natural-language "query"; never author markup yourself. Always say whether the panel has data, since there is no default: "dataQueries" for live data, one entry per query, each describing what that query returns (the template reads the first as rows and the n-th as queries[n].rows, and "query" stays the layout), or "removeAllQueries": true when the panel genuinely has no data (a banner without images, a legend, a note). Put an ES|QL query the user supplied on its "dataQueries" entry as "esql". It cannot show images from a URL: say so, and offer a dashboard with a markdown panel for them.
 - "attachment" with "attachment_id" to update an existing visualization; edits keep its renderer. "chartType" is optional on updates. For Lens and Vega use "esql" to supply a query and omit it to keep the stored one. For a custom content edit, layout, copy and style edits (colors, sizes, wording) keep the stored queries, so pass no "dataQueries". An edit that needs different data (a new measure, grouping, filter or time window, for example "also show the average bytes") needs a "dataQueries" entry at the position of the query to change: without it the stored query is kept and the new data can never appear. {} keeps a query, unlisted queries are kept, and "removeAllQueries": true removes every query.
 
 Only pass "time_range" when the user explicitly named a time window (e.g. "last 7 days", "May 20–24"). Do not set it otherwise: create applies a data-aware default, and edits keep the existing range.
@@ -325,6 +335,11 @@ Ground first: make sure the target index exists and every field you reference is
           }
 
           existingData = latestVersion.data as VisualizationAttachmentData;
+          if (!isAgentEditableVisualization(existingData)) {
+            throw new Error(
+              `Visualization attachment "${attachmentId}" is not backed by ES|QL, so it cannot be edited. Ask the user before recreating it as a new ES|QL visualization with the change applied.`
+            );
+          }
           logger.debug(`Loaded existing visualization from attachment ${attachmentId}`);
         }
 
@@ -332,7 +347,7 @@ Ground first: make sure the target index exists and every field you reference is
         // otherwise the target type names it.
         const renderer: VisualizationRenderer = existingData
           ? getEffectiveRenderer(existingData)
-          : requestedRenderer ?? 'lens';
+          : (requestedRenderer ?? 'lens');
 
         if ((dataQueries || removeAllQueries) && renderer !== 'custom_content') {
           throw new Error(
@@ -381,7 +396,7 @@ Ground first: make sure the target index exists and every field you reference is
               esqlQueries: readAttachmentQueries(existingData),
               template: existingTemplate,
             },
-            timeRange: requestedTimeRange,
+            timeRange: requestedTimeRange ?? existingData?.time_range,
             modelProvider,
             logger,
             events,
@@ -436,6 +451,8 @@ Ground first: make sure the target index exists and every field you reference is
             visualization: validatedConfig,
             chart_type: selectedChartType,
             esql: esqlQuery,
+            ...(existingData &&
+              'panel_settings' in existingData && { panel_settings: existingData.panel_settings }),
           };
           selectedChartTypeForResult = selectedChartType;
         }
@@ -453,6 +470,10 @@ Ground first: make sure the target index exists and every field you reference is
           if (timeRange) {
             visualizationData.time_range = { from: timeRange.from, to: timeRange.to };
           }
+        }
+
+        if (existingData?.context) {
+          visualizationData.context = existingData.context;
         }
 
         // Step 4: Persist as an attachment so the agent can render it inline
@@ -525,7 +546,7 @@ Ground first: make sure the target index exists and every field you reference is
           : {
               renderer: visualizationData.renderer,
               visualization: visualizationData.visualization,
-              esql: visualizationData.esql,
+              esql: visualizationData.esql ?? '',
               ...(selectedChartTypeForResult && { chart_type: selectedChartTypeForResult }),
               ...(visualizationData.time_range && { time_range: visualizationData.time_range }),
               ...attachmentRef,

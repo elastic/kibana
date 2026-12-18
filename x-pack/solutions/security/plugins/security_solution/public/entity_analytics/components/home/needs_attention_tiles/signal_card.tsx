@@ -23,7 +23,23 @@ import { useElasticChartsTheme } from '@kbn/charts-theme';
 import { i18n } from '@kbn/i18n';
 
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
-import type { SignalCardData, TileDeltaFailure } from './data';
+import type { SignalCardData } from './data';
+import {
+  COMPARISON_FAILURE_TOOLTIP,
+  COMPARISON_UNAVAILABLE,
+  formatDelta,
+  formatTileNumber,
+  getDeltaDescription,
+  getNotEnoughHistoryTooltip,
+  getTrendReversedBadgeColors,
+  getVsPreviousPeriod,
+  notEnoughHistory,
+} from '../../needs_attention/signal_delta';
+import {
+  CHANGE_SKELETON_LABEL,
+  COUNT_SKELETON_LABEL,
+  NOT_AVAILABLE,
+} from '../../needs_attention/translations';
 
 export interface SignalCardProps {
   card: SignalCardData;
@@ -52,63 +68,6 @@ const SELECTED_DOT_SIZE = 20;
 /** How far the dot sits outside the filter icon's top-right corner. */
 const SELECTED_DOT_OFFSET = 8;
 
-const TREND_UPWARD = '\u{2191}';
-const TREND_DOWNWARD = '\u{2193}';
-const TREND_NONE = '=';
-
-const notEnoughHistory = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.deltaNoHistory',
-  { defaultMessage: 'Not enough history' }
-);
-
-/** What a screen reader hears for the same note: the visible text is shorter. */
-const notEnoughHistoryDescription = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.deltaNoHistoryDescription',
-  { defaultMessage: 'Not enough history to compare' }
-);
-
-/** How much history the comparison needs: this period and the one before it. */
-const HISTORY_NEEDED: Record<TimeRange, string> = {
-  '24h': i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.history24h', {
-    defaultMessage: '48 hours',
-  }),
-  '7d': i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.history7d', {
-    defaultMessage: '14 days',
-  }),
-  '30d': i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.history30d', {
-    defaultMessage: '60 days',
-  }),
-};
-
-const getNotEnoughHistoryTooltip = (timeRange: TimeRange) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.deltaNoHistoryTip', {
-    defaultMessage:
-      'Comparing needs twice the selected range of history: this period and the one before it. The comparison will be available after {duration} of data.',
-    values: { duration: HISTORY_NEEDED[timeRange] },
-  });
-
-const COMPARISON_UNAVAILABLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.comparisonUnavailable',
-  { defaultMessage: 'Comparison unavailable' }
-);
-
-const COMPARISON_FAILURE_TOOLTIP: Record<TileDeltaFailure, string> = {
-  delta: i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.comparisonFailedTip',
-    { defaultMessage: "Couldn't load the previous period to compare with." }
-  ),
-  history: i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.historyCheckFailedTip',
-    { defaultMessage: "Couldn't check how much history is available to compare with." }
-  ),
-};
-
-const getVsPreviousPeriod = (timeRange: TimeRange) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.vsPreviousWindow', {
-    defaultMessage: 'vs. previous {window}',
-    values: { window: timeRange },
-  });
-
 /** Matches Elastic Charts metric title/subtitle truncation (line clamp). */
 const metricLineClamp = (maxLines: number) => css`
   overflow: hidden;
@@ -119,83 +78,6 @@ const metricLineClamp = (maxLines: number) => css`
   white-space: pre-line;
   min-inline-size: 0;
 `;
-
-interface TrendBadgeColors {
-  backgroundColor: string;
-  textColor: string;
-  icon: string;
-}
-
-/**
- * Lens CompareTo secondary-metric palette with Trend reversed: for these tiles an increase is
- * bad (red) and a decrease is good (green); no change is grey.
- */
-const getTrendReversedBadgeColors = (
-  delta: number,
-  euiTheme: ReturnType<typeof useEuiTheme>['euiTheme']
-): TrendBadgeColors => {
-  if (delta === 0) {
-    return {
-      backgroundColor: euiTheme.colors.backgroundLightText,
-      textColor: euiTheme.colors.textParagraph,
-      icon: TREND_NONE,
-    };
-  }
-  return delta < 0
-    ? {
-        backgroundColor: euiTheme.colors.backgroundLightSuccess,
-        textColor: euiTheme.colors.textSuccess,
-        icon: TREND_DOWNWARD,
-      }
-    : {
-        backgroundColor: euiTheme.colors.backgroundLightDanger,
-        textColor: euiTheme.colors.textDanger,
-        icon: TREND_UPWARD,
-      };
-};
-
-/** From this size on, a tile number is shortened: precision at that scale does not help triage. */
-const COMPACT_NUMBER_FROM = 10_000;
-
-/** A tile number: exact below 10,000 (`5,678`), shortened from there (`10K`, `10.5K`, `1.2M`). */
-const formatTileNumber = (value: number): string =>
-  Math.abs(value) >= COMPACT_NUMBER_FROM
-    ? // Kibana's locale rather than the browser's, so the suffix matches the UI language (`K`, not en-GB `k`).
-      new Intl.NumberFormat(i18n.getLocale(), {
-        notation: 'compact',
-        maximumFractionDigits: 1,
-      }).format(value)
-    : value.toLocaleString();
-
-/** Delta text formatted like the main number, e.g. `+3`, `+1,627` or `+10.5K`. */
-const formatDelta = (delta: number): string => `${delta > 0 ? '+' : ''}${formatTileNumber(delta)}`;
-
-/** What the delta row says, for a screen reader: the signed change, or that the history is too short. */
-const getDeltaDescription = (
-  shownDelta: number | undefined,
-  showNoHistory: boolean
-): string | undefined => {
-  if (shownDelta === undefined) return showNoHistory ? notEnoughHistoryDescription : undefined;
-  if (shownDelta === 0) {
-    return i18n.translate(
-      'xpack.securitySolution.entityAnalytics.facelift.signalCard.ariaLabelNoChange',
-      {
-        defaultMessage: 'No change compared with the previous period',
-      }
-    );
-  }
-  // Exact, even where the badge shortens it.
-  const amount = Math.abs(shownDelta).toLocaleString();
-  return shownDelta > 0
-    ? i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.ariaLabelUp', {
-        defaultMessage: 'Up {amount} compared with the previous period',
-        values: { amount },
-      })
-    : i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.ariaLabelDown', {
-        defaultMessage: 'Down {amount} compared with the previous period',
-        values: { amount },
-      });
-};
 
 const DeltaLabel: React.FC<{ text: string; testSubj?: string }> = ({
   text,
@@ -399,11 +281,11 @@ const Sparkline: React.FC<{ values: number[]; title: string }> = ({ values, titl
   const yDomain = useMemo(() => ({ min: 0, max: Math.max(1, ...values) }), [values]);
 
   const ariaLabel = i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.trendA11yTitle',
+    'xpack.securitySolution.entityAnalytics.needsAttention.trendA11yTitle',
     { defaultMessage: '{title} over the selected time range.', values: { title } }
   );
   const ariaDescription = i18n.translate(
-    'xpack.securitySolution.entityAnalytics.facelift.signalCard.trendA11yDescription',
+    'xpack.securitySolution.entityAnalytics.needsAttention.trendA11yDescription',
     {
       defaultMessage: 'A step chart of {title} from {first} to {last}. Peak {peak}.',
       values: {
@@ -459,31 +341,16 @@ const Sparkline: React.FC<{ values: number[]; title: string }> = ({ values, titl
 };
 
 const filterTableTooltip = (title: string) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.filterTooltip', {
+  i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.filterTooltip', {
     defaultMessage: 'Filter table: {title}',
     values: { title },
   });
 
 const unfilterTableTooltip = (title: string) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.facelift.signalCard.unfilterTooltip', {
+  i18n.translate('xpack.securitySolution.entityAnalytics.needsAttention.unfilterTooltip', {
     defaultMessage: 'Unfilter table: {title}',
     values: { title },
   });
-
-const NOT_AVAILABLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.notAvailable',
-  { defaultMessage: 'N/A' }
-);
-
-/** What a screen reader calls the skeletons while the tile loads. */
-const COUNT_SKELETON_LABEL = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.countSkeletonLabel',
-  { defaultMessage: 'Count' }
-);
-const CHANGE_SKELETON_LABEL = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.facelift.signalCard.changeSkeletonLabel',
-  { defaultMessage: 'Change' }
-);
 
 /** Where the count will be while it loads. */
 const CountSkeleton: React.FC = () => {
@@ -566,15 +433,15 @@ export const SignalCard: React.FC<SignalCardProps> = ({ card, selected, timeRang
   const tileBackground = selected
     ? euiTheme.colors.backgroundBasePrimary
     : emphasized
-    ? euiTheme.colors.backgroundBaseSubdued
-    : euiTheme.colors.backgroundBasePlain;
+      ? euiTheme.colors.backgroundBaseSubdued
+      : euiTheme.colors.backgroundBasePlain;
   const activeBorder = euiTheme.colors.borderStrongPrimary;
   const hoverBorder = euiTheme.colors.borderBaseProminent;
   const borderColor = selected
     ? activeBorder
     : emphasized
-    ? hoverBorder
-    : euiTheme.colors.borderBasePlain;
+      ? hoverBorder
+      : euiTheme.colors.borderBasePlain;
 
   const { delta, trend } = card;
   // Each part that is still loading has a skeleton or no line, and the tile gets one progress bar.
@@ -652,7 +519,8 @@ export const SignalCard: React.FC<SignalCardProps> = ({ card, selected, timeRang
         overflow: hidden;
         position: relative;
         z-index: ${selected || emphasized ? 2 : 1};
-        transition: border-color ${euiTheme.animation.fast} ${euiTheme.animation.resistance},
+        transition:
+          border-color ${euiTheme.animation.fast} ${euiTheme.animation.resistance},
           background-color ${euiTheme.animation.fast} ${euiTheme.animation.resistance};
 
         /* A ring on the tile's own outline: painted above its children (the sparkline), so it

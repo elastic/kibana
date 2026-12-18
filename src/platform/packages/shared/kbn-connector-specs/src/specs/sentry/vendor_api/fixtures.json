@@ -1,0 +1,182 @@
+{
+  "createAlert": {
+    "input": [
+      {
+        "project": "backend",
+        "triggers": [
+          "first_seen_event"
+        ],
+        "actions": [
+          {
+            "type": "email",
+            "config": {
+              "targetType": "issue_owners"
+            },
+            "data": {
+              "fallthroughType": "ActiveMembers"
+            }
+          }
+        ],
+        "filters": [
+          {
+            "type": "issue_priority_greater_or_equal",
+            "comparison": 75
+          }
+        ]
+      },
+      {
+        "monitorIds": [
+          "1234"
+        ],
+        "triggers": [
+          "first_seen_event"
+        ],
+        "actions": [
+          {
+            "type": "email",
+            "config": {
+              "targetType": "issue_owners"
+            },
+            "data": {
+              "fallthroughType": "ActiveMembers"
+            }
+          }
+        ],
+        "filters": [
+          {
+            "type": "issue_priority_greater_or_equal",
+            "comparison": 75
+          }
+        ]
+      }
+    ],
+    "responses": [
+      {
+        "method": "GET",
+        "path": "/organizations/{organization_id_or_slug}/detectors/",
+        "status": 200,
+        "body": [
+          {
+            "id": "5",
+            "projectId": "2",
+            "name": "Issue Stream",
+            "type": "issue_stream",
+            "enabled": true,
+            "workflowIds": [],
+            "dateCreated": "2026-12-01T00:00:00Z",
+            "dateUpdated": "2026-12-01T00:00:00Z",
+            "dataSources": null,
+            "conditionGroup": null,
+            "config": {}
+          }
+        ]
+      }
+    ],
+    "looseInputs": {
+      "reason": "Each action type and each filter type has its own schema, so the spec's actions and filter conditions are a oneOf of one schema per type, and the strictness check compares the input with only one of them (webhook for actions; issue_priority_greater_or_equal and seer_activity_trigger for comparison). The input takes the action types the spec lists and leaves config, data and comparison to Sentry, which validates them per type.",
+      "inputs": [
+        "actions.type",
+        "filters.comparison"
+      ]
+    }
+  },
+  "updateAlert": {
+    "input": {
+      "actions": [
+        {
+          "type": "email",
+          "config": {
+            "targetType": "issue_owners"
+          },
+          "data": {
+            "fallthroughType": "ActiveMembers"
+          }
+        }
+      ],
+      "filters": [
+        {
+          "type": "issue_priority_greater_or_equal",
+          "comparison": 75
+        }
+      ]
+    },
+    "responses": [
+      {
+        "method": "GET",
+        "path": "/organizations/{organization_id_or_slug}/workflows/{workflow_id}/",
+        "status": 200,
+        "body": {
+          "id": "1",
+          "name": "New issues in backend",
+          "type": "alert",
+          "organizationId": "1",
+          "createdBy": "1",
+          "dateCreated": "2026-12-01T00:00:00Z",
+          "dateUpdated": "2026-12-01T00:00:00Z",
+          "triggers": {
+            "id": "10",
+            "organizationId": "1",
+            "logicType": "any-short",
+            "conditions": [
+              {
+                "id": "11",
+                "type": "first_seen_event",
+                "comparison": true,
+                "conditionResult": true
+              }
+            ],
+            "actions": []
+          },
+          "actionFilters": [
+            {
+              "id": "20",
+              "organizationId": "1",
+              "logicType": "all",
+              "conditions": [
+                {
+                  "id": "21",
+                  "type": "issue_priority_greater_or_equal",
+                  "comparison": 75,
+                  "conditionResult": true
+                }
+              ],
+              "actions": [
+                {
+                  "id": "30",
+                  "type": "email",
+                  "integrationId": null,
+                  "data": {
+                    "fallthroughType": "ActiveMembers"
+                  },
+                  "config": {
+                    "targetType": "issue_owners",
+                    "targetIdentifier": null,
+                    "targetDisplay": null
+                  },
+                  "status": "active"
+                }
+              ]
+            }
+          ],
+          "environment": null,
+          "config": {
+            "frequency": 30
+          },
+          "detectorIds": [
+            "5"
+          ],
+          "enabled": true,
+          "lastTriggered": null,
+          "owner": null
+        }
+      }
+    ],
+    "looseInputs": {
+      "reason": "Each action type and each filter type has its own schema, so the spec's actions and filter conditions are a oneOf of one schema per type, and the strictness check compares the input with only one of them (webhook for actions; issue_priority_greater_or_equal and seer_activity_trigger for comparison). The input takes the action types the spec lists and leaves config, data and comparison to Sentry, which validates them per type.",
+      "inputs": [
+        "actions.type",
+        "filters.comparison"
+      ]
+    }
+  }
+}

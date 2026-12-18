@@ -17,7 +17,8 @@ const ALERT_FIELDS_TIME_FILTER = {
 
 export const getAlertFieldsFromIndexFetcher = async (
   indexPatternsFetcher: IndexPatternsFetcher,
-  indices: string[]
+  indices: string[],
+  includeEmptyFields = false
 ): Promise<FieldDescriptor[]> => {
   if (!indices || indices.length === 0) {
     return [];
@@ -28,8 +29,9 @@ export const getAlertFieldsFromIndexFetcher = async (
       pattern: indices,
       metaFields: ['_id', '_index'],
       fieldCapsOptions: { allow_no_indices: true },
-      includeEmptyFields: false,
-      indexFilter: ALERT_FIELDS_TIME_FILTER,
+      includeEmptyFields,
+      // The time filter drops fields without recent data, so skip it when empty fields are wanted
+      ...(includeEmptyFields ? {} : { indexFilter: ALERT_FIELDS_TIME_FILTER }),
     });
 
     return result.fields;

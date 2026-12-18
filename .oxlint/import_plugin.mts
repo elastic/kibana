@@ -35,7 +35,7 @@ const IMPORT_PLUGIN_RULES = [
 ] as const;
 
 export const importPluginOverrides: OxlintOverride[] = [
-  // @kbn/eslint-config javascript.js
+  // Ported from the former @kbn/eslint-config javascript.js
   {
     files: ['**/*.{js,mjs}'],
     rules: {
@@ -49,7 +49,7 @@ export const importPluginOverrides: OxlintOverride[] = [
       'import/no-dynamic-require': 'error',
     },
   },
-  // @kbn/eslint-config typescript.js
+  // Ported from the former @kbn/eslint-config typescript.js
   {
     files: ['**/*.{ts,tsx}'],
     rules: {
@@ -103,7 +103,6 @@ export const importPluginOverrides: OxlintOverride[] = [
       '**/playwright.v2.config.ts',
       '**/*.playwright.config.ts',
       '**/parallel.playwright.config.ts',
-      'x-pack/platform/packages/shared/isomer/isomer-components/isomer_studio.config.ts',
       'x-pack/platform/packages/shared/isomer/isomer-components/isomer_studio_fonts.ts',
     ],
     rules: {
@@ -122,7 +121,6 @@ export const importPluginOverrides: OxlintOverride[] = [
   {
     // Files that run AFTER node version check and are not also transpiled with babel
     files: [
-      '**/.eslintrc.js',
       'packages/kbn-eslint-plugin-eslint/**/*',
       'x-pack/gulpfile.js',
       'x-pack/scripts/*.js',
@@ -171,6 +169,7 @@ export const importPluginOverrides: OxlintOverride[] = [
     files: inDirs([
       'x-pack/solutions/security/packages/test-api-clients',
       'x-pack/solutions/security/packages/kbn-security-evals-matrix',
+      'x-pack/solutions/security/packages/kbn-security-mock-llm-server',
       'x-pack/solutions/security/packages/kbn-test-suites-xpack-security-endpoint',
     ]),
     rules: {
@@ -208,9 +207,9 @@ export const importPluginOverrides: OxlintOverride[] = [
       'x-pack/platform/test/security_functional',
       'x-pack/platform/plugins/shared/spaces',
       'x-pack/platform/test/spaces_api_integration',
-      'src/platform/plugins/shared/workflows_management',
-      'src/platform/plugins/shared/workflows_execution_engine',
-      'src/platform/plugins/shared/workflows_extensions',
+      'x-pack/platform/plugins/shared/workflows_management',
+      'x-pack/platform/plugins/shared/workflows_execution_engine',
+      'x-pack/platform/plugins/shared/workflows_extensions',
       'src/platform/packages/shared/kbn-workflows',
       'src/platform/packages/shared/kbn-workflows-ui',
     ]),
@@ -298,10 +297,10 @@ export const importPluginOverrides: OxlintOverride[] = [
   {
     // Workflows front end and common files
     files: inDirs([
-      'src/platform/plugins/shared/workflows_management/public',
-      'src/platform/plugins/shared/workflows_management/common',
-      'src/platform/plugins/shared/workflows_extensions/public',
-      'src/platform/plugins/shared/workflows_extensions/common',
+      'x-pack/platform/plugins/shared/workflows_management/public',
+      'x-pack/platform/plugins/shared/workflows_management/common',
+      'x-pack/platform/plugins/shared/workflows_extensions/public',
+      'x-pack/platform/plugins/shared/workflows_extensions/common',
       'src/platform/packages/shared/kbn-workflows',
       'src/platform/packages/shared/kbn-workflows-ui',
     ]),
@@ -338,6 +337,7 @@ export const importPluginOverrides: OxlintOverride[] = [
         'kbn-evals-suite-alerts-rag',
         'kbn-evals-suite-attack-discovery-fp-tp',
         'kbn-evals-suite-attack-discovery',
+        'kbn-evals-suite-attack-discovery-worker',
         'kbn-evals-suite-hunt-watch',
         'kbn-evals-suite-lead-generation',
         'kbn-evals-suite-security-alert-triage',

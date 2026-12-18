@@ -72,23 +72,6 @@ export type {
   SignificantEventsAvailabilityResponse,
 } from './significant_events_availability';
 
-export { RELAY_APP_CONNECTION_STATUS } from './slack_app/types';
-export type {
-  RelayAppConnectionStatus,
-  SlackAppAvailableChannelsResponse,
-  SlackAppBindChannelResponse,
-  SlackAppBindingsResponse,
-  SlackAppConfirmResponse,
-  SlackAppConnectResponse,
-  SlackAppDisconnectResponse,
-  SlackAppStatusResponse,
-  SlackAppUnbindChannelResponse,
-  SlackAppWorkspace,
-  SlackChannelBinding,
-  SlackChannelBindingStatus,
-  SlackAvailableChannel,
-} from './slack_app/types';
-
 export type {
   SignificantEventsMaintenanceDeletedCounts,
   SignificantEventsMaintenanceFailure,

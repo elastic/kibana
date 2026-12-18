@@ -20,13 +20,15 @@ export const SESSION_ATTRIBUTE_FIELDS = {
     'resource.attributes.deployment.environment.name',
     'resource.attributes.deployment.environment',
   ],
+  // The fields of EDOT Browser's `setUser()`, which writes the name as `user.full_name`. It always
+  // writes `user.id`, so the id comes last or a name would never show.
   user: [
     'attributes.user.email',
     'resource.attributes.user.email',
+    'attributes.user.full_name',
+    'resource.attributes.user.full_name',
     'attributes.user.id',
     'resource.attributes.user.id',
-    'attributes.user.name',
-    'resource.attributes.user.name',
   ],
   browser: [
     'resource.attributes.browser.name',
@@ -51,12 +53,33 @@ export const SESSION_ATTRIBUTE_FIELDS = {
     'attributes.device.model.name',
     'resource.attributes.device.type',
   ],
+  // `SOURCE_MOBILE_FIELDS`: the device when there is no model or type.
+  mobile: ['resource.attributes.browser.mobile', 'attributes.browser.mobile'],
+  // GeoIP at ingest writes ECS names from an Elasticsearch ingest pipeline (`client.geo.*`) and
+  // OTel names from the collector's `geoip` processor (`geo.*`), on the event or its resource.
+  // The geoip processor of an OTel Collector writes the region name too, so an ISO code is the last
+  // resort for the region.
   countryIso: [
     'attributes.client.geo.country_iso_code',
     'resource.attributes.client.geo.country_iso_code',
+    'attributes.geo.country.iso_code',
+    'resource.attributes.geo.country.iso_code',
   ],
-  region: ['attributes.client.geo.region_name', 'resource.attributes.client.geo.region_name'],
-  city: ['attributes.client.geo.city_name', 'resource.attributes.client.geo.city_name'],
+  region: [
+    'attributes.client.geo.region_name',
+    'resource.attributes.client.geo.region_name',
+    'attributes.geo.region_name',
+    'resource.attributes.geo.region_name',
+    'attributes.geo.region.iso_code',
+    'resource.attributes.geo.region.iso_code',
+  ],
+  city: [
+    'attributes.client.geo.city_name',
+    'resource.attributes.client.geo.city_name',
+    'attributes.geo.city_name',
+    'resource.attributes.geo.city_name',
+  ],
+  appVersion: ['resource.attributes.service.version', 'attributes.service.version'],
 } as const;
 
 export type SessionAttribute = keyof typeof SESSION_ATTRIBUTE_FIELDS;

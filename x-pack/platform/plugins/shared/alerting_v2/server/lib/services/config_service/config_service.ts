@@ -37,7 +37,7 @@ export class ConfigService {
 
   constructor(
     @inject(PluginInitializer('config'))
-    configAccessor: PluginInitializerContext<PluginConfig>['config']
+    configAccessor: Pick<PluginInitializerContext<PluginConfig>['config'], 'get'>
   ) {
     this.#config = configAccessor.get<PluginConfig>();
   }

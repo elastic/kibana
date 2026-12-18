@@ -16,6 +16,7 @@ import {
 import { DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID, MAX_KEYWORD_LENGTH } from '../../common';
 import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
+import { getAlertLookupUnavailableMessage } from './error_messages';
 import { rethrowInvestigationClientError } from './rethrow_investigation_client_error';
 
 const startInvestigationMessage = {
@@ -106,6 +107,7 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
     getInvestigationsClient,
     getAlertsClient,
     getEpisodeLookup,
+    alertContextProviders,
   }) => {
     const client = getInvestigationsClient(request);
     const { body } = params;
@@ -115,13 +117,22 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
       if (isAlertBody(body)) {
         const alertsClient = await getAlertsClient(request);
         if (!alertsClient) {
-          throw serverUnavailable('Alert lookup is unavailable');
+          throw serverUnavailable(getAlertLookupUnavailableMessage());
         }
         const lookup = getEpisodeLookup(request);
         const [primaryId] = body.subject.ids;
         const alerts = await fetchInvestigationAlertSnapshots({
           alertsClient,
           alertIds: body.subject.ids,
+          enrich: alertContextProviders
+            ? (snapshot, alert) =>
+                alertContextProviders.enrich({
+                  snapshot,
+                  alert,
+                  spaceId: lookup.spaceId,
+                  request,
+                })
+            : undefined,
           ...lookup,
         });
         return await client.start(

@@ -14,6 +14,7 @@ import type {
 } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
 import type { ContextEnginePluginSetup } from '@kbn/context-engine-plugin/server';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_INVESTIGATION_WIKI_USAGE_ID } from '@kbn/nightshift-shared';
@@ -139,6 +140,7 @@ export const runWikiOptimize = async ({
   requestedConnectorId,
   roundConnectorId,
   getInference,
+  getSearchInferenceEndpoints,
   getSavedObjects,
   getUiSettings,
   logger,
@@ -161,6 +163,7 @@ export const runWikiOptimize = async ({
   requestedConnectorId?: string;
   roundConnectorId?: string;
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints?: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   logger: Logger;
@@ -218,6 +221,7 @@ export const runWikiOptimize = async ({
     roundConnectorId,
     agentBuilder: getAgentBuilder(),
     inference: getInference(),
+    searchInferenceEndpoints: getSearchInferenceEndpoints?.(),
     savedObjects: getSavedObjects(),
     uiSettings: getUiSettings(),
     telemetryMetadata: createInvestigationBackgroundTelemetry(

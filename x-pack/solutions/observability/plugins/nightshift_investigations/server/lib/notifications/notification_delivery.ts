@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import type { JsonObject } from '@kbn/utility-types';
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import type { KibanaIsomerRuntime } from '@kbn/isomer-plugin/server';
+import type { ProposalConfidence, ProposalImpact } from '@kbn/proposals-common';
 import { investigationNotificationDestinationSchema } from '../../../common';
 import type { InvestigationNotificationDestination, Severity } from '../../../common';
 import { InvalidNotificationDestinationError } from '../../client/errors';
@@ -29,8 +31,12 @@ export interface NotifiableInvestigation {
     status: string;
     reason?: string;
   }>;
-  /** Proposed actions; the message names the first. */
-  recommendations?: ReadonlyArray<{ title: string; impact?: string; confidence?: string }>;
+  /** Pending proposed actions; the message lists them in its details. */
+  recommendations?: ReadonlyArray<{
+    title: string;
+    impact?: ProposalImpact;
+    confidence?: ProposalConfidence;
+  }>;
   error?: string;
 }
 
@@ -69,7 +75,12 @@ const getNotificationHandler = (type: string): NotificationHandler => {
   if (type === 'slack') {
     return slackNotificationHandler;
   }
-  throw new InvalidNotificationDestinationError(`Unsupported notification type "${type}"`);
+  throw new InvalidNotificationDestinationError(
+    i18n.translate('xpack.nightshiftInvestigations.notifications.unsupportedType', {
+      defaultMessage: 'Unsupported notification type "{type}"',
+      values: { type },
+    })
+  );
 };
 
 /** Validates supported notification types and their destination params at investigation input boundaries. */

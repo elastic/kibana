@@ -16,6 +16,8 @@ export {
   PROPOSALS_INDEX_NAME,
   PROPOSALS_INTERNAL_URL,
   PROPOSAL_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_WINDOW_MS,
   PROPOSAL_CATEGORY_TODO,
   PROPOSAL_UNCATEGORIZED,
   PROPOSALS_RESUME_CHANNEL,
@@ -34,6 +36,16 @@ export {
 export { ACTION_WORKFLOW_TAG, actionMetadataSchema } from '@kbn/workflows';
 export type { ActionMetadata } from '@kbn/workflows';
 
+export type {
+  ActionApprovalPolicy,
+  ActionCategory,
+  ActionCatalogEntry,
+  ActionImpact,
+  ActionSubjectKind,
+  JsonSchema,
+  ListActionsResponse,
+} from './src/action_catalog';
+
 export {
   approveProposalRequestSchema,
   boundedActionInput,
@@ -44,6 +56,7 @@ export {
   isGatelessProposal,
   isTodoProposal,
   isExpired,
+  isAborted,
   isProposalSettling,
   isAwaitingRetry,
   isTerminal,
@@ -66,6 +79,7 @@ export {
   proposalChartsSummaryQuerySchema,
   proposalStatusSchema,
   proposalUserSchema,
+  undecidedEndStatus,
 } from './src/proposal';
 
 export type {
@@ -99,6 +113,10 @@ export type { ReviseProposalRequest, ReviseProposalResponse } from './src/revisi
 // Step schemas and ids, shared by the server handlers and the browser
 // definitions that surface each step in the YAML editor.
 export {
+  AbortProposalStepId,
+  abortProposalStepCommonDefinition,
+  abortProposalStepInputSchema,
+  abortProposalStepOutputSchema,
   CheckDecidePrivilegesStepId,
   checkDecidePrivilegesStepCommonDefinition,
   checkDecidePrivilegesStepInputSchema,

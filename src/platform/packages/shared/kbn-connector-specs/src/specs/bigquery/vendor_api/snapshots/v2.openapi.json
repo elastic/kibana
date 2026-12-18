@@ -869,25 +869,7 @@
           },
           {
             "in": "query",
-            "name": "$.xgafv",
-            "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -902,6 +884,13 @@
           },
           {
             "in": "query",
+            "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "oauth_token",
             "schema": {
               "type": "string"
@@ -909,7 +898,7 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "uploadType",
             "schema": {
               "type": "string"
             }
@@ -923,7 +912,21 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -943,23 +946,13 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "$.xgafv",
             "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "all",
-            "schema": {
-              "type": "boolean"
             }
           },
           {
@@ -974,6 +967,13 @@
             "name": "filter",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "all",
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -999,8 +999,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/bigquery",
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/bigquery"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/cloud-platform.read-only"
             ]
           }
@@ -1021,25 +1029,7 @@
           },
           {
             "in": "query",
-            "name": "$.xgafv",
-            "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1054,6 +1044,13 @@
           },
           {
             "in": "query",
+            "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "oauth_token",
             "schema": {
               "type": "string"
@@ -1061,7 +1058,7 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "uploadType",
             "schema": {
               "type": "string"
             }
@@ -1075,7 +1072,21 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -1095,15 +1106,12 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "$.xgafv",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
               "type": "string"
             }
           }
@@ -1131,8 +1139,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/bigquery",
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/bigquery"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/cloud-platform.read-only"
             ]
           }
@@ -1161,25 +1177,7 @@
           },
           {
             "in": "query",
-            "name": "$.xgafv",
-            "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1194,6 +1192,13 @@
           },
           {
             "in": "query",
+            "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "oauth_token",
             "schema": {
               "type": "string"
@@ -1201,7 +1206,7 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "uploadType",
             "schema": {
               "type": "string"
             }
@@ -1215,7 +1220,21 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -1235,53 +1254,13 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "$.xgafv",
             "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "timeoutMs",
-            "schema": {
-              "format": "uint32",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "startIndex",
-            "schema": {
-              "format": "uint64",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "pageToken",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "location",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "formatOptions.useInt64Timestamp",
-            "schema": {
-              "type": "boolean"
             }
           },
           {
@@ -1299,10 +1278,47 @@
           },
           {
             "in": "query",
+            "name": "startIndex",
+            "schema": {
+              "format": "uint64",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "location",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeoutMs",
+            "schema": {
+              "format": "uint32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "formatOptions.useInt64Timestamp",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "maxResults",
             "schema": {
               "format": "uint32",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageToken",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1320,8 +1336,16 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/bigquery",
-              "https://www.googleapis.com/auth/cloud-platform",
+              "https://www.googleapis.com/auth/bigquery"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/cloud-platform"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/cloud-platform.read-only"
             ]
           }

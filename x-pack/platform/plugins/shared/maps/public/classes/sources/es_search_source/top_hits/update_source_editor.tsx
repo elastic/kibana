@@ -35,11 +35,12 @@ import type { OnSourceChangeArgs } from '../../source';
 import { TopHitsForm } from './top_hits_form';
 import type { ESSearchSource } from '../es_search_source';
 import type { IField } from '../../../fields/field';
+import type { ESSearchSourceDescriptor } from '../../../../../common/descriptor_types';
 
 interface Props {
   filterByMapBounds: boolean;
   indexPatternId: string;
-  onChange: (args: OnSourceChangeArgs) => void;
+  onChange: (args: OnSourceChangeArgs<ESSearchSourceDescriptor>) => void;
   tooltipFields: IField[];
   topHitsGroupByTimeseries: boolean;
   topHitsSplitField: string;
@@ -116,11 +117,11 @@ export class TopHitsUpdateSourceEditor extends Component<Props, State> {
     });
   }
   _onTooltipPropertiesChange = (propertyNames: string[]) => {
-    this.props.onChange({ propName: 'tooltipProperties', value: propertyNames });
+    this.props.onChange({ propName: 'tooltip_properties', value: propertyNames });
   };
 
   _onFilterByMapBoundsChange = (event: EuiSwitchEvent) => {
-    this.props.onChange({ propName: 'filterByMapBounds', value: event.target.checked });
+    this.props.onChange({ propName: 'filter_by_map_bounds', value: event.target.checked });
   };
 
   render() {

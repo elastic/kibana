@@ -92,6 +92,9 @@ export function useBreadcrumbs(
       case 'execution_history_list':
         breadcrumbs = [rootBreadcrumb, { ...getAlertingV2Breadcrumb('execution_history_list') }];
         break;
+      case 'external_sources_list':
+        breadcrumbs = [rootBreadcrumb, { ...getAlertingV2Breadcrumb('external_sources_list') }];
+        break;
       default:
         breadcrumbs = [rootBreadcrumb, { ...getAlertingV2Breadcrumb('rules_list') }];
     }

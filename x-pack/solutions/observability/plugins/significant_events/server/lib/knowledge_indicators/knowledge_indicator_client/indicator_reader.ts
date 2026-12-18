@@ -7,7 +7,6 @@
 
 import { esql, type ComposerSortShorthand } from '@elastic/esql';
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
-import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
 import { isStoredFeatureKnowledgeIndicator, isStoredQueryKnowledgeIndicator } from '../data_stream';
 import {
   combineWhere,
@@ -26,7 +25,6 @@ import {
   KI_TYPE_QUERY,
   QUERY_RULE_ID,
   QUERY_RULE_BACKED,
-  QUERY_TYPE,
   SOURCE_ID,
   TYPE,
   type KnowledgeIndicatorType,
@@ -291,38 +289,25 @@ export class IndicatorReader {
   }
 
   /**
-   * Pure ES|QL probe: returns the timestamp of the most recent **active**
-   * feature revision for a source (neither tombstoned nor excluded), optionally
-   * scoped to a set of feature types.
-   *
-   * Only active revisions are counted on purpose, so a `null` result reliably
-   * signals an empty active set for the requested types. `shouldIdentifyFeatures`
-   * relies on this in two ways: a `null` inferred result forces re-identification
-   * (empty or user-wiped set), while the computed-type timestamp drives the
-   * recency throttle.
+   * Returns the newest timestamp among active latest feature revisions for a
+   * source, optionally scoped to a set of feature types. A latest revision
+   * must be live, included, and unexpired to count.
    */
   async getLatestRevisionTimestamp(
     sourceId: string,
     options: { types?: string[] } = {}
   ): Promise<{ '@timestamp': string } | null> {
-    const featureTypesFilter = options.types?.length
-      ? inPredicate(FEATURE_TYPE, options.types)
-      : undefined;
+    const featureTypesFilter = inPredicate(FEATURE_TYPE, options.types ?? []);
     const where = combineWhere(
       inPredicate(TYPE, [KI_TYPE_FEATURE]),
       inPredicate(SOURCE_ID, [sourceId])
     );
 
-    const docs = await this.revisionReader.fetchLatestRevisions(
+    const timestamp = await this.revisionReader.fetchLatestRevisionTimestamp(
       where,
       combineWhere(IS_NOT_DELETED, IS_NOT_EXCLUDED, IS_NOT_EXPIRED, featureTypesFilter)
     );
-    if (docs.length === 0) return null;
-
-    const latest = docs.reduce((best, current) =>
-      current['@timestamp'] > best['@timestamp'] ? current : best
-    );
-    return { '@timestamp': latest['@timestamp'] };
+    return timestamp === null ? null : { '@timestamp': timestamp };
   }
 
   async getQueryLinks(
@@ -330,7 +315,6 @@ export class IndicatorReader {
     filters?: {
       ruleUnbacked?: RuleUnbackedFilter;
       queryIds?: string[];
-      queryTypes?: string[];
       ruleIds?: string[];
       minSeverityScore?: number;
       includeExpired?: boolean;
@@ -343,9 +327,6 @@ export class IndicatorReader {
       typeof filters?.minSeverityScore === 'number'
         ? esql.exp`\`query.severity_score\` >= ${filters.minSeverityScore}`
         : undefined;
-    const queryTypesFilter = filters?.queryTypes?.length
-      ? inPredicate(QUERY_TYPE, filters.queryTypes)
-      : undefined;
     const ruleIdsFilter = filters?.ruleIds?.length
       ? inPredicate(QUERY_RULE_ID, filters.ruleIds)
       : undefined;
@@ -360,7 +341,6 @@ export class IndicatorReader {
       IS_NOT_DELETED,
       filters?.includeExpired ? undefined : IS_NOT_EXPIRED,
       ruleUnbackedPostGroupingWhere(filters?.ruleUnbacked ?? 'exclude'),
-      queryTypesFilter,
       ruleIdsFilter,
       minSeverityFilter
     );
@@ -415,11 +395,7 @@ export class IndicatorReader {
     return docs.filter(isStoredQueryKnowledgeIndicator).map(fromStoredQuery);
   }
 
-  /**
-   * Returns all unbacked, non-STATS queries across sources. Filtering by
-   * `query.query_type != stats` happens via the post-grouping WHERE so the
-   * latest revision drives the decision.
-   */
+  /** Returns all unbacked queries across sources, judged on the latest revision. */
   async getPromotableUnbackedQueries(filters?: {
     minSeverityScore?: number;
   }): Promise<QueryLink[]> {
@@ -434,7 +410,6 @@ export class IndicatorReader {
       IS_NOT_DELETED,
       IS_NOT_EXPIRED,
       esql.exp`\`query.rule_backed\` == false`,
-      esql.exp`\`query.query_type\` != ${esql.str(QUERY_TYPE_STATS)}`,
       minSeverityFilter
     );
 

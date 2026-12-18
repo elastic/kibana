@@ -277,9 +277,9 @@ export const UnifiedFieldListSidebarComponent: React.FC<UnifiedFieldListSidebarP
   const selectedFieldsGroup = fieldListGroupedProps.fieldGroups[FieldsGroupNames.SelectedFields];
   const isSelectedFieldsReorderingEnabled = Boolean(
     onMoveFieldInWorkspace &&
-      !onSelectedFieldFilter &&
-      !alwaysShowActionButton &&
-      !stateService.creationOptions.disableFieldListItemDragAndDrop
+    !onSelectedFieldFilter &&
+    !alwaysShowActionButton &&
+    !stateService.creationOptions.disableFieldListItemDragAndDrop
   );
   // Only when all selected fields are visible (no name search or type filter), their positions match the workspace
   const canReorderSelectedFields =
@@ -361,7 +361,7 @@ export const UnifiedFieldListSidebarComponent: React.FC<UnifiedFieldListSidebarP
         <UnifiedFieldListItem
           additionalFilters={additionalFilters}
           alwaysShowActionButton={alwaysShowActionButton}
-          dataView={dataView!}
+          dataView={dataView}
           field={field}
           groupIndex={groupIndex}
           highlight={fieldSearchHighlight}
@@ -437,7 +437,7 @@ export const UnifiedFieldListSidebarComponent: React.FC<UnifiedFieldListSidebarP
     Boolean(onRemoveFieldsFromWorkspace) &&
     selectedFieldsState.selectedFields.some((field) => field.name !== '_source');
 
-  if (!dataView) {
+  if (!dataView && searchMode !== 'text-based') {
     return null;
   }
 

@@ -219,6 +219,12 @@ interface BaseAgentExecution {
   /** The ID of the parent execution that spawned this standalone execution. */
   parentExecutionId?: string;
   /**
+   * Id of the top execution of the run tree, stamped at creation: its own id on a root, else the
+   * root of the execution it was spawned by or reports. Read as its own id on documents created
+   * before it was recorded.
+   */
+  rootExecutionId?: string;
+  /**
    * Canonical interactivity config for this execution, snapshotted at creation.
    */
   interactivity?: InteractivityConfig;
@@ -386,6 +392,13 @@ export interface AgentExecutionService {
    * The chat API's entry point; a caller that always runs the agent calls `executeAgent`.
    */
   maybeExecuteAgent(params: ExecuteAgentParams): Promise<MaybeExecuteAgentResult>;
+
+  /**
+   * Refuses a caller who could not start a run of `agentId` themselves: no `use` access to the
+   * agent, or no invoke privilege when it is bound to a service account. The check `executeAgent`
+   * runs before any write, for callers that join a run instead of starting one.
+   */
+  assertCanRunAgent(params: { request: KibanaRequest; agentId: string }): Promise<void>;
 
   /**
    * Retrieve an agent execution by its ID.

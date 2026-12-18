@@ -482,6 +482,22 @@ describe('getExecutionLogAggregation', () => {
       },
     });
   });
+
+  test('should generate a wildcard query when a keyword value contains a space', () => {
+    const { executionLogAgg } = getExecutionLogAggregation({
+      page: 1,
+      perPage: 10,
+      sort: [{ timestamp: { order: 'asc' } }],
+      filter: 'kibana.action.name: foo bar*',
+    });
+
+    expect(executionLogAgg.filter?.bool.filter).toEqual({
+      bool: {
+        minimum_should_match: 1,
+        should: [{ wildcard: { 'kibana.action.name': { value: 'foo bar*' } } }],
+      },
+    });
+  });
 });
 
 describe('formatExecutionLogResult', () => {
@@ -929,6 +945,17 @@ describe('getExecutionKPIAggregation', () => {
             },
           },
         },
+      },
+    });
+  });
+
+  test('should generate a wildcard query when a keyword value contains a space', () => {
+    const { executionKpiAgg } = getExecutionKPIAggregation('kibana.action.name: foo bar*');
+
+    expect(executionKpiAgg.filter?.bool.filter).toEqual({
+      bool: {
+        minimum_should_match: 1,
+        should: [{ wildcard: { 'kibana.action.name': { value: 'foo bar*' } } }],
       },
     });
   });

@@ -1,0 +1,124 @@
+---
+id: webCrawler
+slug: /web-crawler
+title: Web Crawler
+description: Crawls websites into Elasticsearch indices.
+tags: ['elasticsearch', 'crawler', 'shared']
+---
+
+## Overview
+
+This plugin will crawl a website into an Elasticsearch index.
+
+## Enabling it
+
+The plugin is off by default and loads where `xpack.webCrawler.enabled` is set to `true`. The
+Elasticsearch and vector database serverless project types set it.
+
+The crawler is still in development, so everything it offers is also behind the
+`webCrawler.enabled` feature flag, which is off by default. To turn it on locally:
+
+```yaml
+xpack.webCrawler.enabled: true
+feature_flags.overrides:
+  webCrawler.enabled: true
+```
+
+## Finding pages
+
+A crawl follows same-site links. Links are normalized to absolute http(s) URLs without fragment or
+credentials, and links to assets such as images and archives are left out. Links with more than 16
+path segments or more than 10 query parameters are not followed, as those are mostly calendars and
+faceted listings.
+
+`robots.txt` is honoured using the `Elastic-Crawler` group when the file has one and the `*` group
+otherwise, including its `Crawl-delay` and the sitemaps it names. Each origin of a site (its
+scheme, host and port) has its own `robots.txt`, read when the crawl first comes to that origin. An
+origin without one allows everything; one whose `robots.txt` request fails is left out of the
+crawl, and the crawl fails when that leaves no start URL. Besides the origins of its start URLs, a
+crawl reads the `robots.txt` of at most fifty origins that pages link to. Sitemaps and sitemap indexes, gzipped
+ones included, are read within a small request budget.
+
+A crawl can be narrowed with path prefixes. They apply to the links a crawl finds: with
+`includePaths` only links under one of them are followed, and links under an `excludePaths` prefix
+never are. The start URLs are always crawled.
+
+Links to files are not followed unless the crawl is given their extensions in `fileExtensions`. The
+ones in `WEB_CRAWL_FILE_EXTENSIONS` can be asked for: PDF and Office documents, CSV and JSON files,
+and images. The inference endpoint returns their text, and for an image a short description, which
+is indexed like the markdown of a page.
+
+## How a crawl runs
+
+Each page, `robots.txt` and sitemap is fetched by a `document_extraction` inference endpoint,
+preferring the Elastic Inference Service one, and Kibana extracts the links from the markdown that
+comes back.
+
+Ten workers pull pages from a queue that always hands out the shallowest page found so far, which
+keeps the crawl close to breadth-first without one slow page holding up a whole depth level. A page
+that is found again closer to a start URL is crawled again, so that its links are followed as far
+as that depth allows. A `Crawl-delay` in `robots.txt` spaces out the requests to that site, up to
+three seconds. A rate-limited extraction is retried twice with a backoff, each time waiting for its
+turn like any other request.
+
+A crawl starts from one or more URLs and stays on the sites those are on, each with its own
+`robots.txt`, crawl delay and sitemaps. It takes a maximum depth and a maximum number of pages.
+
+A document has the fields of the [Elastic Open Crawler](https://github.com/elastic/crawler), so an
+index can be shared with it or moved from it:
+
+| Field | |
+| --- | --- |
+| `url` | The URL the page was crawled at. |
+| `title` | |
+| `body` | The page as markdown, also copied into the `semantic_text` field `body_semantic`. |
+| `meta_description` | When the page has one. |
+| `headings` | The first 25 headings. |
+| `links` | The first 25 links on the page, to any site. |
+| `last_crawled_at` | When the page was indexed. |
+| `url_scheme`, `url_host`, `url_port`, `url_path`, `url_path_dir1` to `url_path_dir3` | The parts of the URL, for filtering by site section. |
+| `depth`, `crawl_id`, `crawl_scope` | How many links from a start URL the page was found, and which crawl indexed it. |
+
+Indexing runs beside extraction. Each page is crawled and indexed once, keyed by its URL without
+the scheme and a trailing slash, so the `http` and `https` URLs of a page are one document. A bulk request closes at
+twenty pages or one megabyte of content, and up to three run at once. Requests and documents that
+Elasticsearch turns away as too many are sent again twice, with a backoff.
+
+A crawl that read the whole site ends by deleting the documents it did not find again, on the hosts
+it covered and within its path rules. It only deletes what an earlier crawl with the same start
+URLs, sitemap URLs and path rules indexed, the URLs compared as they were given: every document carries that scope in `crawl_scope`, so two crawls of
+different sections of a site can share an index. A page that two such crawls both reach belongs to
+the one that indexed it last, and only that one deletes it. A crawl that failed on a page or a sitemap,
+reached the page maximum or another of its limits, or was stopped deletes nothing, because it
+cannot tell a removed page from one it did not get to.
+
+## Starting and following crawls
+
+A crawl runs as a Task Manager task, so it survives the request, runs on background task nodes
+where a deployment has them, and stays off the request path. By default it writes to
+`web-crawl-<host>` for the host of its URL; a crawl can name another index, which is how several
+sites end up in the same one. One crawl at a time runs into an index, including when crawls
+name it through different aliases.
+
+Every crawl is one document in the `.kibana_web_crawls` index, written when the crawl starts and
+updated in place until it ends, so the same index holds the crawls in progress and the history. A
+data stream would not work: a running crawl rewrites its progress every few seconds and reads stop
+requests from the same document. The
+`.kibana_` prefix makes it an Elasticsearch system index: hidden from users and writable by the
+Kibana system user.
+
+A crawl whose task disappeared without recording an outcome, as after a restart, is reported as
+failed once it has been silent for a minute.
+
+The state index is written by the Kibana system user, so access is decided by the index a crawl
+writes to: listing shows the crawls into indices the user can `read`, and stopping, deleting from
+the history and crawling into an existing index need `write` on it. The task itself runs with an API
+key granted from the request that started it, so the user also needs to be allowed to use the
+inference endpoint and to create the index.
+
+## Server
+
+- `POST` and `GET /internal/web_crawler/crawls`, `GET` and `DELETE
+  /internal/web_crawler/crawls/{id}` and `POST /internal/web_crawler/crawls/{id}/_cancel` — start,
+  list, read, remove from the history and stop crawls.
+- The `web_crawler:crawl` task type.

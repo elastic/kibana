@@ -22,7 +22,6 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/visualizations-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/vis-type-gauge-plugin'
   - '@kbn/vis-type-xy-plugin'
   - '@kbn/vis-type-heatmap-plugin'
@@ -46,6 +45,7 @@ dependsOn:
   - '@kbn/chart-expressions-common'
   - '@kbn/visualizations-common'
   - '@kbn/visualizations-components'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

@@ -16,25 +16,21 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { KnowledgeIndicator } from '@kbn/nightshift-ai';
-import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
 import React, { useMemo } from 'react';
 import { SparkPlot } from '../../../components/ui/spark_plot';
 import { useSourcesById } from '../../../data/sources/use_sources_by_id';
 import { DurabilityBadge } from './components/durability_badge';
+import { KnowledgeIndicatorSourceBadge } from './components/knowledge_indicator_source_badge';
 import { getKnowledgeIndicatorExpiresAt } from './utils/get_knowledge_indicator_expires_at';
 import { KnowledgeIndicatorActionsCell } from './components/knowledge_indicator_actions_cell';
 import { getKnowledgeIndicatorItemId } from './utils/get_knowledge_indicator_item_id';
-import {
-  getKnowledgeIndicatorSourceId,
-  getKnowledgeIndicatorSourceIds,
-} from './utils/get_knowledge_indicator_source_id';
+import { getKnowledgeIndicatorSourceId } from './utils/get_knowledge_indicator_source_id';
 import { getKnowledgeIndicatorTitle } from './use_knowledge_indicators_table';
 import {
   TITLE_COLUMN_LABEL,
   EVENTS_COLUMN_LABEL,
   TYPE_COLUMN_LABEL,
   MATCH_QUERY_TYPE_LABEL,
-  STATS_QUERY_TYPE_LABEL,
   STREAM_COLUMN_LABEL,
   DURABILITY_COLUMN_LABEL,
   ACTIONS_COLUMN_LABEL,
@@ -164,11 +160,7 @@ export const useKnowledgeIndicatorsColumns = ({
           if (ki.kind === 'feature') {
             return <EuiBadge color="hollow">{getFeatureTypeLabel(ki.feature.type)}</EuiBadge>;
           }
-          return (
-            <EuiBadge color="hollow">
-              {ki.query.type === QUERY_TYPE_STATS ? STATS_QUERY_TYPE_LABEL : MATCH_QUERY_TYPE_LABEL}
-            </EuiBadge>
-          );
+          return <EuiBadge color="hollow">{MATCH_QUERY_TYPE_LABEL}</EuiBadge>;
         },
       },
       {
@@ -176,19 +168,12 @@ export const useKnowledgeIndicatorsColumns = ({
         width: '192px',
         render: (ki: KnowledgeIndicator) => {
           const representativeId = getKnowledgeIndicatorSourceId(ki);
-          const representativeTitle = getSourceTitle(representativeId);
-          const otherTitles = getKnowledgeIndicatorSourceIds(ki)
-            .filter((id) => id !== representativeId)
-            .map(getSourceTitle);
-          if (otherTitles.length === 0) {
-            return <EuiBadge color="hollow">{representativeTitle}</EuiBadge>;
-          }
           return (
-            <EuiToolTip content={[representativeTitle, ...otherTitles].join(', ')}>
-              <EuiBadge color="hollow" tabIndex={0}>
-                {`${representativeTitle} +${otherTitles.length}`}
-              </EuiBadge>
-            </EuiToolTip>
+            <KnowledgeIndicatorSourceBadge
+              knowledgeIndicator={ki}
+              sourceId={representativeId}
+              getSourceTitle={getSourceTitle}
+            />
           );
         },
       },

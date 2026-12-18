@@ -10,9 +10,12 @@ import { pick } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import type { NonEmptyString } from '@kbn/io-ts-utils';
 import { inRangeFromStringRt, nonEmptyStringRt, toBooleanRt, toNumberRt } from '@kbn/io-ts-utils';
+import { EXPERIENCE_RATINGS, type ExperienceRating } from '../../common/experience_rating';
+import { sessionFacetsParamIssue } from '../../common/session_facets';
 import {
   SESSION_SORT_FIELDS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
+  SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH,
   SESSIONS_LIST_MAX_PAGE,
   SESSIONS_LIST_MAX_PER_PAGE,
   SESSIONS_LIST_MAX_SEARCH_LENGTH,
@@ -75,6 +78,13 @@ const durationBucketRt = t.keyof(
   Object.fromEntries(DURATION_BUCKETS.map(({ id }) => [id, null])) as Record<DurationBucket, null>
 );
 
+const experienceRt = t.keyof(
+  Object.fromEntries(EXPERIENCE_RATINGS.map((rating) => [rating, null])) as Record<
+    ExperienceRating,
+    null
+  >
+);
+
 const sortFieldRt = t.keyof(
   Object.fromEntries(SESSION_SORT_FIELDS.map((field) => [field, null])) as Record<
     SessionSortField,
@@ -93,6 +103,43 @@ export const filterValueRt = (maxLength: number) =>
     (value): value is t.Branded<NonEmptyString, MaxLengthBrand> => value.length <= maxLength,
     'MaxLength'
   );
+
+/**
+ * `filterValueRt`'s bounds as a plain string, for a URL param the app also sets from a plain
+ * string, e.g. a picked environment, so the router drops what the routes would reject.
+ */
+export const boundedParamRt = (maxLength: number) =>
+  new t.Type<string, string, unknown>(
+    `BoundedParam(${maxLength})`,
+    (input): input is string => filterValueRt(maxLength).is(input),
+    (input, context) =>
+      filterValueRt(maxLength).is(input) ? t.success(input) : t.failure(input, context),
+    t.identity
+  );
+
+/** A frustrated element's selector or page path the list can filter by. */
+export const frustrationFilterRt = filterValueRt(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH);
+
+/** An entry page the list can filter by. */
+export const entryPageFilterRt = filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage);
+
+/** An app version the list can filter by. */
+export const appVersionFilterRt = filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion);
+
+const facetsParamRt = new t.Type<string, string, unknown>(
+  'SessionFacetsParam',
+  (input): input is string =>
+    typeof input === 'string' && sessionFacetsParamIssue(input) === undefined,
+  (input, context) => {
+    // Check the containing query so a duplicate only removes `facets`, not the scalar params.
+    const query = context.at(-2)?.actual;
+    return typeof input === 'string' &&
+      sessionFacetsParamIssue(input, t.UnknownRecord.is(query) ? query : {}) === undefined
+      ? t.success(input)
+      : t.failure(input, context);
+  },
+  t.identity
+);
 
 /** `toBooleanRt` for a URL param: an unset param stays unset rather than becoming `false`. */
 const booleanParamRt = new t.Type<boolean, boolean, unknown>(
@@ -114,7 +161,7 @@ const pageSizeRt = t.union([
 export const SESSIONS_PAGE_SIZES = pageSizeRt.types.map(({ value }) => value);
 
 /**
- * The sessions list's state in the URL. The router removes an invalid value (see `routes.tsx`),
+ * The sessions list's state in the URL. `SessionsQueryRedirect` removes invalid values,
  * e.g. an empty filter, a page past the API's last one or a page size the table doesn't offer.
  */
 export const sessionsListQueryRt = t.partial({
@@ -122,10 +169,20 @@ export const sessionsListQueryRt = t.partial({
   browser: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
   os: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
   country: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
-  entryPage: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  appVersion: appVersionFilterRt,
+  entryPage: entryPageFilterRt,
+  facets: facetsParamRt,
   withJsErrors: booleanParamRt,
   withFailedRequests: booleanParamRt,
+  withFrustration: booleanParamRt,
+  withReplay: booleanParamRt,
+  withoutUser: booleanParamRt,
+  frustrationTarget: frustrationFilterRt,
+  frustrationPage: frustrationFilterRt,
+  // A page the sessions viewed, as Top pages names it
+  visitedPage: entryPageFilterRt,
   duration: durationBucketRt,
+  experience: experienceRt,
   sortField: sortFieldRt,
   sortDirection: t.keyof({ asc: null, desc: null }),
   page: inRangeFromStringRt(0, SESSIONS_LIST_MAX_PAGE).pipe(t.Int),
@@ -134,20 +191,7 @@ export const sessionsListQueryRt = t.partial({
 
 export type SessionsListUrlQuery = t.TypeOf<typeof sessionsListQueryRt>;
 
-const SESSIONS_LIST_QUERY_KEYS = [
-  'search',
-  'browser',
-  'os',
-  'country',
-  'entryPage',
-  'withJsErrors',
-  'withFailedRequests',
-  'duration',
-  'sortField',
-  'sortDirection',
-  'page',
-  'perPage',
-] as const satisfies ReadonlyArray<keyof SessionsListUrlQuery>;
+const SESSIONS_LIST_QUERY_KEYS = Object.keys(sessionsListQueryRt.props);
 
 /** The list's own params in a URL query that also holds the time range and other params. */
 export const pickSessionsListQuery = (query: SessionsListUrlQuery): SessionsListUrlQuery =>
