@@ -558,6 +558,20 @@ describe('findObservables', () => {
       expect(getter.findPage).toHaveBeenCalledWith(expect.objectContaining({ keys: [] }));
     });
 
+    it('fails, rather than list nothing, when the configured types cannot be read', async () => {
+      casesClient.configure.get = jest.fn().mockRejectedValue(new Error('Configuration failed'));
+
+      await expect(
+        findObservables(
+          mockCases[0].id,
+          { inCommonWithCaseId: OTHER_CASE_ID },
+          clientArgs,
+          casesClient
+        )
+      ).rejects.toThrow('Configuration failed');
+      expect(getter.findPage).not.toHaveBeenCalled();
+    });
+
     it('still rejects a cursor of another sort when nothing is in common', async () => {
       const { cursor } = await findObservables(
         mockCases[0].id,

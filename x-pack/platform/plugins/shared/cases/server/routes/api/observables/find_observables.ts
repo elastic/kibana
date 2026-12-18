@@ -38,7 +38,7 @@ export const findObservablesRoute = createCasesRoute({
           maxLength: MAX_CASE_ID_LENGTH,
           meta: {
             description:
-              'Returns only the observables whose type key and value this other case also holds. The user must be able to read both cases.',
+              'The ID of another case. Returns only the observables whose type key and value that case also holds. The user must be able to read both cases.',
           },
         })
       ),

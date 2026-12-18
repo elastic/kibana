@@ -32,7 +32,7 @@ import {
   isSortValues,
 } from '../../services/observables/utils';
 import type { CasesClient, CasesClientArgs } from '..';
-import { getAvailableObservableTypesMap } from '../observable_types';
+import { getAvailableObservableTypes } from '../observable_types';
 
 /** Where an observable is stored: the case `observables` field or a `cases-observables` object. */
 type ObservableStore = 'field' | 'type';
@@ -173,12 +173,15 @@ const getKeysInCommon = async (
     return undefined;
   }
 
+  // Unlike similar cases, a failed read of the configured types fails the request: an empty list
+  // would contradict the shared count the flyout opened from.
   const [availableObservableTypes, typeKeys] = await Promise.all([
-    getAvailableObservableTypesMap(casesClient, owner),
+    getAvailableObservableTypes(casesClient, owner),
     clientArgs.services.observableService.getter.getKeysForCase(otherCase.id),
   ]);
+  const configuredTypeKeys = new Set(availableObservableTypes.map(({ key }) => key));
   const keys = [...(otherCase.attributes.observables ?? []), ...typeKeys]
-    .filter(({ typeKey }) => availableObservableTypes.has(typeKey))
+    .filter(({ typeKey }) => configuredTypeKeys.has(typeKey))
     .map(({ typeKey, value }) => ({ typeKey, value }));
 
   return { keys, keySet: new Set(keys.map(toKey)) };
