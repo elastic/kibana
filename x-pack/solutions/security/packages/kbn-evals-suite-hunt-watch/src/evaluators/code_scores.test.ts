@@ -602,8 +602,9 @@ describe('scoreNeedsReview', () => {
   const actioned = reviewRecommendation({ actionWorkflowId: 'isolate-host' });
   const run = (
     needsReview: boolean | undefined,
-    report: Partial<HuntReportArtifacts> | undefined
-  ) => scoreNeedsReview(buildExpected({ needsReview }), buildArtifacts(report));
+    report: Partial<HuntReportArtifacts> | undefined,
+    hasConfirmedHit = false
+  ) => scoreNeedsReview(buildExpected({ needsReview, hasConfirmedHit }), buildArtifacts(report));
   const investigation = { conversation: { id: 'c' } };
 
   it.each([
@@ -618,7 +619,7 @@ describe('scoreNeedsReview', () => {
     expect(run(needsReview, report).label).toBe(label);
   });
 
-  const scoreRows: Array<[string, boolean, Partial<HuntReportArtifacts>, number]> = [
+  const scoreRows: Array<[string, boolean, Partial<HuntReportArtifacts>, number, boolean?]> = [
     [
       'a low Needs review finding and one pending review recommendation with no action',
       true,
@@ -659,6 +660,26 @@ describe('scoreNeedsReview', () => {
       0,
     ],
     [
+      'an actioned Proposal for the confirmed host beside a valid review on a mixed row',
+      true,
+      {
+        sseEvents: [reviewFinding, confirmedFinding],
+        proposals: [
+          reviewRecommendation(),
+          { ...actioned, title: 'Isolate host', status: 'pending' },
+        ],
+      },
+      1,
+      true,
+    ],
+    [
+      'the review recommendation proposing an action on a mixed row',
+      true,
+      { sseEvents: [reviewFinding, confirmedFinding], proposals: [actioned] },
+      0,
+      true,
+    ],
+    [
       'no review recommendation being pending',
       true,
       { sseEvents: [reviewFinding], proposals: [reviewRecommendation({ status: 'no_action' })] },
@@ -687,8 +708,8 @@ describe('scoreNeedsReview', () => {
     ],
   ];
 
-  it.each(scoreRows)('scores %s', (_name, needsReview, report, score) => {
-    expect(run(needsReview, { ...investigation, ...report }).score).toBe(score);
+  it.each(scoreRows)('scores %s', (_name, needsReview, report, score, ...[hasConfirmedHit]) => {
+    expect(run(needsReview, { ...investigation, ...report }, hasConfirmedHit).score).toBe(score);
   });
 });
 

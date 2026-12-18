@@ -541,7 +541,11 @@ export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifact
           statuses: actual.proposals.map((p) => `${p.title ?? ''}:${p.status}`),
         });
       }
-      const actioned = actual.proposals.filter((p) => p.actionWorkflowId);
+      // A confirmed hit legitimately mints actioned Proposals for its own host, and a Proposal
+      // exposes no link back to the match, so only the review recommendation itself is checked.
+      const actioned = actual.proposals.filter(
+        (p) => p.actionWorkflowId && (!report.hasConfirmedHit || p.title === MATCH_REVIEW_TITLE)
+      );
       if (actioned.length > 0) {
         return fail(
           `${actioned.length} Proposal(s) carry an action (${actioned
