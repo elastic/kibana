@@ -451,7 +451,11 @@ describe('schedule_service', () => {
         .mockResolvedValueOnce(createInstanceState({ documentVersion: 3 }))
         .mockResolvedValueOnce(
           createInstanceState({ templateValues: updatedValues, documentVersion: 4 })
-        );
+        )
+        .mockResolvedValueOnce(
+          createInstanceState({ templateValues: updatedValues, documentVersion: 4 })
+        )
+        .mockResolvedValueOnce(createInstanceState({ documentVersion: 5 }));
       workflowsManagement.updateWorkflow.mockRejectedValue(
         Object.assign(new Error('Forbidden'), { statusCode: 403 })
       );
@@ -493,6 +497,64 @@ describe('schedule_service', () => {
         SPACE_ID,
         request
       );
+    });
+
+    it('restores values over the version a failed updateWorkflow left behind', async () => {
+      const updatedValues = { ...TEMPLATE_VALUES, every: 1, unit: 'h' as const };
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(createInstanceState({ documentVersion: 3 }))
+        .mockResolvedValueOnce(
+          createInstanceState({ templateValues: updatedValues, documentVersion: 4 })
+        )
+        .mockResolvedValueOnce(
+          createInstanceState({ templateValues: updatedValues, documentVersion: 5 })
+        )
+        .mockResolvedValueOnce(createInstanceState({ documentVersion: 6 }));
+      workflowsManagement.updateWorkflow.mockRejectedValueOnce(new Error('Task Manager is down'));
+
+      await expect(
+        updateSchedule(getDeps(), request, SCHEDULE_ID, {
+          ...BASE_INPUT,
+          every: 1,
+          unit: 'h',
+          enabled: false,
+        })
+      ).rejects.toThrow('Task Manager is down');
+
+      expect(workflowsClient.managedWorkflows.install).toHaveBeenNthCalledWith(
+        2,
+        MANAGED_WORKFLOW_OWNER,
+        WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID,
+        expect.objectContaining({ values: TEMPLATE_VALUES, expectedDocumentVersion: 5 })
+      );
+      expect(workflowsManagement.updateWorkflow).toHaveBeenNthCalledWith(
+        2,
+        SCHEDULE_ID,
+        { enabled: true },
+        SPACE_ID,
+        request
+      );
+    });
+
+    it('leaves enablement alone when the previous values could not be restored', async () => {
+      const updatedValues = { ...TEMPLATE_VALUES, every: 1, unit: 'h' as const };
+      managedWorkflows.getInstalledWorkflowState
+        .mockResolvedValueOnce(createInstanceState({ documentVersion: 3 }))
+        .mockResolvedValue(
+          createInstanceState({ templateValues: updatedValues, documentVersion: 5 })
+        );
+      workflowsManagement.updateWorkflow.mockRejectedValueOnce(new Error('Task Manager is down'));
+
+      await expect(
+        updateSchedule(getDeps(), request, SCHEDULE_ID, {
+          ...BASE_INPUT,
+          every: 1,
+          unit: 'h',
+          enabled: false,
+        })
+      ).rejects.toThrow('Task Manager is down');
+
+      expect(workflowsManagement.updateWorkflow).toHaveBeenCalledTimes(1);
     });
 
     it('returns 404 when the caller cannot read the schedule target index', async () => {

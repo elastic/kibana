@@ -588,6 +588,14 @@ export const updateSchedule = async (
   } catch (error) {
     try {
       if (!isEqual(owned.values, values)) {
+        // The failed update may have saved the enablement change, which moves the document version
+        const current = await active.managedWorkflows.getInstalledWorkflowState(
+          scheduleId,
+          spaceId
+        );
+        if (!current || !isEqual(parseTemplateValues(current.templateValues), values)) {
+          throw new Error('the schedule was changed again');
+        }
         await active.workflowsClient.managedWorkflows.install(
           MANAGED_WORKFLOW_OWNER,
           WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID,
@@ -595,9 +603,16 @@ export const updateSchedule = async (
             spaceId,
             workflowId: scheduleId,
             values: owned.values,
-            expectedDocumentVersion: installed.documentVersion,
+            expectedDocumentVersion: current.documentVersion,
           }
         );
+        const restored = await active.managedWorkflows.getInstalledWorkflowState(
+          scheduleId,
+          spaceId
+        );
+        if (!restored || !isEqual(parseTemplateValues(restored.templateValues), owned.values)) {
+          throw new Error('the previous configuration was not written');
+        }
       }
       // A failed update may have removed the task, and this recreates it for the restored document
       if (!isForbiddenWorkflowError(error)) {
