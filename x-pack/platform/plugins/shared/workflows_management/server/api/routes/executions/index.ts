@@ -21,7 +21,10 @@ import {
   registerExternalResumeExecutionGetRoute,
   registerExternalResumeExecutionPostRoute,
 } from './resume_execution_external';
-import { registerExternalResumeFormRoute } from './resume_execution_external_form';
+import {
+  registerExternalResumeFormAppRoutes,
+  registerExternalResumeFormRoute,
+} from './resume_execution_external_form';
 import { registerRunWorkflowRoute } from './run_workflow';
 import { registerSearchExecutionsRoute } from './search_executions';
 import { registerTestStepRoute } from './test_step';
@@ -46,6 +49,7 @@ export function registerExecutionRoutes(deps: RouteDependencies) {
     registerExternalResumeExecutionGetRoute(deps);
     registerExternalResumeExecutionPostRoute(deps);
     registerExternalResumeFormRoute(deps);
+    registerExternalResumeFormAppRoutes(deps);
   }
   registerGetChildrenExecutionsRoute(deps);
 }

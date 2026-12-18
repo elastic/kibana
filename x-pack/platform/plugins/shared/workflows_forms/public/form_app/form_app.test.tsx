@@ -12,10 +12,11 @@ import React from 'react';
 import { httpServiceMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
-import type { WorkflowFormDefinition } from '../../common';
+import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
+import type { WorkflowFormTarget } from '../../common';
 import { FormApp, PHISHING_NOTICE_AUTHOR, PHISHING_NOTICE_WARNING } from './form_app';
 
-const formLinkId = 'the-form-link-id';
+const formTarget: WorkflowFormTarget = { kind: 'form', formLinkId: 'the-form-link-id' };
 const apiPath = '/internal/workflows/forms/the-form-link-id';
 
 const definition: WorkflowFormDefinition = {
@@ -45,7 +46,7 @@ const setup = (formDefinition: WorkflowFormDefinition = definition) => {
   http.post.mockResolvedValue({ submitted: true });
   render(
     <I18nProvider>
-      <FormApp http={http} formLinkId={formLinkId} />
+      <FormApp http={http} target={formTarget} />
     </I18nProvider>
   );
   return http;
@@ -56,11 +57,20 @@ describe('FormApp', () => {
     const http = setup();
 
     expect(await screen.findByRole('heading', { name: 'Report a bug' })).toBeInTheDocument();
-    expect(http.get).toHaveBeenCalledWith(apiPath);
+    expect(http.get).toHaveBeenCalledWith(apiPath, {});
     expect(screen.getByText('Tell us what broke')).toBeInTheDocument();
     const notice = screen.getByTestId('workflowFormNotice');
     expect(notice).toHaveTextContent(PHISHING_NOTICE_AUTHOR);
     expect(notice).toHaveTextContent(PHISHING_NOTICE_WARNING);
+  });
+
+  it('keeps the line breaks of a multi-line description', async () => {
+    setup({ ...definition, description: '1. Check the order\n2. Approve the refund' });
+
+    const description = await screen.findByTestId('workflowFormDescription');
+    const paragraph = description.querySelector('p');
+    expect(paragraph?.textContent).toBe('1. Check the order\n2. Approve the refund');
+    expect(paragraph).toHaveStyle({ whiteSpace: 'pre-wrap' });
   });
 
   it('shows the not found prompt when the definition API returns 404', async () => {
@@ -68,7 +78,7 @@ describe('FormApp', () => {
     http.get.mockRejectedValue({ response: { status: 404 } });
     render(
       <I18nProvider>
-        <FormApp http={http} formLinkId={formLinkId} />
+        <FormApp http={http} target={formTarget} />
       </I18nProvider>
     );
 
@@ -80,7 +90,7 @@ describe('FormApp', () => {
     http.get.mockRejectedValueOnce({ response: { status: 429 } }).mockResolvedValue(definition);
     render(
       <I18nProvider>
-        <FormApp http={http} formLinkId={formLinkId} />
+        <FormApp http={http} target={formTarget} />
       </I18nProvider>
     );
 
@@ -464,5 +474,91 @@ describe('FormApp', () => {
     expect(document.querySelector('img')).toBeNull();
     expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
     expect((window as { __pwned?: boolean }).__pwned).toBeUndefined();
+  });
+});
+
+describe('FormApp with a resume form', () => {
+  const resumeTarget: WorkflowFormTarget = {
+    kind: 'resume',
+    executionId: 'exec-1',
+    stepId: 'step-1',
+    token: 'resume-token',
+  };
+  const resumeApiPath = '/internal/workflows/resume/exec-1/step-1';
+  const resumeDefinition: WorkflowFormDefinition = {
+    title: 'Submit your response',
+    description: 'Approve the refund',
+    inputs: {
+      type: 'object',
+      properties: {
+        apiKey: { type: 'string', title: 'API key', format: 'password' },
+        approved: { type: 'boolean', title: 'Approved' },
+      },
+      required: ['apiKey'],
+    },
+  };
+
+  const renderResume = () => {
+    const http = httpServiceMock.createSetupContract();
+    http.get.mockResolvedValue(resumeDefinition);
+    http.post.mockResolvedValue({ submitted: true });
+    render(
+      <I18nProvider>
+        <FormApp http={http} target={resumeTarget} />
+      </I18nProvider>
+    );
+    return http;
+  };
+
+  it('loads the form with the token and renders it like a form', async () => {
+    const http = renderResume();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Submit your response' })
+    ).toBeInTheDocument();
+    expect(http.get).toHaveBeenCalledWith(resumeApiPath, { query: { token: 'resume-token' } });
+    expect(screen.getByText('Approve the refund')).toBeInTheDocument();
+    expect(screen.getByLabelText(/API key/)).toHaveAttribute('type', 'password');
+    expect(screen.getByTestId('workflowFormNotice')).toHaveTextContent(PHISHING_NOTICE_AUTHOR);
+    expect(screen.getByTestId('workflowFormPoweredBy')).toBeInTheDocument();
+  });
+
+  it('submits JSON with the token', async () => {
+    const http = renderResume();
+    await screen.findByRole('heading', { name: 'Submit your response' });
+
+    await userEvent.type(screen.getByLabelText(/API key/), 'secret');
+    await userEvent.click(screen.getByTestId('workflowFormSubmit'));
+
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(resumeApiPath, {
+        query: { token: 'resume-token' },
+        body: JSON.stringify({ apiKey: 'secret' }),
+      })
+    );
+    expect(await screen.findByTestId('workflowFormSubmitted')).toBeInTheDocument();
+  });
+
+  it.each([400, 404])('shows the not found prompt when the load returns %i', async (status) => {
+    const http = httpServiceMock.createSetupContract();
+    http.get.mockRejectedValue({ response: { status } });
+    render(
+      <I18nProvider>
+        <FormApp http={http} target={resumeTarget} />
+      </I18nProvider>
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Form not available' })).toBeInTheDocument();
+  });
+
+  it('shows the not found prompt when the link was used before the submit', async () => {
+    const http = renderResume();
+    http.post.mockRejectedValue({ response: { status: 404 }, body: { message: 'Used' } });
+    await screen.findByRole('heading', { name: 'Submit your response' });
+
+    await userEvent.type(screen.getByLabelText(/API key/), 'secret');
+    await userEvent.click(screen.getByTestId('workflowFormSubmit'));
+
+    expect(await screen.findByRole('heading', { name: 'Form not available' })).toBeInTheDocument();
   });
 });

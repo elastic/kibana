@@ -27,6 +27,16 @@ describe('WorkflowsFormsPlugin', () => {
     expect(core.http.anonymousPaths.register).toHaveBeenCalled();
   });
 
+  it('sends no referrer from a resume form URL, which holds the resume token', () => {
+    window.history.replaceState(null, '', '/forms/resume/exec-1/step-1?token=secret');
+    const core = coreMock.createSetup();
+
+    new WorkflowsFormsPlugin().setup(core);
+
+    expect(getReferrerPolicy()).toBe('no-referrer');
+    expect(core.http.anonymousPaths.register).toHaveBeenCalledWith('/forms/resume/exec-1/step-1');
+  });
+
   it('keeps the referrer policy of other Kibana forms', () => {
     window.history.replaceState(null, '', '/app/home');
     const core = coreMock.createSetup();

@@ -14473,7 +14473,6 @@
     "workflows.exportReferences.title": "Workflows référencés non inclus",
     "workflows.externalResume.errorTitle": "Impossible d'envoyer la réponse",
     "workflows.externalResume.formDefaultMessage": "Pourriez-vous fournir les informations demandées ci-dessous.",
-    "workflows.externalResume.formSubmitLabel": "Envoyer",
     "workflows.externalResume.formTitle": "Envoyer votre réponse",
     "workflows.externalResume.invalidLink": "Ce lien de réponse du workflow n'est plus valide. Demandez un nouveau lien au propriétaire du workflow.",
     "workflows.externalResume.pageTitle": "Réponse du workflow",

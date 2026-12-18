@@ -108,6 +108,8 @@ export class WaitForInputStepImpl implements NodeImplementation, CancellableNode
       ...(withConfig.schema !== undefined && {
         schema: ctx.renderValueAccordingToContext(withConfig.schema),
       }),
+      // Not rendered: like the `ui` of a page, it is static author text.
+      ...(withConfig.ui !== undefined && { ui: withConfig.ui }),
     };
 
     this.stepExecutionRuntime.setInput(stepInput);

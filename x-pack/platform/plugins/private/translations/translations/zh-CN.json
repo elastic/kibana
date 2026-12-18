@@ -14501,7 +14501,6 @@
     "workflows.exportReferences.title": "未包含的被引用工作流",
     "workflows.externalResume.errorTitle": "无法提交响应",
     "workflows.externalResume.formDefaultMessage": "请在下方提供所需信息。",
-    "workflows.externalResume.formSubmitLabel": "提交",
     "workflows.externalResume.formTitle": "提交您的响应",
     "workflows.externalResume.invalidLink": "此工作流响应链接已失效。请向工作流负责人申请新的链接。",
     "workflows.externalResume.pageTitle": "工作流响应",

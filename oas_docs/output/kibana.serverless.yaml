@@ -150427,7 +150427,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Returns an HTML form for submitting external input to a paused waitForInput step. Does not resume the execution.
+        Redirects to the form for submitting external input to a paused waitForInput step. Does not resume the execution.
       operationId: get-workflows-executions-executionid-steps-stepid-resume-external-form
       parameters:
         - description: Workflow execution ID
@@ -150444,7 +150444,7 @@ paths:
           schema:
             maxLength: 128
             type: string
-        - description: The resume token authenticating this request.
+        - description: The resume token from the form link. Kibana checks whether the token is still valid when you follow the redirect.
           in: query
           name: token
           required: true
@@ -150452,16 +150452,13 @@ paths:
             maxLength: 128
             type: string
       responses:
-        '200':
-          content:
-            text/html:
-              examples:
-                externalResumeFormExample:
-                  description: Form page for external input submission
-                  value: <!DOCTYPE html><html><body><h1>Submit your response</h1><form method="POST"><button type="submit">Submit</button></form></body></html>
+        '302':
+          description: Redirects to the form app, which renders the form for submitting external input to a paused waitForInput step
+          headers:
+            Location:
+              description: The URL of the external input form. It includes the Kibana base path and the space prefix, if applicable. For example, `/s/marketing/forms/resume/{executionId}/{stepId}?token={resumeToken}`.
               schema:
                 type: string
-          description: HTML form page for submitting external input to a paused waitForInput step
       summary: Get the external input form for a paused workflow execution
       tags:
         - workflows

@@ -14,11 +14,12 @@ import {
   toWorkflowExecutionEngineModel,
 } from '@kbn/workflows';
 import type { FormTrigger } from '@kbn/workflows';
+import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
 import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type { FormInputIssue } from '@kbn/workflows/spec/lib/form_inputs';
 import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
+import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
-import type { WorkflowFormDefinition } from '@kbn/workflows-forms-plugin/common';
 import type { WorkflowFormObjectRef, WorkflowFormRef } from './form_secret';
 import type { WorkflowFormMissReason } from './types';
 import { renderExternalResumeErrorPage } from '../api/external_resume/render_external_resume_page';
@@ -249,6 +250,10 @@ const omitPasswordDefaults = (schema: unknown, root: RootSchema): unknown => {
   return result;
 };
 
+/** The form inputs without any `default` that can hold a password value. */
+export const toFormInputs = (inputs: FormInputs): FormInputs =>
+  omitPasswordDefaults(inputs, inputs as RootSchema) as FormInputs;
+
 /**
  * Only what the visitor needs to fill the form. Never the steps, the YAML, other triggers, or a
  * password default.
@@ -261,9 +266,7 @@ export const toFormDefinition = ({
 }: FormTrigger): WorkflowFormDefinition => ({
   title,
   ...(description === undefined ? {} : { description }),
-  ...(inputs === undefined
-    ? {}
-    : { inputs: omitPasswordDefaults(inputs, inputs as RootSchema) as typeof inputs }),
+  ...(inputs === undefined ? {} : { inputs: toFormInputs(inputs) }),
   ...(ui === undefined ? {} : { ui }),
 });
 

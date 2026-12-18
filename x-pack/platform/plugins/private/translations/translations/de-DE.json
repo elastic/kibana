@@ -14476,7 +14476,6 @@
     "workflows.exportReferences.title": "Referenzierte Workflows nicht enthalten",
     "workflows.externalResume.errorTitle": "Reaktion konnte nicht übermittelt werden",
     "workflows.externalResume.formDefaultMessage": "Bitte geben Sie die unten angeforderten Informationen an.",
-    "workflows.externalResume.formSubmitLabel": "Absenden",
     "workflows.externalResume.formTitle": "Übermitteln Sie Ihre Reaktion",
     "workflows.externalResume.invalidLink": "Dieser Link zur Workflow-Reaktion ist nicht mehr gültig. Fordern Sie beim Workflow-Eigentümer einen neuen Link an.",
     "workflows.externalResume.pageTitle": "Workflow-Reaktion",

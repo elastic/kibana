@@ -14526,7 +14526,6 @@
     "workflows.exportReferences.title": "Fluxos de trabalho referenciados não incluídos",
     "workflows.externalResume.errorTitle": "Não foi possível enviar a resposta",
     "workflows.externalResume.formDefaultMessage": "Informe abaixo as informações solicitadas.",
-    "workflows.externalResume.formSubmitLabel": "Enviar",
     "workflows.externalResume.formTitle": "Envie sua resposta",
     "workflows.externalResume.invalidLink": "Este link de resposta do fluxo de trabalho não é mais válido. Peça um novo link à pessoa responsável pelo fluxo de trabalho.",
     "workflows.externalResume.pageTitle": "Resposta do fluxo de trabalho",
