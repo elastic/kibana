@@ -30,30 +30,34 @@ const parseDuration = (value: string | number | Duration): Duration => {
   return moment.duration(value);
 };
 
-export const durationSchema = z
-  .union([
-    boundedString({ maxLength: 256 }),
-    z.number(),
-    z.custom<Duration>((value) => moment.isDuration(value)),
-  ])
-  .transform((value, context) => {
-    try {
-      return parseDuration(value);
-    } catch {
-      context.addIssue({ code: 'custom', message: 'Invalid duration' });
-      return z.NEVER;
-    }
-  });
+export const durationSchema = lazySchema(() =>
+  z
+    .union([
+      boundedString({ maxLength: 256 }),
+      z.number(),
+      z.custom<Duration>((value) => moment.isDuration(value)),
+    ])
+    .transform((value, context) => {
+      try {
+        return parseDuration(value);
+      } catch {
+        context.addIssue({ code: 'custom', message: 'Invalid duration' });
+        return z.NEVER;
+      }
+    })
+);
 
-export const numberSchema = z
-  .union([
-    z.number(),
-    boundedString
-      .warn({ maxLength: 256, label: 'test_endpoints.number' })
-      .regex(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i)
-      .transform(Number),
-  ])
-  .pipe(z.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER));
+export const numberSchema = lazySchema(() =>
+  z
+    .union([
+      z.number(),
+      boundedString
+        .warn({ maxLength: 256, label: 'test_endpoints.number' })
+        .regex(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i)
+        .transform(Number),
+    ])
+    .pipe(z.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER))
+);
 
 export const booleanSchema = lazySchema(() =>
   z.union([
