@@ -29,8 +29,8 @@ const sumByEntityId = (counts: ReadonlyArray<Record<string, number>>): Record<st
 };
 
 /** The error that makes the shown counts read as incomplete when the other counts failed. */
-const toPartialError = ({ errors }: AlertCounts): AlertCountsError => ({
-  indexPattern: errors[0].indexPattern,
+const toPartialError = ({ indexPattern }: AlertCountsError): AlertCountsError => ({
+  indexPattern,
   kind: 'partial',
   status: null,
   reason: uncountedAlertsReason(),
@@ -42,16 +42,20 @@ const getCombinedErrors = (
   unusable: readonly AlertCounts[]
 ): AlertCountsError[] => {
   const shownErrors = shown.flatMap(({ errors }) => errors);
-  if (failed.length === 0) {
+  // Without the unusable and other errors of the failed counts, which would make them read as unusable.
+  const failedErrors = failed.flatMap(({ errors }) =>
+    errors.filter(({ kind }) => kind === 'failed')
+  );
+  const [firstFailedError] = failedErrors;
+  if (!firstFailedError) {
     // Unusable counts can never contribute, so they only matter when no counts are shown.
     return shown.length > 0 ? shownErrors : unusable.flatMap(({ errors }) => errors);
   }
   if (shown.length > 0) {
     // An entity the shown counts leave out may have alerts among the ones that failed.
-    return [...shownErrors, toPartialError(failed[0])];
+    return [...shownErrors, toPartialError(firstFailedError)];
   }
-  // Without the unusable errors, which would make the counts read as unusable.
-  return failed.flatMap(({ errors }) => errors.filter(({ kind }) => kind === 'failed'));
+  return failedErrors;
 };
 
 /**

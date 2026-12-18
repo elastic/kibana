@@ -139,6 +139,24 @@ describe('combineAlertCounts', () => {
     expect(kindsOf(combined)).toEqual(['limitReached', 'partial']);
   });
 
+  it('names the index pattern of the failed error when the counts that failed have other errors first', () => {
+    const combined = combineAlertCounts(
+      classicCounts(),
+      v2Counts({
+        errors: [countError('unusable', '.alerts-v2-other'), countError('failed', '.rule-events')],
+      })
+    );
+
+    expect(combined.errors).toEqual([
+      {
+        indexPattern: '.rule-events',
+        kind: 'partial',
+        status: null,
+        reason: uncountedAlertsReason(),
+      },
+    ]);
+  });
+
   it('words the error of the counts that failed without naming an alert system', () => {
     const reason = uncountedAlertsReason();
 
