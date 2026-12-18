@@ -17,7 +17,14 @@ import {
   getRangeFilter,
 } from '../../../../common/constants/client_defaults';
 
+export interface ActivationExclusion {
+  id: string;
+  locations: string[];
+  start: string;
+}
+
 export const getSearchPingsParams = ({
+  exclusions,
   idsToQuery,
   idSize,
   monitorLocationIds,
@@ -25,6 +32,7 @@ export const getSearchPingsParams = ({
   numberOfChecks,
   includeRetests,
 }: {
+  exclusions: ActivationExclusion[];
   idsToQuery: string[];
   idSize: number;
   monitorLocationIds: string[];
@@ -45,6 +53,23 @@ export const getSearchPingsParams = ({
     // shards are always left out, whatever the searchExcludedDataTiers setting says.
     ...excludeTiersQuery(['data_frozen']),
   ];
+
+  // Exclude the previous schedule before computing both the latest checks and the window total.
+  if (exclusions.length) {
+    queryFilters.push({
+      bool: {
+        must_not: exclusions.map(({ id, locations, start }) => ({
+          bool: {
+            filter: [
+              { term: { 'monitor.id': id } },
+              { terms: { 'observer.name': locations } },
+              { range: { '@timestamp': { lt: start } } },
+            ],
+          },
+        })),
+      },
+    });
+  }
 
   // For each ping we want to get the monitor id as an aggregation and the location as a sub-aggregation
   // The location aggregation will have a filter for down checks and a top hits aggregation to get the latest ping
