@@ -6,7 +6,7 @@
  */
 
 import type { SessionListKpis } from '../../common/sessions';
-import { countOfTile, tileChange } from './sessions_kpi_changes';
+import { countOfTile, kpiChange, tileChange } from './sessions_kpi_changes';
 
 const kpis = (overrides: Partial<SessionListKpis> = {}): SessionListKpis => ({
   totalSessions: 100,
@@ -71,5 +71,48 @@ describe('tileChange', () => {
       tileChange(kpis({ previous: { ...kpis().previous!, totalSessions: 0 } }), 'total')
     ).toBeNull();
     expect(tileChange(kpis({ totalSessions: 0 }), 'jsErrors')).toBeNull();
+  });
+});
+
+describe('kpiChange', () => {
+  interface Counts {
+    totalSessions: number;
+    sessionsWithCrashes: number;
+  }
+  const crashKpis = (current: Counts, previous: Counts | null) => ({ ...current, previous });
+  const crashes = (counts: Counts) => counts.sessionsWithCrashes;
+
+  it('reads the change of any list of sessions with the count it is given', () => {
+    const kpisOfCrashes = crashKpis(
+      { totalSessions: 100, sessionsWithCrashes: 12 },
+      { totalSessions: 80, sessionsWithCrashes: 8 }
+    );
+
+    // 12% against 10%.
+    expect(kpiChange(kpisOfCrashes, crashes)).toEqual({
+      unit: 'points',
+      amount: expect.closeTo(2),
+      direction: 1,
+    });
+    expect(kpiChange(kpisOfCrashes, 'total')).toEqual({
+      unit: 'percent',
+      amount: 0.25,
+      direction: 1,
+    });
+  });
+
+  it('calls a change below the flat threshold flat, as the web tiles do', () => {
+    // 2.01% against 2.03%: it is shown as the same share.
+    const kpisOfCrashes = crashKpis(
+      { totalSessions: 10_000, sessionsWithCrashes: 201 },
+      { totalSessions: 10_000, sessionsWithCrashes: 203 }
+    );
+    expect(kpiChange(kpisOfCrashes, crashes)?.direction).toBe(0);
+  });
+
+  it('has no change without a previous period', () => {
+    expect(
+      kpiChange(crashKpis({ totalSessions: 5, sessionsWithCrashes: 1 }, null), 'total')
+    ).toBeNull();
   });
 });

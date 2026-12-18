@@ -31,7 +31,6 @@ import {
   countOfTile,
   tileChange,
   type IssueTile,
-  type SessionsTileId,
   type TileChange,
 } from '../../../utils/sessions_kpi_changes';
 
@@ -76,29 +75,30 @@ const changeText = (
         values: { change: formatSignedNumber(amount) },
       });
 
-function TileChangeLabel({
+/** How a tile moved against the previous period, in the colour of what that means for the tile. */
+export function TileChangeLabel({
   change,
-  tile,
+  isTotal,
   formatters,
+  'data-test-subj': dataTestSubj,
 }: {
   change: TileChange;
-  tile: SessionsTileId;
+  /** The tile of all sessions, whose change is neither good nor bad. */
+  isTotal: boolean;
   formatters: Formatters;
+  'data-test-subj': string;
 }) {
   const { euiTheme } = useEuiTheme();
   const { direction } = change;
   // More sessions is neither good nor bad; more of an issue is worse.
   const color =
-    direction === 0 || tile === 'total'
+    direction === 0 || isTotal
       ? euiTheme.colors.textSubdued
       : direction > 0
         ? euiTheme.colors.textDanger
         : euiTheme.colors.textSuccess;
   return (
-    <span
-      css={{ color, whiteSpace: 'nowrap' }}
-      data-test-subj={`digitalExperienceSessionsTileChange-${tile}`}
-    >
+    <span css={{ color, whiteSpace: 'nowrap' }} data-test-subj={dataTestSubj}>
       {changeText(change, formatters)}
     </span>
   );
@@ -308,7 +308,12 @@ export function SessionsKpis({
                   {change && (
                     <EuiFlexItem grow={false}>
                       <EuiText size="xs">
-                        <TileChangeLabel change={change} tile={tile} formatters={formatters} />
+                        <TileChangeLabel
+                          change={change}
+                          isTotal={tile === 'total'}
+                          formatters={formatters}
+                          data-test-subj={`digitalExperienceSessionsTileChange-${tile}`}
+                        />
                       </EuiText>
                     </EuiFlexItem>
                   )}

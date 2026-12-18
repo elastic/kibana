@@ -40,12 +40,13 @@ const directionOf = (amount: number, flatBelow: number): -1 | 0 | 1 =>
   Math.abs(amount) < flatBelow ? 0 : amount > 0 ? 1 : -1;
 
 /**
- * How a tile moved against the previous period: the number of sessions in percent, an issue's
- * share of the sessions in points. `null` when there is no period to compare to.
+ * How a tile moved against the previous period, for the KPIs of any list of sessions: the number
+ * of sessions in percent for `'total'`, else the share of the sessions that `countOf` counts, in
+ * points. `null` when there is no period to compare to.
  */
-export const tileChange = (
-  kpis: SessionListKpis | undefined,
-  tile: SessionsTileId
+export const kpiChange = <TCounts extends { totalSessions: number }>(
+  kpis: (TCounts & { previous: TCounts | null }) | undefined,
+  tile: 'total' | ((counts: TCounts) => number)
 ): TileChange | null => {
   const { previous } = kpis ?? {};
   if (!kpis || !previous || previous.totalSessions === 0) {
@@ -58,8 +59,15 @@ export const tileChange = (
   if (kpis.totalSessions === 0) {
     return null;
   }
-  const share = countOfTile(kpis, tile) / kpis.totalSessions;
-  const previousShare = countOfTile(previous, tile) / previous.totalSessions;
+  const share = tile(kpis) / kpis.totalSessions;
+  const previousShare = tile(previous) / previous.totalSessions;
   const points = (share - previousShare) * 100;
   return { unit: 'points', amount: points, direction: directionOf(points, FLAT_POINTS) };
 };
+
+/** `kpiChange` of a tile of the web Sessions tab. */
+export const tileChange = (
+  kpis: SessionListKpis | undefined,
+  tile: SessionsTileId
+): TileChange | null =>
+  kpiChange(kpis, tile === 'total' ? 'total' : (counts) => countOfTile(counts, tile));

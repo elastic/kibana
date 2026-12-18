@@ -341,6 +341,39 @@ describe('MobileSessionsTab', () => {
     });
   });
 
+  it('shows how the tiles moved against the previous period, as the web tiles do', () => {
+    jest.mocked(useMobileSessions).mockReturnValue({
+      data: {
+        ...SAMPLE_RESPONSE,
+        kpis: {
+          ...SAMPLE_RESPONSE.kpis,
+          previous: {
+            totalSessions: 20,
+            totalUsers: 15,
+            sessionsWithCrashes: 2,
+            sessionsWithFreezes: 2,
+            sessionsWithErrors: 5,
+            sessionsWithFailedRequests: 4,
+          },
+        },
+      },
+      isLoading: false,
+      error: undefined,
+      updatedAt: Date.now(),
+      refresh: jest.fn(),
+    });
+
+    renderTab();
+
+    // 25 sessions against 20, and 3 of 25 crashed (12%) against 2 of 20 (10%).
+    expect(screen.getByTestId('digitalExperienceMobileSessionsTileChange-total')).toHaveTextContent(
+      '+25%'
+    );
+    expect(
+      screen.getByTestId('digitalExperienceMobileSessionsTileChange-crashes')
+    ).toHaveTextContent('+2 pts');
+  });
+
   it('renders mobile triage KPIs (with distinct install users), hidden background count, and session row', () => {
     renderTab();
 
