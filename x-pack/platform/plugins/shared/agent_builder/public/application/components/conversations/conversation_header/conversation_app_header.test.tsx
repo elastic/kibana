@@ -541,10 +541,12 @@ describe('ConversationAppHeader', () => {
   });
 
   describe('on a thread', () => {
+    const onBackClick = jest.fn((event: React.MouseEvent) => event.preventDefault());
     const threadParent: ThreadParent = {
       id: 'parent-1',
       title: 'Polishing ESQL Query',
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
+      onClick: onBackClick,
     };
     const threadPermissions = {
       rename: true,
@@ -560,6 +562,16 @@ describe('ConversationAppHeader', () => {
       const back = screen.getByTestId(APP_HEADER_TEST_SUBJECTS.back);
       expect(back).toHaveAttribute('href', threadParent.href);
       expect(back).toHaveAccessibleName('Back to Polishing ESQL Query');
+    });
+
+    it("runs the parent link's click handler from the back button", async () => {
+      const user = setUpUser();
+      setUp({ isThread: true, threadParent, can: threadPermissions });
+      renderHeader();
+
+      await user.click(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.back));
+
+      expect(onBackClick).toHaveBeenCalledTimes(1);
     });
 
     it('shows "New thread" until the thread has a generated title', () => {

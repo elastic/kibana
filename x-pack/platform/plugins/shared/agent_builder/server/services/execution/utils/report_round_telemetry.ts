@@ -263,6 +263,7 @@ export const reportRoundTelemetry = ({
     analyticsService?.reportExecutionComplete({
       agentId,
       conversationId: conversation.id,
+      parentConversation: conversation.parent_conversation,
       executionId,
       modelProvider,
       telemetry,
@@ -280,6 +281,7 @@ export const reportRoundTelemetry = ({
       analyticsService?.reportRoundComplete({
         agentId,
         conversationId: conversation.id,
+        parentConversation: conversation.parent_conversation,
         executionId,
         modelProvider,
         round: roundTotals,

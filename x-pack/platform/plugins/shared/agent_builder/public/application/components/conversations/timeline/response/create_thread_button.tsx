@@ -11,11 +11,18 @@ import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import type { OpenThreadState } from '../../../../context/threads/open_thread_context';
+import { useReportUiClick } from '../../../../hooks/use_report_ui_click';
 import { THREAD_ICON } from '../../threads/constants';
 
 const label = i18n.translate('xpack.agentBuilder.responseActions.openThread', {
   defaultMessage: 'Start new thread from here',
 });
+
+const ebtAttrs = {
+  element: AGENT_BUILDER_UI_EBT.element.pageContent,
+  action: AGENT_BUILDER_UI_EBT.action.threads.THREAD_OPEN_FROM_MESSAGE,
+  detail: AGENT_BUILDER_UI_EBT.detail.threadOpenFromMessage.AGENT_MESSAGE,
+} as const;
 
 interface CreateThreadButtonProps {
   cutEventId: string;
@@ -25,22 +32,30 @@ interface CreateThreadButtonProps {
 export const CreateThreadButton = ({
   cutEventId,
   openThreadState: { openThread, isPending, pendingCutEventId },
-}: CreateThreadButtonProps) => (
-  <EuiToolTip content={label} disableScreenReaderOutput>
-    <EuiButtonIcon
-      iconType={THREAD_ICON}
-      aria-label={label}
-      color="text"
-      size="xs"
-      isLoading={pendingCutEventId === cutEventId}
-      isDisabled={isPending}
-      onClick={() => openThread(cutEventId)}
-      data-test-subj="agentBuilderCreateThreadButton"
-      {...getEbtProps({
-        element: AGENT_BUILDER_UI_EBT.element.pageContent,
-        action: AGENT_BUILDER_UI_EBT.action.conversation.CREATE_THREAD,
-        detail: 'conversation',
-      })}
-    />
-  </EuiToolTip>
-);
+}: CreateThreadButtonProps) => {
+  const reportUiClick = useReportUiClick();
+
+  return (
+    <EuiToolTip content={label} disableScreenReaderOutput>
+      <EuiButtonIcon
+        iconType={THREAD_ICON}
+        aria-label={label}
+        color="text"
+        size="xs"
+        isLoading={pendingCutEventId === cutEventId}
+        isDisabled={isPending}
+        onClick={() => {
+          reportUiClick({
+            ebt_element: ebtAttrs.element,
+            ebt_action: ebtAttrs.action,
+            ebt_detail: ebtAttrs.detail,
+            element_kind: 'button',
+          });
+          openThread(cutEventId);
+        }}
+        data-test-subj="agentBuilderCreateThreadButton"
+        {...getEbtProps(ebtAttrs)}
+      />
+    </EuiToolTip>
+  );
+};

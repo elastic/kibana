@@ -58,7 +58,7 @@ export const OpenThreadProvider = ({ children }: { children: React.ReactNode }) 
   const openThread = useCallback(
     (cutEventId: string) => {
       mutate(
-        { cutEventId },
+        { cutEventId, entryPoint: 'message' },
         {
           onError: (error) => {
             addErrorToast({ title: errorTitle, text: formatAgentBuilderErrorMessage(error) });

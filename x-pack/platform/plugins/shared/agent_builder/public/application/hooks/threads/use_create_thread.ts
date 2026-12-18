@@ -7,7 +7,10 @@
 
 import type { UseMutationResult } from '@kbn/react-query';
 import { useMutation, useQueryClient } from '@kbn/react-query';
-import type { CreateThreadResponse } from '../../../../common/http_api/conversations';
+import type {
+  CreateThreadRequest,
+  CreateThreadResponse,
+} from '../../../../common/http_api/conversations';
 import { useConversationContext } from '../../context/conversation/conversation_context';
 import { mutationKeys } from '../../mutation_keys';
 import { queryKeys } from '../../query_keys';
@@ -19,6 +22,8 @@ import { useNavigation } from '../use_navigation';
 export interface CreateThreadVars {
   readonly message?: string;
   readonly cutEventId?: string;
+  /** The control the thread is started from, reported to telemetry. */
+  readonly entryPoint?: CreateThreadRequest['entry_point'];
 }
 
 export const useCreateThread = (): UseMutationResult<
@@ -38,7 +43,7 @@ export const useCreateThread = (): UseMutationResult<
 
   return useMutation<CreateThreadResponse, unknown, CreateThreadVars>({
     mutationKey: mutationKeys.createThread(parentConversationId),
-    mutationFn: async ({ cutEventId, message }) => {
+    mutationFn: async ({ cutEventId, message, entryPoint }) => {
       if (!parentConversationId) {
         throw new Error('Cannot create a thread without a conversation id');
       }
@@ -46,6 +51,7 @@ export const useCreateThread = (): UseMutationResult<
       const thread = await conversationsService.createThread({
         parentConversationId,
         cutEventId,
+        entryPoint,
       });
       const { id: threadId, agent_id: agentId } = thread;
       queryClient.setQueryData(queryKeys.conversations.byId(threadId), thread);

@@ -25,7 +25,9 @@ jest.mock('../use_agent_builder_service', () => ({ useAgentBuilderServices: jest
 jest.mock('../use_conversation', () => ({ useConversation: jest.fn() }));
 jest.mock('./use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
 jest.mock('../use_navigation', () => ({ useNavigation: jest.fn() }));
+jest.mock('../use_report_ui_click', () => ({ useReportUiClick: () => mockReportUiClick }));
 
+const mockReportUiClick = jest.fn();
 const setConversationId: (conversationId?: string) => void = jest.fn();
 const getConversation = jest.fn();
 
@@ -136,6 +138,7 @@ describe('useThreadParent', () => {
       id: 'parent-1',
       title: 'Polishing ESQL Query',
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
+      onClick: expect.any(Function),
     });
   });
 
@@ -200,6 +203,19 @@ describe('useThreadParent', () => {
 
     expect(isDefaultAllowed).toBe(false);
     expect(setConversationId).toHaveBeenCalledWith('parent-1');
+  });
+
+  it('reports the click on the way back to the parent', () => {
+    setState();
+    render(<ParentLink />, { wrapper });
+
+    fireEvent.click(screen.getByTestId('parentLink'));
+
+    expect(mockReportUiClick).toHaveBeenCalledWith({
+      ebt_element: 'agentBuilder.pageContent',
+      ebt_action: 'thread_go_to_parent',
+      element_kind: 'link',
+    });
   });
 
   it('leaves a modified click to the browser when embedded', () => {

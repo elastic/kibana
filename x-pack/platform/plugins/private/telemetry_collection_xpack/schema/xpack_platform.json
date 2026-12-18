@@ -577,6 +577,110 @@
             }
           }
         },
+        "threads": {
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "_meta": {
+                "description": "Whether the agentBuilder:threads setting is on in the default space. Thread ratios only mean something on clusters where it is."
+              }
+            },
+            "all_time": {
+              "properties": {
+                "total": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of threads (all-time)"
+                  }
+                },
+                "parents_with_threads": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of conversations with at least one thread (all-time)"
+                  }
+                },
+                "threads_per_parent": {
+                  "type": "array",
+                  "items": {
+                    "properties": {
+                      "bucket": {
+                        "type": "keyword",
+                        "_meta": {
+                          "description": "Threads per parent conversation bucket (1, 2-3, 4-10, 11+)"
+                        }
+                      },
+                      "count": {
+                        "type": "long",
+                        "_meta": {
+                          "description": "Number of parent conversations in this bucket"
+                        }
+                      }
+                    }
+                  }
+                },
+                "total_rounds": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Rounds run inside threads, without the rounds a thread copied from its parent (all-time)"
+                  }
+                },
+                "share_of_all_rounds": {
+                  "type": "float",
+                  "_meta": {
+                    "description": "Rounds run inside threads as a share of all rounds, from 0 to 1 (all-time)"
+                  }
+                }
+              }
+            },
+            "daily": {
+              "properties": {
+                "total": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of threads (daily, threads created in the last 24h)"
+                  }
+                },
+                "parents_with_threads": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of conversations with at least one thread (daily, threads created in the last 24h)"
+                  }
+                },
+                "threads_per_parent": {
+                  "type": "array",
+                  "items": {
+                    "properties": {
+                      "bucket": {
+                        "type": "keyword",
+                        "_meta": {
+                          "description": "Threads per parent conversation bucket (1, 2-3, 4-10, 11+)"
+                        }
+                      },
+                      "count": {
+                        "type": "long",
+                        "_meta": {
+                          "description": "Number of parent conversations in this bucket"
+                        }
+                      }
+                    }
+                  }
+                },
+                "total_rounds": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Rounds run inside threads, without the rounds a thread copied from its parent (daily, threads created in the last 24h)"
+                  }
+                },
+                "share_of_all_rounds": {
+                  "type": "float",
+                  "_meta": {
+                    "description": "Rounds run inside threads as a share of all rounds, from 0 to 1 (daily, threads created in the last 24h)"
+                  }
+                }
+              }
+            }
+          }
+        },
         "query_to_result_time": {
           "properties": {
             "p50": {

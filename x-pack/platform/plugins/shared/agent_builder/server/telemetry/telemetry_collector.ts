@@ -10,7 +10,9 @@ import type {
   UsageCollectionSetup,
 } from '@kbn/usage-collection-plugin/server';
 import type { Logger } from '@kbn/logging';
-import { QueryUtils } from './query_utils';
+import type { IUiSettingsClient, SavedObjectsClientContract } from '@kbn/core/server';
+import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
+import { QueryUtils, emptyThreadMetrics, type ThreadMetrics } from './query_utils';
 import { AGENTBUILDER_USAGE_DOMAIN } from './usage_counters';
 
 /**
@@ -79,6 +81,12 @@ export interface AgentBuilderTelemetry {
   };
   conversations: ConversationMetrics;
   daily: ConversationMetrics;
+  threads: {
+    /** The `agentBuilder:threads` setting of the default space. */
+    enabled: boolean;
+    all_time: ThreadMetrics;
+    daily: ThreadMetrics;
+  };
   query_to_result_time: {
     p50: number;
     p75: number;
@@ -154,10 +162,12 @@ export interface AgentBuilderTelemetry {
  * Register telemetry collector for Agent Builder
  * @param usageCollection - Usage collection setup contract
  * @param logger - Logger instance
+ * @param getUiSettingsClient - Resolves the advanced settings client of the collector's saved objects client
  */
 export function registerTelemetryCollector(
   usageCollection: UsageCollectionSetup | undefined,
-  logger: Logger
+  logger: Logger,
+  getUiSettingsClient: (soClient: SavedObjectsClientContract) => Promise<IUiSettingsClient>
 ): void {
   if (!usageCollection) {
     logger.debug('Usage collection not available, skipping telemetry collector registration');
@@ -364,6 +374,96 @@ export function registerTelemetryCollector(
           average_tokens_per_conversation: {
             type: 'float',
             _meta: { description: 'Average tokens per conversation (daily, last 24h)' },
+          },
+        },
+        threads: {
+          enabled: {
+            type: 'boolean',
+            _meta: {
+              description:
+                'Whether the agentBuilder:threads setting is on in the default space. Thread ratios only mean something on clusters where it is.',
+            },
+          },
+          all_time: {
+            total: {
+              type: 'long',
+              _meta: { description: 'Number of threads (all-time)' },
+            },
+            parents_with_threads: {
+              type: 'long',
+              _meta: { description: 'Number of conversations with at least one thread (all-time)' },
+            },
+            threads_per_parent: {
+              type: 'array',
+              items: {
+                bucket: {
+                  type: 'keyword',
+                  _meta: {
+                    description: 'Threads per parent conversation bucket (1, 2-3, 4-10, 11+)',
+                  },
+                },
+                count: {
+                  type: 'long',
+                  _meta: { description: 'Number of parent conversations in this bucket' },
+                },
+              },
+            },
+            total_rounds: {
+              type: 'long',
+              _meta: {
+                description:
+                  'Rounds run inside threads, without the rounds a thread copied from its parent (all-time)',
+              },
+            },
+            share_of_all_rounds: {
+              type: 'float',
+              _meta: {
+                description:
+                  'Rounds run inside threads as a share of all rounds, from 0 to 1 (all-time)',
+              },
+            },
+          },
+          daily: {
+            total: {
+              type: 'long',
+              _meta: { description: 'Number of threads (daily, threads created in the last 24h)' },
+            },
+            parents_with_threads: {
+              type: 'long',
+              _meta: {
+                description:
+                  'Number of conversations with at least one thread (daily, threads created in the last 24h)',
+              },
+            },
+            threads_per_parent: {
+              type: 'array',
+              items: {
+                bucket: {
+                  type: 'keyword',
+                  _meta: {
+                    description: 'Threads per parent conversation bucket (1, 2-3, 4-10, 11+)',
+                  },
+                },
+                count: {
+                  type: 'long',
+                  _meta: { description: 'Number of parent conversations in this bucket' },
+                },
+              },
+            },
+            total_rounds: {
+              type: 'long',
+              _meta: {
+                description:
+                  'Rounds run inside threads, without the rounds a thread copied from its parent (daily, threads created in the last 24h)',
+              },
+            },
+            share_of_all_rounds: {
+              type: 'float',
+              _meta: {
+                description:
+                  'Rounds run inside threads as a share of all rounds, from 0 to 1 (daily, threads created in the last 24h)',
+              },
+            },
           },
         },
         query_to_result_time: {
@@ -670,6 +770,13 @@ export function registerTelemetryCollector(
           };
           const daily = await queryUtils.getConversationMetrics(dailyDateFilter);
 
+          const uiSettingsClient = await getUiSettingsClient(soClient);
+          const threads = {
+            enabled: await uiSettingsClient.get<boolean>(AGENT_BUILDER_THREADS_SETTING_ID),
+            all_time: await queryUtils.getThreadMetrics(),
+            daily: await queryUtils.getThreadMetrics(dailyDateFilter),
+          };
+
           // Round-level metrics (daily — last 24h)
           const roundMetrics = await queryUtils.getAllRoundMetrics(dailyDateFilter);
 
@@ -834,6 +941,7 @@ export function registerTelemetryCollector(
             },
             conversations,
             daily,
+            threads,
             query_to_result_time: queryToResultTime,
             time_to_first_token: timeToFirstToken,
             tokens_by_model: tokensByModel,
@@ -892,6 +1000,11 @@ export function registerTelemetryCollector(
             },
             conversations: emptyConversationMetrics,
             daily: emptyConversationMetrics,
+            threads: {
+              enabled: false,
+              all_time: emptyThreadMetrics(),
+              daily: emptyThreadMetrics(),
+            },
             query_to_result_time: {
               p50: 0,
               p75: 0,

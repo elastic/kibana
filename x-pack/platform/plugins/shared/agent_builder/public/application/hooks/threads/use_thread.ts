@@ -5,15 +5,17 @@
  * 2.0.
  */
 
+import type React from 'react';
 import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import { isThread } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_UI_EBT, isThread } from '@kbn/agent-builder-common';
 import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useConversation } from '../use_conversation';
 import { type ConversationLink, useConversationLink } from '../use_conversation_link';
+import { useReportUiClick } from '../use_report_ui_click';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
 
 export const fallbackParentTitle = i18n.translate('xpack.agentBuilder.threadParent.fallbackTitle', {
@@ -23,6 +25,8 @@ export const fallbackParentTitle = i18n.translate('xpack.agentBuilder.threadPare
 export interface ThreadParent extends ConversationLink {
   id: string;
   title: string;
+  /** Reports the click, then follows the link's own handler when it has one. */
+  onClick: (event: React.MouseEvent) => void;
 }
 
 export const useIsThread = (): boolean => {
@@ -38,6 +42,7 @@ export const useThreadParent = (): ThreadParent | undefined => {
 
   const parentId = conversation?.parent_conversation?.id;
   const link = useConversationLink({ agentId: conversation?.agent_id, conversationId: parentId });
+  const reportUiClick = useReportUiClick();
 
   const { data: parentConversation } = useQuery({
     queryKey: queryKeys.conversations.byId(parentId ?? ''),
@@ -65,6 +70,18 @@ export const useThreadParent = (): ThreadParent | undefined => {
     if (!isThreadsEnabled || !isCurrentConversationThread || !parentId || !link) {
       return undefined;
     }
-    return { ...link, id: parentId, title: parentTitle || fallbackParentTitle };
-  }, [isThreadsEnabled, isCurrentConversationThread, parentId, link, parentTitle]);
+    return {
+      ...link,
+      id: parentId,
+      title: parentTitle || fallbackParentTitle,
+      onClick: (event: React.MouseEvent) => {
+        reportUiClick({
+          ebt_element: AGENT_BUILDER_UI_EBT.element.pageContent,
+          ebt_action: AGENT_BUILDER_UI_EBT.action.threads.THREAD_GO_TO_PARENT,
+          element_kind: 'link',
+        });
+        link.onClick?.(event);
+      },
+    };
+  }, [isThreadsEnabled, isCurrentConversationThread, parentId, link, parentTitle, reportUiClick]);
 };

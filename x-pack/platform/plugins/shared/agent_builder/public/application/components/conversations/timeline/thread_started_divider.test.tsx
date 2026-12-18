@@ -67,6 +67,7 @@ describe('ThreadStartedDivider', () => {
       id: 'parent-1',
       title: 'Polishing ESQL Query',
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
+      onClick: jest.fn(),
     });
     renderDivider();
 

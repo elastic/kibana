@@ -24,10 +24,14 @@ jest.mock('../../../../hooks/threads/use_is_threads_enabled', () => ({
 }));
 jest.mock('../../../../hooks/threads/use_thread', () => ({ useIsThread: jest.fn() }));
 jest.mock('../../../../hooks/use_toasts', () => ({ useToasts: jest.fn() }));
+jest.mock('../../../../hooks/use_report_ui_click', () => ({
+  useReportUiClick: () => mockReportUiClick,
+}));
 jest.mock('@kbn/agent-builder-browser', () => ({
   formatAgentBuilderErrorMessage: (error: Error) => error.message,
 }));
 
+const mockReportUiClick = jest.fn();
 const createThread = jest.fn();
 const addErrorToast = jest.fn();
 
@@ -87,7 +91,13 @@ describe('useThreadCommand', () => {
 
     await act(() => result.current.run('  dig into this '));
 
-    expect(createThread).toHaveBeenCalledWith({ message: 'dig into this' });
+    expect(createThread).toHaveBeenCalledWith({ entryPoint: 'command', message: 'dig into this' });
+    expect(mockReportUiClick).toHaveBeenCalledWith({
+      ebt_element: 'agentBuilder.pageContent',
+      ebt_action: 'thread_open_from_command',
+      ebt_detail: 'with_text',
+      element_kind: 'other',
+    });
   });
 
   it('starts an empty thread without text', async () => {
@@ -96,7 +106,13 @@ describe('useThreadCommand', () => {
 
     await act(() => result.current.run(''));
 
-    expect(createThread).toHaveBeenCalledWith({});
+    expect(createThread).toHaveBeenCalledWith({ entryPoint: 'command' });
+    expect(mockReportUiClick).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ebt_action: 'thread_open_from_command',
+        ebt_detail: 'without_text',
+      })
+    );
   });
 
   it('rejects when the thread cannot be created', async () => {
@@ -128,7 +144,7 @@ describe('useSlashCommands', () => {
 
     expect(matched).toBe(true);
     expect(onBeforeRun).toHaveBeenCalledTimes(1);
-    expect(createThread).toHaveBeenCalledWith({ message: 'dig into this' });
+    expect(createThread).toHaveBeenCalledWith({ entryPoint: 'command', message: 'dig into this' });
     expect(onRestore).not.toHaveBeenCalled();
     expect(result.current.isRunningSlashCommand).toBe(false);
   });
@@ -141,7 +157,7 @@ describe('useSlashCommands', () => {
       result.current.runSlashCommand('/thread', { onBeforeRun, onRestore });
     });
 
-    expect(createThread).toHaveBeenCalledWith({});
+    expect(createThread).toHaveBeenCalledWith({ entryPoint: 'command' });
   });
 
   it('returns false when threads are disabled', () => {
@@ -156,6 +172,7 @@ describe('useSlashCommands', () => {
     expect(matched).toBe(false);
     expect(onBeforeRun).not.toHaveBeenCalled();
     expect(createThread).not.toHaveBeenCalled();
+    expect(mockReportUiClick).not.toHaveBeenCalled();
   });
 
   it('returns false for text that only looks like a command', () => {

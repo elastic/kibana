@@ -14,6 +14,7 @@ import {
   AGENT_BUILDER_EVENT_TYPES,
   agentBuilderServerEbtEvents,
   ConversationOriginType,
+  ConversationParentRelation,
   ConversationRoundStatus,
   ConversationRoundStepType,
   agentBuilderDefaultAgentId,
@@ -235,6 +236,7 @@ describe('AnalyticsService', () => {
         agent_id: agentBuilderDefaultAgentId,
         attachments: undefined,
         conversation_id: 'conversation-1',
+        conversation_kind: 'parent',
         execution_id: undefined,
         origin: undefined,
         input_tokens: 4,
@@ -466,6 +468,7 @@ describe('AnalyticsService', () => {
         agent_id: 'custom-da3031a511e7fadf',
         attachments: undefined,
         conversation_id: 'conversation-1',
+        conversation_kind: 'parent',
         execution_id: undefined,
         origin: undefined,
         input_tokens: 4,
@@ -485,6 +488,45 @@ describe('AnalyticsService', () => {
         tool_call_errors: 0,
         tools_invoked: ['custom-3c9388baa67aef90'],
       });
+    });
+
+    it('reports a round in a thread with its parent', () => {
+      service.reportRoundComplete({
+        agentId: agentBuilderDefaultAgentId,
+        conversationId: 'thread-1',
+        parentConversation: { id: 'conversation-1', relation: ConversationParentRelation.thread },
+        round,
+        roundCount: 3,
+        modelProvider,
+        conversationAttachments: [],
+        inputAttachmentEvents: [],
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.RoundComplete,
+        expect.objectContaining({
+          conversation_id: 'thread-1',
+          conversation_kind: 'thread',
+          parent_conversation_id: 'conversation-1',
+        })
+      );
+    });
+
+    it('reports a round in a sub-agent conversation as parent, without a parent id', () => {
+      service.reportRoundComplete({
+        agentId: agentBuilderDefaultAgentId,
+        conversationId: 'subagent-1',
+        parentConversation: { id: 'conversation-1', relation: ConversationParentRelation.subagent },
+        round,
+        roundCount: 1,
+        modelProvider,
+        conversationAttachments: [],
+        inputAttachmentEvents: [],
+      });
+
+      const [, payload] = analytics.reportEvent.mock.calls[0];
+      expect(payload).toEqual(expect.objectContaining({ conversation_kind: 'parent' }));
+      expect(payload).not.toHaveProperty('parent_conversation_id');
     });
 
     it('reports the origin stamped on the round', () => {
@@ -571,6 +613,61 @@ describe('AnalyticsService', () => {
       });
 
       expect(logger.debug).toHaveBeenCalled();
+    });
+  });
+
+  describe('reportThreadCreated', () => {
+    const thread = {
+      threadId: 'thread-1',
+      parentConversationId: 'conversation-1',
+      agentId: agentBuilderDefaultAgentId,
+      entryPoint: 'command' as const,
+      cutRoundNumber: 2,
+    };
+
+    it('reports the ThreadCreated event', () => {
+      service.reportThreadCreated(thread);
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ThreadCreated, {
+        thread_id: 'thread-1',
+        parent_conversation_id: 'conversation-1',
+        agent_id: agentBuilderDefaultAgentId,
+        entry_point: 'command',
+        cut_round_number: 2,
+      });
+    });
+
+    it('reports a hashed agent_id for custom agents', () => {
+      service.reportThreadCreated({ ...thread, agentId: 'my_custom_agent' });
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.ThreadCreated,
+        expect.objectContaining({ agent_id: 'custom-da3031a511e7fadf' })
+      );
+    });
+
+    it('never throws when reporting fails', () => {
+      analytics.reportEvent.mockImplementation(() => {
+        throw new Error('boom');
+      });
+
+      expect(() => service.reportThreadCreated(thread)).not.toThrow();
+      expect(logger.debug).toHaveBeenCalled();
+    });
+
+    it('is accepted by the registered schema, in dev mode', async () => {
+      const devAnalytics = createAnalytics({ isDev: true, logger: loggerMock.create() });
+      const devService = new AnalyticsService(
+        devAnalytics as unknown as AnalyticsServiceSetup,
+        loggerMock.create()
+      );
+      devService.registerAgentBuilderEventTypes();
+      const reportEvent = jest.spyOn(devAnalytics, 'reportEvent');
+
+      devService.reportThreadCreated(thread);
+
+      expect(reportEvent).toHaveReturned();
+      await devAnalytics.shutdown();
     });
   });
 
@@ -1012,6 +1109,34 @@ describe('AnalyticsService', () => {
           // the round's message, which only the first execution carries
           message_length: 2,
           response_length: 5,
+        })
+      );
+    });
+
+    it('reports whether the execution ran in a thread', () => {
+      const params = {
+        agentId: 'my-agent',
+        executionId: 'execution-1',
+        modelProvider,
+        conversationAttachments: [],
+        inputAttachmentEvents: [],
+        telemetry: telemetry(),
+      };
+
+      service.reportExecutionComplete({ ...params, conversationId: 'conversation-1' });
+      service.reportExecutionComplete({
+        ...params,
+        conversationId: 'thread-1',
+        parentConversation: { id: 'conversation-1', relation: ConversationParentRelation.thread },
+      });
+
+      const [[, parentPayload], [, threadPayload]] = analytics.reportEvent.mock.calls;
+      expect(parentPayload).toEqual(expect.objectContaining({ conversation_kind: 'parent' }));
+      expect(parentPayload).not.toHaveProperty('parent_conversation_id');
+      expect(threadPayload).toEqual(
+        expect.objectContaining({
+          conversation_kind: 'thread',
+          parent_conversation_id: 'conversation-1',
         })
       );
     });

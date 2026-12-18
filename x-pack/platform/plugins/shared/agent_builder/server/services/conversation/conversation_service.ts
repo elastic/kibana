@@ -127,6 +127,9 @@ export class ConversationServiceImpl implements ConversationService {
       reportFieldsChange: analyticsService
         ? (params) => analyticsService.reportConversationFieldsChanged(params)
         : undefined,
+      reportThreadCreated: analyticsService
+        ? (params) => analyticsService.reportThreadCreated(params)
+        : undefined,
     });
   }
 
