@@ -19,7 +19,12 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  MOBILE_SESSIONS_EBT_ELEMENTS,
+} from '../../../../ebt_constants';
 import type {
   MobileSessionListKpiCounts,
   MobileSessionListKpis,
@@ -33,6 +38,13 @@ import {
 } from '../hooks/use_mobile_sessions_query';
 
 type MobileTileId = 'total' | MobileSessionIssueFilter;
+
+const ISSUE_EBT_ELEMENTS: Record<MobileSessionIssueFilter, string> = {
+  crashes: MOBILE_SESSIONS_EBT_ELEMENTS.CRASHES_FILTER,
+  freezes: MOBILE_SESSIONS_EBT_ELEMENTS.FREEZES_FILTER,
+  errors: MOBILE_SESSIONS_EBT_ELEMENTS.ERRORS_FILTER,
+  failedRequests: MOBILE_SESSIONS_EBT_ELEMENTS.FAILED_REQUESTS_FILTER,
+};
 
 const ISSUE_META: Record<MobileSessionIssueFilter, { label: string; hint?: string }> = {
   crashes: {
@@ -106,13 +118,21 @@ function IssueTileCard({
         paddingSize="s"
         hasBorder
         hasShadow={false}
-        onClick={() => onToggle(tile)}
+        onClick={(event: React.MouseEvent) => {
+          // The help icon only explains the tile.
+          if (event.target instanceof Element && event.target.closest('[data-no-toggle]')) return;
+          onToggle(tile);
+        }}
         color={selected ? 'primary' : 'plain'}
         css={{
           cursor: 'pointer',
           borderColor: selected ? euiTheme.colors.primary : undefined,
         }}
         data-test-subj={`digitalExperienceMobileSessionsTile-${tile}`}
+        {...getEbtProps({
+          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+          element: ISSUE_EBT_ELEMENTS[tile],
+        })}
       >
         <EuiFlexGroup
           alignItems="center"
@@ -130,13 +150,14 @@ function IssueTileCard({
               }}
               onClick={(event) => event.stopPropagation()}
               label={label}
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+                element: ISSUE_EBT_ELEMENTS[tile],
+              })}
             />
           </EuiFlexItem>
           {hint && (
-            <EuiFlexItem
-              grow={false}
-              onClick={(event: React.MouseEvent) => event.stopPropagation()}
-            >
+            <EuiFlexItem grow={false} data-no-toggle>
               <EuiIconTip content={hint} size="s" color="subdued" />
             </EuiFlexItem>
           )}
@@ -208,6 +229,10 @@ export function MobileSessionsKpis({
             borderColor: allSelected ? euiTheme.colors.primary : undefined,
           }}
           data-test-subj="digitalExperienceMobileSessionsTile-total"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
+            element: MOBILE_SESSIONS_EBT_ELEMENTS.ALL_SESSIONS_TILE,
+          })}
         >
           <EuiText size="s" color="subdued">
             {i18n.translate('xpack.digitalExperience.mobileSessions.kpis.allSessionsLabel', {

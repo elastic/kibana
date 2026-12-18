@@ -19,8 +19,13 @@ import {
   EuiStat,
   EuiText,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  MOBILE_SESSIONS_EBT_ELEMENTS,
+} from '../../../ebt_constants';
 import {
   MOBILE_SESSION_TIMELINE_LIMIT,
   type MobileSessionDetailResponse,
@@ -84,6 +89,10 @@ export function MobileSessionSummaryPanel({
                     data-test-subj="digitalExperienceMetadataItemsLink"
                     onClick={copy}
                     color="text"
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.COPY_SESSION_ID,
+                      element: MOBILE_SESSIONS_EBT_ELEMENTS.COPY_INSTALL_ID,
+                    })}
                   >
                     <code>{session.installationId}</code>{' '}
                     <EuiIcon type="copy" size="s" aria-hidden={true} />
@@ -339,6 +348,10 @@ export function MobileSessionSummaryPanel({
                   <EuiLink
                     data-test-subj="digitalExperienceMobileSessionSummaryPanelOpenAllEventsInDiscoverLink"
                     href={discoverHref}
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
+                      element: MOBILE_SESSIONS_EBT_ELEMENTS.OPEN_IN_DISCOVER,
+                    })}
                   >
                     {i18n.translate(
                       'xpack.digitalExperience.mobileSessionDetail.truncatedDiscoverLink',

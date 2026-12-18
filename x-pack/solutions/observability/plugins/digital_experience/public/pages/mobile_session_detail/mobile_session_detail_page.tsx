@@ -16,9 +16,11 @@ import {
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { AppHeader, type AppHeaderBadge } from '@kbn/app-header';
 import { getDateISORange } from '@kbn/timerange';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, MOBILE_SESSIONS_EBT_ELEMENTS } from '../../ebt_constants';
 import { APPLICATION_SOURCE } from '../../../common/application_source';
 import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import { mobileSessionDiscoverEsql } from '../../../common/mobile/discover';
@@ -165,7 +167,7 @@ export function MobileSessionDetailPage({
 
         {isNotFound && (
           <EuiEmptyPrompt
-            iconType="search"
+            iconType="magnify"
             title={
               <h3>
                 {i18n.translate('xpack.digitalExperience.mobileSessionDetail.notFoundTitle', {
@@ -186,9 +188,13 @@ export function MobileSessionDetailPage({
               <EuiFlexGroup gutterSize="s" justifyContent="center" responsive={false}>
                 <EuiFlexItem grow={false}>
                   <EuiButton
-                    data-test-subj="digitalExperienceMobileSessionDetailPageButton"
+                    data-test-subj="digitalExperienceMobileSessionDetailBackButton"
                     size="s"
                     href={backHref}
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.BACK_TO_SESSIONS,
+                      element: MOBILE_SESSIONS_EBT_ELEMENTS.BACK_TO_SESSIONS,
+                    })}
                   >
                     {backLabel}
                   </EuiButton>
@@ -196,11 +202,15 @@ export function MobileSessionDetailPage({
                 {discoverHref && (
                   <EuiFlexItem grow={false}>
                     <EuiButton
-                      data-test-subj="digitalExperienceMobileSessionDetailPageButton"
+                      data-test-subj="digitalExperienceMobileSessionDetailDiscoverButton"
                       size="s"
                       fill
                       iconType="discoverApp"
                       href={discoverHref}
+                      {...getEbtProps({
+                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
+                        element: MOBILE_SESSIONS_EBT_ELEMENTS.OPEN_IN_DISCOVER,
+                      })}
                     >
                       {OPEN_IN_DISCOVER_LABEL}
                     </EuiButton>
