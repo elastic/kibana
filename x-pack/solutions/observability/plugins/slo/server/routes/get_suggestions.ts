@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { GetSLOSuggestions } from '../services/get_slo_suggestions';
 import { createSloServerRoute } from './utils/create_slo_server_route';
 import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
@@ -19,12 +18,12 @@ export const getSLOSuggestionsRoute = createSloServerRoute({
   },
   handler: async ({ request, logger, plugins, getScopedClients }) => {
     await assertPlatinumLicense(plugins);
-    const { soClient } = await getScopedClients({
+    const { repository } = await getScopedClients({
       request,
       logger,
     });
 
-    const getSLOSuggestions = new GetSLOSuggestions(soClient);
-    return await getSLOSuggestions.execute();
+    const tagCounts = await repository.tagCounts();
+    return { tags: tagCounts.map(({ tag, count }) => ({ label: tag, value: tag, count })) };
   },
 });
