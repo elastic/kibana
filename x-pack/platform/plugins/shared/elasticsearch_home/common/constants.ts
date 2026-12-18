@@ -30,6 +30,8 @@ export const DEPLOYMENT_STATS_PATH = '/internal/elasticsearch_home/deployment_st
 export const STARRED_DASHBOARDS_COUNT_PATH =
   '/internal/elasticsearch_home/starred_dashboards_count';
 
+export const GUIDED_API_INGEST_PATH = '/internal/elasticsearch_home/guided_api/ingest';
+
 export const WORKFLOWS_STATS_PATH = '/api/workflows/stats';
 
 /**

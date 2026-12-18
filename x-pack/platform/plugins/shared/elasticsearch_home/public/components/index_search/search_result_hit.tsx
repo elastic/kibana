@@ -23,6 +23,7 @@ interface SearchResultHitProps {
   position: number;
   field: string;
   sourceField?: string;
+  testSubjPrefix: string;
 }
 
 export const SearchResultHit = ({
@@ -30,8 +31,9 @@ export const SearchResultHit = ({
   position,
   field,
   sourceField,
+  testSubjPrefix,
 }: SearchResultHitProps): JSX.Element => (
-  <li data-test-subj="elasticsearchHomeUploadFileSearchHit">
+  <li data-test-subj={`${testSubjPrefix}Hit`}>
     <EuiHorizontalRule margin="none" />
     <EuiPanel hasBorder={false} borderRadius="none" paddingSize="m">
       <EuiFlexGroup gutterSize="m" alignItems="flexStart" responsive={false}>
