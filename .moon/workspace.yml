@@ -2,8 +2,8 @@
 $schema: https://moonrepo.dev/schemas/v2/workspace.json
 
 projects:
-  # Glob-based discovery skips dotfile directories, so `.buildkite` is registered
-  # explicitly via `sources` below.
+  # Glob-based discovery skips dotfile directories, so `.buildkite` and `.agents` are
+  # registered explicitly via `sources` below.
   globs:
     - src/**/moon.yml
     - x-pack/**/moon.yml
@@ -11,6 +11,7 @@ projects:
     - packages/**/moon.yml
   sources:
     kibana-buildkite: .buildkite
+    kibana-agents: .agents
     jest-tooling: .moon/projects/jest-tooling
     registry-checks: .moon/projects/registry-checks
 vcs:
