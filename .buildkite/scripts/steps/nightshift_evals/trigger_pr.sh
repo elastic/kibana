@@ -32,8 +32,9 @@ trap on_trigger_error ERR
 
 echo "--- Triggering Nightshift Evals pipeline (kibana-nightshift-evals-pr)"
 
-# The child pipeline runs a fixed experiment, so it gets no labels, only the PR context.
-# trigger_pipeline.ts splits its extra-env arg on spaces, so every forwarded value must be
+# The child pipeline gets the PR context and, when the PR has `nightshift-evals:<task>` labels, the
+# tasks they select (NIGHTSHIFT_EVAL_SELECTED_TASKS, comma-separated). Without it the child runs
+# every task. trigger_pipeline.ts splits its extra-env arg on spaces, so every forwarded value must be
 # whitespace-free — we defensively skip any that isn't.
 GITHUB_ENV_VARS=()
 for var in \
@@ -46,7 +47,8 @@ for var in \
   GITHUB_PR_TARGET_BRANCH \
   GITHUB_PR_TRIGGERED_SHA \
   GITHUB_PR_DRAFT \
-  GITHUB_PR_MAINTAINER_APPROVED; do
+  GITHUB_PR_MAINTAINER_APPROVED \
+  NIGHTSHIFT_EVAL_SELECTED_TASKS; do
   value="${!var:-}"
   if [[ -n "$value" && ! "$value" =~ [[:space:]] ]]; then
     GITHUB_ENV_VARS+=("$var=$value")

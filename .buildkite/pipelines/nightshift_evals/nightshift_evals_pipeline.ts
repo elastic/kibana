@@ -9,8 +9,10 @@
 
 import { parse as parseYaml } from 'yaml';
 
-// This label only starts the pipeline. It does not configure the run.
+// Runs every task of `ci/tasks.yaml`. It wins over the task labels below.
 export const NIGHTSHIFT_EVAL_LABEL = 'ci:nightshift-evals';
+// `nightshift-evals:<task>` runs only that task. Several labels run several tasks.
+export const NIGHTSHIFT_EVAL_TASK_LABEL_PREFIX = 'nightshift-evals:';
 
 const DEFAULT_TIMEOUT_IN_MINUTES = 90;
 const TASK_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -119,21 +121,56 @@ const agentLines = (machineType: string): string[] => [
  */
 const toYamlString = (value: string): string => JSON.stringify(value).replace(/\$/g, '$$$$');
 
-/** Whether the PR labels (a comma-separated string) contain the start label. */
-const hasNightshiftEvalLabel = (githubPrLabels: string): boolean =>
-  githubPrLabels
-    .split(',')
-    .map((label) => label.trim())
-    .includes(NIGHTSHIFT_EVAL_LABEL);
+/**
+ * What the PR labels (a comma-separated string) ask for: `null` for no run, an empty list for
+ * every task, or the tasks named by task labels. A task label with a bad task name is ignored, so
+ * a label can not put anything but a task name into the pipeline.
+ */
+const getLabelSelection = (githubPrLabels: string): readonly string[] | null => {
+  const labels = githubPrLabels.split(',').map((label) => label.trim());
+  if (labels.includes(NIGHTSHIFT_EVAL_LABEL)) {
+    return [];
+  }
+  const tasks = labels
+    .filter((label) => label.startsWith(NIGHTSHIFT_EVAL_TASK_LABEL_PREFIX))
+    .map((label) => label.slice(NIGHTSHIFT_EVAL_TASK_LABEL_PREFIX.length))
+    .filter((task) => TASK_NAME_PATTERN.test(task));
+  return tasks.length > 0 ? [...new Set(tasks)] : null;
+};
 
 /**
- * Command step that fires `kibana-nightshift-evals-pr`, or `null` without the start label.
- * Fire-and-forget: `soft_fail` keeps a trigger hiccup off the PR. It waits for `build` so a commit
- * that does not build never starts the long run. The child does not use the build, since
- * nightshift-evals runs Kibana from source.
+ * The tasks to run: all of them without a selection, else the selected ones (a comma-separated
+ * string, as `trigger_pr.sh` forwards it). Throws on a selected task the file does not list.
+ */
+export const selectNightshiftTasks = (
+  tasks: Record<string, NightshiftEvalTaskConfig>,
+  selected: string | undefined
+): Record<string, NightshiftEvalTaskConfig> => {
+  const names = (selected ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+  if (names.length === 0) {
+    return tasks;
+  }
+  const missing = names.find((name) => !Object.hasOwn(tasks, name));
+  if (missing !== undefined) {
+    throw new Error(
+      `ci/tasks.yaml has no task "${missing}" (label ${NIGHTSHIFT_EVAL_TASK_LABEL_PREFIX}${missing})`
+    );
+  }
+  return Object.fromEntries(Object.entries(tasks).filter(([task]) => names.includes(task)));
+};
+
+/**
+ * Command step that fires `kibana-nightshift-evals-pr`, or `null` without the start label or a
+ * task label. Fire-and-forget: `soft_fail` keeps a trigger hiccup off the PR. It waits for `build`
+ * so a commit that does not build never starts the long run. The child does not use the build,
+ * since nightshift-evals runs Kibana from source.
  */
 export const getNightshiftEvalTriggerStep = (githubPrLabels: string): string | null => {
-  if (!hasNightshiftEvalLabel(githubPrLabels)) {
+  const selectedTasks = getLabelSelection(githubPrLabels);
+  if (selectedTasks === null) {
     return null;
   }
 
@@ -143,6 +180,13 @@ export const getNightshiftEvalTriggerStep = (githubPrLabels: string): string | n
     `    depends_on:`,
     `      - build`,
     `    command: bash .buildkite/scripts/steps/nightshift_evals/trigger_pr.sh`,
+    // Task names only, so the value needs no escaping. Without it the child runs every task.
+    ...(selectedTasks.length > 0
+      ? [
+          `    env:`,
+          `      NIGHTSHIFT_EVAL_SELECTED_TASKS: ${toYamlString(selectedTasks.join(','))}`,
+        ]
+      : []),
     `    timeout_in_minutes: 10`,
     `    soft_fail: true`,
     ...agentLines('n2-standard-2'),

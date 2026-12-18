@@ -454,9 +454,13 @@ suites above and does not change how they are selected. Kibana runs from source,
 builds no distributable. The trigger waits for the PR's build step, so a commit that does not
 build does not start the run.
 
-Add the label `ci:nightshift-evals` to a PR to start it. The label configures nothing. The run
-executes every task listed in `ci/tasks.yaml` of `nightshift-evals` (branch `main`, or
-`NIGHTSHIFT_EVALS_REF` when set), one step per task, with Kibana's default model. Per task the
+Add the label `ci:nightshift-evals` to a PR to start it. The run executes every task listed in
+`ci/tasks.yaml` of `nightshift-evals` (branch `main`, or `NIGHTSHIFT_EVALS_REF` when set), one
+step per task, with Kibana's default model. To run only some tasks, add a
+`nightshift-evals:<task>` label per task instead, for example
+`nightshift-evals:detection_engine`; `<task>` is the task's name in `ci/tasks.yaml`, and a name
+the file does not list fails the plan step. With `ci:nightshift-evals` on the PR every task runs
+and the task labels are ignored. Labels are read when the PR's CI starts. Per task the
 file sets `args` (required: flags for `uv run eval <task>`), `downloads` (GCS data) and
 `timeoutMinutes`. To change what runs, change that file; no Kibana change is needed. A task
 without `args` fails the plan step, so an old file can not run every example.

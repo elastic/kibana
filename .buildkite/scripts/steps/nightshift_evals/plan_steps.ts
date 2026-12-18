@@ -20,6 +20,7 @@ import Path from 'path';
 import {
   getNightshiftEvalSteps,
   parseNightshiftTasks,
+  selectNightshiftTasks,
 } from '../../../pipelines/nightshift_evals/nightshift_evals_pipeline.ts';
 
 const evalsDir = process.env.NIGHTSHIFT_EVALS_DIR;
@@ -29,8 +30,10 @@ if (!evalsDir) {
 }
 
 try {
-  const tasks = parseNightshiftTasks(
-    Fs.readFileSync(Path.join(evalsDir, 'ci', 'tasks.yaml'), 'utf-8')
+  // Set by the PR's `nightshift-evals:<task>` labels; unset runs every task, as weekly does.
+  const tasks = selectNightshiftTasks(
+    parseNightshiftTasks(Fs.readFileSync(Path.join(evalsDir, 'ci', 'tasks.yaml'), 'utf-8')),
+    process.env.NIGHTSHIFT_EVAL_SELECTED_TASKS
   );
   // The pinned commit, set by plan_steps.sh. Stdout is the uploaded YAML, so no `console.log`.
   process.stdout.write(

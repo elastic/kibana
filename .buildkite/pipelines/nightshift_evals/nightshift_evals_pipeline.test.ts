@@ -11,9 +11,11 @@ import { parse as yamlParse } from 'yaml';
 import type { NightshiftEvalTaskConfig } from './nightshift_evals_pipeline.ts';
 import {
   NIGHTSHIFT_EVAL_LABEL,
+  NIGHTSHIFT_EVAL_TASK_LABEL_PREFIX,
   getNightshiftEvalSteps,
   getNightshiftEvalTriggerStep,
   parseNightshiftTasks,
+  selectNightshiftTasks,
 } from './nightshift_evals_pipeline.ts';
 
 type Step = Record<string, any>;
@@ -55,6 +57,68 @@ describe('nightshift_evals_pipeline', () => {
       expect(step.depends_on).toEqual(['build']);
       expect(step.env).toBeUndefined();
       expect(step.command).toContain('trigger_pr.sh');
+    });
+
+    const taskLabel = (task: string) => `${NIGHTSHIFT_EVAL_TASK_LABEL_PREFIX}${task}`;
+    const selectedTasks = (labels: string) => {
+      const [step] = parseSteps(getNightshiftEvalTriggerStep(labels) as string);
+      return step.env?.NIGHTSHIFT_EVAL_SELECTED_TASKS;
+    };
+
+    it('fires for a task label alone and forwards that task', () => {
+      expect(selectedTasks(`foo,${taskLabel('detection_engine')}`)).toBe('detection_engine');
+    });
+
+    it('forwards every task label once, in label order', () => {
+      expect(
+        selectedTasks(
+          [
+            taskLabel('detection_engine'),
+            taskLabel('ki_feature_extraction'),
+            taskLabel('detection_engine'),
+          ].join(',')
+        )
+      ).toBe('detection_engine,ki_feature_extraction');
+    });
+
+    it('runs every task when the start label is next to task labels', () => {
+      const labels = `${taskLabel('detection_engine')},${NIGHTSHIFT_EVAL_LABEL}`;
+      const [step] = parseSteps(getNightshiftEvalTriggerStep(labels) as string);
+      expect(step.env).toBeUndefined();
+    });
+
+    it.each(['', 'a b', 'a$b', 'a/b', '"a"'])(
+      'ignores the task label with the bad task name %p',
+      (task) => {
+        expect(getNightshiftEvalTriggerStep(taskLabel(task))).toBeNull();
+        expect(selectedTasks(`${taskLabel(task)},${taskLabel('ok_task')}`)).toBe('ok_task');
+      }
+    );
+  });
+
+  describe('selectNightshiftTasks', () => {
+    const TASKS: Record<string, NightshiftEvalTaskConfig> = {
+      ki_feature_extraction: { args: [] },
+      detection_engine: { args: ['--prefill'] },
+    };
+
+    it.each([undefined, '', ' '])('keeps every task when the selection is %p', (selected) => {
+      expect(selectNightshiftTasks(TASKS, selected)).toEqual(TASKS);
+    });
+
+    it('keeps only the selected tasks', () => {
+      expect(selectNightshiftTasks(TASKS, 'detection_engine')).toEqual({
+        detection_engine: TASKS.detection_engine,
+      });
+      expect(
+        Object.keys(selectNightshiftTasks(TASKS, 'detection_engine, ki_feature_extraction'))
+      ).toEqual(['ki_feature_extraction', 'detection_engine']);
+    });
+
+    it('rejects a selected task that ci/tasks.yaml does not list', () => {
+      expect(() => selectNightshiftTasks(TASKS, 'detection_engine,missing_task')).toThrow(
+        'ci/tasks.yaml has no task "missing_task"'
+      );
     });
   });
 
