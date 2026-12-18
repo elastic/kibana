@@ -4362,11 +4362,17 @@ export const NATIVE_CONNECTOR_DEFINITIONS: Record<string, NativeConnector | unde
         order: 6,
         required: true,
         sensitive: false,
-        tooltip: '',
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.schemaTooltip',
+          {
+            defaultMessage:
+              "The schema the tables are in. Tables created without a schema are in 'public'.",
+          }
+        ),
         type: STRING,
         ui_restrictions: [],
         validations: [],
-        value: '',
+        value: 'public',
       },
       tables: {
         default_value: '',
