@@ -31,6 +31,7 @@ export const CreateThreadButton = ({
       iconType={THREAD_ICON}
       aria-label={label}
       color="text"
+      size="xs"
       isLoading={pendingCutEventId === cutEventId}
       isDisabled={isPending}
       onClick={() => openThread(cutEventId)}
