@@ -1,5 +1,5 @@
 {
-  "sha1": "db0b621a1e49e566354f8c3f4bc4acc145849614",
+  "sha1": "28650d08f540b0e206dbae5e62928757366a9e46",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -875,8 +875,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_uiam_local/api/parallel_tests/uiam_refresh_session.spec.ts",
-        "line": 53,
-        "column": 14
+        "line": 58,
+        "column": 13
       }
     },
     {
@@ -901,8 +901,60 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_uiam_local/api/parallel_tests/uiam_refresh_session.spec.ts",
-        "line": 94,
-        "column": 18
+        "line": 99,
+        "column": 24
+      }
+    },
+    {
+      "id": "1e3fcf6c9db6e26-e23bcd6c681b064",
+      "title": "[NON-MKI] Refresh UIAM session should not activate the user profile again on refresh if the user data has not changed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-observability_logs_essentials",
+        "@cloud-serverless-observability_logs_essentials",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete",
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials",
+        "@local-serverless-security_ease",
+        "@cloud-serverless-security_ease",
+        "@local-serverless-vectordb",
+        "@cloud-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_uiam_local/api/parallel_tests/uiam_refresh_session.spec.ts",
+        "line": 126,
+        "column": 30
+      }
+    },
+    {
+      "id": "1e3fcf6c9db6e26-1ca78065c67f437",
+      "title": "[NON-MKI] Refresh UIAM session should activate the user profile again on refresh if the user roles have changed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-observability_logs_essentials",
+        "@cloud-serverless-observability_logs_essentials",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete",
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials",
+        "@local-serverless-security_ease",
+        "@cloud-serverless-security_ease",
+        "@local-serverless-vectordb",
+        "@cloud-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_uiam_local/api/parallel_tests/uiam_refresh_session.spec.ts",
+        "line": 155,
+        "column": 67
       }
     },
     {
@@ -927,8 +979,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_uiam_local/api/parallel_tests/uiam_refresh_session.spec.ts",
-        "line": 121,
-        "column": 21
+        "line": 195,
+        "column": 13
       }
     },
     {
@@ -953,8 +1005,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_uiam_local/api/parallel_tests/uiam_refresh_session.spec.ts",
-        "line": 150,
-        "column": 16
+        "line": 227,
+        "column": 54
       }
     },
     {
@@ -979,8 +1031,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_uiam_local/api/parallel_tests/uiam_refresh_session.spec.ts",
-        "line": 178,
-        "column": 28
+        "line": 258,
+        "column": 51
       }
     },
     {

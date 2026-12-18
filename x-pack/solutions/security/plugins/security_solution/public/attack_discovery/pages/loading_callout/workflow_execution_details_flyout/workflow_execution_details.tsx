@@ -128,7 +128,7 @@ const WorkflowExecutionDetailsComponent: React.FC<WorkflowExecutionDetailsProps>
   workflowRunId,
 }) => {
   const { spaces, telemetry } = useKibana().services;
-  const { hasWorkflowsRead, missingPrivileges } = useHasWorkflowsPrivileges();
+  const { hasWorkflowsRead, missingReadPrivileges } = useHasWorkflowsPrivileges();
 
   const environmentContext = useEnvironmentContext(spaces);
 
@@ -406,7 +406,7 @@ const WorkflowExecutionDetailsComponent: React.FC<WorkflowExecutionDetailsProps>
           pipelineData={pipelineData}
         />
       ) : (
-        <WorkflowsMissingPrivilegesCallOut missingPrivileges={missingPrivileges} />
+        <WorkflowsMissingPrivilegesCallOut missingPrivileges={missingReadPrivileges} />
       )}
 
       {liveGeneration?.conversation_id != null && (
