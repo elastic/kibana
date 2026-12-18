@@ -12,9 +12,10 @@ import { BehaviorSubject } from 'rxjs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock, notificationServiceMock } from '@kbn/core/public/mocks';
+import { AI_AVAILABILITY_ROUTE } from '@kbn/esql-types';
 import { ESQLMenu } from '.';
 import { searchTooltipLabel, searchWithNlTooltipLabel } from './menu_i18n';
-import { clearNlToEsqlLicenseCache } from '../hooks/use_nl_to_esql_check';
+import { clearNlToEsqlCheckCache } from '../hooks/use_nl_to_esql_check';
 import { EsqlEditorActionsProvider } from '../editor_actions/context';
 import { EsqlEditorActionsRegister } from '../editor_actions/register';
 import type { EsqlEditorActionsRegisterProps } from '../editor_actions/register';
@@ -54,7 +55,13 @@ jest.mock('@kbn/language-documentation', () => {
 
 const startMock = coreMock.createStart();
 startMock.chrome.getActiveSolutionNavId$.mockReturnValue(new BehaviorSubject('oblt'));
-startMock.http.get = jest.fn().mockResolvedValue({ recommendedQueries: [] });
+startMock.http.get = jest
+  .fn()
+  .mockImplementation((url: string) =>
+    Promise.resolve(
+      url === AI_AVAILABILITY_ROUTE ? { available: true } : { recommendedQueries: [] }
+    )
+  );
 startMock.notifications = notificationServiceMock.createStartContract();
 
 const setCanCreateView = (canCreate: boolean) => {
@@ -94,7 +101,7 @@ describe('ESQLMenu', () => {
   beforeEach(() => {
     localStorage.clear();
     setCanCreateView(true);
-    clearNlToEsqlLicenseCache();
+    clearNlToEsqlCheckCache();
   });
 
   afterEach(() => {
@@ -198,6 +205,18 @@ describe('ESQLMenu', () => {
     );
     expect(screen.getByRole('button', { name: 'Create view' })).toBeEnabled();
     expect(screen.queryByTestId('ESQLEditor-toggle-query-history-icon')).not.toBeInTheDocument();
+  });
+
+  it('lists the generate-from-comment shortcut only when AI is available', async () => {
+    await renderMenu();
+    fireEvent.click(screen.getByTestId('editorKeyboardShortcutsButton'));
+    expect(await screen.findByText('Prettify query')).toBeInTheDocument();
+    expect(screen.queryByText('Generate ES|QL from comment')).not.toBeInTheDocument();
+    cleanup();
+
+    await renderMenu({}, {}, nlToEsqlServices);
+    fireEvent.click(screen.getByTestId('editorKeyboardShortcutsButton'));
+    expect(await screen.findByText('Generate ES|QL from comment')).toBeInTheDocument();
   });
 
   describe('collapsed actions', () => {

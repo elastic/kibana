@@ -10,6 +10,7 @@ The default export is the editor component. All props are documented on `ESQLEdi
 
 - `editorIsInline` is for apps that embed the editor outside the unified search bar, such as the inline editing flyout in dashboards. It renders a run button inside the editor unless `hideRunQueryButton` is set.
 - Errors come from the consumer (`errors`, `warning`) and from client-side validation, merged when `mergeExternalMessages` is set.
+- AI features share one gate, `useNlToEsqlCheck` in `src/hooks/`: the Visor's natural-language mode, comment-to-ES|QL with its ghost hints and its row in the keyboard shortcuts, Fix with AI, and the AI icon, tooltip and placeholder. It needs the inference plugin, an active Enterprise license, and `available: true` from `GET /internal/esql/ai_availability` (see the [server README](../../../plugins/shared/esql/server/README.md)). The route is asked only with a valid license, and its answer is kept for the page load. A failed request hides AI until the next editor mounts and asks again. Without AI the editor shows none of these, and the Visor stays in KQL mode with no mode toggle.
 - Keyboard shortcuts are registered in `src/custom_editor_commands.ts`:
 
 | Shortcut | Action |
@@ -17,7 +18,7 @@ The default export is the editor component. All props are documented on `ESQLEdi
 | Cmd/Ctrl + Enter | Run query |
 | Shift + Enter | Insert newline |
 | Cmd/Ctrl + I | Prettify query |
-| Cmd/Ctrl + J | Generate ES\|QL from a comment (needs the inference plugin and an Enterprise license) |
+| Cmd/Ctrl + J | Generate ES\|QL from a comment (only when AI is available, see above) |
 
 ## Source layout
 

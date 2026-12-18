@@ -8,55 +8,74 @@
  */
 
 import { useEffect, useState } from 'react';
+import { AI_AVAILABILITY_ROUTE } from '@kbn/esql-types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { ESQLEditorDeps } from '../types';
 
-let enterpriseLicense: boolean | undefined;
-let enterpriseLicenseRequest: Promise<boolean> | undefined;
+type GetLicense = NonNullable<ESQLEditorDeps['esql']>['getLicense'];
+type Http = ESQLEditorDeps['core']['http'];
 
-const loadEnterpriseLicense = (
-  getLicense: NonNullable<ESQLEditorDeps['esql']>['getLicense']
-): Promise<boolean> => {
-  enterpriseLicenseRequest ??= getLicense()
-    .then((license) => {
-      enterpriseLicense = Boolean(
-        license && license.status === 'active' && license.hasAtLeast('enterprise')
-      );
-      return enterpriseLicense;
-    })
-    .catch(() => {
-      enterpriseLicense = false;
+let nlToEsqlEnabled: boolean | undefined;
+let nlToEsqlRequest: Promise<boolean> | undefined;
+
+const hasEnterpriseLicense = async (getLicense: GetLicense): Promise<boolean> => {
+  try {
+    const license = await getLicense();
+    return Boolean(license && license.status === 'active' && license.hasAtLeast('enterprise'));
+  } catch {
+    return false;
+  }
+};
+
+const isAiAvailableToUser = async (http: Http): Promise<boolean> => {
+  const { available } = await http.get<{ available?: boolean }>(AI_AVAILABILITY_ROUTE);
+  return available === true;
+};
+
+// Asked once per page load: the license first, then whether this user can call the model.
+const loadNlToEsqlEnabled = (getLicense: GetLicense, http: Http): Promise<boolean> => {
+  nlToEsqlRequest ??= (async () => {
+    try {
+      const enabled = (await hasEnterpriseLicense(getLicense)) && (await isAiAvailableToUser(http));
+      nlToEsqlEnabled = enabled;
+      return enabled;
+    } catch {
+      // A failed request hides AI for now, and the next editor asks again.
+      nlToEsqlRequest = undefined;
       return false;
-    });
-  return enterpriseLicenseRequest;
+    }
+  })();
+  return nlToEsqlRequest;
 };
 
-/** Drops the cached license so tests can change the result. */
-export const clearNlToEsqlLicenseCache = (): void => {
-  enterpriseLicense = undefined;
-  enterpriseLicenseRequest = undefined;
+/** Drops the cached license and AI availability so tests can change the result. */
+export const clearNlToEsqlCheckCache = (): void => {
+  nlToEsqlEnabled = undefined;
+  nlToEsqlRequest = undefined;
 };
 
+/** Whether the editor offers AI: the inference plugin, an Enterprise license, and a model the user can call. */
 export const useNlToEsqlCheck = (): boolean => {
-  const esql = useKibana<ESQLEditorDeps>().services.esql;
+  const { esql, core } = useKibana<ESQLEditorDeps>().services;
   const getLicense = esql?.getLicense;
   const isInferenceAvailable = esql?.isInferenceAvailable ?? false;
-  const [hasValidLicense, setHasValidLicense] = useState(enterpriseLicense ?? false);
+  const { http } = core;
+  const [isEnabled, setIsEnabled] = useState(nlToEsqlEnabled ?? false);
 
   useEffect(() => {
     if (!getLicense || !isInferenceAvailable) {
       return;
     }
     let cancelled = false;
-    loadEnterpriseLicense(getLicense).then((isEnterprise) => {
+    loadNlToEsqlEnabled(getLicense, http).then((enabled) => {
       if (!cancelled) {
-        setHasValidLicense(isEnterprise);
+        setIsEnabled(enabled);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [getLicense, isInferenceAvailable]);
+  }, [getLicense, isInferenceAvailable, http]);
 
-  return isInferenceAvailable && hasValidLicense;
+  return isInferenceAvailable && isEnabled;
 };
