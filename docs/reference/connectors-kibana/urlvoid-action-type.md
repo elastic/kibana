@@ -50,10 +50,10 @@ Scan Domain Stats
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking configurations, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, which {{serverless-full}} projects don't have, add the host that the connector calls:
+If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, which {{serverless-full}} projects don't have, the host to add depends on your version:
 
-- {applies_to}`stack: preview 9.7+` `api.apivoid.com`
-- {applies_to}`stack: preview 9.3-9.6` `api.urlvoid.com`
+- {applies_to}`stack: preview 9.7+` Add `api.apivoid.com`.
+- {applies_to}`stack: preview 9.3-9.6` Add `api.urlvoid.com`.
 
 ## Get API credentials [urlvoid-api-credentials]
 
