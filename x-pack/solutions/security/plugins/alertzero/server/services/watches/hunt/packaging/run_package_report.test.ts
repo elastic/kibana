@@ -587,7 +587,11 @@ describe('runPackageReport', () => {
     );
 
     describe('when every gap is a match nothing ties to the report', () => {
-      const unlinked = [
+      const unlinked: Array<{
+        reason: 'unlinked_to_report';
+        detail: string;
+        technique_id: string;
+      }> = [
         { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
         { reason: 'unlinked_to_report', detail: 'matched 1 row', technique_id: 'T1098.004' },
       ];
@@ -680,8 +684,12 @@ describe('runPackageReport', () => {
           ...matchRunResult('matches only'),
           run_id: runId,
           tier2: {
+            tier: 2,
             status: 'behaviors_proposed',
             behaviors,
+            indexed_behaviors: [],
+            has_hit: false,
+            next_step: 'n/a',
             incomplete: unlinked,
           },
         };
