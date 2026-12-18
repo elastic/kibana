@@ -388,7 +388,7 @@ export class Server {
     });
 
     const dataStreamsSetup = await this.dataStreams.setup();
-    const pubsubSetup = this.pubsub.setup();
+    const pubsubSetup = this.pubsub.setup({ http: httpSetup });
 
     const metricsSetup = await this.metrics.setup({
       http: httpSetup,
