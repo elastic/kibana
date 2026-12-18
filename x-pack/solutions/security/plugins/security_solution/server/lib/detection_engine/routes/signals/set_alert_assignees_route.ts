@@ -5,15 +5,25 @@
  * 2.0.
  */
 
-import type { RouteValidationFunction } from '@kbn/core/server';
+import type {
+  IKibanaResponse,
+  KibanaResponseFactory,
+  RouteValidationFunction,
+} from '@kbn/core/server';
 import type { estypes } from '@elastic/elasticsearch';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
+import { transformError } from '@kbn/securitysolution-es-utils';
 import {
   ALERTS_API_ALL,
   ALERTS_API_UPDATE_DEPRECATED_PRIVILEGE,
 } from '@kbn/security-solution-features/constants';
 import { ALERT_WORKFLOW_ASSIGNEE_IDS } from '@kbn/rule-data-utils';
-import { SetAlertAssigneesRequestBody } from '../../../../../common/api/detection_engine/alert_assignees';
+import {
+  ALERT_SELECTION_OVER_LIMIT_ERROR_CODE,
+  MAX_ALERTS_PER_QUERY_REQUEST,
+  SetAlertAssigneesRequestBody,
+  type AlertSelectionOverLimitError,
+} from '../../../../../common/api/detection_engine/alert_assignees';
 import {
   SetAlertAssigneesByIds,
   SetAlertAssigneesByQuery,
@@ -29,7 +39,13 @@ import {
   validateAlertAssigneesCount,
 } from '../common/validators/validate_alert_arrays';
 import { hasExactlyOneAlertSelector } from '../common/validators/validate_alert_selector';
-import { ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
+import { ALERT_SELECTION_OVER_LIMIT_ERROR, ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
+import { buildAlertAssigneesResponse } from './build_alert_assignees_response';
+import { exceedsAlertSelectionLimit } from '../common/operations/alerts_query_selection';
+import {
+  getUpdatedAlertIds,
+  recoverPartialUpdate,
+} from '../common/operations/partial_alerts_update';
 import {
   buildRuntimeMappingsFromPassthrough,
   validateRuntimeFieldsCount,
@@ -38,7 +54,6 @@ import {
   updateAlertsAssignees,
   type AlertsAssigneesSelector,
 } from '../common/operations/update_alerts_assignees';
-import { withSiemErrorHandling } from '../with_siem_error_handling';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import {
   MAX_ALERTS_PER_TRIGGER,
@@ -66,6 +81,45 @@ const validateBody: RouteValidationFunction<SetAlertAssigneesRequestBody> = (bod
 // The OpenAPI generator recovers the Zod schema from `_sourceSchema` on the validator.
 // The wrapper must carry the property, or the route documents an empty request body.
 Object.assign(validateBody, { _sourceSchema: SetAlertAssigneesRequestBody });
+
+// `siemResponse.error` cannot carry a code, and the UI needs the code.
+const selectionOverLimitResponse = (response: KibanaResponseFactory): IKibanaResponse =>
+  response.customError({
+    statusCode: 400,
+    body: {
+      message: ALERT_SELECTION_OVER_LIMIT_ERROR(MAX_ALERTS_PER_QUERY_REQUEST),
+      attributes: {
+        code: ALERT_SELECTION_OVER_LIMIT_ERROR_CODE,
+        limit: MAX_ALERTS_PER_QUERY_REQUEST,
+      },
+    } satisfies Pick<AlertSelectionOverLimitError, 'message' | 'attributes'>,
+  });
+
+// The event payload has a limit on the length and on the number of assignee IDs.
+const capAssigneesForEvent = (assignees: SetAlertAssigneesRequestBody['assignees']) => {
+  const allValidAssigneesToAdd = assignees.add.filter(
+    (uid) => uid.length <= MAX_ASSIGNEE_UID_LENGTH
+  );
+  const allValidAssigneesToRemove = assignees.remove.filter(
+    (uid) => uid.length <= MAX_ASSIGNEE_UID_LENGTH
+  );
+  const cappedAssigneesToAdd = allValidAssigneesToAdd.slice(0, MAX_ASSIGNEES_PER_OPERATION);
+  const cappedAssigneesToRemove = allValidAssigneesToRemove.slice(0, MAX_ASSIGNEES_PER_OPERATION);
+  const operationTruncated =
+    allValidAssigneesToAdd.length !== assignees.add.length ||
+    allValidAssigneesToRemove.length !== assignees.remove.length ||
+    allValidAssigneesToAdd.length > MAX_ASSIGNEES_PER_OPERATION ||
+    allValidAssigneesToRemove.length > MAX_ASSIGNEES_PER_OPERATION;
+  return { cappedAssigneesToAdd, cappedAssigneesToRemove, operationTruncated };
+};
+
+// The caller must see the alerts that did change, so a partial update of a `query` is a success
+// with a list of the failed alerts. An update that changed no alert stays an error. The `ids`
+// path keeps the error: its callers read a 200 as a full success.
+const updateAssignees = (args: Parameters<typeof updateAlertsAssignees>[0]) => {
+  const update = updateAlertsAssignees(args);
+  return 'query' in args ? update.catch(recoverPartialUpdate) : update;
+};
 
 export const setAlertAssigneesRoute = (
   router: SecuritySolutionPluginRouter,
@@ -132,83 +186,76 @@ export const setAlertAssigneesRoute = (
         const securitySolution = await context.securitySolution;
         const spaceId = securitySolution?.getSpaceId() ?? 'default';
         const index = `${DEFAULT_ALERTS_INDEX}-${spaceId}`;
+        const esClient = (await context.core).elasticsearch.client.asCurrentUser;
 
-        const allValidAssigneesToAdd = assignees.add.filter(
-          (uid) => uid.length <= MAX_ASSIGNEE_UID_LENGTH
-        );
-        const allValidAssigneesToRemove = assignees.remove.filter(
-          (uid) => uid.length <= MAX_ASSIGNEE_UID_LENGTH
-        );
-        const cappedAssigneesToAdd = allValidAssigneesToAdd.slice(0, MAX_ASSIGNEES_PER_OPERATION);
-        const cappedAssigneesToRemove = allValidAssigneesToRemove.slice(
-          0,
-          MAX_ASSIGNEES_PER_OPERATION
-        );
-        const operationTruncated =
-          allValidAssigneesToAdd.length !== assignees.add.length ||
-          allValidAssigneesToRemove.length !== assignees.remove.length ||
-          allValidAssigneesToAdd.length > MAX_ASSIGNEES_PER_OPERATION ||
-          allValidAssigneesToRemove.length > MAX_ASSIGNEES_PER_OPERATION;
-        // Suppress the event if the prefetch fails: the delta is unknown and emitting
-        // request intent as an observed fact violates the fact-style payload contract.
-        let changedAlertIds: string[] = [];
-        let assigneesActuallyAdded = cappedAssigneesToAdd;
-        let assigneesActuallyRemoved = cappedAssigneesToRemove;
-        let prefetchTruncated = false;
-        if (eventBus) {
-          try {
-            const esClient = (await context.core).elasticsearch.client.asCurrentUser;
-            const prefetchArgs = [
-              ALERT_WORKFLOW_ASSIGNEE_IDS,
-              assignees.add,
-              assignees.remove,
-              cappedAssigneesToAdd,
-              cappedAssigneesToRemove,
-            ] as const;
-            const prefetched =
-              'ids' in selector
-                ? {
-                    ...(await prefetchChangedListFieldIds(
-                      esClient,
-                      index,
-                      selector.ids,
-                      ...prefetchArgs
-                    )),
-                    truncated: false,
-                  }
-                : await prefetchChangedListFieldIdsByQuery(
-                    esClient,
-                    index,
-                    selector,
-                    ...prefetchArgs
-                  );
-            changedAlertIds = prefetched.changedIds;
-            assigneesActuallyAdded = prefetched.actualAdded;
-            assigneesActuallyRemoved = prefetched.actualRemoved;
-            prefetchTruncated = prefetched.truncated;
-          } catch {
-            // prefetch failure is non-blocking; changedAlertIds stays empty, suppressing the event
+        const { cappedAssigneesToAdd, cappedAssigneesToRemove, operationTruncated } =
+          capAssigneesForEvent(assignees);
+        const prefetchChangedAlerts = async () => {
+          const prefetchArgs = [
+            ALERT_WORKFLOW_ASSIGNEE_IDS,
+            assignees.add,
+            assignees.remove,
+            cappedAssigneesToAdd,
+            cappedAssigneesToRemove,
+          ] as const;
+          return 'ids' in selector
+            ? {
+                ...(await prefetchChangedListFieldIds(
+                  esClient,
+                  index,
+                  selector.ids,
+                  ...prefetchArgs
+                )),
+                truncated: false,
+              }
+            : prefetchChangedListFieldIdsByQuery(esClient, index, selector, ...prefetchArgs);
+        };
+
+        try {
+          // One request updates all the matched alerts. A selection without a limit can run
+          // longer than the HTTP timeout, and the caller then does not know the result.
+          if (
+            'query' in selector &&
+            (await exceedsAlertSelectionLimit(
+              esClient,
+              index,
+              selector,
+              MAX_ALERTS_PER_QUERY_REQUEST
+            ))
+          ) {
+            return selectionOverLimitResponse(response);
           }
-        }
 
-        return withSiemErrorHandling(response, async () => {
-          const result = await updateAlertsAssignees({ context, index, assignees, ...selector });
+          // A prefetch failure does not stop the update. The route then sends no event: the
+          // delta is unknown, and an event that states the request intent as a fact is wrong.
+          const prefetched = eventBus
+            ? await prefetchChangedAlerts().catch(() => undefined)
+            : undefined;
+
+          const result = await updateAssignees({ context, index, assignees, ...selector });
+
+          const updatedAlertIds = getUpdatedAlertIds(result, prefetched?.changedIds ?? []);
           // Elasticsearch can skip every matched alert on a version conflict and still answer
           // with a success. The prefetch list then names alerts that did not change.
-          if (eventBus && changedAlertIds.length > 0 && result.updated) {
+          if (eventBus && prefetched && updatedAlertIds.length > 0 && result.updated) {
             void eventBus.emitAlertAssigneesChanged(request, {
-              alertIds: changedAlertIds.slice(0, MAX_ALERTS_PER_TRIGGER),
-              assigneesAdded: assigneesActuallyAdded,
-              assigneesRemoved: assigneesActuallyRemoved,
+              alertIds: updatedAlertIds.slice(0, MAX_ALERTS_PER_TRIGGER),
+              assigneesAdded: prefetched.actualAdded,
+              assigneesRemoved: prefetched.actualRemoved,
+              // The selection limit is equal to MAX_ALERTS_PER_TRIGGER, so `prefetched.truncated`
+              // is true only when more alerts match between the count and the prefetch.
               truncated:
-                changedAlertIds.length > MAX_ALERTS_PER_TRIGGER ||
+                prefetched.changedIds.length > MAX_ALERTS_PER_TRIGGER ||
                 operationTruncated ||
-                prefetchTruncated,
+                prefetched.truncated,
               versionConflicts: result.version_conflicts,
             });
           }
-          return result;
-        });
+          return response.ok({ body: buildAlertAssigneesResponse(result) });
+        } catch (err) {
+          const error = transformError(err);
+          return siemResponse.error({ body: error.message, statusCode: error.statusCode });
+        }
       }
     );
 };
