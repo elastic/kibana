@@ -15,7 +15,8 @@ import { KnownFailuresGenerator } from './known_failures_generator';
 /**
  * Known failures: a knowledge indicator describes a failure the space already knows, and the
  * strategy reports when that failure starts happening more. One Alerting v2 rule per indicator
- * measures its per-minute count, normal level and latest change point; the generator judges them.
+ * counts its matches per minute; the generator rebuilds each indicator's history from the stored
+ * counts and judges it.
  */
 @injectable()
 export class KnownFailuresStrategy implements DetectionStrategy {
