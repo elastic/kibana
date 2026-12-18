@@ -507,6 +507,192 @@ describe('ESQL routes', () => {
     });
   });
 
+  describe('source info route', () => {
+    const url = '/internal/esql/source_info';
+    const logsIndex = 'test_source_info_logs';
+    const otherIndex = 'test_source_info_other';
+
+    beforeAll(async () => {
+      const client = testbed.esClient();
+      await client.indices.create({
+        index: logsIndex,
+        mappings: {
+          properties: { '@timestamp': { type: 'date' }, status: { type: 'keyword' } },
+        },
+      });
+      await client.indices.create({
+        index: otherIndex,
+        mappings: { properties: { status: { type: 'long' }, bytes: { type: 'long' } } },
+      });
+    });
+
+    afterAll(async () => {
+      await testbed.esClient().indices.delete({ index: [logsIndex, otherIndex] });
+    });
+
+    it('returns the columns of the query with their metadata', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex}` })
+        .expect(200);
+
+      expect(result.body).toEqual({
+        columns: [
+          {
+            name: '@timestamp',
+            esType: 'date',
+            columnMeta: { role: 'time', field: '@timestamp', origin: 'mapped' },
+          },
+          {
+            name: 'status',
+            esType: 'keyword',
+            columnMeta: { role: 'attribute', field: 'status', origin: 'mapped' },
+          },
+        ],
+      });
+    });
+
+    it('returns the original types of a field the indices map differently', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex}, ${otherIndex}` })
+        .expect(200);
+
+      expect(result.body.columns).toContainEqual(
+        expect.objectContaining({
+          name: 'status',
+          esType: 'unsupported',
+          originalTypes: ['keyword', 'long'],
+        })
+      );
+    });
+
+    it('returns every column of a source with more fields than the default row limit', async () => {
+      const wideIndex = 'test_source_info_wide';
+      const fieldCount = 1100;
+      const client = testbed.esClient();
+      await client.indices.create({
+        index: wideIndex,
+        settings: { 'index.mapping.total_fields.limit': 2000 },
+        mappings: {
+          properties: Object.fromEntries(
+            Array.from({ length: fieldCount }, (_, index) => [
+              `field_${index}`,
+              { type: 'keyword' },
+            ])
+          ),
+        },
+      });
+
+      try {
+        const result = await testbed
+          .POST(url)
+          .send({ query: `FROM ${wideIndex}` })
+          .expect(200);
+
+        expect(result.body.columns).toHaveLength(fieldCount);
+      } finally {
+        await client.indices.delete({ index: wideIndex });
+      }
+    });
+
+    it('returns the time field with the schema of a source', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex}`, includeTimeField: true })
+        .expect(200);
+
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    it('returns the time field of the sources when the pipeline drops the column', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({
+          query: `FROM ${logsIndex} | STATS total = COUNT(*) BY status`,
+          includeTimeField: true,
+        })
+        .expect(200);
+
+      expect(result.body.columns.map(({ name }: { name: string }) => name)).toEqual([
+        'total',
+        'status',
+      ]);
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    it('returns null as the time field of a source without @timestamp', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${otherIndex}`, includeTimeField: true })
+        .expect(200);
+
+      expect(result.body.timeField).toBeNull();
+    });
+
+    it('returns the time field next to the error of an invalid pipeline', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex} | WHERE`, includeTimeField: true })
+        .expect(200);
+
+      expect(result.body.columns).toEqual([]);
+      expect(result.body.error.statusCode).toBe(400);
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    it('returns the time field of the sources for a query that compares a field variable with the time range', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({
+          query: `FROM ${logsIndex} | WHERE ?field >= ?_tstart`,
+          esqlVariables: [{ key: 'field', value: '@timestamp', type: 'fields' }],
+          timeRange: { from: 'now-15m', to: 'now' },
+          includeTimeField: true,
+        })
+        .expect(200);
+
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    const names = (columns: Array<{ name: string }>) => columns.map(({ name }) => name).sort();
+
+    it('returns the fields of the dataset and its time field with the schema of a pipeline', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({
+          query: `FROM ${logsIndex} | STATS total = COUNT(*) BY status`,
+          includeDataset: true,
+          includeTimeField: true,
+        })
+        .expect(200);
+
+      expect(names(result.body.columns)).toEqual(['status', 'total']);
+      expect(names(result.body.datasetColumns)).toEqual(['@timestamp', 'status']);
+      expect(result.body.datasetColumns).toContainEqual({
+        name: '@timestamp',
+        esType: 'date',
+        columnMeta: { role: 'time', field: '@timestamp', origin: 'mapped' },
+      });
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    it('leaves the dataset out for a source that does not exist', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({
+          query: 'FROM test_source_info_missing | LIMIT 10',
+          includeDataset: true,
+          includeTimeField: true,
+        })
+        .expect(200);
+
+      expect(result.body.error.statusCode).toBe(400);
+      expect(result.body).not.toHaveProperty('datasetColumns');
+      expect(result.body).not.toHaveProperty('timeField');
+    });
+  });
+
   describe('POST /internal/esql/lookup_index/{indexName}/recreate', () => {
     it('can recreate a lookup index', async () => {
       const indexName = 'test_lookup_index_recreate';

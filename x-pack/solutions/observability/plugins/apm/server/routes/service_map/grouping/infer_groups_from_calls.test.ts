@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { MAX_GROUP_SIZE } from './constants';
+import { MAX_GROUP_SIZE, READABLE_MAX_GROUPS } from './constants';
 import { detectCommunities } from './detect_communities';
 import { inferGroupsFromCalls } from './infer_groups_from_calls';
 import {
@@ -60,14 +60,41 @@ describe('inferGroupsFromCalls', () => {
       servicesPerTeam: 20,
       seed: 5,
     });
-    const groups = inferGroupsFromCalls({ services, edges, mapServiceCount: services.length });
+    const groups = inferGroupsFromCalls({
+      services,
+      edges,
+      mapServiceCount: services.length,
+      maxGroupCount: READABLE_MAX_GROUPS,
+    });
 
     expect(adjustedRandIndex({ services, truth: teamOf, found: groups })).toBeGreaterThan(0.9);
   });
 
+  it('picks a readable run within the group limit it is given', () => {
+    // 30 teams, so the run that recovers them has 30 groups
+    const { services, edges } = syntheticEstate({ teams: 30, servicesPerTeam: 20, seed: 5 });
+    const groupCount = (maxGroupCount: number) =>
+      new Set(
+        inferGroupsFromCalls({
+          services,
+          edges,
+          mapServiceCount: services.length,
+          maxGroupCount,
+        }).values()
+      ).size;
+
+    expect(groupCount(30)).toBe(30);
+    expect(groupCount(29)).toBeLessThanOrEqual(29);
+  });
+
   it(`splits teams too large to read, so no group has more than ${MAX_GROUP_SIZE} services`, () => {
     const { services, edges } = syntheticEstate({ teams: 12, servicesPerTeam: 220, seed: 3 });
-    const groups = inferGroupsFromCalls({ services, edges, mapServiceCount: services.length });
+    const groups = inferGroupsFromCalls({
+      services,
+      edges,
+      mapServiceCount: services.length,
+      maxGroupCount: READABLE_MAX_GROUPS,
+    });
 
     const sizes = membersByGroup(groups).map((members) => members.length);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(MAX_GROUP_SIZE);
@@ -81,7 +108,12 @@ describe('inferGroupsFromCalls', () => {
     'keeps every group connected: $teams teams of $servicesPerTeam',
     ({ teams, servicesPerTeam, seed }) => {
       const { services, edges } = syntheticEstate({ teams, servicesPerTeam, seed });
-      const groups = inferGroupsFromCalls({ services, edges, mapServiceCount: services.length });
+      const groups = inferGroupsFromCalls({
+        services,
+        edges,
+        mapServiceCount: services.length,
+        maxGroupCount: READABLE_MAX_GROUPS,
+      });
 
       for (const members of membersByGroup(groups)) {
         expect(isConnected(members, edges)).toBe(true);
@@ -91,13 +123,19 @@ describe('inferGroupsFromCalls', () => {
 
   it('gives the same groups whatever order services and edges arrive in', () => {
     const { services, edges } = syntheticEstate({ teams: 12, servicesPerTeam: 220, seed: 3 });
-    const first = inferGroupsFromCalls({ services, edges, mapServiceCount: services.length });
+    const first = inferGroupsFromCalls({
+      services,
+      edges,
+      mapServiceCount: services.length,
+      maxGroupCount: READABLE_MAX_GROUPS,
+    });
 
     expect(
       inferGroupsFromCalls({
         services: shuffled(services, 1),
         edges: shuffled(edges, 2),
         mapServiceCount: services.length,
+        maxGroupCount: READABLE_MAX_GROUPS,
       })
     ).toEqual(first);
   });
@@ -112,7 +150,12 @@ describe('inferGroupsFromCalls', () => {
   ])(
     `keeps $shape as one group above ${MAX_GROUP_SIZE}, rather than breaking it into fragments`,
     ({ services, edges }) => {
-      const groups = inferGroupsFromCalls({ services, edges, mapServiceCount: services.length });
+      const groups = inferGroupsFromCalls({
+        services,
+        edges,
+        mapServiceCount: services.length,
+        maxGroupCount: READABLE_MAX_GROUPS,
+      });
 
       expect(new Set(groups.values()).size).toBe(1);
     }
@@ -135,6 +178,7 @@ describe('inferGroupsFromCalls', () => {
       services: [...chain, ...idle],
       edges,
       mapServiceCount: chain.length + idle.length,
+      maxGroupCount: READABLE_MAX_GROUPS,
     });
 
     expect(new Set(chain.map((service) => groups.get(service))).size).toBe(1);
@@ -146,7 +190,12 @@ describe('inferGroupsFromCalls', () => {
     // 30 teams of 20: the finest resolution finds them, so no coarser run is needed
     const { services, edges } = syntheticEstate({ teams: 30, servicesPerTeam: 20, seed: 5 });
 
-    inferGroupsFromCalls({ services, edges, mapServiceCount: services.length });
+    inferGroupsFromCalls({
+      services,
+      edges,
+      mapServiceCount: services.length,
+      maxGroupCount: READABLE_MAX_GROUPS,
+    });
 
     expect(resolutionsTried(services.length)).toEqual([4]);
   });
@@ -157,14 +206,24 @@ describe('inferGroupsFromCalls', () => {
     // sweep: 0.25 and 0.1 only merge further.
     const { services, edges } = syntheticEstate({ teams: 250, servicesPerTeam: 20, seed: 5 });
 
-    inferGroupsFromCalls({ services, edges, mapServiceCount: services.length });
+    inferGroupsFromCalls({
+      services,
+      edges,
+      mapServiceCount: services.length,
+      maxGroupCount: READABLE_MAX_GROUPS,
+    });
 
     expect(resolutionsTried(services.length)).toEqual([4, 2, 1, 0.5]);
   });
 
   it('groups nothing when given no services', () => {
-    expect(inferGroupsFromCalls({ services: [], edges: [], mapServiceCount: 0 })).toEqual(
-      new Map()
-    );
+    expect(
+      inferGroupsFromCalls({
+        services: [],
+        edges: [],
+        mapServiceCount: 0,
+        maxGroupCount: READABLE_MAX_GROUPS,
+      })
+    ).toEqual(new Map());
   });
 });

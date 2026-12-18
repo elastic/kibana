@@ -40,6 +40,7 @@ interface UseDataGridFocusOptions {
 
 interface UseDataGridFocusResult {
   readonly activeCell: DataGridCellAddress | null;
+  readonly getFocusedCell: () => DataGridCellAddress | null;
   readonly hasEntered: boolean;
   readonly api: DataGridApi;
   readonly focusCell: DataGridApi['focusCell'];
@@ -296,6 +297,13 @@ export const useDataGridFocus = ({
     [commitFocusedCell, failPendingFocus, resolveAddress]
   );
 
+  // A cell with focus is always the active cell, as focusing it makes it active.
+  const getFocusedCell = useCallback((): DataGridCellAddress | null => {
+    const { current: address } = activeCellRef;
+    const element = address && getAddressedElement(cellElementsRef.current, address);
+    return element === document.activeElement ? address : null;
+  }, []);
+
   // Makes a directly focused cell active and cancels stale focus work.
   const activateFocusedCell = useCallback(
     (address: DataGridCellAddress) => {
@@ -426,6 +434,7 @@ export const useDataGridFocus = ({
 
   return {
     activeCell,
+    getFocusedCell,
     hasEntered,
     api,
     focusCell,

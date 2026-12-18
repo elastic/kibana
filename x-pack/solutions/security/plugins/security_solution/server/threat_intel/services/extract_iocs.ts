@@ -978,6 +978,13 @@ export interface SectionSpan {
 }
 
 const STRUCTURED_HEADING_PATTERN = /^##[ \t]+(.+?)\r?$/;
+// Lines the pattern above cannot match (a `\r` before the last character, U+2028, U+2029) are
+// screened out first, which keeps heading detection cheap on unusual input.
+const HEADING_CANNOT_MATCH = /[\u2028\u2029]|\r(?!$)/;
+const matchStructuredHeading = (line: string): RegExpExecArray | null =>
+  line.startsWith('##') && !HEADING_CANNOT_MATCH.test(line)
+    ? STRUCTURED_HEADING_PATTERN.exec(line)
+    : null;
 
 /**
  * Segment structured text into labelled section spans.
@@ -997,7 +1004,7 @@ export const classifySectionSpans = (text: string): readonly SectionSpan[] => {
   let currentStart = 0;
 
   for (const line of lines) {
-    const headingMatch = STRUCTURED_HEADING_PATTERN.exec(line);
+    const headingMatch = matchStructuredHeading(line);
     if (headingMatch) {
       if (currentKind !== null) {
         spans.push({ start: currentStart, end: offset, kind: currentKind });
