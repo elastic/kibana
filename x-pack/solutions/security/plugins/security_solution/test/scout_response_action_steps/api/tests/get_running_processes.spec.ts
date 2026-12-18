@@ -17,7 +17,42 @@ import {
   deleteLeftoverWorkflows,
   responseActionStepCases,
 } from '../fixtures';
-import { stepOf } from '../fixtures/workflows_client';
+import { stepOf, type WorkflowExecution } from '../fixtures/workflows_client';
+
+/** Checks the step output for every selected host; on a partial case the second host is the failed one. */
+const assertProcessListOutput = (
+  execution: WorkflowExecution,
+  stepName: string,
+  {
+    agentIds,
+    hosts,
+    limit,
+    partial,
+  }: { agentIds: string[]; hosts: number; limit: number; partial: boolean }
+) => {
+  expect(execution.status).toBe(ExecutionStatus.COMPLETED);
+  const output = getRunningProcessesOutputSchema.parse(stepOf(execution, stepName).output);
+  expect(output.status).toBe(partial ? 'partial' : 'success');
+  expect(output.results).toHaveLength(hosts);
+  for (const [index, agentId] of agentIds.entries()) {
+    const result = output.results.find(({ endpoint_id: id }) => id === agentId);
+    expect(result).toBeDefined();
+    if (partial && index === 1) {
+      expect(result?.status).toBe('failed');
+      expect(result?.process_count).toBeUndefined();
+      expect(result?.processes).toBeUndefined();
+    } else {
+      expect(result?.status).toBe('success');
+      expect(result?.process_count).toBe(100);
+      expect(result?.processes).toHaveLength(limit);
+      expect(result?.processes_truncated).toBeUndefined();
+      for (const process of result?.processes ?? []) {
+        expect(typeof process.pid).toBe('string');
+        expect(process.pid.length).toBeGreaterThan(0);
+      }
+    }
+  }
+};
 
 const cases = responseActionStepCases({
   stepType: GetRunningProcessesStepId,
@@ -77,28 +112,12 @@ const cases = responseActionStepCases({
           )
         );
         const execution = await workflows.waitForEnd(executionId);
-        expect(execution.status).toBe(ExecutionStatus.COMPLETED);
-        const output = getRunningProcessesOutputSchema.parse(stepOf(execution, stepName).output);
-        expect(output.status).toBe(partial ? 'partial' : 'success');
-        expect(output.results).toHaveLength(hosts);
-        for (const [index, host] of selectedHosts.entries()) {
-          const result = output.results.find(({ endpoint_id: id }) => id === host.agentId);
-          expect(result).toBeDefined();
-          if (partial && index === 1) {
-            expect(result?.status).toBe('failed');
-            expect(result?.process_count).toBeUndefined();
-            expect(result?.processes).toBeUndefined();
-          } else {
-            expect(result?.status).toBe('success');
-            expect(result?.process_count).toBe(100);
-            expect(result?.processes).toHaveLength(limit);
-            expect(result?.processes_truncated).toBeUndefined();
-            for (const process of result?.processes ?? []) {
-              expect(typeof process.pid).toBe('string');
-              expect(process.pid.length).toBeGreaterThan(0);
-            }
-          }
-        }
+        assertProcessListOutput(execution, stepName, {
+          agentIds: selectedHosts.map(({ agentId }) => agentId),
+          hosts,
+          limit,
+          partial,
+        });
         await workflows.delete(workflowId);
       },
     })),
