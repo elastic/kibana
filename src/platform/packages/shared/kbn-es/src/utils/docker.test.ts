@@ -1476,7 +1476,9 @@ describe('runDockerContainer()', () => {
 
     await runDockerContainer(log, { name: 'es-parallel' });
 
-    expect(execa.mock.calls[1][1]).toEqual(expect.arrayContaining(['name=^/es01$', 'name=^/uiam$']));
+    expect(execa.mock.calls[1][1]).toEqual(
+      expect.arrayContaining(['name=^/es01$', 'name=^/uiam$'])
+    );
   });
 });
 
