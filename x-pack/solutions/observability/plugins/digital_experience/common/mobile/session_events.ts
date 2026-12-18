@@ -279,10 +279,24 @@ const timelineEventKind = () =>
   )`;
 
 /**
+ * The kinds a session is investigated for, which the timeline keeps whatever its cap cuts: a
+ * session cut short usually ends in the crash, and the earliest events alone would drop it.
+ */
+export const TIMELINE_ISSUE_KINDS = [
+  TIMELINE_KIND.crash,
+  TIMELINE_KIND.freeze,
+  TIMELINE_KIND.error,
+] as const satisfies readonly MobileSessionTimelineKind[];
+
+/**
  * Full chronological timeline for a single mobile session (`event_time ASC`), up to `limit + 1`
  * events so the caller can tell whether results were truncated. Crashes are placed at occurrence
  * time (`CRASH_TIME`) and expose `reported_at` when exported later (EDOT iOS next-launch reports).
  * Duplicate retried spans (`request`, `screen`) are deduplicated before applying the limit.
+ *
+ * The cap keeps every crash, freeze and error (`TIMELINE_ISSUE_KINDS`) first, then the earliest of
+ * the other events. Each kind is a `FORK` branch of its own, so a session of more events than the
+ * cap still lists them, and the extra row is always an event of another kind.
  */
 export const mobileSessionTimelineEvents = ({
   serviceName,
@@ -301,12 +315,15 @@ export const mobileSessionTimelineEvents = ({
   const documentKey = resultColumn('documentKey');
   const keptKey = resultColumn('keptKey');
   const crashTime = esql.exp(CRASH_TIME);
-  const isSpan = Builder.expression.func.binary('in', [
-    eventKindColumn,
-    Builder.expression.list.tuple({
-      values: SPAN_KINDS.map((kind) => Builder.expression.literal.string(kind)),
-    }),
-  ]);
+  const isKindOf = (kinds: readonly MobileSessionTimelineKind[]) =>
+    Builder.expression.func.binary('in', [
+      eventKindColumn,
+      Builder.expression.list.tuple({
+        values: kinds.map((kind) => Builder.expression.literal.string(kind)),
+      }),
+    ]);
+  const isSpan = isKindOf(SPAN_KINDS);
+  const isIssue = isKindOf(TIMELINE_ISSUE_KINDS);
 
   return mobileSessionDocuments(
     { serviceName, sessionId },
@@ -322,13 +339,16 @@ export const mobileSessionTimelineEvents = ({
       freeze_kind_raw = TO_STRING(${mobileColumn('errorKind')}),
       event_time = CASE(${inValues('eventName', CRASH_EVENTS)}, ${crashTime}, @timestamp)`
     .pipe`WHERE ${eventKindColumn} IS NOT NULL`.pipe`FORK
-      (WHERE NOT ${isSpan} | SORT event_time ASC | LIMIT ${fetchLimit})
+      (WHERE ${isIssue} | SORT event_time ASC | LIMIT ${fetchLimit})
+      (WHERE NOT ${isIssue} AND NOT ${isSpan} | SORT event_time ASC | LIMIT ${fetchLimit})
       (WHERE ${isSpan}
         | EVAL ${documentKey} = CONCAT(_index, "/", _id)
         | INLINE STATS ${keptKey} = MIN(${documentKey}) BY ${traceId}, ${spanId}, ${eventKindColumn}
         | WHERE ${traceId} IS NULL OR ${spanId} IS NULL OR ${documentKey} == ${keptKey}
         | SORT event_time ASC
-        | LIMIT ${fetchLimit})`.pipe`SORT event_time ASC`.pipe`LIMIT ${fetchLimit}`.pipe`EVAL
+        | LIMIT ${fetchLimit})`.pipe`EVAL issue_rank = CASE(${isIssue}, 0, 1)`
+    .pipe`SORT issue_rank ASC, event_time ASC`.pipe`LIMIT ${fetchLimit}`.pipe`SORT event_time ASC`
+    .pipe`EVAL
       ${resultColumn('reportedAt')} = CASE(
         ${is(TIMELINE_KIND.crash)} AND @timestamp > event_time,
         @timestamp,
