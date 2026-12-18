@@ -410,9 +410,10 @@ function rewriteEdges(
 
     if (existing) {
       // Same direction after remap (checkout→postgres + cart→postgres → shop→postgres).
-      // Keep bidirectional markers if any member edge had them.
+      // Keep bidirectional markers if any member edge had them. The incoming edge
+      // already points this way, so its reverse is the other direction.
       if (edge.data?.isBidirectional && !existing.data?.isBidirectional) {
-        merged.set(id, markEdgeBidirectional(existing, edge));
+        merged.set(id, markEdgeBidirectional(existing, edge, edge.data.reverse));
       }
       continue;
     }

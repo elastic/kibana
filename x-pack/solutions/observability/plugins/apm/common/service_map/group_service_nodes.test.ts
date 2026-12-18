@@ -267,6 +267,55 @@ describe('groupServiceNodes', () => {
     });
   });
 
+  it('keeps the other direction when a bidirectional edge merges onto a one-way edge', () => {
+    // checkout→billing is one-way shop→finance. cart→ledger is the same direction and
+    // already bidirectional, with reverse ledger→cart (finance→shop).
+    const nodes = [
+      serviceNode('checkout'),
+      serviceNode('cart'),
+      serviceNode('billing'),
+      serviceNode('ledger'),
+      ...ILLUSTRATION_GROUPING.services
+        .filter((name) => !['checkout', 'cart', 'billing', 'ledger'].includes(name))
+        .map((name) => serviceNode(name)),
+    ];
+    const oneWay = edge('checkout', 'billing');
+    oneWay.data = {
+      isBidirectional: false,
+      sourceLabel: 'checkout',
+      targetLabel: 'billing',
+      resources: ['billing:8080'],
+    };
+    const bothWays = edge('cart', 'ledger', true);
+    bothWays.data = {
+      isBidirectional: true,
+      sourceLabel: 'cart',
+      targetLabel: 'ledger',
+      resources: ['ledger:8080'],
+      reverse: {
+        sourceLabel: 'ledger',
+        targetLabel: 'cart',
+        resources: ['cart:8080'],
+      },
+    };
+
+    const { edges: nextEdges } = groupServiceNodes(
+      nodes,
+      [oneWay, bothWays],
+      ILLUSTRATION_GROUPING
+    );
+    const betweenGroups = nextEdges.filter((nextEdge) => nextEdge.data?.isBidirectional);
+
+    expect(betweenGroups).toHaveLength(1);
+    expect(betweenGroups[0].source).toBe('service.namespace:shop');
+    expect(betweenGroups[0].target).toBe('service.namespace:finance');
+    expect(betweenGroups[0].data?.reverse).toEqual({
+      sourceLabel: 'ledger',
+      targetLabel: 'cart',
+      resources: ['cart:8080'],
+    });
+  });
+
   it('keeps the transaction type with the most requests', () => {
     const grouping: ServiceMapGrouping = {
       services: ['alpha', 'beta'],

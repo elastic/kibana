@@ -102,7 +102,7 @@ describe('RequestFlyout', () => {
     );
     expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveAttribute(
       'aria-label',
-      'Switch to checkout → payments'
+      'Switch direction: checkout → payments'
     );
   });
 
@@ -133,7 +133,7 @@ describe('RequestFlyout', () => {
     );
     expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveAttribute(
       'aria-label',
-      'Switch to orders → kafka/orders'
+      'Switch direction: orders → kafka/orders'
     );
 
     fireEvent.click(screen.getByTestId('requestFlyoutDirectionSwitch'));

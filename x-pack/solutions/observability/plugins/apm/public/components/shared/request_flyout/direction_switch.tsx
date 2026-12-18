@@ -32,7 +32,7 @@ export function RequestFlyoutDirectionTitle({
 }) {
   const { closeChild } = useRequestFlyoutChild();
   const directionLabel = i18n.translate('xpack.apm.requestFlyout.switchDirectionButtonAriaLabel', {
-    defaultMessage: 'Switch to {source} → {target}',
+    defaultMessage: 'Switch direction: {source} → {target}',
     values: { source: other.sourceLabel, target: other.targetLabel },
   });
 
