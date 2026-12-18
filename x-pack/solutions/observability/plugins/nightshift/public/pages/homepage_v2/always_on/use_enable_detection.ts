@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import type { RecommendedSource } from '@kbn/nightshift-sources-plugin/public';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
@@ -16,6 +17,11 @@ import { useFetchSources } from '../../../data/sources/use_fetch_sources';
 import { useRecommendedSources } from '../../../data/sources/use_recommended_sources';
 import { useBlocksNewActivity } from '../../../data/maintenance/use_significant_events_maintenance';
 import { useKibana } from '../../../hooks/use_kibana';
+
+const SOURCES_UNKNOWN_REASON = i18n.translate(
+  'xpack.nightshift.homepageV2.detections.sourcesUnknownReason',
+  { defaultMessage: 'Could not load your sources. Reload the page to try again.' }
+);
 
 /** Turns recommended sources into enabled source drafts, the same payload the setup table sends. */
 export const toSourceDrafts = (
@@ -49,6 +55,14 @@ export const useEnableDetection = (noPermissionReason: string): EnableDetection 
   const createSources = useCreateSources({ successContext: 'detection' });
   const { isBlocked, activityBlockTooltip } = useBlocksNewActivity();
   const recommended = recommendations.data ?? [];
+  // Without the current list, enabling could re-create sources the space already has.
+  const disabledReason = !canManageAndConfigure
+    ? noPermissionReason
+    : sources.isError
+      ? SOURCES_UNKNOWN_REASON
+      : isBlocked
+        ? activityBlockTooltip
+        : undefined;
 
   return {
     sources: sources.data ?? [],
@@ -56,13 +70,9 @@ export const useEnableDetection = (noPermissionReason: string): EnableDetection 
     isLoading: sources.isInitialLoading || recommendations.isInitialLoading,
     isEnabled: (sources.data?.length ?? 0) > 0,
     isEnabling: createSources.isLoading,
-    disabledReason: !canManageAndConfigure
-      ? noPermissionReason
-      : isBlocked
-        ? activityBlockTooltip
-        : undefined,
+    disabledReason,
     enable: () => {
-      if (createSources.isLoading || recommended.length === 0) return;
+      if (disabledReason || createSources.isLoading || recommended.length === 0) return;
       createSources.mutate(toSourceDrafts(recommended));
     },
   };
