@@ -10,7 +10,7 @@
 import type { ContractOperation } from '../../emulator/contract/operation';
 import type { Responder } from '../../emulator/contract/types';
 import type { ActionUnderCheck, OpenOptions } from './checked_action';
-import { checkEnumValues, setResponseField } from './check_enum_values';
+import { checkEnumValues, enumValueKey, setResponseField } from './check_enum_values';
 
 const set = (body: unknown, field: string, value: string) =>
   setResponseField(
@@ -101,6 +101,7 @@ const actionUnderCheck = (calls: { refused: boolean } = { refused: false }): Act
 
 describe('checkEnumValues', () => {
   const target = (...values: string[]) => ({
+    operation: 'GET /updates/{id}',
     operations: ['GET /updates/{id}'],
     field: 'update/type',
     values,
@@ -109,7 +110,7 @@ describe('checkEnumValues', () => {
   it('returns the values the handler copes with, not those it throws on', async () => {
     const handled = await checkEnumValues(actionUnderCheck(), [target('Good', 'Bad')]);
 
-    expect([...handled]).toEqual(['update/type Good']);
+    expect([...handled]).toEqual([enumValueKey('GET /updates/{id}', 'update/type', 'Good')]);
   });
 
   it('leaves out values of an operation the action does not call', async () => {

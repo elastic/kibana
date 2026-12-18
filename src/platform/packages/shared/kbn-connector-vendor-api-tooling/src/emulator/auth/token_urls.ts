@@ -84,7 +84,10 @@ const TEMPLATE_VARIABLES = new RegExp(TEMPLATE_VARIABLE, 'g');
 // OpenAPI's default when a spec declares no servers.
 const DEFAULT_SERVER: OperationServer = { url: '/', variables: {} };
 
-const withoutQuery = (url: string): string => url.replace(/[?#].*$/, '');
+const withoutQuery = (url: string): string => {
+  const end = url.search(/[?#]/);
+  return end === -1 ? url : url.slice(0, end);
+};
 
 // RFC 3986 section 5.2.4.
 const removeDotSegments = (path: string): string => {

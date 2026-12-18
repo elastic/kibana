@@ -143,6 +143,8 @@ export interface ActionFieldChange {
   readonly changes: readonly string[];
   /** The values an enum gained, until running the action against them verifies them. */
   readonly newValues?: readonly string[];
+  /** The JSON type of `newValues` when it isn't a string. */
+  readonly newValueType?: 'number' | 'boolean';
 }
 
 /** An overlay action that matches nothing in the latest specs. */

@@ -13,6 +13,8 @@ import { isRecord } from '../../emulator/schema/schema_walk';
 
 /** Values a response enum gained, which the handler is run against. */
 export interface EnumValueTarget {
+  /** The operation as the committed manifest names it, which tells apart the same field of two. */
+  readonly operation: string;
   /**
    * The `METHOD /path` the operation has in the committed snapshot and, if moved, in the latest
    * spec; the response of any of them is changed.
@@ -21,16 +23,28 @@ export interface EnumValueTarget {
   /** The response field, as `FieldUse` names it: `items` stands for each element of an array. */
   readonly field: string;
   readonly values: readonly string[];
+  /** The JSON type of the values when it isn't a string, for a field the sample leaves out. */
+  readonly valueType?: 'number' | 'boolean';
 }
 
-// The value as the field holds its other values: an enum of numbers or booleans is spelled out
-// in the spec as text.
-const asFieldValue = (value: string, existing: unknown): unknown =>
-  typeof existing === 'number' && value.trim() !== '' && !Number.isNaN(Number(value))
-    ? Number(value)
-    : typeof existing === 'boolean' && (value === 'true' || value === 'false')
-      ? value === 'true'
-      : value;
+/** What `checkEnumValues` returns for a value: the operation, field and value it was run on. */
+export const enumValueKey = (operation: string, field: string, value: string): string =>
+  `${operation} ${field} ${value}`;
+
+// The value as the field holds its other values, or as the spec declares it when the sample
+// leaves the field out: an enum of numbers or booleans is spelled out in the spec as text.
+const asFieldValue = (
+  value: string,
+  existing: unknown,
+  declared?: 'number' | 'boolean'
+): unknown => {
+  const type =
+    typeof existing === 'number' || typeof existing === 'boolean' ? typeof existing : declared;
+  if (type === 'number' && value.trim() !== '' && !Number.isNaN(Number(value))) {
+    return Number(value);
+  }
+  return type === 'boolean' && (value === 'true' || value === 'false') ? value === 'true' : value;
+};
 
 /**
  * Sets the field of a response to a value, in each element of an array it is in. Returns how many
@@ -39,7 +53,8 @@ const asFieldValue = (value: string, existing: unknown): unknown =>
 export const setResponseField = (
   body: unknown,
   segments: readonly string[],
-  value: string
+  value: string,
+  declared?: 'number' | 'boolean'
 ): number => {
   const [head, ...rest] = segments;
   if (head === undefined) {
@@ -49,9 +64,9 @@ export const setResponseField = (
     const elements = head === 'items' ? rest : segments;
     return body.reduce<number>((count, element, index) => {
       if (elements.length > 0) {
-        return count + setResponseField(element, elements, value);
+        return count + setResponseField(element, elements, value, declared);
       }
-      body[index] = asFieldValue(value, element);
+      body[index] = asFieldValue(value, element, declared);
       return count + 1;
     }, 0);
   }
@@ -60,15 +75,15 @@ export const setResponseField = (
   }
   if (head in body) {
     if (rest.length > 0) {
-      return setResponseField(body[head], rest, value);
+      return setResponseField(body[head], rest, value, declared);
     }
-    body[head] = asFieldValue(value, body[head]);
+    body[head] = asFieldValue(value, body[head], declared);
     return 1;
   }
   // The sample leaves out optional properties deep in a response, which the spec documents and
   // the handler may read, so a field missing from an object is added to it.
   if (rest.length === 0) {
-    body[head] = value;
+    body[head] = asFieldValue(value, undefined, declared);
     return 1;
   }
   return 0;
@@ -76,9 +91,10 @@ export const setResponseField = (
 
 /**
  * Runs an action against responses in which an enum holds each value it gained, and returns the
- * `field value` pairs the handler handled: those it didn't throw on, and that a response held at
- * least once. A pair the action never got a response with, because it doesn't call the operation
- * or the sample doesn't have the field, isn't returned, so it stays reported.
+ * the `enumValueKey`s of the operation, field and value the handler handled: those it didn't throw
+ * on, and that a response held at least once. A value the action never got a response with,
+ * because it doesn't call the operation or the sample lacks the objects the field is in, isn't
+ * returned, so it stays reported.
  */
 export const checkEnumValues = async (
   { inputs, action, open, baselineOf }: ActionUnderCheck,
@@ -86,23 +102,27 @@ export const checkEnumValues = async (
 ): Promise<Set<string>> => {
   const handled = new Set<string>();
   const failed = new Set<string>();
-  for (const { operations, field, values } of targets) {
+  // How an input runs doesn't depend on the value, so it is worked out once.
+  const baselines: Array<{ input: unknown; overrides: boolean }> = [];
+  for (const input of inputs) {
+    const baseline = await baselineOf(input);
+    if (baseline !== undefined) {
+      baselines.push({ input, overrides: baseline.overrides });
+    }
+  }
+  for (const { operation: committed, operations, field, values, valueType } of targets) {
     const segments = field.split('/').filter((segment) => segment !== '');
     for (const value of values) {
-      const key = `${field} ${value}`;
-      for (const input of inputs) {
-        const baseline = await baselineOf(input);
-        if (baseline === undefined) {
-          continue;
-        }
+      const key = enumValueKey(committed, field, value);
+      for (const { input, overrides } of baselines) {
         let set = 0;
         const { runAction, exceeded, emulator } = await open({
-          overrides: baseline.overrides,
+          overrides,
           respond: async (operation, request, context) => {
             const response = await context.next();
             const reached = operations.includes(toOperationKey(operation));
             if (reached && response.statusCode < 300) {
-              set += setResponseField(response.body, segments, value);
+              set += setResponseField(response.body, segments, value, valueType);
             }
             return response;
           },

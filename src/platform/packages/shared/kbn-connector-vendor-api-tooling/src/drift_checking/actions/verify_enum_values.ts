@@ -15,7 +15,10 @@ import { offlineFetch, SILENT_LOG } from '../../shared/common/vendor_api_files';
 import { loadVendorSpecs } from '../../shared/spec/load_vendor_specs';
 import { visitActions } from '../../record_connectors/response_checks/check_response_handling';
 import type { EnumValueTarget } from '../../record_connectors/response_checks/check_enum_values';
-import { checkEnumValues } from '../../record_connectors/response_checks/check_enum_values';
+import {
+  checkEnumValues,
+  enumValueKey,
+} from '../../record_connectors/response_checks/check_enum_values';
 
 const NEW_VALUES = 'new values: ';
 
@@ -38,7 +41,7 @@ const withoutVerified = (
   verified: ReadonlySet<string>
 ): ActionFieldChange | undefined => {
   const remaining = (change.newValues ?? []).filter(
-    (value) => !verified.has(`${change.field} ${value}`)
+    (value) => !verified.has(enumValueKey(change.operation, change.field, value))
   );
   if (remaining.length === (change.newValues ?? []).length) {
     return change;
@@ -79,9 +82,11 @@ export const verifyEnumValues = async ({
   const targetsOf = new Map<string, EnumValueTarget[]>(
     actions.flatMap((action) => {
       const targets = (action.fieldChanges ?? []).filter(isEnumAddition).map((change) => ({
+        operation: change.operation,
         operations: operationsOf(action, change),
         field: change.field,
         values: change.newValues ?? [],
+        ...(change.newValueType ? { valueType: change.newValueType } : {}),
       }));
       return targets.length > 0 ? [[action.action, targets] as const] : [];
     })

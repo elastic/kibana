@@ -19,7 +19,11 @@ export interface FieldChange {
   readonly changes: readonly string[];
   /** The values an enum gained, which running the action against them can verify. */
   readonly newValues?: readonly string[];
+  /** The JSON type of `newValues` when it isn't a string, as the field is declared. */
+  readonly newValueType?: NewValueType;
 }
+
+export type NewValueType = 'number' | 'boolean';
 
 type Schema = Record<string, unknown>;
 
@@ -192,7 +196,7 @@ interface FieldInSpec extends FieldSchemas {
 const describeChanges = (
   before: FieldInSpec,
   after: FieldInSpec
-): { changes: string[]; newValues: string[] } => {
+): { changes: string[]; newValues: string[]; newValueType?: NewValueType } => {
   if (before.schemas.length === 0) {
     // Undocumented in the committed snapshot: nothing to compare.
     return { changes: [], newValues: [] };
@@ -241,7 +245,16 @@ const describeChanges = (
   if (before.required && !after.required) {
     changes.push('no longer always present');
   }
-  return { changes, newValues: addedValues };
+  // Values are compared as text; which JSON type they have when the field is a number or boolean.
+  const valueTypes = [...typesAfter].filter((type) => type !== 'null');
+  const [onlyType] = valueTypes;
+  return {
+    changes,
+    newValues: addedValues,
+    ...(valueTypes.length === 1 && (onlyType === 'number' || onlyType === 'boolean')
+      ? { newValueType: onlyType }
+      : {}),
+  };
 };
 
 /**
@@ -271,12 +284,19 @@ export const compareFields = ({
     return [];
   }
   return fields.flatMap((field) => {
-    const { changes, newValues } = describeChanges(
+    const { changes, newValues, newValueType } = describeChanges(
       { document: before, ...fieldAt(before, rootsBefore, field) },
       { document: after, ...fieldAt(after, rootsAfter, field) }
     );
     return changes.length > 0
-      ? [{ field, changes, ...(newValues.length > 0 ? { newValues } : {}) }]
+      ? [
+          {
+            field,
+            changes,
+            ...(newValues.length > 0 ? { newValues } : {}),
+            ...(newValueType && newValues.length > 0 ? { newValueType } : {}),
+          },
+        ]
       : [];
   });
 };

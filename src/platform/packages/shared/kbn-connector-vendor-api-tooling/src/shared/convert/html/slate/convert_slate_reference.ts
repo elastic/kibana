@@ -179,8 +179,8 @@ interface EndpointParts {
   readonly fields: readonly (Field & { readonly body?: boolean })[];
   /** The texts of the JSON blocks that may be response examples. */
   readonly examples: readonly string[];
-  /** The request body's media type, when the page states it. */
-  readonly contentType?: string;
+  /** The request body's media types, when the page states them. */
+  readonly contentTypes?: readonly string[];
 }
 
 const isSuccessExample = (example: unknown): boolean =>
@@ -233,7 +233,10 @@ const readCardSection = ($: CheerioAPI, section: Cheerio<AnyNode>): EndpointPart
     ...readTables(tablesUnder('Parameters'), false),
     ...readTables(tablesUnder('Request body'), true),
   ];
-  const contentType = textOf(bodyHeading.nextAll('p').first().find('code').first());
+  const contentTypes = textOf(bodyHeading.nextAll('p').first().find('code').first())
+    .split(',')
+    .map((type) => type.trim())
+    .filter((type) => type !== '');
   return {
     id: section.attr('id'),
     summary: textOf(section.find('h3').first()),
@@ -245,7 +248,7 @@ const readCardSection = ($: CheerioAPI, section: Cheerio<AnyNode>): EndpointPart
       .filter((_, h4) => /^Example response\s+2\d\d$/.test(textOf($(h4))))
       .toArray()
       .map((h4) => $(h4).nextAll('pre').first().text()),
-    ...(contentType ? { contentType: contentType.split(',')[0].trim() } : {}),
+    ...(contentTypes.length > 0 ? { contentTypes } : {}),
   };
 };
 
@@ -255,7 +258,7 @@ const toOperation = ({
   curl,
   fields,
   examples: exampleTexts,
-  contentType,
+  contentTypes,
 }: EndpointParts) => {
   const examples = exampleTexts.map(parseExample).filter(isSuccessExample);
 
@@ -272,27 +275,27 @@ const toOperation = ({
     }));
   const bodyFields = fields.filter(isBody);
   const requiredFields = bodyFields.filter(({ required }) => required).map(({ name }) => name);
-  const mediaType =
-    contentType ?? (curl?.multipart ? 'multipart/form-data' : 'application/x-www-form-urlencoded');
+  const mediaTypes = contentTypes ?? [
+    curl?.multipart ? 'multipart/form-data' : 'application/x-www-form-urlencoded',
+  ];
+  const bodySchema = {
+    type: 'object',
+    properties: Object.fromEntries(
+      bodyFields.map(({ name, schema, description }) => [
+        name,
+        { ...schema, ...(description ? { description } : {}) },
+      ])
+    ),
+    ...(requiredFields.length > 0 ? { required: requiredFields } : {}),
+  };
   const requestBody =
     bodyFields.length === 0
       ? undefined
       : {
           required: true,
-          content: {
-            [mediaType]: {
-              schema: {
-                type: 'object',
-                properties: Object.fromEntries(
-                  bodyFields.map(({ name, schema, description }) => [
-                    name,
-                    { ...schema, ...(description ? { description } : {}) },
-                  ])
-                ),
-                ...(requiredFields.length > 0 ? { required: requiredFields } : {}),
-              },
-            },
-          },
+          content: Object.fromEntries(
+            mediaTypes.map((mediaType) => [mediaType, { schema: structuredClone(bodySchema) }])
+          ),
         };
 
   return {

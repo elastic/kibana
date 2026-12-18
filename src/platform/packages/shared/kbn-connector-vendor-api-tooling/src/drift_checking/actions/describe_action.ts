@@ -141,11 +141,12 @@ export const describeAction = ({
         path: opPath,
         latestPath: latest?.status === 'moved' ? latest.path : opPath,
         fields,
-      }).map(({ field, changes, newValues }) => ({
+      }).map(({ field, changes, newValues, newValueType }) => ({
         operation,
         field,
         changes,
         ...(newValues ? { newValues } : {}),
+        ...(newValueType ? { newValueType } : {}),
       }));
     }
   );
