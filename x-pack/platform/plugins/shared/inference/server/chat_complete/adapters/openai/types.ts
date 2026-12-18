@@ -16,6 +16,11 @@ export type OpenAIRequest = Omit<
   /** Widened with `none`, which the `openai` SDK types omit. */
   reasoning_effort?: OpenAI.ChatCompletionCreateParams['reasoning_effort'] | 'none';
   /**
+   * Output cap for OpenAI reasoning models, which reject `max_tokens`.
+   * Declared here so the field is kept when the installed OpenAI SDK types omit it.
+   */
+  max_completion_tokens?: number;
+  /**
    * Elasticsearch unified chat completion reasoning config (not OpenAI's `reasoning_effort`).
    * Forwarded to `_inference/chat_completion` for provider translation.
    */

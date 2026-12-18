@@ -45,6 +45,7 @@ describe('Inference Schema', () => {
           contextWindowLength: 100000,
           headers: { 'X-Custom-Header': 'value' },
           temperature: 0.7,
+          maxTokens: 2048,
         })
       ).not.toThrow();
     });
@@ -81,9 +82,11 @@ describe('Inference Schema', () => {
         ...validConfig,
         contextWindowLength: '100000',
         temperature: '0.7',
+        maxTokens: '2048',
       });
       expect(result.contextWindowLength).toBe(100000);
       expect(result.temperature).toBe(0.7);
+      expect(result.maxTokens).toBe(2048);
     });
   });
 

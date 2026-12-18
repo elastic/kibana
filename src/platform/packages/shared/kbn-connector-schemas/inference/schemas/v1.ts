@@ -27,6 +27,7 @@ export const ConfigSchema = lazySchema(() =>
       contextWindowLength: z.coerce.number().optional(),
       headers: z.record(z.string(), z.string()).optional(),
       temperature: z.coerce.number().optional(),
+      maxTokens: z.coerce.number().int().positive().optional(),
     })
     .strict()
 );
@@ -108,6 +109,11 @@ export const UnifiedChatCompleteParamsSchema = lazySchema(() =>
            * [o1 series models](https://platform.openai.com/docs/guides/reasoning).
            */
           max_tokens: z.coerce.number().optional(),
+          /**
+           * Upper bound on generated tokens, including reasoning tokens.
+           * OpenAI reasoning models (o-series, gpt-5) reject `max_tokens` and require this field.
+           */
+          max_completion_tokens: z.coerce.number().optional(),
           /**
            * Developer-defined tags and values used for filtering completions in the
            * [dashboard](https://platform.openai.com/chat-completions).
