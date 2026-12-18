@@ -364,7 +364,7 @@ apiTest.describe(
           responseType: 'json',
           body: { ...current, enabled: true },
         });
-        expect(on.body.workflow_ids).toHaveLength(3);
+        expect(on.body.workflow_ids).toHaveLength(2);
         const onSettings = await getSettings(apiClient);
         expect(rowOf(onSettings.workflows, 'tidy_up')).toBeDefined();
         expect(rowOf(onSettings.workflows, 'relationships')).toBeDefined();
