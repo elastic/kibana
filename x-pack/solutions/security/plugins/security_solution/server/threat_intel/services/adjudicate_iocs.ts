@@ -286,6 +286,40 @@ const indexOfValue = (context: string, value: string): number => {
   return first;
 };
 
+/** Non-embedded indexes of an IP-shaped `value` in `context`, in order. */
+const indexesOfIpValue = (context: string, value: string): number[] => {
+  if (!/^\d[\d./]*$/.test(value)) return [];
+  const indexes: number[] = [];
+  for (let index = context.indexOf(value); index >= 0; index = context.indexOf(value, index + 1)) {
+    const embedded =
+      /\d\.?$/.test(context.slice(0, index)) || /^\.?\d/.test(context.slice(index + value.length));
+    if (!embedded) indexes.push(index);
+  }
+  return indexes;
+};
+
+// Local prose that ties an IP-shaped mention to attacker infrastructure. Used when an overflow
+// shrink can keep only one side of a two-window version_wording context.
+const ATTRIBUTION_NEAR_VALUE =
+  /\b(?:c2|actor'?s?|beacon|payload|exfil|command[ -]?and[ -]?control|attacker|implant|malware|trojan)\b/i;
+
+/**
+ * Among several IP mentions in a two-window context, prefer one whose nearby prose attributes
+ * it to the attacker. Otherwise the first mention wins (same as a single-window shrink).
+ */
+const indexOfValueForShrink = (context: string, value: string): number => {
+  const first = indexOfValue(context, value);
+  if (first < 0 || !context.includes('\n…\n') || !/^\d[\d./]*$/.test(value)) return first;
+  const indexes = indexesOfIpValue(context, value);
+  if (indexes.length < 2) return first;
+  const attributed = indexes.find((index) => {
+    const start = Math.max(0, index - 48);
+    const end = Math.min(context.length, index + value.length + 48);
+    return ATTRIBUTION_NEAR_VALUE.test(context.slice(start, end));
+  });
+  return attributed ?? first;
+};
+
 /**
  * Keep a maxChars window centered on the IOC mention. A leading prefix slice
  * would drop the URL/domain when `contextFor` already spent its budget on
@@ -294,9 +328,9 @@ const indexOfValue = (context: string, value: string): number => {
 const shrinkContextAroundIoc = (context: string, value: string, maxChars: number): string => {
   if (context.length <= maxChars) return context;
   // Prefer an exact match so case-sensitive URL paths stay centered correctly.
-  let index = indexOfValue(context, value);
+  let index = indexOfValueForShrink(context, value);
   if (index < 0) {
-    index = indexOfValue(context.toLowerCase(), value.toLowerCase());
+    index = indexOfValueForShrink(context.toLowerCase(), value.toLowerCase());
   }
   if (index < 0) {
     const start = Math.max(0, Math.floor((context.length - maxChars) / 2));

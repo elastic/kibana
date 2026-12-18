@@ -812,6 +812,12 @@ describe('version-flagged ip and cidr candidates', () => {
         'fixed in',
       ],
       [
+        'keeps the later C2 window when the first two-window side is only a version',
+        `The flaw is fixed in ${value} for all users. ${'p'.repeat(120)}\n…\nThe actor's C2 was updated to ${value} today.`,
+        `C2 was updated to ${value}`,
+        'fixed in',
+      ],
+      [
         'keeps the version mention and cuts the plain one of a one-window context',
         `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`,
         `Updated to ${value}`,

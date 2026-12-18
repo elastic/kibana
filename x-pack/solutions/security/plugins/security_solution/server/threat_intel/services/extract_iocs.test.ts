@@ -3014,6 +3014,13 @@ describe('extract_iocs — version numbers are not IPs', () => {
         withBasis('discriminating/ioc_section', '10.2.1.6', IP),
       ],
       [`${H}\n\n| Firmware 10.2.1.6 | x |`, { '10.2.1.6': 'discriminating/ioc_section' }],
+      // Inherited join under an IOC heading stays ioc_section on purpose: a version cue next to a
+      // C2 must not pull the C2 into review. Cost: the trailing public address in a version list
+      // (`versions 9.2.1.6, 9.2.1.7`) is hunted without review.
+      [
+        `${H}\n\n- versions 9.2.1.6, 9.2.1.7\n`,
+        { '9.2.1.6': 'discriminating/version_wording', '9.2.1.7': 'discriminating/ioc_section' },
+      ],
     ]);
   });
 
