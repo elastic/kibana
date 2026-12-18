@@ -89,6 +89,10 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       guide: `${KIBANA_DOCS}canvas.html`,
     },
     cloud: {
+      syntheticsBillingDimensions: {
+        cloudHosted: `${DOCS_WEBSITE_URL}deploy-manage/cloud-organization/billing/cloud-hosted-deployment-billing-dimensions#synthetics`,
+        serverless: `${DOCS_WEBSITE_URL}deploy-manage/cloud-organization/billing/elastic-observability-billing-dimensions#synthetics-billing`,
+      },
       beatsAndLogstashConfiguration: `${ELASTIC_WEBSITE_URL}guide/en/cloud/current/ec-cloud-id.html`,
       indexManagement: `${ELASTIC_WEBSITE_URL}guide/en/cloud/current/ec-configure-index-management.html`,
     },
