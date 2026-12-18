@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { MAX_AI_INDEX_AUTOMATIONS } from '../../common/constants';
+import { MAX_AI_INDEX_AUTOMATIONS, MAX_AI_INDICES } from '../../common/constants';
 import {
   attachedDreamingWorkflowIdsFor,
   dreamingBatchWorkflowIdFor,
@@ -19,6 +19,7 @@ import {
   transcriptDreamingWorkflowIdFor,
 } from '../dreaming/schedule';
 import { encodeAfter } from '../dreaming/session_transcripts';
+import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 import { createSpaceDslFilter } from '../utils/space_filter';
 import { AiIndexService } from './service';
 import {
@@ -70,7 +71,7 @@ const createConflictError = () =>
   });
 
 const DEFAULT_SPACE = 'default';
-const AI_INDICES_INDEX = '.contextengine-ai-indices';
+const AI_INDICES_INDEX = '.context-engine-ai-indices';
 
 interface SearchHitInput {
   _id: string;
@@ -1400,13 +1401,37 @@ describe('AiIndexService', () => {
         ).rejects.toBeInstanceOf(AiIndexNotFoundError);
       });
 
-      it('throws AiIndexConflictError when a concurrent write wins (409)', async () => {
+      it('reads again and writes again when a concurrent write wins, and keeps what that write changed', async () => {
+        mockSearchHitsOnce(storedHit(aiIndexDocument));
+        mockSearchHitsOnce(
+          storedHit(
+            { ...aiIndexDocument, automations: [{ type: 'workflow', value: 'wf-1' }] },
+            { seqNo: 8 }
+          )
+        );
+        storageClient.index.mockRejectedValueOnce(createConflictError());
+        storageClient.index.mockResolvedValueOnce({} as never);
+
+        await expect(
+          service.setDreaming('customer_support', DEFAULT_SPACE, dreaming)
+        ).resolves.toEqual(dreaming);
+
+        expect(storageClient.index).toHaveBeenCalledTimes(2);
+        const [retryArgs] = storageClient.index.mock.calls[1];
+        expect(retryArgs.if_seq_no).toBe(8);
+        expect(retryArgs.document).toEqual(
+          expect.objectContaining({ dreaming, automations: [{ type: 'workflow', value: 'wf-1' }] })
+        );
+      });
+
+      it('throws AiIndexConflictError when concurrent writes keep winning, after a bounded number of tries', async () => {
         mockSearchHits(storedHit(aiIndexDocument));
         storageClient.index.mockRejectedValue(createConflictError());
 
         await expect(
           service.setDreaming('customer_support', DEFAULT_SPACE, dreaming)
         ).rejects.toBeInstanceOf(AiIndexConflictError);
+        expect(storageClient.index).toHaveBeenCalledTimes(3);
       });
     });
 
@@ -1693,7 +1718,7 @@ describe('AiIndexService', () => {
                 createSpaceDslFilter('team_ops'),
                 expect.objectContaining({
                   bool: expect.objectContaining({
-                    should: [{ term: { id: 'ops_logs' } }, { ids: { values: ['ops_logs'] } }],
+                    should: [{ terms: { id: ['ops_logs'] } }, { ids: { values: ['ops_logs'] } }],
                   }),
                 }),
               ],
@@ -1858,6 +1883,32 @@ describe('AiIndexService', () => {
     });
   });
 
+  const fullWindowHits = (): SearchHitInput[] =>
+    Array.from({ length: MAX_AI_INDICES }, (_unused, index) => {
+      const id = `ai_index_${String(index).padStart(3, '0')}`;
+      return storedHit({ ...aiIndexDocument, id }, { id });
+    });
+
+  const createServiceWithManaged = ({
+    ensure,
+    managedIds = ['elastic'],
+    logger = loggingSystemMock.createLogger(),
+  }: {
+    ensure: jest.Mock;
+    managedIds?: string[];
+    logger?: ReturnType<typeof loggingSystemMock.createLogger>;
+  }) =>
+    new AiIndexService({
+      esClient,
+      logger,
+      managedBootstrap: {
+        isManaged: (id) => managedIds.includes(id),
+        getManagedIds: () => managedIds,
+        getRegistration: () => undefined,
+        ensure,
+      },
+    });
+
   describe('list', () => {
     it('returns AI indices mapped from search hits, in the order they came back', async () => {
       const billingDocument: AiIndexDocument = {
@@ -1993,6 +2044,123 @@ describe('AiIndexService', () => {
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('broken'));
     });
 
+    it('skips the bootstrap check entirely when no managed AI indices are registered', async () => {
+      mockSearchHits(...fullWindowHits());
+
+      await service.list(DEFAULT_SPACE);
+
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('trusts an incomplete window, bootstrapping nothing when the managed AI index is in it', async () => {
+      const managedDocument: AiIndexDocument = {
+        ...aiIndexDocument,
+        id: 'elastic',
+        managed: true,
+      };
+      const ensure = jest.fn();
+      mockSearchHits(
+        storedHit(managedDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') })
+      );
+      service = createServiceWithManaged({ ensure });
+
+      await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([toHttpItem(managedDocument)]);
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not bootstrap a managed AI index that exists but sorts past a full window', async () => {
+      const ensure = jest.fn();
+      const windowHits = fullWindowHits();
+      mockSearchHitsOnce(...windowHits);
+      mockSearchHitsOnce(storedHit({ ...aiIndexDocument, id: 'elastic', managed: true }));
+      service = createServiceWithManaged({ ensure });
+
+      const items = await service.list(DEFAULT_SPACE);
+
+      expect(items).toHaveLength(MAX_AI_INDICES);
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(storageClient.search).toHaveBeenCalledTimes(2);
+      expect(storageClient.search).toHaveBeenNthCalledWith(2, {
+        size: 1,
+        track_total_hits: false,
+        _source: ['id'],
+        query: {
+          bool: {
+            filter: [createSpaceDslFilter(DEFAULT_SPACE), { terms: { id: ['elastic'] } }],
+          },
+        },
+      });
+    });
+
+    it('bootstraps a managed AI index that is genuinely absent behind a full window', async () => {
+      const managedDocument: AiIndexDocument = {
+        ...aiIndexDocument,
+        id: 'elastic',
+        managed: true,
+      };
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchHitsOnce(...fullWindowHits());
+      mockSearchHitsOnce();
+      mockSearchHitsOnce(
+        storedHit(managedDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic') })
+      );
+      service = createServiceWithManaged({ ensure });
+
+      await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([toHttpItem(managedDocument)]);
+      expect(ensure).toHaveBeenCalledWith('elastic', DEFAULT_SPACE);
+      expect(storageClient.search).toHaveBeenCalledTimes(3);
+    });
+
+    it('returns the window and bootstraps nothing when the managed existence lookup fails', async () => {
+      const ensure = jest.fn();
+      const logger = loggingSystemMock.createLogger();
+      mockSearchHitsOnce(...fullWindowHits());
+      storageClient.search.mockRejectedValueOnce(new Error('search_phase_execution_exception'));
+      service = createServiceWithManaged({ ensure, logger });
+
+      const items = await service.list(DEFAULT_SPACE);
+
+      expect(items).toHaveLength(MAX_AI_INDICES);
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.index).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('search_phase_execution_exception')
+      );
+    });
+
+    it('bootstraps only the absent ids when several managed AI indices are registered', async () => {
+      const managedIds = [
+        'nightshift-wiki',
+        'security-investigations',
+        'security-triage-decisions',
+      ];
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchHitsOnce(...fullWindowHits());
+      mockSearchHitsOnce(
+        storedHit({ ...aiIndexDocument, id: 'nightshift-wiki', managed: true }),
+        storedHit({ ...aiIndexDocument, id: 'security-investigations', managed: true })
+      );
+      mockSearchHitsOnce(...fullWindowHits());
+      service = createServiceWithManaged({ ensure, managedIds });
+
+      await service.list(DEFAULT_SPACE);
+
+      expect(ensure).toHaveBeenCalledTimes(1);
+      expect(ensure).toHaveBeenCalledWith('security-triage-decisions', DEFAULT_SPACE);
+      expect(storageClient.search).toHaveBeenNthCalledWith(2, {
+        size: managedIds.length,
+        track_total_hits: false,
+        _source: ['id'],
+        query: {
+          bool: {
+            filter: [createSpaceDslFilter(DEFAULT_SPACE), { terms: { id: managedIds } }],
+          },
+        },
+      });
+    });
+
     it('treats a missing traces field as an empty list', async () => {
       const { traces: _traces, ...documentWithoutTraces } = aiIndexDocument;
       mockSearchHits(storedHit(documentWithoutTraces));
@@ -2000,6 +2168,153 @@ describe('AiIndexService', () => {
       await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([
         toHttpItem({ ...documentWithoutTraces, traces: [] }),
       ]);
+    });
+  });
+
+  describe('listByIds', () => {
+    it('matches requested ids by id, or by _id for pre-upgrade entries, in the requested space', async () => {
+      const earlyDocument = { ...aiIndexDocument, id: 'a_early', space: 'marketing' };
+      const lateDocument = { ...aiIndexDocument, id: 'z_late', space: 'marketing' };
+      mockSearchHits(
+        storedHit(earlyDocument, { id: 'es-early' }),
+        storedHit(lateDocument, { id: 'es-late' })
+      );
+
+      await expect(
+        service.listByIds(['z_late', 'a_early', 'z_late'], 'marketing')
+      ).resolves.toEqual([toHttpItem(earlyDocument), toHttpItem(lateDocument)]);
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
+      expect(storageClient.search.mock.calls[0][0]).toMatchObject({
+        size: 2 + MAX_AI_INDICES,
+        query: {
+          bool: {
+            filter: [
+              createSpaceDslFilter('marketing'),
+              {
+                bool: {
+                  should: [
+                    { terms: { id: ['z_late', 'a_early'] } },
+                    { ids: { values: ['z_late', 'a_early'] } },
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
+            ],
+          },
+        },
+        sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
+      });
+    });
+
+    it('skips lookup and bootstrap for an empty id list', async () => {
+      const ensure = jest.fn();
+      service = createServiceWithManaged({ ensure, managedIds: ['elastic'] });
+
+      await expect(service.listByIds([], DEFAULT_SPACE)).resolves.toEqual([]);
+      expect(storageClient.search).not.toHaveBeenCalled();
+      expect(ensure).not.toHaveBeenCalled();
+    });
+
+    it('bootstraps only missing requested managed ids and repeats the filtered lookup', async () => {
+      const userDocument: AiIndexDocument = { ...aiIndexDocument, id: 'z_user' };
+      const securityDocument: AiIndexDocument = {
+        ...aiIndexDocument,
+        id: 'security',
+        managed: true,
+      };
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchHitsOnce(storedHit(userDocument, { id: 'es-user' }));
+      mockSearchHitsOnce(
+        storedHit(securityDocument, { id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'security') }),
+        storedHit(userDocument, { id: 'es-user' })
+      );
+      service = createServiceWithManaged({ ensure, managedIds: ['elastic', 'security'] });
+
+      await expect(service.listByIds(['z_user', 'security'], DEFAULT_SPACE)).resolves.toEqual([
+        toHttpItem(securityDocument),
+        toHttpItem(userDocument),
+      ]);
+      expect(ensure).toHaveBeenCalledTimes(1);
+      expect(ensure).toHaveBeenCalledWith('security', DEFAULT_SPACE);
+      expect(storageClient.search).toHaveBeenCalledTimes(2);
+      const [[initial], [retry]] = storageClient.search.mock.calls;
+      expect(initial).toMatchObject({
+        size: 2 + MAX_AI_INDICES,
+        query: createAiIndexIdentityDslFilter(['z_user', 'security'], DEFAULT_SPACE),
+      });
+      expect(retry).toEqual(initial);
+    });
+
+    it('skips managed bootstrap when none of the requested ids are managed', async () => {
+      const ensure = jest.fn();
+      mockSearchHits();
+      service = createServiceWithManaged({ ensure, managedIds: ['elastic'] });
+
+      await expect(service.listByIds(['z_unknown'], DEFAULT_SPACE)).resolves.toEqual([]);
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves more ids than the list window without an extra managed lookup', async () => {
+      const windowHits = fullWindowHits();
+      const elasticDocument = { ...aiIndexDocument, id: 'elastic', managed: true };
+      const lateManagedDocument = { ...aiIndexDocument, id: 'z_managed', managed: true };
+      const requestedIds = [...windowHits.map((hit) => hit._id), 'elastic', 'z_managed'];
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchHitsOnce(...windowHits, storedHit(elasticDocument));
+      mockSearchHitsOnce(...windowHits, storedHit(elasticDocument), storedHit(lateManagedDocument));
+      service = createServiceWithManaged({
+        ensure,
+        managedIds: ['elastic', 'z_managed', 'unrequested_managed'],
+      });
+
+      const items = await service.listByIds(requestedIds, DEFAULT_SPACE);
+
+      expect(items).toHaveLength(MAX_AI_INDICES + 2);
+      expect(ensure).toHaveBeenCalledTimes(1);
+      expect(ensure).toHaveBeenCalledWith('z_managed', DEFAULT_SPACE);
+      expect(storageClient.search).toHaveBeenCalledTimes(2);
+      for (const [request] of storageClient.search.mock.calls) {
+        expect(request.size).toBe(requestedIds.length + MAX_AI_INDICES);
+      }
+    });
+
+    it('logs and continues when a requested managed AI index fails to bootstrap', async () => {
+      const okDocument: AiIndexDocument = { ...aiIndexDocument, id: 'ok', managed: true };
+      mockSearchHitsOnce();
+      mockSearchHitsOnce(storedHit(okDocument, { id: 'ok' }));
+      const logger = loggingSystemMock.createLogger();
+      const ensure = jest.fn().mockImplementation(async (id: string) => {
+        if (id === 'broken') {
+          throw new InvalidAiIndexDestError('dest is invalid');
+        }
+      });
+      service = createServiceWithManaged({ ensure, managedIds: ['ok', 'broken'], logger });
+
+      await expect(service.listByIds(['ok', 'broken'], DEFAULT_SPACE)).resolves.toEqual([
+        toHttpItem(okDocument),
+      ]);
+      expect(ensure).toHaveBeenCalledWith('ok', DEFAULT_SPACE);
+      expect(ensure).toHaveBeenCalledWith('broken', DEFAULT_SPACE);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('broken'));
+    });
+
+    it('returns one entry per requested id when the registry holds duplicates', async () => {
+      const alpha: AiIndexDocument = { ...aiIndexDocument, id: 'alpha' };
+      const zulu: AiIndexDocument = { ...aiIndexDocument, id: 'zulu' };
+      const hits = [
+        storedHit(alpha, { id: 'es-alpha-1' }),
+        storedHit(alpha, { id: 'es-alpha-2' }),
+        storedHit(zulu, { id: 'es-zulu' }),
+      ];
+      storageClient.search.mockImplementation(
+        async ({ size }) =>
+          searchResponse(hits.slice(0, size)) as Awaited<ReturnType<AiIndexStorageClient['search']>>
+      );
+
+      const items = await service.listByIds(['alpha', 'zulu'], DEFAULT_SPACE);
+
+      expect(items.map(({ id }) => id)).toEqual(['alpha', 'zulu']);
     });
   });
 
@@ -2306,6 +2621,9 @@ describe('AiIndexService', () => {
       await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([
         expect.objectContaining({ id: 'orders' }),
       ]);
+      await expect(service.listByIds(['orders'], DEFAULT_SPACE)).resolves.toEqual([
+        expect.objectContaining({ id: 'orders' }),
+      ]);
 
       await expect(service.put('orders', DEFAULT_SPACE, properties)).resolves.toBe('updated');
       expect(storageClient.index).toHaveBeenCalledWith(
@@ -2331,7 +2649,7 @@ describe('AiIndexService', () => {
                 createSpaceDslFilter('team'),
                 expect.objectContaining({
                   bool: expect.objectContaining({
-                    should: [{ term: { id: 'orders' } }, { ids: { values: ['orders'] } }],
+                    should: [{ terms: { id: ['orders'] } }, { ids: { values: ['orders'] } }],
                   }),
                 }),
               ],
@@ -2339,6 +2657,68 @@ describe('AiIndexService', () => {
           },
         })
       );
+    });
+  });
+
+  describe('legacy migration', () => {
+    it('runs once and gates registry reads', async () => {
+      const migrateLegacy = jest.fn().mockResolvedValue(undefined);
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+
+      await service.list(DEFAULT_SPACE);
+      await service.list(DEFAULT_SPACE);
+
+      expect(migrateLegacy).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails reads while migration fails and retries on the next read', async () => {
+      const migrateLegacy = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockResolvedValue(undefined);
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+
+      await expect(service.list(DEFAULT_SPACE)).rejects.toThrow('boom');
+      expect(storageClient.search).not.toHaveBeenCalled();
+
+      await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([]);
+      expect(migrateLegacy).toHaveBeenCalledTimes(2);
+    });
+
+    it('gates spend target reads', async () => {
+      const migrateLegacy = jest.fn().mockRejectedValueOnce(new Error('boom'));
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).rejects.toThrow('boom');
+      expect(storageClient.search).not.toHaveBeenCalled();
+    });
+
+    it('retries after a failure that settled before any read', async () => {
+      const migrateLegacy = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockResolvedValue(undefined);
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+      await new Promise(setImmediate);
+
+      await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([]);
+      expect(migrateLegacy).toHaveBeenCalledTimes(2);
     });
   });
 

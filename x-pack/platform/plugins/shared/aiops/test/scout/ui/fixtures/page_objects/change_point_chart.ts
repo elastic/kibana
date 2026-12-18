@@ -13,6 +13,9 @@ export class ChangePointChartPage {
   readonly embeddable: Locator;
   readonly noDataWarning: Locator;
   readonly noChangePointsCallout: Locator;
+  readonly previewReady: Locator;
+  readonly changePointGridRendered: Locator;
+  readonly viewTypeSelector: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.initializer = this.page.testSubj.locator('aiopsChangePointChartEmbeddableInitializer');
@@ -22,6 +25,14 @@ export class ChangePointChartPage {
     this.embeddable = this.page.testSubj.locator('aiopsEmbeddableChangePointChart');
     this.noDataWarning = this.page.testSubj.locator('aiopsNoDataFoundWarning');
     this.noChangePointsCallout = this.page.testSubj.locator('aiopsNoChangePointsWarningCallout');
+    // The ready preview carries several test subjects, so match one word.
+    this.previewReady = this.page.testSubj.locator('~aiopsChangePointPreviewReady');
+    // Dashboard panels render ChangePointGridRenderer, which marks each card
+    // changePointLensChart-<index>. changePointExperienceRendered is Discover-only.
+    this.changePointGridRendered = this.page.testSubj
+      .locator('embeddablePanel')
+      .getByTestId('changePointLensChart-0');
+    this.viewTypeSelector = this.page.testSubj.locator('aiopsChangePointViewTypeSelector');
   }
 
   async openInitializer(): Promise<void> {
@@ -41,6 +52,10 @@ export class ChangePointChartPage {
     await this.page.components
       .comboBox('aiopsChangePointChartEmbeddableDataViewSelector')
       .setSelectedOptions([dataViewTitle]);
+  }
+
+  async selectViewType(viewType: 'Charts' | 'Table'): Promise<void> {
+    await this.viewTypeSelector.getByText(viewType, { exact: true }).click();
   }
 
   async confirmInitializer(): Promise<void> {
@@ -72,6 +87,12 @@ export class ChangePointChartPage {
   }
 
   async selectMetricField(fieldName: string): Promise<void> {
+    // The form fills a default metric after the field list loads. The field can't be
+    // cleared, so selecting before the default lands makes the combo box helper fail.
+    await this.page.testSubj
+      .locator('aiopsChangePointMetricField')
+      .locator('[data-test-subj="comboBoxSearchInput"][value]:not([value=""])')
+      .waitFor({ state: 'visible' });
     await this.page.components
       .comboBox('aiopsChangePointMetricField')
       .setSelectedOptions([fieldName]);

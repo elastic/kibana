@@ -11,6 +11,8 @@ import type { ProtectionModes } from '../../../../../../common/endpoint/types';
 
 export type PolicyOs = 'windows' | 'mac' | 'linux';
 
+export type ProtectionCardKey = 'malware' | 'ransomware' | 'memory' | 'behaviour';
+
 /** Save sends PUT /api/fleet/package_policies/{id}, in the worker's space. */
 const PACKAGE_POLICY_UPDATE_PATH = /\/api\/fleet\/package_policies\/[^/]+$/;
 
@@ -31,19 +33,18 @@ export class PolicySettingsPage {
   readonly confirmModal: Locator;
   readonly confirmModalConfirmButton: Locator;
   readonly successToast: Locator;
+  /** The header back link; it returns to the page the policy was opened from. */
+  readonly backLink: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.saveButton = this.page.testSubj.locator('policyDetailsSaveButton');
-    this.malwareProtectionSwitch = this.page.testSubj.locator(
-      'endpointPolicyForm-malware-enableDisableSwitch'
-    );
-    this.memoryProtectionSwitch = this.page.testSubj.locator(
-      'endpointPolicyForm-memory-enableDisableSwitch'
-    );
+    this.malwareProtectionSwitch = this.protectionSwitch('malware');
+    this.memoryProtectionSwitch = this.protectionSwitch('memory');
     this.protectionUpdatesTab = this.page.testSubj.locator('policyProtectionUpdatesTab');
     this.confirmModal = this.page.testSubj.locator('policyDetailsConfirmModal');
     this.confirmModalConfirmButton = this.confirmModal.getByTestId('confirmModalConfirmButton');
     this.successToast = this.page.testSubj.locator('policyDetailsSuccessMessage');
+    this.backLink = this.page.testSubj.locator('appHeaderBack');
   }
 
   /** Opens the tab of `policyId` and waits until the policy form has rendered. */
@@ -59,9 +60,50 @@ export class PolicySettingsPage {
     return this.page.testSubj.locator(`endpointPolicyForm-malware-${os}-mode`);
   }
 
+  /** The enable switch of the card of `protection`, such as `malware` or `ransomware`. */
+  protectionSwitch(protection: ProtectionCardKey): Locator {
+    return this.page.testSubj.locator(`endpointPolicyForm-${protection}-enableDisableSwitch`);
+  }
+
+  private windowsSettings(protection: ProtectionCardKey): Locator {
+    return this.page.testSubj.locator(`endpointPolicyForm-${protection}-windows`);
+  }
+
+  /** The upsell shown in the Windows settings of `protection` where custom notification is locked. */
+  customNotificationLockedCard(protection: ProtectionCardKey): Locator {
+    return this.windowsSettings(protection).getByTestId(
+      'endpointPolicy-customNotificationLockedCard'
+    );
+  }
+
+  customNotificationLockedCardBadge(protection: ProtectionCardKey): Locator {
+    return this.windowsSettings(protection).getByTestId(
+      'endpointPolicy-customNotificationLockedCard-badge'
+    );
+  }
+
+  customNotificationLockedCardTitle(protection: ProtectionCardKey): Locator {
+    return this.windowsSettings(protection).getByTestId(
+      'endpointPolicy-customNotificationLockedCard-title'
+    );
+  }
+
+  /** The custom notification message input in the Windows settings of `protection`. */
+  customNotificationMessage(protection: ProtectionCardKey): Locator {
+    return this.windowsSettings(protection).getByTestId(
+      `endpointPolicyForm-${protection}-windows-notifyUser-customMessage`
+    );
+  }
+
   customYaraSignaturesSwitch(os: PolicyOs): Locator {
     return this.page.testSubj.locator(
       `endpointPolicyForm-memory-${os}-customYaraSignatures-enableDisableSwitch`
+    );
+  }
+
+  blocklistSwitch(os: PolicyOs): Locator {
+    return this.page.testSubj.locator(
+      `endpointPolicyForm-malware-${os}-blocklist-enableDisableSwitch`
     );
   }
 

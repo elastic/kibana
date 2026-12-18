@@ -14,25 +14,40 @@ describe('createGhIssueTracker', () => {
   it('lists the labelled issues of every page, one per line', async () => {
     const ghApi: RunGhApi = jest.fn(
       async () =>
-        '{"number":1,"state":"open","title":"t1","body":"a","html_url":"u1"}\n{"number":2,"state":"closed","title":"t2","body":null,"html_url":"u2"}\n'
+        '{"number":1,"state":"open","title":"t1","body":"a","html_url":"u1","labels":[{"name":"connector-validation"},{"name":"Team:A"}]}\n{"number":2,"state":"closed","title":"t2","body":null,"html_url":"u2","labels":[]}\n'
     );
     const issues = await createGhIssueTracker('elastic/kibana', ghApi).list();
 
     expect(issues).toEqual([
-      { number: 1, state: 'open', title: 't1', body: 'a', url: 'u1' },
-      { number: 2, state: 'closed', title: 't2', body: '', url: 'u2' },
+      {
+        number: 1,
+        state: 'open',
+        title: 't1',
+        body: 'a',
+        url: 'u1',
+        labels: ['connector-validation', 'Team:A'],
+      },
+      { number: 2, state: 'closed', title: 't2', body: '', url: 'u2', labels: [] },
     ]);
     expect(ghApi).toHaveBeenCalledWith([
       '--paginate',
       'repos/elastic/kibana/issues?labels=connector-validation&state=all&per_page=100',
       '--jq',
-      '.[] | select(.pull_request == null) | {number, state, title, body, html_url}',
+      '.[] | select(.pull_request == null) | {number, state, title, body, html_url, labels}',
     ]);
   });
 
-  it('creates, updates and comments with a JSON body', async () => {
+  it.each(['elastic', 'elastic/kibana/issues', '../user', 'elastic/..', 'elastic/kibana?x=1'])(
+    'refuses %s as the repository, since it goes into API paths',
+    (repo) => {
+      expect(() => createGhIssueTracker(repo, jest.fn())).toThrow(/owner\/name/);
+    }
+  );
+
+  it('creates, updates, comments and labels with a JSON body', async () => {
     const ghApi: RunGhApi = jest.fn(
-      async () => '{"number":5,"state":"open","title":"t","body":"b","html_url":"u5"}'
+      async () =>
+        '{"number":5,"state":"open","title":"t","body":"b","html_url":"u5","labels":[{"name":"l"}]}'
     );
     const tracker = createGhIssueTracker('elastic/kibana', ghApi);
 
@@ -42,9 +57,11 @@ describe('createGhIssueTracker', () => {
       title: 't',
       body: 'b',
       url: 'u5',
+      labels: ['l'],
     });
     await tracker.update(5, { state: 'closed' });
     await tracker.comment(5, 'c');
+    await tracker.addLabels(5, ['Team:A']);
 
     expect(ghApi).toHaveBeenCalledWith(['-X', 'POST', 'repos/elastic/kibana/issues'], {
       title: 't',
@@ -56,6 +73,9 @@ describe('createGhIssueTracker', () => {
     });
     expect(ghApi).toHaveBeenCalledWith(['-X', 'POST', 'repos/elastic/kibana/issues/5/comments'], {
       body: 'c',
+    });
+    expect(ghApi).toHaveBeenCalledWith(['-X', 'POST', 'repos/elastic/kibana/issues/5/labels'], {
+      labels: ['Team:A'],
     });
   });
 });

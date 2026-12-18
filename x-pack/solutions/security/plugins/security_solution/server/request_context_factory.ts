@@ -10,7 +10,6 @@ import { memoize } from 'lodash';
 import type { KibanaRequest, Logger, RequestHandlerContext } from '@kbn/core/server';
 
 import type { BuildFlavor } from '@kbn/config';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { MonitoringEntitySourceDataClient } from './lib/entity_analytics/privilege_monitoring/data_sources/monitoring_entity_source_data_client';
 import type { Immutable } from '../common/endpoint/types';
 import type { EndpointAuthz } from '../common/endpoint/types/authz';
@@ -96,11 +95,13 @@ export class RequestContextFactory implements IRequestContextFactory {
       request
     );
 
-    const getSpaceId = (): string =>
-      startPlugins.spaces?.spacesService?.getSpaceId(request) || DEFAULT_SPACE_ID;
+    const getSpaceId = (): string => request.spaceId;
+
+    const getInternalSoClient = memoize(() =>
+      coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(getSpaceId())
+    );
 
     appClientFactory.setup({
-      getSpaceId: startPlugins.spaces?.spacesService?.getSpaceId,
       config,
       kibanaVersion: options.kibanaVersion,
       kibanaBranch: options.kibanaBranch,
@@ -179,17 +180,17 @@ export class RequestContextFactory implements IRequestContextFactory {
       getDataViewsService: () => dataViewsService,
 
       getInternalDataViewsService: memoize(async () => {
-        const spaceId = getSpaceId();
-        const internalSoClient = coreStart.savedObjects
-          .getUnsafeInternalClient()
-          .asScopedToNamespace(spaceId);
         return startPlugins.dataViews.dataViewsServiceFactory(
-          internalSoClient,
+          getInternalSoClient(),
           coreContext.elasticsearch.client.asInternalUser,
           undefined,
           true
         );
       }),
+
+      getInternalUiSettingsClient: memoize(() =>
+        coreStart.uiSettings.asScopedToClient(getInternalSoClient())
+      ),
 
       getPrivilegedUserMonitoringApiKeyManager,
 
