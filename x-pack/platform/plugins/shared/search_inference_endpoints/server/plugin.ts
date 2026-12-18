@@ -28,10 +28,10 @@ import { createInferenceSettingsSavedObjectType } from './saved_objects/inferenc
 import type {
   GetForFeatureOptions,
   InferenceTaskType,
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginSetupDependencies,
-  SearchInferenceEndpointsPluginStart,
-  SearchInferenceEndpointsPluginStartDependencies,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginSetupDependencies,
+  InferenceManagementPluginStart,
+  InferenceManagementPluginStartDependencies,
 } from './types';
 import {
   ELASTIC_INFERENCE_SERVICE_APP_ID,
@@ -57,11 +57,11 @@ const getInferenceSettingsClient = (
   return namespace ? internalClient.asScopedToNamespace(namespace) : internalClient;
 };
 
-export class SearchInferenceEndpointsPlugin implements Plugin<
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
-  SearchInferenceEndpointsPluginSetupDependencies,
-  SearchInferenceEndpointsPluginStartDependencies
+export class InferenceManagementPlugin implements Plugin<
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
+  InferenceManagementPluginSetupDependencies,
+  InferenceManagementPluginStartDependencies
 > {
   private readonly logger: Logger;
   private readonly featureRegistry: InferenceFeatureRegistry;
@@ -72,11 +72,8 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
   }
 
   public setup(
-    core: CoreSetup<
-      SearchInferenceEndpointsPluginStartDependencies,
-      SearchInferenceEndpointsPluginStart
-    >,
-    plugins: SearchInferenceEndpointsPluginSetupDependencies
+    core: CoreSetup<InferenceManagementPluginStartDependencies, InferenceManagementPluginStart>,
+    plugins: InferenceManagementPluginSetupDependencies
   ) {
     this.logger.debug('searchInferenceEndpoints: Setup');
     const router = core.http.createRouter();
@@ -231,7 +228,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
     };
   }
 
-  public start(core: CoreStart, plugins: SearchInferenceEndpointsPluginStartDependencies) {
+  public start(core: CoreStart, plugins: InferenceManagementPluginStartDependencies) {
     const featureRegistry = this.featureRegistry;
 
     return {
