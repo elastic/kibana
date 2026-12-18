@@ -51,6 +51,13 @@ describe('registerSkills', () => {
     expect(skill.content).toContain('Do not query the data before generating');
   });
 
+  it('limits styling instructions in panel requests without undoing chart defaults', () => {
+    expect(skill.content).toContain('Do not prescribe additional styling in the panel request');
+    expect(skill.content).toContain(
+      "Keep the chart author's defaults unless they conflict with an explicit user request"
+    );
+  });
+
   it('treats by-reference panels as unknown content that can only be rearranged', () => {
     expect(skill.content).toContain('by-reference panels (');
     expect(skill.content).toContain('do not look it up with any tool or API');

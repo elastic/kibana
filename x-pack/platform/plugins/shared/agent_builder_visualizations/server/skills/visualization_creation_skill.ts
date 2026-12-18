@@ -82,7 +82,7 @@ Do **not** use this skill when:
 
 3. **Call ${platformCoreTools.createVisualization}**
    - Provide:
-     - \`query\` (required, specific and field-accurate). For a \`vis\` or \`vega\` chart, keep presentation in the user's words: pass on any limit, threshold or color request as the user gave it, and add no colors, palettes or styling they did not ask for. The chart author owns the rest of the presentation.
+     - \`query\` (required, specific and field-accurate). For a \`vis\` or \`vega\` chart, pass on limits, thresholds and styling requests in the user's own words. Do not prescribe additional styling in \`query\`.
      - \`index\` (strongly recommended — pass the grounded index; omitting it forces auto-discovery, which fails for ungrounded/invented fields)
      - \`target\` (required) — one of:
        - \`{ "type": "vis", "chartType": <required>, "esql"?: <ES|QL from generate_esql or the user> }\` for a standard chart
@@ -98,6 +98,7 @@ Do **not** use this skill when:
    } once per panel WITH that \`index\`. Do **not** fan out several index-less calls in parallel — a single failed auto-discovery fails all of them identically.
 
 4. **Interpret output and preserve artifacts**
+   - For Lens and Vega, keep the chart author's defaults unless they conflict with an explicit user request. Do not send a follow-up edit to remove colors or decorations just because the user did not ask for them.
    - Each successful call returns \`data.attachment_id\` and \`data.version\`. Save them: they identify the persisted attachment for rendering and for later updates (pass it back as \`target: { "type": "attachment", "attachment_id": ... }\` to update it in place).
    - If \`data.attachment_id\` is missing, persistence failed; report that and treat the result as non-renderable and non-reusable.
 
