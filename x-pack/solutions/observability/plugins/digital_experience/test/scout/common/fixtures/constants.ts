@@ -73,11 +73,21 @@ const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
  */
 export const OTEL_SHOP_USAGE = {
   topPages: [
-    { url: 'https://otel-shop.example.com/', pageLoads: 3, loadTimeP75Ms: null, ...NO_SIGNALS },
+    {
+      url: 'https://otel-shop.example.com/',
+      pageLoads: 3,
+      loadTimeP75Ms: null,
+      apdex: null,
+      apdexSamples: 0,
+      ...NO_SIGNALS,
+    },
     {
       url: 'https://otel-shop.example.com/products',
       pageLoads: 2,
       loadTimeP75Ms: 1200,
+      // Under the default T of 3 s; only one of the two page loads has a load time.
+      apdex: 1,
+      apdexSamples: 1,
       ...NO_SIGNALS,
     },
   ],

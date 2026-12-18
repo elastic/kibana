@@ -6,9 +6,10 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
 import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
+import { DiscoveryHoverCardProvider } from '../graph/canvas/hover_card/discovery_hover_card_provider';
 import { getFocusPath } from '../graph/focus/focus';
 import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
 import type { DiscoveryLayout } from '../types';
@@ -63,21 +64,34 @@ export const DiscoveryGraphBody = ({
     ];
   }, [layout, focus]);
 
+  const [hoverCardNotices, setHoverCardNotices] = useState<readonly DiscoveryGraphNotice[]>(
+    EMPTY_DISCOVERY_GRAPH_NOTICES
+  );
+
   const mergedNotices = useMemo(
-    () => [...notices, ...typesCappedNotices, ...kiNotices],
-    [notices, typesCappedNotices, kiNotices]
+    () => [...notices, ...typesCappedNotices, ...kiNotices, ...hoverCardNotices],
+    [notices, typesCappedNotices, kiNotices, hoverCardNotices]
   );
 
   return (
-    <DiscoveryGraphCanvas
-      renderedNodes={renderedNodes}
-      isLoading={isPending}
-      canFocusUp={focus !== undefined}
-      onFocusChange={goToFocus}
-      onFocusUp={focusUp}
-      onUserMove={revealFromViewport}
-      breadcrumbs={<DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />}
-      notices={<DiscoveryGraphNotices notices={mergedNotices} />}
-    />
+    <DiscoveryHoverCardProvider
+      aiIndexId={aiIndexId}
+      layout={layout}
+      kiNodes={kiNodes}
+      onNoticesChange={setHoverCardNotices}
+    >
+      <DiscoveryGraphCanvas
+        renderedNodes={renderedNodes}
+        isLoading={isPending}
+        canFocusUp={focus !== undefined}
+        onFocusChange={goToFocus}
+        onFocusUp={focusUp}
+        onUserMove={revealFromViewport}
+        breadcrumbs={
+          <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
+        }
+        notices={<DiscoveryGraphNotices notices={mergedNotices} />}
+      />
+    </DiscoveryHoverCardProvider>
   );
 };
