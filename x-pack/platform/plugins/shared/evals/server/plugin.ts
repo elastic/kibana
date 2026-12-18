@@ -150,6 +150,7 @@ export class EvalsPlugin implements Plugin<
       encryptedSavedObjects,
       workflowsExtensions,
       workflowsManagement,
+      security: securitySetup,
     }: EvalsSetupDependencies,
     evaluatorRegistry: EvaluatorRegistry,
     taskProviderRegistry: TaskProviderRegistry
@@ -282,6 +283,7 @@ export class EvalsPlugin implements Plugin<
       getAccessibleSpaceIds,
       taskProviderRegistry,
       workflowsManagement,
+      security: securitySetup,
     });
 
     if (workflowsExtensions) {
