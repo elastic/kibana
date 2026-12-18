@@ -33,6 +33,7 @@ import { useWebCrawlIndices } from './hooks/use_web_crawl_indices';
 import { useWebCrawlInferenceEndpoints } from './hooks/use_web_crawl_inference_endpoints';
 import { useWebCrawlSchedules } from './hooks/use_web_crawl_schedules';
 import { useWebCrawls } from './hooks/use_web_crawls';
+import type { WebCrawlSchedule } from '../common/types';
 import type { WebCrawlerServices } from './types';
 
 export const WebCrawlsPage = () => {
@@ -87,8 +88,19 @@ export const WebCrawlsPage = () => {
     resetScheduleSave();
   };
 
+  // Enabling a schedule starts its first crawl right away
+  const onScheduleSaved = ({ enabled }: WebCrawlSchedule) => {
+    closeScheduleFlyout();
+    if (enabled) {
+      expectCrawl();
+    }
+  };
+
   const errorMessage = listErrorMessage ?? endpointsErrorMessage ?? actionErrorMessage;
   const schedulesErrorMessage = schedulesListErrorMessage ?? scheduleActionErrorMessage;
+  const runningIndexNames = new Set(
+    crawls.filter(({ status }) => status === 'running').map(({ indexName }) => indexName)
+  );
   const runningCount = crawls.filter(({ status }) => status === 'running').length;
 
   return (
@@ -193,10 +205,13 @@ export const WebCrawlsPage = () => {
                 canEdit={canEditSchedule}
                 canRun={canRunSchedule}
                 canDelete={canDeleteSchedule}
+                runningIndexNames={runningIndexNames}
                 getIndexUrl={getIndexUrl}
                 onEdit={(schedule) => setScheduleFlyout({ mode: 'edit', schedule })}
                 onRun={({ id }) => runSchedule(id, expectCrawl)}
-                onToggleEnabled={({ id, enabled }) => setScheduleEnabled(id, !enabled)}
+                onToggleEnabled={({ id, enabled }) =>
+                  setScheduleEnabled(id, !enabled, enabled ? undefined : expectCrawl)
+                }
                 onDelete={({ id }) => deleteSchedule(id)}
               />
             )}
@@ -214,9 +229,9 @@ export const WebCrawlsPage = () => {
           isSaving={isSavingSchedule}
           errorMessage={scheduleSaveErrorMessage}
           onClose={closeScheduleFlyout}
-          onCreate={(request) => createSchedule(request, { onSuccess: closeScheduleFlyout })}
+          onCreate={(request) => createSchedule(request, { onSuccess: onScheduleSaved })}
           onUpdate={(id, request) =>
-            updateSchedule({ id, request }, { onSuccess: closeScheduleFlyout })
+            updateSchedule({ id, request }, { onSuccess: onScheduleSaved })
           }
         />
       )}

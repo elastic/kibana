@@ -33,7 +33,6 @@ import {
   setScheduleEnabled,
   updateSchedule,
 } from '../web_crawl/schedule_service';
-import { WEB_CRAWL_AUTHZ_REASON } from './web_crawl';
 import { registerWebCrawlScheduleRoutes } from './web_crawl_schedules';
 
 jest.mock('../web_crawl/schedule_service', () => ({
@@ -126,7 +125,7 @@ describe('registerWebCrawlScheduleRoutes', () => {
     registerWebCrawlScheduleRoutes(router, logger, getStartServices, workflowsManagement);
   });
 
-  it('registers six internal routes delegating authz to Elasticsearch and Workflows', () => {
+  it('registers six internal routes that require the matching Workflows privileges', () => {
     const routes = getRoutes();
 
     expect(routes.listRoute[0].path).toBe(WEB_CRAWL_SCHEDULES_PATH);
@@ -137,8 +136,27 @@ describe('registerWebCrawlScheduleRoutes', () => {
     expect(routes.deleteRoute[0].path).toBe(WEB_CRAWL_SCHEDULE_PATH);
     for (const [config] of Object.values(routes)) {
       expect(config.path).toMatch(/^\/internal\//);
-      expect(config.security?.authz).toEqual({ enabled: false, reason: WEB_CRAWL_AUTHZ_REASON });
     }
+    const getRequiredPrivileges = ([config]: (typeof routes)[keyof typeof routes]) =>
+      config.security?.authz;
+    expect(getRequiredPrivileges(routes.listRoute)).toEqual({
+      requiredPrivileges: ['workflowsManagement:read', 'workflowsManagement:managed:read'],
+    });
+    expect(getRequiredPrivileges(routes.createRoute)).toEqual({
+      requiredPrivileges: ['workflowsManagement:create', 'workflowsManagement:update'],
+    });
+    expect(getRequiredPrivileges(routes.updateRoute)).toEqual({
+      requiredPrivileges: ['workflowsManagement:update'],
+    });
+    expect(getRequiredPrivileges(routes.setEnabledRoute)).toEqual({
+      requiredPrivileges: ['workflowsManagement:update'],
+    });
+    expect(getRequiredPrivileges(routes.runRoute)).toEqual({
+      requiredPrivileges: ['workflowsManagement:execute'],
+    });
+    expect(getRequiredPrivileges(routes.deleteRoute)).toEqual({
+      requiredPrivileges: ['workflowsManagement:delete'],
+    });
   });
 
   describe('schema validation', () => {

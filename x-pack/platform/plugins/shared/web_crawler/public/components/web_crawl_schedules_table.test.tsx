@@ -31,6 +31,7 @@ describe('WebCrawlSchedulesTable', () => {
         canEdit
         canRun
         canDelete
+        runningIndexNames={new Set()}
         getIndexUrl={getIndexUrl}
         onEdit={onEdit}
         onRun={onRun}
@@ -50,6 +51,13 @@ describe('WebCrawlSchedulesTable', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     getIndexUrl.mockImplementation((indexName: string) => `/app/indices/${indexName}`);
+  });
+
+  it('disables running a schedule while a crawl into its index is running', () => {
+    const schedule = createWebCrawlSchedule({ enabled: true });
+    renderTable([schedule], { runningIndexNames: new Set([schedule.indexName]) });
+
+    expect(screen.getByTestId('webCrawlSchedulesRun')).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('hides the actions the user may not take', () => {

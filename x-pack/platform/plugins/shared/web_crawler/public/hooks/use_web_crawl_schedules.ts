@@ -47,6 +47,7 @@ export const useWebCrawlSchedules = () => {
   const capabilities = application.capabilities[WORKFLOWS_FEATURE_ID];
   const canOpenWorkflows =
     chrome.navLinks.has(WORKFLOWS_APP_ID) && capabilities?.readWorkflow === true;
+  const canRead = capabilities?.readWorkflow === true && capabilities?.readManagedWorkflow === true;
   const canEdit = capabilities?.updateWorkflow === true;
 
   const {
@@ -57,6 +58,7 @@ export const useWebCrawlSchedules = () => {
     queryKey: SCHEDULES_QUERY_KEY,
     queryFn: () => http.get<WebCrawlScheduleListResponse>(WEB_CRAWL_SCHEDULES_PATH),
     retry: false,
+    enabled: canRead,
   });
 
   const create = useMutation<WebCrawlSchedule, WebCrawlHttpError, WebCrawlScheduleRequest>({
@@ -86,7 +88,7 @@ export const useWebCrawlSchedules = () => {
   return {
     isAvailable: data?.available ?? false,
     schedules: data?.schedules ?? [],
-    isLoading,
+    isLoading: canRead && isLoading,
     listErrorMessage: getWebCrawlErrorMessage(listError),
     createSchedule: create.mutate,
     updateSchedule: update.mutate,
@@ -96,13 +98,15 @@ export const useWebCrawlSchedules = () => {
       create.reset();
       update.reset();
     },
-    setScheduleEnabled: (id: string, enabled: boolean) =>
-      act(() =>
-        http.patch<WebCrawlScheduleSetEnabledResponse>(
+    setScheduleEnabled: (id: string, enabled: boolean, onSaved?: () => unknown) =>
+      act(async () => {
+        const result = await http.patch<WebCrawlScheduleSetEnabledResponse>(
           toSchedulePath(WEB_CRAWL_SCHEDULE_ENABLED_PATH, id),
           { body: JSON.stringify({ enabled }) }
-        )
-      ),
+        );
+        await onSaved?.();
+        return result;
+      }),
     runSchedule: (id: string, onQueued?: () => unknown) =>
       act(async () => {
         const result = await http.post<WebCrawlScheduleRunResponse>(

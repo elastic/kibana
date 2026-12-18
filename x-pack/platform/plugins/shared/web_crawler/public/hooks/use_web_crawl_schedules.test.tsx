@@ -51,7 +51,7 @@ describe('useWebCrawlSchedules', () => {
   let application: ReturnType<typeof applicationServiceMock.createStartContract>;
 
   const renderSchedules = ({
-    capabilities = { readWorkflow: true },
+    capabilities = { readWorkflow: true, readManagedWorkflow: true },
     hasWorkflowsApp = true,
   }: RenderOptions = {}) => {
     application.capabilities = {
@@ -226,7 +226,13 @@ describe('useWebCrawlSchedules', () => {
 
     it('maps each action to its Workflows capability', () => {
       const { result } = renderSchedules({
-        capabilities: { createWorkflow: true, updateWorkflow: true, executeWorkflow: true },
+        capabilities: {
+          readWorkflow: true,
+          readManagedWorkflow: true,
+          createWorkflow: true,
+          updateWorkflow: true,
+          executeWorkflow: true,
+        },
       });
 
       expect(result.current).toEqual(
@@ -237,6 +243,27 @@ describe('useWebCrawlSchedules', () => {
           canDelete: false,
         })
       );
+    });
+
+    it('does not list schedules without read access to managed workflows', () => {
+      const { result } = renderSchedules({ capabilities: { readWorkflow: true } });
+
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.isAvailable).toBe(false);
+      expect(http.get).not.toHaveBeenCalled();
+    });
+
+    it('reports a saved enablement change', async () => {
+      const { result } = renderSchedules();
+      await waitFor(() => expect(result.current.schedules).toHaveLength(2));
+      http.patch.mockResolvedValue({ id: 'sched-2', enabled: true });
+      const onSaved = jest.fn();
+
+      act(() => {
+        result.current.setScheduleEnabled('sched-2', true, onSaved);
+      });
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     });
 
     it('needs the update capability to create a schedule', () => {

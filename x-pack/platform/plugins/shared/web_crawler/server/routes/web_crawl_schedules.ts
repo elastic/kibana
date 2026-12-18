@@ -7,7 +7,7 @@
 
 import { schema } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, Logger, RequestHandlerContext } from '@kbn/core/server';
-import { AuthzDisabled } from '@kbn/core-security-server';
+import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows/common/privileges';
 import type { WorkflowsManagementApi } from '@kbn/workflows-management-plugin/server';
 import {
   WEB_CRAWLER_ENABLED_FLAG,
@@ -36,7 +36,7 @@ import {
   updateSchedule,
 } from '../web_crawl/schedule_service';
 import { validateInteger } from '../web_crawl/task';
-import { WEB_CRAWL_AUTHZ_REASON, crawlRequestFieldsSchema, toErrorResponse } from './web_crawl';
+import { crawlRequestFieldsSchema, toErrorResponse } from './web_crawl';
 
 const scheduleIdParamsSchema = schema.object({
   id: schema.string({ minLength: 1, maxLength: WEB_CRAWL_SCHEDULE_MAX_ID_LENGTH }),
@@ -58,6 +58,19 @@ const createScheduleBodySchema = schema.object(scheduleFieldsSchema);
 const updateScheduleBodySchema = schema.object({
   ...scheduleFieldsSchema,
   expectedVersion: schema.maybe(schema.number({ min: 0, validate: validateInteger })),
+});
+
+const {
+  bulkCreate: createPrivileges,
+  readManaged: readPrivileges,
+  update: updatePrivileges,
+  execute: executePrivileges,
+  delete: deletePrivileges,
+} = WorkflowsManagementOperationPrivileges;
+
+// The Workflows service doesn't check Kibana privileges, so we require them on the routes
+const requirePrivileges = (requiredPrivileges: readonly string[]) => ({
+  authz: { requiredPrivileges: [...requiredPrivileges] },
 });
 
 const setEnabledBodySchema = schema.object({
@@ -91,10 +104,12 @@ export const registerWebCrawlScheduleRoutes = (
   getStartServices: GetStartServices,
   workflowsManagement?: WorkflowsManagementApi
 ) => {
-  const security = { authz: AuthzDisabled.fromReason(WEB_CRAWL_AUTHZ_REASON) };
-
   router.get(
-    { path: WEB_CRAWL_SCHEDULES_PATH, validate: false, security },
+    {
+      path: WEB_CRAWL_SCHEDULES_PATH,
+      validate: false,
+      security: requirePrivileges(readPrivileges),
+    },
     async (context, request, response) => {
       try {
         const deps = await getScheduleServiceDeps(
@@ -115,7 +130,7 @@ export const registerWebCrawlScheduleRoutes = (
     {
       path: WEB_CRAWL_SCHEDULES_PATH,
       validate: { body: createScheduleBodySchema },
-      security,
+      security: requirePrivileges(createPrivileges),
     },
     async (context, request, response) => {
       try {
@@ -137,7 +152,7 @@ export const registerWebCrawlScheduleRoutes = (
     {
       path: WEB_CRAWL_SCHEDULE_PATH,
       validate: { params: scheduleIdParamsSchema, body: updateScheduleBodySchema },
-      security,
+      security: requirePrivileges(updatePrivileges),
     },
     async (context, request, response) => {
       try {
@@ -164,7 +179,7 @@ export const registerWebCrawlScheduleRoutes = (
     {
       path: WEB_CRAWL_SCHEDULE_ENABLED_PATH,
       validate: { params: scheduleIdParamsSchema, body: setEnabledBodySchema },
-      security,
+      security: requirePrivileges(updatePrivileges),
     },
     async (context, request, response) => {
       try {
@@ -191,7 +206,7 @@ export const registerWebCrawlScheduleRoutes = (
     {
       path: WEB_CRAWL_SCHEDULE_RUN_PATH,
       validate: { params: scheduleIdParamsSchema },
-      security,
+      security: requirePrivileges(executePrivileges),
     },
     async (context, request, response) => {
       try {
@@ -217,7 +232,7 @@ export const registerWebCrawlScheduleRoutes = (
     {
       path: WEB_CRAWL_SCHEDULE_PATH,
       validate: { params: scheduleIdParamsSchema },
-      security,
+      security: requirePrivileges(deletePrivileges),
     },
     async (context, request, response) => {
       try {

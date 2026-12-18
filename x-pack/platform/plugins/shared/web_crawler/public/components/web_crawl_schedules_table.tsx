@@ -29,6 +29,7 @@ export interface WebCrawlSchedulesTableProps {
   canEdit: boolean;
   canRun: boolean;
   canDelete: boolean;
+  runningIndexNames: ReadonlySet<string>;
   getIndexUrl: (indexName: string, tab?: string) => string | undefined;
   onEdit: (schedule: WebCrawlSchedule) => void;
   onRun: (schedule: WebCrawlSchedule) => void;
@@ -43,6 +44,7 @@ export const WebCrawlSchedulesTable = ({
   canEdit,
   canRun,
   canDelete,
+  runningIndexNames,
   getIndexUrl,
   onEdit,
   onRun,
@@ -136,14 +138,20 @@ export const WebCrawlSchedulesTable = ({
           name: i18n.translate('xpack.webCrawler.schedules.actions.runButtonLabel', {
             defaultMessage: 'Run now',
           }),
-          description: i18n.translate('xpack.webCrawler.schedules.actions.runTooltip', {
-            defaultMessage: 'Run this scheduled crawl now',
-          }),
+          description: ({ indexName }) =>
+            runningIndexNames.has(indexName)
+              ? i18n.translate('xpack.webCrawler.schedules.actions.runningTooltip', {
+                  defaultMessage: 'A crawl into this index is already running',
+                })
+              : i18n.translate('xpack.webCrawler.schedules.actions.runTooltip', {
+                  defaultMessage: 'Run this scheduled crawl now',
+                }),
           icon: 'play',
           type: 'icon',
           isPrimary: true,
           available: () => canRun,
-          enabled: ({ enabled }) => enabled && !isActing,
+          enabled: ({ enabled, indexName }) =>
+            enabled && !isActing && !runningIndexNames.has(indexName),
           onClick: onRun,
           'data-test-subj': 'webCrawlSchedulesRun',
         },
