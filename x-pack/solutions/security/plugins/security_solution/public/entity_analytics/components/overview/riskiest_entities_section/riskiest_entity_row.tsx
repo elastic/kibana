@@ -49,10 +49,13 @@ const getOpenEntityLabel = (name: string) =>
   });
 
 const getInvestigateEntityLabel = (name: string) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskiestEntities.investigateEntity', {
-    defaultMessage: 'Investigate {name} in timeline',
-    values: { name },
-  });
+  i18n.translate(
+    'xpack.securitySolution.entityAnalytics.overview.riskiestEntities.investigateEntity',
+    {
+      defaultMessage: 'Investigate {name} in timeline',
+      values: { name },
+    }
+  );
 
 const getChangeTooltip = (window: string) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskiestEntities.changeTooltip', {
@@ -105,8 +108,7 @@ export const RiskiestEntityRow: React.FC<RiskiestEntityRowProps> = ({
 
   const iconType = entityType ? EntityIconByType[entityType] : undefined;
 
-  const alertsFact =
-    alertCount != null && alertCount > 0 ? getAlertsFact(alertCount) : undefined;
+  const alertsFact = alertCount != null && alertCount > 0 ? getAlertsFact(alertCount) : undefined;
   const criticalityFact = isHighCriticality(criticality)
     ? CRITICALITY_LEVEL_TITLE[criticality]
     : undefined;
@@ -131,14 +133,14 @@ export const RiskiestEntityRow: React.FC<RiskiestEntityRowProps> = ({
     <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
       {iconType && (
         <EuiFlexItem grow={false}>
-           <EuiAvatar
-              name={entityType ?? 'Entity'}
-              type="space"
-              size="m"
-              color={euiTheme.colors.backgroundBaseSubdued}
-              iconType={iconType}
-              iconColor="primary"
-            />
+          <EuiAvatar
+            name={entityType ?? 'Entity'}
+            type="space"
+            size="m"
+            color={euiTheme.colors.backgroundBaseSubdued}
+            iconType={iconType}
+            iconColor="primary"
+          />
         </EuiFlexItem>
       )}
       <EuiFlexItem
@@ -152,7 +154,13 @@ export const RiskiestEntityRow: React.FC<RiskiestEntityRowProps> = ({
             color="text"
             title={getOpenEntityLabel(name)}
             onClick={onOpen}
-            css={[ellipsisCss, stretchedLinkCss, css`display: block;`]}
+            css={[
+              ellipsisCss,
+              stretchedLinkCss,
+              css`
+                display: block;
+              `,
+            ]}
           >
             {name}
           </EuiLink>
@@ -181,14 +189,24 @@ export const RiskiestEntityRow: React.FC<RiskiestEntityRowProps> = ({
                   </EuiFlexItem>
                 )}
                 {id === 'watchlists' ? (
-                  <EuiFlexItem grow={false} css={css`min-inline-size: 0`}>
+                  <EuiFlexItem
+                    grow={false}
+                    css={css`
+                      min-inline-size: 0;
+                    `}
+                  >
                     <TruncatedBadgeList
                       values={watchlistNames}
                       overflowTooltipTitle={WATCHLISTS_OVERFLOW_TOOLTIP_TITLE}
                     />
                   </EuiFlexItem>
                 ) : (
-                  <EuiFlexItem grow={false} css={css`white-space: nowrap`}>
+                  <EuiFlexItem
+                    grow={false}
+                    css={css`
+                      white-space: nowrap;
+                    `}
+                  >
                     <EuiText size="xs" color="subdued">
                       {text}
                     </EuiText>
@@ -226,13 +244,10 @@ export const RiskiestEntityRow: React.FC<RiskiestEntityRowProps> = ({
           </EuiToolTip>
         </EuiFlexItem>
       )}
-      {canReadRisk && !!riskScoreChange &&  (
+      {canReadRisk && !!riskScoreChange && (
         <EuiFlexItem
           grow={false}
-          css={[
-            getFixedColumnCss(CHANGE_COLUMN_WIDTH_UNITS),
-            aboveStretchedLinkCss,
-          ]}
+          css={[getFixedColumnCss(CHANGE_COLUMN_WIDTH_UNITS), aboveStretchedLinkCss]}
         >
           <EuiToolTip content={getChangeTooltip(timeRange)}>
             <span
@@ -247,10 +262,7 @@ export const RiskiestEntityRow: React.FC<RiskiestEntityRowProps> = ({
           </EuiToolTip>
         </EuiFlexItem>
       )}
-      <EuiFlexItem
-        grow={false}
-        css={getFixedColumnCss(SCORE_COLUMN_WIDTH_UNITS)}
-      >
+      <EuiFlexItem grow={false} css={getFixedColumnCss(SCORE_COLUMN_WIDTH_UNITS)}>
         <div
           css={css`
             /* The item stretches its content, so the badge is wrapped to keep its own width. */

@@ -216,10 +216,7 @@ export const NeedsAttentionRow: React.FC<NeedsAttentionRowProps> = ({
           </EuiFlexItem>
         )}
         {status === 'unavailable' && (
-          <EuiFlexItem
-            grow={false}
-            css={aboveStretchedLinkCss}
-          >
+          <EuiFlexItem grow={false} css={aboveStretchedLinkCss}>
             <IssueIndicator issue={card.countIssue ?? NO_DATA_ISSUE} />
           </EuiFlexItem>
         )}

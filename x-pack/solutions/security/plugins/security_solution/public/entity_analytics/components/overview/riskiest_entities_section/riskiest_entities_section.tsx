@@ -9,7 +9,6 @@ import React, { useMemo } from 'react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
-  
   EuiSkeletonLoading,
   EuiSkeletonRectangle,
   EuiText,

@@ -70,9 +70,7 @@ import type {
 import { ENTITY_GROUPING_OPTIONS } from '../components/home/entities_table/constants';
 import type { EntityURLStateResult } from '../components/home/entities_table/hooks/use_entity_url_state';
 import { EntityFiltersBar } from '../components/home/entity_filters_bar';
-import {
-  EntityType as SecurityEntityType,
-} from '../../../common/entity_analytics/types';
+import { EntityType as SecurityEntityType } from '../../../common/entity_analytics/types';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { usePinnedBarsHeight } from '../components/home/use_pinned_bars_height';
@@ -382,13 +380,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         });
       },
     }),
-    [
-      openEntity,
-      openEntityResolution,
-      openEntityAlertsInsights,
-      openEntityAnomalyInsights,
-      scopeId,
-    ]
+    [openEntity, openEntityResolution, openEntityAlertsInsights, openEntityAnomalyInsights, scopeId]
   );
 
   const rowActions = useMemo<RowActions>(
