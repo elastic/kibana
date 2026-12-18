@@ -344,6 +344,7 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
       stepExecutionsDataClient: {
         deleteByQuery: jest.fn().mockResolvedValue({ deleted: 0 }),
       } as any,
+      secretsEnabled: false,
     };
 
     client.search.mockResolvedValue({

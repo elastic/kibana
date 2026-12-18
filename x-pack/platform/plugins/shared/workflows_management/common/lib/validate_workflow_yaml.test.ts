@@ -11,6 +11,7 @@ import { readFileSync } from 'fs';
 import Path from 'path';
 import { isWorkflowValidationRuleId } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
+import { createMockWorkflowContextRegistry } from './create_workflow_context_registry.mock';
 import { validateWorkflowYaml } from './validate_workflow_yaml';
 import { getStepExposure, getWorkflowZodSchema } from '../schema';
 
@@ -971,6 +972,49 @@ steps:
 
       expect(result.valid).toBe(true);
       expect(result.diagnostics).toEqual([]);
+    });
+  });
+
+  describe('secrets', () => {
+    // This schema has no http step, which an extension registers, so the secret is misplaced.
+    const yamlWithSecret = `
+version: '1'
+name: Secrets
+triggers:
+  - type: manual
+steps:
+  - name: log
+    type: console
+    with:
+      message: "{{ secrets.token }}"
+`;
+    const validate = (secretsEnabled: boolean) =>
+      validateWorkflowYaml(yamlWithSecret, schema, {
+        secretsEnabled,
+        variableValidationRegistry: createMockWorkflowContextRegistry(),
+      });
+
+    it('checks the secret rules, and not secrets as variables, while secrets are enabled', async () => {
+      const { valid, diagnostics } = await validate(true);
+
+      expect(valid).toBe(false);
+      expect(diagnostics).toEqual([
+        {
+          severity: 'error',
+          source: 'secrets',
+          ruleId: 'secretMisplaced',
+          path: ['steps', 0, 'with', 'message'],
+          message: expect.stringContaining('Found in step "log" (console).'),
+        },
+      ]);
+    });
+
+    it('checks secrets as any other variable while secrets are disabled', async () => {
+      const { diagnostics } = await validate(false);
+
+      expect(diagnostics).toEqual([
+        expect.objectContaining({ source: 'variable', ruleId: 'invalidVariableReference' }),
+      ]);
     });
   });
 });

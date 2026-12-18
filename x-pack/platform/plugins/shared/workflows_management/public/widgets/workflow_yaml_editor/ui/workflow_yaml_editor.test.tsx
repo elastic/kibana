@@ -121,6 +121,7 @@ const mockFieldFormatsStart = fieldFormatsServiceMock.createStartContract();
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: jest.fn(() => ({
     services: {
+      application: { capabilities: {} },
       security: { serviceAccounts: { isEnabled: jest.fn(() => false) } },
       http: {},
       notifications: {

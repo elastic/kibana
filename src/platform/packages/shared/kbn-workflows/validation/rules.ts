@@ -265,6 +265,44 @@ export interface WorkflowValidationRules {
     values: { stepType: string };
   };
 
+  // -- secrets ------------------------------------------------------------------
+  /** A secret used outside the `with` of a step that can use secrets. */
+  secretMisplaced: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { stepTypes: string; place: string };
+  };
+  /** A secret used in a value marked with a YAML anchor, which an alias can repeat anywhere. */
+  secretInAnchor: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { place: string };
+  };
+  /** A secret transformed instead of written out as it is: a filter, an expression, a tag. */
+  secretTransformed: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { place: string };
+  };
+  /** A name that cannot be a secret's, as in `secrets.MyKey`. */
+  invalidSecretName: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { name: string; maxLength: number };
+  };
+  /** More secrets than a run can read. */
+  tooManySecrets: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { count: number; max: number };
+  };
+  /** A name that matches no secret of the space, checked only in the editor. */
+  unknownSecret: {
+    owner: 'secret-validation';
+    defaultSeverity: 'warning';
+    values: { name: string };
+  };
+
   // -- es|ql --------------------------------------------------------------------
   /** A diagnostic forwarded from the ES|QL validator. */
   esqlDiagnostic: {
@@ -366,6 +404,13 @@ export const WORKFLOW_VALIDATION_RULES: {
 
   internalStepType: { owner: 'step-exposure-validation', defaultSeverity: 'warning' },
   managedOnlyStepType: { owner: 'step-exposure-validation', defaultSeverity: 'error' },
+
+  secretMisplaced: { owner: 'secret-validation', defaultSeverity: 'error' },
+  secretInAnchor: { owner: 'secret-validation', defaultSeverity: 'error' },
+  secretTransformed: { owner: 'secret-validation', defaultSeverity: 'error' },
+  invalidSecretName: { owner: 'secret-validation', defaultSeverity: 'error' },
+  tooManySecrets: { owner: 'secret-validation', defaultSeverity: 'error' },
+  unknownSecret: { owner: 'secret-validation', defaultSeverity: 'warning' },
 
   esqlDiagnostic: { owner: 'esql-validation', defaultSeverity: 'error' },
   esqlUnknownSource: { owner: 'esql-validation', defaultSeverity: 'error' },

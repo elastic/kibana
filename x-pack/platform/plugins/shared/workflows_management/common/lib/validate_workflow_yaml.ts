@@ -18,6 +18,7 @@ import { isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowDiagnostic } from '@kbn/workflows/types/v1';
 import type { CalledWorkflowOutputs, WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import {
+  findSecretUses,
   InvalidYamlSchemaError,
   isDynamicValue,
   isRecord,
@@ -29,6 +30,7 @@ import { collectStepExposureDiagnostics } from './collect_step_exposure_diagnost
 import { collectVariableDiagnostics } from './collect_variable_diagnostics';
 import { connectorParamsSchemaResolver } from './connector_params_schema_resolver';
 import { collectEsqlDiagnostics } from './esql_validation/collect_esql_diagnostics';
+import { findSecretProblems } from './find_secret_problems';
 import type { TriggerDefinitionForValidateTriggers } from './validate_triggers';
 import { validateTriggers } from './validate_triggers';
 
@@ -81,6 +83,8 @@ export interface ValidateWorkflowYamlOptions {
    * in `notChecked`. Unlimited when omitted.
    */
   esqlMaxSteps?: number;
+  /** Runs the `secret-validation` rule group, set while secrets are enabled. */
+  secretsEnabled?: boolean;
 }
 
 // Ids of the workflows `workflow.execute` steps run, when written out rather than templated.
@@ -236,7 +240,11 @@ const collectVariableValidation = async (
   yaml: string,
   workflow: WorkflowYaml,
   workflowGraph: WorkflowGraph,
-  { variableValidationRegistry, loadCalledWorkflowOutputs }: ValidateWorkflowYamlOptions
+  {
+    variableValidationRegistry,
+    loadCalledWorkflowOutputs,
+    secretsEnabled,
+  }: ValidateWorkflowYamlOptions
 ): Promise<DiagnosticsResult> => {
   if (!variableValidationRegistry) {
     return { diagnostics: [], notChecked: [] };
@@ -250,7 +258,8 @@ const collectVariableValidation = async (
     calledWorkflowOutputs.registry,
     yaml,
     workflow,
-    workflowGraph
+    workflowGraph,
+    { secretsEnabled }
   );
   return {
     diagnostics,
@@ -317,11 +326,26 @@ export async function validateWorkflowYaml(
     ruleId: 'liquidSyntaxError',
   }));
 
+  const secretDiagnostics: WorkflowDiagnostic[] = options.secretsEnabled
+    ? findSecretProblems(findSecretUses(parseResult.document)).map(({ ruleId, message, use }) => ({
+        severity: 'error',
+        message,
+        source: 'secrets',
+        path: [...use.path],
+        ruleId,
+      }))
+    : [];
+
   const esqlValidation = options.esqlCallbacks
     ? await collectEsqlDiagnostics(yaml, options.esqlCallbacks, options.esqlMaxSteps)
     : { diagnostics: [], notChecked: [] };
 
-  const diagnostics = [...parsed.diagnostics, ...liquidDiagnostics, ...esqlValidation.diagnostics];
+  const diagnostics = [
+    ...parsed.diagnostics,
+    ...liquidDiagnostics,
+    ...secretDiagnostics,
+    ...esqlValidation.diagnostics,
+  ];
   const notChecked = [...parsed.notChecked, ...esqlValidation.notChecked];
 
   return {

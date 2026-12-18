@@ -6,6 +6,7 @@
  */
 
 import { monaco } from '@kbn/monaco';
+import type { SecretMetadata } from '@kbn/secrets';
 import { KIBANA_WORKFLOW_INPUT_DEFINITION_REF_PREFIX } from '@kbn/workflows';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import { buildAutocompleteContext } from './context/build_autocomplete_context';
@@ -166,7 +167,9 @@ export function getCompletionItemProvider(
   getState: () => WorkflowDetailState,
   getKqlServices?: () => WorkflowKqlCompletionServices,
   getPropertyHandler?: GetStepPropertyHandler,
-  getEsqlServices?: () => WorkflowEsqlCompletionServices
+  getEsqlServices?: () => WorkflowEsqlCompletionServices,
+  /** The secrets of the space, undefined while secrets are disabled or not loaded. */
+  getSecrets?: () => readonly SecretMetadata[] | undefined
 ): monaco.languages.CompletionItemProvider {
   /**
    * Step-fragment editors (the graph panel's YAML tab) show one de-indented step. Autocomplete
@@ -232,6 +235,7 @@ export function getCompletionItemProvider(
         model,
         position,
         completionContext,
+        secrets: getSecrets?.(),
       });
       if (!autocompleteContext) {
         return {

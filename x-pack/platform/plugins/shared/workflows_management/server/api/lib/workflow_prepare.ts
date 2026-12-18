@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { parseDocument } from 'yaml';
 import type { Logger } from '@kbn/logging';
 import {
   collectIgnoredKibanaFetcherOccurrences,
@@ -13,9 +14,10 @@ import {
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
 import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
-import { parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
+import { findSecretUses, parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 
+import { findSecretProblems } from '../../../common/lib/find_secret_problems';
 import { generateWorkflowId } from '../../../common/lib/import';
 import { validateWorkflowYaml } from '../../../common/lib/validate_workflow_yaml';
 import { getCalledWorkflowIds } from '../../../common/lib/workflow_dependents/find_call_sites';
@@ -113,6 +115,8 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   workflowUid?: string;
   /** Whether the document is a managed workflow: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
+  /** Whether the secret rules check the YAML: set while secrets are enabled. */
+  secretsEnabled: boolean;
 }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> => {
   const {
     id: providedId,
@@ -126,6 +130,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     logger,
     workflowUid,
     isManaged,
+    secretsEnabled,
   } = params;
 
   const looseMetadata = extractLooseMetadataFields(yaml);
@@ -145,6 +150,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   const validation = await validateWorkflowYaml(yaml, zodSchema, {
     triggerDefinitions,
     isManaged,
+    secretsEnabled,
   });
   if (validation.valid && validation.parsedWorkflow) {
     workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
@@ -205,15 +211,26 @@ export const applyYamlUpdate = async (params: {
   workflowId?: string;
   /** Whether the updated workflow is managed: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
+  /** Whether the secret rules check the YAML: set while secrets are enabled. */
+  secretsEnabled: boolean;
 }): Promise<{
   updatedDataPatch: Partial<WorkflowProperties>;
   validationErrors: string[];
   shouldUpdateScheduler: boolean;
 }> => {
-  const { workflowYaml, zodSchema, triggerDefinitions, logger, workflowId, isManaged } = params;
+  const {
+    workflowYaml,
+    zodSchema,
+    triggerDefinitions,
+    logger,
+    workflowId,
+    isManaged,
+    secretsEnabled,
+  } = params;
   const validation = await validateWorkflowYaml(workflowYaml, zodSchema, {
     triggerDefinitions,
     isManaged,
+    secretsEnabled,
   });
   logIgnoredKibanaFetcherOnPersist({
     logger,
@@ -287,10 +304,13 @@ export const keepEnabledUnlessDeclared = (
 /**
  * Builds the storage patch for field-only (non-YAML) updates.
  * Used by updateWorkflow when workflow.yaml is not provided.
+ * With `secretsEnabled`, a rewritten YAML that breaks a secret rule makes the patch invalid, as a
+ * YAML save would.
  */
 export const applyFieldUpdates = (
   workflow: Partial<EsWorkflow>,
-  existingSource: WorkflowProperties
+  existingSource: WorkflowProperties,
+  { secretsEnabled }: { secretsEnabled: boolean }
 ): { patch: Partial<WorkflowProperties>; validationErrors: string[] } => {
   const patch: Partial<WorkflowProperties> = {};
   const validationErrors: string[] = [];
@@ -340,6 +360,16 @@ export const applyFieldUpdates = (
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
       ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
     };
+  }
+
+  if (secretsEnabled && patch.yaml !== undefined) {
+    const problems = findSecretProblems(findSecretUses(parseDocument(patch.yaml)));
+    if (problems.length > 0) {
+      return {
+        patch: { ...patch, definition: null, enabled: false, valid: false, triggerTypes: [] },
+        validationErrors: [...validationErrors, ...problems.map(({ message }) => message)],
+      };
+    }
   }
 
   return { patch, validationErrors };

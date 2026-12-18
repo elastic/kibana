@@ -15,6 +15,7 @@ import type {
 import { useGetPropertyHandler } from './property_handlers/use_get_property_handler';
 import { createWorkflowContextRegistry } from '../../../../common/lib/create_workflow_context_registry';
 import { useAvailableConnectors } from '../../../entities/connectors/model/use_available_connectors';
+import { useEditorSecrets } from '../../../entities/secrets';
 import { useServiceAccountDirectory } from '../../../entities/service_accounts';
 import {
   selectConnectorsLoadState,
@@ -62,6 +63,7 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
   esqlCallbacksRef.current = esqlCallbacks;
   const getPropertyHandler = useGetPropertyHandler();
   const serviceAccountDirectory = useServiceAccountDirectory();
+  const secrets = useEditorSecrets();
 
   return useMemo(
     () => ({
@@ -78,6 +80,7 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
       workflows,
       isManaged,
       lookupServiceAccount: serviceAccountDirectory.lookup,
+      secrets,
       getPropertyHandler,
       esqlCallbacks: esqlCallbacksRef.current,
     }),
@@ -87,6 +90,7 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
       connectorsLoadState,
       getPropertyHandler,
       registry,
+      secrets,
       serviceAccountDirectory,
       workflows,
       isManaged,

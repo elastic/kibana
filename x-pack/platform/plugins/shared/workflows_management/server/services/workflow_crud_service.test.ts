@@ -17,12 +17,12 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { EsWorkflow } from '@kbn/workflows';
-import { computeDefinitionBinding } from '@kbn/workflows/server';
+import { computeDefinitionBinding, GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import type {
   StepExecutionsDataClient,
   WorkflowExecutionsDataClient,
 } from '@kbn/workflows-execution-engine/server';
-import { WorkflowConflictError } from '@kbn/workflows-yaml';
+import { WorkflowConflictError, WorkflowValidationError } from '@kbn/workflows-yaml';
 
 import type { WorkflowCrudDeps } from './types';
 import { WorkflowCrudService } from './workflow_crud_service';
@@ -173,6 +173,7 @@ const makeDeps = (
     } as any,
     workflowExecutionsDataClient,
     stepExecutionsDataClient,
+    secretsEnabled: false,
     ...depsOverrides,
   };
   return { deps, client };
@@ -3466,12 +3467,14 @@ describe('WorkflowCrudService', () => {
       expect(applyFieldUpdatesSpy).toHaveBeenNthCalledWith(
         1,
         { tags: ['t1', 't2'] },
-        expect.objectContaining({ name: 'Before' })
+        expect.objectContaining({ name: 'Before' }),
+        { secretsEnabled: expect.any(Boolean) }
       );
       expect(applyFieldUpdatesSpy).toHaveBeenNthCalledWith(
         2,
         { tags: ['t1', 't2'] },
-        expect.objectContaining({ name: 'Concurrent Name' })
+        expect.objectContaining({ name: 'Concurrent Name' }),
+        { secretsEnabled: expect.any(Boolean) }
       );
 
       applyFieldUpdatesSpy.mockRestore();
@@ -5956,5 +5959,183 @@ describe('workflow form lifecycle', () => {
     await service.deleteWorkflows(['unknown'], 'default', {}, request);
 
     expect(formsService.retireWorkflowForms).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkflowCrudService secrets', () => {
+  const request = httpServerMock.createKibanaRequest();
+  // A console step cannot use secrets, so this workflow breaks a secret rule.
+  const yamlWithMisplacedSecret = [
+    'name: Uses a secret',
+    'enabled: true',
+    'triggers:',
+    '  - type: manual',
+    'steps:',
+    '  - name: log',
+    '    type: console',
+    '    with:',
+    '      message: "{{ secrets.token }}"',
+  ].join('\n');
+  const yamlWithSecret = yamlWithMisplacedSecret.replace('type: console', 'type: http');
+
+  /** The search that finds the workflow to update, stored in this space. */
+  const existingWorkflowHits = (spaceId: string) => ({
+    hits: {
+      hits: [{ _id: 'wf-1', _source: makeSource({ spaceId }), _seq_no: 5, _primary_term: 1 }],
+    },
+  });
+
+  it.each([
+    { secretsEnabled: true, valid: false, enabled: false },
+    { secretsEnabled: false, valid: true, enabled: true },
+  ])(
+    'stores a created workflow with valid=$valid when secretsEnabled=$secretsEnabled',
+    async ({ secretsEnabled, valid, enabled }) => {
+      const { deps, client } = makeDeps(undefined, { secretsEnabled });
+      client.search.mockResolvedValue({ hits: { hits: [] } });
+
+      await new WorkflowCrudService(deps).createWorkflow(
+        { yaml: yamlWithMisplacedSecret },
+        'default',
+        request
+      );
+
+      expect(client.index).toHaveBeenCalledWith(
+        expect.objectContaining({ document: expect.objectContaining({ valid, enabled }) })
+      );
+    }
+  );
+
+  it('stores an imported workflow that breaks a secret rule as invalid', async () => {
+    const { deps, client } = makeDeps(undefined, { secretsEnabled: true });
+    client.search.mockResolvedValue({ hits: { hits: [] } });
+    client.bulk.mockResolvedValue({ items: [{ create: { _id: 'imported', status: 201 } }] });
+
+    const { created } = await new WorkflowCrudService(deps).bulkCreateWorkflows(
+      [{ id: 'imported', yaml: yamlWithMisplacedSecret }],
+      'default',
+      request
+    );
+
+    expect(created).toEqual([expect.objectContaining({ valid: false, enabled: false })]);
+  });
+
+  it('stores an updated workflow that breaks a secret rule as invalid', async () => {
+    const { deps, client } = makeDeps(undefined, { secretsEnabled: true });
+    client.search.mockResolvedValue(existingWorkflowHits('default'));
+
+    await new WorkflowCrudService(deps).updateWorkflow(
+      'wf-1',
+      { yaml: yamlWithMisplacedSecret },
+      'default',
+      request,
+      { isManaged: false }
+    );
+
+    expect(client.index).toHaveBeenCalledWith(
+      expect.objectContaining({ document: expect.objectContaining({ valid: false }) })
+    );
+  });
+
+  it.each([
+    { secretsEnabled: true, valid: false, enabled: false },
+    { secretsEnabled: false, valid: true, enabled: true },
+  ])(
+    'stores a field-only update that puts a secret in the description with valid=$valid when secretsEnabled=$secretsEnabled',
+    async ({ secretsEnabled, valid, enabled }) => {
+      const { deps, client } = makeDeps(undefined, { secretsEnabled });
+      client.search.mockResolvedValue(existingWorkflowHits('default'));
+
+      const response = await new WorkflowCrudService(deps).updateWorkflow(
+        'wf-1',
+        { description: '{{ secrets.token }}' },
+        'default',
+        request,
+        { isManaged: false }
+      );
+
+      expect(client.index).toHaveBeenCalledWith(
+        expect.objectContaining({ document: expect.objectContaining({ valid, enabled }) })
+      );
+      expect(response.valid).toBe(valid);
+      expect(response.validationErrors).toHaveLength(valid ? 0 : 1);
+    }
+  );
+
+  describe('a workflow shared across all spaces, while secrets are enabled', () => {
+    it('cannot get a secret through a field-only update', async () => {
+      const { deps, client } = makeDeps(undefined, { secretsEnabled: true });
+      client.search.mockResolvedValue(existingWorkflowHits(GLOBAL_WORKFLOW_SPACE_ID));
+
+      await expect(
+        new WorkflowCrudService(deps).updateWorkflow(
+          'wf-1',
+          { description: '{{ secrets.token }}' },
+          GLOBAL_WORKFLOW_SPACE_ID,
+          request,
+          { isManaged: true }
+        )
+      ).rejects.toThrow(WorkflowValidationError);
+      expect(client.index).not.toHaveBeenCalled();
+    });
+
+    it('can still be turned off when it already uses a secret', async () => {
+      const { deps, client } = makeDeps(undefined, { secretsEnabled: true });
+      client.search.mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: 'wf-1',
+              _source: makeSource({ spaceId: GLOBAL_WORKFLOW_SPACE_ID, yaml: yamlWithSecret }),
+              _seq_no: 5,
+              _primary_term: 1,
+            },
+          ],
+        },
+      });
+
+      await new WorkflowCrudService(deps).updateWorkflow(
+        'wf-1',
+        { enabled: false },
+        GLOBAL_WORKFLOW_SPACE_ID,
+        request,
+        { isManaged: true }
+      );
+
+      expect(client.index).toHaveBeenCalledWith(
+        expect.objectContaining({ document: expect.objectContaining({ enabled: false }) })
+      );
+    });
+
+    it('cannot be installed when it uses a secret', async () => {
+      const { deps } = makeDeps(undefined, { secretsEnabled: true });
+
+      await expect(
+        new WorkflowCrudService(deps).prepareWorkflowDocumentForStorage({
+          isManaged: true,
+          yaml: yamlWithSecret,
+          actor: 'system',
+          lightweightValidation: true,
+          now: new Date('2024-01-01T00:00:00.000Z'),
+          spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+        })
+      ).rejects.toThrow(WorkflowValidationError);
+    });
+
+    it('cannot be updated to use a secret', async () => {
+      const { deps, client } = makeDeps(undefined, { secretsEnabled: true });
+      client.search.mockResolvedValue(existingWorkflowHits(GLOBAL_WORKFLOW_SPACE_ID));
+
+      await expect(
+        new WorkflowCrudService(deps).updateWorkflow(
+          'wf-1',
+          { yaml: yamlWithSecret },
+          GLOBAL_WORKFLOW_SPACE_ID,
+          request,
+          { isManaged: true }
+        )
+      ).rejects.toThrow(WorkflowValidationError);
+      expect(client.index).not.toHaveBeenCalled();
+    });
   });
 });
