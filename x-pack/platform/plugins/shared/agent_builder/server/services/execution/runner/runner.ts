@@ -53,6 +53,7 @@ import {
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
+  AGENT_BUILDER_TOOL_QUERY_TIMEOUT_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { DeductiveRuntimeConfig } from '@kbn/agent-builder-server/agents';
 import type {
@@ -172,6 +173,11 @@ export interface CreateScopedRunnerDeps {
   getExecutionService: () => AgentExecutionService;
   /** Experimental features enabled for this runner context. */
   experimentalFeatures: ExperimentalFeatures;
+  /**
+   * Request timeout for the Elasticsearch queries tools run, from the
+   * `agentBuilder:toolQueryTimeout` space setting. Absent when the setting is 0.
+   */
+  toolQueryTimeoutMs?: number;
   /** The effective agent configuration for the current run (with overrides applied). */
   agentConfiguration?: AgentConfiguration;
   /**
@@ -209,6 +215,7 @@ export type CreateRunnerDeps = Omit<
   | 'parentExecutionId'
   | 'conversationAccess'
   | 'experimentalFeatures'
+  | 'toolQueryTimeoutMs'
 > & {
   modelProviderFactory: ModelProviderFactoryFn;
 };
@@ -370,15 +377,24 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
 
     const savedObjectsClient = runnerDeps.savedObjects.getScopedClient(request);
     const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(savedObjectsClient);
-    const [experimentalEnabled, bashEnabled, apiDiscoveryEnabled, contextEngineEnabled] =
-      await Promise.all([
-        uiSettingsClient
-          .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
-          .catch(() => false),
-        uiSettingsClient.get<boolean>(AGENT_BUILDER_BASH_SUPPORT_SETTING_ID).catch(() => false),
-        uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
-        uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
-      ]);
+    const [
+      experimentalEnabled,
+      bashEnabled,
+      apiDiscoveryEnabled,
+      contextEngineEnabled,
+      toolQueryTimeoutSeconds,
+    ] = await Promise.all([
+      uiSettingsClient
+        .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
+        .catch(() => false),
+      uiSettingsClient.get<boolean>(AGENT_BUILDER_BASH_SUPPORT_SETTING_ID).catch(() => false),
+      uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
+      uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
+      uiSettingsClient.get<number>(AGENT_BUILDER_TOOL_QUERY_TIMEOUT_SETTING_ID).catch(() => 0),
+    ]);
+    // 0 (the default) keeps the deployment's `elasticsearch.requestTimeout`.
+    const toolQueryTimeoutMs =
+      toolQueryTimeoutSeconds > 0 ? toolQueryTimeoutSeconds * 1000 : undefined;
     // The memory setting is global, so it is a second settings read: skip it unless it can matter.
     const memoryToolsEnabled =
       experimentalEnabled && contextEngineEnabled
@@ -436,6 +452,7 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
       workflowExecutionId,
       rootExecutionId,
       experimentalFeatures,
+      ...(toolQueryTimeoutMs !== undefined ? { toolQueryTimeoutMs } : {}),
       ...(deductive ? { deductive } : {}),
     };
     return createScopedRunner(allDeps);

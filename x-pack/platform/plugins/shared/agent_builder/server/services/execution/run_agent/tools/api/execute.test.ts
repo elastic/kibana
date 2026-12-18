@@ -107,6 +107,7 @@ describe('createExecuteApiTool', () => {
       path: '/my-index',
       body: { settings: { number_of_shards: 1 } },
     });
+    expect(transportRequest.mock.calls[0]).toHaveLength(1);
     expect(context.prompts.checkConfirmationStatus).not.toHaveBeenCalled();
     const data = result.results[0].data as ApiExecuteResultData;
     expect(data.response).toEqual({ acknowledged: true });

@@ -18,6 +18,8 @@ export interface DispatchApiRequestParams {
   esClient: IScopedClusterClient;
   selfClient: HttpSelfService;
   request: KibanaRequest;
+  /** Replaces the deployment's request timeout for Elasticsearch calls. Ignored for Kibana. */
+  requestTimeoutMs?: number;
 }
 
 // Every self-call the agent makes authenticates with the API key Task Manager granted for this
@@ -43,6 +45,7 @@ export const dispatchApiRequest = async ({
   esClient,
   selfClient,
   request,
+  requestTimeoutMs,
 }: DispatchApiRequestParams): Promise<unknown> => {
   const { method, path, querystring, body, bulkBody } = apiRequest;
 
@@ -70,6 +73,11 @@ export const dispatchApiRequest = async ({
     transportParams.body = body;
   }
 
+  if (requestTimeoutMs !== undefined) {
+    return esClient.asCurrentUser.transport.request(transportParams, {
+      requestTimeout: requestTimeoutMs,
+    });
+  }
   return esClient.asCurrentUser.transport.request(transportParams);
 };
 

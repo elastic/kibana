@@ -58,4 +58,59 @@ describe('dispatchApiRequest', () => {
       );
     });
   });
+
+  describe('elasticsearch request timeout', () => {
+    const transportRequest = jest.mocked(esClient.asCurrentUser.transport.request);
+    const apiRequest: ApiRequest = { method: 'GET', path: '/_cat/indices' };
+
+    beforeEach(() => {
+      transportRequest.mockReset().mockResolvedValue({});
+    });
+
+    it('passes requestTimeoutMs as the per-request requestTimeout', async () => {
+      await dispatchApiRequest({
+        target: 'elasticsearch',
+        apiRequest,
+        esClient,
+        selfClient,
+        request,
+        requestTimeoutMs: 180_000,
+      });
+
+      expect(transportRequest).toHaveBeenCalledWith(
+        { method: 'GET', path: '/_cat/indices' },
+        { requestTimeout: 180_000 }
+      );
+    });
+
+    it('sends no transport options without requestTimeoutMs', async () => {
+      await dispatchApiRequest({
+        target: 'elasticsearch',
+        apiRequest,
+        esClient,
+        selfClient,
+        request,
+      });
+
+      expect(transportRequest).toHaveBeenCalledWith({ method: 'GET', path: '/_cat/indices' });
+      expect(transportRequest.mock.calls[0]).toHaveLength(1);
+    });
+
+    it('does not forward requestTimeoutMs to Kibana self-calls', async () => {
+      await dispatchApiRequest({
+        target: 'kibana',
+        apiRequest: { method: 'GET', path: '/api/status' },
+        esClient,
+        selfClient,
+        request,
+        requestTimeoutMs: 180_000,
+      });
+
+      expect(transportRequest).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/status',
+        expect.not.objectContaining({ requestTimeout: expect.anything() })
+      );
+    });
+  });
 });

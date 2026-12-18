@@ -52,6 +52,44 @@ describe('executeEsqlTool', () => {
     expect(executeEsqlTool().id).toBe(platformCoreTools.executeEsql);
   });
 
+  describe('query timeout', () => {
+    it('passes the space query timeout as requestTimeoutMs', async () => {
+      const tool = executeEsqlTool();
+      await tool.handler({ query: 'FROM logs', limit: 100, include_frozen: false }, {
+        ...createHandlerContext(),
+        toolQueryTimeoutMs: 180_000,
+      } as any);
+
+      expect(executeEsqlMock).toHaveBeenCalledWith(
+        expect.objectContaining({ requestTimeoutMs: 180_000 })
+      );
+      expect(executeEsqlMock.mock.calls[0][0]).not.toHaveProperty('timeoutMs');
+    });
+
+    it('keeps timeout_seconds as the shortening deadline next to the space query timeout', async () => {
+      const tool = executeEsqlTool();
+      await tool.handler(
+        { query: 'FROM logs', limit: 100, include_frozen: false, timeout_seconds: 10 },
+        { ...createHandlerContext(), toolQueryTimeoutMs: 180_000 } as any
+      );
+
+      expect(executeEsqlMock).toHaveBeenCalledWith(
+        expect.objectContaining({ timeoutMs: 10_000, requestTimeoutMs: 180_000 })
+      );
+    });
+
+    it('passes neither when the space query timeout is not set and no timeout_seconds is given', async () => {
+      const tool = executeEsqlTool();
+      await tool.handler(
+        { query: 'FROM logs', limit: 100, include_frozen: false },
+        createHandlerContext() as any
+      );
+
+      expect(executeEsqlMock.mock.calls[0][0]).not.toHaveProperty('requestTimeoutMs');
+      expect(executeEsqlMock.mock.calls[0][0]).not.toHaveProperty('timeoutMs');
+    });
+  });
+
   it('runs the query but returns a warning when explicit time_range has no ?_tstart/?_tend placeholders', async () => {
     const tool = executeEsqlTool();
     const result = (await tool.handler(

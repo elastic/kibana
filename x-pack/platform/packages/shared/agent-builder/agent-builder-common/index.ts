@@ -73,6 +73,7 @@ export {
   toolIdRegexp,
   toolIdMaxLength,
   activeToolsCountWarningThreshold,
+  MAX_TOOL_QUERY_TIMEOUT_SECONDS,
   validateToolId,
   ToolResultType,
   type ToolResult,

@@ -50,7 +50,7 @@ export const resolveToolParameters = (
 export const createHandler = (
   configuration: EsqlToolConfig
 ): ToolHandlerFn<Record<string, unknown>> => {
-  return async (params, { esClient }) => {
+  return async (params, { esClient, toolQueryTimeoutMs }) => {
     const client = esClient.asCurrentUser;
 
     // Apply default values for parameters that weren't provided by the LLM
@@ -78,12 +78,17 @@ export const createHandler = (
 
     const filter = applyFrozenTierExclusion(undefined, configuration.include_frozen);
 
-    const result = await client.esql.query({
+    const esqlRequest = {
       query: configuration.query,
       ...(filter ? { filter } : {}),
       // TODO: wait until client is fixed: https://github.com/elastic/elasticsearch-specification/issues/5083
       ...(paramArray.length > 0 ? { params: paramArray as unknown as FieldValue[] } : {}),
-    });
+    };
+    // The space setting replaces the deployment's request timeout for this query only.
+    const result =
+      toolQueryTimeoutMs !== undefined
+        ? await client.esql.query(esqlRequest, { requestTimeout: toolQueryTimeoutMs })
+        : await client.esql.query(esqlRequest);
 
     // need the interpolated query to return in the results / to display in the UI
     const interpolatedQuery = interpolateEsqlQuery(configuration.query, resolvedParams);

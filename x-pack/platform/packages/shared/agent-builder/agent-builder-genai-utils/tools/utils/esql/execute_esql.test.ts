@@ -229,6 +229,59 @@ describe('executeEsql', () => {
     });
   });
 
+  describe('requestTimeoutMs', () => {
+    const requestOptions = () => esClient.esql.query.mock.calls[0][1];
+
+    it('passes the value as the per-request requestTimeout and sets no deadline signal', async () => {
+      await executeEsql({ query: 'FROM idx', requestTimeoutMs: 180_000, esClient });
+
+      expect(requestOptions()).toStrictEqual({
+        maxResponseSize: MAX_ES_RESPONSE_SIZE_BYTES,
+        requestTimeout: 180_000,
+      });
+    });
+
+    it('passes both the request timeout and the deadline signal when both are set', async () => {
+      await executeEsql({
+        query: 'FROM idx',
+        timeoutMs: 5000,
+        requestTimeoutMs: 180_000,
+        esClient,
+      });
+
+      expect(requestOptions()).toStrictEqual({
+        maxResponseSize: MAX_ES_RESPONSE_SIZE_BYTES,
+        signal: expect.any(AbortSignal),
+        requestTimeout: 180_000,
+      });
+    });
+
+    it('turns a client TimeoutError into a timeout error that names the request timeout', async () => {
+      esClient.esql.query.mockRejectedValue(new errors.TimeoutError('Request timed out'));
+
+      const error = await executeEsql({
+        query: 'FROM idx',
+        requestTimeoutMs: 180_000,
+        esClient,
+      }).catch((e: Error) => e);
+
+      expect(error).toBeInstanceOf(EsqlExecutionTimeoutError);
+      expect((error as Error).message).toContain(
+        'Stopped waiting for the ES|QL query after 180s (request timeout)'
+      );
+      expect((error as Error).message).toContain('Do not re-run');
+    });
+
+    it('rethrows other errors unchanged', async () => {
+      const error = new Error('verification_exception: unknown column [missing]');
+      esClient.esql.query.mockRejectedValue(error);
+
+      await expect(
+        executeEsql({ query: 'FROM idx', requestTimeoutMs: 180_000, esClient })
+      ).rejects.toBe(error);
+    });
+  });
+
   it('rethrows any other Elasticsearch error unchanged', async () => {
     const error = new Error('verification_exception: unknown column [missing]');
     esClient.esql.query.mockRejectedValue(error);

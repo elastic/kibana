@@ -93,6 +93,7 @@ The response is the raw API response body.`,
         executionMode,
         interactivity,
         events,
+        toolQueryTimeoutMs,
       }
     ) => {
       const preparedApiRequest = await prepareApiRequest({ target, api, params, spaceId });
@@ -183,6 +184,7 @@ The response is the raw API response body.`,
           esClient,
           selfClient,
           request,
+          requestTimeoutMs: toolQueryTimeoutMs,
         });
 
         if (!readOnly && executionMode !== AgentExecutionMode.standalone) {

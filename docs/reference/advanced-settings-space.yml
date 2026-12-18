@@ -718,6 +718,20 @@ groups:
           self: ga
           serverless: unavailable
 
+      - setting: "agentBuilder:toolQueryTimeout"
+        id: agent-builder-tool-query-timeout
+        description: |
+          Maximum number of seconds the Elastic Agent Builder tools that run Elasticsearch queries (custom ES|QL tools, `execute_esql` and `execute_api`) wait for a response before giving up. `0` keeps the Elasticsearch request timeout of the deployment. The maximum is `300`.
+        datatype: int
+        default: 0
+        applies_to:
+          stack: ga 9.7+
+          ech: ga
+          ece: ga
+          eck: ga
+          self: ga
+          serverless: ga
+
       - setting: "contextEngine:enabled"
         id: context-engine-enabled
         description: |

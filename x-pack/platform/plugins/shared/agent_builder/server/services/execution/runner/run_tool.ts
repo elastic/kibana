@@ -304,6 +304,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     skillServiceStart,
     toolManager,
     experimentalFeatures,
+    toolQueryTimeoutMs,
     projectRouting,
   } = manager.deps;
   const spaceId = getCurrentSpaceId({ request });
@@ -364,6 +365,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     runAs: manager.deps.runAs?.serviceAccountId,
     agentConfiguration: manager.deps.agentConfiguration,
     experimentalFeatures,
+    ...(toolQueryTimeoutMs !== undefined ? { toolQueryTimeoutMs } : {}),
   };
 };
 

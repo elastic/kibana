@@ -22,8 +22,11 @@ export interface EsqlResponse {
   values: FieldValue[][];
 }
 
-const buildTimeoutMessage = (timeoutMs: number | undefined): string => {
-  const waited = timeoutMs !== undefined ? ` after ${Math.ceil(timeoutMs / 1000)}s` : '';
+const buildTimeoutMessage = (timeoutMs: number | undefined, limitName?: string): string => {
+  const waited =
+    timeoutMs !== undefined
+      ? ` after ${Math.ceil(timeoutMs / 1000)}s${limitName ? ` (${limitName})` : ''}`
+      : '';
   return (
     `Stopped waiting for the ES|QL query${waited}. ` +
     `Do not re-run it or a near variant; narrow the time range or use a more selective filter.`
@@ -65,10 +68,15 @@ const isTimeoutError = (err: unknown): boolean =>
  *
  * `timeoutMs` sets a wall-clock deadline for this call through an abort signal. The client keeps
  * retrying transient transport failures (connection errors, 502/503/504) within that deadline; it
- * never retries its own request timeout. The deadline can only shorten the wait: the deployment's
- * request timeout still applies. When `timeoutMs` is set, a deadline hit or a client `TimeoutError`
- * is rethrown as an `EsqlExecutionTimeoutError` that tells the agent not to re-run the query
- * unchanged; without it, errors are rethrown unchanged.
+ * never retries its own request timeout. The deadline can only shorten the wait.
+ *
+ * `requestTimeoutMs` replaces the deployment's `elasticsearch.requestTimeout` for this call, in
+ * either direction, through the client's per-request `requestTimeout`. It is the one way to wait
+ * longer than the deployment default. With both set the smaller one wins.
+ *
+ * When either is set, a deadline hit or a client `TimeoutError` is rethrown as an
+ * `EsqlExecutionTimeoutError` that tells the agent not to re-run the query unchanged; without
+ * them, errors are rethrown unchanged.
  */
 export const executeEsql = async ({
   query,
@@ -78,6 +86,7 @@ export const executeEsql = async ({
   dropNullColumns = true,
   includeFrozen = false,
   timeoutMs,
+  requestTimeoutMs,
   esClient,
 }: {
   query: string;
@@ -87,6 +96,7 @@ export const executeEsql = async ({
   dropNullColumns?: boolean;
   includeFrozen?: boolean;
   timeoutMs?: number;
+  requestTimeoutMs?: number;
   esClient: ElasticsearchClient;
 }): Promise<EsqlResponse> => {
   const effectiveQuery = limit !== undefined ? applyLimit(query, limit) : query;
@@ -105,6 +115,7 @@ export const executeEsql = async ({
       {
         maxResponseSize: MAX_ES_RESPONSE_SIZE_BYTES,
         ...(deadline ? { signal: deadline } : {}),
+        ...(requestTimeoutMs !== undefined ? { requestTimeout: requestTimeoutMs } : {}),
       }
     );
     return {
@@ -118,13 +129,11 @@ export const executeEsql = async ({
           `Try narrowing your query with tighter filters, a LIMIT clause, or fewer fields.`
       );
     }
-    if (deadline) {
-      const deadlineHit = deadline.aborted && isRequestAbortedError(err);
-      if (deadlineHit || isTimeoutError(err)) {
-        throw new EsqlExecutionTimeoutError(
-          buildTimeoutMessage(deadlineHit ? timeoutMs : undefined)
-        );
-      }
+    if (deadline?.aborted && isRequestAbortedError(err)) {
+      throw new EsqlExecutionTimeoutError(buildTimeoutMessage(timeoutMs));
+    }
+    if (isTimeoutError(err) && (deadline || requestTimeoutMs !== undefined)) {
+      throw new EsqlExecutionTimeoutError(buildTimeoutMessage(requestTimeoutMs, 'request timeout'));
     }
     throw err;
   } finally {

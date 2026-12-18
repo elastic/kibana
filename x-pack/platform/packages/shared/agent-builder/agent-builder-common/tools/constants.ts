@@ -205,3 +205,9 @@ export const defaultAgentToolIds = [
  * Agent will perform poorly if it has too many tools.
  */
 export const activeToolsCountWarningThreshold = 24;
+
+/**
+ * Upper bound, in seconds, for how long Agent Builder tools wait on an Elasticsearch query.
+ * Shared by the `agentBuilder:toolQueryTimeout` setting and the `execute_esql` tool parameter.
+ */
+export const MAX_TOOL_QUERY_TIMEOUT_SECONDS = 300;

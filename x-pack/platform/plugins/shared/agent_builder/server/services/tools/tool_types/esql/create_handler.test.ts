@@ -243,3 +243,35 @@ describe('resolveToolParameters', () => {
     expect(result).toEqual({ requiredParam: null });
   });
 });
+
+describe('createHandler query timeout', () => {
+  const config: EsqlToolConfig = { query: 'FROM users', params: {} };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockEsClient.asCurrentUser.esql.query.mockResolvedValue({ columns: [], values: [] });
+  });
+
+  it('passes the space query timeout as the per-request requestTimeout', async () => {
+    const handler = createHandler(config);
+
+    await handler({}, { ...mockContext, toolQueryTimeoutMs: 180_000 } as any);
+
+    expect(mockEsClient.asCurrentUser.esql.query).toHaveBeenCalledWith(
+      { query: 'FROM users', filter: frozenTierFilter },
+      { requestTimeout: 180_000 }
+    );
+  });
+
+  it('sends no request options when the space query timeout is not set', async () => {
+    const handler = createHandler(config);
+
+    await handler({}, mockContext as any);
+
+    expect(mockEsClient.asCurrentUser.esql.query).toHaveBeenCalledWith({
+      query: 'FROM users',
+      filter: frozenTierFilter,
+    });
+    expect(mockEsClient.asCurrentUser.esql.query.mock.calls[0]).toHaveLength(1);
+  });
+});
