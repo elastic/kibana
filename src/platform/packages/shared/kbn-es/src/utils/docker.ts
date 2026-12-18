@@ -1497,9 +1497,11 @@ async function getOperatorVolume(
   // Other host users cannot enter the owner-only parent, but the container reads the operator
   // directory through a bind mount that never traverses it, so the directory and settings.json
   // themselves stay readable by the elasticsearch user, whose uid need not match the host user's.
+  // Modes are set with chmod because mkdir and writeFile modes are reduced by the umask.
   await Fsp.mkdir(SERVERLESS_SECRETS_DIR, { recursive: true });
   await Fsp.chmod(SERVERLESS_SECRETS_DIR, 0o700);
   await Fsp.mkdir(operatorPath, { recursive: true });
+  await Fsp.chmod(operatorPath, 0o755);
 
   // Settings should include information about the project that's normally populated by the Elasticsearch Controller.
   const projectInfo = {
@@ -1519,8 +1521,9 @@ async function getOperatorVolume(
     ssl ? SERVERLESS_SECRETS_SSL_PATH : SERVERLESS_SECRETS_PATH
   );
 
+  const settingsPath = join(operatorPath, 'settings.json');
   await Fsp.writeFile(
-    join(operatorPath, 'settings.json'),
+    settingsPath,
     JSON.stringify(
       {
         metadata: { version: '100', compatibility: '' },
@@ -1534,9 +1537,9 @@ async function getOperatorVolume(
       },
       null,
       2
-    ),
-    { mode: 0o644 }
+    )
   );
+  await Fsp.chmod(settingsPath, 0o644);
   return ['--volume', `${operatorPath}:${SERVERLESS_CONFIG_PATH}operator`];
 }
 
