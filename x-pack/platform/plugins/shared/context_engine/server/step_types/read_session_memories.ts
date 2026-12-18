@@ -13,22 +13,17 @@ import {
 } from '../../common/step_types/read_session_memories';
 import { assertAiIndexReadable } from './read_session_helpers';
 import { SESSION_MEMORY_ID_PREFIX } from '../dreaming/ids';
+import { labelOf } from '../dreaming/labels';
 import type { SessionMemory } from '../session_memory/types';
 import type { DreamingStepDependencies } from './helpers';
 
 export const SESSION_MEMORY_TYPE = 'memory.session';
 
-const MAX_TITLE_CHARS = 120;
+const titleOf = (content: string): string => labelOf(content) ?? '';
 
-const titleOf = (content: string): string => {
-  const [firstLine = ''] = content.trim().split('\n');
-  return firstLine.length > MAX_TITLE_CHARS
-    ? `${firstLine.slice(0, MAX_TITLE_CHARS)} […]`
-    : firstLine;
-};
-
+/** A session memory shaped as the memories dreaming reads, visible in the space. */
 export const toMemory = (
-  { id, sessionId, content, attributes, revisedAt }: SessionMemory,
+  { id, sessionId, content, attributes, occurredAt, revisedAt }: SessionMemory,
   spaceId: string
 ): ReadSessionMemoriesOutput['memories'][number] => ({
   id: `${SESSION_MEMORY_ID_PREFIX}${id}`,
@@ -36,6 +31,7 @@ export const toMemory = (
   title: titleOf(content),
   content,
   updated_at: revisedAt,
+  ...(occurredAt !== undefined && { occurred_at: occurredAt }),
   attributes: { ...attributes, 'session.id': sessionId },
   permissions: { kibana: { privileges: [{ space: spaceId }] } },
 });

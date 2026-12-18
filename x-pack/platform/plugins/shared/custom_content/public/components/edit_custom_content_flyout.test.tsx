@@ -182,6 +182,35 @@ describe('EditCustomContentFlyout', () => {
         templateSizeBytes: '<div></div>'.length,
       });
     });
+
+    it('saves a template of only whitespace as no template', async () => {
+      const onSave = jest.fn();
+      mockUseEditFlyoutState.mockReturnValue({
+        ...baseFlyoutState,
+        draftQueries: drafts('FROM logs'),
+        draftTemplate: '  \n\t ',
+      });
+      render(<EditCustomContentFlyout {...defaultProps} onSave={onSave} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Apply and close' }));
+
+      expect(onSave).toHaveBeenCalledWith(['FROM logs'], undefined);
+      expect(mockTelemetry.trackPanelSaved).toHaveBeenCalledWith(
+        expect.objectContaining({ hasTemplate: false, templateSizeBytes: 0 })
+      );
+    });
+
+    it('is disabled on a panel saved with a template of only whitespace, when nothing was edited', () => {
+      mockUseEditFlyoutState.mockReturnValue({ ...baseFlyoutState, draftTemplate: ' \n ' });
+      render(<EditCustomContentFlyout {...defaultProps} template={' \n '} />);
+      expect(screen.getByRole('button', { name: 'Apply and close' })).toBeDisabled();
+    });
+
+    it('is disabled when the only edit is whitespace in a panel with no template', () => {
+      mockUseEditFlyoutState.mockReturnValue({ ...baseFlyoutState, draftTemplate: '   ' });
+      render(<EditCustomContentFlyout {...defaultProps} />);
+      expect(screen.getByRole('button', { name: 'Apply and close' })).toBeDisabled();
+    });
   });
 
   it('reports how many queries a panel is saved with', async () => {
@@ -365,6 +394,20 @@ describe('EditCustomContentFlyout', () => {
 
     it('calls onGenerateWithChat when clicked with an empty template', async () => {
       const onGenerateWithChat = jest.fn();
+      render(<EditCustomContentFlyout {...defaultProps} onGenerateWithChat={onGenerateWithChat} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Generate with chat' }));
+
+      expect(onGenerateWithChat).toHaveBeenCalledWith('', []);
+      expect(mockTelemetry.trackGenerateWithChatClicked).toHaveBeenCalledWith({
+        triggerSource: 'flyout',
+        hasExistingTemplate: false,
+      });
+    });
+
+    it('treats a template of only whitespace as none, so the chat generates a new one', async () => {
+      const onGenerateWithChat = jest.fn();
+      mockUseEditFlyoutState.mockReturnValue({ ...baseFlyoutState, draftTemplate: ' \n ' });
       render(<EditCustomContentFlyout {...defaultProps} onGenerateWithChat={onGenerateWithChat} />);
 
       await userEvent.click(screen.getByRole('button', { name: 'Generate with chat' }));

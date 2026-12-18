@@ -1345,8 +1345,8 @@ describe('getQueryBody', () => {
                   minimum_should_match: 1,
                   should: [
                     {
-                      match: {
-                        'event.provider': 'alerting',
+                      term: {
+                        'event.provider': { value: 'alerting' },
                       },
                     },
                   ],
@@ -1357,8 +1357,8 @@ describe('getQueryBody', () => {
                   minimum_should_match: 1,
                   should: [
                     {
-                      match: {
-                        'event.action': 'execute',
+                      term: {
+                        'event.action': { value: 'execute' },
                       },
                     },
                   ],
@@ -1438,6 +1438,19 @@ describe('getQueryBody', () => {
             },
           },
         ],
+      },
+    });
+  });
+
+  test('should build a wildcard query when a keyword value in the filter contains a space', () => {
+    expect(
+      getQueryBody(logger, options as FindEventsOptionsBySavedObjectFilter, {
+        filter: 'rule.name: foo bar*',
+      }).bool.filter
+    ).toEqual({
+      bool: {
+        minimum_should_match: 1,
+        should: [{ wildcard: { 'rule.name': { value: 'foo bar*' } } }],
       },
     });
   });
@@ -1999,8 +2012,8 @@ describe('getQueryBodyWithAuthFilter', () => {
                         minimum_should_match: 1,
                         should: [
                           {
-                            match: {
-                              'event.provider': 'alerting',
+                            term: {
+                              'event.provider': { value: 'alerting' },
                             },
                           },
                         ],
@@ -2011,8 +2024,8 @@ describe('getQueryBodyWithAuthFilter', () => {
                         minimum_should_match: 1,
                         should: [
                           {
-                            match: {
-                              'event.action': 'execute',
+                            term: {
+                              'event.action': { value: 'execute' },
                             },
                           },
                         ],
@@ -2075,6 +2088,31 @@ describe('getQueryBodyWithAuthFilter', () => {
                   ],
                 },
               },
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  test('should build a wildcard query when a keyword value in the filter contains a space', () => {
+    expect(
+      getQueryBodyWithAuthFilter(logger, options as AggregateEventsWithAuthFilter, {
+        filter: 'rule.name: foo bar*',
+      }).bool.filter
+    ).toEqual({
+      bool: {
+        filter: [
+          {
+            bool: {
+              minimum_should_match: 1,
+              should: [{ wildcard: { 'rule.name': { value: 'foo bar*' } } }],
+            },
+          },
+          {
+            bool: {
+              minimum_should_match: 1,
+              should: [{ match: { test: 'test' } }],
             },
           },
         ],
@@ -2304,6 +2342,43 @@ describe('getQueryBodyWithAuthFilter', () => {
         ],
       },
     });
+  });
+
+  test('leaves out events of the excluded IDs with one terms clause', () => {
+    const query = getQueryBodyWithAuthFilter(
+      logger,
+      { ...options, excludedIds: ['excluded-1', 'excluded-2'] } as AggregateEventsWithAuthFilter,
+      {}
+    );
+
+    expect(query).toEqual({
+      bool: {
+        ...getQueryBodyWithAuthFilter(logger, options as AggregateEventsWithAuthFilter, {}).bool,
+        must_not: {
+          nested: {
+            path: 'kibana.saved_objects',
+            query: {
+              bool: {
+                must: [
+                  { term: { 'kibana.saved_objects.type': { value: 'saved-object-type' } } },
+                  { terms: { 'kibana.saved_objects.id': ['excluded-1', 'excluded-2'] } },
+                ],
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  test('adds no exclusion when no IDs are excluded', () => {
+    expect(
+      getQueryBodyWithAuthFilter(
+        logger,
+        { ...options, excludedIds: [] as string[] } as AggregateEventsWithAuthFilter,
+        {}
+      ).bool
+    ).not.toHaveProperty('must_not');
   });
 });
 

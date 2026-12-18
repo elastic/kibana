@@ -9,19 +9,11 @@
 
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
-import { combineLatest, debounceTime, map } from 'rxjs';
-import type {
-  ChromeBreadcrumb,
-  ChromeGlobalHelpExtensionMenuLink,
-  ChromeHelpExtension,
-  ChromeHelpMenuLink,
-  ChromeNavLink,
-  GlobalSearchConfig,
-} from '@kbn/core-chrome-browser';
+import { debounceTime, map } from 'rxjs';
+import type { ChromeBreadcrumb, ChromeNavLink, GlobalSearchConfig } from '@kbn/core-chrome-browser';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { MountPoint } from '@kbn/core-mount-utils-browser';
 import type { IBasePath } from '@kbn/core-http-browser';
-import type { DocLinksStart } from '@kbn/core-doc-links-browser';
 import type { CustomBranding } from '@kbn/core-custom-branding-common';
 import { useObservable } from '@kbn/use-observable';
 import { useChromeService } from '@kbn/core-chrome-browser-context';
@@ -81,11 +73,6 @@ export function useNavigateToUrl(): ApplicationStart['navigateToUrl'] {
   return useChromeComponentsDeps().application.navigateToUrl;
 }
 
-/** Returns the `docLinks` service. */
-export function useDocLinks(): DocLinksStart {
-  return useChromeComponentsDeps().docLinks;
-}
-
 /** Returns the resolved custom branding state. */
 export function useCustomBranding(): CustomBranding {
   const { customBranding } = useChromeComponentsDeps();
@@ -120,46 +107,6 @@ export function useCustomNavLink() {
   const chrome = useChromeService();
   const customNavLink$ = useMemo(() => chrome.getCustomNavLink$(), [chrome]);
   return useObservable(customNavLink$, undefined);
-}
-
-interface HelpMenuState {
-  menuLinks: ChromeHelpMenuLink[];
-  extension: ChromeHelpExtension | undefined;
-  supportUrl: string;
-  globalExtensionMenuLinks: ChromeGlobalHelpExtensionMenuLink[];
-}
-
-const INITIAL_HELP_MENU: HelpMenuState = {
-  menuLinks: [],
-  extension: undefined,
-  supportUrl: '',
-  globalExtensionMenuLinks: [],
-};
-
-/**
- * Returns all help menu state as a single object (single subscription).
- * Used by `HeaderHelpMenu` (instantiated from both classic and project headers).
- */
-export function useHelpMenu(): HelpMenuState {
-  const chrome = useChromeService();
-  const helpMenu$ = useMemo(
-    () =>
-      combineLatest([
-        chrome.getHelpMenuLinks$(),
-        chrome.getHelpExtension$(),
-        chrome.getHelpSupportUrl$(),
-        chrome.getGlobalHelpExtensionMenuLinks$(),
-      ]).pipe(
-        map(([menuLinks, extension, supportUrl, globalExtensionMenuLinks]) => ({
-          menuLinks,
-          extension,
-          supportUrl,
-          globalExtensionMenuLinks,
-        }))
-      ),
-    [chrome]
-  );
-  return useObservable(helpMenu$, INITIAL_HELP_MENU);
 }
 
 /**

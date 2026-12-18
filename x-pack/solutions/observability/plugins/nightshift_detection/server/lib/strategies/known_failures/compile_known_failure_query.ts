@@ -5,28 +5,27 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { uniq } from 'lodash';
 import { Parser, Walker } from '@elastic/esql';
 import type { ESQLCommand } from '@elastic/esql/types';
 import { withAllProjectsRouting } from '@kbn/cps-server-utils';
 import { MAX_TEXT_LENGTH } from '../../../../common/detection_signal';
-import { KNOWN_FAILURES_SETTINGS, MAD_SCALE } from './constants';
+import { KNOWN_FAILURES_SETTINGS } from './constants';
+import { MINUTE_COUNTS_FIELD, SERIES_FIELD } from './stored_series';
 
 /** Commands that decide which lines a knowledge indicator matches. */
 const FILTER_COMMANDS = new Set(['from', 'where']);
 /** Commands that only shape the output, so dropping them leaves the matched lines unchanged. */
 const OUTPUT_ONLY_COMMANDS = new Set(['keep', 'drop', 'sort']);
-/**
- * The `CHANGE_POINT` types that move the level for longer than a minute. A `spike` or `dip` lasts
- * one minute, which the baseline check covers, and as the latest change it would hide an earlier
- * step from every later run. The other types (`distribution_change`, `non_stationary`, `stationary`,
- * `indeterminable`) say nothing about a rise.
- */
-const IS_LEVEL_CHANGE = 'change_point_type IN ("step_change", "trend_change")';
 /** Lines an evidence query returns, enough to read what failed without flooding the judge. */
 const EVIDENCE_LINES = 100;
-/** Puts each column of a long `EVAL` or `STATS` on its own line. */
-const COLUMN_BREAK = '\n    ';
+/**
+ * The bounds of the minutes a rule counts, as literals where the data is read, so Elasticsearch
+ * narrows the read to them.
+ */
+const COUNT_END = 'DATE_TRUNC(1 minute, NOW())';
+const COUNT_START = `${COUNT_END} - ${KNOWN_FAILURES_SETTINGS.counted_minutes} minutes`;
 
 /**
  * The `FROM` and `WHERE` commands of a match knowledge indicator, as written, or why its lines cannot
@@ -139,23 +138,50 @@ export function getUncountableReason(esql: string): string | undefined {
 }
 
 /**
- * Compiles a match knowledge indicator into the Known failures rule query. The rule only measures;
- * the generator decides. It counts the indicator's lines per minute over the window, empty minutes
- * as zero, and returns exactly one row. Its columns, by prefix:
- * - `newest_minute_counts`: the newest minutes, oldest first, as `<minute start>=<count>` strings;
- * - `baseline_*`: the median, median absolute deviation, mean and standard deviation of the hour
- *   before the newest minutes, the knowledge indicator's normal level. The mean and standard
- *   deviation leave out that hour's spikes;
- * - `change_point_*`: the latest step or trend change `CHANGE_POINT` found in the window, with the
- *   median from the change before it up to it, and the median from it on;
- * - `recent_median` and `earlier_median`: the median of the last minutes, and of the window's oldest
- *   hours, so a slow climb that never makes a step still shows.
+ * Bump it when a stored count stops meaning what it meant, such as a new bucket size, so the series
+ * of the old counts is left behind instead of merged with the new ones.
+ */
+const COUNT_FORMAT_VERSION = 1;
+
+/** The series key of filters already sliced, so a caller that holds them does not parse again. */
+const hashSeries = ({ filters, cpsEnabled }: { filters: string[]; cpsEnabled: boolean }): string =>
+  createHash('sha256')
+    .update(JSON.stringify([COUNT_FORMAT_VERSION, filters, cpsEnabled]))
+    .digest('hex');
+
+/**
+ * The series a knowledge indicator's per-minute counts are stored under. It hashes what decides the
+ * counts: the indicator's `FROM` and `WHERE` as written, and whether the query reaches every linked
+ * project. Not the rule id, the indicator id or the tuned settings: two indicators with the same
+ * filter share one series, and the readings and open event of a rule replaced for a tuned setting
+ * carry over to the new rule. Its stored counts do not: the read keeps only the watched rules'
+ * documents, so the series warms up and the backfill counts its window again.
  *
+ * @throws Error when the indicator cannot be counted, as {@link compileKnownFailureQuery} does.
+ */
+export function getKnownFailureSeriesKey({
+  esql,
+  cpsEnabled,
+}: {
+  esql: string;
+  cpsEnabled: boolean;
+}): string {
+  return hashSeries({ filters: getCountableCommands(esql).filters, cpsEnabled });
+}
+
+/**
+ * Compiles a match knowledge indicator into the Known failures rule query. The rule only counts;
+ * the generator measures and decides. It counts the indicator's lines per minute over the closed
+ * minutes below the one still open, empty minutes as zero, and returns exactly one row:
+ * - `newest_minute_counts`: those minutes, oldest first, as `<minute start>=<count>` strings;
+ * - `series`: the key the counts are stored under, see {@link getKnownFailureSeriesKey}.
+ *
+ * It reads only these minutes, so a run costs the same whatever the window the generator analyses.
  * One row, because Alerting v2 stores every returned row as its own document. Zero-filled, so a row
- * comes back on every run, and a missing row means the rule did not run.
+ * comes back on every run, and a missing minute means the rule did not run.
  *
  * The knowledge indicator's id names the first stage, so two indicators with the same filters get
- * different queries, and so rules of their own.
+ * different queries, and so rules of their own; they still store one series.
  *
  * @throws Error when the indicator cannot be counted; check with {@link getUncountableReason} first.
  */
@@ -173,13 +199,7 @@ export function compileKnownFailureQuery({
     throw new Error(`Known failures cannot count this knowledge indicator: it ${filter.reason}`);
   }
 
-  const settings = KNOWN_FAILURES_SETTINGS;
-  // Literal where the data is read, so Elasticsearch narrows the read to the window.
-  const end = `DATE_TRUNC(1 minute, NOW()) - ${settings.end_margin_minutes} minutes`;
-  const start = `${end} - ${settings.window_minutes} minutes`;
-  const inBaseline = 'minute >= baseline_start AND minute < newest_start';
-  const { mad_k: madK, min_delta: minDelta, trim_factor: trimFactor } = settings.baseline;
-  const beforeChange = 'minute >= before_change_start AND minute < change_point_at';
+  const { counted_minutes: countedMinutes } = KNOWN_FAILURES_SETTINGS;
 
   const query = toQuery([
     {
@@ -188,70 +208,20 @@ export function compileKnownFailureQuery({
       commands: filter.commands,
     },
     {
-      comment: `Its matches per minute over the last ${settings.window_minutes} minutes, empty minutes as 0.`,
+      comment: `Its matches per minute over the last ${countedMinutes} closed minutes, empty minutes as 0.`,
       commands: [
-        `WHERE @timestamp >= ${start} AND @timestamp < ${end}`,
-        `STATS count = COUNT(*) BY minute = BUCKET(@timestamp, ${settings.window_minutes}, ${start}, ${end}, {"include_empty_buckets": true})`,
+        `WHERE @timestamp >= ${COUNT_START} AND @timestamp < ${COUNT_END}`,
+        `STATS count = COUNT(*) BY minute = BUCKET(@timestamp, ${countedMinutes}, ${COUNT_START}, ${COUNT_END}, {"include_empty_buckets": true})`,
       ],
     },
     {
-      // The latest change, not the most significant: an older, larger one must not hide a new rise.
-      // Spikes and dips are left out: a one-minute blip after a step would otherwise replace the step
-      // for every later run, and a spike is the baseline check's job anyway.
-      comment: 'The latest step or trend change, and the one before it.',
+      comment: 'One row: the minutes, oldest first, and the series they are stored under.',
       commands: [
-        'CHANGE_POINT count ON minute AS change_point_type, change_point_pvalue',
-        `INLINE STATS change_point_at = MAX(minute) WHERE ${IS_LEVEL_CHANGE}`,
-        `INLINE STATS previous_change_point_at = MAX(minute) WHERE ${IS_LEVEL_CHANGE} AND minute < change_point_at`,
-      ],
-    },
-    {
-      comment: 'Where each part of the window starts.',
-      commands: [
-        [
-          `EVAL${COLUMN_BREAK}window_end = ${end}`,
-          `window_start = window_end - ${settings.window_minutes} minutes`,
-          `earlier_end = window_start + ${settings.earlier_minutes} minutes`,
-          `newest_start = window_end - ${settings.newest_minutes} minutes`,
-          `baseline_start = newest_start - ${settings.baseline_minutes} minutes`,
-          `recent_start = window_end - ${settings.recent_minutes} minutes`,
-          // The level before a change is measured from the change before it, so an earlier step
-          // does not drag it.
-          'before_change_start = COALESCE(previous_change_point_at, window_start)',
-          'minute_count = CONCAT(TO_STRING(minute), "=", TO_STRING(count))',
-        ].join(`,${COLUMN_BREAK}`),
-      ],
-    },
-    {
-      // Spikes left out of the hour's mean and spread, so one incident does not widen the
-      // threshold for the hour after it. The median and its deviation shrug off a few spikes.
-      comment: 'The normal level of the hour before the newest minutes, without its spikes.',
-      commands: [
-        [
-          `INLINE STATS${COLUMN_BREAK}baseline_median = MEDIAN(count) WHERE ${inBaseline}`,
-          `baseline_mad = MEDIAN_ABSOLUTE_DEVIATION(count) WHERE ${inBaseline}`,
-        ].join(`,${COLUMN_BREAK}`),
-        `EVAL is_spike = count > baseline_median + ${trimFactor} * GREATEST(${madK} * ${MAD_SCALE} * baseline_mad, ${minDelta})`,
-      ],
-    },
-    {
-      comment: 'One row: the newest minutes, the normal level, the latest change, and the levels.',
-      commands: [
-        [
-          `STATS${COLUMN_BREAK}newest_minute_counts = MV_SORT(VALUES(minute_count)) WHERE minute >= newest_start`,
-          'baseline_median = MAX(baseline_median)',
-          'baseline_mad = MAX(baseline_mad)',
-          `baseline_mean = AVG(count) WHERE ${inBaseline} AND NOT is_spike`,
-          `baseline_std_dev = STD_DEV(count) WHERE ${inBaseline} AND NOT is_spike`,
-          'change_point_at = MAX(change_point_at)',
-          'change_point_type = MAX(change_point_type) WHERE minute == change_point_at',
-          'change_point_pvalue = MIN(change_point_pvalue) WHERE minute == change_point_at',
-          `change_point_median_before = MEDIAN(count) WHERE ${beforeChange}`,
-          `change_point_minutes_before = COUNT(*) WHERE ${beforeChange}`,
-          'change_point_median_after = MEDIAN(count) WHERE minute >= change_point_at',
-          'recent_median = MEDIAN(count) WHERE minute >= recent_start',
-          'earlier_median = MEDIAN(count) WHERE minute < earlier_end',
-        ].join(`,${COLUMN_BREAK}`),
+        'EVAL minute_count = CONCAT(TO_STRING(minute), "=", TO_STRING(count))',
+        `STATS ${MINUTE_COUNTS_FIELD} = MV_SORT(VALUES(minute_count))`,
+        `EVAL ${SERIES_FIELD} = ${JSON.stringify(
+          hashSeries({ filters: filter.commands, cpsEnabled })
+        )}`,
       ],
     },
   ]);

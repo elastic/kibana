@@ -795,7 +795,7 @@ describe('Perform bulk action route', () => {
       });
       const result = server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
-        'action: Invalid input: expected "delete", action: Invalid input: expected "disable", action: Invalid input: expected "enable", action: Invalid input: expected "export", action: Invalid input: expected "duplicate", and 6 more'
+        "action: Invalid discriminator value. Expected 'delete' | 'disable' | 'enable' | 'export' | 'duplicate' | 'run' | 'fill_gaps' | 'edit'"
       );
     });
 
@@ -807,7 +807,7 @@ describe('Perform bulk action route', () => {
       });
       const result = server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
-        'action: Invalid input: expected "delete", action: Invalid input: expected "disable", action: Invalid input: expected "enable", action: Invalid input: expected "export", action: Invalid input: expected "duplicate", and 6 more'
+        "action: Invalid discriminator value. Expected 'delete' | 'disable' | 'enable' | 'export' | 'duplicate' | 'run' | 'fill_gaps' | 'edit'"
       );
     });
 
@@ -841,7 +841,7 @@ describe('Perform bulk action route', () => {
       });
       const result = server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
-        'ids: Invalid input: expected array, received string, action: Invalid input: expected "delete", ids: Invalid input: expected array, received string, ids: Invalid input: expected array, received string, action: Invalid input: expected "enable", and 13 more'
+        'ids: Invalid input: expected array, received string'
       );
     });
 
@@ -932,7 +932,7 @@ describe('Perform bulk action route', () => {
       const result = server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
         expect.stringContaining(
-          'Invalid option: expected one of "true"|"false", Invalid input: expected boolean, received string'
+          'dry_run: Invalid option: expected one of "true"|"false", dry_run: Invalid input: expected boolean, received string'
         )
       );
     });

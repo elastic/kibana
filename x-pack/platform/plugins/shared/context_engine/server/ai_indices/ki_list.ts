@@ -15,14 +15,17 @@ import {
 } from '../../common/ki_lifecycle_status';
 import { DEFAULT_KI_LIST_SORT, type KiListSort } from '../../common/ki_list_sort';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
-import { KI_HISTOGRAM_DAYS, MAX_KI_TYPE_FILTER_LENGTH } from '../../common/constants';
+import {
+  KI_HISTOGRAM_DAYS,
+  MAX_KI_TYPE_COUNTS,
+  MAX_KI_TYPE_FILTER_LENGTH,
+} from '../../common/constants';
 import { MAX_KI_TYPE_FILTER_COUNT, takeTopKiTypeCounts } from '../../common/ki_type_counts';
 import type {
-  KiGroup,
   KiHistogramBucket,
   KiHistogramResponse,
   KiListItem,
-  ListKiGroupsResponse,
+  ListKiTypeCountsResponse,
   ListKisResponse,
 } from '../../common/http_api/knowledge_indicators';
 
@@ -55,26 +58,27 @@ export interface GetKisOptions {
   sort?: KiListSort;
   /** Leaves out KIs of these types. KIs without a type stay in. */
   excludeTypes?: string[];
-}
-
-export interface GetKiGroupsOptions {
-  dest: AiIndexDest;
-  maxGroups: number;
-  /**
-   * When set, exactly these types are the groups (a type with no match is left out) and
-   * `maxGroups` is ignored. Lets a client keep the same groups while the search changes.
-   */
-  types?: string[];
-  /** Leaves out KIs of these types before grouping. KIs without a type stay in. */
-  excludeTypes?: string[];
-  previewSize: number;
-  query?: string;
-  statuses?: KiStatus[];
-  sort?: KiListSort;
+  /** Only KIs without a type a client can filter by: no type, or one longer than the limit. */
+  untyped?: boolean;
 }
 
 const EMPTY: ListKisResponse = { kis: [], total: 0, summary: { total: 0, counts_by_type: [] } };
-const EMPTY_GROUPS: ListKiGroupsResponse = { total: 0, total_other: 0, groups: [] };
+const EMPTY_TYPE_COUNTS: ListKiTypeCountsResponse = {
+  types: [],
+  truncated: false,
+  total: 0,
+  untyped: 0,
+};
+
+export interface GetKiTypeCountsOptions {
+  dest: AiIndexDest;
+  /** Types to count. `*` matches any characters, so `entity.*` matches every `entity.` type. */
+  types?: string[];
+  /** When omitted, non-deleted KIs only (unset status counts as active). */
+  statuses?: KiStatus[];
+  /** Counts only the KIs that match this search, as the list does. */
+  query?: string;
+}
 
 const KEEP_FIELDS = [
   '_index',
@@ -87,14 +91,22 @@ const KEEP_FIELDS = [
 ].join(', ');
 
 /**
- * A type that can be a group. A longer type can't be sent back as a `type` or
- * `exclude_types` filter, so it stays in "Other". UTF-8 bytes are never fewer than the
+ * A type a client can filter by. A longer type can't be sent back as a `type` or
+ * `exclude_types` filter, so it counts as untyped. UTF-8 bytes are never fewer than the
  * UTF-16 units the request schema counts, so every groupable type passes that schema.
  */
 const GROUPABLE_TYPE_CONDITION = `type IS NOT NULL AND BYTE_LENGTH(type) <= ${MAX_KI_TYPE_FILTER_LENGTH}`;
+/** The opposite of `GROUPABLE_TYPE_CONDITION`, spelled out: `NOT` on a null type is null. */
+const UNTYPED_CONDITION = `(type IS NULL OR BYTE_LENGTH(type) > ${MAX_KI_TYPE_FILTER_LENGTH})`;
 
 const excludeTypeParam = (i: number): string => `excludeType${i}`;
-const groupTypeParam = (i: number): string => `groupType${i}`;
+const typePatternParam = (i: number): string => `typePattern${i}`;
+
+const matchingTypesCondition = (patterns: string[]): string =>
+  `type LIKE (${patterns.map((_, i) => `?${typePatternParam(i)}`).join(', ')})`;
+
+const matchingTypesParams = (patterns: string[]): Array<Record<string, string>> =>
+  patterns.map((pattern, i) => ({ [typePatternParam(i)]: pattern }));
 
 /**
  * KIs outside the given types. `IS NULL` keeps KIs without a type: `NOT IN` on null is null.
@@ -190,9 +202,14 @@ const listQueryParams = ({
 };
 
 /** The row filter of a list request, or undefined when there is none. */
-const listFilterCondition = (type?: string, excludeTypes: string[] = []): string | undefined => {
+const listFilterCondition = (
+  type?: string,
+  excludeTypes: string[] = [],
+  untyped = false
+): string | undefined => {
   const conditions = [
     ...(type !== undefined ? ['type == ?type'] : []),
+    ...(untyped ? [UNTYPED_CONDITION] : []),
     ...(excludeTypes.length > 0 ? [otherTypesCondition(excludeTypes)] : []),
   ];
   return conditions.length > 0 ? conditions.join(' AND ') : undefined;
@@ -400,14 +417,23 @@ const toKiListItems = (response: unknown): KiListItem[] =>
 
 export const getKis = async (
   esClient: ElasticsearchClient,
-  { dest, size, type, query, statuses, sort = DEFAULT_KI_LIST_SORT, excludeTypes }: GetKisOptions
+  {
+    dest,
+    size,
+    type,
+    query,
+    statuses,
+    sort = DEFAULT_KI_LIST_SORT,
+    excludeTypes,
+    untyped,
+  }: GetKisOptions
 ): Promise<ListKisResponse> => {
   const context = await prepareCurrentKis(esClient, dest, statuses, query);
   if (context === undefined) {
     return EMPTY;
   }
   const { base } = context;
-  const filter = listFilterCondition(type, excludeTypes);
+  const filter = listFilterCondition(type, excludeTypes, untyped);
   const filterParams = listQueryParams({ type, query, excludeTypes });
 
   const rowsQuery = rowsQueryText(context, { filter, sort, query, size });
@@ -451,83 +477,55 @@ export const getKis = async (
 };
 
 /**
- * The biggest KI types, each with its count and its first KIs, plus the count of all other KIs.
- * Counts come from one query, so `total` is always the sum of the group counts and
- * `total_other`. Rows come after, so writes in between can make them differ by a few KIs.
+ * Counts of the types in the current KI set, limited to the `types` patterns when given. The
+ * status and search filters work as they do on the list, so each count is what the list of that
+ * type returns. `untyped` counts the KIs without a type a client can filter by, and `total` counts
+ * every KI, so it stays exact when the types are truncated.
  */
-export const getKiGroups = async (
+export const getKiTypeCounts = async (
   esClient: ElasticsearchClient,
-  {
-    dest,
-    maxGroups,
-    types,
-    excludeTypes = [],
-    previewSize,
-    query,
-    statuses,
-    sort = DEFAULT_KI_LIST_SORT,
-  }: GetKiGroupsOptions
-): Promise<ListKiGroupsResponse> => {
+  { dest, types: patterns = [], statuses, query }: GetKiTypeCountsOptions
+): Promise<ListKiTypeCountsResponse> => {
   const context = await prepareCurrentKis(esClient, dest, statuses, query);
   if (context === undefined) {
-    return EMPTY_GROUPS;
+    return EMPTY_TYPE_COUNTS;
   }
   const { base } = context;
-  const fixedTypes = types !== undefined && types.length > 0 ? types : undefined;
-
-  // With fixed types only they can be a group; the rest joins the null bucket ("Other").
-  const groupCondition = fixedTypes
-    ? `${GROUPABLE_TYPE_CONDITION} AND type IN (${fixedTypes
-        .map((_, i) => `?${groupTypeParam(i)}`)
-        .join(', ')})`
-    : GROUPABLE_TYPE_CONDITION;
-  // Total and top buckets in one query. KIs that can't be a group share the null bucket,
-  // sorted last, so the total survives even when no KI has a groupable type.
-  // The excluded types are not part of this answer at all: not in the total, not in "Other".
-  // The group rows below need no such filter: an excluded type can't be a group.
-  const bucketsQuery = [
+  const hasPatterns = patterns.length > 0;
+  // One query: the untyped KIs share the null bucket, sorted first, and `total` is taken before
+  // the limit. A pattern never matches a null type, so with patterns there is no null bucket.
+  const typeCountsQuery = [
     base,
-    ...(excludeTypes.length > 0 ? [`WHERE ${otherTypesCondition(excludeTypes)}`] : []),
-    `EVAL group_type = CASE(${groupCondition}, type, NULL)`,
+    ...(hasPatterns ? [`WHERE ${matchingTypesCondition(patterns)}`] : []),
+    `EVAL group_type = CASE(${GROUPABLE_TYPE_CONDITION}, type, NULL)`,
     'STATS count = COUNT(*) BY group_type',
     'INLINE STATS total = SUM(count)',
-    'EVAL is_other = group_type IS NULL',
-    'SORT is_other ASC, count DESC, group_type ASC',
-    `LIMIT ${fixedTypes ? fixedTypes.length : maxGroups}`,
+    'EVAL is_untyped = group_type IS NULL',
+    'SORT is_untyped DESC, count DESC, group_type ASC',
+    `LIMIT ${MAX_KI_TYPE_COUNTS + 2}`,
   ].join('\n| ');
-  const bucketsParams = [
-    ...(listQueryParams({ query, excludeTypes }).params ?? []),
-    ...(fixedTypes ?? []).map((type, i) => ({ [groupTypeParam(i)]: type })),
+  const params = [
+    ...(listQueryParams({ query }).params ?? []),
+    ...(hasPatterns ? matchingTypesParams(patterns) : []),
   ];
-  const buckets = toRecords(
-    (await esClient.esql.query({
-      query: bucketsQuery,
-      ...(bucketsParams.length > 0 ? { params: bucketsParams } : {}),
-    })) as unknown as ESQLSearchResponse
-  );
-  const total = Number(buckets[0]?.total ?? 0);
-  const groupCounts = buckets.flatMap(({ group_type: type, count }) =>
-    typeof type === 'string' ? [{ type, count: Number(count) }] : []
-  );
-  // The other KIs are the null bucket plus the types past `maxGroups`: the same KIs that
-  // `exclude_types` with the group types lists.
-  const totalOther = total - groupCounts.reduce((sum, { count }) => sum + count, 0);
-
-  const groupRows = await Promise.all(
-    groupCounts.map(({ type }) =>
-      esClient.esql.query({
-        query: rowsQueryText(context, { filter: 'type == ?type', sort, query, size: previewSize }),
-        ...listQueryParams({ type, query }),
-      })
-    )
-  );
-
-  const groups: KiGroup[] = groupCounts.map(({ type, count }, i) => ({
-    type,
-    count,
-    kis: toKiListItems(groupRows[i]),
-  }));
-  return { total, total_other: totalOther, groups };
+  const response = await esClient.esql.query({
+    query: typeCountsQuery,
+    ...(params.length > 0 ? { params } : {}),
+    allow_partial_results: false,
+  });
+  const rows = toRecords(response as unknown as ESQLSearchResponse);
+  const untypedRow = rows.find(({ group_type: type }) => typeof type !== 'string');
+  const typeRows = rows.filter(({ group_type: type }) => typeof type === 'string');
+  const truncated = typeRows.length > MAX_KI_TYPE_COUNTS;
+  const types = typeRows
+    .slice(0, MAX_KI_TYPE_COUNTS)
+    .map(({ group_type: type, count }) => ({ type: String(type), count: Number(count) }));
+  return {
+    types,
+    truncated,
+    total: Number(rows[0]?.total ?? 0),
+    untyped: Number(untypedRow?.count ?? 0),
+  };
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;

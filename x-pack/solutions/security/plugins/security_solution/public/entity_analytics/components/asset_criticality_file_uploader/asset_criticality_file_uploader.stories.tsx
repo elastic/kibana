@@ -9,7 +9,6 @@ import type { StoryFn, Meta } from '@storybook/react';
 import React from 'react';
 import { ThemeProvider } from 'styled-components';
 import { euiLightVars } from '@kbn/ui-theme';
-import { TestProvider } from '@kbn/expandable-flyout/src/test/provider';
 import { EuiPanel, EuiSpacer } from '@elastic/eui';
 import { StorybookProviders } from '../../../common/mock/storybook_providers';
 import { AssetCriticalityFileUploader } from './asset_criticality_file_uploader';
@@ -35,13 +34,11 @@ export default {
 export const Default: StoryFn = () => {
   return (
     <StorybookProviders>
-      <TestProvider>
-        <div css={{ maxWidth: '800px' }}>
-          <EuiPanel>
-            <AssetCriticalityFileUploader />
-          </EuiPanel>
-        </div>
-      </TestProvider>
+      <div css={{ maxWidth: '800px' }}>
+        <EuiPanel>
+          <AssetCriticalityFileUploader />
+        </EuiPanel>
+      </div>
     </StorybookProviders>
   );
 };
@@ -49,36 +46,34 @@ export const Default: StoryFn = () => {
 export const FilePickerStep: StoryFn = () => {
   return (
     <StorybookProviders>
-      <TestProvider>
-        <div css={{ maxWidth: '800px' }}>
-          <b>{'Loading state'}</b>
-          <EuiSpacer size="s" />
+      <div css={{ maxWidth: '800px' }}>
+        <b>{'Loading state'}</b>
+        <EuiSpacer size="s" />
 
-          <EuiPanel>
-            <AssetCriticalityFilePickerStep onFileChange={() => {}} isLoading={true} />
-          </EuiPanel>
-          <EuiSpacer size="xl" />
+        <EuiPanel>
+          <AssetCriticalityFilePickerStep onFileChange={() => {}} isLoading={true} />
+        </EuiPanel>
+        <EuiSpacer size="xl" />
 
-          <b>{'With Error message'}</b>
-          <EuiSpacer size="s" />
+        <b>{'With Error message'}</b>
+        <EuiSpacer size="s" />
 
-          <EuiPanel>
-            <AssetCriticalityFilePickerStep
-              onFileChange={() => {}}
-              isLoading={false}
-              errorMessage="An error message"
-            />
-          </EuiPanel>
-          <EuiSpacer size="xl" />
+        <EuiPanel>
+          <AssetCriticalityFilePickerStep
+            onFileChange={() => {}}
+            isLoading={false}
+            errorMessage="An error message"
+          />
+        </EuiPanel>
+        <EuiSpacer size="xl" />
 
-          <b>{'Default'}</b>
-          <EuiSpacer size="s" />
+        <b>{'Default'}</b>
+        <EuiSpacer size="s" />
 
-          <EuiPanel>
-            <AssetCriticalityFilePickerStep onFileChange={() => {}} isLoading={false} />
-          </EuiPanel>
-        </div>
-      </TestProvider>
+        <EuiPanel>
+          <AssetCriticalityFilePickerStep onFileChange={() => {}} isLoading={false} />
+        </EuiPanel>
+      </div>
     </StorybookProviders>
   );
 };
@@ -86,84 +81,82 @@ export const FilePickerStep: StoryFn = () => {
 export const ValidationStep: StoryFn = () => {
   return (
     <StorybookProviders>
-      <TestProvider>
-        <div css={{ maxWidth: '800px' }}>
-          <b>{'Initial state'}</b>
-          <EuiSpacer size="s" />
+      <div css={{ maxWidth: '800px' }}>
+        <b>{'Initial state'}</b>
+        <EuiSpacer size="s" />
 
-          <EuiPanel>
-            <AssetCriticalityValidationStep
-              isLoading={false}
-              validatedFile={{
-                name: 'test.csv',
-                size: 100,
-                validLines: {
-                  text: validLinesAsText,
-                  count: 6,
-                },
-                invalidLines: {
-                  text: invalidLinesAsText,
-                  count: 3,
-                  errors: [
-                    {
-                      message: 'error message 1',
-                      index: 1,
-                    },
-                    {
-                      message: 'error message 2',
-                      index: 2,
-                    },
-                    {
-                      message: 'error message 3',
-                      index: 3,
-                    },
-                  ],
-                },
-              }}
-              onConfirm={() => {}}
-              onReturn={() => {}}
-            />
-          </EuiPanel>
-          <EuiSpacer size="xl" />
+        <EuiPanel>
+          <AssetCriticalityValidationStep
+            isLoading={false}
+            validatedFile={{
+              name: 'test.csv',
+              size: 100,
+              validLines: {
+                text: validLinesAsText,
+                count: 6,
+              },
+              invalidLines: {
+                text: invalidLinesAsText,
+                count: 3,
+                errors: [
+                  {
+                    message: 'error message 1',
+                    index: 1,
+                  },
+                  {
+                    message: 'error message 2',
+                    index: 2,
+                  },
+                  {
+                    message: 'error message 3',
+                    index: 3,
+                  },
+                ],
+              },
+            }}
+            onConfirm={() => {}}
+            onReturn={() => {}}
+          />
+        </EuiPanel>
+        <EuiSpacer size="xl" />
 
-          <b>{'Loading state'}</b>
-          <EuiSpacer size="s" />
+        <b>{'Loading state'}</b>
+        <EuiSpacer size="s" />
 
-          <EuiPanel>
-            <AssetCriticalityValidationStep
-              isLoading={true}
-              validatedFile={{
-                name: 'test.csv',
-                size: 100,
-                validLines: {
-                  text: validLinesAsText,
-                  count: 6,
-                },
-                invalidLines: {
-                  text: invalidLinesAsText,
-                  count: 3,
-                  errors: [
-                    {
-                      message: 'error message 1',
-                      index: 1,
-                    },
-                    {
-                      message: 'error message 2',
-                      index: 2,
-                    },
-                    {
-                      message: 'error message 3',
-                      index: 3,
-                    },
-                  ],
-                },
-              }}
-              onConfirm={() => {}}
-              onReturn={() => {}}
-            />
-          </EuiPanel>
-        </div>
-      </TestProvider>
+        <EuiPanel>
+          <AssetCriticalityValidationStep
+            isLoading={true}
+            validatedFile={{
+              name: 'test.csv',
+              size: 100,
+              validLines: {
+                text: validLinesAsText,
+                count: 6,
+              },
+              invalidLines: {
+                text: invalidLinesAsText,
+                count: 3,
+                errors: [
+                  {
+                    message: 'error message 1',
+                    index: 1,
+                  },
+                  {
+                    message: 'error message 2',
+                    index: 2,
+                  },
+                  {
+                    message: 'error message 3',
+                    index: 3,
+                  },
+                ],
+              },
+            }}
+            onConfirm={() => {}}
+            onReturn={() => {}}
+          />
+        </EuiPanel>
+      </div>
     </StorybookProviders>
   );
 };
@@ -171,63 +164,61 @@ export const ValidationStep: StoryFn = () => {
 export const ResultsStep: StoryFn = () => {
   return (
     <StorybookProviders>
-      <TestProvider>
-        <div css={{ maxWidth: '800px' }}>
-          <b>{'Success'}</b>
-          <EuiSpacer size="s" />
+      <div css={{ maxWidth: '800px' }}>
+        <b>{'Success'}</b>
+        <EuiSpacer size="s" />
 
-          <EuiPanel>
-            <AssetCriticalityResultStep
-              onReturn={() => {}}
-              validLinesAsText={validLinesAsText}
-              result={{
-                errors: [],
-                stats: {
-                  total: 10,
-                  successful: 10,
-                  failed: 0,
-                },
-              }}
-            />
-          </EuiPanel>
-          <EuiSpacer size="xl" />
+        <EuiPanel>
+          <AssetCriticalityResultStep
+            onReturn={() => {}}
+            validLinesAsText={validLinesAsText}
+            result={{
+              errors: [],
+              stats: {
+                total: 10,
+                successful: 10,
+                failed: 0,
+              },
+            }}
+          />
+        </EuiPanel>
+        <EuiSpacer size="xl" />
 
-          <b>{'Partial error'}</b>
-          <EuiSpacer size="s" />
+        <b>{'Partial error'}</b>
+        <EuiSpacer size="s" />
 
-          <EuiPanel>
-            <AssetCriticalityResultStep
-              onReturn={() => {}}
-              validLinesAsText={validLinesAsText}
-              result={{
-                errors: [
-                  { message: 'error message 1', index: 1 },
-                  { message: 'error message 2', index: 3 },
-                  { message: 'error message 3', index: 5 },
-                ],
-                stats: {
-                  total: 6,
-                  successful: 2,
-                  failed: 3,
-                },
-              }}
-            />
-          </EuiPanel>
+        <EuiPanel>
+          <AssetCriticalityResultStep
+            onReturn={() => {}}
+            validLinesAsText={validLinesAsText}
+            result={{
+              errors: [
+                { message: 'error message 1', index: 1 },
+                { message: 'error message 2', index: 3 },
+                { message: 'error message 3', index: 5 },
+              ],
+              stats: {
+                total: 6,
+                successful: 2,
+                failed: 3,
+              },
+            }}
+          />
+        </EuiPanel>
 
-          <EuiSpacer size="xl" />
+        <EuiSpacer size="xl" />
 
-          <b>{'Complete failure'}</b>
-          <EuiSpacer size="s" />
+        <b>{'Complete failure'}</b>
+        <EuiSpacer size="s" />
 
-          <EuiPanel>
-            <AssetCriticalityResultStep
-              onReturn={() => {}}
-              validLinesAsText=""
-              errorMessage="Something went wrong"
-            />
-          </EuiPanel>
-        </div>
-      </TestProvider>
+        <EuiPanel>
+          <AssetCriticalityResultStep
+            onReturn={() => {}}
+            validLinesAsText=""
+            errorMessage="Something went wrong"
+          />
+        </EuiPanel>
+      </div>
     </StorybookProviders>
   );
 };

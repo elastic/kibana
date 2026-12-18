@@ -46,7 +46,7 @@ interface YamlStep {
 interface YamlWorkflow {
   steps: YamlStep[];
   tags?: string[];
-  consts?: { supported_verdicts?: string[] };
+  consts?: { supported_verdicts?: string[]; event_fields?: string[] };
   outputs?: {
     properties?: Record<string, { type?: string; maxLength?: number }>;
     required?: string[];
@@ -532,7 +532,12 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       'load_events_by_host_id',
       'load_events_by_host_name',
     ] as const)('projects %s so the template payload stays inside the gateway cap', (name) => {
-      expect(stepIn(name)?.with?._source).toEqual(expect.any(Array));
+      const source = stepIn(name)?.with?._source;
+
+      // The event searches read one shared list from `consts.event_fields`.
+      expect(
+        source === '${{ consts.event_fields }}' ? analysis.consts?.event_fields : source
+      ).toEqual(expect.any(Array));
     });
 
     it('returns the entity fields the entity_role check reads', () => {
@@ -619,6 +624,50 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       );
     });
 
+    describe('the writing instructions', () => {
+      const message = (): string => String(analyze?.with?.message).replace(/\s+/g, ' ');
+
+      it('limits the summary to three sentences with no heading', () => {
+        expect(message()).toContain('at most three sentences, no heading');
+      });
+
+      it('has the summary say which findings backed the attack, which found nothing, and why', () => {
+        expect(message()).toContain(
+          'which findings backed the attack, which could not be checked or found nothing, and why that adds up to the verdict'
+        );
+      });
+
+      it('asks an inconclusive summary for one line on what would settle it', () => {
+        expect(message()).toContain('what would settle it');
+        expect(message()).toContain('A forensic run on HOST-1 would settle it.');
+      });
+
+      it('puts the findings that decided the verdict first in the rationale', () => {
+        expect(message()).toContain('the findings that decided the verdict first');
+      });
+
+      it('keeps check names, result words, and full ids out of the text analysts read', () => {
+        expect(message()).toContain(
+          'Use plain words in summary_markdown and rationale_markdown. Do not use check names'
+        );
+        expect(message()).toContain('full ids');
+      });
+
+      it('does not repeat a banned word when describing what was not checked', () => {
+        expect(message()).not.toContain('which were skipped or found nothing');
+      });
+
+      it('names the empty sources in plain words', () => {
+        expect(message()).toContain(
+          '"host and user records" for the entity store, "endpoint events" for the raw events'
+        );
+      });
+
+      it('no longer asks the summary to quote the id it rests on', () => {
+        expect(message()).not.toContain('the id it rests on');
+      });
+    });
+
     it('tells the agent a truncated entity or event list cannot clear the attack', () => {
       expect(String(analyze?.with?.message)).toContain(
         'A truncated entity or raw-event list is missing evidence and cannot clear an attack.'
@@ -641,6 +690,51 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       expect(String(analyze?.with?.message)).toContain(
         'A risk score or severity on a cited alert weighs how strong that parent is.'
       );
+    });
+
+    describe('the process_parent check', () => {
+      const processParentCheck = (): string => {
+        const message = String(analyze?.with?.message);
+        const [, check = ''] =
+          /\n\s*(3\. process_parent[\s\S]*?)(?=\n\s*4\. network_destination)/.exec(message) ?? [];
+        return check.replace(/\s+/g, ' ').trim();
+      };
+
+      it('says the parent name is caller-controlled, by masquerading or PID spoofing', () => {
+        expect(processParentCheck()).toContain(
+          'process.parent.name is caller-controlled: a renamed or copied binary can carry any name (masquerading, T1036.005), and parent PID spoofing (T1134.004) can make a genuine process the recorded parent.'
+        );
+      });
+
+      it('treats a management-style parent as neutral when the real parent pid is set', () => {
+        expect(processParentCheck()).toContain(
+          'process.parent.Ext.real.pid is set only when the process that created the child differs from the recorded parent, so a management-style parent is neutral whenever it is set.'
+        );
+      });
+
+      it('contradicts only when the parent is shown to be genuine', () => {
+        expect(processParentCheck()).toContain(
+          'contradicts only when the same event also shows the parent is genuine: its executable is at the vendor install path and its code signature is trusted.'
+        );
+      });
+
+      it('treats a name without that evidence as neutral', () => {
+        expect(processParentCheck()).toContain(
+          'A management-looking name alone, with no executable, an unexpected path, or an unsigned or untrusted signature, is neutral.'
+        );
+      });
+
+      it('treats a management-style parent the attack or the events call spoofed as neutral', () => {
+        expect(processParentCheck()).toContain(
+          'A management-style parent that the Attack Discovery or an event calls spoofed or masquerading is neutral.'
+        );
+      });
+
+      it('keeps an office program or browser as support whatever the attack says', () => {
+        expect(processParentCheck()).toContain(
+          'An office program or browser supports, whatever the Attack Discovery says about it.'
+        );
+      });
     });
 
     it('accepts a path of pivots as alert linkage', () => {
@@ -732,6 +826,36 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       ).toBe('2026-10-14T21:00:02.000Z');
     });
 
+    it('searches endpoint events on the clusters named by the space data view', () => {
+      expect(stepIn('resolve_endpoint_event_index')?.type).toBe(
+        'alertzero.resolveRemoteIndexTargets'
+      );
+      expect(stepIn('resolve_endpoint_event_index')?.with?.patterns).toEqual([
+        '{{ consts.endpoint_events_index }}',
+      ]);
+      expect(stepIn('resolve_endpoint_event_index')?.['on-failure']?.continue).toBe(true);
+      for (const name of ['load_events_by_host_id', 'load_events_by_host_name'] as const) {
+        expect(stepIn(name)?.with?.index).toBe(
+          '${{ steps.resolve_endpoint_event_index.output.index | default: consts.endpoint_events_index }}'
+        );
+        expect(stepIn(name)?.with?.ignore_unavailable).toBe(true);
+        expect(stepIn(name)?.with?.allow_partial_search_results).toBe(true);
+      }
+    });
+
+    it('retries the local endpoint pattern when a remote search fails', () => {
+      expect(stepIn('load_events_by_host_id_local')?.if).toBe(
+        '${{ steps.load_events_by_host_id.error != null }}'
+      );
+      expect(stepIn('load_events_by_host_name_local')?.if).toBe(
+        '${{ steps.load_events_by_host_name.error != null }}'
+      );
+      expect(stepIn('load_events_by_host_id_local')?.with?.index).toBe(
+        '{{ consts.endpoint_events_index }}'
+      );
+      expect(stepIn('load_events_by_host_name_local')?.['on-failure']?.continue).toBe(true);
+    });
+
     it('searches host.id when the cited alerts have one', () => {
       expect(stepIn('load_events_by_host_id')?.if).toBe(
         '${{ (steps.count_alerts.output.host_ids | size) > 0 }}'
@@ -778,6 +902,17 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       ).toEqual({ total: { value: 3 }, hits: [] });
     });
 
+    it('returns the local host.id hits when the remote search failed', () => {
+      expect(
+        createWorkflowLiquidEngine().evalValueSync(hitsExpression, {
+          steps: {
+            load_events_by_host_id_local: { output: { hits: { total: { value: 4 }, hits: [] } } },
+            load_events_by_host_name: { output: { hits: { total: { value: 9 }, hits: [] } } },
+          },
+        })
+      ).toEqual({ total: { value: 4 }, hits: [] });
+    });
+
     it('returns the host.name hits when the host.id search was skipped', () => {
       expect(
         createWorkflowLiquidEngine().evalValueSync(hitsExpression, {
@@ -786,6 +921,217 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
           },
         })
       ).toEqual({ total: { value: 2 }, hits: [] });
+    });
+
+    const eventsFailedExpression = String(stepIn('source_status')?.with?.events_failed)
+      .replace(/^\$\{\{/, '')
+      .replace(/\}\}$/, '')
+      .trim();
+    const searchFailed = { message: 'search failed' };
+
+    const eventsFailed = (stepOutputs: Record<string, unknown>): unknown =>
+      createWorkflowLiquidEngine().evalValueSync(eventsFailedExpression, { steps: stepOutputs });
+
+    it('is false when the local retry succeeds', () => {
+      expect(
+        eventsFailed({
+          load_events_by_host_id: { error: searchFailed },
+          load_events_by_host_id_local: { output: { hits: { total: { value: 1 } } } },
+        })
+      ).toBe(false);
+    });
+
+    it('is true when the primary search and the local retry both fail', () => {
+      expect(
+        eventsFailed({
+          load_events_by_host_id: { error: searchFailed },
+          load_events_by_host_id_local: { error: searchFailed },
+        })
+      ).toBe(true);
+    });
+
+    it('is false when the host searches were skipped', () => {
+      expect(eventsFailed({})).toBe(false);
+    });
+
+    describe('events_degraded', () => {
+      const eventsDegradedExpression = String(stepIn('source_status')?.with?.events_degraded)
+        .replace(/^\$\{\{/, '')
+        .replace(/\}\}$/, '')
+        .trim();
+      const eventsDegraded = (stepOutputs: Record<string, unknown>): unknown =>
+        createWorkflowLiquidEngine().evalValueSync(eventsDegradedExpression, {
+          steps: stepOutputs,
+        });
+      const clusters = (counts: { skipped?: number; partial?: number; failed?: number }) => ({
+        total: 2,
+        successful: 1,
+        skipped: 0,
+        partial: 0,
+        failed: 0,
+        ...counts,
+      });
+      const returned = (counts?: { skipped?: number; partial?: number; failed?: number }) => ({
+        output: {
+          hits: { total: { value: 1 } },
+          ...(counts ? { _clusters: clusters(counts) } : {}),
+        },
+      });
+
+      it('is false when no host search ran', () => {
+        expect(eventsDegraded({})).toBe(false);
+      });
+
+      it('is false for a local-only search with no cluster summary', () => {
+        expect(eventsDegraded({ load_events_by_host_id: returned() })).toBe(false);
+      });
+
+      it('is false when every cluster answered', () => {
+        expect(eventsDegraded({ load_events_by_host_id: returned({}) })).toBe(false);
+      });
+
+      it.each(['skipped', 'partial', 'failed'] as const)(
+        'is true when a remote was %s in the host.id search',
+        (state) => {
+          expect(eventsDegraded({ load_events_by_host_id: returned({ [state]: 1 }) })).toBe(true);
+        }
+      );
+
+      const eventSearches = [
+        'load_events_by_host_id',
+        'load_events_by_host_id_local',
+        'load_events_by_host_name',
+        'load_events_by_host_name_local',
+      ] as const;
+
+      it.each(eventSearches)('is true when the %s search returned with failed shards', (search) => {
+        expect(
+          eventsDegraded({
+            ...resolved([]),
+            [search]: { output: { hits: { total: { value: 1 } }, _shards: { failed: 1 } } },
+          })
+        ).toBe(true);
+      });
+
+      it.each(eventSearches)('is true when the %s search timed out', (search) => {
+        expect(
+          eventsDegraded({
+            ...resolved([]),
+            [search]: { output: { hits: { total: { value: 1 } }, timed_out: true } },
+          })
+        ).toBe(true);
+      });
+
+      it('is false when every shard answered and no search timed out', () => {
+        expect(
+          eventsDegraded({
+            ...resolved([]),
+            load_events_by_host_id: {
+              output: { hits: { total: { value: 1 } }, timed_out: false, _shards: { failed: 0 } },
+            },
+          })
+        ).toBe(false);
+      });
+
+      it('is true when a remote was skipped in the host.name search', () => {
+        expect(eventsDegraded({ load_events_by_host_name: returned({ skipped: 1 }) })).toBe(true);
+      });
+
+      const resolved = (clusterAliases: string[], incomplete = false) => ({
+        resolve_endpoint_event_index: {
+          output: { index: 'logs-endpoint.events.*', clusters: clusterAliases, incomplete },
+        },
+      });
+
+      it('is true when the local retry answered a failed search that included a remote, while events_failed stays false', () => {
+        const outputs = {
+          ...resolved(['remote_a']),
+          load_events_by_host_id: { error: searchFailed },
+          load_events_by_host_id_local: returned(),
+        };
+
+        expect(eventsDegraded(outputs)).toBe(true);
+        expect(eventsFailed(outputs)).toBe(false);
+      });
+
+      it.each(['load_events_by_host_id', 'load_events_by_host_name'] as const)(
+        'is false when a local-only %s search failed and its retry answered',
+        (search) => {
+          expect(
+            eventsDegraded({
+              ...resolved([]),
+              [search]: { error: searchFailed },
+              [`${search}_local`]: returned(),
+            })
+          ).toBe(false);
+        }
+      );
+
+      it('is true when a local-only search and its retry both fail', () => {
+        expect(
+          eventsDegraded({
+            ...resolved([]),
+            load_events_by_host_id: { error: searchFailed },
+            load_events_by_host_id_local: { error: searchFailed },
+          })
+        ).toBe(true);
+      });
+
+      it('is true when the resolver could not use the data view in full', () => {
+        expect(eventsDegraded({ ...resolved([], true), load_events_by_host_id: returned() })).toBe(
+          true
+        );
+      });
+
+      it('is true when the resolver step failed', () => {
+        expect(
+          eventsDegraded({
+            resolve_endpoint_event_index: { error: searchFailed },
+            load_events_by_host_id: returned(),
+          })
+        ).toBe(true);
+      });
+
+      it('is false for a complete local-only read', () => {
+        expect(eventsDegraded({ ...resolved([]), load_events_by_host_id: returned() })).toBe(false);
+      });
+
+      it('is true when the combined search and the local retry both fail', () => {
+        expect(
+          eventsDegraded({
+            load_events_by_host_name: { error: searchFailed },
+            load_events_by_host_name_local: { error: searchFailed },
+          })
+        ).toBe(true);
+      });
+    });
+
+    it('returns the parent path and signature the process_parent check needs', () => {
+      expect(analysis.consts?.event_fields).toEqual(
+        expect.arrayContaining([
+          'process.parent.name',
+          'process.parent.executable',
+          'process.parent.code_signature.status',
+          'process.parent.code_signature.subject_name',
+          'process.parent.Ext.real.pid',
+        ])
+      );
+    });
+
+    it('reads the same field list in all four event searches', () => {
+      const eventSearches = [
+        'load_events_by_host_id',
+        'load_events_by_host_id_local',
+        'load_events_by_host_name',
+        'load_events_by_host_name_local',
+      ];
+
+      for (const name of eventSearches) {
+        expect(stepIn(name)?.with?._source).toBe('${{ consts.event_fields }}');
+      }
+      expect(analysis.consts?.event_fields).toEqual(
+        expect.arrayContaining(['@timestamp', 'host.id', 'process.parent.name', 'destination.ip'])
+      );
     });
   });
 
@@ -1024,9 +1370,80 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       expect(evaluate(50, 50, 'false_positive')).toBe(false);
     });
 
+    describe('when the raw events may be incomplete', () => {
+      const incompleteContext = (verdict: string, degraded: boolean) => ({
+        steps: {
+          load_events: { output: { hits: { total: { value: 3 } } } },
+          load_entities: { output: { hits: { total: { value: 3 } } } },
+          source_status: { output: { events_failed: false, events_degraded: degraded } },
+          analyze: { output: { structured_output: { verdict, summary_markdown: 'Model text.' } } },
+        },
+      });
+      const renderIncomplete = (field: string, verdict: string, degraded: boolean): string =>
+        createWorkflowLiquidEngine().parseAndRenderSync(
+          String(stepIn('block_truncated_clear')?.with?.[field]),
+          incompleteContext(verdict, degraded)
+        );
+
+      it('returns inconclusive instead of false_positive', () => {
+        expect(renderIncomplete('verdict', 'false_positive', true)).toBe('inconclusive');
+      });
+
+      it('says why in the summary', () => {
+        expect(renderIncomplete('summary_markdown', 'false_positive', true)).toBe(
+          'Some endpoint events could not be read, so this cannot be cleared as a false positive. Running the analysis again once the events can be read should settle it.'
+        );
+      });
+
+      it('marks the clear as downgraded', () => {
+        const expression = String(stepIn('block_truncated_clear')?.with?.downgraded)
+          .replace(/^\$\{\{/, '')
+          .replace(/\}\}$/, '')
+          .trim();
+
+        expect(
+          createWorkflowLiquidEngine().evalValueSync(
+            expression,
+            incompleteContext('false_positive', true)
+          )
+        ).toBe(true);
+      });
+
+      it('keeps true_positive', () => {
+        expect(renderIncomplete('verdict', 'true_positive', true)).toBe('true_positive');
+        expect(renderIncomplete('summary_markdown', 'true_positive', true)).toBe('Model text.');
+      });
+
+      it('keeps an inconclusive verdict and its summary', () => {
+        expect(renderIncomplete('verdict', 'inconclusive', true)).toBe('inconclusive');
+        expect(renderIncomplete('summary_markdown', 'inconclusive', true)).toBe('Model text.');
+      });
+
+      it('keeps false_positive when the events were read in full', () => {
+        expect(renderIncomplete('verdict', 'false_positive', false)).toBe('false_positive');
+        expect(renderIncomplete('summary_markdown', 'false_positive', false)).toBe('Model text.');
+      });
+
+      it('names truncation first when both apply', () => {
+        expect(
+          createWorkflowLiquidEngine().parseAndRenderSync(
+            String(stepIn('block_truncated_clear')?.with?.summary_markdown),
+            {
+              steps: {
+                ...incompleteContext('false_positive', true).steps,
+                load_events: { output: { hits: { total: { value: 51 } } } },
+              },
+            }
+          )
+        ).toBe(
+          'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
+        );
+      });
+    });
+
     it('replaces the summary when truncation blocks a clear', () => {
       expect(render('summary_markdown', 51, 10, 'false_positive', 'Cleared.')).toBe(
-        'Evidence was truncated, so this cannot be cleared as a false positive.'
+        'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
       );
     });
 
@@ -1052,7 +1469,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('replaces the summary when the incomplete lookup blocks a clear', () => {
         expect(renderWithKeys('summary_markdown', 'false_positive', true)).toBe(
-          'Evidence was truncated, so this cannot be cleared as a false positive.'
+          'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
         );
       });
 
@@ -1285,7 +1702,9 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
             },
           }
         )
-      ).toBe('A cited world-check id is not in the evidence, so this cannot be classified.');
+      ).toBe(
+        'The analysis pointed to evidence that was not among the data reviewed, so it cannot be classified. Running the analysis again may settle it.'
+      );
     });
 
     it('returns the model summary when every cited id was returned', () => {

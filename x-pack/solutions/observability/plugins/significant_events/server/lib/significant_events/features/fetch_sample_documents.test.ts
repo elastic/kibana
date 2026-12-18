@@ -281,7 +281,7 @@ describe('fetchSampleDocuments', () => {
     ).rejects.toMatchObject({
       statusCode: 400,
       message:
-        'There are no documents to sample: an index behind [logs.test-default] does not exist yet.',
+        'There are no documents to sample: an index behind [logs.test-default] does not exist.',
     });
   });
 

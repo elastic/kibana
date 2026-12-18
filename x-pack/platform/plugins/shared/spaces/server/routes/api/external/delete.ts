@@ -21,6 +21,7 @@ export function initDeleteSpacesApi(deps: ExternalRouteDeps) {
   router.versioned
     .delete({
       path: '/api/spaces/space/{id}',
+      spaceIsolated: false,
       access: 'public',
       summary: `Delete a space`,
       description: `When you delete a space, all saved objects that belong to the space are automatically deleted, which is permanent and cannot be undone.`,

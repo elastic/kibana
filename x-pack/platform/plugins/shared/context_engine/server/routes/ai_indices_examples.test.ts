@@ -14,8 +14,10 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import type { AddVersionOpts, VersionedRouteValidation } from '@kbn/core-http-server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { registerAiIndexRoutes } from './ai_indices';
+import { registerRecallRoutes } from './recall';
 import { registerSessionEventsRoutes } from './session_events';
 import { registerSessionMemoryRoutes } from './session_memory';
+import { registerSessionMemoryListRoute } from './session_memory_list';
 import type { SessionMemoryClient } from '../session_memory_client/client';
 import { ContextEngineDisabledError } from '../session_memory_client/errors';
 
@@ -78,7 +80,6 @@ registerAiIndexRoutes({
   getAgentBuilder: jest.fn(),
   getWorkflowsManagementApi: jest.fn(),
   getDreamingScheduleService: jest.fn(),
-  getSpaces: jest.fn(),
 });
 
 // The memory write routes learn that Context Engine is off from the session memory client.
@@ -90,6 +91,8 @@ const disabledSessionMemoryClient = async (): Promise<SessionMemoryClient> => ({
   remember: rejectAsDisabled,
   forget: rejectAsDisabled,
   hasMemories: rejectAsDisabled,
+  listMemories: rejectAsDisabled,
+  getMemoryWritableAiIndexIds: async () => new Set(),
 });
 
 registerSessionEventsRoutes({
@@ -100,6 +103,19 @@ registerSessionEventsRoutes({
 registerSessionMemoryRoutes({
   router: routerCapturingRoutes,
   getSessionMemoryClient: disabledSessionMemoryClient,
+});
+
+registerSessionMemoryListRoute({
+  router: routerCapturingRoutes,
+  getSessionMemoryClient: disabledSessionMemoryClient,
+});
+
+registerRecallRoutes({
+  router: routerCapturingRoutes,
+  logger: loggerMock.create(),
+  getRecallClient: async () => {
+    throw new ContextEngineDisabledError();
+  },
 });
 
 const routesWithExamples = registered.flatMap(({ route, opts, handler }) => {
@@ -140,7 +156,7 @@ const routePattern = (route: string) =>
 
 describe('route examples', () => {
   it('covers every route that links an example file', () => {
-    expect(routesWithExamples).toHaveLength(10);
+    expect(routesWithExamples).toHaveLength(12);
   });
 
   describe.each(routesWithExamples)('$route', ({ route, validation, examples, handler }) => {

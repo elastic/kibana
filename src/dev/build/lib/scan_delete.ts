@@ -10,11 +10,10 @@
 import Path from 'path';
 import Fsp from 'fs/promises';
 
-import * as Rx from 'rxjs';
-
+import { asyncForEachWithLimit } from '@kbn/std';
 import type { MatchOptions } from '@kbn/picomatcher';
 import { makeMatcher } from '@kbn/picomatcher';
-import { assertAbsolute, fsReadDir$ } from './fs';
+import { assertAbsolute } from './fs';
 
 interface Options {
   /**
@@ -31,9 +30,58 @@ interface Options {
   matchOptions?: MatchOptions;
 
   /**
-   * optional concurrency to run deletes, defaults to 20
+   * Relative directory paths under `directory` to skip without descending into.
+   */
+  skipDirs?: readonly string[];
+
+  /**
+   * optional concurrency to run deletes, defaults to 128
    */
   concurrency?: number;
+}
+
+const READDIR_CONCURRENCY = 64;
+const SIMPLE_EXT_RE = /^\*\*\/\*\.([a-zA-Z0-9_-]+)$/;
+const SIMPLE_NAME_RE = /^\*\*\/([a-zA-Z0-9_.-]+)$/;
+
+// Collapse `**/name` and `**/*.ext` patterns into brace groups so picomatch compiles
+// a handful of regexes instead of testing ~100 separate regexes against every path.
+function compactMatchPatterns(patterns: readonly string[]): string[] {
+  const exactNames: string[] = [];
+  const exts: string[] = [];
+  const other: string[] = [];
+
+  for (const pattern of patterns) {
+    if (pattern.startsWith('!')) {
+      other.push(pattern);
+      continue;
+    }
+    const extMatch = SIMPLE_EXT_RE.exec(pattern);
+    if (extMatch) {
+      exts.push(extMatch[1]);
+      continue;
+    }
+    const nameMatch = SIMPLE_NAME_RE.exec(pattern);
+    if (nameMatch) {
+      exactNames.push(nameMatch[1]);
+      continue;
+    }
+    other.push(pattern);
+  }
+
+  if (exactNames.length === 1) {
+    other.push(`**/${exactNames[0]}`);
+  } else if (exactNames.length > 1) {
+    other.push(`**/{${exactNames.join(',')}}`);
+  }
+
+  if (exts.length === 1) {
+    other.push(`**/*.${exts[0]}`);
+  } else if (exts.length > 1) {
+    other.push(`**/*.{${exts.join(',')}}`);
+  }
+
+  return other;
 }
 
 /**
@@ -44,33 +92,39 @@ interface Options {
  */
 export async function scanDelete(directory: string, options: Options) {
   assertAbsolute(directory);
-  const matcher = makeMatcher(options.match, options.matchOptions);
+  const matcher = makeMatcher(compactMatchPatterns(options.match), options.matchOptions);
+  const skipDirs = new Set(options.skipDirs ?? []);
 
-  // get an observable of all paths to be deleted, by starting with the arg
-  // and recursively iterating through all children, once a child matches
-  // is will be recursively deleted and we will no longer iterate from down
-  // that path
-  const getPathsToDelete$ = (path: string): Rx.Observable<string> =>
-    fsReadDir$(path).pipe(
-      Rx.mergeAll(),
-      Rx.mergeMap((ent) => {
-        const abs = Path.resolve(path, ent.name);
-        const rel = Path.relative(directory, abs);
-        if (matcher(rel)) {
-          return Rx.of(abs);
-        }
+  const pathsToDelete: string[] = [];
+  const pendingDirs: Array<{ abs: string; rel: string }> = [{ abs: directory, rel: '' }];
 
-        return ent.isDirectory() ? getPathsToDelete$(abs) : Rx.EMPTY;
-      })
-    );
+  const scanDir = async (dir: { abs: string; rel: string }) => {
+    const entries = await Fsp.readdir(dir.abs, { withFileTypes: true });
+    for (const ent of entries) {
+      const abs = Path.join(dir.abs, ent.name);
+      const rel = dir.rel ? `${dir.rel}/${ent.name}` : ent.name;
+      if (ent.isDirectory() && skipDirs.has(rel)) {
+        continue;
+      }
+      if (matcher(rel)) {
+        pathsToDelete.push(abs);
+      } else if (ent.isDirectory()) {
+        pendingDirs.push({ abs, rel });
+      }
+    }
+  };
 
-  return await Rx.lastValueFrom(
-    getPathsToDelete$(directory).pipe(
-      Rx.mergeMap(
-        async (path) => await Fsp.rm(path, { recursive: true, maxRetries: 1 }),
-        options.concurrency ?? 20
-      ),
-      Rx.count()
-    )
+  // Drain directory queue with bounded concurrency to avoid EMFILE on large trees.
+  while (pendingDirs.length > 0) {
+    const batch = pendingDirs.splice(0, pendingDirs.length);
+    await asyncForEachWithLimit(batch, READDIR_CONCURRENCY, scanDir);
+  }
+
+  await asyncForEachWithLimit(
+    pathsToDelete,
+    options.concurrency ?? 128,
+    async (path) => await Fsp.rm(path, { recursive: true, maxRetries: 1 })
   );
+
+  return pathsToDelete.length;
 }

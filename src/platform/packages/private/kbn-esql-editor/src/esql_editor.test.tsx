@@ -115,7 +115,7 @@ describe('ESQLEditor', () => {
     mockValidate.mockResolvedValue({ errors: [], warnings: [] });
 
     jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-      (contextId, options) =>
+      () =>
         ({
           webkitBackingStorePixelRatio: 1,
         }) as unknown as RenderingContext

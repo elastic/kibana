@@ -13,8 +13,8 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { ManagedRuleReader } from '../managed_rule_reader';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 const WINDOW_START = Date.UTC(2026, 10, 13, 10, 0);
 
 function createRow({
@@ -23,6 +23,7 @@ function createRow({
   data,
   spaceId = 'default',
   type = 'signal',
+  source = 'internal',
 }: {
   ruleId: string;
   /** Minutes after the window start the row was indexed at. */
@@ -30,6 +31,7 @@ function createRow({
   data: Record<string, unknown>;
   spaceId?: string;
   type?: string;
+  source?: string;
 }) {
   const timestamp = new Date(WINDOW_START + minute * MINUTE_MS).toISOString();
   return {
@@ -38,14 +40,14 @@ function createRow({
     type,
     space_id: spaceId,
     rule: { id: ruleId, version: 1 },
-    source: 'internal',
+    source,
     data,
   };
 }
 
 // Runs as the test cluster's superuser against the real `.rule-events` mapping, where `data` is
-// `flattened` and ES|QL can only hand it back through `_source`.
-describe('ManagedRuleReader.readRows from .rule-events', () => {
+// `flattened` and ES|QL reads its leaves through `FIELD_EXTRACT`.
+describe('ManagedRuleReader.queryRuleEvents', () => {
   jest.setTimeout(10 * 60 * 1000);
 
   let esServer: TestElasticsearchUtils;
@@ -66,7 +68,8 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
     reader = new ManagedRuleReader(
       {} as Pick<RulesClientApi, 'findRules'>,
       esClient,
-      loggingSystemMock.createLogger()
+      loggingSystemMock.createLogger(),
+      'default'
     );
   });
 
@@ -75,14 +78,14 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
     await esServer?.stop().catch(() => {});
   });
 
-  it('reads the signal rows of the given rules in the space and window, newest first, data whole', async () => {
+  it('reads only the signal documents of its space and the given writers written since the start', async () => {
     const rows = [
-      createRow({ ruleId: 'rule-a', minute: 0, data: { 'service.name': 'cart', count: 3 } }),
-      createRow({ ruleId: 'rule-b', minute: 1, data: { nested: { error: 'timeout' } } }),
-      // Indexed at the end of the window, so it is out: the window is [from, to).
-      createRow({ ruleId: 'rule-a', minute: 2, data: { count: 9 } }),
+      createRow({ ruleId: 'rule-a', minute: 0, data: { count: 3 } }),
+      createRow({ ruleId: 'rule-b', minute: 5, data: { count: 4 }, source: 'backfill' }),
       createRow({ ruleId: 'rule-a', minute: -1, data: { count: 8 } }),
-      createRow({ ruleId: 'rule-other', minute: 0, data: { count: 7 } }),
+      createRow({ ruleId: 'rule-a', minute: 0, data: { count: 7 }, source: 'someone_else' }),
+      // Another rule writing to the same source, as any rule in the space can.
+      createRow({ ruleId: 'rule-x', minute: 0, data: { count: 9 } }),
       createRow({ ruleId: 'rule-a', minute: 0, data: { count: 6 }, spaceId: 'other' }),
       createRow({ ruleId: 'rule-a', minute: 0, data: { count: 5 }, type: 'alert' }),
     ];
@@ -90,25 +93,26 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
       operations: rows.flatMap((row) => [{ create: { _index: ALERT_EVENTS_DATA_STREAM } }, row]),
       refresh: true,
     });
+    const read = (spaceReader: ManagedRuleReader) =>
+      spaceReader.queryRuleEvents({
+        writers: [{ source: 'internal', ruleIds: ['rule-a'] }, { source: 'backfill' }],
+        writtenFrom: WINDOW_START,
+        commands: [
+          'EVAL count = TO_LONG(FIELD_EXTRACT(data, "count"))',
+          'KEEP count',
+          'SORT count',
+        ],
+      });
 
-    const result = await reader.readRows({
-      spaceId: 'default',
-      ruleIds: ['rule-a', 'rule-b'],
-      from: WINDOW_START,
-      to: WINDOW_START + 2 * MINUTE_MS,
-    });
+    expect(await read(reader)).toEqual([{ count: 3 }, { count: 4 }]);
 
-    expect(result).toEqual([
-      {
-        rule_id: 'rule-b',
-        scheduled_timestamp: WINDOW_START + MINUTE_MS,
-        data: { nested: { error: 'timeout' } },
-      },
-      {
-        rule_id: 'rule-a',
-        scheduled_timestamp: WINDOW_START,
-        data: { 'service.name': 'cart', count: 3 },
-      },
-    ]);
+    // The other space's scope reads only that space's document, whatever the commands ask for.
+    const otherSpaceReader = new ManagedRuleReader(
+      {} as Pick<RulesClientApi, 'findRules'>,
+      esClient,
+      loggingSystemMock.createLogger(),
+      'other'
+    );
+    expect(await read(otherSpaceReader)).toEqual([{ count: 6 }]);
   });
 });

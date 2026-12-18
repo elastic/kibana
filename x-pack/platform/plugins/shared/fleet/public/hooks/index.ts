@@ -48,4 +48,5 @@ export * from './use_restart_agent_action';
 export * from './use_kafka_auth_methods';
 export * from './use_otlp_output_enabled';
 export * from './use_portable_add_integrations_enabled';
+export * from './use_add_integration_modal';
 export * from './use_onboarding_instance_url';

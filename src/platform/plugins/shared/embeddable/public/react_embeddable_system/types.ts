@@ -115,6 +115,12 @@ export interface EmbeddablePublicDefinition<
   }>;
 
   /**
+   * Whether this serialized state will wait on filters it must provide (e.g. a required control without
+   * selections). Lets containers know before the children APIs are ready to prevent unnecessary fetching
+   */
+  isAwaitingFilters?: (serializedState: SerializedState) => MaybePromise<boolean>;
+
+  /**
    * Provide layout contraints to customize resize behavior
    */
   layoutConstraints?: LayoutConstraints;

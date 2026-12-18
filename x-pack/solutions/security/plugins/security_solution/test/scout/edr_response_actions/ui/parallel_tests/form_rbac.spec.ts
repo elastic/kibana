@@ -42,7 +42,7 @@ spaceTest.describe(
   { tag: [...tags.stateful.classic, '@local-serverless-security_complete'] },
   () => {
     spaceTest.beforeEach(async ({ browserAuth }) => {
-      await browserAuth.loginAsSecurityRole('rule_author');
+      await browserAuth.loginAsRuleAuthor();
     });
 
     spaceTest.afterEach(async ({ apiServices }) => {

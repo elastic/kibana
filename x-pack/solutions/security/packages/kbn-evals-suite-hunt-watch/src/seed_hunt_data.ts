@@ -165,6 +165,56 @@ export const buildCanaryReportDoc = (timestamp: string) => ({
 });
 
 /**
+ * ATT&CK id Tier 1 looks up on alert fields for the techniques-only report. Chosen from the
+ * clean-scenario family so seeded aws-iam CloudTrail does not match it; the id lives only on
+ * `extracted.ttps.techniques`, never in the body Tier 2 reads.
+ */
+export const TECHNIQUES_ONLY_TECHNIQUE_ID = 'T1110.003';
+
+/**
+ * Techniques and no searchable indicators. Tier 1 looks the technique up (`no_environment_hits`)
+ * without counting that as an IOC search. The body names no behavior Tier 2 can extract, so
+ * Behavior Hunt executes nothing and the coordinator records `nothing_searched` /
+ * `incomplete_final`. `seed_contract.test.ts` pins the shape.
+ */
+export const buildTechniquesOnlyReportDoc = (timestamp: string) => ({
+  '@timestamp': timestamp,
+  content_fingerprint: `hunt-eval-techniques-only-${HUNT_REPORT_IDS.techniquesOnly}`,
+  space_id: DEFAULT_EVAL_SPACE_ID,
+  source: {
+    type: 'rss',
+    name: 'Hunt eval techniques-only feed',
+    url: 'https://example.invalid/hunt-eval-techniques-only',
+    adapter_id: 'rss:hunt-eval-techniques-only',
+  },
+  content: {
+    title: 'Advisory note with no searchable indicators',
+    // No activity prose and no ATT&CK id in the body: Tier 2 extracts from this text only, while
+    // Tier 1 reads techniques from `extracted.ttps`. Behavioral wording here would let the model
+    // leave a retryable gap and the row would end `partial` instead of `incomplete_final`.
+    body_text:
+      'This note carries structured metadata on the report record and no indicators of compromise. ' +
+      'No tooling, host, user, or network destination is described.',
+    language: 'en',
+    published_at: timestamp,
+  },
+  severity: { level: 'low', score: 20 },
+  extracted: {
+    categories: [],
+    ttps: { techniques: [TECHNIQUES_ONLY_TECHNIQUE_ID] },
+    iocs: [],
+    relevance: 0.2,
+  },
+  geography: { regions: ['global'] },
+  lineage: {
+    ingested_at: timestamp,
+    extracted_at: timestamp,
+    extraction_method: 'seeded',
+    source_doc_ref: { index: 'rss:feed', id: HUNT_REPORT_IDS.techniquesOnly },
+  },
+});
+
+/**
  * TEST-NET-3 (RFC 5737) addresses, one per IOC. The generator's telemetry and its own decoys use
  * TEST-NET-1 (`192.0.2.0/24`), so none of these can match an environment event, and Tier 1 ends
  * `no_environment_hits` over the prefix it does search.
@@ -335,6 +385,7 @@ export const ALL_SEEDED_REPORT_IDS: readonly string[] = [
   ...SPACE_COPY_SOURCES.map((c) => c.copyReportId),
   HUNT_REPORT_IDS.canary,
   HUNT_REPORT_IDS.iocDump,
+  HUNT_REPORT_IDS.techniquesOnly,
   HUNT_REPORT_IDS.lockedInvestigation,
 ];
 
@@ -344,6 +395,7 @@ export const EXPECTED_REPORT_SPACES: ReadonlyMap<string, string> = new Map([
   ...SPACE_COPY_SOURCES.map((c): [string, string] => [c.copyReportId, c.spaceId]),
   [HUNT_REPORT_IDS.canary, 'default'] as [string, string],
   [HUNT_REPORT_IDS.iocDump, 'default'] as [string, string],
+  [HUNT_REPORT_IDS.techniquesOnly, 'default'] as [string, string],
   [HUNT_REPORT_IDS.lockedInvestigation, 'default'] as [string, string],
 ]);
 
@@ -456,6 +508,12 @@ export const seedHuntData = async ({
     id: HUNT_REPORT_IDS.iocDump,
     refresh: true,
     document: buildIocDumpReportDoc(now),
+  });
+  await esClient.index({
+    index: THREAT_REPORTS_INDEX,
+    id: HUNT_REPORT_IDS.techniquesOnly,
+    refresh: true,
+    document: buildTechniquesOnlyReportDoc(now),
   });
   // Same content as the golden clean report; only its Investigation differs, and the fault stages
   // that per run. A copy keeps the clean row's own Investigation out of the locked row's reach.

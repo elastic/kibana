@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import useDebounce from 'react-use/lib/useDebounce';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import {
   EuiButton,
@@ -374,14 +375,64 @@ const ConditionEntryRow = memo<ConditionEntryRowProps>(
     const availableFieldOptions = useMemo(() => getFieldOptionsForOs(selectedOs), [selectedOs]);
 
     const suggestionsEnabled = !disabled && indexExists;
+    const field = entry.field || '';
 
-    const { data: suggestions = [], isLoading: isLoadingSuggestions } =
-      useGetTrustedDeviceSuggestions({
-        field: entry.field || '',
-        enabled: suggestionsEnabled,
-      });
+    // The search text is tracked together with the field it was typed for, so switching
+    // the field immediately falls back to an empty query instead of reusing the old one.
+    // Only typed text waits for the debounce; a cleared search applies right away.
+    const [search, setSearch] = useState({ field, value: '' });
+    const [debouncedSearch, setDebouncedSearch] = useState(search);
+    useDebounce(() => setDebouncedSearch(search), 500, [search]);
+    const query =
+      search.field === field && search.value !== '' && debouncedSearch.field === field
+        ? debouncedSearch.value
+        : '';
 
-    const showSuggestionsLoading = suggestionsEnabled && isLoadingSuggestions;
+    const {
+      data: defaultSuggestions,
+      isInitialLoading: isLoadingDefaultSuggestions,
+      isSuccess: isDefaultSuggestionsLoaded,
+    } = useGetTrustedDeviceSuggestions({ field, enabled: suggestionsEnabled });
+    // Typed searches only run once the field's default list has loaded. While it fails, or is being
+    // retried after a failure, typed searches would fail too and add one more toast per search.
+    const { data: querySuggestions } = useGetTrustedDeviceSuggestions({
+      field,
+      query,
+      enabled: suggestionsEnabled && query !== '' && isDefaultSuggestionsLoaded,
+    });
+
+    // While a refined search (same field, typed text extended) loads, the previous results stay
+    // listed so options don't disappear and come back as the user keeps typing. Those results
+    // already start with the previous text, so they're only kept when they can still match.
+    const [lastQuerySuggestions, setLastQuerySuggestions] = useState<{
+      field: string;
+      query: string;
+      values: string[];
+    }>();
+    useEffect(() => {
+      if (query && querySuggestions) {
+        setLastQuerySuggestions({ field, query, values: querySuggestions });
+      }
+    }, [field, query, querySuggestions]);
+
+    // Typed text is matched server side as a case-sensitive prefix, so the default (empty query)
+    // suggestions stay listed as well and EUI keeps matching them case-insensitively. Typed
+    // results are appended so options already on screen don't move when they arrive.
+    const suggestions = useMemo(() => {
+      const isRefinedSearch =
+        lastQuerySuggestions?.field === field && query.startsWith(lastQuerySuggestions.query);
+      const typedSuggestions = !query
+        ? []
+        : (querySuggestions ?? (isRefinedSearch ? lastQuerySuggestions.values : []));
+
+      return Array.from(new Set([...(defaultSuggestions ?? []), ...typedSuggestions]));
+    }, [defaultSuggestions, querySuggestions, lastQuerySuggestions, field, query]);
+
+    // EuiComboBox replaces all options with a spinner while loading, so only the default list
+    // (nothing to show yet) uses it; a typed search keeps the current options on screen.
+    const showSuggestionsLoading = isLoadingDefaultSuggestions;
+
+    const handleSearchChange = useCallback((value: string) => setSearch({ field, value }), [field]);
 
     const handleFieldChange = useCallback(
       (value: string) => onFieldChange(index, value),
@@ -440,6 +491,7 @@ const ConditionEntryRow = memo<ConditionEntryRowProps>(
               }
               onChange={handleValueChange}
               onBlur={handleValueBlur}
+              onSearchChange={handleSearchChange}
               onCreateOption={(searchValue) => {
                 handleValueChange([{ label: searchValue }]);
               }}
