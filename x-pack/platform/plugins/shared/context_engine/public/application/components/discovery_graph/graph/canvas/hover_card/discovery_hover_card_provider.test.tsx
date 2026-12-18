@@ -28,9 +28,14 @@ jest.mock('./ki_card_body', () => ({
   KiCardBody: () => <span>mock-ki-card-body</span>,
 }));
 
-let viewportChangeOptions: { onStart?: () => void } | undefined;
+interface ViewportChangeOptions {
+  onStart?: () => void;
+  onChange?: () => void;
+}
 
-const mockUseOnViewportChange = jest.fn((options: { onStart?: () => void }) => {
+let viewportChangeOptions: ViewportChangeOptions | undefined;
+
+const mockUseOnViewportChange = jest.fn((options: ViewportChangeOptions) => {
   viewportChangeOptions = options;
 });
 
@@ -38,7 +43,7 @@ jest.mock('@xyflow/react', () => {
   const actual = jest.requireActual('@xyflow/react');
   return {
     ...actual,
-    useOnViewportChange: (options: { onStart?: () => void }) => mockUseOnViewportChange(options),
+    useOnViewportChange: (options: ViewportChangeOptions) => mockUseOnViewportChange(options),
   };
 });
 
@@ -285,6 +290,35 @@ describe('DiscoveryHoverCardProvider', () => {
     act(() => {
       viewportChangeOptions?.onStart?.();
     });
+
+    expect(screen.queryByTestId('contextDiscoveryGraphHoverCard')).not.toBeInTheDocument();
+  });
+
+  it('dismisses the open card when the viewport keeps changing', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    renderProvider();
+
+    await user.click(screen.getByTestId('show-ki'));
+    advanceHoverDelay(HOVER_DELAY_MS);
+
+    act(() => {
+      viewportChangeOptions?.onChange?.();
+    });
+
+    expect(screen.queryByTestId('contextDiscoveryGraphHoverCard')).not.toBeInTheDocument();
+  });
+
+  it('cancels a pending card when the viewport changes before the hover delay', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    renderProvider();
+
+    await user.click(screen.getByTestId('show-ki'));
+    advanceHoverDelay(60);
+
+    act(() => {
+      viewportChangeOptions?.onChange?.();
+    });
+    advanceHoverDelay(HOVER_DELAY_MS);
 
     expect(screen.queryByTestId('contextDiscoveryGraphHoverCard')).not.toBeInTheDocument();
   });

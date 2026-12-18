@@ -31,6 +31,9 @@ export interface HoverCardActions {
   setNotices: (notices: readonly DiscoveryGraphNotice[]) => void;
 }
 
+/** Id of the node whose card is open. Only that shape is described by the card. */
+export const HoverCardActiveNodeContext = createContext<string | undefined>(undefined);
+
 const noop = (): void => {};
 
 /** Outside the provider, hovering does nothing. */
@@ -107,6 +110,7 @@ export const useHoverCardFocusHandlers = (
   data: Pick<DiscoveryNodeData, 'isContainer' | 'isDimmed'>
 ): HoverCardFocusHandlers => {
   const { showOnFocus, hide, cardId } = useContext(HoverCardActionsContext);
+  const activeNodeId = useContext(HoverCardActiveNodeContext);
 
   if (!hasHoverCard(data)) {
     return {};
@@ -115,6 +119,6 @@ export const useHoverCardFocusHandlers = (
   return {
     onFocus: ({ currentTarget }) => showOnFocus(nodeId, currentTarget),
     onBlur: hide,
-    'aria-describedby': cardId,
+    'aria-describedby': activeNodeId === nodeId ? cardId : undefined,
   };
 };

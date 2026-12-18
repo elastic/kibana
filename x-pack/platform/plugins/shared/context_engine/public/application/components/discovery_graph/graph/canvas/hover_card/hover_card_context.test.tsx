@@ -12,6 +12,7 @@ import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 import {
   getParentLabel,
   HoverCardActionsContext,
+  HoverCardActiveNodeContext,
   useHoverCardErrorNotice,
   useHoverCardFlowHandlers,
   useHoverCardFocusHandlers,
@@ -62,8 +63,14 @@ const FocusProbe = ({ data }: { data: DiscoveryNodeData }) => (
   />
 );
 
-const renderWithActions = (ui: React.ReactElement) =>
-  render(<HoverCardActionsContext.Provider value={actions}>{ui}</HoverCardActionsContext.Provider>);
+const renderWithActions = (ui: React.ReactElement, activeNodeId?: string) =>
+  render(
+    <HoverCardActionsContext.Provider value={actions}>
+      <HoverCardActiveNodeContext.Provider value={activeNodeId}>
+        {ui}
+      </HoverCardActiveNodeContext.Provider>
+    </HoverCardActionsContext.Provider>
+  );
 
 describe('useHoverCardFlowHandlers', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -134,11 +141,25 @@ describe('useHoverCardFocusHandlers', () => {
 
     fireEvent.focus(probe);
     expect(actions.showOnFocus).toHaveBeenCalledWith('node-id', probe);
-    expect(probe).toHaveAttribute('aria-describedby', 'card-id');
 
     fireEvent.blur(probe);
     expect(actions.hide).toHaveBeenCalled();
   });
+
+  it('describes the shape by the card while its own card is open', () => {
+    renderWithActions(<FocusProbe data={nodeData()} />, 'node-id');
+
+    expect(screen.getByTestId('focusProbe')).toHaveAttribute('aria-describedby', 'card-id');
+  });
+
+  it.each([undefined, 'other-node-id'])(
+    'does not describe the shape by the card when the open card is %p',
+    (activeNodeId) => {
+      renderWithActions(<FocusProbe data={nodeData()} />, activeNodeId);
+
+      expect(screen.getByTestId('focusProbe')).not.toHaveAttribute('aria-describedby');
+    }
+  );
 
   it.each([{ isContainer: true }, { isDimmed: true }])('sets no handlers for %p', (state) => {
     renderWithActions(<FocusProbe data={nodeData(state)} />);

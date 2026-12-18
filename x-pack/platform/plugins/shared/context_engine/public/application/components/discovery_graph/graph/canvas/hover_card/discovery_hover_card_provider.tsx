@@ -12,7 +12,11 @@ import type { DiscoveryGraphNotice } from '../../../panel/discovery_graph_notice
 import type { DiscoveryLayout, KiNode } from '../../../types';
 import { HOVER_DELAY_MS } from './constants';
 import { DiscoveryHoverCard } from './discovery_hover_card';
-import { HoverCardActionsContext, type HoverCardActions } from './hover_card_context';
+import {
+  HoverCardActionsContext,
+  HoverCardActiveNodeContext,
+  type HoverCardActions,
+} from './hover_card_context';
 
 interface HoverTarget {
   nodeId: string;
@@ -105,7 +109,9 @@ export const DiscoveryHoverCardProvider = ({
     };
   }, [hide, clearTimer]);
 
-  useOnViewportChange({ onStart: hide });
+  // The card is placed once, so any viewport change (zoom keeps moving nodes under a still pointer)
+  // closes it and cancels a pending one.
+  useOnViewportChange({ onStart: hide, onChange: hide });
 
   const hoveredNode =
     target === undefined
@@ -114,16 +120,18 @@ export const DiscoveryHoverCardProvider = ({
 
   return (
     <HoverCardActionsContext.Provider value={actions}>
-      {children}
-      {target !== undefined && hoveredNode !== undefined ? (
-        <DiscoveryHoverCard
-          id={cardId}
-          node={hoveredNode}
-          anchor={target.anchor}
-          layout={layout}
-          aiIndexId={aiIndexId}
-        />
-      ) : null}
+      <HoverCardActiveNodeContext.Provider value={target?.nodeId}>
+        {children}
+        {target !== undefined && hoveredNode !== undefined ? (
+          <DiscoveryHoverCard
+            id={cardId}
+            node={hoveredNode}
+            anchor={target.anchor}
+            layout={layout}
+            aiIndexId={aiIndexId}
+          />
+        ) : null}
+      </HoverCardActiveNodeContext.Provider>
     </HoverCardActionsContext.Provider>
   );
 };

@@ -23,9 +23,16 @@ jest.mock('./group_card_body', () => ({
   GroupCardBody: () => <span>mock-group-card-body</span>,
 }));
 
-jest.mock('./type_card_body', () => ({
-  TypeCardBody: () => <span>mock-type-card-body</span>,
-}));
+jest.mock('./type_card_body', () => {
+  const { useState } = jest.requireActual('react');
+  return {
+    // Remembers the node it first mounted with, so a remount is observable.
+    TypeCardBody: ({ node }: { node: { id: string } }) => {
+      const [mountedNodeId] = useState(node.id);
+      return <span data-mounted-node-id={mountedNodeId}>mock-type-card-body</span>;
+    },
+  };
+});
 
 jest.mock('./ki_card_body', () => ({
   KiCardBody: () => <span>mock-ki-card-body</span>,
@@ -159,6 +166,29 @@ describe('DiscoveryHoverCard', () => {
   it('renders the type card body for a type node', () => {
     renderCard(makeTypeNode());
     expect(screen.getByText('mock-type-card-body')).toBeInTheDocument();
+  });
+
+  it('remounts the card body when it retargets to another node of the same level', () => {
+    const view = renderCard(makeTypeNode({ id: 'type-a' }));
+    expect(screen.getByText('mock-type-card-body')).toHaveAttribute(
+      'data-mounted-node-id',
+      'type-a'
+    );
+
+    view.rerender(
+      <DiscoveryHoverCard
+        id={HOVER_CARD_ID}
+        node={makeTypeNode({ id: 'type-b' })}
+        anchor={anchorElement}
+        layout={layout}
+        aiIndexId={AI_INDEX_ID}
+      />
+    );
+
+    expect(screen.getByText('mock-type-card-body')).toHaveAttribute(
+      'data-mounted-node-id',
+      'type-b'
+    );
   });
 
   it('renders the ki card body for a ki node', () => {

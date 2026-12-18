@@ -92,7 +92,8 @@ const HoverCardSurface = ({
       hasBorder={false}
       data-test-subj="contextDiscoveryGraphHoverCard"
     >
-      <HoverCardBody node={node} layout={layout} aiIndexId={aiIndexId} />
+      {/* Keyed so retargeting to another node doesn't keep the previous node's query data. */}
+      <HoverCardBody key={node.id} node={node} layout={layout} aiIndexId={aiIndexId} />
     </EuiPanel>
   );
 };
