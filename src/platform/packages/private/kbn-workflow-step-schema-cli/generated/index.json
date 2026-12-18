@@ -1646,18 +1646,18 @@
     "sentinelone2.updateThreatVerdict",
     "sentry.assignIssue",
     "sentry.bulkUpdateIssues",
-    "sentry.createIssueAlertRule",
+    "sentry.createAlert",
     "sentry.deleteIssue",
     "sentry.getEvent",
     "sentry.getIssue",
     "sentry.ignoreIssue",
-    "sentry.listIssueAlertRules",
+    "sentry.listAlerts",
     "sentry.listIssueEvents",
     "sentry.listIssues",
     "sentry.listProjects",
     "sentry.resolveIssue",
     "sentry.unresolveIssue",
-    "sentry.updateIssueAlertRule",
+    "sentry.updateAlert",
     "servicenow",
     "servicenow-itom.addEvent",
     "servicenow-itom.getChoices",
@@ -2087,11 +2087,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "531f9fa4d6303aa1576235e923cf0ab921f1fc2bee02d7369b31262fb0fa3237"
+      "sha256": "21910e3a6035aeed86cf9ca5fff161911246d85a804597bdb8ad0e12dd2d77d1"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "668f7c65e273692dba5d0b3c1b26b42e4a36e72e8f2b3a1efdc89abaef495927"
+      "sha256": "e3ec18c885cba4961b10ea67ef6e3f848c39dd10c8ffebe195f1df5ff9d7a2e8"
     }
   }
 }

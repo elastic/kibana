@@ -7,9 +7,10 @@
 
 import React from 'react';
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../../common/feature';
 import type { OverviewPercentile } from '../../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../../common/types/overview';
 import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
@@ -59,6 +60,8 @@ const KPIS: ApplicationOverviewKpisResponse = {
   jsErrors: compared(42, 30),
   failedHttpRequests: compared(0.125, 0.1),
   requestLatency: compared(180.4, 200),
+  experienceScore: compared(0.6, 0.7),
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
   discover: {
     sessions: 'FROM sessions',
     errorFreeSessions: 'FROM errors',
@@ -71,6 +74,8 @@ const KPIS: ApplicationOverviewKpisResponse = {
   counts: {
     sessionsWithErrors: 20,
     loadTimeSamples: 1500,
+    experience: { good: 55, tolerating: 10, frustrated: 35 },
+    experienceSamples: 100,
     httpRequests: 400,
     failedHttpRequests: 50,
   },
@@ -83,7 +88,11 @@ const renderKpis = ({
   percentile = 75,
   discoverHrefs = {},
   alertContext,
+  hasPageFilterOrQuery = false,
+  onApdexThresholdSaved = jest.fn(),
 }: {
+  onApdexThresholdSaved?: () => void;
+  hasPageFilterOrQuery?: boolean;
   alertContext?: ComponentProps<typeof OverviewKpis>['alertContext'];
   discoverHrefs?: OverviewDiscoverHrefs;
   kpis?: ApplicationOverviewKpisResponse;
@@ -95,24 +104,31 @@ const renderKpis = ({
     <I18nProvider>
       <EuiProvider>
         <OverviewKpis
+          serviceName="shop"
+          onApdexThresholdSaved={onApdexThresholdSaved}
           kpis={isLoading ? undefined : kpis}
           percentile={percentile}
           discoverHrefs={discoverHrefs}
           isComparing={isComparing}
           isLoading={isLoading}
           alertContext={alertContext}
+          hasPageFilterOrQuery={hasPageFilterOrQuery}
         />
       </EuiProvider>
     </I18nProvider>
   );
 
+const mockCapabilities = (canSave: boolean) =>
+  jest.mocked(useKibanaServices).mockReturnValue({
+    uiSettings: createUiSettingsMock(),
+    application: { capabilities: { [DIGITAL_EXPERIENCE_FEATURE_ID]: { save: canSave } } },
+  } as unknown as ReturnType<typeof useKibanaServices>);
+
 const kpi = (name: string) => screen.getByTestId(`digitalExperienceOverview${name}`);
 
 beforeEach(() => {
   mockOpenCreateAlert.mockClear();
-  jest.mocked(useKibanaServices).mockReturnValue({
-    uiSettings: createUiSettingsMock(),
-  } as unknown as ReturnType<typeof useKibanaServices>);
+  mockCapabilities(true);
 });
 
 describe('OverviewKpis', () => {
@@ -174,6 +190,157 @@ describe('OverviewKpis', () => {
     expect(kpi('JsErrors')).toHaveTextContent('42');
     expect(kpi('FailedHttp')).toHaveTextContent('12.5%');
     expect(kpi('RequestLatency')).toHaveTextContent('180 ms');
+  });
+
+  it('shows the Session Apdex first with two decimals, its change and the sessions by rating', () => {
+    renderKpis({ isComparing: true });
+
+    const tiles = screen.getByTestId('digitalExperienceOverviewKpis').children;
+    expect(tiles[0]).toContainElement(kpi('ExperienceScore'));
+    expect(kpi('ExperienceScore')).toHaveTextContent('Session Apdex');
+    const value = screen.getByTestId('digitalExperienceOverviewExperienceScoreValue');
+    expect(value).toHaveTextContent('0.60');
+    expect(within(value).getByText('0.60')).toHaveAttribute('data-rating', 'poor');
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreChange')).toHaveTextContent(
+      '−0.10'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts')).toHaveTextContent(
+      '35 frustrated · 10 tolerating · 55 good'
+    );
+  });
+
+  it('leaves the Session Apdex unrated below 30 sessions', () => {
+    renderKpis({
+      kpis: {
+        ...KPIS,
+        counts: {
+          ...KPIS.counts,
+          experience: { good: 10, tolerating: 2, frustrated: 0 },
+          experienceSamples: 12,
+        },
+      },
+    });
+
+    expect(
+      within(screen.getByTestId('digitalExperienceOverviewExperienceScoreValue')).getByText('0.60')
+    ).toHaveAttribute('data-rating', 'unrated');
+  });
+
+  it('counts recorded sessions for the floor: 10 recorded at a rate of 0.1 stay unrated', () => {
+    renderKpis({
+      kpis: {
+        ...KPIS,
+        counts: {
+          ...KPIS.counts,
+          experience: { good: 50, tolerating: 40, frustrated: 10 },
+          experienceSamples: 10,
+        },
+      },
+    });
+
+    expect(
+      within(screen.getByTestId('digitalExperienceOverviewExperienceScoreValue')).getByText('0.60')
+    ).toHaveAttribute('data-rating', 'unrated');
+  });
+
+  it('rounds the weighted counts of the ratings line to integers', () => {
+    renderKpis({
+      kpis: {
+        ...KPIS,
+        counts: {
+          ...KPIS.counts,
+          experience: { good: 549.6, tolerating: 10.4, frustrated: 34.5 },
+        },
+      },
+    });
+
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts')).toHaveTextContent(
+      '35 frustrated · 10 tolerating · 550 good'
+    );
+  });
+
+  it('says a page filter or a query does not apply to the Session Apdex', () => {
+    renderKpis({
+      kpis: { ...KPIS, experienceScore: compared(null, null) },
+      hasPageFilterOrQuery: true,
+    });
+
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreValue')).toHaveTextContent(
+      '—'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts')).toHaveTextContent(
+      "Session Apdex is per application, so a page filter or a query doesn't apply to it. The Apdex of each page is in Top pages."
+    );
+  });
+
+  it('says the sessions are not summarized without a page filter or a query', () => {
+    renderKpis({ kpis: { ...KPIS, experienceScore: compared(null, null) } });
+
+    const hint = screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts');
+    expect(hint).toHaveTextContent(
+      "Sessions aren't summarized for the whole time range, so they can't be rated."
+    );
+    expect(hint).not.toHaveTextContent(/page filter/);
+  });
+
+  it('shows the T that rates the sessions under the Session Apdex, with no Apdex of the page loads', () => {
+    renderKpis();
+
+    expect(kpi('ExperienceScore')).toContainElement(
+      screen.getByTestId('digitalExperienceOverviewApdexThreshold')
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewApdexThreshold')).toHaveTextContent(
+      'T = 3 s (default)'
+    );
+    expect(screen.queryByTestId('digitalExperienceOverviewApdex')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewApdexValue')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewApdexSamples')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceApdexInfo')).not.toBeInTheDocument();
+    expect(kpi('ExperienceScore')).not.toHaveTextContent('page loads');
+  });
+
+  it('shows a set target without "default"', () => {
+    renderKpis({
+      kpis: { ...KPIS, apdexThreshold: { thresholdMs: 2500, isDefault: false } },
+    });
+
+    expect(screen.getByTestId('digitalExperienceOverviewApdexThreshold')).toHaveTextContent(
+      /^T = 2\.5 s$/
+    );
+  });
+
+  it('keeps the target and the edit button when there is no Session Apdex', () => {
+    renderKpis({ kpis: { ...KPIS, experienceScore: compared(null, null) } });
+
+    expect(screen.getByTestId('digitalExperienceOverviewApdexThreshold')).toHaveTextContent(
+      'T = 3 s (default)'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewApdexEdit')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewApdexValue')).not.toBeInTheDocument();
+  });
+
+  it('explains the Session Apdex with the rule of this target in its info popover', () => {
+    renderKpis({
+      kpis: { ...KPIS, apdexThreshold: { thresholdMs: 2000, isDefault: false } },
+    });
+
+    fireEvent.click(screen.getByTestId('digitalExperienceExperienceScoreInfo'));
+
+    expect(screen.getByTestId('digitalExperienceExperienceScoreInfoContent')).toHaveTextContent(
+      'page load time (p75) above 8 s'
+    );
+  });
+
+  it('shows the edit button only with the capability', () => {
+    renderKpis();
+    expect(screen.getByTestId('digitalExperienceOverviewApdexEdit')).toBeInTheDocument();
+  });
+
+  it('hides the edit button without the capability', () => {
+    mockCapabilities(false);
+    renderKpis();
+
+    expect(screen.queryByTestId('digitalExperienceOverviewApdexEdit')).not.toBeInTheDocument();
   });
 
   it('names the percentile the load time is at', () => {
