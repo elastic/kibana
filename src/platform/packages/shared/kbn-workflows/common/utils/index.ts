@@ -40,7 +40,7 @@ export {
   createWorkflowLiquidEngine,
 } from './create_workflow_liquid_engine/create_workflow_liquid_engine';
 export { pickObjectFields } from './pick_object_fields/pick_object_fields';
-export { getPathAtOffset, getPathFromAncestors } from './yaml';
+export { getPathFromAncestors } from './yaml';
 export {
   pickManagedWorkflowFields,
   toManagedWorkflowTelemetryFields,

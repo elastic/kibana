@@ -108,20 +108,6 @@ const getStepsByPath = (document: Document): StepsByPath => {
   return new Map(Object.values(steps).map((step) => [toKey(step.path), step]));
 };
 
-/** Whether a value of a workflow is in the `with` of a step that can use secrets. */
-export const isInSecretsInput = ({
-  document,
-  path,
-}: {
-  document: Document;
-  path: WorkflowValuePath;
-}): boolean => {
-  const step = findStepHolding(path, getStepsByPath(document));
-  return (
-    step !== undefined && path[step.path.length] === 'with' && canStepUseSecrets(step.stepType)
-  );
-};
-
 /**
  * Finds every text of a workflow that uses secrets, and why it may not: a secret may only be used
  * in the `with` of a step that can use secrets, out of YAML anchors, and only as it is. The
@@ -132,11 +118,10 @@ export const findSecretUses = (document: Document): SecretUse[] => {
   const uses: SecretUse[] = [];
   visit(document, {
     Scalar(key, node, ancestors) {
-      // Keys are not rendered.
+      // Keys are not rendered, but an alias of a key's own anchor is a value.
+      const isRendered = key !== 'key' || node.anchor !== undefined;
       const secrets =
-        key !== 'key' && typeof node.value === 'string'
-          ? analyzeSecretsInText(node.value)
-          : undefined;
+        isRendered && typeof node.value === 'string' ? analyzeSecretsInText(node.value) : undefined;
       if (!secrets) {
         return;
       }

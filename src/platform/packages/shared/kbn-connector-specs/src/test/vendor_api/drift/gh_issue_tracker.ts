@@ -36,25 +36,44 @@ interface ApiIssue {
   readonly title: string;
   readonly body: string | null;
   readonly html_url: string;
+  readonly labels?: ReadonlyArray<{ readonly name: string }>;
 }
 
-const toIssue = ({ number, state, title, body, html_url: url }: ApiIssue): DriftIssue => ({
+const toIssue = ({
+  number,
+  state,
+  title,
+  body,
+  html_url: url,
+  labels = [],
+}: ApiIssue): DriftIssue => ({
   number,
   state,
   title,
   body: body ?? '',
   url,
+  labels: labels.map(({ name }) => name),
 });
 
+// `owner/name`, as the repository goes into `gh api` paths.
+const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/;
+
 /** An `IssueTracker` for a repository, using the `gh` CLI and its `GITHUB_TOKEN`. */
-export const createGhIssueTracker = (repo: string, ghApi: RunGhApi = runGhApi): IssueTracker => ({
+export const createGhIssueTracker = (repo: string, ghApi: RunGhApi = runGhApi): IssueTracker => {
+  if (!REPO_PATTERN.test(repo) || repo.split('/').some((part) => /^\.+$/.test(part))) {
+    throw new Error(`The repository must look like owner/name, got "${repo}"`);
+  }
+  return createTracker(repo, ghApi);
+};
+
+const createTracker = (repo: string, ghApi: RunGhApi): IssueTracker => ({
   list: async () => {
     // One issue per line; pull requests share the issues endpoint and are left out.
     const output = await ghApi([
       '--paginate',
       `repos/${repo}/issues?labels=${DRIFT_ISSUE_LABEL}&state=all&per_page=100`,
       '--jq',
-      '.[] | select(.pull_request == null) | {number, state, title, body, html_url}',
+      '.[] | select(.pull_request == null) | {number, state, title, body, html_url, labels}',
     ]);
     return output
       .split('\n')
@@ -68,5 +87,8 @@ export const createGhIssueTracker = (repo: string, ghApi: RunGhApi = runGhApi): 
   },
   comment: async (number, body) => {
     await ghApi(['-X', 'POST', `repos/${repo}/issues/${number}/comments`], { body });
+  },
+  addLabels: async (number, labels) => {
+    await ghApi(['-X', 'POST', `repos/${repo}/issues/${number}/labels`], { labels });
   },
 });

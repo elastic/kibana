@@ -14,8 +14,8 @@
  * value happens to be valid.
  */
 
-import type { JsonObject } from '../json_pointer';
-import { isJsonObject } from '../json_pointer';
+import type { JsonObject } from '../spec/json_pointer';
+import { isRecord } from '../../../lib/is_record';
 
 export interface StrictnessGap {
   /**
@@ -107,7 +107,7 @@ const branchesOf = (schema: JsonSchema): JsonSchema[] => {
   for (const key of ['anyOf', 'oneOf'] as const) {
     const branches = schema[key];
     if (Array.isArray(branches)) {
-      const schemas = branches.filter(isJsonObject);
+      const schemas = branches.filter(isRecord);
       const valued = schemas.filter((branch) => !isNullOnly(branch));
       if (valued.length > 0) {
         return valued;
@@ -119,7 +119,7 @@ const branchesOf = (schema: JsonSchema): JsonSchema[] => {
 
 /** `allOf` parts constrain the same value, so their keywords are merged before comparing. */
 const flattened = (schema: JsonSchema): JsonSchema => {
-  const parts = Array.isArray(schema.allOf) ? schema.allOf.filter(isJsonObject) : [];
+  const parts = Array.isArray(schema.allOf) ? schema.allOf.filter(isRecord) : [];
   if (parts.length === 0) {
     return schema;
   }
@@ -244,6 +244,23 @@ const floorGap = (
   return connector < vendor
     ? { keyword, vendor: `${vendor}`, connector: `${connector}` }
     : undefined;
+};
+
+/**
+ * The connector's `minLength`, or 1 when its `pattern` refuses the empty string, as an
+ * anchored GUID pattern does: that already keeps it within a vendor's `minLength` of 1.
+ */
+const connectorMinLength = (connector: JsonSchema): number | undefined => {
+  const declared = numberAt(connector, 'minLength');
+  const pattern = stringAt(connector, 'pattern');
+  if (pattern === undefined || (declared !== undefined && declared >= 1)) {
+    return declared;
+  }
+  try {
+    return new RegExp(pattern, 'u').test('') ? declared : 1;
+  } catch {
+    return declared;
+  }
 };
 
 const formatGap = (vendor: JsonSchema, connector: JsonSchema): StrictnessGap | undefined => {
@@ -400,7 +417,7 @@ const gapsBetween = (vendor: JsonSchema, connector: JsonSchema): StrictnessGap[]
     patternGap(vendor, connector),
     enumGap(vendor),
     ceilingGap('maxLength', numberAt(vendor, 'maxLength'), numberAt(connector, 'maxLength')),
-    floorGap('minLength', numberAt(vendor, 'minLength'), numberAt(connector, 'minLength')),
+    floorGap('minLength', numberAt(vendor, 'minLength'), connectorMinLength(connector)),
     boundGap('upper', vendor, connector),
     boundGap('lower', vendor, connector),
     ceilingGap('maxItems', numberAt(vendor, 'maxItems'), numberAt(connector, 'maxItems')),
@@ -425,7 +442,7 @@ export const compareInputStrictness = (
   vendorSchema: unknown,
   connectorSchema: unknown
 ): StrictnessGap[] => {
-  if (!isJsonObject(vendorSchema) || !isJsonObject(connectorSchema)) {
+  if (!isRecord(vendorSchema) || !isRecord(connectorSchema)) {
     return [];
   }
   const connectorBranches = branchesOf(flattened(connectorSchema)).map(flattened);

@@ -352,10 +352,6 @@ export const MANAGED_PROFILE_BADGE = i18n.translate('xpack.searchBoost.profiles.
   defaultMessage: 'Managed',
 });
 
-export const MANAGED_EDIT_REASON = i18n.translate('xpack.searchBoost.profiles.managedEditReason', {
-  defaultMessage: "Elastic manages this profile, so it can't be edited.",
-});
-
 export const USED_BY_DEFAULT_RULE_REASONS: Readonly<Record<BoostProfileType, string>> = {
   indices: i18n.translate('xpack.searchBoost.profiles.usedByDefaultIndicesRule', {
     defaultMessage: "The default rule for indices uses this profile, so it can't be deleted.",
@@ -932,6 +928,29 @@ export const getSaveRuleErrorDescription = (name: string): string =>
     defaultMessage: 'An error prevented the changes to the boost rule "{name}" from being saved.',
     values: { name },
   });
+
+export const PROJECT_DEFAULT_SAVED_TOASTS: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.saveProjectDefault.indicesSuccessToast', {
+    defaultMessage: 'Saved the project default for indices',
+  }),
+  data_streams: i18n.translate('xpack.searchBoost.saveProjectDefault.dataStreamsSuccessToast', {
+    defaultMessage: 'Saved the project default for data streams',
+  }),
+};
+
+export const SAVE_PROJECT_DEFAULT_ERROR_TOAST = i18n.translate(
+  'xpack.searchBoost.saveProjectDefault.errorToast',
+  { defaultMessage: 'Unable to save project default' }
+);
+
+export const SAVE_PROJECT_DEFAULT_ERROR_DESCRIPTIONS: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.saveProjectDefault.indicesErrorDescription', {
+    defaultMessage: 'An error prevented the project default for indices from being saved.',
+  }),
+  data_streams: i18n.translate('xpack.searchBoost.saveProjectDefault.dataStreamsErrorDescription', {
+    defaultMessage: 'An error prevented the project default for data streams from being saved.',
+  }),
+};
 
 export const UNCONFIRMED_RULE_REASON = i18n.translate(
   'xpack.searchBoost.deleteProfile.unconfirmedRuleReason',

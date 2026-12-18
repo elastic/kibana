@@ -27,6 +27,8 @@ describe('analyzeSecretsInText', () => {
     { text: '{{ secrets.token }}:{{ secrets.token }}', names: ['token'] },
     { text: '{{ inputs.user | upcase }}:{{ secrets.token }}', names: ['token'] },
     { text: '{{ steps[inputs.which].output }}:{{ secrets.token }}', names: ['token'] },
+    // A quoted `{%` is not a tag.
+    { text: '{{ "{%" }}{{ secrets.token }}', names: ['token'] },
   ])('finds the secrets used as they are in $text', ({ text, names }) => {
     expect(analyzeSecretsInText(text)).toEqual({ names, transformsSecrets: false });
   });
@@ -42,8 +44,8 @@ describe('analyzeSecretsInText', () => {
     // A computed name or the whole `secrets` names no secret.
     { text: '{{ secrets[inputs.name] }}', names: [] },
     { text: '{{ secrets }}', names: [] },
-    // A text that does not parse is searched for the names it writes.
-    { text: '{{ secrets.token ', names: ['token'] },
+    // A text that does not parse names no secret.
+    { text: '{{ secrets.token ', names: [] },
     // A quoted `}}`, or a whole expression in quotes, does not end the expression around it.
     { text: '{{ "}}" | append: secrets.token | upcase }}', names: ['token'] },
     { text: '{{ "}}{{ secrets.token }}" | append: secrets.token | upcase }}', names: ['token'] },

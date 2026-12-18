@@ -130,6 +130,7 @@ describe('useLatestWorkflowExecution', () => {
 
     await waitFor(() => expect(result.current.isRunning).toBe(true));
     expect(result.current.activeExecutionId).toBe('run-2');
+    expect(result.current.activeWorkflowId).toBe('wf-1');
     expect(result.current.executions?.[0]?.execution).toEqual(
       expect.objectContaining({ id: 'run-3' })
     );
@@ -202,6 +203,22 @@ describe('useLatestWorkflowExecution', () => {
     expect(result.current.executions).toEqual([]);
     expect(result.current.unavailableWorkflowIds).toEqual(['wf-1']);
     expect(result.current.isRunning).toBe(false);
+  });
+
+  it('names the workflow of the run in progress when it is not the first', async () => {
+    serveRunsForWorkflow({
+      'wf-1': { latest: [{ id: 'run-1', status: ExecutionStatus.COMPLETED }], active: [] },
+      'wf-2': {
+        latest: [{ id: 'run-5', status: ExecutionStatus.COMPLETED }],
+        active: [{ id: 'run-6', status: ExecutionStatus.RUNNING }],
+      },
+    });
+
+    const { result } = renderLatest(['wf-1', 'wf-2']);
+
+    await waitFor(() => expect(result.current.isRunning).toBe(true));
+    expect(result.current.activeExecutionId).toBe('run-6');
+    expect(result.current.activeWorkflowId).toBe('wf-2');
   });
 
   it('reads nothing while disabled', () => {

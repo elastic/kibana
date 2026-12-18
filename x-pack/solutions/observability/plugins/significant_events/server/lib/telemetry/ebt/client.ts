@@ -43,6 +43,7 @@ import {
   NIGHTSHIFT_AGENT_TOOL_EVENT_WRITE_EVENT_TYPE,
   NIGHTSHIFT_EVENT_STATUS_CHANGED_EVENT_TYPE,
 } from './constants';
+import type { SignificantEventsMetrics } from '../otel_metrics';
 
 type TrackParams<T> = Omit<T, keyof EbtTelemetryContext> & Partial<EbtTelemetryContext>;
 
@@ -50,7 +51,8 @@ export class EbtTelemetryClient {
   constructor(
     private readonly analytics: AnalyticsServiceSetup,
     private readonly contextProvider: CpsTelemetryContextProvider,
-    private readonly logger: Logger
+    private readonly logger: Logger,
+    private readonly metrics?: SignificantEventsMetrics
   ) {}
 
   public trackSignificantEventsQueriesGenerated(
@@ -145,6 +147,7 @@ export class EbtTelemetryClient {
     request: KibanaRequest
   ) {
     this.report(NIGHTSHIFT_AGENT_TOOL_EVENT_WRITE_EVENT_TYPE, params, request, 'origin');
+    this.recordEventOnset(params);
   }
 
   public trackAgentToolEventSearch(
@@ -152,6 +155,32 @@ export class EbtTelemetryClient {
     request: KibanaRequest
   ) {
     this.report(NIGHTSHIFT_AGENT_TOOL_EVENT_SEARCH_EVENT_TYPE, params, request, 'origin');
+  }
+
+  /** Onset fields are only set on the write that creates an event. */
+  private recordEventOnset({
+    written,
+    onset_at: onsetAt,
+    detected_at: detectedAt,
+    onset_change_point_type: changePointType,
+  }: TrackParams<AgentToolEventWriteProps>): void {
+    if (!this.metrics || !written || !onsetAt || !detectedAt) {
+      return;
+    }
+    try {
+      this.metrics.recordEventOnset({
+        onsetAt,
+        detectedAt,
+        changePointType,
+        createdAt: Date.now(),
+      });
+    } catch (error) {
+      this.logger.debug(
+        `Failed to record Significant Event onset metrics: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   private report<T>(

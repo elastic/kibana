@@ -114,16 +114,30 @@ describe('findSecretUses', () => {
     ]);
   });
 
-  it('refuses a secret under a YAML anchor', () => {
-    const uses = findUses(`steps:
+  it.each([
+    {
+      where: 'a value',
+      yaml: `steps:
   - name: call
     type: http
     with:
       headers: &auth
         Authorization: "{{ secrets.token }}"
-`);
-
-    expect(uses).toEqual([expect.objectContaining({ problem: 'anchored' })]);
+`,
+    },
+    {
+      where: 'a key, which an alias makes a value',
+      yaml: `steps:
+  - name: call
+    type: http
+    with:
+      headers:
+        &derived "{{ secrets.token | upcase }}": unused
+        X-Derived: *derived
+`,
+    },
+  ])('refuses a secret under a YAML anchor on $where', ({ yaml }) => {
+    expect(findUses(yaml)).toEqual([expect.objectContaining({ problem: 'anchored' })]);
   });
 
   it('refuses a secret that is not used as it is', () => {

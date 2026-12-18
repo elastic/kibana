@@ -1,0 +1,8 @@
+{
+  "type": "test-helper",
+  "id": "@kbn/security-mock-llm-server",
+  "owner": "@elastic/alertzero-common-layer",
+  "group": "security",
+  "visibility": "private",
+  "devOnly": true
+}
