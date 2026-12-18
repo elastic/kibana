@@ -431,27 +431,31 @@ const LIKE_WILDCARD_CHARACTER = /[*?]/;
 const REGEXP_LEADING_WILDCARD = /^\^?(?:\.[*+?])+/;
 const REGEXP_TRAILING_WILDCARD = /(?:\.[*+?])+\$?$/;
 
+/** A character that can continue a hostname or address, so it never ends an indicator. */
+const INDICATOR_CHARACTER = /[\p{L}\p{N}_.-]/u;
+
 /**
- * Whether `text` holds `ioc` fenced in by non-word literals or its own edges. A wildcard beside it
- * is no fence (`1.2.3.4*` also matches `1.2.3.40`).
+ * Whether `text` holds `ioc` fenced in by characters that cannot continue it, or by its own edges.
+ * A `.` or `-` beside it is no fence (`evil-example.org.attacker.test` is another host), except a
+ * leading `.` before a domain, which is a subdomain of the indicator. With `patternText`, a
+ * wildcard beside it is no fence either (`1.2.3.4*` also matches `1.2.3.40`).
  */
 const holdsFencedIoc = (
   text: string,
   ioc: string,
-  open: { leading: boolean; trailing: boolean }
+  open: { leading: boolean; trailing: boolean },
+  patternText = true
 ): boolean => {
+  const isDomain = /\p{L}/u.test(ioc);
+  const fences = (char: string, leadingSide: boolean): boolean =>
+    !(patternText && LIKE_WILDCARD_CHARACTER.test(char)) &&
+    (!INDICATOR_CHARACTER.test(char) || (leadingSide && isDomain && char === '.'));
   for (let at = text.indexOf(ioc); at !== -1; at = text.indexOf(ioc, at + 1)) {
     const end = at + ioc.length;
     const before = at === 0 ? undefined : text[at - 1];
     const after = end === text.length ? undefined : text[end];
-    const fencedBefore =
-      before === undefined
-        ? !open.leading
-        : !WORD_CHARACTER.test(before) && !LIKE_WILDCARD_CHARACTER.test(before);
-    const fencedAfter =
-      after === undefined
-        ? !open.trailing
-        : !WORD_CHARACTER.test(after) && !LIKE_WILDCARD_CHARACTER.test(after);
+    const fencedBefore = before === undefined ? !open.leading : fences(before, true);
+    const fencedAfter = after === undefined ? !open.trailing : fences(after, false);
     if (fencedBefore && fencedAfter) return true;
   }
   return false;
@@ -746,7 +750,9 @@ export const assertEsqlGroundedInReport = (
         return true;
       }
       if (wholeIocsOnly) {
-        return [...groundingIocs].some((ioc) => appearsAsTerm(value, ioc));
+        return [...groundingIocs].some((ioc) =>
+          holdsFencedIoc(value, ioc, { leading: false, trailing: false }, false)
+        );
       }
       // Blanking only term occurrences leaves a rejected value readable inside a longer token
       // (`192.0.2.3` inside an eligible `192.0.2.30`), so the exact value is refused outright
