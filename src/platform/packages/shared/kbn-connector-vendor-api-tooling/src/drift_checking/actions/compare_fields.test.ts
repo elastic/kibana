@@ -78,6 +78,23 @@ describe('compareFields', () => {
     expect(compare(after, ['items/name'])).toEqual([]);
   });
 
+  it('does not report a field that can only be fewer types than before', () => {
+    const before = group({ duo: { type: ['string', 'null', 'object'] } });
+    const compareDuo = (duo: Record<string, unknown>) =>
+      compareFields({
+        before: spec(before),
+        after: spec(group({ duo })),
+        method: 'get',
+        path: '/groups',
+        fields: ['items/duo'],
+      });
+
+    expect(compareDuo({ type: ['string', 'object'] })).toEqual([]);
+    expect(compareDuo({ type: ['string', 'number'] })).toEqual([
+      { field: 'items/duo', changes: ['type null, object, string → number, string'] },
+    ]);
+  });
+
   it('reports enum changes through allOf, oneOf and anyOf', () => {
     const compareSchemas = (before: unknown, after: unknown) =>
       compareFields({

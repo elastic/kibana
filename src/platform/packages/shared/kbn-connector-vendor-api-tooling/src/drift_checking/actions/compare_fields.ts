@@ -199,7 +199,9 @@ const describeChanges = (before: FieldInSpec, after: FieldInSpec): string[] => {
   const [typesBefore, typesAfter] = [typesOf(before.schemas), typesOf(after.schemas)];
   const added = [...typesAfter].filter((type) => !typesBefore.has(type));
   const removed = [...typesBefore].filter((type) => !typesAfter.has(type));
-  if (typesBefore.size > 0 && typesAfter.size > 0 && (added.length > 0 || removed.length > 0)) {
+  // A field that can only be some of the types it was is no risk to a handler that read it before,
+  // so a type dropped without another added, such as `null`, isn't a change to report.
+  if (typesBefore.size > 0 && typesAfter.size > 0 && added.length > 0) {
     changes.push(
       added.length === 1 && added[0] === 'null' && removed.length === 0
         ? 'can now be null'
