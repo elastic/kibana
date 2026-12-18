@@ -5,13 +5,11 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
 import type { EsWorkflowExecution } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import { getInputsFromDefinition } from '@kbn/workflows/spec/lib/field_conversion';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import { validateWorkflowInputs } from './validate_workflow_inputs';
-import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 
 jest.mock('@kbn/workflows/spec/lib/field_conversion', () => ({
   ...jest.requireActual('@kbn/workflows/spec/lib/field_conversion'),
@@ -24,8 +22,6 @@ const mockGetInputsFromDefinition = getInputsFromDefinition as jest.MockedFuncti
 
 describe('validateWorkflowInputs', () => {
   const executionId = 'exec-123';
-  let mockRepository: jest.Mocked<Pick<WorkflowExecutionRepository, 'updateWorkflowExecution'>>;
-  let mockLogger: jest.Mocked<Pick<Logger, 'error'>>;
 
   // Format-shape coverage (legacy array vs JSON Schema, root-level vs trigger-level
   // inputs, multiple manual triggers) is owned by the `getInputsFromDefinition` unit
@@ -70,66 +66,56 @@ describe('validateWorkflowInputs', () => {
   });
 
   const callValidate = (workflowExecution: EsWorkflowExecution) =>
-    validateWorkflowInputs(
-      workflowExecution,
-      mockRepository as unknown as WorkflowExecutionRepository,
-      mockLogger as unknown as Logger
-    );
+    validateWorkflowInputs(workflowExecution);
+
+  const expectFailed = (workflowExecution: EsWorkflowExecution, message: string) =>
+    expect(workflowExecution).toMatchObject({
+      status: ExecutionStatus.FAILED,
+      finishedAt: expect.any(String),
+      error: {
+        type: 'InputValidationError',
+        message: expect.stringContaining(message),
+      },
+    });
 
   const setInputsSchema = (schema: JsonModelSchemaType | undefined) => {
     mockGetInputsFromDefinition.mockReturnValue(schema);
   };
 
   beforeEach(() => {
-    mockRepository = {
-      updateWorkflowExecution: jest.fn().mockResolvedValue(undefined),
-    };
-    mockLogger = {
-      error: jest.fn(),
-    };
     mockGetInputsFromDefinition.mockReset();
     mockGetInputsFromDefinition.mockReturnValue(undefined);
   });
 
-  it('should return true when workflow has no input definition', async () => {
-    const result = await callValidate(createWorkflowExecution({ inputs: {} }));
+  it('should return true when workflow has no input definition', () => {
+    const result = callValidate(createWorkflowExecution({ inputs: {} }));
 
     expect(result).toBe(true);
-    expect(mockRepository.updateWorkflowExecution).not.toHaveBeenCalled();
   });
 
-  it('should return true when input definition has no properties', async () => {
+  it('should return true when input definition has no properties', () => {
     setInputsSchema({ required: ['name'] } as JsonModelSchemaType);
 
-    const result = await callValidate(createWorkflowExecution({ inputs: {} }));
+    const result = callValidate(createWorkflowExecution({ inputs: {} }));
 
     expect(result).toBe(true);
-    expect(mockRepository.updateWorkflowExecution).not.toHaveBeenCalled();
   });
 
-  it('validates against a typed additionalProperties schema without properties', async () => {
+  it('validates against a typed additionalProperties schema without properties', () => {
     setInputsSchema({
       type: 'object',
       additionalProperties: { type: 'string' },
       required: ['token'],
     } as JsonModelSchemaType);
 
-    await expect(callValidate(createWorkflowExecution({ inputs: { token: 'abc' } }))).resolves.toBe(
-      true
-    );
-    await expect(callValidate(createWorkflowExecution({ inputs: { token: 1 } }))).resolves.toBe(
-      false
-    );
-    await expect(callValidate(createWorkflowExecution({ inputs: {} }))).resolves.toBe(false);
-    expect(mockRepository.updateWorkflowExecution).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        status: ExecutionStatus.FAILED,
-        error: expect.objectContaining({ message: expect.stringContaining('token') }),
-      })
-    );
+    expect(callValidate(createWorkflowExecution({ inputs: { token: 'abc' } }))).toBe(true);
+    expect(callValidate(createWorkflowExecution({ inputs: { token: 1 } }))).toBe(false);
+    const execution = createWorkflowExecution({ inputs: {} });
+    expect(callValidate(execution)).toBe(false);
+    expectFailed(execution, 'token');
   });
 
-  it('should return true when all required inputs are provided', async () => {
+  it('should return true when all required inputs are provided', () => {
     setInputsSchema({
       properties: {
         name: { type: 'string' },
@@ -138,15 +124,12 @@ describe('validateWorkflowInputs', () => {
       required: ['name'],
     });
 
-    const result = await callValidate(
-      createWorkflowExecution({ inputs: { name: 'hello', count: 5 } })
-    );
+    const result = callValidate(createWorkflowExecution({ inputs: { name: 'hello', count: 5 } }));
 
     expect(result).toBe(true);
-    expect(mockRepository.updateWorkflowExecution).not.toHaveBeenCalled();
   });
 
-  it('should return true when optional inputs are omitted', async () => {
+  it('should return true when optional inputs are omitted', () => {
     setInputsSchema({
       properties: {
         name: { type: 'string' },
@@ -155,12 +138,12 @@ describe('validateWorkflowInputs', () => {
       required: ['name'],
     });
 
-    const result = await callValidate(createWorkflowExecution({ inputs: { name: 'hello' } }));
+    const result = callValidate(createWorkflowExecution({ inputs: { name: 'hello' } }));
 
     expect(result).toBe(true);
   });
 
-  it('should return true when a required input has a default and is not provided', async () => {
+  it('should return true when a required input has a default and is not provided', () => {
     setInputsSchema({
       properties: {
         name: { type: 'string', default: 'default-name' },
@@ -168,12 +151,12 @@ describe('validateWorkflowInputs', () => {
       required: ['name'],
     });
 
-    const result = await callValidate(createWorkflowExecution({ inputs: {} }));
+    const result = callValidate(createWorkflowExecution({ inputs: {} }));
 
     expect(result).toBe(true);
   });
 
-  it('should return false and mark execution as FAILED when a required input is missing', async () => {
+  it('should return false and mark execution as FAILED when a required input is missing', () => {
     setInputsSchema({
       properties: {
         name: { type: 'string' },
@@ -181,18 +164,11 @@ describe('validateWorkflowInputs', () => {
       required: ['name'],
     });
 
-    const result = await callValidate(createWorkflowExecution({ inputs: {} }));
+    const execution = createWorkflowExecution({ inputs: {} });
+    const result = callValidate(execution);
 
     expect(result).toBe(false);
-    expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith({
-      id: executionId,
-      status: ExecutionStatus.FAILED,
-      finishedAt: expect.any(String),
-      error: {
-        type: 'InputValidationError',
-        message: expect.stringContaining('Workflow input validation failed'),
-      },
-    });
+    expectFailed(execution, 'Workflow input validation failed');
   });
 
   describe('with if/then/else rules', () => {
@@ -209,31 +185,25 @@ describe('validateWorkflowInputs', () => {
       },
     } as JsonModelSchemaType;
 
-    it('fails the run when a field that the active branch requires is missing', async () => {
+    it('fails the run when a field that the active branch requires is missing', () => {
       setInputsSchema(conditionalSchema);
 
-      const result = await callValidate(createWorkflowExecution({ inputs: { kind: 'bug' } }));
+      const execution = createWorkflowExecution({ inputs: { kind: 'bug' } });
 
-      expect(result).toBe(false);
-      expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: ExecutionStatus.FAILED,
-          error: expect.objectContaining({ message: expect.stringContaining('steps') }),
-        })
-      );
+      expect(callValidate(execution)).toBe(false);
+      expectFailed(execution, 'steps');
     });
 
-    it('passes when the branch does not apply, and fills the defaults of an active branch', async () => {
+    it('passes when the branch does not apply, and fills the defaults of an active branch', () => {
       setInputsSchema(conditionalSchema);
-      expect(await callValidate(createWorkflowExecution({ inputs: { kind: 'idea' } }))).toBe(true);
-      expect(mockRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+      expect(callValidate(createWorkflowExecution({ inputs: { kind: 'idea' } }))).toBe(true);
 
       const execution = createWorkflowExecution({ inputs: { kind: 'bug', steps: 'open it' } });
-      expect(await callValidate(execution)).toBe(true);
+      expect(callValidate(execution)).toBe(true);
       expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
     });
 
-    it('picks the branch from the rendered default of the checked field', async () => {
+    it('picks the branch from the rendered default of the checked field', () => {
       setInputsSchema({
         ...conditionalSchema,
         properties: { kind: { type: 'string', default: '{{ consts.default_kind }}' } },
@@ -248,11 +218,11 @@ describe('validateWorkflowInputs', () => {
         }
       );
 
-      expect(await callValidate(execution)).toBe(true);
+      expect(callValidate(execution)).toBe(true);
       expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
     });
 
-    it('applies a branch default over the default of the root field', async () => {
+    it('applies a branch default over the default of the root field', () => {
       setInputsSchema({
         ...conditionalSchema,
         properties: {
@@ -262,11 +232,11 @@ describe('validateWorkflowInputs', () => {
       } as JsonModelSchemaType);
       const execution = createWorkflowExecution({ inputs: { kind: 'bug', steps: 'open it' } });
 
-      expect(await callValidate(execution)).toBe(true);
+      expect(callValidate(execution)).toBe(true);
       expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
     });
 
-    it('picks again when a branch default matches the `if` of another rule', async () => {
+    it('picks again when a branch default matches the `if` of another rule', () => {
       setInputsSchema({
         properties: {
           kind: { type: 'string' },
@@ -286,11 +256,11 @@ describe('validateWorkflowInputs', () => {
       } as JsonModelSchemaType);
       const execution = createWorkflowExecution({ inputs: { kind: 'bug' } });
 
-      expect(await callValidate(execution)).toBe(true);
+      expect(callValidate(execution)).toBe(true);
       expect(execution.context.inputs).toEqual({ kind: 'bug', severity: 'low', priority: 'p3' });
     });
 
-    it('renders an expression in a field that only the active branch declares', async () => {
+    it('renders an expression in a field that only the active branch declares', () => {
       setInputsSchema(conditionalSchema);
       const execution = createWorkflowExecution(
         { inputs: { kind: 'bug', steps: '${{ consts.steps }}' } },
@@ -303,42 +273,20 @@ describe('validateWorkflowInputs', () => {
         }
       );
 
-      expect(await callValidate(execution)).toBe(true);
+      expect(callValidate(execution)).toBe(true);
       expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
     });
 
-    it('drops the value of a field that only an inactive branch declares', async () => {
+    it('drops the value of a field that only an inactive branch declares', () => {
       setInputsSchema(conditionalSchema);
       const execution = createWorkflowExecution({ inputs: { kind: 'idea', steps: 'open it' } });
 
-      expect(await callValidate(execution)).toBe(true);
+      expect(callValidate(execution)).toBe(true);
       expect(execution.context.inputs).toEqual({ kind: 'idea' });
     });
   });
 
-  it('refreshes a failed concurrency-group execution so the next admission does not count it', async () => {
-    setInputsSchema({
-      properties: {
-        name: { type: 'string' },
-      },
-      required: ['name'],
-    });
-
-    const result = await callValidate(
-      createWorkflowExecution({ inputs: {} }, { concurrencyGroupKey: 'group-a' })
-    );
-
-    expect(result).toBe(false);
-    expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: executionId,
-        status: ExecutionStatus.FAILED,
-      }),
-      { refresh: true }
-    );
-  });
-
-  it('should return false and mark execution as FAILED on type mismatch', async () => {
+  it('should return false and mark execution as FAILED on type mismatch', () => {
     setInputsSchema({
       properties: {
         count: { type: 'number' },
@@ -346,20 +294,13 @@ describe('validateWorkflowInputs', () => {
       required: ['count'],
     });
 
-    const result = await callValidate(
-      createWorkflowExecution({ inputs: { count: 'not-a-number' } })
-    );
+    const execution = createWorkflowExecution({ inputs: { count: 'not-a-number' } });
 
-    expect(result).toBe(false);
-    expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: executionId,
-        status: ExecutionStatus.FAILED,
-      })
-    );
+    expect(callValidate(execution)).toBe(false);
+    expectFailed(execution, 'count');
   });
 
-  it('should return false on invalid enum value', async () => {
+  it('should return false on invalid enum value', () => {
     setInputsSchema({
       properties: {
         severity: { type: 'string', enum: ['low', 'medium', 'high'] },
@@ -367,20 +308,13 @@ describe('validateWorkflowInputs', () => {
       required: ['severity'],
     });
 
-    const result = await callValidate(
-      createWorkflowExecution({ inputs: { severity: 'critical' } })
-    );
+    const execution = createWorkflowExecution({ inputs: { severity: 'critical' } });
 
-    expect(result).toBe(false);
-    expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: ExecutionStatus.FAILED,
-        error: expect.objectContaining({ type: 'InputValidationError' }),
-      })
-    );
+    expect(callValidate(execution)).toBe(false);
+    expectFailed(execution, 'severity');
   });
 
-  it('should return true with valid enum value', async () => {
+  it('should return true with valid enum value', () => {
     setInputsSchema({
       properties: {
         severity: { type: 'string', enum: ['low', 'medium', 'high'] },
@@ -388,12 +322,12 @@ describe('validateWorkflowInputs', () => {
       required: ['severity'],
     });
 
-    const result = await callValidate(createWorkflowExecution({ inputs: { severity: 'medium' } }));
+    const result = callValidate(createWorkflowExecution({ inputs: { severity: 'medium' } }));
 
     expect(result).toBe(true);
   });
 
-  it('should apply defaults before validation', async () => {
+  it('should apply defaults before validation', () => {
     setInputsSchema({
       properties: {
         name: { type: 'string' },
@@ -402,12 +336,12 @@ describe('validateWorkflowInputs', () => {
       required: ['name', 'greeting'],
     });
 
-    const result = await callValidate(createWorkflowExecution({ inputs: { name: 'test' } }));
+    const result = callValidate(createWorkflowExecution({ inputs: { name: 'test' } }));
 
     expect(result).toBe(true);
   });
 
-  it('should render default input values before validation', async () => {
+  it('should render default input values before validation', () => {
     setInputsSchema({
       properties: {
         name: { type: 'string', default: '{{ consts.default_name }}' },
@@ -427,17 +361,13 @@ describe('validateWorkflowInputs', () => {
       }
     );
 
-    const result = await callValidate(workflowExecution);
+    const result = callValidate(workflowExecution);
 
     expect(result).toBe(true);
     expect(workflowExecution.context.inputs).toEqual({ name: 'rendered-name' });
-    expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith({
-      id: executionId,
-      context: { inputs: { name: 'rendered-name' } },
-    });
   });
 
-  it('should persist dynamic default input values once before runtime', async () => {
+  it('should render dynamic default input values once before runtime', () => {
     setInputsSchema({
       properties: {
         time: { type: 'string', default: '{{ now }}' },
@@ -447,19 +377,15 @@ describe('validateWorkflowInputs', () => {
 
     const workflowExecution = createWorkflowExecution({ inputs: {} });
 
-    const result = await callValidate(workflowExecution);
+    const result = callValidate(workflowExecution);
 
     const renderedTime = workflowExecution.context.inputs?.time;
     expect(result).toBe(true);
     expect(renderedTime).toEqual(expect.any(String));
     expect(renderedTime).not.toBe('{{ now }}');
-    expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith({
-      id: executionId,
-      context: { inputs: { time: renderedTime } },
-    });
   });
 
-  it('should render explicit expressions in provided input values before validation', async () => {
+  it('should render explicit expressions in provided input values before validation', () => {
     setInputsSchema({
       properties: {
         severity: { type: 'string', enum: ['low', 'medium', 'high'] },
@@ -480,14 +406,10 @@ describe('validateWorkflowInputs', () => {
       }
     );
 
-    const result = await callValidate(workflowExecution);
+    const result = callValidate(workflowExecution);
 
     expect(result).toBe(true);
     expect(workflowExecution.context.inputs).toEqual({ severity: 'high' });
-    expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith({
-      id: executionId,
-      context: { inputs: { severity: 'high' } },
-    });
   });
 
   describe('provided expression rule', () => {
@@ -496,7 +418,7 @@ describe('validateWorkflowInputs', () => {
       nested: [{ value: '${{ consts.api_token }}' }],
     };
 
-    const validateWithTriggeredBy = async (triggeredBy: string | undefined) => {
+    const validateWithTriggeredBy = (triggeredBy: string | undefined) => {
       setInputsSchema({
         properties: {
           summary: { type: 'string' },
@@ -513,12 +435,12 @@ describe('validateWorkflowInputs', () => {
           },
         }
       );
-      const result = await callValidate(workflowExecution);
+      const result = callValidate(workflowExecution);
       return { result, inputs: workflowExecution.context.inputs };
     };
 
-    it('evaluates a provided expression for a manual run', async () => {
-      const { result, inputs } = await validateWithTriggeredBy('manual');
+    it('evaluates a provided expression for a manual run', () => {
+      const { result, inputs } = validateWithTriggeredBy('manual');
 
       expect(result).toBe(true);
       expect(inputs).toEqual({ summary: 'secret-value', nested: [{ value: 'secret-value' }] });
@@ -532,15 +454,14 @@ describe('validateWorkflowInputs', () => {
       'agent-builder-hook',
       'cases.caseCreated',
       undefined,
-    ])('keeps a provided expression as a literal string for triggeredBy %s', async (source) => {
-      const { result, inputs } = await validateWithTriggeredBy(source);
+    ])('keeps a provided expression as a literal string for triggeredBy %s', (source) => {
+      const { result, inputs } = validateWithTriggeredBy(source);
 
       expect(result).toBe(true);
       expect(inputs).toEqual(expressionInputs);
-      expect(mockRepository.updateWorkflowExecution).not.toHaveBeenCalled();
     });
 
-    it('renders author defaults for a child run', async () => {
+    it('renders author defaults for a child run', () => {
       setInputsSchema({
         properties: {
           summary: { type: 'string' },
@@ -558,16 +479,16 @@ describe('validateWorkflowInputs', () => {
         }
       );
 
-      await callValidate(workflowExecution);
+      callValidate(workflowExecution);
 
-      expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith({
-        id: executionId,
-        context: { inputs: { summary: '${{ consts.label }}', label: 'from-author' } },
+      expect(workflowExecution.context.inputs).toEqual({
+        summary: '${{ consts.label }}',
+        label: 'from-author',
       });
     });
   });
 
-  it('should preserve provided values that resemble Liquid templates', async () => {
+  it('should preserve provided values that resemble Liquid templates', () => {
     setInputsSchema({
       properties: {
         field_syntax_markdown: { type: 'string' },
@@ -584,14 +505,13 @@ describe('validateWorkflowInputs', () => {
     };
     const workflowExecution = createWorkflowExecution({ inputs });
 
-    const result = await callValidate(workflowExecution);
+    const result = callValidate(workflowExecution);
 
     expect(result).toBe(true);
     expect(workflowExecution.context.inputs).toEqual(inputs);
-    expect(mockRepository.updateWorkflowExecution).not.toHaveBeenCalled();
   });
 
-  it('should preserve nested provided data while rendering explicit expressions', async () => {
+  it('should preserve nested provided data while rendering explicit expressions', () => {
     setInputsSchema({
       properties: {
         attack_discoveries: {
@@ -624,7 +544,7 @@ describe('validateWorkflowInputs', () => {
       }
     );
 
-    const result = await callValidate(workflowExecution);
+    const result = callValidate(workflowExecution);
 
     expect(result).toBe(true);
     expect(workflowExecution.context.inputs).toEqual({
@@ -637,7 +557,7 @@ describe('validateWorkflowInputs', () => {
     });
   });
 
-  it('should return false and mark execution as FAILED when a default input template is invalid', async () => {
+  it('should return false and mark execution as FAILED when a default input template is invalid', () => {
     setInputsSchema({
       properties: {
         name: { type: 'string', default: '{{ consts.default_name | missing_filter }}' },
@@ -645,58 +565,30 @@ describe('validateWorkflowInputs', () => {
       required: ['name'],
     });
 
-    const result = await callValidate(
-      createWorkflowExecution(
-        { inputs: {} },
-        {
-          workflowDefinition: {
-            ...stubWorkflowExecution.workflowDefinition,
-            consts: {
-              default_name: 'rendered-name',
-            },
+    const execution = createWorkflowExecution(
+      { inputs: {} },
+      {
+        workflowDefinition: {
+          ...stubWorkflowExecution.workflowDefinition,
+          consts: {
+            default_name: 'rendered-name',
           },
-        }
-      )
+        },
+      }
     );
 
-    expect(result).toBe(false);
-    expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith({
-      id: executionId,
-      status: ExecutionStatus.FAILED,
-      finishedAt: expect.any(String),
-      error: {
-        type: 'InputValidationError',
-        message: expect.stringContaining('Workflow input validation failed'),
-      },
-    });
+    expect(callValidate(execution)).toBe(false);
+    expectFailed(execution, 'Workflow input validation failed');
   });
 
-  it('should return false and log error when updateWorkflowExecution fails', async () => {
-    mockRepository.updateWorkflowExecution.mockRejectedValueOnce(new Error('ES unavailable'));
-
-    setInputsSchema({
-      properties: {
-        name: { type: 'string' },
-      },
-      required: ['name'],
-    });
-
-    const result = await callValidate(createWorkflowExecution({ inputs: {} }));
-
-    expect(result).toBe(false);
-    expect(mockLogger.error).toHaveBeenCalledWith(
-      expect.stringContaining(`Failed to mark execution ${executionId} as FAILED`)
-    );
-  });
-
-  it('should return true when context.inputs is missing', async () => {
+  it('should return true when context.inputs is missing', () => {
     setInputsSchema({
       properties: {
         optionalField: { type: 'string' },
       },
     });
 
-    const result = await callValidate(createWorkflowExecution());
+    const result = callValidate(createWorkflowExecution());
 
     expect(result).toBe(true);
   });
