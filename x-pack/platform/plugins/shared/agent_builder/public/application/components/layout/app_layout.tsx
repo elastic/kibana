@@ -15,7 +15,10 @@ import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { isMac } from '@kbn/shared-ux-utility';
 
 import { useKibana } from '../../hooks/use_kibana';
+import { useIsHostedAppPath } from '../../hooks/use_hosted_apps';
 import { useSidebarCollapsed } from '../../hooks/use_sidebar_collapsed';
+
+import { AgentsHeader } from './agents_header';
 
 import {
   CONDENSED_SIDEBAR_WIDTH,
@@ -33,6 +36,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     services: { analytics },
   } = useKibana();
   const [isCondensed, setIsCondensed] = useSidebarCollapsed();
+  const isHostedAppPath = useIsHostedAppPath();
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
@@ -62,8 +66,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     }
   `;
 
+  // A hosted app scrolls with the page, as it does as an app of its own. Its sticky header needs
+  // the page to be the nearest scroll container.
   const contentStyles = css`
-    overflow: auto;
+    overflow: ${isHostedAppPath ? 'visible' : 'auto'};
     background-color: ${euiTheme.colors.backgroundBasePlain};
   `;
 
@@ -87,6 +93,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         }}
       >
         <KibanaPageTemplate.Section paddingSize="none" grow={true} css={contentStyles}>
+          <AgentsHeader />
           {children}
         </KibanaPageTemplate.Section>
       </KibanaPageTemplate>

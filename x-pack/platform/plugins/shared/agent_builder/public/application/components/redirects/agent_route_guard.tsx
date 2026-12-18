@@ -29,7 +29,7 @@ export const AgentRouteGuard: React.FC<React.PropsWithChildren<{}>> = ({ childre
     currentAgentId &&
     currentAgentId !== effectiveDefaultAgentId
   ) {
-    return <Redirect to={appPaths.agent.root({ agentId: effectiveDefaultAgentId })} />;
+    return <Redirect to={appPaths.agent.conversations.new({ agentId: effectiveDefaultAgentId })} />;
   }
 
   return <>{children}</>;

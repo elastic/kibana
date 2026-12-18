@@ -13,17 +13,12 @@ import { EuiFlexGroup, EuiPanel } from '@elastic/eui';
 import { css } from '@emotion/react';
 
 import { storageKeys } from '../../../storage_keys';
-import {
-  getSidebarViewForRoute,
-  getAgentIdFromPath,
-  getPathWithSwitchedAgent,
-} from '../../../route_config';
+import { getChatAgentIdFromPath, getPathWithSwitchedAgent } from '../../../route_config';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
 import { getLastAgentId } from '../../../hooks/use_last_agent_id';
 import { useActiveSpaceId } from '../../../context/active_space_context';
 import { useValidateAgentId } from '../../../hooks/agents/use_validate_agent_id';
 import { ConversationSidebarView } from './views/conversation_view';
-import { ManageSidebarView } from './views/manage_view';
 import { SidebarHeader } from './shared/sidebar_header';
 
 export const SIDEBAR_WIDTH = 300;
@@ -39,23 +34,22 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
   onToggleCondensed,
 }) => {
   const location = useLocation();
-  const sidebarView = getSidebarViewForRoute(location.pathname);
-  const agentIdFromUrl = getAgentIdFromPath(location.pathname);
+  const agentIdFromUrl = getChatAgentIdFromPath(location.pathname);
   const spaceId = useActiveSpaceId();
   const [, setStoredAgentId] = useLocalStorage<string>(storageKeys.getAgentIdKey(spaceId));
   const { isFetched: isAgentsFetched } = useAgentBuilderAgents();
   const validateAgentId = useValidateAgentId();
 
   useEffect(() => {
-    // Only persist agent ID when it's explicitly in the URL path
+    // Only persist agent ID when it's explicitly in the path of a chat
     if (isAgentsFetched && agentIdFromUrl && validateAgentId(agentIdFromUrl)) {
       setStoredAgentId(agentIdFromUrl);
     }
   }, [isAgentsFetched, agentIdFromUrl, validateAgentId, setStoredAgentId]);
 
   const getNavigationPath = useCallback(
-    (newAgentId: string) => getPathWithSwitchedAgent(location.pathname, newAgentId),
-    [location.pathname]
+    (newAgentId: string) => getPathWithSwitchedAgent(newAgentId),
+    []
   );
 
   const sidebarStyles = css`
@@ -82,7 +76,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
       aria-label="Agent Builder navigation"
     >
       <SidebarHeader
-        sidebarView={sidebarView}
+        sidebarView="conversation"
         agentId={agentIdFromUrl ?? getLastAgentId()}
         getNavigationPath={getNavigationPath}
         isCondensed={isCondensed}
@@ -90,8 +84,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
       />
       {!isCondensed && (
         <EuiFlexGroup css={sidebarContentStyles}>
-          {sidebarView === 'conversation' && <ConversationSidebarView />}
-          {sidebarView === 'manage' && <ManageSidebarView pathname={location.pathname} />}
+          <ConversationSidebarView />
         </EuiFlexGroup>
       )}
     </EuiPanel>

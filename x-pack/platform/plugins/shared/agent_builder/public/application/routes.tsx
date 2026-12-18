@@ -13,11 +13,15 @@ import { TrackApplicationView } from '@kbn/usage-collection-plugin/public';
 
 import { AppLayout } from './components/layout/app_layout';
 import { RootRedirect } from './components/redirects/root_redirect';
+import { LegacyManageRedirect } from './components/redirects/legacy_manage_redirect';
+import { DroppedAgentPageRedirect } from './components/redirects/dropped_agent_page_redirect';
 import { LegacyConversationRedirect } from './components/redirects/legacy_conversation_redirect';
 import { AgentRouteGuard } from './components/redirects/agent_route_guard';
+import { HostedAppRoute } from './components/hosted_app/hosted_app_route';
 import { getEnabledRoutes, getViewIdForPathname } from './route_config';
 import { useRouteAccessConfig } from './hooks/use_route_access_config';
 import { useKibana } from './hooks/use_kibana';
+import { useHostedApps } from './hooks/use_hosted_apps';
 
 export const AgentBuilderRoutes: React.FC<{}> = () => {
   const routeAccessConfig = useRouteAccessConfig();
@@ -27,6 +31,7 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
   } = useKibana();
 
   const enabledRoutes = useMemo(() => getEnabledRoutes(routeAccessConfig), [routeAccessConfig]);
+  const hostedApps = useHostedApps();
 
   const viewId = useMemo(
     () => getViewIdForPathname(pathname, enabledRoutes),
@@ -47,18 +52,30 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
             </Route>
           ))}
 
+          {/* Apps hosted inside Arc - each owns every path below its own segment */}
+          {hostedApps.map((app) => (
+            <Route key={app.id} path={`/${app.id}`}>
+              <HostedAppRoute app={app} />
+            </Route>
+          ))}
+
           {/* Legacy routes - redirect to new structure */}
           <Route path="/conversations/:conversationId">
             <LegacyConversationRedirect />
           </Route>
 
-          {/* Redirect /agents to /agents/:lastAgentId */}
-          <Route path="/agents" exact>
-            <RootRedirect />
+          {/* Per-agent pages that no longer exist - redirect to the agent page */}
+          <Route path="/agents/:agentId/:page(overview|skills|plugins|connectors|tools)" exact>
+            <DroppedAgentPageRedirect />
           </Route>
 
-          {/* Root route - redirect to last used agent */}
-          <Route path="/" exact>
+          {/* Old /manage/* paths reached through links built from the app id */}
+          <Route path="/manage">
+            <LegacyManageRedirect />
+          </Route>
+
+          {/* Root and unknown paths - redirect to the last used agent's new chat */}
+          <Route>
             <RootRedirect />
           </Route>
         </Routes>

@@ -117,6 +117,7 @@ const createStartContractMock = (): AgentBuilderPluginStartMock => {
     conversationEvents: createConversationEventsStartMock(),
     tools: createToolStartMock(),
     conversations: createConversationsStartMock(),
+    hostedApps: { register: jest.fn() },
     events: {
       chat$: EMPTY,
       getChatEvents$: jest.fn().mockReturnValue(EMPTY),

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppMountParameters, CoreStart } from '@kbn/core/public';
+import type { AppMountParameters, ChromeBreadcrumb, CoreStart } from '@kbn/core/public';
 import type { CloudStart } from '@kbn/cloud-plugin/public';
 import type { ConsolePluginStart } from '@kbn/console-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
@@ -14,6 +14,7 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
+import type { HostedAppRegistration } from '@kbn/agent-builder-browser';
 import type { AiIndexHttpItem, GetAiIndexResponse } from '../common/http_api/ai_indices';
 import type { ContextEngineAppChromeAdapter } from './app_chrome_adapter';
 
@@ -73,6 +74,8 @@ export interface ContextEnginePluginSetup {
 export interface ContextEnginePluginStart {
   /** Registers suggest-automation hooks used by the Context Engine UI. */
   registerAgentBuilderIntegration: (integration: AgentBuilderIntegration) => void;
+  /** Context's pages, for registering with Arc, which hosts them. */
+  hostedApp: HostedAppRegistration;
 }
 
 export interface ContextEngineSetupDependencies {
@@ -88,8 +91,17 @@ export interface ContextEngineStartDependencies {
   spaces?: SpacesPluginStart;
 }
 
+/** The Kibana app Context's pages render in, and their path inside it. */
+export interface ContextEngineHost {
+  appId: string;
+  basePath: string;
+  /** Sets the breadcrumbs below the host's root crumb. */
+  setBreadcrumbs: (breadcrumbs: ChromeBreadcrumb[]) => void;
+}
+
 export interface ContextEngineServicesContextDeps {
   history: AppMountParameters['history'];
+  host: ContextEngineHost;
   appChrome?: ContextEngineAppChromeAdapter;
 }
 
