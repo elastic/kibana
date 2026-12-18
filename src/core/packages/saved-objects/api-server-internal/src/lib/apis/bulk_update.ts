@@ -327,8 +327,9 @@ export const performBulkUpdate = async <T>(
         return left({ id, type, error: errorContent(olsError) });
       }
 
-      // With OLS, or when the update keeps a stored ACL, the update is bound to the document it
-      // read, so that it never writes back access that was changed in between.
+      // With OLS, on a type with an access policy, or when the document has an ACL, the update is
+      // bound to the document it read, so that it never writes back or erases access that was
+      // changed in between.
       let writeVersion;
       try {
         writeVersion = olsHelper.getWriteVersion({

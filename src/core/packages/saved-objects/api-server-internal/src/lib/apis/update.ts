@@ -363,8 +363,9 @@ export const executeUpdate = async <T>(
       migratedUpdatedSavedObjectDoc as SavedObjectSanitizedDoc
     );
 
-    // With OLS, or when the update keeps a stored ACL, the update is bound to the document it read,
-    // so that it never writes back access that was changed in between.
+    // With OLS, on a type with an access policy, or when the document has an ACL, the update is
+    // bound to the document it read, so that it never writes back or erases access that was changed
+    // in between.
     const { versionProperties, isBound } = olsHelper.getWriteVersion({
       type,
       id,
