@@ -35,8 +35,10 @@ Get Indicator
     - **Section** (optional): Specific section to retrieve (default `general`). IP addresses have `general`, `reputation`, `geo`, `malware`, `url_list`, and `passive_dns`; domains and hostnames have the same sections except `reputation`; URLs have `general` and `url_list`; file hashes have `general` and `analysis`.
 
 Search Pulses
-:   Search all public threat pulses (threat intelligence reports), or list the pulses you subscribe to when no query is given.  
-    - **Query** (optional): Search query string.  
+:   Search for threat pulses (threat intelligence reports).  
+    - **Query** (optional): Search query string. What it searches depends on your version:
+        - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` All public pulses. Without a query, the action lists the pulses you subscribe to.
+        - {applies_to}`stack: preview 9.3-9.6` Only the pulses you subscribe to.  
     - **Page** (optional): Page number (default 1).  
     - **Limit** (optional): Results per page (1-100, default 20).
 
