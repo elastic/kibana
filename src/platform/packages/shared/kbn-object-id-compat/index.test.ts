@@ -12,7 +12,8 @@ import { legacyObjectId } from '.';
 describe('legacyObjectId', () => {
   // Captured with object-hash 3.0.0 before removal. Never regenerate from the replacement.
   const shared = { a: 3 };
-  const examples: Array<[object, string]> = [
+  const examples: Array<[object | string, string]> = [
+    ['{"field-💥":{"type":"keyword"}}', 'a32bae650013ea79c2b81c5366afb49a191ec6a8'],
     [{}, '323217f643c3e3f1fe7532e72ac01bb0748c97be'],
     [{ type: 'foo', id: 'abc' }, '910cb5db72d1c708d2f8f0fb832149aa43f96329'],
     [['a', 1, undefined, null, false, '💥'], '23badc88b628aac7dfa295ca504e2a91a5bcf301'],

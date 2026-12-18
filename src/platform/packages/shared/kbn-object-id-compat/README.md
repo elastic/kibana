@@ -10,6 +10,7 @@ The helper still requires SHA-1. Removing the package does not make these paths 
 
 | Consumer | What depends on the ID |
 | --- | --- |
+| Storage adapter | Old and new nodes must compute the same `_meta.version` from the serialized schema. Otherwise, they repeatedly rewrite unchanged templates and mappings during rolling upgrades. |
 | Security detection rules | Event IDs prevent duplicate alerts. Instance IDs group suppressed alerts across rule runs. |
 | Alerting v2 | Action group IDs link alerts to notification history and determine when to notify again. |
 | Streams | Content packs and attachment links use these IDs as document keys. |
@@ -27,8 +28,6 @@ ES|QL views now keep projected columns named `__proto__` as ordinary data. Evide
 ## Where the old format was unnecessary
 
 APM and UX request caches, the MCP tool cache, and APM connection statistics now use SHA-256. APM also writes SHA-256 version tags (ETags) when users save agent configurations. Agents can still report stored ETags from earlier releases. The first save after an upgrade changes the ETag even if the configuration stays the same.
-
-The storage adapter updates the index template and mapping in place without reindexing. During a rolling upgrade, old and new nodes can repeatedly replace each other’s schema version. These extra updates stop once all nodes use the same version.
 
 Security privilege notices use SHA-256 in the browser. A previously dismissed notice can reappear once after an upgrade. New dismissals still apply only to the same set of missing privileges.
 

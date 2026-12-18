@@ -54,7 +54,7 @@ function* children(hash: Hash, value: object): Generator<unknown> {
 }
 
 /** Reproduces existing object-hash v3 IDs for plain data only, never for new IDs or security decisions. */
-export const legacyObjectId = (input: object): string => {
+export const legacyObjectId = (input: object | string): string => {
   const hash = createHash('sha1');
   const seen = new Map<object, number>();
   const stack: Array<Iterator<unknown>> = [[input].values()];
