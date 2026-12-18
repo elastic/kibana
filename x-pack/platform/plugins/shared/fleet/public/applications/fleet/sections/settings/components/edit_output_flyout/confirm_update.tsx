@@ -84,13 +84,13 @@ const ConfirmDescription: React.FunctionComponent<ConfirmDescriptionProps> = ({
           title={
             <FormattedMessage
               id="xpack.fleet.settings.updateOutput.warningTitle"
-              defaultMessage="Logstash output for agent integration is not supported for fleet server and synthetics."
+              defaultMessage="Logstash output for agent integration is not supported for fleet server, synthetics and APM."
             />
           }
           text={
             <FormattedMessage
               id="xpack.fleet.settings.updateOutput.warningMessage"
-              defaultMessage="Fleet server and synthetics policies will keep using the existing ES output."
+              defaultMessage="Fleet server and synthetics policies will keep using the existing ES output. Agent policies with the APM integration cannot use a Logstash output."
             />
           }
         />
