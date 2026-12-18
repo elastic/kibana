@@ -41,7 +41,10 @@ const TOP_EVIDENCE = 5;
 /** The longest error message a step lists. */
 const MAX_MESSAGE_LENGTH = 300;
 
-/** The most events the evidence query reads: those of `JOURNEY_EVIDENCE_SESSIONS` sessions. */
+/**
+ * The most events the evidence query reads, of up to `JOURNEY_EVIDENCE_SESSIONS` sessions. A read
+ * that reaches it leaves out the sessions it did not read in full (`isSessionReadOf`).
+ */
 export const STEP_EVIDENCE_ROWS = 10_000;
 
 const EVIDENCE_EVENTS = [
@@ -70,7 +73,7 @@ const texts = (values: readonly string[]): string => values.map(escapeStringValu
 
 /**
  * The JS errors, frustration signals, LCPs and INPs of `sessionIds`, each with the page it happened
- * on as a step, oldest first.
+ * on as a step: session by session, so a capped read loses whole sessions, each oldest first.
  */
 export const stepEvidenceQuery = ({
   serviceName,
@@ -95,7 +98,7 @@ export const stepEvidenceQuery = ({
           vital = TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})),
           vital_value = TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD})`,
       `| WHERE event != ${escapeStringValue(EVENT_WEB_VITAL)} OR vital IN ("lcp", "inp")`,
-      `| SORT @timestamp ASC`,
+      `| SORT session ASC, @timestamp ASC`,
       `| LIMIT ${STEP_EVIDENCE_ROWS}`,
       `| KEEP session, @timestamp, step, event, error_type, error_message, selector, vital, vital_value`,
     ].join('\n')
@@ -104,6 +107,21 @@ export const stepEvidenceQuery = ({
 /** The sessions whose evidence is read: a session's visits all count, of at most this many. */
 export const evidenceSessionsOf = (visits: readonly StepVisit[]): string[] =>
   [...new Set(visits.map(({ session }) => session))].slice(0, JOURNEY_EVIDENCE_SESSIONS);
+
+/**
+ * Whether the evidence query's rows hold all of a session's events. The query reads the sessions
+ * in the order of their ids' bytes, as ES|QL sorts strings, so a read that reached
+ * `STEP_EVIDENCE_ROWS` holds every session before its last one in full and none of those after.
+ */
+export const isSessionReadOf = (
+  rows: readonly StepEvidenceRow[]
+): ((session: string) => boolean) => {
+  if (rows.length < STEP_EVIDENCE_ROWS) {
+    return () => true;
+  }
+  const last = Buffer.from(rows[rows.length - 1].session);
+  return (session) => Buffer.compare(Buffer.from(session), last) < 0;
+};
 
 /**
  * Whether an event happened during a visit: from its start until the session went on, on the page
@@ -163,12 +181,15 @@ export interface StepEvidence {
   frustratedSessions: Set<string>;
 }
 
-/** What the visits' sessions ran into while on their step, from `stepEvidenceQuery`'s rows. */
+/**
+ * What the visits' sessions ran into while on their step, from `stepEvidenceQuery`'s rows. Only the
+ * sessions the rows hold in full count, so a capped read shrinks the sample, not the shares.
+ */
 export const toStepEvidence = (
   visits: readonly StepVisit[],
   rows: readonly StepEvidenceRow[]
 ): StepEvidence => {
-  const sessions = new Set(evidenceSessionsOf(visits));
+  const sessions = new Set(evidenceSessionsOf(visits).filter(isSessionReadOf(rows)));
   const visitsOf = new Map<string, StepVisit[]>();
   for (const visit of visits) {
     if (sessions.has(visit.session)) {

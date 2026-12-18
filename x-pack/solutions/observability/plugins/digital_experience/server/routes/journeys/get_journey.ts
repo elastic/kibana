@@ -296,6 +296,10 @@ const problemPathsOf = (
         ),
         evidenceRows
       );
+      // A capped evidence read can leave too few of them.
+      if (evidence.sessions < JOURNEY_PATH_MIN_SESSIONS) {
+        return [];
+      }
       const troubled = Math.round((paths.length * troubledSessions.size) / evidence.sessions);
       const durations = paths.flatMap(({ steps }) => {
         const own = steps.filter(({ offset }) => offsets.has(offset));
@@ -388,6 +392,9 @@ export const getJourneySignals = async ({
         return [];
       }
       const { evidence } = toStepEvidence(visits, evidenceRows);
+      if (evidence.sessions === 0) {
+        return [];
+      }
       const shareOf = (count: number, of: number) => (of > 0 ? count / of : 0);
       return [
         {

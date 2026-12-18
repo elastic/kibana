@@ -13,7 +13,13 @@ import {
   EVENT_WEB_VITAL,
 } from '../../../common/otel_data';
 import type { StepVisit } from './build_journey';
-import { stepEvidenceQuery, toStepEvidence, type StepEvidenceRow } from './step_evidence';
+import {
+  isSessionReadOf,
+  STEP_EVIDENCE_ROWS,
+  stepEvidenceQuery,
+  toStepEvidence,
+  type StepEvidenceRow,
+} from './step_evidence';
 
 const T0 = Date.parse('2026-12-17T10:00:00.000Z');
 const minute = (count: number) => T0 + count * 60_000;
@@ -96,6 +102,39 @@ describe('toStepEvidence', () => {
 
     expect(evidence.jsErrorSessions).toBe(1);
   });
+
+  it('leaves out the sessions a capped read did not hold in full', () => {
+    const capped = [
+      row('a', minute(2), EVENT_EXCEPTION),
+      // `b` fills the read, so some of its events, and all of `c`'s, were left out.
+      ...Array.from({ length: STEP_EVIDENCE_ROWS - 1 }, () =>
+        row('b', minute(2), EVENT_WEB_VITAL, { vital: 'lcp', vital_value: 1000 })
+      ),
+    ];
+
+    const { evidence } = toStepEvidence(visits, capped);
+
+    expect(evidence.sessions).toBe(1);
+    expect(evidence.jsErrorSessions).toBe(1);
+    expect(evidence.lcpSessions).toBe(0);
+  });
+});
+
+describe('isSessionReadOf', () => {
+  it('holds every session when the read was not capped', () => {
+    expect(isSessionReadOf([row('b', minute(1), EVENT_EXCEPTION)])('z')).toBe(true);
+  });
+
+  it('holds the sessions before the last one of a capped read, by the bytes of their ids', () => {
+    const isRead = isSessionReadOf(
+      Array.from({ length: STEP_EVIDENCE_ROWS }, () => row('｡', minute(1), EVENT_EXCEPTION))
+    );
+
+    expect(isRead('a')).toBe(true);
+    expect(isRead('｡')).toBe(false);
+    // Before U+FF61 in UTF-16, as JavaScript compares strings, but after it in UTF-8, as ES|QL does.
+    expect(isRead('\u{1f600}')).toBe(false);
+  });
 });
 
 describe('toStepEvidence of a click', () => {
@@ -129,5 +168,6 @@ describe('stepEvidenceQuery', () => {
     );
     expect(query).toContain('vital IN ("lcp", "inp")');
     expect(query).toContain('step = CONCAT("page:", page)');
+    expect(query).toContain('SORT session ASC, @timestamp ASC');
   });
 });

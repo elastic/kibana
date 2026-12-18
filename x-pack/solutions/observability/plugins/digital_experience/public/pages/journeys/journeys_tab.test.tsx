@@ -10,6 +10,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import {
   JOURNEY_MAX_SESSIONS,
+  JOURNEY_OTHER_NODE_ID,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
   type ApplicationJourneyStepResponse,
@@ -328,6 +329,70 @@ describe('JourneysTab', () => {
       )
     );
     expect(screen.queryByTestId('digitalExperienceJourneyStepFlyout')).not.toBeInTheDocument();
+  });
+
+  it('narrows to the other steps before the step picked with them, and keeps what it had in place', async () => {
+    const [entry] = JOURNEY.columns;
+    respondWith({
+      ...JOURNEY,
+      columns: [
+        entry,
+        {
+          offset: 1,
+          sessions: 2,
+          nodes: [{ id: JOURNEY_OTHER_NODE_ID, sessions: 2, otherSteps: 3 }],
+        },
+      ],
+      links: [{ ...JOURNEY.links[0], target: JOURNEY_OTHER_NODE_ID }],
+    });
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+    const narrowThroughEntry = async () => {
+      fireEvent.click(await screen.findByTestId(`journeyChartNode-${JOURNEY_OTHER_NODE_ID}`));
+      fireEvent.click(
+        within(await screen.findByTestId('digitalExperienceJourneyStepBeforeList')).getByTestId(
+          'digitalExperienceJourneyStepBeforeListItem'
+        )
+      );
+    };
+
+    // The server reads each node in the chart of those before it, which the other steps are of.
+    await narrowThroughEntry();
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        `[[1,"${JOURNEY_OTHER_NODE_ID}"],[0,"page:/cart"]]`
+      )
+    );
+    expect(
+      within(screen.getByTestId('digitalExperienceJourneysNarrowed'))
+        .getAllByTestId(/^digitalExperienceJourneysNarrowed-/)
+        .map((badge) => badge.getAttribute('data-test-subj'))
+    ).toEqual(['digitalExperienceJourneysNarrowed-0', 'digitalExperienceJourneysNarrowed-1']);
+
+    // Narrowing to nodes it already has leaves them where they are.
+    await narrowThroughEntry();
+    expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+      `[[1,"${JOURNEY_OTHER_NODE_ID}"],[0,"page:/cart"]]`
+    );
+  });
+
+  it('says when the badges and insights fail to load, keeps the journey, and loads them again', async () => {
+    fetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint === SIGNALS_ENDPOINT) throw new Error('The signals failed');
+      if (endpoint === STEPS_ENDPOINT) return STEPS;
+      return JOURNEY;
+    });
+    renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    expect(await screen.findByTestId('digitalExperienceJourneysSignalsError')).toHaveTextContent(
+      'Could not load the badges and insights of this journey'
+    );
+    expect(screen.getByTestId('journeyChart')).toBeInTheDocument();
+
+    respondWith(JOURNEY);
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysSignalsRetry'));
+
+    expect(await screen.findByTestId('digitalExperienceJourneysProblemPaths')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceJourneysSignalsError')).not.toBeInTheDocument();
   });
 
   it('uses typed text as a page only when it is a path, so a search never becomes the step', async () => {

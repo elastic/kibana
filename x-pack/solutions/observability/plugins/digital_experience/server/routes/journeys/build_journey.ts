@@ -211,7 +211,8 @@ const columnsOf = (paths: readonly SessionPath[], boundary: JourneyBoundary): Mo
  * A journey from its sessions' steps (`journeyQuery`'s rows): each session's path laid from the
  * anchor's column, the first of a journey that starts with it and the last of one that ends with
  * it, with the node of the sessions that ended (or started) where they did. Narrowed to the sessions
- * through each node of `through`, as the whole journey shows them.
+ * through each node of `through` in turn, each as the journey narrowed by the nodes before it shows
+ * it: the chart it was picked from, which ranks its own steps and folds the rest into one node.
  */
 export const modelJourney = (
   rows: readonly JourneySessionRow[],
@@ -222,18 +223,24 @@ export const modelJourney = (
     const path = pathOf(row, options);
     return path ? [path] : [];
   });
-  const allPaths = read.map(({ path }) => path);
   const through = options.through ?? [];
-  const wholeColumns = columnsOf(allPaths, boundary);
-  const columnAt = (offset: number) => wholeColumns.find((column) => column.offset === offset);
-  const keep = read.filter(({ path }) =>
-    through.every((node) => matchesNode(path, node, columnAt))
-  );
+  const keep = through.reduce((kept, node) => {
+    // Only the node of the other steps depends on what its chart shows.
+    const columns =
+      node.id === JOURNEY_OTHER_NODE_ID
+        ? columnsOf(
+            kept.map(({ path }) => path),
+            boundary
+          )
+        : [];
+    const columnAt = (offset: number) => columns.find((column) => column.offset === offset);
+    return kept.filter(({ path }) => matchesNode(path, node, columnAt));
+  }, read);
   const paths = keep.map(({ path }) => path);
   return {
     boundary,
     paths,
-    columns: through.length > 0 ? columnsOf(paths, boundary) : wholeColumns,
+    columns: columnsOf(paths, boundary),
     matchingSessions: rows[0]?.matching_sessions ?? 0,
     cappedSessions: keep.filter(({ capped }) => capped).length,
   };

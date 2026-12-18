@@ -269,6 +269,31 @@ describe('buildJourney', () => {
     expect(leftAfterOneStep.sessions).toBe(2);
     expect(ids(leftAfterOneStep)[1]).toEqual([1, [`${page('/checkout')}=1`, `${page('/home')}=1`]]);
   });
+
+  it('narrows to the other steps of the chart they were picked from', () => {
+    const times = (count: number, keys: string[]) =>
+      Array.from({ length: count }, () => session(keys.map(page)));
+    const rows = [
+      // Through `/a`, five steps of three sessions each lead, then `/q1` and `/q2`, one each.
+      ...['/p1', '/p2', '/p3', '/p4', '/p5'].flatMap((key) => times(3, ['/cart', '/a', key])),
+      ...times(1, ['/cart', '/a', '/q1']),
+      ...times(1, ['/cart', '/a', '/q2']),
+      // Through `/b`, `/q1` and `/q2` lead the whole journey's column instead.
+      ...times(10, ['/cart', '/b', '/q1']),
+      ...times(10, ['/cart', '/b', '/q2']),
+    ];
+
+    const journey = buildJourney(rows, {
+      ...STARTS_WITH_CART,
+      through: [
+        { offset: 1, id: page('/a') },
+        { offset: 2, id: JOURNEY_OTHER_NODE_ID },
+      ],
+    });
+
+    expect(journey.sessions).toBe(2);
+    expect(ids(journey)[2]).toEqual([2, [`${page('/q1')}=1`, `${page('/q2')}=1`]]);
+  });
 });
 
 describe('click and action steps', () => {

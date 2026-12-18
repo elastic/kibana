@@ -25,6 +25,7 @@ import {
   encodeJourneyStep,
   JOURNEY_MAX_SESSION_EVENTS,
   JOURNEY_MAX_SESSIONS,
+  JOURNEY_OTHER_NODE_ID,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
   type ApplicationJourneyStepsResponse,
@@ -78,6 +79,10 @@ const NO_NEIGHBORS: { before: JourneyNeighbor[]; after: JourneyNeighbor[] } = {
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.fetchErrorTitle', {
   defaultMessage: 'Could not load the journeys',
+});
+
+const SIGNALS_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.signalsErrorTitle', {
+  defaultMessage: 'Could not load the badges and insights of this journey',
 });
 
 const LOADING_LABEL = i18n.translate('xpack.digitalExperience.journeys.loading', {
@@ -185,26 +190,28 @@ function NarrowedPath({
           <strong>{NARROWED_LABEL}</strong>
         </EuiText>
       </EuiFlexItem>
-      {through.map((node) => {
-        const label = labelOf(node);
-        return (
-          <EuiFlexItem grow={false} key={node.offset} css={{ maxInlineSize: '100%' }}>
-            <EuiBadge
-              color="hollow"
-              iconType="cross"
-              iconSide="right"
-              iconOnClick={() => onChange(through.filter(({ offset }) => offset !== node.offset))}
-              iconOnClickAriaLabel={i18n.translate(
-                'xpack.digitalExperience.journeys.narrowed.remove',
-                { defaultMessage: 'Remove {label}', values: { label } }
-              )}
-              data-test-subj={`digitalExperienceJourneysNarrowed-${node.offset}`}
-            >
-              {label}
-            </EuiBadge>
-          </EuiFlexItem>
-        );
-      })}
+      {[...through]
+        .sort((a, b) => a.offset - b.offset)
+        .map((node) => {
+          const label = labelOf(node);
+          return (
+            <EuiFlexItem grow={false} key={node.offset} css={{ maxInlineSize: '100%' }}>
+              <EuiBadge
+                color="hollow"
+                iconType="cross"
+                iconSide="right"
+                iconOnClick={() => onChange(through.filter(({ offset }) => offset !== node.offset))}
+                iconOnClickAriaLabel={i18n.translate(
+                  'xpack.digitalExperience.journeys.narrowed.remove',
+                  { defaultMessage: 'Remove {label}', values: { label } }
+                )}
+                data-test-subj={`digitalExperienceJourneysNarrowed-${node.offset}`}
+              >
+                {label}
+              </EuiBadge>
+            </EuiFlexItem>
+          );
+        })}
       <EuiFlexItem grow={false}>
         <EuiButtonEmpty
           size="xs"
@@ -408,12 +415,22 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
     (node: JourneyNodeRef) => `${columnTitleOf(node.offset)}: ${describeNode(node).name}`,
     [columnTitleOf, describeNode]
   );
-  // A path or a step of the insights narrows the journey further, in place of what it had there.
+  // Nodes of the chart narrow the journey further, in place of what it had in their columns. The
+  // server reads each node against the journey narrowed by those before it, so the nodes it has
+  // keep their place, and a node of the other steps goes before the steps picked with it.
   const narrowTo = useCallback(
     (nodes: JourneyNodeRef[]) => {
-      const offsets = new Set(nodes.map(({ offset }) => offset));
+      const added = nodes.filter(
+        (node) => !through.some(({ offset, id }) => offset === node.offset && id === node.id)
+      );
+      const offsets = new Set(added.map(({ offset }) => offset));
+      const isOther = ({ id }: JourneyNodeRef) => id === JOURNEY_OTHER_NODE_ID;
       setSettings({
-        through: [...through.filter(({ offset }) => !offsets.has(offset)), ...nodes],
+        through: [
+          ...through.filter(({ offset }) => !offsets.has(offset)),
+          ...added.filter(isOther),
+          ...added.filter((node) => !isOther(node)),
+        ],
       });
     },
     [through, setSettings]
@@ -530,6 +547,22 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
         <EuiSpacer size="m" />
         {renderBody()}
       </EuiPanel>
+      {signals.error && journey.response && journey.response.sessions > 0 && (
+        <>
+          <EuiSpacer size="m" />
+          <EuiPanel hasBorder paddingSize="m">
+            <LoadErrorPrompt
+              data-test-subj="digitalExperienceJourneysSignalsError"
+              retryDataTestSubj="digitalExperienceJourneysSignalsRetry"
+              retryEbtElement={JOURNEYS_EBT_ELEMENTS.SIGNALS_RETRY}
+              title={SIGNALS_ERROR_TITLE}
+              error={signals.error}
+              onRetry={refreshSignals}
+              headingLevel="h3"
+            />
+          </EuiPanel>
+        </>
+      )}
       {signals.response &&
         journey.response &&
         journey.response.sessions > 0 &&
@@ -557,12 +590,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             through.some(({ offset, id }) => offset === selected.offset && id === selected.node.id)
               ? undefined
               : () => {
-                  setSettings({
-                    through: [
-                      ...through.filter(({ offset }) => offset !== selected.offset),
-                      { offset: selected.offset, id: selected.node.id },
-                    ],
-                  });
+                  narrowTo([{ offset: selected.offset, id: selected.node.id }]);
                   setSelected(undefined);
                 }
           }

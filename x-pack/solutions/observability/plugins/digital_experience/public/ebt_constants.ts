@@ -317,6 +317,7 @@ export const REPORTS_EBT_ELEMENTS = {
 
 export const JOURNEYS_EBT_ELEMENTS = {
   RETRY: 'journeysRetry',
+  SIGNALS_RETRY: 'journeysSignalsRetry',
   STEPS: 'journeysSteps',
   STEP_ERRORS: 'journeysStepErrors',
   STEP_TARGET: 'journeysStepTarget',
