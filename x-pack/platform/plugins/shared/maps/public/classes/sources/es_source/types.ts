@@ -17,7 +17,6 @@ import type {
   DynamicStylePropertyOptions,
   StyleMetaData,
 } from '../../../../common/descriptor_types';
-import type { IVectorStyle } from '../../styles/vector/vector_style';
 import type { IDynamicStyleProperty } from '../../styles/vector/properties/dynamic_style_property';
 
 export function isESVectorTileSource(source: ISource): boolean {
@@ -58,7 +57,7 @@ export interface IESSource extends IVectorSource {
 
   loadStylePropsMeta({
     layerName,
-    style,
+    applyGlobalTime,
     dynamicStyleProps,
     registerCancelCallback,
     sourceQuery,
@@ -68,7 +67,7 @@ export interface IESSource extends IVectorSource {
     executionContext,
   }: {
     layerName: string;
-    style: IVectorStyle;
+    applyGlobalTime: boolean;
     dynamicStyleProps: Array<IDynamicStyleProperty<DynamicStylePropertyOptions>>;
     registerCancelCallback: (callback: () => void) => void;
     sourceQuery?: Query;
