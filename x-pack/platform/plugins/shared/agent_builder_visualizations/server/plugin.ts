@@ -15,6 +15,7 @@ import type {
 import { createVisualizationAttachmentType } from './attachment_types';
 import { createVisualizationTool } from './tools/create_visualization';
 import { visualizationCreationSkill } from './skills/visualization_creation_skill';
+import { visualizationSmlType } from './sml_types/visualization';
 
 export class AgentBuilderVisualizationsPlugin implements Plugin<
   AgentBuilderVisualizationsPluginSetup,
@@ -38,6 +39,7 @@ export class AgentBuilderVisualizationsPlugin implements Plugin<
     );
     setupDeps.agentBuilder.tools.register(createVisualizationTool());
     setupDeps.agentBuilder.skills.register(visualizationCreationSkill);
+    setupDeps.agentBuilderSml.registerType(visualizationSmlType);
     return {};
   }
 

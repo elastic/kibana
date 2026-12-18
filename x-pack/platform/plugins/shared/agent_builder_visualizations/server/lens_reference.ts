@@ -13,8 +13,11 @@ import {
 } from '@kbn/lens-embeddable-utils';
 
 /**
- * Helpers for turning a stored Lens saved object into the fields of a
- * `visualization` attachment in the attachment type's by-reference `resolve()`.
+ * Shared helpers for turning a stored Lens saved object into the fields of a
+ * `visualization` attachment. Both by-reference paths — the attachment type's
+ * `resolve()` and the visualization SML type's `toAttachment()` — use these so
+ * a given Lens object always resolves to the same `visualization`,
+ * `chart_type`, and `esql`.
  */
 
 const SUPPORTED_CHART_TYPES = new Set<string>(Object.values(SupportedChartType));

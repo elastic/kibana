@@ -55,6 +55,8 @@ setup(core, { agentBuilderSml }) {
 | Plugin | Types registered |
 |--------|-----------------|
 | `agentBuilderPlatform` | `connector` |
+| `agentBuilderDashboards` | `dashboard` |
+| `agentBuilderVisualizations` | `visualization` |
 | `agentBuilderWorkflows` | `workflow` |
 | `alertingV2` | `rule`, `action_policy` |
 | `significantEvents` | `significant_event` |
