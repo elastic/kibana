@@ -14,7 +14,7 @@ import type { InvalidateAPIKeyResult } from './invalidate_api_keys';
 import { invalidateAPIKeys, invalidateUiamAPIKeys } from './invalidate_api_keys';
 import type { ApiKeyInvalidationFn, UiamApiKeyInvalidationFn } from '../invalidate_api_keys_task';
 import { UIAM_LOGS_INVALIDATE_TAGS } from '../../constants';
-import { isUsableUiamApiKey } from '../../lib/api_key_utils';
+import { getUiamApiKeySecret, isUsableUiamApiKey } from '../../lib/api_key_utils';
 
 const MAX_MISSING_KEY_RETRIES = 5;
 // A key that UIAM rejects with an error that is not handled here is logged as an error on this
@@ -40,6 +40,11 @@ interface InvalidateApiKeysAndDeleteSO {
   invalidateUiamApiKeyFn?: UiamApiKeyInvalidationFn;
   logger: Logger;
   missingApiKeyRetries: Record<string, number>;
+  /**
+   * Ids of the UIAM keys revoked so far in this run. Updated in place, so that a caller paging
+   * through pending objects can pass the same set to every call.
+   */
+  revokedUiamApiKeyIds?: Set<string>;
   savedObjectsClient: SavedObjectsClientContract;
   savedObjectType: string;
 }
@@ -49,6 +54,29 @@ export interface InvalidateApiKeysResult {
   missingApiKeyRetries: Record<string, number>;
 }
 
+interface UiamApiKeyGroup {
+  apiKeyId: string;
+  uiamApiKey: string;
+  soIds: string[];
+}
+
+// Tasks of one type share a key, so many pending objects can hold the same one. Objects are grouped
+// only when they hold the same credential: one that cannot authenticate must not stand in for
+// another that can.
+const groupUiamApiKeys = (uiamApiKeys: UiamApiKeyAndSOId[]): UiamApiKeyGroup[] => {
+  const groups = new Map<string, UiamApiKeyGroup>();
+  for (const { id, apiKeyId, uiamApiKey } of uiamApiKeys) {
+    const groupKey = JSON.stringify([apiKeyId, getUiamApiKeySecret(uiamApiKey)]);
+    const group = groups.get(groupKey);
+    if (group) {
+      group.soIds.push(id);
+    } else {
+      groups.set(groupKey, { apiKeyId, uiamApiKey, soIds: [id] });
+    }
+  }
+  return [...groups.values()];
+};
+
 export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
   apiKeyIdsToInvalidate,
   uiamApiKeysToInvalidate,
@@ -57,6 +85,7 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
   invalidateUiamApiKeyFn,
   logger,
   missingApiKeyRetries: inputRetries,
+  revokedUiamApiKeyIds = new Set<string>(),
   savedObjectsClient,
   savedObjectType,
 }: InvalidateApiKeysAndDeleteSO): Promise<InvalidateApiKeysResult> {
@@ -107,6 +136,11 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
       }
     };
 
+    const deletePendingInvalidations = async (ids: string[]) => {
+      const deleted = await Promise.all(ids.map((id) => deletePendingInvalidation(id)));
+      totalInvalidated += deleted.filter(Boolean).length;
+    };
+
     // Leaves a key for the next run when UIAM gave no answer about it. These runs are not counted,
     // so an outage is logged as an error for as long as it lasts.
     const retryUnansweredInvalidation = ({
@@ -151,96 +185,116 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
       );
     };
 
-    for (const [index, { uiamApiKey, apiKeyId, id }] of uiamApiKeysToInvalidate.entries()) {
+    let pendingInvalidationsReached = 0;
+    for (const { uiamApiKey, apiKeyId, soIds } of groupUiamApiKeys(uiamApiKeysToInvalidate)) {
       if (deadline !== undefined && Date.now() >= deadline) {
         logger.warn(
           `Stopped invalidating UIAM API keys because the run is out of time: ${
-            uiamApiKeysToInvalidate.length - index
+            uiamApiKeysToInvalidate.length - pendingInvalidationsReached
           } of ${uiamApiKeysToInvalidate.length} wait for the next run`,
           { tags: UIAM_LOGS_INVALIDATE_TAGS }
         );
         break;
       }
+      pendingInvalidationsReached += soIds.length;
 
       // UIAM revokes a key only for a request authenticated with that key, so a stored value that
       // is not a UIAM credential can never be revoked. Retrying it would fail on every run.
       if (!isUsableUiamApiKey(uiamApiKey)) {
-        logger.error(
-          `UIAM APIKey "${apiKeyId}" cannot be invalidated because its stored value is not a UIAM credential, removing pending invalidation "${id}".`,
-          { tags: UIAM_LOGS_INVALIDATE_TAGS }
-        );
-        await deletePendingInvalidation(id);
+        for (const id of soIds) {
+          logger.error(
+            `UIAM APIKey "${apiKeyId}" cannot be invalidated because its stored value is not a UIAM credential, removing pending invalidation "${id}".`,
+            { tags: UIAM_LOGS_INVALIDATE_TAGS }
+          );
+          await deletePendingInvalidation(id);
+        }
         continue;
       }
 
-      let response: InvalidateAPIKeyResult;
-      try {
-        const outcome = await withTimeout({
-          promise: invalidateUiamAPIKeys({ uiamApiKey, apiKeyId }, invalidateUiamApiKeyFn),
-          timeoutMs: UIAM_INVALIDATION_TIMEOUT_MS,
-        });
-        if (outcome.timedout) {
-          retryUnansweredInvalidation({
-            apiKeyId,
-            reason: `no response from UIAM in ${UIAM_INVALIDATION_TIMEOUT_MS / 1000} seconds`,
+      // UIAM only lets a key revoke itself, so a second call for a revoked key cannot authenticate.
+      if (!revokedUiamApiKeyIds.has(apiKeyId)) {
+        let response: InvalidateAPIKeyResult;
+        try {
+          const outcome = await withTimeout({
+            promise: invalidateUiamAPIKeys({ uiamApiKey, apiKeyId }, invalidateUiamApiKeyFn),
+            timeoutMs: UIAM_INVALIDATION_TIMEOUT_MS,
           });
+          if (outcome.timedout) {
+            retryUnansweredInvalidation({
+              apiKeyId,
+              reason: `no response from UIAM in ${UIAM_INVALIDATION_TIMEOUT_MS / 1000} seconds`,
+            });
+            continue;
+          }
+          response = outcome.value;
+        } catch (err) {
+          // One key that cannot be invalidated must not stop the keys after it. A failed request
+          // to UIAM is returned as an error and not thrown, so what is thrown here is about this
+          // key and is counted.
+          for (const id of soIds) {
+            retryRejectedInvalidation({ apiKeyId, id, reason: err.message });
+          }
           continue;
         }
-        response = outcome.value;
-      } catch (err) {
-        // One key that cannot be invalidated must not stop the keys after it. A failed request to
-        // UIAM is returned as an error and not thrown, so what is thrown here is about this key
-        // and is counted.
-        retryRejectedInvalidation({ apiKeyId, id, reason: err.message });
-        continue;
-      }
 
-      if (response.apiKeysEnabled === true && response.result.error_count > 0) {
-        if (isRevokedApiKey(response.result)) {
-          logger.warn(
-            `UIAM APIKey is already revoked, removing pending invalidation. ` +
-              `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
-            { tags: UIAM_LOGS_INVALIDATE_TAGS }
-          );
-        } else if (isExpiredApiKey(response.result)) {
-          // UIAM only lets a key revoke itself, and an expired key can no longer authenticate.
-          logger.warn(
-            `UIAM APIKey has expired, removing pending invalidation. ` +
-              `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
-            { tags: UIAM_LOGS_INVALIDATE_TAGS }
-          );
-        } else if (isMissingApiKey(response.result)) {
-          const retryCount = (missingApiKeyRetries[id] ?? 0) + 1;
-          missingApiKeyRetries[id] = retryCount;
-          if (retryCount < MAX_MISSING_KEY_RETRIES) {
+        if (response.apiKeysEnabled === true && response.result.error_count > 0) {
+          if (isRevokedApiKey(response.result)) {
             logger.warn(
-              `UIAM APIKey not found, will retry (${retryCount}/${MAX_MISSING_KEY_RETRIES}). ` +
+              `UIAM APIKey is already revoked, removing pending invalidation. ` +
                 `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
               { tags: UIAM_LOGS_INVALIDATE_TAGS }
             );
+          } else if (isExpiredApiKey(response.result)) {
+            // UIAM only lets a key revoke itself, and an expired key can no longer authenticate.
+            logger.warn(
+              `UIAM APIKey has expired, removing pending invalidation. ` +
+                `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
+              { tags: UIAM_LOGS_INVALIDATE_TAGS }
+            );
+          } else if (isMissingApiKey(response.result)) {
+            // Not a final answer for the key, so each pending object keeps its own retry count.
+            const soIdsOutOfRetries: string[] = [];
+            for (const id of soIds) {
+              const retryCount = (missingApiKeyRetries[id] ?? 0) + 1;
+              missingApiKeyRetries[id] = retryCount;
+              if (retryCount < MAX_MISSING_KEY_RETRIES) {
+                logger.warn(
+                  `UIAM APIKey not found, will retry (${retryCount}/${MAX_MISSING_KEY_RETRIES}). ` +
+                    `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
+                  { tags: UIAM_LOGS_INVALIDATE_TAGS }
+                );
+              } else {
+                logger.warn(
+                  `UIAM APIKey not found after ${MAX_MISSING_KEY_RETRIES} attempts, removing pending invalidation. ` +
+                    `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
+                  { tags: UIAM_LOGS_INVALIDATE_TAGS }
+                );
+                soIdsOutOfRetries.push(id);
+              }
+            }
+            await deletePendingInvalidations(soIdsOutOfRetries);
+            continue;
+          } else {
+            const reason = response.result.error_details?.map((d) => d.reason).join('; ');
+            // UIAM gives a code with every error it answers with. An error without one comes from
+            // a request that did not reach UIAM or that it did not answer, as during an outage.
+            if (response.result.error_details?.some((d) => d.code)) {
+              for (const id of soIds) {
+                retryRejectedInvalidation({ apiKeyId, id, reason });
+              }
+            } else {
+              retryUnansweredInvalidation({ apiKeyId, reason });
+            }
             continue;
           }
-          logger.warn(
-            `UIAM APIKey not found after ${MAX_MISSING_KEY_RETRIES} attempts, removing pending invalidation. ` +
-              `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
-            { tags: UIAM_LOGS_INVALIDATE_TAGS }
-          );
-        } else {
-          const reason = response.result.error_details?.map((d) => d.reason).join('; ');
-          // UIAM gives a code with every error it answers with. An error without one comes from a
-          // request that did not reach UIAM or that it did not answer, as during an outage.
-          if (response.result.error_details?.some((d) => d.code)) {
-            retryRejectedInvalidation({ apiKeyId, id, reason });
-          } else {
-            retryUnansweredInvalidation({ apiKeyId, reason });
-          }
-          continue;
+        } else if (response.apiKeysEnabled === true) {
+          // Only a successful call settles the key. An already revoked or expired answer is about
+          // the credential that was presented, and another object may hold one that still works.
+          revokedUiamApiKeyIds.add(apiKeyId);
         }
       }
 
-      if (await deletePendingInvalidation(id)) {
-        totalInvalidated++;
-      }
+      await deletePendingInvalidations(soIds);
     }
   }
 
