@@ -163,15 +163,17 @@ the new value and stay decryptable. AAD only detects changes that are written ou
 AAD to stop an authorized update from changing an attribute. If an attribute must not change after the object is created, enforce that in the code that owns the
 type.
 
-An update never fails because the stored object cannot be decrypted, for example because the encryption key is not available. In that case the failed decryption is logged as an error,
-the update is written, and the encrypted attributes that are not part of the update are kept exactly as they are stored. They are still bound to the previous
-value of the AAD-included attribute that the update changed, so each of them is undecryptable with any encryption key until an update provides it again. An update
-that provides an encrypted attribute always replaces its stored value without decrypting it, so providing only the attributes that cannot be decrypted is enough
-to repair the object.
+If the stored object must be decrypted and cannot be, for example because this Kibana node does not have the encryption key, the update fails and nothing is
+written. The failed decryption is logged as an error. `update` throws a `400 Bad Request` Saved Objects error. `bulkUpdate` returns that error for the object
+and still updates the other objects. Kibana cannot tell why the decryption failed. Another Kibana node can still have a key that decrypts the object, for
+example while the encryption key is changed node by node. The stored encrypted attributes, written next to the new value of the AAD-included attribute, would be
+undecryptable with any encryption key, so the update does not write them.
 
-Only a failed decryption is handled this way. Any other error fails the update, and nothing is written. The most likely case is a stored encrypted attribute
-that is not a string, which the Saved Objects API never writes. To repair such an object, provide that attribute in the update: a provided encrypted attribute
-replaces the stored value without decrypting it.
+An update that provides an encrypted attribute replaces its stored value without decrypting it. To update an object whose encrypted attributes cannot be
+decrypted, provide a value for each encrypted attribute, or set it to `null` to remove it. After that update the object can be decrypted again.
+
+Any other error during decryption fails the whole call, also for `bulkUpdate`, and nothing is written. The most likely case is a stored encrypted attribute that
+is not a string, which the Saved Objects API never writes. To repair such an object, provide that attribute in the update.
 
 When Kibana has no encryption key, it cannot encrypt, so an update that requires encryption fails. This applies to an update that provides a value for an
 encrypted attribute, and to an update that changes an AAD-included attribute of an object whose stored encrypted attributes can still be decrypted with a
