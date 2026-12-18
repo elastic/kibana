@@ -435,3 +435,62 @@ describe('fetchAndValidate$ execution context', () => {
     esqlSpy.mockRestore();
   });
 });
+
+describe('fetchAndValidate$ validation setting', () => {
+  let httpFetchSpy: jest.SpyInstance;
+
+  beforeAll(() => {
+    setStubKibanaServices();
+  });
+
+  beforeEach(() => {
+    httpFetchSpy = jest.spyOn(coreServices.http, 'fetch').mockResolvedValue({
+      suggestions: [],
+      totalCardinality: 0,
+    });
+  });
+
+  afterEach(() => {
+    httpFetchSpy.mockRestore();
+  });
+
+  it('refetches with the new setting when validation is switched off', async () => {
+    const api = buildApi({
+      filters$: new BehaviorSubject<unknown>([]),
+      parentQuery$: new BehaviorSubject<unknown>(undefined),
+    });
+    api.valuesSourceFetchPlan$.next({ fetchMode: 'dsl' });
+    api.dataSources$.next([
+      {
+        id: 'data-view-id',
+        title: 'logs-*',
+        fields: [],
+        getFieldByName: () => undefined,
+        isTimeBased: () => false,
+      } as FilterableSource,
+    ]);
+    api.field$.next({ name: 'host', type: 'string', toSpec: () => ({}) } as FilterableField);
+
+    const { suggestions$ } = fetchAndValidate$({
+      api,
+      requestSize$: new BehaviorSubject<number>(10) as any,
+      runPastTimeout$: new BehaviorSubject<boolean>(false) as any,
+      selectedOptions$: new BehaviorSubject<unknown[]>(['mainframe']) as any,
+      searchTechnique$: new BehaviorSubject<'wildcard' | 'prefix' | 'exact'>('wildcard') as any,
+      sort$: new BehaviorSubject<unknown>({ by: '_count', direction: 'desc' }) as any,
+    });
+    const subscription = suggestions$.subscribe(() => {});
+
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(httpFetchSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(httpFetchSpy.mock.calls[0][1].body).ignoreValidations).toBe(false);
+
+    api.ignoreValidations$.next(true);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(httpFetchSpy).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(httpFetchSpy.mock.calls[1][1].body).ignoreValidations).toBe(true);
+
+    subscription.unsubscribe();
+  }, 10000);
+});
