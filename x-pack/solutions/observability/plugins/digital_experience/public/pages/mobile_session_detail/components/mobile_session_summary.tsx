@@ -336,7 +336,7 @@ export function MobileSessionSummaryPanel({
             size="s"
             data-test-subj="digitalExperienceMobileSessionTruncatedNotice"
             title={i18n.translate('xpack.digitalExperience.mobileSessionDetail.truncatedTitle', {
-              defaultMessage: 'Showing the first {limit} events',
+              defaultMessage: 'Showing {limit} events',
               values: { limit: formatters.formatNumber(MOBILE_SESSION_TIMELINE_LIMIT) },
             })}
             text={
@@ -344,7 +344,7 @@ export function MobileSessionSummaryPanel({
                 <>
                   {i18n.translate('xpack.digitalExperience.mobileSessionDetail.truncatedText', {
                     defaultMessage:
-                      'This session recorded more events than the timeline displays at once. ',
+                      'This session recorded more events than the timeline displays at once. It lists every crash, ANR, hang and error, and the earliest of the other events. ',
                   })}
                   <EuiLink
                     data-test-subj="digitalExperienceMobileSessionSummaryPanelOpenAllEventsInDiscoverLink"
@@ -359,7 +359,7 @@ export function MobileSessionSummaryPanel({
               ) : (
                 i18n.translate('xpack.digitalExperience.mobileSessionDetail.truncatedTextNoLink', {
                   defaultMessage:
-                    'This session recorded more events than the timeline displays at once.',
+                    'This session recorded more events than the timeline displays at once. It lists every crash, ANR, hang and error, and the earliest of the other events.',
                 })
               )
             }

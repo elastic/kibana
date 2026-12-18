@@ -130,4 +130,17 @@ describe('mobileSessionTimelineEvents', () => {
       'INLINE STATS kept_key = MIN(document_key) BY trace_id, span_id, event_kind'
     );
   });
+
+  it('keeps every crash, freeze and error when it cuts, then the earliest of the other events', () => {
+    const issues = 'event_kind IN ("crash", "freeze", "error")';
+    // Each group is a branch of its own, so the cap of one can't push another out.
+    expect(query).toContain(`(WHERE ${issues} | SORT event_time ASC | LIMIT 1001)`);
+    expect(query).toContain(
+      `(WHERE NOT (${issues}) AND NOT (event_kind IN ("request", "screen")) | SORT event_time ASC | LIMIT 1001)`
+    );
+    // The issues come first, so the cap never cuts the crash a long session ends with.
+    expect(query).toContain(
+      `| EVAL issue_rank = CASE(${issues}, 0, 1) | SORT issue_rank ASC, event_time ASC | LIMIT 1001 | SORT event_time ASC | EVAL`
+    );
+  });
 });

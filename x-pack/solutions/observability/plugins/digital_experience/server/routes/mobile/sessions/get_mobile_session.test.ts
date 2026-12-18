@@ -9,6 +9,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { LOCAL_INDICES } from '../../../../common/indices';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
+import { MOBILE_SESSION_TIMELINE_LIMIT } from '../../../../common/mobile/sessions';
 import * as esqlLib from '../../../lib/esql';
 import * as backendSpansLib from '../../../lib/otel/backend_spans';
 import { getMobileSession } from './get_mobile_session';
@@ -158,6 +159,129 @@ describe('getMobileSession', () => {
         stacktrace: 'frame 0\nframe 1',
       })
     );
+  });
+
+  it('keeps the crash a long session ends with, and counts the cut events from the summary', async () => {
+    const client = {
+      search: jest.fn().mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _index: 'digital-experience-sessions-mobile-1-2026-w46',
+              _source: {
+                session: { id: 'sess-long' },
+                service: { name: 'shop-ios' },
+                start_time: '2026-11-10T10:00:00.000Z',
+                end_time: '2026-11-10T11:00:00.000Z',
+                duration_ms: 3_600_000,
+                crash_count: 1,
+                http_request_count: 300,
+                screen_view_count: 50,
+                tap_count: 1_049,
+              },
+            },
+          ],
+        },
+      }),
+    } as unknown as ElasticsearchClient;
+    const esClient = {} as unknown as TracedElasticsearchClient;
+
+    // What the query returns for a session of more events than the cap: the crash, and the
+    // earliest of the other events, one more than the cap in all, oldest first.
+    const taps = Array.from({ length: MOBILE_SESSION_TIMELINE_LIMIT }, (_, index) => ({
+      event_time: new Date(Date.parse('2026-11-10T10:00:00.000Z') + index * 1000).toISOString(),
+      [RESULT_COLUMNS.eventKind]: 'tap' as const,
+      [RESULT_COLUMNS.name]: `Button ${index}`,
+      failed: false,
+    }));
+    jest.spyOn(esqlLib, 'runEsql').mockResolvedValue([
+      ...taps,
+      {
+        event_time: '2026-11-10T10:59:50.000Z',
+        [RESULT_COLUMNS.eventKind]: 'crash',
+        [RESULT_COLUMNS.name]: 'SIGABRT',
+        [RESULT_COLUMNS.stacktrace]: 'frame 0',
+        failed: true,
+      },
+    ]);
+
+    const result = await getMobileSession({
+      client,
+      esClient,
+      serviceName: 'shop-ios',
+      sessionId: 'sess-long',
+      indices: LOCAL_INDICES,
+      getBackendIndices: async () => 'traces-*',
+      logger,
+      isPartial: false,
+    });
+
+    expect(result?.eventsTruncated).toBe(true);
+    expect(result?.events).toHaveLength(MOBILE_SESSION_TIMELINE_LIMIT);
+    // The extra row is the latest of the other events, never the crash.
+    expect(result?.events.at(-1)).toEqual(
+      expect.objectContaining({ kind: 'crash', name: 'SIGABRT' })
+    );
+    expect(result?.events.at(-2)).toEqual(
+      expect.objectContaining({ kind: 'tap', name: `Button ${MOBILE_SESSION_TIMELINE_LIMIT - 2}` })
+    );
+    // The loaded events have 999 taps and no request or screen: the summary has the totals.
+    expect(result?.counts).toEqual({
+      crash: 1,
+      freeze: 0,
+      error: 0,
+      request: 300,
+      screen: 50,
+      tap: 1_049,
+      log: 0,
+    });
+  });
+
+  it('counts the events it lists when it did not cut any', async () => {
+    const client = {
+      search: jest.fn().mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _index: 'digital-experience-sessions-mobile-1-2026-w46',
+              _source: {
+                session: { id: 'sess-short' },
+                service: { name: 'shop-ios' },
+                start_time: '2026-11-10T10:00:00.000Z',
+                end_time: '2026-11-10T10:01:00.000Z',
+                duration_ms: 60_000,
+                // The summary counts more than the timeline lists, as it also counts events the
+                // timeline leaves out: only a cut timeline takes its counts from it.
+                tap_count: 9,
+              },
+            },
+          ],
+        },
+      }),
+    } as unknown as ElasticsearchClient;
+    const esClient = {} as unknown as TracedElasticsearchClient;
+    jest.spyOn(esqlLib, 'runEsql').mockResolvedValue([
+      {
+        event_time: '2026-11-10T10:00:10.000Z',
+        [RESULT_COLUMNS.eventKind]: 'tap',
+        [RESULT_COLUMNS.name]: 'Pay',
+        failed: false,
+      },
+    ]);
+
+    const result = await getMobileSession({
+      client,
+      esClient,
+      serviceName: 'shop-ios',
+      sessionId: 'sess-short',
+      indices: LOCAL_INDICES,
+      getBackendIndices: async () => 'traces-*',
+      logger,
+      isPartial: false,
+    });
+
+    expect(result?.eventsTruncated).toBe(false);
+    expect(result?.counts.tap).toBe(1);
   });
 
   it('scopes backend trace lookup to the originating remote cluster when present', async () => {

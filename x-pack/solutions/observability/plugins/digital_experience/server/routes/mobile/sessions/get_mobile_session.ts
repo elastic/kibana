@@ -12,6 +12,7 @@ import { CRASH_DELAY_MS } from '../../../../common/mobile/crash_time';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
 import {
   mobileSessionTimelineEvents,
+  TIMELINE_ISSUE_KINDS,
   type MobileTimelineEventRow,
 } from '../../../../common/mobile/session_events';
 import {
@@ -21,6 +22,7 @@ import {
   type MobileSessionSummary,
   type MobileSessionTimelineCounts,
   type MobileSessionTimelineEvent,
+  type MobileSessionTimelineKind,
 } from '../../../../common/mobile/sessions';
 import { runEsql } from '../../../lib/esql';
 import { numberOr, stringOrNull } from '../../../lib/helpers/values';
@@ -112,6 +114,22 @@ const toTimelineEvent = (
   };
 };
 
+const isIssueKind = (kind: MobileSessionTimelineKind): boolean =>
+  TIMELINE_ISSUE_KINDS.some((issueKind) => issueKind === kind);
+
+/**
+ * The rows without the one the query read beyond the cap, to tell it cut events. The query keeps
+ * every crash, freeze and error, then the earliest of the other events, so that row is the latest
+ * of the others; with only issues to list, the latest row.
+ */
+const withoutExtraRow = (rows: MobileTimelineEventRow[]): MobileTimelineEventRow[] => {
+  const lastOther = rows
+    .map((row) => isIssueKind(row[RESULT_COLUMNS.eventKind]))
+    .lastIndexOf(false);
+  const extra = lastOther === -1 ? rows.length - 1 : lastOther;
+  return rows.filter((_, index) => index !== extra);
+};
+
 /**
  * Fetches one mobile session summary and its chronological timeline events (including delayed
  * crash placement and backend trace span counts on HTTP requests). Returns `null` if the summary
@@ -157,9 +175,9 @@ export const getMobileSession = async ({
 
   const eventsTruncated = rows.length > MOBILE_SESSION_TIMELINE_LIMIT;
   const sessionStartMs = Date.parse(session.startTime);
-  const baseEvents = rows
-    .slice(0, MOBILE_SESSION_TIMELINE_LIMIT)
-    .map((row) => toTimelineEvent(row, sessionStartMs));
+  const baseEvents = (eventsTruncated ? withoutExtraRow(rows) : rows).map((row) =>
+    toTimelineEvent(row, sessionStartMs)
+  );
 
   const tracedRequests = baseEvents.flatMap((event) =>
     event.kind === 'request' && event.traceId
@@ -206,6 +224,14 @@ export const getMobileSession = async ({
       traceIndices: backend.traceIndices,
     };
   });
+
+  if (eventsTruncated) {
+    // The cap cuts these events, so the loaded ones would undercount: the summary has the totals,
+    // as the list's columns do. Crashes, freezes and errors are all loaded, and logs have no total.
+    counts.request = Math.max(counts.request, session.httpRequestCount);
+    counts.screen = Math.max(counts.screen, session.screenViewCount);
+    counts.tap = Math.max(counts.tap, session.tapCount);
+  }
 
   return {
     session,
