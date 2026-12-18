@@ -179,26 +179,27 @@ describe('PolicySelector component', () => {
     // `{{` is how user-event types a literal `{`
     ['Policy:Admin', 'Policy\\:Admin'],
     ['Policy{{x}', 'Policy\\{x\\}'],
-  ])(
-    'should escape KQL special characters in the search value "%s"',
-    async (typedValue, escapedValue) => {
-      const { getByTestId } = await render();
-      act(() => {
-        userEvent.type(getByTestId('test-searchbar'), typedValue);
-      });
+    ['my policy', 'my*policy'],
+    ['  Policy:Admin  ', 'Policy\\:Admin'],
+    ['a or and b', 'a*or*and*b'],
+    ['foo OR bar', 'foo*OR*bar'],
+  ])('should build a KQL-safe search value from "%s"', async (typedValue, escapedValue) => {
+    const { getByTestId } = await render();
+    act(() => {
+      userEvent.type(getByTestId('test-searchbar'), typedValue);
+    });
 
-      await waitFor(() => {
-        expect(mockedContext.coreStart.http.get).toHaveBeenCalledWith(
-          packagePolicyRouteService.getListPath(),
-          expect.objectContaining({
-            query: expect.objectContaining({
-              kuery: expect.stringContaining(`.name:*${escapedValue}*`),
-            }),
-          })
-        );
-      });
-    }
-  );
+    await waitFor(() => {
+      expect(mockedContext.coreStart.http.get).toHaveBeenCalledWith(
+        packagePolicyRouteService.getListPath(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            kuery: expect.stringContaining(`.name:*${escapedValue}*`),
+          }),
+        })
+      );
+    });
+  });
 
   it('should maintain consistent total count display when searching/filtering', async () => {
     props.selectedPolicyIds = [testPolicyId1, testPolicyId2];

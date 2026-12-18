@@ -223,12 +223,14 @@ export const PolicySelector = memo<PolicySelectorProps>(
       () => {
         setPage(1);
 
-        if (userSearchValue) {
+        const searchTerms = userSearchValue.trim();
+
+        if (searchTerms) {
+          // Escape each word and join them with `*`: an unescaped space would be split by the
+          // `query_string` query, and words like `or`/`and` would be parsed as KQL operators.
+          const searchValue = searchTerms.split(/\s+/).map(escapeKuery).join('*');
           const kueryWithSearchValue: string = searchFields
-            .map(
-              (field) =>
-                `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${escapeKuery(userSearchValue)}*)`
-            )
+            .map((field) => `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${searchValue}*)`)
             .join(' OR ');
 
           if (kuery) {
