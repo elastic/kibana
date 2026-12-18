@@ -6,7 +6,11 @@
  */
 
 import type { UpdateOriginResponse } from '@kbn/agent-builder-common/attachments';
-import { hasUnsavedChanges, recordAttachmentSync } from './attachment_save_state';
+import {
+  getAttachmentSyncKey,
+  hasUnsavedChanges,
+  recordAttachmentSync,
+} from './attachment_save_state';
 
 const SYNCED_AT = '2026-04-01T00:00:00.000Z';
 const LATER = '2026-04-02T00:00:00.000Z';
@@ -89,37 +93,68 @@ describe('hasUnsavedChanges', () => {
 });
 
 describe('recordAttachmentSync', () => {
-  const unsavedEdit = (id: string, originSyncedAt = SYNCED_AT) => ({
+  const unsavedEdit = (id: string, originSyncedAt = SYNCED_AT, createdAt = LATER) => ({
     id,
     origin: 'rule-1',
-    versionData: versionData({ version: 2, versionCount: 2, createdAt: LATER, originSyncedAt }),
+    versionData: versionData({ version: 2, versionCount: 2, createdAt, originSyncedAt }),
   });
 
   it('clears unsaved changes once a later sync is recorded', () => {
     const attachment = unsavedEdit('att-recorded');
     expect(hasUnsavedChanges(attachment)).toBe(true);
 
-    recordAttachmentSync('att-recorded', originResponse(LATEST));
+    recordAttachmentSync(getAttachmentSyncKey(attachment), originResponse(LATEST));
 
     expect(hasUnsavedChanges(attachment)).toBe(false);
   });
 
   it('only applies to the attachment it was recorded for', () => {
-    recordAttachmentSync('att-other', originResponse(LATEST));
+    recordAttachmentSync(getAttachmentSyncKey(unsavedEdit('att-other')), originResponse(LATEST));
 
     expect(hasUnsavedChanges(unsavedEdit('att-unrelated'))).toBe(true);
   });
 
-  it('ignores a response without a sync date', () => {
-    recordAttachmentSync('att-no-date', originResponse(undefined));
-    recordAttachmentSync('att-no-date', undefined);
+  it('does not apply to the same attachment id in another conversation', () => {
+    // Attachments added from a rule page share their id across conversations, but each
+    // conversation has its own version history with its own creation times.
+    const conversationA = unsavedEdit('rule:rule-1', SYNCED_AT, LATER);
+    const conversationB = unsavedEdit('rule:rule-1', SYNCED_AT, '2026-04-02T12:00:00.000Z');
 
-    expect(hasUnsavedChanges(unsavedEdit('att-no-date'))).toBe(true);
+    recordAttachmentSync(getAttachmentSyncKey(conversationA), originResponse(LATEST));
+
+    expect(hasUnsavedChanges(conversationA)).toBe(false);
+    expect(hasUnsavedChanges(conversationB)).toBe(true);
+  });
+
+  it('does not apply a sync recorded for an older version to the latest version', () => {
+    const olderVersion = {
+      id: 'att-versions',
+      origin: 'rule-1',
+      versionData: versionData({ version: 1, versionCount: 2, createdAt: SYNCED_AT }),
+    };
+    const latestVersion = {
+      id: 'att-versions',
+      origin: 'rule-1',
+      versionData: versionData({ version: 2, versionCount: 2, createdAt: LATER }),
+    };
+
+    recordAttachmentSync(getAttachmentSyncKey(olderVersion), originResponse(LATEST));
+
+    expect(hasUnsavedChanges(latestVersion)).toBe(true);
+  });
+
+  it('ignores a response without a sync date', () => {
+    const attachment = unsavedEdit('att-no-date');
+    recordAttachmentSync(getAttachmentSyncKey(attachment), originResponse(undefined));
+    recordAttachmentSync(getAttachmentSyncKey(attachment), undefined);
+
+    expect(hasUnsavedChanges(attachment)).toBe(true);
   });
 
   it('keeps the later sync date from props over an older recorded one', () => {
-    recordAttachmentSync('att-older-record', originResponse(SYNCED_AT));
+    const attachment = unsavedEdit('att-older-record', LATEST);
+    recordAttachmentSync(getAttachmentSyncKey(attachment), originResponse(SYNCED_AT));
 
-    expect(hasUnsavedChanges(unsavedEdit('att-older-record', LATEST))).toBe(false);
+    expect(hasUnsavedChanges(attachment)).toBe(false);
   });
 });
