@@ -530,6 +530,9 @@ export function MobileSessionTimeline({
                 data-test-subj={`digitalExperienceMobileTimelineEvent-${event.kind}`}
               >
                 <EuiPanel
+                  // A div, not the button a panel with `onClick` renders by default: the row holds
+                  // links, buttons and a copyable stack trace, and the chevron is its keyboard control.
+                  element="div"
                   paddingSize="s"
                   hasBorder
                   hasShadow={false}

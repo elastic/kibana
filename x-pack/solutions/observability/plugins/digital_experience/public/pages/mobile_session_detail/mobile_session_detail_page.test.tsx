@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
@@ -222,6 +222,32 @@ describe('MobileSessionDetailPage', () => {
     expect(screen.getByTestId('digitalExperienceMobileTraceNoBackend')).toHaveTextContent(
       'No backend spans'
     );
+  });
+
+  it('keeps the links, buttons and stack trace of a timeline row out of a button, and opens it on a click', () => {
+    const { container } = renderPage();
+
+    // The row's panel is a div: a button around links, buttons and a copy control is invalid HTML,
+    // and a screen reader would read the whole row as one button.
+    expect(container.querySelectorAll('button button, button a')).toHaveLength(0);
+    const [firstRequest] = screen.getAllByTestId('digitalExperienceMobileTimelineEvent-request');
+    expect(firstRequest.firstElementChild?.tagName).toBe('DIV');
+
+    expect(
+      screen.queryByTestId('digitalExperienceMobileTimelineEventDetail-1')
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('POST'));
+    expect(screen.getByTestId('digitalExperienceMobileTimelineEventDetail-1')).toHaveTextContent(
+      'https://api.example.com/pay'
+    );
+
+    // The chevron stays the keyboard control and closes it again.
+    fireEvent.click(
+      within(firstRequest).getByTestId('digitalExperienceMobileSessionTimelineButton')
+    );
+    expect(
+      screen.queryByTestId('digitalExperienceMobileTimelineEventDetail-1')
+    ).not.toBeInTheDocument();
   });
 
   it('filters timeline to issues only and returns to Crashes when opened from a crash flyout', () => {
