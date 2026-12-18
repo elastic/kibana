@@ -15,7 +15,7 @@ import { createArchiveIteratorFromMap } from '../../archive/archive_iterator';
 
 import { saveSettings } from '../../../settings';
 
-import { prepareTemplate, prepareToInstallTemplates } from './install';
+import { prepareDataStreamTemplates, prepareTemplate, prepareToInstallTemplates } from './install';
 
 jest.mock('../../fields/field', () => ({
   ...jest.requireActual('../../fields/field'),
@@ -681,6 +681,180 @@ describe('EPM index template install', () => {
       expect(packageTemplate).not.toHaveProperty('lifecycle');
     });
 
+    describe('OTel template naming', () => {
+      const otelPackageInstallContext = {
+        packageInfo: {
+          name: 'nginx_otel_integration',
+          version: '0.0.1',
+          type: 'integration',
+          policy_templates: [
+            {
+              name: 'nginx',
+              title: 'Nginx',
+              inputs: [{ type: 'otelcol', title: 'otel' }],
+            },
+          ],
+        },
+        paths: ['path1'],
+        archiveIterator: {},
+      } as any as PackageInstallContext;
+      const ecsPackageInstallContext = {
+        packageInfo: {
+          name: 'nginx',
+          version: '0.0.1',
+          type: 'integration',
+          policy_templates: [
+            {
+              name: 'nginx',
+              title: 'Nginx',
+              inputs: [{ type: 'logfile', title: 'logs' }],
+            },
+          ],
+        },
+        paths: ['path1'],
+        archiveIterator: {},
+      } as any as PackageInstallContext;
+
+      const buildDataStream = (input: string, extra: Partial<RegistryDataStream> = {}) =>
+        ({
+          type: 'logs',
+          dataset: 'nginx.access',
+          title: 'access',
+          release: 'ga',
+          package: 'nginx',
+          path: 'access',
+          ingest_pipeline: 'default',
+          streams: [{ input, vars: [] }],
+          ...extra,
+        } as RegistryDataStream);
+
+      beforeEach(() => {
+        appContextService.start(
+          createAppContextStartContractMock(
+            { internal: { disableILMPolicies: false } } as any,
+            undefined,
+            undefined,
+            { enableOtelIntegrations: true } as ExperimentalFeatures
+          )
+        );
+      });
+
+      it('keeps the ECS and OTel templates for the same type and dataset apart', () => {
+        const ecs = prepareTemplate({
+          packageInstallContext: ecsPackageInstallContext,
+          fieldAssetsMap: new Map(),
+          dataStream: buildDataStream('logfile'),
+          ilmMigrationStatusMap: new Map(),
+        });
+        const otel = prepareTemplate({
+          packageInstallContext: otelPackageInstallContext,
+          fieldAssetsMap: new Map(),
+          dataStream: buildDataStream('otelcol'),
+          ilmMigrationStatusMap: new Map(),
+        });
+
+        expect(ecs.indexTemplate.templateName).toBe('logs-nginx.access');
+        expect(ecs.indexTemplate.indexTemplate.index_patterns).toEqual(['logs-nginx.access-*']);
+        // only OTel templates have an unsuffixed name from older versions to clean up
+        expect(ecs.indexTemplate.legacyTemplateName).toBeUndefined();
+        expect(otel.indexTemplate.legacyTemplateName).toBe('logs-nginx.access');
+        expect(otel.indexTemplate.templateName).toBe('logs-nginx.access.otel');
+        expect(otel.indexTemplate.indexTemplate.index_patterns).toEqual([
+          'logs-nginx.access.otel-*',
+        ]);
+
+        // component templates must not collide either
+        expect(Object.keys(ecs.componentTemplates)).toEqual(
+          expect.arrayContaining(['logs-nginx.access@package', 'logs-nginx.access@custom'])
+        );
+        expect(Object.keys(otel.componentTemplates)).toEqual(
+          expect.arrayContaining([
+            'logs-nginx.access.otel@package',
+            'logs-nginx.access.otel@custom',
+          ])
+        );
+        expect(Object.keys(otel.componentTemplates)).not.toContain('logs-nginx.access@package');
+        expect(otel.indexTemplate.indexTemplate.composed_of).toEqual(
+          expect.arrayContaining([
+            'logs-nginx.access.otel@package',
+            'logs-nginx.access.otel@custom',
+          ])
+        );
+      });
+
+      it('names a hidden OTel data stream with the suffix and no dot prefix, like its pattern', () => {
+        const { indexTemplate } = prepareTemplate({
+          packageInstallContext: otelPackageInstallContext,
+          fieldAssetsMap: new Map(),
+          dataStream: buildDataStream('otelcol', { hidden: true }),
+          ilmMigrationStatusMap: new Map(),
+        });
+
+        expect(indexTemplate.templateName).toBe('logs-nginx.access.otel');
+        expect(indexTemplate.indexTemplate.index_patterns).toEqual(['logs-nginx.access.otel-*']);
+        // older versions named it with the dot prefix, which is what has to be cleaned up
+        expect(indexTemplate.legacyTemplateName).toBe('.logs-nginx.access');
+      });
+
+      it('keeps the unsuffixed name for a hidden ECS data stream', () => {
+        const { indexTemplate } = prepareTemplate({
+          packageInstallContext: ecsPackageInstallContext,
+          fieldAssetsMap: new Map(),
+          dataStream: buildDataStream('logfile', { hidden: true }),
+          ilmMigrationStatusMap: new Map(),
+        });
+
+        expect(indexTemplate.templateName).toBe('.logs-nginx.access');
+      });
+
+      it('does not suffix OTel templates when enableOtelIntegrations is off', () => {
+        appContextService.start(
+          createAppContextStartContractMock(
+            { internal: { disableILMPolicies: false } } as any,
+            undefined,
+            undefined,
+            { enableOtelIntegrations: false } as ExperimentalFeatures
+          )
+        );
+        const { indexTemplate } = prepareTemplate({
+          packageInstallContext: otelPackageInstallContext,
+          fieldAssetsMap: new Map(),
+          dataStream: buildDataStream('otelcol'),
+          ilmMigrationStatusMap: new Map(),
+        });
+
+        expect(indexTemplate.templateName).toBe('logs-nginx.access');
+      });
+
+      it.each([['logs-nginx.access.otel'], ['logs-nginx.access']])(
+        'applies experimental data stream features keyed by %s',
+        async (key) => {
+          const packageInstallContext = {
+            ...otelPackageInstallContext,
+            archiveIterator: createArchiveIteratorFromMap(new Map()),
+          } as any as PackageInstallContext;
+          const dataStreams = [buildDataStream('otelcol')];
+          const [baseline] = await prepareDataStreamTemplates(
+            dataStreams,
+            packageInstallContext,
+            new Map(),
+            []
+          );
+          const [withFeature] = await prepareDataStreamTemplates(
+            dataStreams,
+            packageInstallContext,
+            new Map(),
+            [{ data_stream: key, features: { tsdb: true } }]
+          );
+
+          expect(JSON.stringify(withFeature.indexTemplate)).not.toEqual(
+            JSON.stringify(baseline.indexTemplate)
+          );
+          expect(withFeature.indexTemplate.templateName).toBe('logs-nginx.access.otel');
+        }
+      );
+    });
+
     it('should include the correct templates for otel input packages when type is logs', () => {
       const otelInputPackageInstallContext = {
         packageInfo: {
@@ -761,7 +935,7 @@ describe('EPM index template install', () => {
             settings: {},
           },
         },
-        'logs-package.dataset@custom': {
+        'logs-package.dataset.otel@custom': {
           _meta: {
             managed: true,
             managed_by: 'fleet',
@@ -773,7 +947,7 @@ describe('EPM index template install', () => {
             settings: {},
           },
         },
-        'logs-package.dataset@package': {
+        'logs-package.dataset.otel@package': {
           _meta: {
             managed: true,
             managed_by: 'fleet',
@@ -916,7 +1090,7 @@ describe('EPM index template install', () => {
             settings: {},
           },
         },
-        'metrics-package.dataset@custom': {
+        'metrics-package.dataset.otel@custom': {
           _meta: {
             managed: true,
             managed_by: 'fleet',
@@ -928,7 +1102,7 @@ describe('EPM index template install', () => {
             settings: {},
           },
         },
-        'metrics-package.dataset@package': {
+        'metrics-package.dataset.otel@package': {
           _meta: {
             managed: true,
             managed_by: 'fleet',

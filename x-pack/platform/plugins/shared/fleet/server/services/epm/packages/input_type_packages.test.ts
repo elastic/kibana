@@ -648,6 +648,64 @@ describe('installAssetsForInputPackagePolicy', () => {
         { 'verifier.status': 'logs-verifier.status.otel-*' }
       );
     });
+
+    it('looks up the .otel suffixed index template and rejects one owned by another package', async () => {
+      jest
+        .mocked(appContextService.getExperimentalFeatures)
+        .mockReturnValue({ enableOtelIntegrations: true } as any);
+      const OTEL_PKG_INFO = {
+        type: 'input',
+        name: 'verifier_otel',
+        version: '0.1.1',
+        policy_templates: [
+          {
+            name: 'verifierreceiver',
+            title: 'Permission Verifier',
+            type: 'logs',
+            input: 'otelcol',
+            template_path: 'input.yml.hbs',
+          },
+        ],
+      };
+      jest.mocked(dataStreamService).getMatchingDataStreams.mockResolvedValue([]);
+      jest.mocked(dataStreamService).getMatchingIndexTemplate.mockResolvedValueOnce({
+        index_patterns: ['logs-verifier.status.otel-*'],
+        _meta: { package: { name: 'other_package' } },
+      } as any);
+      jest.mocked(installIndexTemplatesAndPipelines).mockClear();
+
+      await expect(
+        installAssetsForInputPackagePolicy({
+          pkgInfo: OTEL_PKG_INFO as any,
+          soClient: savedObjectsClientMock.create(),
+          esClient: {} as ElasticsearchClient,
+          force: false,
+          logger: jest.mocked(appContextService.getLogger()),
+          packagePolicy: {
+            inputs: [
+              {
+                type: 'otelcol',
+                streams: [
+                  {
+                    data_stream: { type: 'logs' },
+                    vars: { 'data_stream.dataset': { value: 'verifier.status' } },
+                  },
+                ],
+              },
+            ],
+          } as any,
+        })
+      ).rejects.toThrow(
+        'Index template "logs-verifier.status.otel" already exist and is not managed by this package'
+      );
+
+      expect(jest.mocked(dataStreamService).getMatchingIndexTemplate).toHaveBeenCalledWith(
+        expect.anything(),
+        { type: 'logs', dataset: 'verifier.status' },
+        true
+      );
+      expect(jest.mocked(installIndexTemplatesAndPipelines)).not.toHaveBeenCalled();
+    });
   });
 
   it('should remove time_series index mode for non-metrics data stream types', async () => {

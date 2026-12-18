@@ -11,7 +11,7 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { EsAssetReference } from '../../../types';
 import { ElasticsearchAssetType } from '../../../types';
 
-import { updateEsAssetReferences } from './es_assets_reference';
+import { optimisticallyAddEsAssetReferences, updateEsAssetReferences } from './es_assets_reference';
 
 jest.mock('../../audit_logging');
 
@@ -200,5 +200,62 @@ describe('updateEsAssetReferences', () => {
 
     await expect(updateEsAssetReferences(soClient, 'my-pkg', [], {})).rejects.toThrow(genericError);
     expect(soClient.update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('optimisticallyAddEsAssetReferences', () => {
+  let soClient: ReturnType<typeof savedObjectsClientMock.create>;
+
+  beforeEach(() => {
+    soClient = savedObjectsClientMock.create();
+  });
+
+  const mockInstalled = (installedEs: EsAssetReference[]) => {
+    soClient.get.mockResolvedValue({
+      id: 'my-pkg',
+      type: PACKAGES_SO_TYPE,
+      references: [],
+      attributes: { installed_es: installedEs, es_index_patterns: {} },
+    } as any);
+    soClient.update.mockImplementation(async (_type, _id, attrs) => ({ attributes: attrs } as any));
+  };
+
+  it('adds the new refs to the installed ones', async () => {
+    const existing = makeRef(ElasticsearchAssetType.indexTemplate, 'logs-a');
+    const added = makeRef(ElasticsearchAssetType.indexTemplate, 'logs-b.otel');
+    mockInstalled([existing]);
+
+    const result = await optimisticallyAddEsAssetReferences(soClient, 'my-pkg', [added]);
+
+    expect(result).toEqual([added, existing]);
+  });
+
+  it('removes the given refs, and only those', async () => {
+    const stale = makeRef(ElasticsearchAssetType.indexTemplate, 'logs-b');
+    const staleComponent = makeRef(ElasticsearchAssetType.componentTemplate, 'logs-b@package');
+    const unrelated = makeRef(ElasticsearchAssetType.indexTemplate, 'logs-c');
+    // same id, other type: must stay
+    const sameIdOtherType = makeRef(ElasticsearchAssetType.ingestPipeline, 'logs-b');
+    const added = makeRef(ElasticsearchAssetType.indexTemplate, 'logs-b.otel');
+    mockInstalled([stale, staleComponent, unrelated, sameIdOtherType]);
+
+    const result = await optimisticallyAddEsAssetReferences(
+      soClient,
+      'my-pkg',
+      [added],
+      undefined,
+      [stale, staleComponent]
+    );
+
+    expect(result).toEqual([added, unrelated, sameIdOtherType]);
+  });
+
+  it('keeps all refs when nothing is to be removed', async () => {
+    const existing = makeRef(ElasticsearchAssetType.indexTemplate, 'logs-a');
+    mockInstalled([existing]);
+
+    const result = await optimisticallyAddEsAssetReferences(soClient, 'my-pkg', [], undefined, []);
+
+    expect(result).toEqual([existing]);
   });
 });

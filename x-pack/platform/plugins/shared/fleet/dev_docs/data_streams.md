@@ -22,6 +22,21 @@ OpenTelemetry (`otelcol`) integration packages use two related but different not
 
 2. **Elasticsearch index naming** — When experimental `enableOtelIntegrations` is on and a data stream either uses the `otelcol` input or sets `use_otel_suffix: true` in its manifest, Fleet appends a **`.otel` segment** only when computing Elasticsearch asset names (index template patterns, etc.). This happens in [`getRegistryDataStreamAssetBaseName`](../common/services/datastream_es_name.ts) via `isOtelInputType`, producing bases such as `traces-generic.otel` (not by requiring `.otel` inside the manifest `dataset` string). The Elastic Agent does not add this suffix to templates; **Kibana EPM** installs templates using that naming at package install time.
 
+   The same base names the **index template** and its **component templates**, not only the index pattern. For an OTel data stream with type `logs` and dataset `nginx.access` Fleet installs:
+
+   | Asset | OTel data stream | ECS data stream |
+   | --- | --- | --- |
+   | Index template | `logs-nginx.access.otel` | `logs-nginx.access` |
+   | Package component template | `logs-nginx.access.otel@package` | `logs-nginx.access@package` |
+   | User component template | `logs-nginx.access.otel@custom` | `logs-nginx.access@custom` |
+   | Index pattern | `logs-nginx.access.otel-*` | `logs-nginx.access-*` |
+
+   Separate names let an OTel package and an ECS package with the same type and dataset (for example `nginx_otel_integration` and `nginx`) be installed side by side, and removed independently, without overwriting each other's templates. Code that turns an asset name back into a dataset must remove the suffix first with [`removeAssetNameSuffix`](../common/services/datastream_es_name.ts), or the suffix is applied twice (`.otel.otel`).
+
+   **Upgrading from earlier versions.** Earlier versions installed OTel templates under the unsuffixed names, the same ones the ECS package uses. When a package is installed or upgraded, Fleet deletes the old index template and `@package` component template if the package installed them itself (see [`removeLegacyOtelTemplates`](../server/services/epm/elasticsearch/template/remove_legacy_otel.ts)): the index template only when it belongs to the package and has the same index patterns as the new one, `@package` only when its own `_meta.package.name` is the package. Templates that belong to another package are left alone. `@custom` is never deleted, and customizations in the unsuffixed `@custom` template no longer apply to OTel data streams after the rename; copy them to the `.otel@custom` template if they are still needed, and check that they suit OTel fields.
+
+   **Limitation.** Input packages derive their datasets from the index template names recorded on the installation. A dataset that itself ends in `.otel` can't be told apart from a suffixed name, so on upgrade the trailing `.otel` is treated as the suffix.
+
    `use_otel_suffix` exists for packages that ship only field mappings and ingest pipelines: they have no streams, so there is no `otelcol` input to detect. It affects Elasticsearch asset naming and OTel component templates only — such a package produces no collector configuration, so points 3 and below do not apply to it. Package-spec rejects the flag on a data stream that defines an input (validation `SVR00011`), and Fleet mirrors that precedence by ignoring the flag when streams are present: a data stream with inputs is OTel only when those inputs are `otelcol`, so installed assets stay aligned with the index the agent actually writes to.
 
 3. **`data_stream.dataset` on the collector** — The merged agent policy carries `data_stream.dataset` for each OTel stream. Fleet generates OpenTelemetry Collector config (including OTTL `set(attributes["data_stream.dataset"], "...")` statements) from that value **as-is**; it does **not** append `.otel` there. Optional stream variable `data_stream.dataset` overrides replace the dataset string verbatim for policy output (see [`getFullInputStreams`](../server/services/agent_policies/package_policies_to_agent_inputs.ts)). Further routing defaults may still apply inside the collector or Elasticsearch exporter at runtime (outside Kibana).
