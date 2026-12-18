@@ -87,8 +87,17 @@ const cases = responseActionStepCases({
       },
     ].map(({ title, extra, hosts, limit, partial }) => ({
       title,
-      run: async (fixtures) => {
-        const { apiClient, responseActionSteps: env } = fixtures;
+      // Playwright requires the test function's first argument to be an object destructuring pattern.
+      run: async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+        const fixtures = {
+          apiClient,
+          requestAuth,
+          esClient,
+          kbnClient,
+          config,
+          responseActionSteps,
+        };
+        const env = responseActionSteps;
         const selectedHosts = env.hosts.slice(0, hosts);
         const { workflows, workflowId, executionId } = await start(
           apiClient,
