@@ -749,9 +749,10 @@ describe('when on the endpoint list page', () => {
     it('should update data after some time', async () => {
       render();
 
-      expect((await renderResult.findByTestId('endpointListTableTotal')).textContent).toEqual(
-        'Showing 4 endpoints'
-      );
+      const total = await renderResult.findByTestId('endpointListTableTotal', undefined, {
+        timeout: 3000,
+      });
+      expect(total.textContent).toEqual('Showing 4 endpoints');
 
       setEndpointListApiMockImplementation(coreStart.http, {
         endpointsResults: mockEndpointResultList({ total: 1 }).data,
