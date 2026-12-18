@@ -7,10 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { newRelicAlert } from '@kbn/connector-topics';
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError } from 'axios';
+import { v4 as uuidv4 } from 'uuid';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import {
+  toConnectorSpecEvent,
+  type ConnectorIngressContext,
+  type HandleEventsResult,
+} from '../../connector_spec_events';
+import { NEW_RELIC_ALERT_EVENT_KEY, NEW_RELIC_CONNECTOR_TYPE_ID } from './constants';
 import {
   NewRelicAcknowledgeIssueInputSchema,
   NewRelicUnacknowledgeIssueInputSchema,
@@ -145,9 +153,37 @@ const buildTimeWindow = (
   return { startTime, endTime };
 };
 
+const hasIssueIdentity = (rawBody: unknown): rawBody is Record<'id' | 'state', unknown> => {
+  if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
+    return false;
+  }
+
+  const { id, state } = rawBody as Record<string, unknown>;
+  return id !== undefined && id !== null && state !== undefined && state !== null;
+};
+
+const handleNewRelicEvents = async (ctx: ConnectorIngressContext): Promise<HandleEventsResult> => {
+  if (!hasIssueIdentity(ctx.rawBody)) {
+    return { type: 'emit', events: [] };
+  }
+
+  return {
+    type: 'emit',
+    events: [
+      {
+        eventId: newRelicAlert.name,
+        correlationKey: uuidv4(),
+        payload: {
+          body: ctx.rawBody,
+        },
+      },
+    ],
+  };
+};
+
 export const NewRelic: ConnectorSpec = {
   metadata: {
-    id: '.new_relic',
+    id: NEW_RELIC_CONNECTOR_TYPE_ID,
     displayName: 'New Relic',
     description: i18n.translate('connectorSpecs.newRelic.metadata.description', {
       defaultMessage:
@@ -818,6 +854,21 @@ export const NewRelic: ConnectorSpec = {
         message: `Connected to New Relic NerdGraph as ${data.actor.user.name} (${data.actor.user.email}).`,
       };
     },
+  },
+
+  events: {
+    definitions: {
+      [NEW_RELIC_ALERT_EVENT_KEY]: toConnectorSpecEvent(newRelicAlert, {
+        title: i18n.translate('connectorSpecs.newRelic.events.alert.title', {
+          defaultMessage: 'Alert',
+        }),
+        description: i18n.translate('connectorSpecs.newRelic.events.alert.description', {
+          defaultMessage:
+            'A New Relic issue webhook payload was accepted on the connector ingest URL.',
+        }),
+      }),
+    },
+    handleEvents: handleNewRelicEvents,
   },
 
   skill: [

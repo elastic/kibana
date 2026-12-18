@@ -1,0 +1,34 @@
+name: New Relic alert translation
+description: Creates and recovers Elastic alerts from New Relic issue webhook events.
+enabled: true
+triggers:
+  - type: new_relic.alert
+    connector-id: "*"
+steps:
+  - name: create_new_relic_alert
+    type: alerting.create_alert
+    with:
+      source: new_relic
+      fingerprint: "{{ event.body.id }}"
+      alert_status: '{% if event.body.state == "CLOSED" %}inactive{% else %}active{% endif %}'
+      # New Relic sends updatedAt as epoch milliseconds. Ordering by it keeps a late ACTIVATED from reopening a CLOSED issue.
+      timestamp: '{% if event.body.updatedAt %}{% assign occurred_at = event.body.updatedAt | divided_by: 1000.0 %}{% else %}{% assign occurred_at = "now" %}{% endif %}{{ occurred_at | date: "%Y-%m-%dT%H:%M:%S.%LZ", "UTC" }}'
+      data:
+        rule_name: "{{ event.body.title }}"
+        source_alert_url: "{{ event.body.issueUrl }}"
+        issue_id: "{{ event.body.id }}"
+        state: "{{ event.body.state }}"
+        priority: "{{ event.body.priority }}"
+        trigger: "{{ event.body.trigger }}"
+        # `${{ }}` keeps a list as a list; `{{ }}` would join its items with no separator.
+        impacted_entities: "${{ event.body.impactedEntities }}"
+        total_incidents: "{{ event.body.totalIncidents }}"
+        is_correlated: "{{ event.body.isCorrelated }}"
+        sources: "${{ event.body.sources }}"
+        alert_policy_names: "${{ event.body.alertPolicyNames }}"
+        alert_condition_names: "${{ event.body.alertConditionNames }}"
+        workflow_name: "{{ event.body.workflowName }}"
+        created_at: "{{ event.body.createdAt }}"
+        updated_at: "{{ event.body.updatedAt }}"
+    on-failure:
+      continue: true
