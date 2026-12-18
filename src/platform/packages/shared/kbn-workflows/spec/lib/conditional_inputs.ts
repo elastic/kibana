@@ -225,6 +225,26 @@ export const resolveConditionalDefaults = <T, V>(
   return { resolved, values };
 };
 
+/**
+ * Drops the values of the fields that only an inactive branch declares. `resolved` is the schema
+ * with the active branches, from `resolveConditionalSchema`.
+ */
+export const dropInactiveBranchFields = (
+  schema: unknown,
+  resolved: unknown,
+  values: Record<string, unknown>
+): Record<string, unknown> => {
+  const all = getAllConditionalFields(schema);
+  const allFields = isRecord(all) && isRecord(all.properties) ? all.properties : {};
+  const activeFields =
+    isRecord(resolved) && isRecord(resolved.properties) ? resolved.properties : {};
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      ([name]) => !Object.hasOwn(allFields, name) || Object.hasOwn(activeFields, name)
+    )
+  );
+};
+
 // Adds the nested fields that a branch declares inside a root object field, and nothing else.
 const withNestedBranchFields = (field: SchemaRecord, branch: SchemaRecord): SchemaRecord => {
   if (!isRecord(branch.properties)) {

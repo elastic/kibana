@@ -14,7 +14,7 @@ import {
 } from '@kbn/workflows';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
-  getAllConditionalFields,
+  dropInactiveBranchFields,
   hasConditionalRules,
   resolveConditionalDefaults,
   resolveConditionalSchema,
@@ -120,21 +120,6 @@ export const validateWorkflowInputs = (
         ? templateEngine.render(value, renderContext)
         : renderProvidedValue(value)
     );
-  // The values of the fields that only an inactive branch declares are dropped, as the validator
-  // drops them.
-  const dropInactiveFields = (
-    values: Record<string, unknown> | undefined,
-    resolved: typeof normalizedSchema
-  ): Record<string, unknown> | undefined => {
-    const active = resolved?.properties ?? {};
-    const inactive = Object.keys(
-      getAllConditionalFields(normalizedSchema)?.properties ?? {}
-    ).filter((name) => !Object.hasOwn(active, name));
-    return (
-      values &&
-      Object.fromEntries(Object.entries(values).filter(([name]) => !inactive.includes(name)))
-    );
-  };
   const hasRules = hasConditionalRules(normalizedSchema);
 
   let inputsWithDefaults: Record<string, unknown> | undefined;
@@ -166,7 +151,10 @@ export const validateWorkflowInputs = (
         return failValidation(toErrorMessage(error));
       }
     }
-    inputsWithDefaults = dropInactiveFields(inputsWithDefaults, finalSchema);
+    // The validator drops the values of the inactive branches, so the steps do not get them.
+    inputsWithDefaults =
+      inputsWithDefaults &&
+      dropInactiveBranchFields(normalizedSchema, finalSchema, inputsWithDefaults);
   }
 
   if (

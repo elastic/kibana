@@ -18,6 +18,16 @@ import {
   ExecutionError,
 } from '@kbn/workflows/server';
 import {
+  dropInactiveBranchFields,
+  hasConditionalRules,
+  isRecord,
+  resolveConditionalDefaults,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
+import {
+  applyInputDefaults,
+  normalizeFieldsToJsonSchema,
+} from '@kbn/workflows/spec/lib/field_conversion';
+import {
   invalidateHitlExternalResumeTokenIfPresent,
   mintHitlExternalResumeToken,
   persistHitlExternalResumeToken,
@@ -43,6 +53,26 @@ import type { IWorkflowEventLogger } from '../../workflow_event_logger';
 import { hasExternalHitlChannels } from '../hitl_notifications/has_external_hitl_channels';
 import { sendWaitForInputNotifications } from '../hitl_notifications/send_wait_for_input_notifications';
 import type { CancellableNode, NodeImplementation } from '../node_implementation';
+
+// A resume can come from any client. As for run inputs, the response gets the defaults of the
+// active branches and loses the values that only an inactive branch declares.
+const toActiveResponse = (
+  stepInput: unknown,
+  input: Record<string, unknown> | undefined
+): Record<string, unknown> => {
+  const response = input ?? {};
+  const normalized = normalizeFieldsToJsonSchema(
+    isRecord(stepInput) ? stepInput.schema : undefined
+  );
+  if (!hasConditionalRules(normalized)) {
+    return response;
+  }
+  const { resolved, values } = resolveConditionalDefaults(
+    normalized,
+    (branches) => applyInputDefaults(response, branches) ?? response
+  );
+  return dropInactiveBranchFields(normalized, resolved, values);
+};
 
 export class WaitForInputStepImpl implements NodeImplementation, CancellableNode {
   constructor(
@@ -211,13 +241,18 @@ export class WaitForInputStepImpl implements NodeImplementation, CancellableNode
 
     await invalidateHitlExternalResumeTokenIfPresent(this.stepExecutionRuntime);
 
+    // The stored input holds the rendered schema. It is read only when the schema has branches.
+    const stepInput = hasConditionalRules(this.node.configuration?.with?.schema)
+      ? await this.stepExecutionRuntime.getCurrentStepInput()
+      : undefined;
+
     resumeHitlWaitStep({
       stepExecutionRuntime: this.stepExecutionRuntime,
       workflowRuntime: this.workflowRuntime,
       workflowLogger: this.workflowLogger,
       stepId: this.node.stepId,
       transformResumeInput: (input, respondedBy) => ({
-        response: input ?? {},
+        response: toActiveResponse(stepInput, input),
         respondedBy,
       }),
     });

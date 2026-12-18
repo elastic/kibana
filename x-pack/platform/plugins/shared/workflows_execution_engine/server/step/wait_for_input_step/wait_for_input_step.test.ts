@@ -428,6 +428,38 @@ describe('WaitForInputStepImpl', () => {
       });
     });
 
+    it.each([
+      [{ kind: 'idea', steps: 'x' }, { kind: 'idea' }],
+      [
+        { kind: 'bug', steps: 's', use_case: 'u' },
+        { kind: 'bug', steps: 's', severity: 'low' },
+      ],
+    ])('applies the active branches of the step schema to %j', async (response, expected) => {
+      const schema = {
+        properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
+        if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+        then: {
+          properties: {
+            steps: { type: 'string' },
+            severity: { type: 'string', default: 'low' },
+          },
+        },
+        else: { properties: { use_case: { type: 'string' } } },
+      };
+      (node.configuration as { with?: unknown }).with = { schema };
+      mockStepExecutionRuntime.getCurrentStepInput = jest.fn().mockResolvedValue({ schema });
+      mockWorkflowRuntime.getWorkflowExecution.mockReturnValue({
+        id: 'exec-abc',
+        context: { resumeInput: response, resumedBy: 'jane.doe' },
+      } as any);
+
+      await underTest.run();
+
+      expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
+        expect.objectContaining({ response: expected })
+      );
+    });
+
     it('should not call setInput on resume run', async () => {
       await underTest.run();
       expect(mockStepExecutionRuntime.setInput).not.toHaveBeenCalled();
