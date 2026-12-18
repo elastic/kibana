@@ -10,7 +10,7 @@ import { MOCK_ROLLUP_INDEX_NAME, ROLLUP_INDEX_NAME } from './constants';
 
 /**
  * Create the mock rollup index whose `_meta._rollup` mapping makes ES treat the cluster as having
- * rollup usage, which unhides the deprecated rollup UI and allows creating jobs. The job config it
+ * rollup usage, which allows creating jobs. The job config it
  * declares matches the payload the API specs create, so the rollup capabilities it contributes are
  * the ones those specs expect.
  */

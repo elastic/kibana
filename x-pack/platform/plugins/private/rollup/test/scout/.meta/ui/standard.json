@@ -1,5 +1,5 @@
 {
-  "sha1": "f5fc099053b6bcd3e4d1ff14db5be2fc57b6f28a",
+  "sha1": "148acdfe44dda870904fa0730ec95e3f60c26dcf",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/rollup/test/scout/ui/tests/hybrid_data_view.spec.ts",
-        "line": 47,
-        "column": 55
+        "line": 53,
+        "column": 9
       }
     },
     {
@@ -28,8 +28,21 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/rollup/test/scout/ui/tests/hybrid_data_view.spec.ts",
-        "line": 61,
-        "column": 15
+        "line": 76,
+        "column": 9
+      }
+    },
+    {
+      "id": "b28e2a4b75fbf11-bf974af0781a891",
+      "title": "Rollup jobs - visibility hides Rollup Jobs from Stack Management when the cluster has no rollup jobs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/rollup/test/scout/ui/tests/rollup_jobs_visibility.spec.ts",
+        "line": 26,
+        "column": 7
       }
     },
     {
@@ -42,8 +55,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/rollup/test/scout/ui/tests/rollup_jobs_wizard.spec.ts",
-        "line": 32,
-        "column": 13
+        "line": 49,
+        "column": 9
       }
     },
     {
@@ -56,8 +69,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/rollup/test/scout/ui/tests/tsvb.spec.ts",
-        "line": 45,
-        "column": 10
+        "line": 52,
+        "column": 9
       }
     }
   ]
