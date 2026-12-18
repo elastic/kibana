@@ -84,7 +84,7 @@ export const CreateExternalSourceFlyout = ({
     <EuiFlyout
       onClose={handleClose}
       aria-labelledby={FLYOUT_TITLE_ID}
-      size="s"
+      size="m"
       ownFocus
       outsideClickCloses={isBusy ? false : undefined}
       hideCloseButton={isBusy}

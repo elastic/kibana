@@ -7,19 +7,11 @@
 
 import { buildInboundEventsUrl } from '@kbn/actions-plugin/common';
 import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
-import { connectorsSpecs } from '@kbn/connector-specs';
 import type { IBasePath } from '@kbn/core/public';
 import { getSpaceIdFromPath } from '@kbn/core-spaces-common';
+import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS } from '../../../common/external_sources/external_source_connector_type_ids';
 
-/**
- * Connector type of the receive-only connector Kibana creates for each external source type. Mirrors
- * the server-side map, and is a `Record` so a new type fails to compile until it is mapped.
- */
-export const EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS: Readonly<Record<ExternalSourceType, string>> = {
-  datadog: connectorsSpecs.Datadog.metadata.id,
-};
-
-export interface ExternalSourceWebhookUrl {
+interface ExternalSourceWebhookUrl {
   url: string;
   isPublicBaseUrlConfigured: boolean;
 }

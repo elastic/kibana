@@ -25,8 +25,9 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnSuccessCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import React, { Suspense, useMemo } from 'react';
+import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS } from '../../../common/external_sources/external_source_connector_type_ids';
+import { getExternalSourceWebhookUrl } from '../../lib/external_sources/get_external_source_webhook_url';
 import { EXTERNAL_SOURCE_TYPE_LABELS } from './types';
-import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS, getExternalSourceWebhookUrl } from './webhook_url';
 
 interface CopyableFieldProps {
   label: string;

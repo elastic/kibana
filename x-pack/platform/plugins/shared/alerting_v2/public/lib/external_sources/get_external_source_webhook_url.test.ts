@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS, getExternalSourceWebhookUrl } from './webhook_url';
+import { getExternalSourceWebhookUrl } from './get_external_source_webhook_url';
 
 const CONNECTOR_ID = 'connector-1';
 
@@ -23,10 +23,6 @@ const getUrl = ({ current = '', serverBasePath = '', publicBaseUrl }: BasePathOp
   });
 
 describe('getExternalSourceWebhookUrl', () => {
-  it('maps datadog to the datadog connector type', () => {
-    expect(EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS.datadog).toBe('.datadog');
-  });
-
   describe('with a public base URL', () => {
     it('builds the inbound events URL on it', () => {
       expect(getUrl({ publicBaseUrl: 'https://kibana.example.com' })).toEqual({
