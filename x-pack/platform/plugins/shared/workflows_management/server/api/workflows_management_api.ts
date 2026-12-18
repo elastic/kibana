@@ -50,6 +50,7 @@ import {
   WorkflowExecutionInvalidStatusError,
   WorkflowNotFoundError,
 } from '@kbn/workflows/common/errors';
+import { INTERNAL_TEST_WORKFLOW_ID } from '@kbn/workflows/server';
 import type {
   ChildWorkflowExecutionItem,
   WorkflowPartialDetailDto,
@@ -116,7 +117,6 @@ import { updateWorkflowYamlFields } from '../../common/lib/yaml/update_workflow_
 import {
   EPHEMERAL_WORKFLOW_ID,
   getWorkflowDeleteOperation,
-  INTERNAL_TEST_WORKFLOW_ID,
 } from '../services/workflow_access_control';
 import type {
   BulkCreateWorkflowsResult,
@@ -1369,15 +1369,12 @@ export class WorkflowsManagementApi {
     spaceId: string,
     request: KibanaRequest
   ): Promise<string> {
-    let workflowUid: string | undefined;
-    let isManaged = false;
+    let existingWorkflow: WorkflowDetailDto | null = null;
     if (workflowId) {
       await this.assertWorkflowAccess(workflowId, spaceId, 'edit', request, {
         allowAdminOverride: false,
       });
-      const existingWorkflow = await this.workflowsService.getWorkflow(workflowId, spaceId);
-      workflowUid = existingWorkflow?.workflowUid;
-      isManaged = isStoredManagedYaml(existingWorkflow, workflowYaml);
+      existingWorkflow = await this.workflowsService.getWorkflow(workflowId, spaceId);
     }
     const validation = await this.workflowsService.validateWorkflow(
       workflowYaml,
@@ -1386,7 +1383,7 @@ export class WorkflowsManagementApi {
       {
         includeVariableRules: false,
         includeEsqlRules: false,
-        isManaged,
+        isManaged: isStoredManagedYaml(existingWorkflow, workflowYaml),
       }
     );
     if (!validation.valid || !validation.parsedWorkflow) {
@@ -1396,17 +1393,17 @@ export class WorkflowsManagementApi {
     const workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
     const workflowsExecutionEngine = await this.getWorkflowsExecutionEngine();
     const executeResponse = await workflowsExecutionEngine.executeWorkflowStep(
-      {
-        id: workflowId ?? INTERNAL_TEST_WORKFLOW_ID,
-        name: workflowToCreate.name,
-        enabled: workflowToCreate.enabled,
-        definition: workflowToCreate.definition,
-        yaml: workflowYaml,
-        ...(workflowUid ? { workflowUid } : {}),
-        isTestRun: true,
-        isEphemeral: true,
-        spaceId,
-      },
+      toWorkflowExecutionEngineModel(
+        {
+          id: workflowId ?? INTERNAL_TEST_WORKFLOW_ID,
+          name: workflowToCreate.name,
+          enabled: workflowToCreate.enabled,
+          definition: workflowToCreate.definition,
+          yaml: workflowYaml,
+          workflowUid: existingWorkflow?.workflowUid,
+        },
+        { isTestRun: true, isEphemeral: true, spaceId }
+      ),
       stepId,
       executionContext,
       contextOverride,

@@ -242,7 +242,10 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         await plugin.start(coreMock.createStart(), {} as never);
         expect(result.isEnabled).toBe(true);
         expect(registerRoutes).toHaveBeenCalled();
-        expect(registerOwner).toHaveBeenCalledWith({ workflowsExtensions });
+        expect(registerOwner).toHaveBeenCalledWith({
+          workflowsExtensions,
+          getCoreStart: expect.any(Function),
+        });
         // Step definitions register regardless: an installed workflow that reaches one of these
         // steps must fail on the named missing dependency, not on an unregistered step type.
         // The outcome step too, since the browser offers it whenever AlertZero is enabled.
@@ -314,9 +317,11 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       expect(result.isEnabled).toBe(true);
     });
 
-    it('registers ownership, feature privileges, and routes during setup', () => {
+    it('registers ownership, feature privileges, and routes during setup', async () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
       const coreSetup = coreMock.createSetup();
+      const coreStart = coreMock.createStart();
+      coreSetup.getStartServices.mockResolvedValue([coreStart, {}, {}]);
       const features = { registerKibanaFeature: jest.fn() };
       const workflowsExtensions = {
         registerManagedWorkflowOwner: jest.fn(),
@@ -353,7 +358,12 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       expect(tools.register.mock.calls.map(([tool]) => tool.id)).toEqual([
         'security.alertzero.actions.list',
       ]);
-      expect(registerOwner).toHaveBeenCalledWith({ workflowsExtensions });
+      expect(registerOwner).toHaveBeenCalledWith({
+        workflowsExtensions,
+        getCoreStart: expect.any(Function),
+      });
+      const [[{ getCoreStart }]] = jest.mocked(registerOwner).mock.calls;
+      await expect(getCoreStart()).resolves.toBe(coreStart);
       expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalled();
       expect(features.registerKibanaFeature).toHaveBeenCalledWith(
         expect.objectContaining({

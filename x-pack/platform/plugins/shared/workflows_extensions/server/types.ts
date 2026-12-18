@@ -6,6 +6,7 @@
  */
 
 import type { CustomRequestHandlerContext, KibanaRequest } from '@kbn/core/server';
+import type { EsWorkflow } from '@kbn/workflows';
 import type {
   ManagedWorkflowsSystemApiProvider,
   PluginScopedManagedWorkflowsApi,
@@ -21,6 +22,17 @@ import type { WorkflowsExtensionsStartContract } from '../common/types';
 /** Server-side alias: same as CommonTriggerDefinition (used when registering on the server). */
 export type ServerTriggerDefinition<EventSchema extends z.ZodType = z.ZodType> =
   CommonTriggerDefinition<EventSchema>;
+
+export type ManagedWorkflowExecutionSubject = Pick<
+  EsWorkflow,
+  'managed' | 'managedBy' | 'originManagedWorkflowId'
+>;
+
+/** Returning false pauses new executions and preserves schedules and existing executions. */
+export type CanStartManagedWorkflowExecution = (params: {
+  definitionId: string;
+  spaceId: string;
+}) => Promise<boolean>;
 
 /**
  * Server-side plugin setup contract.
@@ -62,9 +74,13 @@ export interface WorkflowsExtensionsServerPluginSetup {
   registerManagedWorkflowsSystemApiProvider(provider: ManagedWorkflowsSystemApiProvider): void;
 
   /**
-   * Register plugin id as a managed workflows owner during setup.
+   * Registers a managed workflow owner and an optional check that runs before each new execution.
+   * @throws Error if the owner ID is already registered.
    */
-  registerManagedWorkflowOwner(pluginId: string): void;
+  registerManagedWorkflowOwner(
+    pluginId: string,
+    options?: { canStartExecution?: CanStartManagedWorkflowExecution }
+  ): void;
 }
 
 /**
@@ -104,6 +120,12 @@ export type WorkflowsExtensionsServerPluginStart =
      * Returns all plugin ids registered as managed workflow owners during setup.
      */
     getManagedWorkflowPluginIds(): string[];
+
+    /** Checks whether the owner allows a new execution in the given space. */
+    canStartManagedWorkflow(
+      workflow: ManagedWorkflowExecutionSubject,
+      spaceId: string
+    ): Promise<boolean>;
   };
 
 /**

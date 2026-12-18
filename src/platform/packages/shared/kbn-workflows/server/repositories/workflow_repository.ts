@@ -11,7 +11,11 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { EsWorkflow, WorkflowDetailDto } from '../..';
 import { storedWorkflowAccessControlSchema } from '../../common/access_control';
-import { parseTemplateOriginFields, pickWorkflowDocumentVersion } from '../../common/utils';
+import {
+  parseTemplateOriginFields,
+  pickManagedWorkflowFields,
+  pickWorkflowDocumentVersion,
+} from '../../common/utils';
 import { GLOBAL_WORKFLOW_SPACE_ID, WORKFLOW_INDEX_NAME } from '../constants';
 import { buildWorkflowFilters } from '../lib/workflow_filters';
 import type { ManagedFilter } from '../lib/workflow_filters';
@@ -43,6 +47,23 @@ export type WorkflowStatus =
   | { status: 'present'; name?: string }
   | { status: 'missing' }
   | { status: 'unknown' };
+
+const WORKFLOW_EXECUTION_STATE_SOURCE_FIELDS = [
+  'enabled',
+  'spaceId',
+  'owner_id',
+  'access_control',
+  'workflowUid',
+  'managed',
+  'managedBy',
+  'originManagedWorkflowId',
+] as const;
+
+type StoredWorkflowExecutionFields = Pick<
+  EsWorkflow,
+  Exclude<(typeof WORKFLOW_EXECUTION_STATE_SOURCE_FIELDS)[number], 'spaceId'>
+>;
+type WorkflowExecutionStateSource = StoredWorkflowExecutionFields & { spaceId?: string };
 
 export class WorkflowRepository {
   private options: WorkflowRepositoryOptions;
@@ -228,8 +249,7 @@ export class WorkflowRepository {
 
   /**
    * Bulk-check whether the given (workflowId, spaceId) pairs refer to enabled,
-   * non-soft-deleted workflows. Runs a single `_search` fetching only the
-   * `enabled` field across all requested ids.
+   * non-soft-deleted workflows. Runs a single `_search` across all requested ids.
    *
    * When `options.includeGlobal` is `true`, a workflow stored in the global
    * space (`*`) is considered visible for each requested space and contributes
@@ -246,17 +266,12 @@ export class WorkflowRepository {
     return new Map([...states].map(([key, state]) => [key, state.enabled]));
   }
 
-  /** Loads enabled state, workflowUid, and ACLs in one query, with missing and deleted workflows disabled. */
+  /** Loads enabled state, ACLs, workflow UID, and managed-origin fields in one query. */
   async getWorkflowExecutionStates(
     refs: Array<{ workflowId: string; spaceId: string }>,
     options?: WorkflowLookupOptions
-  ): Promise<
-    Map<string, Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'>>
-  > {
-    const result = new Map<
-      string,
-      Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'>
-    >();
+  ): Promise<Map<string, StoredWorkflowExecutionFields>> {
+    const result = new Map<string, StoredWorkflowExecutionFields>();
     if (refs.length === 0) {
       return result;
     }
@@ -294,7 +309,7 @@ export class WorkflowRepository {
     try {
       const response = await this.options.esClient.search({
         index: this.options.indexName,
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: [...WORKFLOW_EXECUTION_STATE_SOURCE_FIELDS],
         allow_partial_search_results: false,
         size: uniqueKeys.size,
         track_total_hits: false,
@@ -318,11 +333,7 @@ export class WorkflowRepository {
       }, new Map<string, Set<string>>());
 
       for (const hit of response.hits.hits) {
-        const source = hit._source as
-          | (Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'> & {
-              spaceId?: string;
-            })
-          | undefined;
+        const source = hit._source as WorkflowExecutionStateSource | undefined;
         if (source) {
           const workflowUid =
             typeof source.workflowUid === 'string' ? source.workflowUid : undefined;
@@ -330,6 +341,7 @@ export class WorkflowRepository {
             enabled: source.enabled ?? false,
             owner_id: source.owner_id,
             access_control: storedWorkflowAccessControlSchema.parse(source.access_control),
+            ...pickManagedWorkflowFields(source),
             ...(workflowUid ? { workflowUid } : {}),
           };
           if (source.spaceId === GLOBAL_WORKFLOW_SPACE_ID && options?.includeGlobal) {

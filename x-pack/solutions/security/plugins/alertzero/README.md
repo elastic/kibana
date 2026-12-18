@@ -27,13 +27,14 @@ uiSettings.overrides:
   securitySolution:enableAlertZero: true
 ```
 
-It controls three things, and both enabling and disabling take effect live. The setting is still registered with `requiresPageReload: true`, so Advanced Settings prompts for a reload, but none of the surfaces below needs one:
+The setting takes effect without reloading Kibana. Advanced Settings displays a reload prompt because the setting is registered with `requiresPageReload: true`.
 
 | Surface | When off |
 |---------|----------|
 | Browser app `/app/alertzero` | Registered but `AppStatus.inaccessible`; every page renders core's "Application unavailable" |
 | Security solution navigation and Classic navigation | AlertZero nodes disappear — core empties `visibleIn` and `deepLinks` for an inaccessible app, and chrome drops nav nodes whose link has no nav link. The navigation trees hold no check of their own. The Classic nav lists AlertZero's pages as deep links, like Security's own entries, and the Security app's Classic side nav shows its AlertZero entry only while those deep links are in the Classic nav |
 | HTTP `/internal/alertzero/*` | `404`, via the `withAlertZeroEnabled` wrapper on every route |
+| Workers in this space | New executions are paused. Scheduled ticks pass without adding entries to the Workflows execution list. |
 
 AlertZero is available in spaces with the Security solution view and in Classic spaces. In a space with another solution view (Observability, Search), the setting is not listed in Advanced Settings, every route returns `404` whatever the setting's value, and a direct URL shows an explanation instead of the app. Serverless projects have no spaces with a solution view, so this check does not apply there.
 
@@ -72,11 +73,13 @@ None of this gates the investigation and escalation details flyout. The `agentic
 
 AlertZero's own queue and escalations pages gate every investigation and escalation action on the Agentic Investigations UI capabilities alone (`useAlertZeroInvestigationsCapabilities`). The queue's impact pills and entity filter need `readInvestigations`; without it the queue skips those requests and shows a callout naming the missing Agentic Investigations Read privilege.
 
-These availability checks gate **UI and API access only**. They do not stop, disable, or unschedule background work when a subscription changes.
+Subscription and privilege checks govern UI and API access. Background work can continue after a subscription or privilege change. See [Worker lifecycle](#worker-lifecycle) for how the per-space advanced setting pauses Workers.
 
 ### Worker lifecycle
 
-Workers install when a user enables one or saves settings on one. There is no Watch-level enablement switch. Disable leaves the per-space Worker document and its settings in place. The only bulk cleanup is turning `xpack.alertzero.enabled` off and restarting — AlertZero then stops registering as a managed-workflow owner and orphan cleanup force-deletes its documents across every space. Turning the *advanced setting* off does **not** trigger cleanup; it only hides the surfaces.
+Workers install when a user enables one or saves settings on one. There is no Watch-level enablement switch. Turning the per-space advanced setting off pauses new runs. Worker runs and child workflows already started can finish, and installed Workers retain their individual enablement and settings. Turning the setting back on lets enabled Workers run on their existing schedules. Turning `xpack.alertzero.enabled` off and restarting removes managed-workflow ownership, so orphan cleanup deletes the documents across every space.
+
+The shared Threat Intelligence Supply and Alert Analysis workflows run independently of this setting. Turn off the space's AlertZero setting before switching from the Security or Classic solution view if you want to pause its Workers. Changing the view alone leaves them running.
 
 Managed-workflow ownership remains registered when optional runtime dependencies are missing, so their absence does not cause installed AlertZero workflows to be deleted as orphans.
 

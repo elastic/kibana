@@ -232,7 +232,13 @@ export class AlertZeroPlugin implements Plugin<
     this.workflowsManagementApi = workflowsManagement.management;
 
     // Missing runtime dependencies must not make installed workflows eligible for orphan cleanup.
-    registerOwner({ workflowsExtensions });
+    registerOwner({
+      workflowsExtensions,
+      getCoreStart: async () => {
+        const [core] = await coreSetup.getStartServices();
+        return core;
+      },
+    });
     if (contextEngine) {
       registerAiIndices({ contextEngine });
     }
