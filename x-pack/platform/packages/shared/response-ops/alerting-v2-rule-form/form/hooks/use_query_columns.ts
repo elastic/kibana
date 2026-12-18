@@ -20,20 +20,27 @@ interface UseQueryColumnsProps {
   query: string;
   search: ISearchGeneric;
   onSuccess?: (columns: QueryColumn[]) => void;
+  /** Leaves out the columns that have no values. Defaults to `true`. */
+  dropNullColumns?: boolean;
 }
 
-export const useQueryColumns = ({ query, search, onSuccess }: UseQueryColumnsProps) => {
+export const useQueryColumns = ({
+  query,
+  search,
+  onSuccess,
+  dropNullColumns = true,
+}: UseQueryColumnsProps) => {
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
 
   const columnsQuery = useQuery({
-    queryKey: ruleFormKeys.queryColumns(query),
+    queryKey: ruleFormKeys.queryColumns(query, dropNullColumns),
     queryFn: async ({ signal }) => {
       return getESQLQueryColumnsRaw({
         esqlQuery: query,
         search,
         signal,
-        dropNullColumns: true,
+        dropNullColumns,
       });
     },
     // Transform raw columns to only include name and type
