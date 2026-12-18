@@ -131,6 +131,12 @@ describe('mobileSessionTimelineEvents', () => {
     );
   });
 
+  it('marks a request failed as the Network tab and the summaries count it', () => {
+    expect(query).toContain(
+      'COALESCE(http_status_code >= 400 AND http_status_code < 600 OR `status.code` == "Error" AND (http_status_code IS NULL OR http_status_code == 0), FALSE)'
+    );
+  });
+
   it('keeps every crash, freeze and error when it cuts, then the earliest of the other events', () => {
     const issues = 'event_kind IN ("crash", "freeze", "error")';
     // Each group is a branch of its own, so the cap of one can't push another out.

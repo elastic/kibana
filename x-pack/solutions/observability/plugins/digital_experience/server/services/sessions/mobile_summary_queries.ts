@@ -18,6 +18,7 @@ import { uniq } from 'lodash';
 import {
   CRASH_EVENTS,
   DATA_STREAM_TYPE,
+  EVENT_DEVICE_APP_LIFECYCLE,
   EVENT_SCREEN_CLICK,
   EVENT_WIDGET_CLICK,
   LOGS_DATA_STREAM_TYPE,
@@ -48,7 +49,10 @@ import {
   reportRelease,
 } from '../../../common/mobile/crash_fingerprint';
 import { FREEZE_KINDS, MOBILE_FIELDS, nonEmpty } from '../../../common/mobile/fields';
-import { HTTP_CANCELLED_ERROR_TYPES } from '../../../common/mobile/network';
+import {
+  HTTP_CANCELLED_ERROR_TYPES,
+  httpRequestFailedCondition,
+} from '../../../common/mobile/network';
 import { BOUNDED_HANG_BINS, HANG_DURATION_BINS } from '../../../common/mobile/freezes';
 import { MOBILE_MAX_CRASH_DELAY_HOURS, SESSIONS_MAX_SESSION_HOURS } from '../../../common/sessions';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
@@ -173,6 +177,31 @@ const {
   appStartDuration: APP_START_DURATION,
 } = MOBILE_FIELDS;
 
+const IOS_APP_STATE = 'attributes.ios.app.state';
+const ANDROID_APP_STATE = 'attributes.android.app.state';
+
+/**
+ * The `app.state` values of a lifecycle event that show the app in front of the user, or out of
+ * sight, per SDK: they tell a foreground session from a background-only one. EDOT Android's
+ * `created` counts as foreground, as it comes before an activity resumes, so a start that only
+ * runs in the background, e.g. for a push message, is a foreground session if the SDK reports it
+ * `created`.
+ */
+const FOREGROUND_APP_STATES = {
+  ios: ['active', 'inactive', 'foreground'],
+  android: ['created', 'foreground'],
+} as const;
+const BACKGROUND_APP_STATES = {
+  ios: ['background', 'terminate'],
+  android: ['background'],
+} as const;
+
+/** `is_foreground_lifecycle` or `is_background_lifecycle`: a lifecycle event of one of the states. */
+const lifecycleCondition = (states: typeof FOREGROUND_APP_STATES | typeof BACKGROUND_APP_STATES) =>
+  `event == ${escapeStringValue(EVENT_DEVICE_APP_LIFECYCLE)} AND COALESCE(TO_STRING(${IOS_APP_STATE}) IN (${texts(
+    states.ios
+  )}) OR TO_STRING(${ANDROID_APP_STATE}) IN (${texts(states.android)}), false)`;
+
 /** The hang duration bins as conditions over `hang_duration_ms`: each from the end of the last. */
 const HANG_BIN_CONDITIONS = HANG_DURATION_BINS.map((bin) => {
   const index = BOUNDED_HANG_BINS.findIndex((bounded) => bounded.bin === bin);
@@ -212,7 +241,10 @@ const IOS_REPORT_EVALS = [
 const MOBILE_HTTP_STATUS = `TO_LONG(${HTTP_RESPONSE_STATUS_CODE})`;
 const MOBILE_HTTP_REQUEST_CONDITIONS = {
   http_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} IS NOT NULL AND ${MOBILE_HTTP_STATUS} != 0) OR no_response)`,
-  http_failed_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} >= 400 AND ${MOBILE_HTTP_STATUS} < 600) OR (no_response AND (${MOBILE_HTTP_STATUS} IS NULL OR ${MOBILE_HTTP_STATUS} == 0)))`,
+  http_failed_request_count: `is_http_request AND ${httpRequestFailedCondition({
+    status: MOBILE_HTTP_STATUS,
+    hasNoResponse: 'no_response',
+  })}`,
 };
 
 const MOBILE_SESSION_STATS: Stat[] = [
@@ -288,8 +320,8 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
        is_screen_view = COALESCE(${OTEL_SCOPE_NAME} == ${escapeStringValue(
          VIEW_CONTROLLER_SCOPE
        )} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(SCREEN_LOAD_SPAN)}, false),
-       is_foreground_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("active", "inactive", "foreground") OR TO_STRING(attributes.android.app.state) IN ("created", "foreground"), false),
-       is_background_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("background", "terminate") OR TO_STRING(attributes.android.app.state) == "background", false),
+       is_foreground_lifecycle = ${lifecycleCondition(FOREGROUND_APP_STATES)},
+       is_background_lifecycle = ${lifecycleCondition(BACKGROUND_APP_STATES)},
        is_native_crash = is_crash AND NOT COALESCE(${EXCEPTION_TYPE_FIELD} LIKE ${escapeStringValue(
          `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
        )} OR ${EXCEPTION_SOURCE_FIELD} == ${escapeStringValue(JAVASCRIPT_EXCEPTION_SOURCE)}, false),

@@ -107,6 +107,15 @@ describe('mobileSessionSummaryQuery', () => {
     );
   });
 
+  it('reads the foreground and background states of each SDK from its lifecycle events', () => {
+    expect(query).toContain(
+      'is_foreground_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("active", "inactive", "foreground") OR TO_STRING(attributes.android.app.state) IN ("created", "foreground"), false)'
+    );
+    expect(query).toContain(
+      'is_background_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("background", "terminate") OR TO_STRING(attributes.android.app.state) IN ("background"), false)'
+    );
+  });
+
   it('counts the requests and failures as the Network tab classifies them', () => {
     // The status 0 is no response: an outcome only with an error span status, as on the Network tab.
     expect(query).toContain(
