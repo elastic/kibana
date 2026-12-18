@@ -18,7 +18,6 @@ import { toEventOrigin } from '../lib/telemetry';
 import type { BulkDeleteTaskParams } from '../services/tasks/bulk_delete/bulk_delete_task';
 import { TYPE } from '../services/tasks/bulk_delete/bulk_delete_task';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const bulkDeleteSLORoute = createSloServerRoute({
   endpoint: 'POST /api/observability/slos/_bulk_delete 2023-10-31',
@@ -40,7 +39,6 @@ export const bulkDeleteSLORoute = createSloServerRoute({
     200: { description: 'Successful response', body: () => bulkDeleteResponseSchema },
   },
   handler: async ({ request, params, plugins }) => {
-    await assertPlatinumLicense(plugins);
     const taskManager = await plugins.taskManager.start();
 
     const taskId = v4();
@@ -84,8 +82,6 @@ export const getBulkDeleteStatusRoute = createSloServerRoute({
     200: { description: 'Successful response', body: () => bulkDeleteStatusResponseSchema },
   },
   handler: async ({ params, plugins }): Promise<BulkDeleteStatusResponse> => {
-    await assertPlatinumLicense(plugins);
-
     const taskManager = await plugins.taskManager.start();
     const task = await taskManager.get(params.path.taskId).catch(() => undefined);
 

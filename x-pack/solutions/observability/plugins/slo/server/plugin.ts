@@ -232,7 +232,6 @@ export class SLOPlugin implements Plugin<
     registerServerRoutes({
       core,
       dependencies: {
-        corePlugins: core,
         plugins: mappedPlugins,
         resourceInstallState,
         config: {
@@ -328,6 +327,8 @@ export class SLOPlugin implements Plugin<
             summaryTransformManager,
             racClient,
             telemetry: telemetryService.getReporter(toEventOrigin(request)),
+            username: coreStart.security.authc.getCurrentUser(request)?.username,
+            basePath: coreStart.http.basePath,
           };
         },
       },
