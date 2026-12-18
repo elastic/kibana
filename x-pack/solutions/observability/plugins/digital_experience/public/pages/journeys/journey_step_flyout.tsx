@@ -612,7 +612,7 @@ export function JourneyStepFlyout({
         </EuiFlexItem>
         <EuiFlexItem>
           <SignalTile
-            iconType="visGauge"
+            iconType="chartGauge"
             label={i18n.translate('xpack.digitalExperience.journeys.step.lcpP75', {
               defaultMessage: 'LCP (p75)',
             })}
