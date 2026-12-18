@@ -28,7 +28,12 @@ import { getDraftTimelinesRoute } from './draft_timelines/get_draft_timelines';
 import { cleanDraftTimelinesRoute } from './draft_timelines/clean_draft_timelines';
 import { installPrepackedTimelinesRoute } from './prepackaged_timelines/install_prepackaged_timelines';
 
-import { persistNoteRoute, deleteNoteRoute, getNotesRoute } from './notes';
+import {
+  persistNoteRoute,
+  deleteNoteRoute,
+  getNotesRoute,
+  bulkCreateAlertNotesRoute,
+} from './notes';
 
 import { persistPinnedEventRoute } from './pinned_events';
 
@@ -57,6 +62,7 @@ export function registerTimelineRoutes(
   installPrepackedTimelinesRoute(router, config);
 
   persistNoteRoute(router, logger, eventBus);
+  bulkCreateAlertNotesRoute(router, eventBus);
   deleteNoteRoute(router);
   getNotesRoute(router, startServices);
 
