@@ -150,6 +150,12 @@ interface KQLInESQLSuggestion {
 
 export interface ESQLCallbacks {
   getSources?: CallbackFn<{ forceRefresh?: boolean }, ESQLSourceResult>;
+  /**
+   * Returns existing sources, including at least every one of the given names that exists.
+   * Validation uses it when it is provided, so that checking a query does not need the list of
+   * every source.
+   */
+  getSourcesByName?: (names: string[]) => Promise<ESQLSourceResult[]>;
   getColumnsFor?: CallbackFn<{ query: string }, ESQLFieldWithMetadata>;
   getPolicies?: CallbackFn<
     {},

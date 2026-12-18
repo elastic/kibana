@@ -1,0 +1,5460 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Sample Rest Xml Protocol Service",
+    "version": "2019-12-16"
+  },
+  "servers": [
+    {
+      "url": "https://restxml.{region}.amazonaws.com",
+      "variables": {
+        "region": {
+          "default": "us-east-1"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/AllQueryStringTypesInput": {
+      "get": {
+        "operationId": "AllQueryStringTypes",
+        "parameters": [
+          {
+            "name": "String",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "StringList",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "StringSet",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              },
+              "uniqueItems": true
+            }
+          },
+          {
+            "name": "Byte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Short",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Integer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "IntegerList",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "IntegerSet",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32",
+                "xml": {
+                  "name": "member"
+                }
+              },
+              "uniqueItems": true
+            }
+          },
+          {
+            "name": "Long",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Float",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "format": "float"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "NaN",
+                    "Infinity",
+                    "-Infinity"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Double",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "NaN",
+                    "Infinity",
+                    "-Infinity"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "DoubleList",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ],
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "Boolean",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "BooleanList",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "boolean",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "Timestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "TimestampList",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "date-time",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "Enum",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FooEnum"
+            }
+          },
+          {
+            "name": "EnumList",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FooEnum"
+                  }
+                ],
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "IntegerEnum",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/IntegerEnum"
+            }
+          },
+          {
+            "name": "IntegerEnumList",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/IntegerEnum"
+                  }
+                ],
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "queryParamsMapOfStrings",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "x-smithy-xml-map": {
+                "key": "key",
+                "value": "value"
+              }
+            },
+            "style": "form",
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AllQueryStringTypes 200 response"
+          }
+        }
+      }
+    },
+    "/BodyWithXmlName": {
+      "put": {
+        "operationId": "BodyWithXmlName",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/BodyWithXmlNameRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "BodyWithXmlName 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyWithXmlNameResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ContentTypeParameters": {
+      "put": {
+        "operationId": "ContentTypeParameters",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentTypeParametersRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ContentTypeParameters 200 response"
+          }
+        }
+      }
+    },
+    "/DatetimeOffsets": {
+      "post": {
+        "operationId": "DatetimeOffsets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "DatetimeOffsets 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatetimeOffsetsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/EmptyInputAndEmptyOutput": {
+      "post": {
+        "operationId": "EmptyInputAndEmptyOutput",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "EmptyInputAndEmptyOutput 200 response"
+          }
+        }
+      }
+    },
+    "/EndpointOperation": {
+      "post": {
+        "operationId": "EndpointOperation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "EndpointOperation 200 response"
+          }
+        },
+        "servers": [
+          {
+            "url": "https://foo.restxml.{region}.amazonaws.com",
+            "variables": {
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "/EndpointWithHostLabelHeaderOperation": {
+      "post": {
+        "operationId": "EndpointWithHostLabelHeaderOperation",
+        "parameters": [
+          {
+            "name": "X-Amz-Account-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "EndpointWithHostLabelHeaderOperation 200 response"
+          }
+        },
+        "servers": [
+          {
+            "url": "https://{accountId}.restxml.{region}.amazonaws.com",
+            "variables": {
+              "accountId": {
+                "default": "example"
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "/EndpointWithHostLabelOperation": {
+      "post": {
+        "operationId": "EndpointWithHostLabelOperation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointWithHostLabelOperationRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "EndpointWithHostLabelOperation 200 response"
+          }
+        },
+        "servers": [
+          {
+            "url": "https://foo.{label}.restxml.{region}.amazonaws.com",
+            "variables": {
+              "label": {
+                "default": "example"
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "/FlattenedXmlMap": {
+      "post": {
+        "operationId": "FlattenedXmlMap",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/FlattenedXmlMapRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "FlattenedXmlMap 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlattenedXmlMapResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/FlattenedXmlMapWithXmlName": {
+      "post": {
+        "operationId": "FlattenedXmlMapWithXmlName",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/FlattenedXmlMapWithXmlNameRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "FlattenedXmlMapWithXmlName 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlattenedXmlMapWithXmlNameResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/FlattenedXmlMapWithXmlNamespace": {
+      "post": {
+        "operationId": "FlattenedXmlMapWithXmlNamespace",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "FlattenedXmlMapWithXmlNamespace 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlattenedXmlMapWithXmlNamespaceResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/FractionalSeconds": {
+      "post": {
+        "operationId": "FractionalSeconds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "FractionalSeconds 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/FractionalSecondsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/GreetingWithErrors": {
+      "put": {
+        "operationId": "GreetingWithErrors",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "GreetingWithErrors 200 response",
+            "headers": {
+              "X-Greeting": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidGreeting 400 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidGreetingResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ComplexError 403 response",
+            "headers": {
+              "X-Header": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplexErrorResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpEmptyPrefixHeaders": {
+      "get": {
+        "operationId": "HttpEmptyPrefixHeaders",
+        "parameters": [
+          {
+            "name": "hello",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HttpEmptyPrefixHeaders 200 response",
+            "headers": {
+              "hello": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/EnumPayload": {
+      "post": {
+        "operationId": "HttpEnumPayload",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "$ref": "#/components/schemas/StringEnum"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpEnumPayload 200 response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/StringEnum"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpPayloadTraits": {
+      "post": {
+        "operationId": "HttpPayloadTraits",
+        "parameters": [
+          {
+            "name": "X-Foo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpPayloadTraits 200 response",
+            "headers": {
+              "X-Foo": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpPayloadTraitsWithMediaType": {
+      "post": {
+        "operationId": "HttpPayloadTraitsWithMediaType",
+        "parameters": [
+          {
+            "name": "X-Foo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpPayloadTraitsWithMediaType 200 response",
+            "headers": {
+              "X-Foo": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpPayloadWithMemberXmlName": {
+      "put": {
+        "operationId": "HttpPayloadWithMemberXmlName",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PayloadWithXmlName"
+                  }
+                ],
+                "xml": {
+                  "name": "Hola"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpPayloadWithMemberXmlName 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PayloadWithXmlName"
+                    }
+                  ],
+                  "xml": {
+                    "name": "Hola"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpPayloadWithStructure": {
+      "put": {
+        "operationId": "HttpPayloadWithStructure",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/NestedPayload"
+                  }
+                ],
+                "xml": {
+                  "name": "NestedPayload"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpPayloadWithStructure 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/NestedPayload"
+                    }
+                  ],
+                  "xml": {
+                    "name": "NestedPayload"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpPayloadWithUnion": {
+      "put": {
+        "operationId": "HttpPayloadWithUnion",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/UnionPayload"
+                  }
+                ],
+                "xml": {
+                  "name": "UnionPayload"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpPayloadWithUnion 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/UnionPayload"
+                    }
+                  ],
+                  "xml": {
+                    "name": "UnionPayload"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpPayloadWithXmlName": {
+      "put": {
+        "operationId": "HttpPayloadWithXmlName",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PayloadWithXmlName"
+                  }
+                ],
+                "xml": {
+                  "name": "Hello"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpPayloadWithXmlName 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PayloadWithXmlName"
+                    }
+                  ],
+                  "xml": {
+                    "name": "Hello"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpPayloadWithXmlNamespace": {
+      "put": {
+        "operationId": "HttpPayloadWithXmlNamespace",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PayloadWithXmlNamespace"
+                  }
+                ],
+                "xml": {
+                  "name": "PayloadWithXmlNamespace",
+                  "namespace": "http://foo.com"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpPayloadWithXmlNamespace 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PayloadWithXmlNamespace"
+                    }
+                  ],
+                  "xml": {
+                    "name": "PayloadWithXmlNamespace",
+                    "namespace": "http://foo.com"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpPayloadWithXmlNamespaceAndPrefix": {
+      "put": {
+        "operationId": "HttpPayloadWithXmlNamespaceAndPrefix",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PayloadWithXmlNamespaceAndPrefix"
+                  }
+                ],
+                "xml": {
+                  "name": "PayloadWithXmlNamespaceAndPrefix",
+                  "namespace": "http://foo.com",
+                  "prefix": "baz"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpPayloadWithXmlNamespaceAndPrefix 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PayloadWithXmlNamespaceAndPrefix"
+                    }
+                  ],
+                  "xml": {
+                    "name": "PayloadWithXmlNamespaceAndPrefix",
+                    "namespace": "http://foo.com",
+                    "prefix": "baz"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/HttpPrefixHeaders": {
+      "get": {
+        "operationId": "HttpPrefixHeaders",
+        "parameters": [
+          {
+            "name": "x-foo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HttpPrefixHeaders 200 response",
+            "headers": {
+              "x-foo": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/FloatHttpLabels/{float}/{double}": {
+      "get": {
+        "operationId": "HttpRequestWithFloatLabels",
+        "parameters": [
+          {
+            "name": "float",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "format": "float"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "NaN",
+                    "Infinity",
+                    "-Infinity"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "double",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "NaN",
+                    "Infinity",
+                    "-Infinity"
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HttpRequestWithFloatLabels 200 response"
+          }
+        }
+      }
+    },
+    "/HttpRequestWithGreedyLabelInPath/foo/{foo}/baz/{baz}": {
+      "get": {
+        "operationId": "HttpRequestWithGreedyLabelInPath",
+        "parameters": [
+          {
+            "name": "foo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "baz",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "x-ms-skip-url-encoding": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HttpRequestWithGreedyLabelInPath 200 response"
+          }
+        }
+      }
+    },
+    "/HttpRequestWithLabels/{string}/{short}/{integer}/{long}/{float}/{double}/{boolean}/{timestamp}": {
+      "get": {
+        "operationId": "HttpRequestWithLabels",
+        "parameters": [
+          {
+            "name": "string",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "short",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "integer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "long",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "float",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "format": "float"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "NaN",
+                    "Infinity",
+                    "-Infinity"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "double",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "NaN",
+                    "Infinity",
+                    "-Infinity"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "boolean",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "timestamp",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HttpRequestWithLabels 200 response"
+          }
+        }
+      }
+    },
+    "/HttpRequestWithLabelsAndTimestampFormat/{memberEpochSeconds}/{memberHttpDate}/{memberDateTime}/{defaultFormat}/{targetEpochSeconds}/{targetHttpDate}/{targetDateTime}": {
+      "get": {
+        "operationId": "HttpRequestWithLabelsAndTimestampFormat",
+        "parameters": [
+          {
+            "name": "memberEpochSeconds",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "memberHttpDate",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberDateTime",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "defaultFormat",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "targetEpochSeconds",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "targetHttpDate",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targetDateTime",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HttpRequestWithLabelsAndTimestampFormat 200 response"
+          }
+        }
+      }
+    },
+    "/HttpResponseCode": {
+      "put": {
+        "operationId": "HttpResponseCode",
+        "parameters": [],
+        "responses": {
+          "2XX": {
+            "description": "HttpResponseCode 2XX response"
+          }
+        }
+      }
+    },
+    "/StringPayload": {
+      "post": {
+        "operationId": "HttpStringPayload",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HttpStringPayload 200 response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/IgnoreQueryParamsInResponse": {
+      "get": {
+        "operationId": "IgnoreQueryParamsInResponse",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "IgnoreQueryParamsInResponse 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/IgnoreQueryParamsInResponseResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/InputAndOutputWithHeaders": {
+      "post": {
+        "operationId": "InputAndOutputWithHeaders",
+        "parameters": [
+          {
+            "name": "X-String",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Byte",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "X-Short",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "X-Integer",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "X-Long",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "X-Float",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "format": "float"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "NaN",
+                    "Infinity",
+                    "-Infinity"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "X-Double",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "NaN",
+                    "Infinity",
+                    "-Infinity"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "X-Boolean1",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "X-Boolean2",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "X-StringList",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "X-StringSet",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              },
+              "uniqueItems": true
+            }
+          },
+          {
+            "name": "X-IntegerList",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "X-BooleanList",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "boolean",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "X-TimestampList",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          },
+          {
+            "name": "X-Enum",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FooEnum"
+            }
+          },
+          {
+            "name": "X-EnumList",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FooEnum"
+                  }
+                ],
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "InputAndOutputWithHeaders 200 response",
+            "headers": {
+              "X-String": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Byte": {
+                "required": false,
+                "schema": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              },
+              "X-Short": {
+                "required": false,
+                "schema": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              },
+              "X-Integer": {
+                "required": false,
+                "schema": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              },
+              "X-Long": {
+                "required": false,
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Float": {
+                "required": false,
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "format": "float"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "NaN",
+                        "Infinity",
+                        "-Infinity"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "X-Double": {
+                "required": false,
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "NaN",
+                        "Infinity",
+                        "-Infinity"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "X-Boolean1": {
+                "required": false,
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "X-Boolean2": {
+                "required": false,
+                "schema": {
+                  "type": "boolean"
+                }
+              },
+              "X-StringList": {
+                "required": false,
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "xml": {
+                      "name": "member"
+                    }
+                  }
+                }
+              },
+              "X-StringSet": {
+                "required": false,
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "xml": {
+                      "name": "member"
+                    }
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "X-IntegerList": {
+                "required": false,
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "xml": {
+                      "name": "member"
+                    }
+                  }
+                }
+              },
+              "X-BooleanList": {
+                "required": false,
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "boolean",
+                    "xml": {
+                      "name": "member"
+                    }
+                  }
+                }
+              },
+              "X-TimestampList": {
+                "required": false,
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "xml": {
+                      "name": "member"
+                    }
+                  }
+                }
+              },
+              "X-Enum": {
+                "required": false,
+                "schema": {
+                  "$ref": "#/components/schemas/FooEnum"
+                }
+              },
+              "X-EnumList": {
+                "required": false,
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/FooEnum"
+                      }
+                    ],
+                    "xml": {
+                      "name": "member"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/NestedXmlMaps": {
+      "post": {
+        "operationId": "NestedXmlMaps",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/NestedXmlMapsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "NestedXmlMaps 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestedXmlMapsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/NestedXmlMapWithXmlName": {
+      "post": {
+        "operationId": "NestedXmlMapWithXmlName",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/NestedXmlMapWithXmlNameRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "NestedXmlMapWithXmlName 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NestedXmlMapWithXmlNameResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/NoInputAndNoOutput": {
+      "post": {
+        "operationId": "NoInputAndNoOutput",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "NoInputAndNoOutput 200 response"
+          }
+        }
+      }
+    },
+    "/NoInputAndOutputOutput": {
+      "post": {
+        "operationId": "NoInputAndOutput",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "NoInputAndOutput 200 response"
+          }
+        }
+      }
+    },
+    "/NullAndEmptyHeadersClient": {
+      "get": {
+        "operationId": "NullAndEmptyHeadersClient",
+        "parameters": [
+          {
+            "name": "X-A",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-B",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-C",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "NullAndEmptyHeadersClient 200 response",
+            "headers": {
+              "X-A": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-B": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-C": {
+                "required": false,
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "xml": {
+                      "name": "member"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/NullAndEmptyHeadersServer": {
+      "get": {
+        "operationId": "NullAndEmptyHeadersServer",
+        "parameters": [
+          {
+            "name": "X-A",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-B",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-C",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "NullAndEmptyHeadersServer 200 response",
+            "headers": {
+              "X-A": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-B": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-C": {
+                "required": false,
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "xml": {
+                      "name": "member"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/OmitsNullSerializesEmptyString": {
+      "get": {
+        "operationId": "OmitsNullSerializesEmptyString",
+        "parameters": [
+          {
+            "name": "Null",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Empty",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OmitsNullSerializesEmptyString 200 response"
+          }
+        }
+      }
+    },
+    "/requestcompression/putcontentwithencoding": {
+      "post": {
+        "operationId": "PutWithContentEncoding",
+        "parameters": [
+          {
+            "name": "Content-Encoding",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/PutWithContentEncodingRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PutWithContentEncoding 200 response"
+          }
+        }
+      }
+    },
+    "/QueryIdempotencyTokenAutoFill": {
+      "post": {
+        "operationId": "QueryIdempotencyTokenAutoFill",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "QueryIdempotencyTokenAutoFill 200 response"
+          }
+        }
+      }
+    },
+    "/StringListMap": {
+      "post": {
+        "operationId": "QueryParamsAsStringListMap",
+        "parameters": [
+          {
+            "name": "corge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "foo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "xml": {
+                    "name": "member"
+                  }
+                }
+              },
+              "x-smithy-xml-map": {
+                "key": "key",
+                "value": "value"
+              }
+            },
+            "style": "form",
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "QueryParamsAsStringListMap 200 response"
+          }
+        }
+      }
+    },
+    "/Precedence": {
+      "post": {
+        "operationId": "QueryPrecedence",
+        "parameters": [
+          {
+            "name": "bar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "baz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "x-smithy-xml-map": {
+                "key": "key",
+                "value": "value"
+              }
+            },
+            "style": "form",
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "QueryPrecedence 200 response"
+          }
+        }
+      }
+    },
+    "/RecursiveShapes": {
+      "put": {
+        "operationId": "RecursiveShapes",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/RecursiveShapesRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "RecursiveShapes 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecursiveShapesResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/SimpleScalarProperties": {
+      "put": {
+        "operationId": "SimpleScalarProperties",
+        "parameters": [
+          {
+            "name": "X-Foo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/SimpleScalarPropertiesRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "SimpleScalarProperties 200 response",
+            "headers": {
+              "X-Foo": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleScalarPropertiesResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/TimestampFormatHeaders": {
+      "post": {
+        "operationId": "TimestampFormatHeaders",
+        "parameters": [
+          {
+            "name": "X-memberEpochSeconds",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "X-memberHttpDate",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-memberDateTime",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "X-defaultFormat",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-targetEpochSeconds",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "X-targetHttpDate",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-targetDateTime",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "TimestampFormatHeaders 200 response",
+            "headers": {
+              "X-memberEpochSeconds": {
+                "required": false,
+                "schema": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "X-memberHttpDate": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-memberDateTime": {
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "X-defaultFormat": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-targetEpochSeconds": {
+                "required": false,
+                "schema": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "X-targetHttpDate": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-targetDateTime": {
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlAttributes": {
+      "put": {
+        "operationId": "XmlAttributes",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlAttributesRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlAttributes 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlAttributesResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlAttributesInMiddle": {
+      "put": {
+        "operationId": "XmlAttributesInMiddle",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/XmlAttributesInMiddlePayloadRequest"
+                  }
+                ],
+                "xml": {
+                  "name": "XmlAttributesInMiddlePayloadRequest"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlAttributesInMiddle 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/XmlAttributesInMiddlePayloadResponse"
+                    }
+                  ],
+                  "xml": {
+                    "name": "XmlAttributesInMiddlePayloadResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlAttributesOnPayload": {
+      "put": {
+        "operationId": "XmlAttributesOnPayload",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/XmlAttributesPayloadRequest"
+                  }
+                ],
+                "xml": {
+                  "name": "XmlAttributesPayloadRequest"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlAttributesOnPayload 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/XmlAttributesPayloadResponse"
+                    }
+                  ],
+                  "xml": {
+                    "name": "XmlAttributesPayloadResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlBlobs": {
+      "post": {
+        "operationId": "XmlBlobs",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlBlobsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlBlobs 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlBlobsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlEmptyBlobs": {
+      "post": {
+        "operationId": "XmlEmptyBlobs",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlEmptyBlobsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlEmptyBlobs 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlEmptyBlobsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlEmptyLists": {
+      "put": {
+        "operationId": "XmlEmptyLists",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlEmptyListsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlEmptyLists 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlEmptyListsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlEmptyMaps": {
+      "post": {
+        "operationId": "XmlEmptyMaps",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlEmptyMapsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlEmptyMaps 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlEmptyMapsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlEmptyStrings": {
+      "put": {
+        "operationId": "XmlEmptyStrings",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlEmptyStringsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlEmptyStrings 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlEmptyStringsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlEnums": {
+      "put": {
+        "operationId": "XmlEnums",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlEnumsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlEnums 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlEnumsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlIntEnums": {
+      "put": {
+        "operationId": "XmlIntEnums",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlIntEnumsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlIntEnums 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlIntEnumsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlLists": {
+      "put": {
+        "operationId": "XmlLists",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlListsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlLists 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlListsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlMaps": {
+      "post": {
+        "operationId": "XmlMaps",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlMapsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlMaps 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlMapsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlMapsXmlName": {
+      "post": {
+        "operationId": "XmlMapsXmlName",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlMapsXmlNameRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlMapsXmlName 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlMapsXmlNameResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlMapWithXmlNamespace": {
+      "post": {
+        "operationId": "XmlMapWithXmlNamespace",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlMapWithXmlNamespaceRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlMapWithXmlNamespace 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlMapWithXmlNamespaceResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlNamespaces": {
+      "post": {
+        "operationId": "XmlNamespaces",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlNamespacesRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlNamespaces 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlNamespacesResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlTimestamps": {
+      "post": {
+        "operationId": "XmlTimestamps",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlTimestampsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlTimestamps 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlTimestampsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/XmlUnions": {
+      "put": {
+        "operationId": "XmlUnions",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/XmlUnionsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XmlUnions 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlUnionsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-ms-paths": {
+    "/ConstantAndVariableQueryString?foo=bar": {
+      "get": {
+        "operationId": "ConstantAndVariableQueryString",
+        "parameters": [
+          {
+            "name": "baz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maybeSet",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ConstantAndVariableQueryString 200 response"
+          }
+        }
+      }
+    },
+    "/ConstantQueryString/{hello}?foo=bar&hello=": {
+      "get": {
+        "operationId": "ConstantQueryString",
+        "parameters": [
+          {
+            "name": "hello",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ConstantQueryString 200 response"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "FooEnum": {
+        "type": "string",
+        "enum": [
+          "Foo",
+          "Baz",
+          "Bar",
+          "1",
+          "0"
+        ]
+      },
+      "IntegerEnum": {
+        "type": "integer",
+        "enum": [
+          1,
+          2,
+          3
+        ]
+      },
+      "PayloadWithXmlName": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "Hello"
+        }
+      },
+      "BodyWithXmlNameRequestContent": {
+        "type": "object",
+        "properties": {
+          "nested": {
+            "$ref": "#/components/schemas/PayloadWithXmlName"
+          }
+        },
+        "xml": {
+          "name": "Ahoy"
+        }
+      },
+      "BodyWithXmlNameResponseContent": {
+        "type": "object",
+        "properties": {
+          "nested": {
+            "$ref": "#/components/schemas/PayloadWithXmlName"
+          }
+        },
+        "xml": {
+          "name": "Ahoy"
+        }
+      },
+      "ContentTypeParametersRequestContent": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "xml": {
+          "name": "ContentTypeParametersInput"
+        }
+      },
+      "DatetimeOffsetsResponseContent": {
+        "type": "object",
+        "properties": {
+          "datetime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "xml": {
+          "name": "DatetimeOffsetsOutput"
+        }
+      },
+      "EndpointWithHostLabelOperationRequestContent": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "xml": {
+          "name": "EndpointWithHostLabelOperationRequest"
+        }
+      },
+      "FlattenedXmlMapRequestContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FooEnum"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": true
+            }
+          }
+        },
+        "xml": {
+          "name": "FlattenedXmlMapRequest"
+        }
+      },
+      "FlattenedXmlMapResponseContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FooEnum"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": true
+            }
+          }
+        },
+        "xml": {
+          "name": "FlattenedXmlMapResponse"
+        }
+      },
+      "FlattenedXmlMapWithXmlNameRequestContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "x-smithy-xml-map": {
+              "key": "K",
+              "value": "V",
+              "flattened": true
+            },
+            "xml": {
+              "name": "KVP"
+            }
+          }
+        },
+        "xml": {
+          "name": "FlattenedXmlMapWithXmlNameRequest"
+        }
+      },
+      "FlattenedXmlMapWithXmlNameResponseContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "x-smithy-xml-map": {
+              "key": "K",
+              "value": "V",
+              "flattened": true
+            },
+            "xml": {
+              "name": "KVP"
+            }
+          }
+        },
+        "xml": {
+          "name": "FlattenedXmlMapWithXmlNameResponse"
+        }
+      },
+      "FlattenedXmlMapWithXmlNamespaceResponseContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "x-smithy-xml-map": {
+              "key": "K",
+              "value": "V",
+              "keyNamespace": "https://the-key.example.com",
+              "valueNamespace": "https://the-value.example.com",
+              "flattened": true
+            },
+            "xml": {
+              "name": "KVP",
+              "namespace": "https://the-member.example.com"
+            }
+          }
+        },
+        "xml": {
+          "name": "FlattenedXmlMapWithXmlNamespaceOutput"
+        }
+      },
+      "FractionalSecondsResponseContent": {
+        "type": "object",
+        "properties": {
+          "datetime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "xml": {
+          "name": "FractionalSecondsOutput"
+        }
+      },
+      "ComplexNestedErrorData": {
+        "type": "object",
+        "properties": {
+          "Foo": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "ComplexNestedErrorData"
+        }
+      },
+      "ComplexErrorResponseContent": {
+        "type": "object",
+        "xml": {
+          "name": "ErrorResponse"
+        },
+        "properties": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "Type": {
+                "type": "string",
+                "enum": [
+                  "Sender",
+                  "Receiver"
+                ]
+              },
+              "Code": {
+                "type": "string",
+                "enum": [
+                  "ComplexError"
+                ]
+              },
+              "Message": {
+                "type": "string"
+              },
+              "TopLevel": {
+                "type": "string"
+              },
+              "Nested": {
+                "$ref": "#/components/schemas/ComplexNestedErrorData"
+              }
+            },
+            "required": [
+              "Code"
+            ]
+          },
+          "RequestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Error"
+        ]
+      },
+      "InvalidGreetingResponseContent": {
+        "type": "object",
+        "xml": {
+          "name": "ErrorResponse"
+        },
+        "properties": {
+          "Error": {
+            "type": "object",
+            "properties": {
+              "Type": {
+                "type": "string",
+                "enum": [
+                  "Sender",
+                  "Receiver"
+                ]
+              },
+              "Code": {
+                "type": "string",
+                "enum": [
+                  "InvalidGreeting"
+                ]
+              },
+              "Message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "Code"
+            ]
+          },
+          "RequestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Error"
+        ]
+      },
+      "StringEnum": {
+        "type": "string",
+        "enum": [
+          "enumvalue"
+        ]
+      },
+      "NestedPayload": {
+        "type": "object",
+        "properties": {
+          "greeting": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "NestedPayload"
+        }
+      },
+      "UnionPayload": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "greeting": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "greeting"
+            ]
+          }
+        ],
+        "xml": {
+          "name": "UnionPayload"
+        }
+      },
+      "PayloadWithXmlNamespace": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "PayloadWithXmlNamespace",
+          "namespace": "http://foo.com"
+        }
+      },
+      "PayloadWithXmlNamespaceAndPrefix": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "PayloadWithXmlNamespaceAndPrefix",
+          "namespace": "http://foo.com",
+          "prefix": "baz"
+        }
+      },
+      "IgnoreQueryParamsInResponseResponseContent": {
+        "type": "object",
+        "properties": {
+          "baz": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "IgnoreQueryParamsInResponseOutput"
+        }
+      },
+      "NestedXmlMapsRequestContent": {
+        "type": "object",
+        "properties": {
+          "nestedMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FooEnum"
+              },
+              "x-smithy-xml-map": {
+                "key": "key",
+                "value": "value"
+              }
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          },
+          "flatNestedMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FooEnum"
+              },
+              "x-smithy-xml-map": {
+                "key": "key",
+                "value": "value"
+              }
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": true
+            }
+          }
+        },
+        "xml": {
+          "name": "NestedXmlMapsRequest"
+        }
+      },
+      "NestedXmlMapsResponseContent": {
+        "type": "object",
+        "properties": {
+          "nestedMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FooEnum"
+              },
+              "x-smithy-xml-map": {
+                "key": "key",
+                "value": "value"
+              }
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          },
+          "flatNestedMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FooEnum"
+              },
+              "x-smithy-xml-map": {
+                "key": "key",
+                "value": "value"
+              }
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": true
+            }
+          }
+        },
+        "xml": {
+          "name": "NestedXmlMapsResponse"
+        }
+      },
+      "NestedXmlMapWithXmlNameRequestContent": {
+        "type": "object",
+        "properties": {
+          "nestedXmlMapWithXmlNameMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "x-smithy-xml-map": {
+                "key": "InnerKey",
+                "value": "InnerValue"
+              }
+            },
+            "x-smithy-xml-map": {
+              "key": "OuterKey",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "NestedXmlMapWithXmlNameRequest"
+        }
+      },
+      "NestedXmlMapWithXmlNameResponseContent": {
+        "type": "object",
+        "properties": {
+          "nestedXmlMapWithXmlNameMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "x-smithy-xml-map": {
+                "key": "InnerKey",
+                "value": "InnerValue"
+              }
+            },
+            "x-smithy-xml-map": {
+              "key": "OuterKey",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "NestedXmlMapWithXmlNameResponse"
+        }
+      },
+      "PutWithContentEncodingRequestContent": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "PutWithContentEncodingInput"
+        }
+      },
+      "RecursiveShapesInputOutputNested1": {
+        "type": "object",
+        "properties": {
+          "foo": {
+            "type": "string"
+          },
+          "nested": {
+            "$ref": "#/components/schemas/RecursiveShapesInputOutputNested2"
+          }
+        },
+        "xml": {
+          "name": "RecursiveShapesInputOutputNested1"
+        }
+      },
+      "RecursiveShapesInputOutputNested2": {
+        "type": "object",
+        "properties": {
+          "bar": {
+            "type": "string"
+          },
+          "recursiveMember": {
+            "$ref": "#/components/schemas/RecursiveShapesInputOutputNested1"
+          }
+        },
+        "xml": {
+          "name": "RecursiveShapesInputOutputNested2"
+        }
+      },
+      "RecursiveShapesRequestContent": {
+        "type": "object",
+        "properties": {
+          "nested": {
+            "$ref": "#/components/schemas/RecursiveShapesInputOutputNested1"
+          }
+        },
+        "xml": {
+          "name": "RecursiveShapesRequest"
+        }
+      },
+      "RecursiveShapesResponseContent": {
+        "type": "object",
+        "properties": {
+          "nested": {
+            "$ref": "#/components/schemas/RecursiveShapesInputOutputNested1"
+          }
+        },
+        "xml": {
+          "name": "RecursiveShapesResponse"
+        }
+      },
+      "SimpleScalarPropertiesRequestContent": {
+        "type": "object",
+        "properties": {
+          "stringValue": {
+            "type": "string"
+          },
+          "trueBooleanValue": {
+            "type": "boolean"
+          },
+          "falseBooleanValue": {
+            "type": "boolean"
+          },
+          "byteValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shortValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "integerValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "longValue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floatValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "doubleValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "xml": {
+              "name": "DoubleDribble"
+            }
+          }
+        },
+        "xml": {
+          "name": "SimpleScalarPropertiesRequest"
+        }
+      },
+      "SimpleScalarPropertiesResponseContent": {
+        "type": "object",
+        "properties": {
+          "stringValue": {
+            "type": "string"
+          },
+          "trueBooleanValue": {
+            "type": "boolean"
+          },
+          "falseBooleanValue": {
+            "type": "boolean"
+          },
+          "byteValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shortValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "integerValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "longValue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floatValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "doubleValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "xml": {
+              "name": "DoubleDribble"
+            }
+          }
+        },
+        "xml": {
+          "name": "SimpleScalarPropertiesResponse"
+        }
+      },
+      "XmlAttributesRequestContent": {
+        "type": "object",
+        "properties": {
+          "foo": {
+            "type": "string"
+          },
+          "attr": {
+            "type": "string",
+            "xml": {
+              "name": "test",
+              "attribute": true
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlAttributesRequest"
+        }
+      },
+      "XmlAttributesResponseContent": {
+        "type": "object",
+        "properties": {
+          "foo": {
+            "type": "string"
+          },
+          "attr": {
+            "type": "string",
+            "xml": {
+              "name": "test",
+              "attribute": true
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlAttributesResponse"
+        }
+      },
+      "XmlAttributesInMiddlePayloadRequest": {
+        "type": "object",
+        "properties": {
+          "foo": {
+            "type": "string"
+          },
+          "attr": {
+            "type": "string",
+            "xml": {
+              "name": "test",
+              "attribute": true
+            }
+          },
+          "baz": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "XmlAttributesInMiddlePayloadRequest"
+        }
+      },
+      "XmlAttributesInMiddlePayloadResponse": {
+        "type": "object",
+        "properties": {
+          "foo": {
+            "type": "string"
+          },
+          "attr": {
+            "type": "string",
+            "xml": {
+              "name": "test",
+              "attribute": true
+            }
+          },
+          "baz": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "XmlAttributesInMiddlePayloadResponse"
+        }
+      },
+      "XmlAttributesPayloadRequest": {
+        "type": "object",
+        "properties": {
+          "foo": {
+            "type": "string"
+          },
+          "attr": {
+            "type": "string",
+            "xml": {
+              "name": "test",
+              "attribute": true
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlAttributesPayloadRequest"
+        }
+      },
+      "XmlAttributesPayloadResponse": {
+        "type": "object",
+        "properties": {
+          "foo": {
+            "type": "string"
+          },
+          "attr": {
+            "type": "string",
+            "xml": {
+              "name": "test",
+              "attribute": true
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlAttributesPayloadResponse"
+        }
+      },
+      "XmlBlobsRequestContent": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "format": "byte"
+          }
+        },
+        "xml": {
+          "name": "XmlBlobsRequest"
+        }
+      },
+      "XmlBlobsResponseContent": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "format": "byte"
+          }
+        },
+        "xml": {
+          "name": "XmlBlobsResponse"
+        }
+      },
+      "XmlEmptyBlobsRequestContent": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "format": "byte"
+          }
+        },
+        "xml": {
+          "name": "XmlEmptyBlobsRequest"
+        }
+      },
+      "XmlEmptyBlobsResponseContent": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "format": "byte"
+          }
+        },
+        "xml": {
+          "name": "XmlEmptyBlobsResponse"
+        }
+      },
+      "StructureListMember": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "string",
+            "xml": {
+              "name": "value"
+            }
+          },
+          "b": {
+            "type": "string",
+            "xml": {
+              "name": "other"
+            }
+          }
+        },
+        "xml": {
+          "name": "StructureListMember"
+        }
+      },
+      "XmlEmptyListsRequestContent": {
+        "type": "object",
+        "properties": {
+          "stringList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "stringSet": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "uniqueItems": true,
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "integerList": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "booleanList": {
+            "type": "array",
+            "items": {
+              "type": "boolean",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "timestampList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "enumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FooEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "intEnumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/IntegerEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "nestedStringList": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              },
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "renamedListMembers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "item"
+              }
+            },
+            "xml": {
+              "name": "renamed",
+              "wrapped": true
+            }
+          },
+          "flattenedList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedList"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "flattenedList2": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "customName"
+              }
+            },
+            "xml": {
+              "name": "customName",
+              "wrapped": false
+            }
+          },
+          "flattenedListWithMemberNamespace": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedListWithMemberNamespace",
+                "namespace": "https://xml-member.example.com"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "flattenedListWithNamespace": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedListWithNamespace"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "structureList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/StructureListMember"
+                }
+              ],
+              "xml": {
+                "name": "item"
+              }
+            },
+            "xml": {
+              "name": "myStructureList",
+              "wrapped": true
+            }
+          },
+          "flattenedStructureList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/StructureListMember"
+                }
+              ],
+              "xml": {
+                "name": "flattenedStructureList"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlEmptyListsRequest"
+        }
+      },
+      "XmlEmptyListsResponseContent": {
+        "type": "object",
+        "properties": {
+          "stringList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "stringSet": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "uniqueItems": true,
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "integerList": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "booleanList": {
+            "type": "array",
+            "items": {
+              "type": "boolean",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "timestampList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "enumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FooEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "intEnumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/IntegerEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "nestedStringList": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              },
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "renamedListMembers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "item"
+              }
+            },
+            "xml": {
+              "name": "renamed",
+              "wrapped": true
+            }
+          },
+          "flattenedList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedList"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "flattenedList2": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "customName"
+              }
+            },
+            "xml": {
+              "name": "customName",
+              "wrapped": false
+            }
+          },
+          "flattenedListWithMemberNamespace": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedListWithMemberNamespace",
+                "namespace": "https://xml-member.example.com"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "flattenedListWithNamespace": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedListWithNamespace"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "structureList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/StructureListMember"
+                }
+              ],
+              "xml": {
+                "name": "item"
+              }
+            },
+            "xml": {
+              "name": "myStructureList",
+              "wrapped": true
+            }
+          },
+          "flattenedStructureList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/StructureListMember"
+                }
+              ],
+              "xml": {
+                "name": "flattenedStructureList"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlEmptyListsResponse"
+        }
+      },
+      "GreetingStruct": {
+        "type": "object",
+        "properties": {
+          "hi": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "GreetingStruct"
+        }
+      },
+      "XmlEmptyMapsRequestContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GreetingStruct"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlEmptyMapsRequest"
+        }
+      },
+      "XmlEmptyMapsResponseContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GreetingStruct"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlEmptyMapsResponse"
+        }
+      },
+      "XmlEmptyStringsRequestContent": {
+        "type": "object",
+        "properties": {
+          "emptyString": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "XmlEmptyStringsRequest"
+        }
+      },
+      "XmlEmptyStringsResponseContent": {
+        "type": "object",
+        "properties": {
+          "emptyString": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "XmlEmptyStringsResponse"
+        }
+      },
+      "XmlEnumsRequestContent": {
+        "type": "object",
+        "properties": {
+          "fooEnum1": {
+            "$ref": "#/components/schemas/FooEnum"
+          },
+          "fooEnum2": {
+            "$ref": "#/components/schemas/FooEnum"
+          },
+          "fooEnum3": {
+            "$ref": "#/components/schemas/FooEnum"
+          },
+          "fooEnumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FooEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "fooEnumSet": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FooEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "uniqueItems": true,
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "fooEnumMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FooEnum"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlEnumsRequest"
+        }
+      },
+      "XmlEnumsResponseContent": {
+        "type": "object",
+        "properties": {
+          "fooEnum1": {
+            "$ref": "#/components/schemas/FooEnum"
+          },
+          "fooEnum2": {
+            "$ref": "#/components/schemas/FooEnum"
+          },
+          "fooEnum3": {
+            "$ref": "#/components/schemas/FooEnum"
+          },
+          "fooEnumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FooEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "fooEnumSet": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FooEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "uniqueItems": true,
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "fooEnumMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FooEnum"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlEnumsResponse"
+        }
+      },
+      "XmlIntEnumsRequestContent": {
+        "type": "object",
+        "properties": {
+          "intEnum1": {
+            "$ref": "#/components/schemas/IntegerEnum"
+          },
+          "intEnum2": {
+            "$ref": "#/components/schemas/IntegerEnum"
+          },
+          "intEnum3": {
+            "$ref": "#/components/schemas/IntegerEnum"
+          },
+          "intEnumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/IntegerEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "intEnumSet": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/IntegerEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "uniqueItems": true,
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "intEnumMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IntegerEnum"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlIntEnumsRequest"
+        }
+      },
+      "XmlIntEnumsResponseContent": {
+        "type": "object",
+        "properties": {
+          "intEnum1": {
+            "$ref": "#/components/schemas/IntegerEnum"
+          },
+          "intEnum2": {
+            "$ref": "#/components/schemas/IntegerEnum"
+          },
+          "intEnum3": {
+            "$ref": "#/components/schemas/IntegerEnum"
+          },
+          "intEnumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/IntegerEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "intEnumSet": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/IntegerEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "uniqueItems": true,
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "intEnumMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IntegerEnum"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlIntEnumsResponse"
+        }
+      },
+      "XmlListsRequestContent": {
+        "type": "object",
+        "properties": {
+          "stringList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "stringSet": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "uniqueItems": true,
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "integerList": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "booleanList": {
+            "type": "array",
+            "items": {
+              "type": "boolean",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "timestampList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "enumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FooEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "intEnumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/IntegerEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "nestedStringList": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              },
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "renamedListMembers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "item"
+              }
+            },
+            "xml": {
+              "name": "renamed",
+              "wrapped": true
+            }
+          },
+          "flattenedList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedList"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "flattenedList2": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "customName"
+              }
+            },
+            "xml": {
+              "name": "customName",
+              "wrapped": false
+            }
+          },
+          "flattenedListWithMemberNamespace": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedListWithMemberNamespace",
+                "namespace": "https://xml-member.example.com"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "flattenedListWithNamespace": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedListWithNamespace"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "structureList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/StructureListMember"
+                }
+              ],
+              "xml": {
+                "name": "item"
+              }
+            },
+            "xml": {
+              "name": "myStructureList",
+              "wrapped": true
+            }
+          },
+          "flattenedStructureList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/StructureListMember"
+                }
+              ],
+              "xml": {
+                "name": "flattenedStructureList"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlListsRequest"
+        }
+      },
+      "XmlListsResponseContent": {
+        "type": "object",
+        "properties": {
+          "stringList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "stringSet": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "uniqueItems": true,
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "integerList": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "booleanList": {
+            "type": "array",
+            "items": {
+              "type": "boolean",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "timestampList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time",
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "enumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FooEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "intEnumList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/IntegerEnum"
+                }
+              ],
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "nestedStringList": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "xml": {
+                  "name": "member"
+                }
+              },
+              "xml": {
+                "name": "member"
+              }
+            },
+            "xml": {
+              "wrapped": true
+            }
+          },
+          "renamedListMembers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "item"
+              }
+            },
+            "xml": {
+              "name": "renamed",
+              "wrapped": true
+            }
+          },
+          "flattenedList": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedList"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "flattenedList2": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "customName"
+              }
+            },
+            "xml": {
+              "name": "customName",
+              "wrapped": false
+            }
+          },
+          "flattenedListWithMemberNamespace": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedListWithMemberNamespace",
+                "namespace": "https://xml-member.example.com"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "flattenedListWithNamespace": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "flattenedListWithNamespace"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "structureList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/StructureListMember"
+                }
+              ],
+              "xml": {
+                "name": "item"
+              }
+            },
+            "xml": {
+              "name": "myStructureList",
+              "wrapped": true
+            }
+          },
+          "flattenedStructureList": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/StructureListMember"
+                }
+              ],
+              "xml": {
+                "name": "flattenedStructureList"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlListsResponse"
+        }
+      },
+      "XmlMapsRequestContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GreetingStruct"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlMapsRequest"
+        }
+      },
+      "XmlMapsResponseContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GreetingStruct"
+            },
+            "x-smithy-xml-map": {
+              "key": "key",
+              "value": "value",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlMapsResponse"
+        }
+      },
+      "XmlMapsXmlNameRequestContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GreetingStruct"
+            },
+            "x-smithy-xml-map": {
+              "key": "Attribute",
+              "value": "Setting",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlMapsXmlNameRequest"
+        }
+      },
+      "XmlMapsXmlNameResponseContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GreetingStruct"
+            },
+            "x-smithy-xml-map": {
+              "key": "Attribute",
+              "value": "Setting",
+              "flattened": false
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlMapsXmlNameResponse"
+        }
+      },
+      "XmlMapWithXmlNamespaceRequestContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "x-smithy-xml-map": {
+              "key": "K",
+              "value": "V",
+              "keyNamespace": "https://the-key.example.com",
+              "valueNamespace": "https://the-value.example.com",
+              "flattened": false
+            },
+            "xml": {
+              "name": "KVP",
+              "namespace": "https://the-member.example.com"
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlMapWithXmlNamespaceRequest"
+        }
+      },
+      "XmlMapWithXmlNamespaceResponseContent": {
+        "type": "object",
+        "properties": {
+          "myMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "x-smithy-xml-map": {
+              "key": "K",
+              "value": "V",
+              "keyNamespace": "https://the-key.example.com",
+              "valueNamespace": "https://the-value.example.com",
+              "flattened": false
+            },
+            "xml": {
+              "name": "KVP",
+              "namespace": "https://the-member.example.com"
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlMapWithXmlNamespaceResponse"
+        }
+      },
+      "XmlNamespaceNested": {
+        "type": "object",
+        "properties": {
+          "foo": {
+            "type": "string",
+            "xml": {
+              "namespace": "http://baz.com",
+              "prefix": "baz"
+            }
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "xml": {
+                "name": "member",
+                "namespace": "http://bux.com"
+              }
+            },
+            "xml": {
+              "namespace": "http://qux.com",
+              "wrapped": true
+            }
+          }
+        },
+        "xml": {
+          "name": "XmlNamespaceNested",
+          "namespace": "http://foo.com"
+        }
+      },
+      "XmlNamespacesRequestContent": {
+        "type": "object",
+        "properties": {
+          "nested": {
+            "$ref": "#/components/schemas/XmlNamespaceNested"
+          }
+        },
+        "xml": {
+          "name": "XmlNamespacesRequest",
+          "namespace": "http://foo.com"
+        }
+      },
+      "XmlNamespacesResponseContent": {
+        "type": "object",
+        "properties": {
+          "nested": {
+            "$ref": "#/components/schemas/XmlNamespaceNested"
+          }
+        },
+        "xml": {
+          "name": "XmlNamespacesResponse",
+          "namespace": "http://foo.com"
+        }
+      },
+      "XmlTimestampsRequestContent": {
+        "type": "object",
+        "properties": {
+          "normal": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dateTimeOnTarget": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "epochSeconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "epochSecondsOnTarget": {
+            "type": "number",
+            "format": "double"
+          },
+          "httpDate": {
+            "type": "string"
+          },
+          "httpDateOnTarget": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "XmlTimestampsRequest"
+        }
+      },
+      "XmlTimestampsResponseContent": {
+        "type": "object",
+        "properties": {
+          "normal": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dateTimeOnTarget": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "epochSeconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "epochSecondsOnTarget": {
+            "type": "number",
+            "format": "double"
+          },
+          "httpDate": {
+            "type": "string"
+          },
+          "httpDateOnTarget": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "XmlTimestampsResponse"
+        }
+      },
+      "XmlUnionShape": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "stringValue": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "stringValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "booleanValue": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "booleanValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "byteValue": {
+                "type": "integer",
+                "format": "int32"
+              }
+            },
+            "required": [
+              "byteValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "shortValue": {
+                "type": "integer",
+                "format": "int32"
+              }
+            },
+            "required": [
+              "shortValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "integerValue": {
+                "type": "integer",
+                "format": "int32"
+              }
+            },
+            "required": [
+              "integerValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "longValue": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "longValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "floatValue": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "format": "float"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "floatValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "doubleValue": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "doubleValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "unionValue": {
+                "$ref": "#/components/schemas/XmlUnionShape"
+              }
+            },
+            "required": [
+              "unionValue"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "structValue": {
+                "$ref": "#/components/schemas/XmlNestedUnionStruct"
+              }
+            },
+            "required": [
+              "structValue"
+            ]
+          }
+        ],
+        "xml": {
+          "name": "XmlUnionShape"
+        }
+      },
+      "XmlNestedUnionStruct": {
+        "type": "object",
+        "properties": {
+          "stringValue": {
+            "type": "string"
+          },
+          "booleanValue": {
+            "type": "boolean"
+          },
+          "byteValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shortValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "integerValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "longValue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floatValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "doubleValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          }
+        },
+        "xml": {
+          "name": "XmlNestedUnionStruct"
+        }
+      },
+      "XmlUnionsRequestContent": {
+        "type": "object",
+        "properties": {
+          "unionValue": {
+            "$ref": "#/components/schemas/XmlUnionShape"
+          }
+        },
+        "xml": {
+          "name": "XmlUnionsRequest"
+        }
+      },
+      "XmlUnionsResponseContent": {
+        "type": "object",
+        "properties": {
+          "unionValue": {
+            "$ref": "#/components/schemas/XmlUnionShape"
+          }
+        },
+        "xml": {
+          "name": "XmlUnionsResponse"
+        }
+      }
+    },
+    "securitySchemes": {
+      "aws.auth.sigv4": {
+        "type": "apiKey",
+        "description": "AWS Signature Version 4 authentication",
+        "name": "Authorization",
+        "in": "header",
+        "x-amazon-apigateway-authtype": "awsSigv4"
+      }
+    }
+  },
+  "security": [
+    {
+      "aws.auth.sigv4": []
+    }
+  ]
+}

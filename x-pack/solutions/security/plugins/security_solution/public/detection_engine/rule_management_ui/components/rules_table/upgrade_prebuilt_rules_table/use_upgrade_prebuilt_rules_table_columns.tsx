@@ -32,6 +32,7 @@ import type { UpgradePrebuiltRulesTableActions } from './upgrade_prebuilt_rules_
 import { useUpgradePrebuiltRulesTableContext } from './upgrade_prebuilt_rules_table_context';
 import { usePrebuiltRulesCustomizationStatus } from '../../../../rule_management/logic/prebuilt_rules/use_prebuilt_rules_customization_status';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
+import { COLUMN_STATE, DISABLED_STATUS, ENABLED_STATUS } from './translations';
 
 export type TableColumn = EuiBasicTableColumn<RuleUpgradeState>;
 
@@ -67,6 +68,21 @@ const RULE_NAME_COLUMN: TableColumn = {
   truncateText: true,
   width: '60%',
   align: 'left',
+};
+
+const STATE_COLUMN: TableColumn = {
+  field: 'current_rule.enabled',
+  name: COLUMN_STATE,
+  sortable: true,
+  render: (enabled: boolean) => (
+    <EuiBadge
+      color={enabled ? 'primary' : 'default'}
+      data-test-subj="upgradeRulesTableStateColumnBadge"
+    >
+      {enabled ? ENABLED_STATUS : DISABLED_STATUS}
+    </EuiBadge>
+  ),
+  width: '100px',
 };
 
 const TAGS_COLUMN: TableColumn = {
@@ -254,6 +270,7 @@ export const useUpgradePrebuiltRulesTableColumns = (): TableColumn[] => {
   return useMemo(
     () => [
       RULE_NAME_COLUMN,
+      STATE_COLUMN,
       MODIFIED_COLUMN,
       ...(isRulesCustomizationEnabled ? [CONFLICT_COLUMN] : []),
       ...(showRelatedIntegrations ? [INTEGRATIONS_COLUMN] : []),

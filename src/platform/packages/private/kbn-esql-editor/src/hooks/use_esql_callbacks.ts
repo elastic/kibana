@@ -27,12 +27,17 @@ import type { StarredQueryMetadata } from '../editor_footer/esql_starred_queries
 import { useCanCreateLookupIndex } from '../lookup_join';
 import { useCanSuggestResourceBrowser } from '../resource_browser/use_can_suggest_resource_browser';
 import {
-  DATA_SOURCES_CACHE_KEY,
   HISTORY_STARRED_ITEMS_CACHE_KEY,
   TIMESERIES_INDICES_CACHE_KEY,
   clearCacheWhenOld,
+  getSourcesByNameCacheKey,
   type MemoizedCaches,
 } from './use_memoized_caches';
+import {
+  fetchSharedSources,
+  getLoadedSharedSources,
+  releaseSharedSources,
+} from './shared_sources_cache';
 
 interface UseEsqlCallbacksParams {
   core: CoreStart;
@@ -67,34 +72,50 @@ export const useEsqlCallbacks = ({
 }: UseEsqlCallbacksParams): ESQLCallbacks => {
   const {
     fields: memoizedFields,
-    sources: memoizedSources,
+    sourcesByName: memoizedSourcesByName,
     timeseriesIndices: memoizedTimeseriesIndices,
     historyStarredItems: memoizedHistoryStarredItems,
   } = caches;
   const columnsAbortControllerRef = useRef<AbortController | undefined>(undefined);
   const previousColumnsQueryRef = useRef<string | undefined>(undefined);
   const lifecycleAbortControllerRef = useRef(new AbortController());
-  const sourcesAbortControllerRef = useRef(new AbortController());
+  const sourcesConsumerRef = useRef({});
 
   const getSources = useCallback<NonNullable<ESQLCallbacks['getSources']>>(
-    async (options) => {
-      if (options?.forceRefresh) {
-        memoizedSources.cache.delete(DATA_SOURCES_CACHE_KEY);
-      } else {
-        clearCacheWhenOld(memoizedSources.cache, DATA_SOURCES_CACHE_KEY);
-      }
-      const getLicense = esqlService?.getLicense;
-      const enrichSources = esqlService?.enrichSources;
-      const sources = await memoizedSources(
+    (options) =>
+      fetchSharedSources({
         core,
-        getLicense,
-        enrichSources,
-        sourcesAbortControllerRef.current.signal,
-        options?.forceRefresh
-      ).result;
-      return sources;
+        getLicense: esqlService?.getLicense,
+        enrichSources: esqlService?.enrichSources,
+        projectRouting,
+        consumer: sourcesConsumerRef.current,
+        forceRefresh: options?.forceRefresh,
+      }),
+    [core, esqlService, projectRouting]
+  );
+
+  // Validation only needs the sources a query names: it reuses the full list when autocomplete
+  // has already loaded it and otherwise asks for those names alone.
+  const getSourcesByName = useCallback(
+    async (names: string[]) => {
+      const loadedSources = getLoadedSharedSources(projectRouting);
+      if (loadedSources) {
+        return loadedSources;
+      }
+
+      clearCacheWhenOld(memoizedSourcesByName.cache, getSourcesByNameCacheKey(names));
+      try {
+        return await memoizedSourcesByName(
+          names,
+          core.http,
+          esqlService?.getLicense,
+          lifecycleAbortControllerRef.current.signal
+        ).result;
+      } catch {
+        return [];
+      }
     },
-    [memoizedSources, core, esqlService]
+    [memoizedSourcesByName, core.http, esqlService, projectRouting]
   );
 
   const getColumnsFor = useCallback(
@@ -155,10 +176,10 @@ export const useEsqlCallbacks = ({
   // Abort any in-flight requests when the editor unmounts.
   useEffect(() => {
     const lifecycleController = lifecycleAbortControllerRef.current;
-    const sourcesController = sourcesAbortControllerRef.current;
+    const sourcesConsumer = sourcesConsumerRef.current;
     return () => {
       lifecycleController.abort();
-      sourcesController.abort();
+      releaseSharedSources(sourcesConsumer);
     };
   }, []);
 
@@ -322,6 +343,7 @@ export const useEsqlCallbacks = ({
   return useMemo<ESQLCallbacks>(
     () => ({
       getSources,
+      getSourcesByName,
       getColumnsFor,
       getPolicies,
       getPreferences,
@@ -345,6 +367,7 @@ export const useEsqlCallbacks = ({
     }),
     [
       getSources,
+      getSourcesByName,
       getColumnsFor,
       getPolicies,
       getPreferences,

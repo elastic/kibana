@@ -13,6 +13,7 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import { clearESQLSourceInfoCache } from '@kbn/esql-utils';
 import { ESQLLang, monaco, type MonacoMessage } from '@kbn/code-editor';
 import type { MemoizedCaches } from './use_memoized_caches';
+import { clearSharedSources } from './shared_sources_cache';
 import {
   filterDataErrors,
   filterDuplicatedWarnings,
@@ -65,7 +66,7 @@ export interface UseQueryValidationParams {
   dataErrorsControl: DataErrorsControl | undefined;
   isLoading: boolean | undefined;
   isQueryLoading: boolean;
-  caches: Pick<MemoizedCaches, 'sources' | 'fields'>;
+  caches: Pick<MemoizedCaches, 'sourcesByName' | 'fields'>;
   getJoinIndicesCallback: Required<ESQLCallbacks>['getJoinIndices'];
   onQueryUpdate: (value: string) => void;
   pickerProjectRouting: string | undefined;
@@ -269,7 +270,8 @@ export const useQueryValidation = ({
   const onLookupIndexCreate = useCallback(
     async (resultQuery: string) => {
       // forces refresh
-      caches.sources.cache.clear?.();
+      clearSharedSources();
+      caches.sourcesByName.cache.clear?.();
       await esqlCallbacks.getSources?.({ forceRefresh: true });
       if (getJoinIndicesCallback) {
         await getJoinIndicesCallback({ forceRefresh: true });
@@ -279,7 +281,7 @@ export const useQueryValidation = ({
       // but the lookup index was created
       await queryValidation();
     },
-    [caches.sources, esqlCallbacks, getJoinIndicesCallback, onQueryUpdate, queryValidation]
+    [caches.sourcesByName, esqlCallbacks, getJoinIndicesCallback, onQueryUpdate, queryValidation]
   );
 
   // Re-validate when the project picker selection changes. useObservable causes a re-render

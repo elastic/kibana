@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { coreMock, securityServiceMock } from '@kbn/core/public/mocks';
-import { SOURCES_TYPES, SOURCES_AUTOCOMPLETE_ROUTE } from '@kbn/esql-types';
-import { getIndicesList } from './sources';
+import type { ILicense } from '@kbn/licensing-types';
+import { SOURCES_TYPES, SOURCES_AUTOCOMPLETE_ROUTE, SOURCES_BY_NAME_ROUTE } from '@kbn/esql-types';
+import { getESQLSourcesByName, getIndicesList } from './sources';
 import { sha256 } from '../sha256';
 
 describe('getIndicesList', function () {
@@ -95,6 +96,47 @@ describe('getIndicesList with remote indices', function () {
       `${SOURCES_AUTOCOMPLETE_ROUTE}local`,
       { signal: undefined }
     );
+  });
+});
+
+describe('getESQLSourcesByName', () => {
+  const licenseWithCcr = (isAvailable: boolean) =>
+    ({ getFeature: () => ({ isAvailable }) }) as unknown as ILicense;
+
+  it('asks for the given names in the local scope without a license', async () => {
+    const core = coreMock.createStart();
+    const sources = [{ name: 'logs', hidden: false, type: SOURCES_TYPES.INDEX }];
+    core.http.post.mockResolvedValue(sources);
+    const { signal } = new AbortController();
+
+    const result = await getESQLSourcesByName({ core, names: ['logs', 'missing'], signal });
+
+    expect(result).toBe(sources);
+    expect(core.http.post).toHaveBeenCalledWith(SOURCES_BY_NAME_ROUTE, {
+      body: JSON.stringify({ names: ['logs', 'missing'], scope: 'local' }),
+      signal,
+    });
+  });
+
+  it('includes remote clusters and the project routing when cross-cluster search is licensed', async () => {
+    const core = coreMock.createStart();
+    core.http.post.mockResolvedValue([]);
+
+    await getESQLSourcesByName({
+      core,
+      names: ['remote:logs'],
+      getLicense: async () => licenseWithCcr(true),
+      projectRouting: '_alias:_origin',
+    });
+
+    expect(core.http.post).toHaveBeenCalledWith(SOURCES_BY_NAME_ROUTE, {
+      body: JSON.stringify({
+        names: ['remote:logs'],
+        scope: 'all',
+        projectRouting: '_alias:_origin',
+      }),
+      signal: undefined,
+    });
   });
 });
 
