@@ -53,7 +53,7 @@ import type {
   ConversationAgentExecution,
   StandaloneAgentExecution,
 } from '@kbn/agent-builder-server/execution';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { ElasticGenAIAttributes, UserAttributes } from '@kbn/inference-tracing';
 import type { Span } from '@opentelemetry/api';
 import type { InternalRunAgentFn } from './runner/types';
@@ -113,7 +113,7 @@ export interface AgentExecutionDeps {
   meteringService: MeteringService;
   trackingService?: TrackingService;
   analyticsService?: AnalyticsService;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
 }
 
 export const setUserAttributes = (

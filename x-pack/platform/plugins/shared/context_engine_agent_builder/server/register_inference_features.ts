@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/search-inference-endpoints/server';
 
 const CONTEXT_ENGINE_PARENT_FEATURE_ID = 'context_engine';
 const CONTEXT_ENGINE_PROMPT_FEATURE_ID = 'context_engine_prompt';
@@ -15,7 +15,7 @@ const CONTEXT_ENGINE_PROMPT_RECOMMENDED_ENDPOINTS = [
 ];
 
 export const registerContextEngineInferenceFeatures = (
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup
+  searchInferenceEndpoints: InferenceManagementPluginSetup
 ) => {
   searchInferenceEndpoints.features.register({
     featureId: CONTEXT_ENGINE_PARENT_FEATURE_ID,

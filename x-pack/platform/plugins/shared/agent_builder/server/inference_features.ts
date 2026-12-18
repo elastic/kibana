@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/search-inference-endpoints/server';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import { COMPLETION_TASK_TYPE, DECISION_TASK_TYPE } from '@kbn/inference-common';
 import {
@@ -20,7 +20,7 @@ import {
 export const registerInferenceFeatures = ({
   searchInferenceEndpoints,
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup;
+  searchInferenceEndpoints: InferenceManagementPluginSetup;
 }) => {
   // parent feature (just the category in the UI)
   searchInferenceEndpoints.features.register({

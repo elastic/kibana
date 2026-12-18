@@ -10,7 +10,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { ConnectorTelemetryMetadata } from '@kbn/inference-common';
 import type { AgentConfiguration } from '@kbn/agent-builder-common';
@@ -109,7 +109,7 @@ export const resolveServices = async ({
   logger: Logger;
   inference: InferenceServerStart;
   agentService: AgentsServiceStart;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
   spaces?: SpacesPluginStart;
   security: SecurityServiceStart;
   elasticsearch: ElasticsearchServiceStart;

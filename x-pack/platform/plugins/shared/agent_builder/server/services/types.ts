@@ -16,7 +16,7 @@ import type { FeatureFlagsStart } from '@kbn/core-feature-flags-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { IsomerPluginStart } from '@kbn/isomer-plugin/server';
 import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
@@ -97,7 +97,7 @@ export interface InternalStartServices {
   taskHandler: TaskHandler;
   plugins: PluginsServiceStart;
   consumption: ConsumptionServiceStart;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
   inference: InferenceServerStart;
   callbackDeliveryService: CallbackDeliveryService;
   spaceSettings: SpaceSettingsService;
@@ -133,7 +133,7 @@ export interface ServicesStartDeps {
   securityPlugin?: SecurityPluginStart;
   trackingService?: TrackingService;
   analyticsService?: AnalyticsService;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
   licensing: LicensingPluginStart;
   deploymentInfo: DeploymentInfo;
   isomer: IsomerPluginStart;

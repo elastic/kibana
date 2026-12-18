@@ -9,7 +9,7 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import type { InferenceCompleteCallbackHandler } from '@kbn/inference-common/src/chat_complete';
 import type { BoundInferenceClient, InferenceConnector } from '@kbn/inference-common';
 import { InferenceConnectorType } from '@kbn/inference-common';
@@ -34,13 +34,13 @@ interface EndpointMock {
   isRecommended?: boolean;
 }
 
-const createSearchInferenceEndpointsMock = ({
+const createInferenceManagementMock = ({
   mainEndpoints,
   fastEndpoints,
 }: {
   mainEndpoints: EndpointMock[];
   fastEndpoints: EndpointMock[];
-}): jest.Mocked<SearchInferenceEndpointsPluginStart> => {
+}): jest.Mocked<InferenceManagementPluginStart> => {
   return {
     features: {} as any,
     endpoints: {
@@ -51,7 +51,7 @@ const createSearchInferenceEndpointsMock = ({
         soEntryFound: false,
       })),
     },
-  } as unknown as jest.Mocked<SearchInferenceEndpointsPluginStart>;
+  } as unknown as jest.Mocked<InferenceManagementPluginStart>;
 };
 
 const createTrackingServiceMock = (): jest.Mocked<Pick<TrackingService, 'trackLLMUsage'>> => ({
@@ -70,7 +70,7 @@ const setupDeps = ({
   const request = httpServerMock.createKibanaRequest({ spaceId: asSpaceId(SPACE_ID) });
   const logger = loggingSystemMock.createLogger();
   const inference = inferenceMock.createStartContract();
-  const searchInferenceEndpoints = createSearchInferenceEndpointsMock({
+  const searchInferenceEndpoints = createInferenceManagementMock({
     mainEndpoints,
     fastEndpoints,
   });
