@@ -169,150 +169,148 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
       getAgentHandler
     );
 
-  if (experimentalFeatures.enableOpAMP) {
-    // Get effective config
-    router.versioned
-      .get({
-        path: AGENT_API_ROUTES.EFFECTIVE_CONFIG_PATTERN,
-        spaceIsolated: false,
-        security: {
-          authz: {
-            requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
-          },
+  // Get effective config
+  router.versioned
+    .get({
+      path: AGENT_API_ROUTES.EFFECTIVE_CONFIG_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.READ],
         },
-        summary: `Get an agent's effective config`,
-        description: `Get an agent's effective config by ID.`,
-        options: {
-          tags: ['oas-tag:Elastic Agents'],
-        },
-      })
-      .addVersion(
-        {
-          version: API_VERSIONS.public.v1,
-          validate: {
-            request: GetAgentEffectiveConfigRequestSchema,
-            response: {
-              200: {
-                description: 'OK: A successful request.',
-                body: () => GetAgentEffectiveConfigResponseSchema,
-              },
-              400: {
-                body: genericErrorResponse,
-                description: 'A bad request.',
-              },
+      },
+      summary: `Get an agent's effective config`,
+      description: `Get an agent's effective config by ID.`,
+      options: {
+        tags: ['oas-tag:Elastic Agents'],
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
+        validate: {
+          request: GetAgentEffectiveConfigRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => GetAgentEffectiveConfigResponseSchema,
+            },
+            400: {
+              body: genericErrorResponse,
+              description: 'A bad request.',
             },
           },
-          options: {
-            oasOperationObject: () => ({
-              responses: {
-                200: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        successResponse: {
-                          value: {
-                            effective_config: {},
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-                400: {
-                  content: {
-                    'application/json': {
-                      examples: {
-                        badRequestResponse: {
-                          value: {
-                            message: 'Bad Request',
-                          },
+        },
+        options: {
+          oasOperationObject: () => ({
+            responses: {
+              200: {
+                content: {
+                  'application/json': {
+                    examples: {
+                      successResponse: {
+                        value: {
+                          effective_config: {},
                         },
                       },
                     },
                   },
                 },
               },
-            }),
-          },
-        },
-        getAgentEffectiveConfigHandler
-      );
-
-    // Remove collector (single)
-    router.versioned
-      .post({
-        path: AGENT_API_ROUTES.REMOVE_COLLECTOR_PATTERN,
-        spaceIsolated: false,
-        security: {
-          authz: {
-            requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
-          },
-        },
-        summary: `Remove an OpAMP collector`,
-        description: `Remove a specific OpAMP collector from the Fleet agents list. Marks the collector as unenrolled. This action does not invalidate API keys, so the collector can reconnect on its own.`,
-        options: {
-          tags: ['oas-tag:Elastic Agent actions'],
-          availability: {
-            since: '9.5.0',
-            stability: 'experimental',
-          },
-        },
-      })
-      .addVersion(
-        {
-          version: API_VERSIONS.public.v1,
-          options: {
-            oasOperationObject: () => path.join(__dirname, 'examples/post_remove_collector.yaml'),
-          },
-          validate: { request: PostRemoveCollectorRequestSchema, response: {} },
-        },
-        postRemoveCollectorHandler
-      );
-
-    // Bulk remove collectors
-    router.versioned
-      .post({
-        path: AGENT_API_ROUTES.BULK_REMOVE_COLLECTORS_PATTERN,
-        spaceIsolated: false,
-        security: {
-          authz: {
-            requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
-          },
-        },
-        summary: `Bulk remove OpAMP collectors`,
-        description: `Remove multiple OpAMP collectors from the Fleet agents list. Marks the collectors as unenrolled. This action does not invalidate API keys, so collectors can reconnect on their own.`,
-        options: {
-          tags: ['oas-tag:Elastic Agent actions'],
-          availability: {
-            since: '9.5.0',
-            stability: 'experimental',
-          },
-        },
-      })
-      .addVersion(
-        {
-          version: API_VERSIONS.public.v1,
-          options: {
-            oasOperationObject: () =>
-              path.join(__dirname, 'examples/post_bulk_remove_collectors.yaml'),
-          },
-          validate: {
-            request: PostBulkRemoveCollectorsRequestSchema,
-            response: {
-              200: {
-                description: 'OK: A successful request.',
-                body: () => PostBulkActionResponseSchema,
-              },
               400: {
-                description: 'A bad request.',
-                body: genericErrorResponse,
+                content: {
+                  'application/json': {
+                    examples: {
+                      badRequestResponse: {
+                        value: {
+                          message: 'Bad Request',
+                        },
+                      },
+                    },
+                  },
+                },
               },
+            },
+          }),
+        },
+      },
+      getAgentEffectiveConfigHandler
+    );
+
+  // Remove collector (single)
+  router.versioned
+    .post({
+      path: AGENT_API_ROUTES.REMOVE_COLLECTOR_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
+        },
+      },
+      summary: `Remove an OpAMP collector`,
+      description: `Remove a specific OpAMP collector from the Fleet agents list. Marks the collector as unenrolled. This action does not invalidate API keys, so the collector can reconnect on its own.`,
+      options: {
+        tags: ['oas-tag:Elastic Agent actions'],
+        availability: {
+          since: '9.5.0',
+          stability: 'experimental',
+        },
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/post_remove_collector.yaml'),
+        },
+        validate: { request: PostRemoveCollectorRequestSchema, response: {} },
+      },
+      postRemoveCollectorHandler
+    );
+
+  // Bulk remove collectors
+  router.versioned
+    .post({
+      path: AGENT_API_ROUTES.BULK_REMOVE_COLLECTORS_PATTERN,
+      spaceIsolated: false,
+      security: {
+        authz: {
+          requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],
+        },
+      },
+      summary: `Bulk remove OpAMP collectors`,
+      description: `Remove multiple OpAMP collectors from the Fleet agents list. Marks the collectors as unenrolled. This action does not invalidate API keys, so collectors can reconnect on their own.`,
+      options: {
+        tags: ['oas-tag:Elastic Agent actions'],
+        availability: {
+          since: '9.5.0',
+          stability: 'experimental',
+        },
+      },
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.public.v1,
+        options: {
+          oasOperationObject: () =>
+            path.join(__dirname, 'examples/post_bulk_remove_collectors.yaml'),
+        },
+        validate: {
+          request: PostBulkRemoveCollectorsRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => PostBulkActionResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
             },
           },
         },
-        postBulkRemoveCollectorsHandler
-      );
-  }
+      },
+      postBulkRemoveCollectorsHandler
+    );
 
   // Migrate
   // Single agent migration
