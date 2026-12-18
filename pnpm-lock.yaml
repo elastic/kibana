@@ -5346,7 +5346,7 @@ importers:
         version: 4.28.8
       buildkite-test-collector:
         specifier: 1.16.1
-        version: 1.16.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 1.16.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       bump-cli:
         specifier: 2.10.0
         version: 2.10.0(supports-color@8.1.1)
@@ -22187,6 +22187,11 @@ packages:
     resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
     hasBin: true
 
+  uuid@3.4.0:
+    resolution: {integrity: sha512-HjSDRw6gZE5JMggctHBcjVak08+KEVhSIiDzFnT9S9aegmp85S/bReBVTb4QTFaRNptJ9kuYaNhnbNEOkbKb/A==}
+    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+    hasBin: true
+
   uuid@9.0.1:
     resolution: {integrity: sha512-b+1eJOlsR9K8HJpow9Ok3fiWOWSIcIzXodvv0rQjVoOVNpWMpxf1wZNpt4y9h10odCNrqnYp1OBzRktckBe3sA==}
     deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
@@ -30331,7 +30336,7 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  buildkite-test-collector@1.16.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
+  buildkite-test-collector@1.16.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       axios: 1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       dotenv: 16.5.0
@@ -39628,6 +39633,8 @@ snapshots:
   uuid@11.1.1: {}
 
   uuid@14.0.3: {}
+
+  uuid@3.4.0: {}
 
   uuid@9.0.1: {}
 
