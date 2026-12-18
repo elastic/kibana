@@ -211,7 +211,7 @@ export const getRecommendedQueriesTemplates = ({
   const queries = patternsOnly ? [] : generalQueries;
   const approximation =
     explicitApproximation ?? (patternMode === 'approximate' ? 'true' : undefined);
-  // Like Load unmapped fields, a recommendation that needs SET must insert a complete query.
+  // Autocomplete after FROM can only append, so adding a SET header requires a full-query suggestion.
   if (categorizationField && patternMode !== 'unavailable' && (fromCommand || !approximation)) {
     const source = approximation
       ? `SET approximation = ${approximation}; ${fromCommand}`
