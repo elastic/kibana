@@ -51,6 +51,7 @@ export const sessionsListRequestQuery = ({
       frustrationPage: state.frustrationPage,
       visitedPage: state.visitedPage,
       sessionIds: state.sessionIds,
+      experience: state.experience,
       minDurationMs: duration?.minDurationMs,
       maxDurationMs: duration?.maxDurationMs,
       sortField: state.sortField,

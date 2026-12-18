@@ -15,6 +15,7 @@ import {
   EuiCopy,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiHealth,
   EuiIcon,
   EuiLink,
   EuiText,
@@ -31,7 +32,12 @@ import type {
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
+import type { ApdexThreshold } from '../../../../common/apdex';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
+import type { ExperienceRating } from '../../../../common/experience_rating';
+import { WebRatingInfo } from '../../../components/experience_info';
+import { ratingColumnPreset } from '../../../utils/column_presets';
+import { EXPERIENCE_LABEL, EXPERIENCE_RATING_BADGES } from '../../../utils/experience_ratings';
 import type { SessionSortField, SessionSummary } from '../../../../common/sessions';
 import { WebVitalBadge } from '../../../components/web_vital_badges';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
@@ -75,6 +81,7 @@ const VITAL_COLUMNS = ['lcp', 'inp', 'cls'] as const satisfies readonly CoreWebV
 
 export type SessionsOptionalColumnId =
   | 'duration'
+  | 'experience'
   | 'issues'
   | 'pages'
   | 'clicks'
@@ -102,6 +109,7 @@ const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
   duration: i18n.translate('xpack.digitalExperience.sessions.table.durationColumn', {
     defaultMessage: 'Time',
   }),
+  experience: EXPERIENCE_LABEL,
   issues: i18n.translate('xpack.digitalExperience.sessions.table.issuesColumn', {
     defaultMessage: 'Issues',
   }),
@@ -167,6 +175,7 @@ export const SESSIONS_OPTIONAL_COLUMNS: ReadonlyArray<{
 }> = (
   [
     'duration',
+    'experience',
     'issues',
     'replay',
     'pages',
@@ -360,6 +369,7 @@ export function SessionsTable({
   isLoading,
   noItemsMessage,
   formatters: { formatDate, formatNumber, timeZone },
+  apdexThreshold,
   sessionHref,
   onOpenSession,
   visibleColumns,
@@ -372,6 +382,8 @@ export function SessionsTable({
   isLoading: boolean;
   noItemsMessage: ReactNode;
   formatters: Formatters;
+  /** The application's T, which the web rating rule shown in the Experience header uses. */
+  apdexThreshold?: ApdexThreshold;
   sessionHref: (sessionId: string, focus?: SessionDetailFocus) => string;
   /** Opens a session's page, as a click on its row does. */
   onOpenSession: (href: string) => void;
@@ -390,6 +402,7 @@ export function SessionsTable({
   const [expandedJourney, setExpandedJourney] = useState<string>();
   const expandedSession = sessions.find(({ sessionId }) => sessionId === expandedJourney);
 
+  const apdexThresholdMs = apdexThreshold?.thresholdMs;
   const columns = useMemo<Array<EuiBasicTableColumn<SessionSummary>>>(() => {
     const fixedColumns: Array<EuiBasicTableColumn<SessionSummary>> = [
       {
@@ -485,6 +498,31 @@ export function SessionsTable({
         sortable: true,
         ...numberColumn('7em'),
         render: (durationMs: number) => formatSessionDuration(durationMs),
+      },
+      experience: {
+        field: 'experience',
+        name: (
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+            <EuiFlexItem grow={false}>{COLUMN_LABELS.experience}</EuiFlexItem>
+            {apdexThresholdMs !== undefined && (
+              <EuiFlexItem grow={false}>
+                <WebRatingInfo thresholdMs={apdexThresholdMs} />
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        ),
+        ...ratingColumnPreset<SessionSummary>(),
+        render: (experience: ExperienceRating) => {
+          const { color, label } = EXPERIENCE_RATING_BADGES[experience];
+          return (
+            <EuiHealth
+              color={color}
+              data-test-subj={`digitalExperienceSessionExperience-${experience}`}
+            >
+              {label}
+            </EuiHealth>
+          );
+        },
       },
       issues: {
         name: <span css={{ paddingInlineStart: euiTheme.size.s }}>{COLUMN_LABELS.issues}</span>,
@@ -724,6 +762,7 @@ export function SessionsTable({
     formatNumber,
     timeZone,
     sessionHref,
+    apdexThresholdMs,
     visibleColumns,
     onVisibleColumnsChange,
     isSelectorOpen,

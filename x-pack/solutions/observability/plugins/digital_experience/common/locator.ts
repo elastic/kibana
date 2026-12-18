@@ -66,6 +66,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'visitedPage',
   'sessionIds',
   'duration',
+  'experience',
   'sortField',
   'sortDirection',
   'page',
