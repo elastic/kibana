@@ -187,6 +187,7 @@ export const MAX_REPORTERS_FILTER_LENGTH = 100 as const;
 export const MAX_USER_ACTION_AUTHORS_FILTER_LENGTH = 100 as const;
 export const MAX_USER_ACTION_SOURCES_FILTER_LENGTH = 10 as const;
 export const MAX_SUPPORTED_CONNECTORS_RETURNED = 1000 as const;
+export const CASE_OBSERVABLE_VALUE_SEARCH_FIELD = `${CASE_SAVED_OBJECT}.observables.value` as const;
 
 /**
  * Validation

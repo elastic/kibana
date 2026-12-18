@@ -216,7 +216,7 @@ export default ({ getService }: FtrProviderContext): void => {
       // File paths accept these characters; hostnames accept ASCII only.
       const filePath = OBSERVABLE_TYPE_FILE_PATH.key;
       const theCase = await createCase(supertest, getPostCaseRequest());
-      for (const value of ['ΟΔΟΣΑ', 'ÉCLAIR', 'istanbul', 'ẞTRASSE']) {
+      for (const value of ['ΟΔΟΣΑ', 'ÉCLAIR', 'istanbul', 'ẞTRASSE', 'ılgın', 'kayak']) {
         await addObservable({
           supertest,
           caseId: theCase.id,
@@ -226,12 +226,14 @@ export default ({ getService }: FtrProviderContext): void => {
       await seedObservables({
         es,
         caseId: theCase.id,
-        observables: ['οδοσβ', 'éclat', 'İzmir', 'straße'].map((value, index) => ({
-          id: `type-unicode-${index}`,
-          typeKey: filePath,
-          value,
-          createdAt: '2020-01-01T00:00:00.000Z',
-        })),
+        observables: ['οδοσβ', 'éclat', 'İzmir', 'straße', 'ISPARTA', 'ılık', '\u212Aelp'].map(
+          (value, index) => ({
+            id: `type-unicode-${index}`,
+            typeKey: filePath,
+            value,
+            createdAt: '2020-01-01T00:00:00.000Z',
+          })
+        ),
       });
 
       const matches = async (search: string) => {
@@ -244,11 +246,13 @@ export default ({ getService }: FtrProviderContext): void => {
       };
 
       // Each search character matches its whole case-folding class, in the field and in the type:
-      // Σ, σ and ς; ß and ẞ.
+      // Σ, σ and ς; ß and ẞ; k, K and the Kelvin sign.
       expect(await matches('ΟΔΟΣ')).to.eql(['ΟΔΟΣΑ', 'οδοσβ']);
       expect(await matches('οδος')).to.eql(['ΟΔΟΣΑ', 'οδοσβ']);
       expect(await matches('ß')).to.eql(['straße', 'ẞTRASSE']);
       expect(await matches('ẞ')).to.eql(['straße', 'ẞTRASSE']);
+      expect(await matches('\u212A')).to.eql(['kayak', 'ılık', '\u212Aelp']);
+      expect(await matches('K')).to.eql(['kayak', 'ılık', '\u212Aelp']);
       expect(await matches('É')).to.eql(['ÉCLAIR', 'éclat']);
       expect(await matches('é')).to.eql(['ÉCLAIR', 'éclat']);
       expect(await matches('İ')).to.eql(['istanbul', 'İzmir']);
@@ -256,6 +260,10 @@ export default ({ getService }: FtrProviderContext): void => {
       expect(await matches('lai')).to.eql(['ÉCLAIR']);
       // Lowercasing the value would turn İ into "i̇" and match a search for iz.
       expect(await matches('iz')).to.eql([]);
+      // ı also matches its Java uppercase I, in the field and in the type, but neither i nor I
+      // matches ı.
+      expect(await matches('ı')).to.eql(['ISPARTA', 'ÉCLAIR', 'ılgın', 'ılık']);
+      expect(await matches('il')).to.eql([]);
     });
 
     it('pages through a tie between unindexed values at the same timestamp without skipping an object', async () => {

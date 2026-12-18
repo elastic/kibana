@@ -5,7 +5,11 @@
  * 2.0.
  */
 import type { estypes } from '@elastic/elasticsearch';
-import { CASE_COMMENT_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../common/constants';
+import {
+  CASE_COMMENT_SAVED_OBJECT,
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
+  CASE_SAVED_OBJECT,
+} from '../../../common/constants';
 import type { FindOptions } from '../../common/types';
 import { DEFAULT_PER_PAGE } from '../../routes/api';
 import { valueContainsQuery } from '../observables/utils';
@@ -25,8 +29,6 @@ export const DEFAULT_CASE_SEARCH_FIELDS = [
   `${CASE_SAVED_OBJECT}.description`,
   `${CASE_SAVED_OBJECT}.incremental_id.text`,
 ];
-
-export const CASE_OBSERVABLE_VALUE_SEARCH_FIELD = `${CASE_SAVED_OBJECT}.observables.value`;
 
 export const DEFAULT_CASE_NESTED_FIELDS = [
   CASE_OBSERVABLE_VALUE_SEARCH_FIELD,

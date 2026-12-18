@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { CASE_OBSERVABLE_VALUE_SEARCH_FIELD } from '../../common/constants';
 import type { AllCasesTableState } from '../components/all_cases/types';
 import type { FilterOptions, QueryParams, SingleCaseMetricsFeature } from './types';
 import { SortFieldCase } from './types';
@@ -112,13 +113,11 @@ export const inferenceKeys = {
   getConnectors: () => ['get-inference-connectors'] as const,
 };
 
-export const OBSERVABLE_VALUE_SEARCH_FIELD = 'cases.observables.value';
-
 const DEFAULT_SEARCH_FIELDS = [
   'cases.title',
   'cases.description',
   'cases.incremental_id.text',
-  OBSERVABLE_VALUE_SEARCH_FIELD,
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   'cases.customFields.value',
   'cases-comments.comment',
   'cases-comments.alertId',

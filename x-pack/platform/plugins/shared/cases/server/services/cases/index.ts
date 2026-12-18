@@ -38,6 +38,7 @@ import { caseStatuses } from '../../../common/types/domain';
 import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
 } from '../../../common/constants';
@@ -121,7 +122,6 @@ import type {
 import { bulkDecodeSOAttributes } from '../utils';
 import type { AttachmentSearchField } from './utils';
 import {
-  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   constructSearchQuery,
   convertFindQueryParams,
   isAttachmentSearchField,

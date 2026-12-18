@@ -8,12 +8,12 @@
 import { MAX_OBSERVABLE_VALUE_LENGTH } from '../../../common/constants';
 import { attributes } from './test_utils';
 import {
+  buildIncludesIgnoringCase,
   buildSort,
   compareSortValues,
   getSortFields,
   getSortValues,
   getTotal,
-  includesIgnoringCase,
   isSortValues,
   toObservable,
   valueContainsQuery,
@@ -149,7 +149,7 @@ describe('compareSortValues', () => {
   });
 });
 
-describe('includesIgnoringCase', () => {
+describe('buildIncludesIgnoringCase', () => {
   it.each([
     ['host-a', 'HOST-', true],
     ['HOST-A', 'host-', true],
@@ -205,7 +205,18 @@ describe('includesIgnoringCase', () => {
     ['a|b', 'a|c', false],
     ['^start$', '^start$', true],
   ])('%j contains %j: %s', (value, search, expected) => {
-    expect(includesIgnoringCase(value, search)).toBe(expected);
+    expect(buildIncludesIgnoringCase(search)(value)).toBe(expected);
+  });
+
+  it('gives the same answer each time one test is reused', () => {
+    const includesHost = buildIncludesIgnoringCase('HOST');
+
+    expect(['host-a', 'host-a', 'x', 'Host-b'].map((value) => includesHost(value))).toEqual([
+      true,
+      true,
+      false,
+      true,
+    ]);
   });
 });
 

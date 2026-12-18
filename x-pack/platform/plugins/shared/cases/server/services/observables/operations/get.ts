@@ -44,11 +44,11 @@ import {
   keysQuery,
   logged,
   observableField,
+  OBSERVABLE_VALUE_SUBSTRING_FIELD,
   OLDEST_FIRST,
   sortValueFilters,
   throwOnErrors,
   toObservable,
-  OBSERVABLE_VALUE_SUBSTRING_FIELD,
   valueContainsQuery,
 } from '../utils';
 

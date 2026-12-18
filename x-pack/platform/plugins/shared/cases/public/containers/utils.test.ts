@@ -16,8 +16,9 @@ import {
   getObservableValueSearchOverrides,
 } from './utils';
 
-import { DEFAULT_FILTER_OPTIONS, OBSERVABLE_VALUE_SEARCH_FIELD } from './constants';
+import { DEFAULT_FILTER_OPTIONS } from './constants';
 import type { CaseUI } from './types';
+import { CASE_OBSERVABLE_VALUE_SEARCH_FIELD } from '../../common/constants';
 import { CustomFieldTypes } from '../../common/types/domain';
 
 const caseBeforeUpdate = {
@@ -304,7 +305,7 @@ describe('utils', () => {
   describe('getObservableValueSearchOverrides', () => {
     const { searchFields } = DEFAULT_FILTER_OPTIONS;
     const withoutObservableValues = searchFields.filter(
-      (field) => field !== OBSERVABLE_VALUE_SEARCH_FIELD
+      (field) => field !== CASE_OBSERVABLE_VALUE_SEARCH_FIELD
     );
 
     it.each(['a', ' a ', '1', 'é', '😀'])(

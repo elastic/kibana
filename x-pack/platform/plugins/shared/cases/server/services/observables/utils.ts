@@ -190,14 +190,14 @@ export const isSortValues = (
 const ONE_WAY_CASE_MATCHES: Readonly<Record<string, string>> = { '\u0130': 'i', '\u0131': 'I' };
 
 /**
- * Whether `value` contains `search`, ignoring case the way a `case_insensitive` Elasticsearch query
- * does: each search character matches every character of its Unicode simple case-folding class,
- * as a case-insensitive Unicode regular expression does, and `İ` and `ı` also match `i` and `I`.
- * Lowercasing whole strings would not match, since JavaScript lowercases by context and can expand
- * a character.
+ * Builds a test of whether a value contains `search`, ignoring case the way a `case_insensitive`
+ * Elasticsearch query does: each search character matches every character of its Unicode simple
+ * case-folding class, as a case-insensitive Unicode regular expression does, and `İ` and `ı` also
+ * match `i` and `I`. Lowercasing whole strings would not match, since JavaScript lowercases by
+ * context and can expand a character.
  */
-export const includesIgnoringCase = (value: string, search: string): boolean =>
-  new RegExp(
+export const buildIncludesIgnoringCase = (search: string): ((value: string) => boolean) => {
+  const pattern = new RegExp(
     [...search]
       .map((char) => {
         const oneWay = ONE_WAY_CASE_MATCHES[char];
@@ -205,7 +205,10 @@ export const includesIgnoringCase = (value: string, search: string): boolean =>
       })
       .join(''),
     'iu'
-  ).test(value);
+  );
+
+  return (value) => pattern.test(value);
+};
 
 /** Compares keywords by their UTF-8 bytes, the order Elasticsearch sorts them in. */
 const compareKeywords = (a: string, b: string): number =>

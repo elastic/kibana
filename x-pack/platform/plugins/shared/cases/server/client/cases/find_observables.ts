@@ -19,11 +19,11 @@ import { createCaseError } from '../../common/error';
 import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 import type { ObservableSortField, ObservableSortValues } from '../../services/observables';
 import {
+  buildIncludesIgnoringCase,
   compareSortValues,
   compareIds,
   getSortValues,
   isSortValues,
-  includesIgnoringCase,
 } from '../../services/observables/utils';
 import type { CasesClientArgs } from '../types';
 
@@ -112,10 +112,9 @@ const decodeCursor = (
 const matchesFilters = (
   { typeKey, value }: Observable,
   typeKeys: ReadonlySet<string> | undefined,
-  search: string | undefined
+  includesSearch: ((value: string) => boolean) | undefined
 ): boolean =>
-  (typeKeys == null || typeKeys.has(typeKey)) &&
-  (search == null || includesIgnoringCase(value, search));
+  (typeKeys == null || typeKeys.has(typeKey)) && (includesSearch == null || includesSearch(value));
 
 /**
  * Lists a case's observables a page at a time across both stores. The case field holds few, so it
@@ -154,10 +153,11 @@ export const findObservables = async (
     const cursor =
       encodedCursor != null ? decodeCursor(encodedCursor, sortField, sortOrder) : undefined;
     const typeKeySet = typeKeys != null && typeKeys.length > 0 ? new Set(typeKeys) : undefined;
-    const valueSearch = search != null && search.length > 0 ? search : undefined;
+    const includesSearch =
+      search != null && search.length > 0 ? buildIncludesIgnoringCase(search) : undefined;
 
     const fieldMatches = (theCase.attributes.observables ?? []).filter((observable) =>
-      matchesFilters(observable, typeKeySet, valueSearch)
+      matchesFilters(observable, typeKeySet, includesSearch)
     );
     const fieldItems: PageItem[] = fieldMatches
       .map((observable) => ({

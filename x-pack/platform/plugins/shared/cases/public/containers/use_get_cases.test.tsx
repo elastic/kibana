@@ -7,16 +7,12 @@
 
 import React from 'react';
 import { waitFor, renderHook } from '@testing-library/react';
-import {
-  DEFAULT_FILTER_OPTIONS,
-  DEFAULT_QUERY_PARAMS,
-  OBSERVABLE_VALUE_SEARCH_FIELD,
-} from './constants';
+import { DEFAULT_FILTER_OPTIONS, DEFAULT_QUERY_PARAMS } from './constants';
 import { useGetCases } from './use_get_cases';
 import * as api from './api';
 import { TestProviders, allCasesCapabilities } from '../common/mock';
 import { useToasts } from '../common/lib/kibana/hooks';
-import { OWNERS } from '../../common/constants';
+import { CASE_OBSERVABLE_VALUE_SEARCH_FIELD, OWNERS } from '../../common/constants';
 import { coreMock } from '@kbn/core/public/mocks';
 
 jest.mock('./api');
@@ -215,7 +211,7 @@ describe('useGetCases', () => {
         ...DEFAULT_FILTER_OPTIONS,
         search: 'a',
         searchFields: DEFAULT_FILTER_OPTIONS.searchFields.filter(
-          (field) => field !== OBSERVABLE_VALUE_SEARCH_FIELD
+          (field) => field !== CASE_OBSERVABLE_VALUE_SEARCH_FIELD
         ),
         owner: ['securitySolution'],
       },
@@ -258,7 +254,7 @@ describe('useGetCases', () => {
         filterOptions: expect.objectContaining({
           search: 'a',
           searchFields: DEFAULT_FILTER_OPTIONS.searchFields.filter(
-            (field) => field !== OBSERVABLE_VALUE_SEARCH_FIELD
+            (field) => field !== CASE_OBSERVABLE_VALUE_SEARCH_FIELD
           ),
         }),
       })
