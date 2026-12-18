@@ -68,7 +68,7 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
   const history = useHistory();
   const formatters = useFormatters();
   const { application } = useKibanaServices();
-  const { timeRange, setTimeRange } = useTimeRange();
+  const { setTimeRange } = useTimeRange();
   const { status } = useSessionsStatus();
   const { sessionHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   const {
@@ -151,7 +151,8 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
     [application, buildSessionHref]
   );
 
-  const rangeStartMs = Date.parse(timeRange.rangeFrom);
+  // Where the list's window starts, resolved: the URL's range can be relative, as `now-90d`.
+  const resolvedStartMs = Date.parse(resolvedQuery.start);
   const backgroundHidden = data?.kpis.backgroundOnlyHidden ?? 0;
   const hasAnyFilters = hasToolbarFilters || state.hasActiveListFilters;
 
@@ -235,7 +236,8 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
 
       <MobileSummariesCallout
         status={status}
-        rangeStart={Number.isFinite(rangeStartMs) ? rangeStartMs : Date.now()}
+        rangeStart={Number.isFinite(resolvedStartMs) ? resolvedStartMs : Date.now()}
+        hasNoComparison={data?.kpis.previous === null}
       />
 
       {data?.isPartial && (
