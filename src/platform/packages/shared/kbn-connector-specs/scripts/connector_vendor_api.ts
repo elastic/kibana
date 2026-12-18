@@ -46,6 +46,10 @@ import {
 import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
 import { HttpStatusError } from '../src/test/vendor_api/spec/http_status_error';
 import { surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
+import type { RuntimeReport } from '../src/test/vendor_api/runtime_signal/runtime_report';
+import { detectRuntime } from '../src/test/vendor_api/runtime_signal/detect_runtime';
+import { DEFAULT_THRESHOLDS } from '../src/test/vendor_api/runtime_signal/evaluate_runtime';
+import { createOverviewClusterClient } from '../src/test/vendor_api/runtime_signal/overview_cluster';
 import { updateVendorApi } from '../src/test/vendor_api/record/update_vendor_api';
 import { errorMessage } from '../src/test/vendor_api/values';
 
@@ -59,6 +63,7 @@ const COVERAGE_JSON_REPORT = path.join(
   'coverage.json'
 );
 const DRIFT_SUMMARY = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift_summary.json');
+const RUNTIME_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'runtime.json');
 // A vendor that doesn't answer fails its own fetch, not the whole run.
 const FETCH_TIMEOUT_MS = 120_000;
 
@@ -170,7 +175,8 @@ run(
         refresh ||
         flagsReader.boolean('inspect') ||
         flagsReader.boolean('drift') ||
-        flagsReader.boolean('surface')
+        flagsReader.boolean('surface') ||
+        flagsReader.boolean('runtime-signal')
       ) {
         throw createFlagError(
           '--coverage reads the committed artifacts and writes only the report'
@@ -190,6 +196,15 @@ run(
     if (flagsReader.boolean('surface')) {
       const reportPath = path.resolve(flagsReader.string('report') ?? DRIFT_REPORT);
       const report: DriftReportEntry[] = JSON.parse(await fs.readFile(reportPath, 'utf8'));
+      // The runtime report is optional: without it, surfacing judges drift alone.
+      const runtimePath = path.resolve(flagsReader.string('runtime-report') ?? RUNTIME_REPORT);
+      const runtime: RuntimeReport | undefined = await fs.readFile(runtimePath, 'utf8').then(
+        (text) => JSON.parse(text),
+        () => {
+          log.warning(`No runtime report at ${runtimePath}; surfacing drift only`);
+          return undefined;
+        }
+      );
       const repo = flagsReader.requiredString('github-repo');
       const connectors = await listConnectors();
       const specModules = new Map(
@@ -204,6 +219,7 @@ run(
       };
       const summary = await surfaceDrift({
         report,
+        runtime,
         tracker: createGhIssueTracker(repo),
         repo,
         dryRun: flagsReader.boolean('dry-run'),
@@ -240,6 +256,56 @@ run(
             .join('\n')}`
         );
       }
+      return;
+    }
+
+    if (flagsReader.boolean('runtime-signal')) {
+      const sourceFlagsGiven = [sources, formats, pages, endpoints, tools].some(
+        (flags) => Object.keys(flags).length > 0
+      );
+      if (
+        check ||
+        refresh ||
+        flagsReader.boolean('inspect') ||
+        flagsReader.boolean('drift') ||
+        flagsReader.boolean('surface') ||
+        sourceFlagsGiven ||
+        captureFlagsGiven
+      ) {
+        throw createFlagError('--runtime-signal only reads the metrics and writes its report');
+      }
+      const { OVERVIEW_CLOUD_ID: cloudId, OVERVIEW_CLUSTER_API_KEY: apiKey } = process.env;
+      if (!cloudId || !apiKey) {
+        throw createFlagError(
+          '--runtime-signal needs OVERVIEW_CLOUD_ID and OVERVIEW_CLUSTER_API_KEY: a read-only API key for the cluster the Kibana OTel metrics are queried on'
+        );
+      }
+      const given = <T>(entries: Array<[string, T | undefined]>) =>
+        Object.fromEntries(entries.filter(([, value]) => value !== undefined));
+      const report = await detectRuntime({
+        runEsql: createOverviewClusterClient({ cloudId, apiKey }),
+        now,
+        log,
+        thresholds: {
+          ...DEFAULT_THRESHOLDS,
+          ...given([
+            ['minDeployments', flagsReader.number('min-deployments')],
+            ['minExecutions', flagsReader.number('min-executions')],
+            ['minBaselineExecutions', flagsReader.number('min-baseline-executions')],
+            ['handlerRate', flagsReader.number('handler-rate')],
+            ['vendor4xxRate', flagsReader.number('vendor-4xx-rate')],
+            ['vendor4xxRise', flagsReader.number('vendor-4xx-rise')],
+          ]),
+        },
+      });
+      const reportPath = path.resolve(flagsReader.string('report') ?? RUNTIME_REPORT);
+      await writeJson(reportPath, report);
+      if (report.status === 'unavailable') {
+        log.warning(`The runtime check is unavailable (${report.error}), so it says nothing`);
+      }
+      log.success(
+        `Wrote the runtime report of ${report.connectors.length} connector(s) to ${reportPath}`
+      );
       return;
     }
 
@@ -415,10 +481,27 @@ run(
         'grep',
         'depth',
         'report',
+        'runtime-report',
         'github-repo',
         'summary',
+        'min-deployments',
+        'min-executions',
+        'min-baseline-executions',
+        'handler-rate',
+        'vendor-4xx-rate',
+        'vendor-4xx-rise',
       ],
-      boolean: ['refresh', 'check', 'inspect', 'drift', 'surface', 'coverage', 'json', 'dry-run'],
+      boolean: [
+        'refresh',
+        'check',
+        'inspect',
+        'drift',
+        'surface',
+        'coverage',
+        'json',
+        'dry-run',
+        'runtime-signal',
+      ],
       help: `
         --connector  Connector metadata.id, for example datadog or .datadog (required unless --inspect,
                      --drift, --surface or --coverage)
@@ -453,18 +536,41 @@ run(
                      with the latest vendor specs: changes classified with oasdiff (OASDIFF_BIN or
                      oasdiff on the PATH), actions recorded against both, and whether that needs
                      a refresh or an issue. Writes nothing but the report
-        --report     With --drift, where to write the JSON report; with --surface, where to read it
+        --report     With --drift or --runtime-signal, where to write the JSON report; with --surface,
+                     where to read the drift report
                      (default target/connector_vendor_api/drift.json). With --coverage, where to
                      write it (default target/connector_vendor_api/coverage.ndjson, or coverage.json
                      with --json)
-        --surface    Turn the --report into GitHub issues in --github-repo, with gh and its
+        --surface    Turn the --report, and the runtime report, into GitHub issues in --github-repo, with gh and its
                      GITHUB_TOKEN, and write a summary listing the connectors to refresh
                      and how much of every connector the check covers
+        --runtime-report  With --surface, where to read the runtime report, which opens issues for
+                     connectors failing in production and keeps them open while they do
+                     (default target/connector_vendor_api/runtime.json; drift alone without it)
         --github-repo  With --surface, the repository of the issues, for example elastic/kibana
         --coverage   Write one document per connector with its direction, API type, emulator and
                      drift coverage, read from the committed artifacts; needs no network
         --json       With --coverage, write all the documents as one JSON array instead of one
                      document per line (NDJSON)
+        --runtime-signal  Read how spec connectors have been failing in the deployments Elastic runs,
+                     from the Kibana OTel metrics, and judge each connector: a finding, healthy, or
+                     unknown. Needs OVERVIEW_CLOUD_ID and OVERVIEW_CLUSTER_API_KEY, a read-only key
+                     for the cluster those metrics are queried on. Writes only the report, which
+                     is --report (default target/connector_vendor_api/runtime.json). When the
+                     query fails or returns nothing the report is unavailable and says nothing
+                     about any connector
+        --min-deployments  With --runtime-signal, how many distinct deployments must show a
+                     failure before it is a finding (default 2)
+        --min-executions  With --runtime-signal, the executions a sub-action needs in the last
+                     7 days to be judged (default 50)
+        --min-baseline-executions  With --runtime-signal, the executions the baseline needs for a
+                     rise to count (default 200)
+        --handler-rate  With --runtime-signal, the share of executions that fail in connector code
+                     above which it is a finding (default 0.01)
+        --vendor-4xx-rate  With --runtime-signal, the share of executions the vendor rejects
+                     below which a rise is no finding (default 0.02)
+        --vendor-4xx-rise  With --runtime-signal, how many times its baseline that share must reach
+                     (default 3)
         --dry-run    With --surface, read the issues but only log what would be written
         --summary    With --surface, where to write the summary
                      (default target/connector_vendor_api/drift_summary.json)

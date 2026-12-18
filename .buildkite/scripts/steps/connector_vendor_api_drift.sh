@@ -9,6 +9,13 @@ set -euo pipefail
 # unless the connector sends that version itself (such as Azure's api-version): those get an
 # issue, as moving them changes what the connector calls.
 #
+# It also reads how spec connectors fail in production (`--runtime-signal`), from the metrics on
+# the Overview cluster, and `--surface` judges both reports: an issue opens on either one's
+# findings and closes only when both are healthy. The runtime check needs OVERVIEW_CLOUD_ID and
+# OVERVIEW_CLUSTER_API_KEY (a read-only key); without them, or when checking one connector, the
+# step surfaces drift alone. A runtime check that fails never fails the step: an unavailable report
+# leaves the issues as they are.
+#
 # It also uploads a coverage report (`--coverage`) describing every connector in the repo, so
 # what the drift check covers can be read against what exists.
 #
@@ -31,6 +38,7 @@ REPORT_DIR="target/connector_vendor_api"
 REPORT_PATH="$REPORT_DIR/drift.json"
 SUMMARY_PATH="$REPORT_DIR/drift_summary.json"
 COVERAGE_PATH="$REPORT_DIR/coverage.json"
+RUNTIME_PATH="$REPORT_DIR/runtime.json"
 SPECS_DIR="src/platform/packages/shared/kbn-connector-specs/src/specs"
 REFRESH_BRANCH="connector-vendor-api-refresh"
 REFRESH_TITLE="[Connector validation] Refresh vendor API artifacts"
@@ -95,6 +103,21 @@ echo "--- Report connector coverage"
 node scripts/connector_vendor_api --coverage --json --report "$COVERAGE_PATH"
 buildkite-agent artifact upload "$COVERAGE_PATH"
 
+# Before the drift check, which loads every vendor spec and can run out of heap, so the runtime
+# report is there for the build even then. It reads metrics only: no vendor is called.
+if [[ -n "$CONNECTOR" ]]; then
+  echo "Not reading runtime failures in a run of only $CONNECTOR"
+elif [[ -z "${OVERVIEW_CLOUD_ID:-}" || -z "${OVERVIEW_CLUSTER_API_KEY:-}" ]]; then
+  echo "OVERVIEW_CLOUD_ID or OVERVIEW_CLUSTER_API_KEY is not set; surfacing drift alone"
+else
+  echo "--- Read connector runtime failures"
+  if node scripts/connector_vendor_api --runtime-signal --report "$RUNTIME_PATH"; then
+    buildkite-agent artifact upload "$RUNTIME_PATH"
+  else
+    echo "The runtime check failed; surfacing drift alone"
+  fi
+fi
+
 echo "+++ Detect vendor API drift"
 drift_args=(--drift --report "$REPORT_PATH")
 if [[ -n "$CONNECTOR" ]]; then
@@ -112,6 +135,10 @@ fi
 
 echo "+++ Surface drift in $GITHUB_REPO ($MODE)"
 surface_args=(--surface --report "$REPORT_PATH" --summary "$SUMMARY_PATH" --github-repo "$GITHUB_REPO")
+# Only when this run wrote one; without it surfacing judges drift alone
+if [[ -f "$RUNTIME_PATH" ]]; then
+  surface_args+=(--runtime-report "$RUNTIME_PATH")
+fi
 if [[ ${#DRY_RUN_ARGS[@]} -gt 0 ]]; then
   surface_args+=("${DRY_RUN_ARGS[@]}")
 fi
