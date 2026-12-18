@@ -20,6 +20,12 @@ const FILTER_COMMANDS = new Set(['from', 'where']);
 const OUTPUT_ONLY_COMMANDS = new Set(['keep', 'drop', 'sort']);
 /** Lines an evidence query returns, enough to read what failed without flooding the judge. */
 const EVIDENCE_LINES = 100;
+/**
+ * The bounds of the minutes a rule counts, as literals where the data is read, so Elasticsearch
+ * narrows the read to them.
+ */
+const COUNT_END = 'DATE_TRUNC(1 minute, NOW())';
+const COUNT_START = `${COUNT_END} - ${KNOWN_FAILURES_SETTINGS.counted_minutes} minutes`;
 
 /**
  * The `FROM` and `WHERE` commands of a match knowledge indicator, as written, or why its lines cannot
@@ -194,9 +200,6 @@ export function compileKnownFailureQuery({
   }
 
   const { counted_minutes: countedMinutes } = KNOWN_FAILURES_SETTINGS;
-  // Literal where the data is read, so Elasticsearch narrows the read to these minutes.
-  const end = 'DATE_TRUNC(1 minute, NOW())';
-  const start = `${end} - ${countedMinutes} minutes`;
 
   const query = toQuery([
     {
@@ -207,8 +210,8 @@ export function compileKnownFailureQuery({
     {
       comment: `Its matches per minute over the last ${countedMinutes} closed minutes, empty minutes as 0.`,
       commands: [
-        `WHERE @timestamp >= ${start} AND @timestamp < ${end}`,
-        `STATS count = COUNT(*) BY minute = BUCKET(@timestamp, ${countedMinutes}, ${start}, ${end}, {"include_empty_buckets": true})`,
+        `WHERE @timestamp >= ${COUNT_START} AND @timestamp < ${COUNT_END}`,
+        `STATS count = COUNT(*) BY minute = BUCKET(@timestamp, ${countedMinutes}, ${COUNT_START}, ${COUNT_END}, {"include_empty_buckets": true})`,
       ],
     },
     {
