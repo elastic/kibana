@@ -9,12 +9,13 @@
 
 import type { FilterableField, FilterableSource } from '@kbn/data-source';
 import type { FetchContext } from '@kbn/presentation-publishing';
-import { buildDslFetchBody } from './build_options_list_fetch_body';
-import { buildOptionsListDashboardFilters } from '../utils';
+import { buildDslFetchBody, buildEsqlFetchBody } from './build_options_list_fetch_body';
+import { buildESQLPreFilter, buildOptionsListDashboardFilters } from '../utils';
 
 jest.mock('../utils', () => ({
   ...jest.requireActual('../utils'),
   buildOptionsListDashboardFilters: jest.fn(),
+  buildESQLPreFilter: jest.fn(),
 }));
 
 describe('buildDslFetchBody', () => {
@@ -174,6 +175,120 @@ describe('buildDslFetchBody', () => {
         false
       );
       expect(result).toMatchObject({ outcome: 'fetch', body: { filters: dashboardFilters } });
+    });
+  });
+});
+
+describe('buildEsqlFetchBody', () => {
+  const esqlQuery = 'FROM logs | KEEP host';
+  const preFilter = { bool: { filter: [{ match_all: {} }] } };
+  const fetchContext = {
+    isReload: false,
+    timeRange: { from: 'now-15m', to: 'now' },
+    projectRouting: '_alias:*',
+    esqlVariables: [{ key: 'region', value: 'emea', type: 'values' }],
+  } as Partial<FetchContext> as FetchContext;
+
+  const buildBody = (overrides: Partial<Parameters<typeof buildEsqlFetchBody>[0]> = {}) =>
+    buildEsqlFetchBody({
+      esqlQuery,
+      fetchContext,
+      useGlobalFilters: true,
+      searchString: '',
+      sort: { by: '_key', direction: 'asc' },
+      searchTechnique: 'wildcard',
+      selectedOptions: [],
+      ignoreValidations: false,
+      ...overrides,
+    });
+
+  beforeEach(() => {
+    (buildESQLPreFilter as jest.Mock).mockReturnValue(preFilter);
+  });
+
+  it.each([undefined, ''])('does not fetch without a query: %j', (query) => {
+    expect(buildBody({ esqlQuery: query })).toEqual({
+      outcome: 'empty',
+      response: { suggestions: [] },
+    });
+  });
+
+  it('builds a request for the query without a loading state', () => {
+    expect(
+      buildBody({
+        searchString: 'ma',
+        searchTechnique: 'prefix',
+        sort: { by: '_key', direction: 'desc' },
+        selectedOptions: ['web-01'],
+      })
+    ).toEqual({
+      outcome: 'fetch',
+      showLoadingSuggestions: false,
+      body: {
+        kind: 'esql',
+        esql: esqlQuery,
+        timeRange: fetchContext.timeRange,
+        filter: preFilter,
+        sort: { by: '_key', direction: 'desc' },
+        searchString: 'ma',
+        searchTechnique: 'prefix',
+        selectedOptions: ['web-01'],
+        esqlVariables: fetchContext.esqlVariables,
+        ignoreValidations: false,
+        isReload: false,
+        projectRouting: '_alias:*',
+      },
+    });
+  });
+
+  it.each([true, false])('forwards ignoreValidations %s to the request', (ignoreValidations) => {
+    expect(buildBody({ ignoreValidations })).toMatchObject({
+      outcome: 'fetch',
+      body: { ignoreValidations },
+    });
+  });
+
+  describe('time range', () => {
+    const timeslice: [number, number] = [
+      Date.parse('2026-01-01T00:00:00.000Z'),
+      Date.parse('2026-01-02T00:00:00.000Z'),
+    ];
+    const slicedFetchContext = { ...fetchContext, timeslice } as FetchContext;
+
+    it('uses the time range of the dashboard without a time slice', () => {
+      expect(buildBody()).toMatchObject({ body: { timeRange: fetchContext.timeRange } });
+    });
+
+    it('uses the time slice when the control uses the global filters', () => {
+      expect(buildBody({ fetchContext: slicedFetchContext })).toMatchObject({
+        body: { timeRange: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-02T00:00:00.000Z' } },
+      });
+    });
+
+    it('ignores the time slice when the control does not use the global filters', () => {
+      expect(
+        buildBody({ fetchContext: slicedFetchContext, useGlobalFilters: false })
+      ).toMatchObject({ body: { timeRange: fetchContext.timeRange } });
+    });
+  });
+
+  it('builds the pre-filter from the fetch context, data source, query and time range', () => {
+    const dataSource = {
+      id: 'myDataViewId',
+      title: 'logs-*',
+      fields: [],
+      getFieldByName: () => undefined,
+      isTimeBased: () => true,
+    } as FilterableSource;
+
+    buildBody({ dataSource, useGlobalFilters: false });
+
+    expect(buildESQLPreFilter).toHaveBeenCalledWith({
+      fetchContext,
+      useGlobalFilters: false,
+      dataSource,
+      timeRange: fetchContext.timeRange,
+      esqlQuery,
     });
   });
 });
