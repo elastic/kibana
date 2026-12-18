@@ -64,6 +64,7 @@ export const DURATION_OPTIONS = [
 export const facetPatch = (filters: SessionFacetFilters) => ({
   browser: undefined,
   os: undefined,
+  device: undefined,
   country: undefined,
   appVersion: undefined,
   entryPage: undefined,
@@ -74,6 +75,7 @@ export const facetPatch = (filters: SessionFacetFilters) => ({
 export const sessionOptions = (facets: SessionListFacets) => ({
   browser: facets.browsers,
   os: facets.os,
+  device: facets.devices,
   country: facets.countries,
   appVersion: facets.appVersions,
   entryPage: facets.entryPages,

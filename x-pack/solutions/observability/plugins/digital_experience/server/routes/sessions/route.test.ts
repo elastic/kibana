@@ -1012,7 +1012,13 @@ describe('sessions routes', () => {
       sortDirection: 'desc',
       page: 0,
       perPage: 25,
-      facets: { browsers: 'Chrome', os: undefined, countries: undefined, entryPages: undefined },
+      facets: {
+        browsers: 'Chrome',
+        os: undefined,
+        devices: undefined,
+        countries: undefined,
+        entryPages: undefined,
+      },
       filters: {
         withJsErrors: true,
         withFailedRequests: false,

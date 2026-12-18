@@ -35,7 +35,7 @@ const ALL_GOOD = { good: 1, needsImprovement: 0, poor: 0 };
 const application = (key: string, overrides: Record<string, unknown> = {}) => ({
   key,
   // The sessions of the application that started in the time range.
-  startedSessions: { doc_count: 1 },
+  startedSessions: { doc_count: 1, weight: sum(1) },
   environments: terms(),
   pageLoads: sum(1),
   jsErrors: sum(0),
@@ -100,7 +100,7 @@ describe('getSessionsApplications', () => {
           applications: {
             buckets: [
               application('web', {
-                startedSessions: { doc_count: 40 },
+                startedSessions: { doc_count: 40, weight: sum(40) },
                 environments: terms('production', 'canary'),
                 pageLoads: sum(12),
                 jsErrors: sum(3),

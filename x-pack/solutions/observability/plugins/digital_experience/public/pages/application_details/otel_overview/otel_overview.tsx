@@ -85,9 +85,6 @@ import { useTrendSource } from './hooks/use_trend_source';
 import { EMPTY_USAGE, usageRequestOf } from './utils/usage_request';
 import { versionsRequestOf } from './utils/versions_request';
 
-/** The filters the Sessions tab has no filter for. */
-const DEVICE_FILTER_NAMES = ['device'] as const;
-
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.fetchErrorTitle', {
   defaultMessage: 'Could not load the Overview',
 });
@@ -242,7 +239,6 @@ function UsageAndErrorsPanels({
   filters,
   alertContext,
   slos,
-  isDrilldownBroader,
   onSelectFilter,
   onFilterToPage,
 }: {
@@ -255,8 +251,6 @@ function UsageAndErrorsPanels({
   alertContext: OverviewAlertContext;
   /** The SLOs of the application, whose pages' status the top pages show. */
   slos: readonly DigitalExperienceSlo[];
-  /** Whether a filter is set that the Sessions tab can't take, which a page's link leaves out. */
-  isDrilldownBroader: boolean;
   /** Includes the value in a filter, or takes it off when it is included already. */
   onSelectFilter: (name: OverviewFilterName, value: string) => void;
   /** Filters the Overview by the page alone, and by a segment of it when given. */
@@ -309,7 +303,6 @@ function UsageAndErrorsPanels({
               isLoading: entryPages.isLoading,
               error: entryPages.error,
               hasQuery: Boolean(searchParams.kuery),
-              isDrilldownBroader,
               sessionsHref,
             }}
             slos={slos}
@@ -468,8 +461,6 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const filterToPage = (page: string, segment?: PageSegmentSelection) =>
     setFilters(pageFilterPatch(filters, page, segment));
 
-  const isDrilldownBroader = DEVICE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
-
   // The KPIs, the trend and the top pages are all computed with the saved target.
   const refreshApdex = () => {
     kpis.refresh();
@@ -604,6 +595,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
         }
         countries={usage.response?.breakdowns.countries ?? EMPTY_USAGE.breakdowns.countries}
+        regions={usage.response?.breakdowns.regions}
+        cities={usage.response?.breakdowns.cities}
         summariesQuery={usage.response?.summariesQuery ?? null}
         totalPageLoads={usage.response?.breakdowns.pageLoads ?? 0}
         isUsageLoading={usage.isLoading}
@@ -652,7 +645,6 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         filters={filters}
         alertContext={alertContext}
         slos={slos}
-        isDrilldownBroader={isDrilldownBroader}
         onSelectFilter={selectFilterValue}
         onFilterToPage={filterToPage}
       />

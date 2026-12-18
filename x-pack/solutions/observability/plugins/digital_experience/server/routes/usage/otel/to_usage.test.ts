@@ -22,10 +22,22 @@ const percentile = (value: number | null) => {
 
 type Aggregations = UsageAggregations['inEnvironment'];
 
+const w = (value: number) => ({ value });
+
+const sessionsAt = (buckets: Array<[weight: number, sessions: number]>) =>
+  termsAggregate(
+    buckets.map(([key, value]) => ({
+      key,
+      doc_count: value,
+      sessions: { value },
+    }))
+  );
+
 const EMPTY_FRUSTRATION: Aggregations['frustration'] = {
   doc_count: 0,
+  weight: w(0),
   byType: termsAggregate([]),
-  sessions: { value: 0 },
+  sessionsByWeight: termsAggregate([]),
   elements: termsAggregate([]),
   pages: termsAggregate([]),
 };
@@ -33,9 +45,9 @@ const EMPTY_FRUSTRATION: Aggregations['frustration'] = {
 const byType = (rage = 0, dead = 0, error = 0) => {
   return termsAggregate(
     [
-      { key: 'elastic.frustration.rage_click', doc_count: rage },
-      { key: 'elastic.frustration.dead_click', doc_count: dead },
-      { key: 'elastic.frustration.error_click', doc_count: error },
+      { key: 'elastic.frustration.rage_click', doc_count: rage, weight: w(rage) },
+      { key: 'elastic.frustration.dead_click', doc_count: dead, weight: w(dead) },
+      { key: 'elastic.frustration.error_click', doc_count: error, weight: w(error) },
     ].filter(({ doc_count: count }) => count > 0)
   );
 };
@@ -44,6 +56,7 @@ const logs = (
   pageLoads: Partial<Aggregations['pageLoads']> = {},
   clicks: Aggregations['clicks'] = {
     doc_count: 0,
+    weight: w(0),
     selectors: termsAggregate([]),
   },
   frustration: Partial<Aggregations['frustration']> = {},
@@ -57,6 +70,7 @@ const logs = (
       doc_count: 0,
       pageLoads: {
         doc_count: 0,
+        weight: w(0),
         browsers: termsAggregate([]),
         operatingSystems: termsAggregate([]),
         devices: termsAggregate([]),
@@ -73,6 +87,8 @@ const logs = (
         operatingSystems: termsAggregate([]),
         devices: termsAggregate([]),
         countries: termsAggregate([]),
+        regions: termsAggregate([]),
+        cities: termsAggregate([]),
         ...segmentSignals,
       },
     },
@@ -131,12 +147,17 @@ describe('toUsage', () => {
     {
       pageLoads = 0,
       routeChanges = 0,
+      pageLoadsWeight = pageLoads,
+      routeChangesWeight = routeChanges,
       loadTime = null,
       apdex = apdexBuckets(),
       routed = true,
     }: {
       pageLoads?: number;
       routeChanges?: number;
+      /** The views the recorded ones stand for, extrapolated for sampling; the same by default. */
+      pageLoadsWeight?: number;
+      routeChangesWeight?: number;
       loadTime?: number | null;
       apdex?: ReturnType<typeof apdexBuckets>;
       routed?: boolean;
@@ -144,8 +165,14 @@ describe('toUsage', () => {
   ) => ({
     key,
     doc_count: pageLoads + routeChanges,
-    pageLoads: { doc_count: pageLoads, loadTime: percentile(loadTime), apdex },
-    routeChanges: { doc_count: routeChanges },
+    weight: w(pageLoadsWeight + routeChangesWeight),
+    pageLoads: {
+      doc_count: pageLoads,
+      weight: w(pageLoadsWeight),
+      loadTime: percentile(loadTime),
+      apdex,
+    },
+    routeChanges: { doc_count: routeChanges, weight: w(routeChangesWeight) },
     routed: { doc_count: routed ? pageLoads + routeChanges : 0 },
   });
   const withPages = (
@@ -205,7 +232,7 @@ describe('toUsage', () => {
               lcp: { doc_count: 4, value: percentile(2100) },
               inp: { doc_count: 2, value: percentile(180) },
               cls: { doc_count: 4, value: percentile(null) },
-              jsErrors: { doc_count: 0 },
+              jsErrors: { doc_count: 0, weight: w(0) },
             },
           ]),
         }
@@ -293,18 +320,19 @@ describe('toUsage', () => {
     const usage = toUsage(
       logs({
         doc_count: 8,
+        weight: w(8),
         browsers: termsAggregate([
-          { key: 'Chrome', doc_count: 3 },
-          { key: 'Safari', doc_count: 2 },
+          { key: 'Chrome', doc_count: 3, weight: w(3) },
+          { key: 'Safari', doc_count: 2, weight: w(2) },
         ]),
-        operatingSystems: termsAggregate([{ key: 'macOS', doc_count: 5 }]),
+        operatingSystems: termsAggregate([{ key: 'macOS', doc_count: 5, weight: w(5) }]),
         devices: termsAggregate([
-          { key: 'iPhone', doc_count: 3 },
-          { key: 'desktop', doc_count: 2 },
+          { key: 'iPhone', doc_count: 3, weight: w(3) },
+          { key: 'desktop', doc_count: 2, weight: w(2) },
         ]),
         countries: termsAggregate([
-          { key: 'NL', doc_count: 5 },
-          { key: 'US', doc_count: 3 },
+          { key: 'NL', doc_count: 5, weight: w(5) },
+          { key: 'US', doc_count: 3, weight: w(3) },
         ]),
       })
     );
@@ -332,11 +360,12 @@ describe('toUsage', () => {
       logs(
         {
           doc_count: 8,
+          weight: w(8),
           browsers: termsAggregate([
-            { key: 'Chrome', doc_count: 5 },
-            { key: 'Safari', doc_count: 3 },
+            { key: 'Chrome', doc_count: 5, weight: w(5) },
+            { key: 'Safari', doc_count: 3, weight: w(3) },
           ]),
-          countries: termsAggregate([{ key: 'NL', doc_count: 8 }]),
+          countries: termsAggregate([{ key: 'NL', doc_count: 8, weight: w(8) }]),
         },
         undefined,
         {},
@@ -349,7 +378,7 @@ describe('toUsage', () => {
               doc_count: 6,
               lcp: { doc_count: 4, value: percentile(2100) },
               inp: { doc_count: 2, value: percentile(180) },
-              jsErrors: { doc_count: 3 },
+              jsErrors: { doc_count: 3, weight: w(3) },
             },
           ]),
           countries: termsAggregate([
@@ -358,7 +387,7 @@ describe('toUsage', () => {
               doc_count: 2,
               lcp: { doc_count: 2, value: percentile(null) },
               inp: { doc_count: 0, value: percentile(null) },
-              jsErrors: { doc_count: 0 },
+              jsErrors: { doc_count: 0, weight: w(0) },
             },
           ]),
         }
@@ -380,7 +409,7 @@ describe('toUsage', () => {
       doc_count: lcp + inp,
       lcp: { doc_count: lcp, value: percentile(lcp > 0 ? 2000 : null) },
       inp: { doc_count: inp, value: percentile(inp > 0 ? 200 : null) },
-      jsErrors: { doc_count: 0 },
+      jsErrors: { doc_count: 0, weight: w(0) },
     });
 
     it('is true when a web vital has a country, even where no page load of the range has one', () => {
@@ -427,9 +456,15 @@ describe('toUsage', () => {
         {},
         {
           doc_count: 7,
+          weight: w(7),
           selectors: termsAggregate([
-            { key: '#add-to-cart', doc_count: 2, tagName: termsAggregate(keyBuckets(['BUTTON'])) },
-            { key: '.card', doc_count: 1, tagName: termsAggregate([]) },
+            {
+              key: '#add-to-cart',
+              doc_count: 2,
+              weight: w(2),
+              tagName: termsAggregate(keyBuckets(['BUTTON'])),
+            },
+            { key: '.card', doc_count: 1, weight: w(1), tagName: termsAggregate([]) },
           ]),
         }
       )
@@ -444,7 +479,12 @@ describe('toUsage', () => {
 
   it('maps the frustration summary by type, with every signal and its sessions', () => {
     const usage = toUsage(
-      logs({}, undefined, { doc_count: 9, byType: byType(5, 3, 1), sessions: { value: 4 } })
+      logs({}, undefined, {
+        doc_count: 9,
+        weight: w(9),
+        byType: byType(5, 3, 1),
+        sessionsByWeight: sessionsAt([[1, 4]]),
+      })
     );
 
     expect(usage.frustration).toEqual({
@@ -463,16 +503,18 @@ describe('toUsage', () => {
           {
             key: '#buy',
             doc_count: 6,
+            weight: w(6),
             byType: byType(4, 2),
-            sessions: { value: 3 },
+            sessionsByWeight: sessionsAt([[1, 3]]),
             tagName: termsAggregate(keyBuckets(['BUTTON'])),
             topPage: termsAggregate(keyBuckets(['https://shop/cart?x=1#top'])),
           },
           {
             key: '.card',
             doc_count: 1,
+            weight: w(1),
             byType: byType(0, 0, 1),
-            sessions: { value: 1 },
+            sessionsByWeight: sessionsAt([[1, 1]]),
             tagName: termsAggregate([]),
             topPage: termsAggregate([]),
           },
@@ -511,15 +553,23 @@ describe('toUsage', () => {
           {
             key: 'https://shop/cart?a=1',
             doc_count: 4,
+            weight: w(4),
             byType: byType(3, 1),
-            sessions: { value: 2 },
+            sessionsByWeight: sessionsAt([[1, 2]]),
           },
-          { key: 'https://shop/', doc_count: 5, byType: byType(0, 0, 5), sessions: { value: 5 } },
+          {
+            key: 'https://shop/',
+            doc_count: 5,
+            weight: w(5),
+            byType: byType(0, 0, 5),
+            sessionsByWeight: sessionsAt([[1, 5]]),
+          },
           {
             key: 'https://shop/cart?a=2',
             doc_count: 3,
+            weight: w(3),
             byType: byType(1, 0, 2),
-            sessions: { value: 3 },
+            sessionsByWeight: sessionsAt([[1, 3]]),
           },
         ]),
       })
@@ -546,8 +596,9 @@ describe('toUsage', () => {
           urls.map((index) => ({
             key: `https://shop/page-${index}`,
             doc_count: index + 1,
+            weight: w(index + 1),
             byType: byType(index + 1),
-            sessions: { value: 1 },
+            sessionsByWeight: sessionsAt([[1, 1]]),
           }))
         ),
       })
@@ -562,11 +613,163 @@ describe('toUsage', () => {
     const usage = toUsage(
       logs({}, undefined, {
         pages: termsAggregate([
-          { key: 'null', doc_count: 2, byType: byType(2), sessions: { value: 1 } },
+          {
+            key: 'null',
+            doc_count: 2,
+            weight: w(2),
+            byType: byType(2),
+            sessionsByWeight: sessionsAt([[1, 1]]),
+          },
         ]),
       })
     );
 
     expect(usage.frustratedPages).toEqual([]);
+  });
+
+  it('extrapolates counts and distinct frustration sessions across mixed sampling rates', () => {
+    // 1 session at 0.25 (weight 4) + 2 sessions at 0.5 (weight 2) + 1 unsampled (weight 1) = 9 sessions
+    const usage = toUsage(
+      logs(
+        {
+          doc_count: 3,
+          weight: w(9.4),
+          browsers: termsAggregate([{ key: 'Chrome', doc_count: 3, weight: w(9.4) }]),
+        },
+        {
+          doc_count: 3,
+          weight: w(10.6),
+          selectors: termsAggregate([
+            {
+              key: '#pay',
+              doc_count: 2,
+              weight: w(6.2),
+              tagName: termsAggregate(keyBuckets(['BUTTON'])),
+            },
+          ]),
+        },
+        {
+          doc_count: 4,
+          weight: w(12.4),
+          byType: byType(8.4, 4, 0),
+          sessionsByWeight: sessionsAt([
+            [4, 1],
+            [2, 2],
+            [1, 1],
+          ]),
+        },
+        {
+          doc_count: 2,
+          pages: termsAggregate([
+            {
+              key: '/checkout',
+              doc_count: 2,
+              lcp: { doc_count: 1, value: percentile(1800) },
+              inp: { doc_count: 0, value: percentile(null) },
+              cls: { doc_count: 0, value: percentile(null) },
+              jsErrors: { doc_count: 2, weight: w(5.6) },
+            },
+          ]),
+        },
+        {
+          browsers: termsAggregate([
+            {
+              key: 'Chrome',
+              doc_count: 2,
+              lcp: { doc_count: 1, value: percentile(1800) },
+              inp: { doc_count: 0, value: percentile(null) },
+              jsErrors: { doc_count: 2, weight: w(5.6) },
+            },
+          ]),
+        },
+        {
+          doc_count: 3,
+          pages: termsAggregate([
+            // 2 loads at 0.25 and 0.5 (weight 6.6), and 1 route change at 0.5 (weight 2)
+            viewedPage('/checkout', {
+              pageLoads: 2,
+              pageLoadsWeight: 6.6,
+              routeChanges: 1,
+              routeChangesWeight: 2,
+              loadTime: 800,
+            }),
+          ]),
+        }
+      )
+    );
+
+    expect(usage.breakdowns.pageLoads).toBe(9);
+    expect(usage.breakdowns.browsers).toEqual([
+      { name: 'Chrome', pageLoads: 9, lcpP75Ms: 1800, inpP75Ms: null, jsErrors: 6 },
+    ]);
+    expect(usage.topPages).toEqual([
+      {
+        url: '/checkout',
+        pageLoads: 7,
+        routeChanges: 2,
+        loadTimeP75Ms: 800,
+        apdex: null,
+        apdexSamples: 0,
+        lcpP75Ms: 1800,
+        inpP75Ms: null,
+        clsP75: null,
+        lcpSamples: 1,
+        inpSamples: 0,
+        clsSamples: 0,
+        jsErrors: 6,
+      },
+    ]);
+    expect(usage.totalClicks).toBe(11);
+    expect(usage.topClicks).toEqual([{ cssSelector: '#pay', tagName: 'BUTTON', count: 6 }]);
+    expect(usage.frustration).toEqual({
+      rageClicks: 8,
+      deadClicks: 4,
+      errorClicks: 0,
+      total: 12,
+      sessions: 9,
+    });
+  });
+
+  it('maps region and city breakdowns with their segment signals when present', () => {
+    const usage = toUsage(
+      logs(
+        {
+          doc_count: 10,
+          weight: w(20),
+          regions: termsAggregate([{ key: 'California', doc_count: 6, weight: w(12) }]),
+          cities: termsAggregate([{ key: 'San Francisco', doc_count: 4, weight: w(8) }]),
+        },
+        undefined,
+        undefined,
+        undefined,
+        {
+          regions: termsAggregate([
+            {
+              key: 'California',
+              doc_count: 6,
+              lcp: { doc_count: 3, value: percentile(2100) },
+              inp: { doc_count: 2, value: percentile(140) },
+              jsErrors: { doc_count: 1, weight: w(2) },
+            },
+          ]),
+          cities: termsAggregate([
+            {
+              key: 'San Francisco',
+              doc_count: 4,
+              lcp: { doc_count: 2, value: percentile(1900) },
+              inp: { doc_count: 1, value: percentile(120) },
+              jsErrors: { doc_count: 0, weight: w(0) },
+            },
+          ]),
+        }
+      )
+    );
+
+    expect(usage.breakdowns.regions).toEqual([
+      { name: 'California', pageLoads: 12, lcpP75Ms: 2100, inpP75Ms: 140, jsErrors: 2 },
+    ]);
+    expect(usage.breakdowns.cities).toEqual([
+      { name: 'San Francisco', pageLoads: 8, lcpP75Ms: 1900, inpP75Ms: 120, jsErrors: 0 },
+    ]);
   });
 });

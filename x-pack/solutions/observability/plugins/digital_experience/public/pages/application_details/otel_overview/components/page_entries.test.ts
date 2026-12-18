@@ -23,7 +23,6 @@ const entries = (overrides: Partial<PageEntries> = {}): PageEntries => ({
   isLoading: false,
   error: undefined,
   hasQuery: false,
-  isDrilldownBroader: false,
   sessionsHref: () => '/sessions',
   ...overrides,
 });

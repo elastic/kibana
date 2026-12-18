@@ -167,4 +167,34 @@ describe('SegmentsPanel', () => {
 
     expect(screen.getByTestId('digitalExperienceOverviewSegmentsLoading')).toBeInTheDocument();
   });
+
+  it('offers Region and City segments only when GeoIP data provides them', () => {
+    const { rerender } = renderPanel(BREAKDOWNS);
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewSegments-region')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewSegments-city')).not.toBeInTheDocument();
+
+    rerender(
+      <SegmentsPanel
+        breakdowns={{
+          ...BREAKDOWNS,
+          regions: [{ name: 'Bavaria', pageLoads: 20, lcpP75Ms: 2200, inpP75Ms: 160, jsErrors: 2 }],
+          cities: [{ name: 'Munich', pageLoads: 15, lcpP75Ms: 2000, inpP75Ms: 150, jsErrors: 1 }],
+        }}
+        isLoading={false}
+        filters={{}}
+        onSelectFilter={onSelectFilter}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewSegments-region'));
+    const bavaria = within(screen.getByRole('row', { name: /^Bavaria/ }));
+    expect(bavaria.getByTestId('digitalExperienceSegmentVital-lcp')).toHaveTextContent('2.20 s');
+    expect(bavaria.queryByRole('button')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewSegments-city'));
+    const munich = within(screen.getByRole('row', { name: /^Munich/ }));
+    expect(munich.getByTestId('digitalExperienceSegmentVital-lcp')).toHaveTextContent('2.00 s');
+  });
 });

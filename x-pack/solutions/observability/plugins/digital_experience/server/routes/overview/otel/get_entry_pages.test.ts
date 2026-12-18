@@ -116,10 +116,17 @@ describe('buildEntryPagesRequest', () => {
 });
 
 describe('getEntryPages', () => {
-  const bucket = (key: string, sessions: number, bounced: number) => ({
+  /** A page's recorded sessions and bounces; their extrapolated weights default to the same. */
+  const bucket = (
+    key: string,
+    sessions: number,
+    bounced: number,
+    weights: { sessions: number; bounced: number } = { sessions, bounced }
+  ) => ({
     key,
     doc_count: sessions,
-    bounced: { doc_count: bounced },
+    weight: { value: weights.sessions },
+    bounced: { doc_count: bounced, weight: { value: weights.bounced } },
   });
   const terms = (buckets: Array<ReturnType<typeof bucket>>, sumOtherDocCount = 0) => ({
     doc_count: buckets.reduce((sum, { doc_count: count }) => sum + count, 0),
@@ -208,6 +215,51 @@ describe('getEntryPages', () => {
       isComplete: true,
       summariesWithoutRoutes: false,
     });
+  });
+
+  it('extrapolates the sessions and the bounce rate of the pages across mixed sampling rates', async () => {
+    // 2 sessions at 0.25 (weight 8) and 2 at 0.5 (weight 4) are 12; 1 bounce at 0.25 (4) and 1 at 1 (1) are 5
+    const client = clientWith(45, {
+      withRoutes: 45,
+      byRoute: terms([
+        bucket('/', 4, 2, { sessions: 12.5, bounced: 5 }),
+        bucket('/products/{slug}', 15, 0, { sessions: 30, bounced: 0 }),
+      ]),
+      byPath: terms([]),
+    });
+
+    await expect(getEntryPages(client, PARAMS)).resolves.toMatchObject({
+      entryPages: [
+        { page: '/products/{slug}', sessions: 30, bounceRate: 0 },
+        { page: '/', sessions: 13, bounceRate: 0.4 },
+      ],
+    });
+    const { runtime_mappings: runtimeMappings, aggs } = buildEntryPagesRequest(PARAMS);
+    expect(runtimeMappings).toMatchObject({
+      digital_experience_session_weight: {
+        type: 'double',
+        script: { params: { field: 'session.sampling_rate' } },
+      },
+    });
+    for (const by of ['by_route', 'by_path']) {
+      expect(aggs?.matching).toMatchObject({
+        aggs: {
+          [by]: {
+            aggs: {
+              pages: {
+                terms: { order: { weight: 'desc' } },
+                aggs: {
+                  weight: { sum: { field: 'digital_experience_session_weight' } },
+                  bounced: {
+                    aggs: { weight: { sum: { field: 'digital_experience_session_weight' } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+    }
   });
 
   it('says when pages were left out of the list', async () => {

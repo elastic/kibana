@@ -35,11 +35,6 @@ const ENTRIES_TOOLTIP = i18n.translate('xpack.digitalExperience.overview.topPage
     'Sessions that started on the page. They come from the session summaries, which are built in the background, so the latest few minutes can be missing.',
 });
 
-const DRILLDOWN_NOTE = i18n.translate('xpack.digitalExperience.overview.topPages.drilldownNote', {
-  defaultMessage:
-    'The Sessions tab has no filter for the device, so a page opens sessions across all devices.',
-});
-
 const BOUNCE_RATE_LABEL = i18n.translate(
   'xpack.digitalExperience.overview.topPages.bounceRateLabel',
   { defaultMessage: 'Bounce rate' }
@@ -107,8 +102,6 @@ export interface PageEntries {
   error: Error | undefined;
   /** A KQL query is set, which reads single events: the session summaries cannot be narrowed by it. */
   hasQuery: boolean;
-  /** A filter is set that the Sessions tab can't take, so a page opens more sessions than it lists. */
-  isDrilldownBroader: boolean;
   sessionsHref: (query: SessionsListUrlQuery) => string;
 }
 
@@ -198,16 +191,13 @@ export const pageEntryColumns = (
     const entry = entryOf(page);
     return entry.kind === 'known' ? entry.sessions : -1;
   };
-  const entriesTooltip = entries.isDrilldownBroader
-    ? `${ENTRIES_TOOLTIP} ${DRILLDOWN_NOTE}`
-    : ENTRIES_TOOLTIP;
   // The fields name the columns the table is sorted by: a page has no such fields
   if (isCompact) {
     return [
       {
         field: 'entries',
         name: <StackedValue primary={ENTRIES_LABEL} secondary={BOUNCE_RATE_LABEL} />,
-        nameTooltip: { content: `${entriesTooltip} ${BOUNCE_RATE_TOOLTIP}` },
+        nameTooltip: { content: `${ENTRIES_TOOLTIP} ${BOUNCE_RATE_TOOLTIP}` },
         ...metricColumnPreset<TopPage>(),
         sortable: entriesSort,
         render: (_: unknown, page: TopPage) => (
@@ -220,7 +210,7 @@ export const pageEntryColumns = (
     {
       field: 'entries',
       name: ENTRIES_LABEL,
-      nameTooltip: { content: entriesTooltip },
+      nameTooltip: { content: ENTRIES_TOOLTIP },
       ...metricColumnPreset<TopPage>(),
       sortable: entriesSort,
       render: (_: unknown, page: TopPage) => entriesOf(page),

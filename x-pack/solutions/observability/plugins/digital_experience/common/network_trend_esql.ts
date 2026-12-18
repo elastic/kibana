@@ -24,6 +24,7 @@ import {
 } from './otel_data';
 import { NULLIFY_UNMAPPED_FIELDS, SOURCE_URL_FIELD } from './otel_source_fields';
 import { esqlDocumentConditions, esqlFilterEvals } from './overview_filters_esql';
+import { SESSION_WEIGHT_COLUMN, sessionWeightEval } from './session_sampling';
 import { networkDomainPattern, NETWORK_STATUS_CODE, type NetworkFilterName } from './tab_facets';
 
 export interface NetworkTrendQueryParams extends ApplicationQueryParams {
@@ -137,30 +138,39 @@ export const requestLatencyTrendQuery = (params: NetworkTrendQueryParams): strin
 
 /**
  * The share of the HTTP requests with a known outcome that failed per bucket, from 0 to 1: an HTTP
- * error status (4xx or 5xx), or an error span status. A bucket without such a request has no point.
+ * error status (4xx or 5xx), or an error span status, weighted by session sampling rate. A bucket
+ * without such a request has no point.
  */
 export const requestFailureRateTrendQuery = (params: NetworkTrendQueryParams): string => {
   const { time, failureRate } = NETWORK_TREND_COLUMNS;
+  const sum = `SUM(${SESSION_WEIGHT_COLUMN})`;
   return [
     ...requestLines(params),
-    `| STATS failed = COUNT(*) WHERE ${FAILED}, with_outcome = COUNT(*) WHERE ${HAS_OUTCOME} BY ${TIME_BUCKET}`,
-    `| EVAL ${failureRate} = CASE(with_outcome > 0, TO_DOUBLE(failed) / with_outcome)`,
+    `| EVAL ${sessionWeightEval()}`,
+    `| STATS failed = ${sum} WHERE ${FAILED}, with_outcome = ${sum} WHERE ${HAS_OUTCOME} BY ${TIME_BUCKET}`,
+    `| EVAL ${failureRate} = CASE(with_outcome > 0, COALESCE(failed, 0.0) / with_outcome)`,
     `| KEEP ${time}, ${failureRate}`,
     `| SORT ${time}`,
   ].join('\n');
 };
 
-/** The HTTP requests per bucket by the class of their response status, or no response. */
+/** The HTTP requests per bucket by the class of their response status, or no response, extrapolated for session sampling. */
 export const requestStatusTrendQuery = (params: NetworkTrendQueryParams): string => {
   const { time, success, redirect, clientError, serverError, noResponse } = NETWORK_TREND_COLUMNS;
+  const sum = `SUM(${SESSION_WEIGHT_COLUMN})`;
+  const rounded = [success, redirect, clientError, serverError, noResponse]
+    .map((column) => `${column} = ROUND(COALESCE(${column}, 0))`)
+    .join(', ');
   return [
     ...requestLines(params),
-    `| STATS ${success} = COUNT(*) WHERE ${statusClass(200, 300)}, ${redirect} = COUNT(*) WHERE ${statusClass(
+    `| EVAL ${sessionWeightEval()}`,
+    `| STATS ${success} = ${sum} WHERE ${statusClass(200, 300)}, ${redirect} = ${sum} WHERE ${statusClass(
       300,
       400
-    )}, ${clientError} = COUNT(*) WHERE ${statusClass(400, 500)}, ${serverError} = COUNT(*) WHERE ${statusClass(
+    )}, ${clientError} = ${sum} WHERE ${statusClass(400, 500)}, ${serverError} = ${sum} WHERE ${statusClass(
       500
-    )}, ${noResponse} = COUNT(*) WHERE ${NO_RESPONSE} BY ${TIME_BUCKET}`,
+    )}, ${noResponse} = ${sum} WHERE ${NO_RESPONSE} BY ${TIME_BUCKET}`,
+    `| EVAL ${rounded}`,
     `| SORT ${time}`,
   ].join('\n');
 };
