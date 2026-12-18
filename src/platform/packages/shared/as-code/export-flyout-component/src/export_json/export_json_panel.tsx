@@ -126,7 +126,8 @@ function WarningsCallout({
   );
 }
 
-function LoadingState({ dataTestSubjPrefix }: { dataTestSubjPrefix: string }) {
+/** A spinner in place of the JSON preview. */
+export function LoadingState({ dataTestSubjPrefix }: { dataTestSubjPrefix: string }) {
   return (
     <EuiFlexGroup
       direction="column"

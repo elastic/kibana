@@ -60,11 +60,27 @@ export interface ExportJsonFile {
   typeLabel: string;
   content: string;
   consoleRequest?: ExportJsonConsoleRequest;
+  /** The group the file is listed under; files without one come before the groups. */
+  groupId?: string;
+  /** Whether the file is included in the export; a file with a value has an include checkbox. */
+  isIncluded?: boolean;
+  /** Shows a loading state in place of the preview and the download while the caller fetches the content. */
+  isLoading?: boolean;
+}
+
+/** A labelled group of files, shown under a header with the group's count. */
+export interface ExportJsonFileGroup {
+  id: string;
+  label: string;
 }
 
 /** The files built from the prepared state, the document the footer downloads, and an optional banner. */
 export interface ExportJsonFileList {
   files: readonly ExportJsonFile[];
-  document: Pick<ExportJsonFile, 'downloadName' | 'content'>;
+  document: Pick<ExportJsonFile, 'downloadName' | 'content' | 'isLoading'>;
+  /** The groups, in the order they are listed after the ungrouped files. */
+  groups?: readonly ExportJsonFileGroup[];
+  /** Called when the user includes or excludes files; the caller owns `isIncluded`. */
+  onIncludedChange?: (downloadNames: readonly string[], isIncluded: boolean) => void;
   renderBanner?: (props: { onDismiss: () => void }) => ReactNode;
 }
