@@ -97,7 +97,11 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
   };
 
   // The multipage Kubernetes flow hides the platform selector, so FIPS can't be turned off there.
-  const showFipsSwitch = fipsInstallCommand !== undefined && !hasK8sIntegrationMultiPage;
+  // With no FIPS-capable platform (e.g. a policy with Cloudbeat inputs), FIPS isn't offered at all.
+  const showFipsSwitch =
+    fipsInstallCommand !== undefined &&
+    !hasK8sIntegrationMultiPage &&
+    fipsSupportedPlatforms.length > 0;
   const isFips = showFipsSwitch && isFipsSelected;
   const isDisabledForFips = (platformType: PLATFORM_TYPE): boolean =>
     isFips && !fipsSupportedPlatforms.includes(platformType);

@@ -16,7 +16,6 @@ import type { AgentPolicy } from '../../../common';
 import { sendGetOneAgentPolicy } from '../../hooks/use_request';
 import {
   FIPS_SUPPORTED_PLATFORMS,
-  FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS,
   useAgentEnrollmentFlyoutData,
   useAuthz,
   useFleetServerStandalone,
@@ -456,15 +455,16 @@ describe('<AgentEnrollmentFlyout />', () => {
       expect(getInstallStepProps().defaultFipsEnabled).toBe(false);
     });
 
-    it('limits FIPS platforms to those shipping server components when the policy needs --install-servers', async () => {
+    it('limits FIPS platforms to Linux for a policy with an APM input', async () => {
       await renderWithPolicy({
         ...testAgentPolicy,
         package_policies: [{ id: 'apm-1', inputs: [{ type: 'apm' }] }] as any,
       });
 
-      expect(getInstallStepProps().fipsSupportedPlatforms).toBe(
-        FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS
-      );
+      expect(getInstallStepProps().fipsSupportedPlatforms).toEqual([
+        'linux_aarch64',
+        'linux_x86_64',
+      ]);
     });
   });
 });

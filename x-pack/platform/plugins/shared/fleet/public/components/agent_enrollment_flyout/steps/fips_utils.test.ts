@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import type { AgentPolicy } from '../../../types';
-import { FIPS_SUPPORTED_PLATFORMS, FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS } from '../../../hooks';
+import type { AgentPolicy, PackagePolicy } from '../../../types';
+import { FIPS_SUPPORTED_PLATFORMS } from '../../../hooks';
 
 import { getDefaultFipsEnabled, getFipsSupportedPlatforms } from './fips_utils';
 
@@ -32,12 +32,38 @@ describe('getDefaultFipsEnabled', () => {
 });
 
 describe('getFipsSupportedPlatforms', () => {
-  it('returns the Fleet Server FIPS platforms when the policy needs --install-servers', () => {
-    expect(getFipsSupportedPlatforms(true)).toBe(FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS);
-    expect(getFipsSupportedPlatforms(true)).not.toContain('mac_x86_64');
+  const policiesWithInputs = (...types: string[]) =>
+    types.map((type, index) => ({ id: `policy-${index}`, inputs: [{ type }] })) as PackagePolicy[];
+
+  it('returns all FIPS platforms when no server component is needed', () => {
+    expect(getFipsSupportedPlatforms([])).toEqual(FIPS_SUPPORTED_PLATFORMS);
+    expect(getFipsSupportedPlatforms(policiesWithInputs('logfile'))).toEqual(
+      FIPS_SUPPORTED_PLATFORMS
+    );
   });
 
-  it('returns all FIPS platforms otherwise', () => {
-    expect(getFipsSupportedPlatforms(false)).toBe(FIPS_SUPPORTED_PLATFORMS);
+  it('returns Linux and Windows for Fleet Server', () => {
+    expect(getFipsSupportedPlatforms(policiesWithInputs('fleet-server'))).toEqual([
+      'linux_aarch64',
+      'linux_x86_64',
+      'windows',
+      'windows_arm64',
+    ]);
+  });
+
+  it('returns Linux only for APM, alone or with Fleet Server', () => {
+    expect(getFipsSupportedPlatforms(policiesWithInputs('apm'))).toEqual([
+      'linux_aarch64',
+      'linux_x86_64',
+    ]);
+    expect(getFipsSupportedPlatforms(policiesWithInputs('fleet-server', 'apm'))).toEqual([
+      'linux_aarch64',
+      'linux_x86_64',
+    ]);
+  });
+
+  it('returns no platform for Cloudbeat, which has no FIPS build', () => {
+    expect(getFipsSupportedPlatforms(policiesWithInputs('cloudbeat/cis_k8s'))).toEqual([]);
+    expect(getFipsSupportedPlatforms(policiesWithInputs('apm', 'cloudbeat'))).toEqual([]);
   });
 });

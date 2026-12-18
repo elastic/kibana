@@ -60,7 +60,16 @@ describe('getInstallFleetServerStep', () => {
     const props = renderStep();
 
     expect(props.defaultFipsEnabled).toBe(false);
-    expect(props.fipsSupportedPlatforms).toEqual(['linux_aarch64', 'linux_x86_64', 'windows']);
+    expect(props.fipsSupportedPlatforms).toEqual([
+      'linux_aarch64',
+      'linux_x86_64',
+      'windows',
+      'windows_arm64',
+    ]);
+    expect(props.installCommand.windows_arm64).toContain('elastic-agent-9.7.0-windows-arm64.zip');
+    expect(props.fipsInstallCommand.windows_arm64).toContain(
+      'elastic-agent-fips-9.7.0-windows-arm64.zip'
+    );
     expect(props.installCommand.linux_x86_64).toContain(
       'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-9.7.0-linux-x86_64.tar.gz'
     );

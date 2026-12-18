@@ -69,6 +69,13 @@ export const FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS: readonly PLATFORM_TYPE[] = [
   'linux_aarch64',
   'linux_x86_64',
   'windows',
+  'windows_arm64',
+];
+
+/** Platforms whose FIPS-compliant Elastic Agent package includes APM Server. */
+export const APM_SERVER_FIPS_SUPPORTED_PLATFORMS: readonly PLATFORM_TYPE[] = [
+  'linux_aarch64',
+  'linux_x86_64',
 ];
 
 export const VISIBLE_PLATFORM_OPTIONS: PLATFORM_OPTION[] = [

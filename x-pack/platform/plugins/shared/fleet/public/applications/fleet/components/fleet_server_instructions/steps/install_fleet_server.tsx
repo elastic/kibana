@@ -85,6 +85,7 @@ const InstallFleetServerStepContent: React.FunctionComponent<{
         'mac_aarch64',
         'mac_x86_64',
         'windows',
+        'windows_arm64',
         'rpm_aarch64',
         'rpm_x86_64',
         'deb_aarch64',

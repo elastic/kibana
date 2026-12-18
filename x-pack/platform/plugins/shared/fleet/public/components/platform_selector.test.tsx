@@ -195,4 +195,17 @@ describe('PlatformSelector', () => {
     });
     expect(results.queryByRole('option', { name: /Windows ARM64/ })).not.toBeInTheDocument();
   });
+
+  it('does not offer FIPS when no platform has a FIPS package for the policy', () => {
+    const results = render({
+      fipsInstallCommand,
+      defaultFipsEnabled: true,
+      fipsSupportedPlatforms: [],
+    });
+
+    expect(results.queryByTestId('platformSelectorFipsSwitch')).not.toBeInTheDocument();
+    expect(results.getByTestId('enrollmentInstructionsCodeBlock')).toHaveTextContent(
+      'regular linux_aarch64'
+    );
+  });
 });
