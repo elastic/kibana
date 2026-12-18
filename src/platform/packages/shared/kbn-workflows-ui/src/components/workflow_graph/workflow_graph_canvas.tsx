@@ -40,7 +40,9 @@ import { WORKFLOWS_BOTTOM_BAR_HEIGHT, WORKFLOWS_CANVAS_CHROME_INSET } from './su
 import { useAppendStepShortcut } from './use_append_step_shortcut';
 import { useCanvasViewport } from './use_canvas_viewport';
 import { useDecoratedNodes } from './use_decorated_nodes';
+import { useFoldTransition } from './use_fold_transition';
 import { useInsertLayoutAnimation } from './use_insert_layout_animation';
+import { useLodAnchor } from './use_lod_anchor';
 import { useSectionMarquee } from './use_section_marquee';
 import { useSectionShortcuts } from './use_section_shortcuts';
 import { SECTION_TOGGLE_MS, useSectionToggleAnimation } from './use_section_toggle_animation';
@@ -64,6 +66,10 @@ import { WorkflowGraphNode } from './workflow_graph_node';
 import { WorkflowGraphPendingNode } from './workflow_graph_pending_node';
 import { WorkflowGraphSectionGroupNode } from './workflow_graph_section_group_node';
 import { WorkflowGraphSectionMarqueeOverlay } from './workflow_graph_section_marquee_overlay';
+
+/** React Flow's own default maximum is 2; named so the level-of-detail zoom can clamp to the same range. */
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 2;
 
 const NODE_TYPES: NodeTypes = {
   step: WorkflowGraphNode,
@@ -171,6 +177,23 @@ export interface WorkflowGraphCanvasProps {
    */
   readonly onViewportChange?: (viewport: Viewport) => void;
   /**
+   * Fires with the zoom when any pan or zoom ends, whether the user or the canvas made it, with
+   * `lodZoomScale` taken out. Meant for callers that change what the graph shows by zoom level.
+   */
+  readonly onZoomEnd?: (zoom: number) => void;
+  /**
+   * Identifies the current zoom-dependent level of detail. When it changes the layout changes
+   * under the viewport, so the canvas moves the viewport to keep the step at the middle of the
+   * screen where it was. Leave it out when the graph does not change with zoom.
+   */
+  readonly lodKey?: string;
+  /**
+   * With `lodKey`: how much larger the current level is shown than the unfolded graph. When a
+   * change of `lodKey` changes it, the zoom changes by the same ratio, so cards that stand in for
+   * many steps stay readable. `onZoomEnd` then reports the zoom with this scale taken out.
+   */
+  readonly lodZoomScale?: number;
+  /**
    * Edit-mode callbacks. When provided the canvas renders insertion controls,
    * node action clusters and the add-trigger affordances. Omit for read-only.
    */
@@ -233,6 +256,9 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     onReady,
     defaultViewport,
     onViewportChange,
+    onZoomEnd,
+    lodKey,
+    lodZoomScale = 1,
     edit: editProp,
     generatingSectionName,
     sectionProposal,
@@ -261,8 +287,8 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
   const backgroundDotColor = transparentize(euiTheme.colors.borderBaseProminent, 0.4);
 
   const {
-    nodes,
-    edges: layoutEdges,
+    nodes: laidOutNodes,
+    edges: laidOutEdges,
     transformed: graphTransform,
     layoutError,
   } = useWorkflowLayout({
@@ -275,6 +301,15 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     onLayoutFailed,
   });
 
+  // A change of level of detail plays as steps gathering into their card, then the new layout.
+  // Everything below draws what this returns, and the viewport follows its key.
+  const {
+    nodes,
+    edges: layoutEdges,
+    lodKey: shownLodKey,
+    isAnimating: isFolding,
+  } = useFoldTransition({ nodes: laidOutNodes, edges: laidOutEdges, lodKey });
+
   // Node-anchored connection-point targets (edit mode mounts ports from these).
   const insertionPoints = useMemo(
     () => computeInsertionPoints(workflow, graphTransform),
@@ -282,13 +317,20 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
   );
 
   // A section collapsing or expanding is animated by CSS while `isToggling` is set.
-  const { isToggling, onToggleSection, onSetSectionsCollapsed, onToggleWorkflowCall } =
-    useSectionToggleAnimation({
-      onToggleSection: onToggleSectionProp,
-      onToggleWorkflowCall: onToggleWorkflowCallProp,
-      onSetSectionsCollapsed: onSetSectionsCollapsedProp,
-      nodes,
-    });
+  const {
+    isToggling: isSectionToggling,
+    onToggleSection,
+    onSetSectionsCollapsed,
+    onToggleWorkflowCall,
+  } = useSectionToggleAnimation({
+    onToggleSection: onToggleSectionProp,
+    onToggleWorkflowCall: onToggleWorkflowCallProp,
+    onSetSectionsCollapsed: onSetSectionsCollapsedProp,
+    nodes,
+  });
+
+  // Both are moved by the same CSS transitions: a section toggled by hand, and a level of detail.
+  const isToggling = isSectionToggling || isFolding;
 
   // Only stable, caller-supplied callbacks live in the context. Volatile
   // per-node values are written onto node `data` (see `nodesWithEditData`).
@@ -367,13 +409,23 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     if (selectedStepId) onStepSelect(undefined);
   }, [selectedStepId, onStepSelect]);
 
+  const { rememberAnchor, toEffectiveZoom } = useLodAnchor({
+    nodes,
+    lodKey: shownLodKey,
+    zoomScale: lodZoomScale,
+    minZoom: MIN_ZOOM,
+    maxZoom: MAX_ZOOM,
+  });
   const handleMoveEnd = useCallback(
     (event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
       // React Flow passes null for programmatic viewport changes (initial framing,
       // setCenter, setViewport). Only persist viewports the user initiated.
       if (event) onViewportChange?.(viewport);
+      // Remember where the middle of the screen is before the zoom level can change the layout.
+      rememberAnchor(viewport);
+      onZoomEnd?.(toEffectiveZoom(viewport.zoom));
     },
-    [onViewportChange]
+    [onViewportChange, onZoomEnd, rememberAnchor, toEffectiveZoom]
   );
 
   const hasWorkflowStructure =
@@ -566,7 +618,8 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
               zoomOnScroll={false}
               zoomOnPinch={showNavChrome}
               zoomOnDoubleClick={false}
-              minZoom={0.1}
+              minZoom={MIN_ZOOM}
+              maxZoom={MAX_ZOOM}
             >
               {showBackground && (
                 <Background

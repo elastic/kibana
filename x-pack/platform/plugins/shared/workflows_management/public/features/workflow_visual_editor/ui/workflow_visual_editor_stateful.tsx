@@ -20,7 +20,9 @@ import { assertNever } from '@kbn/std';
 import {
   isTriggerType,
   type LayoutDirection,
+  type Step,
   WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
+  WORKFLOWS_UI_SEMANTIC_ZOOM_SETTING_ID,
   type WorkflowYaml,
 } from '@kbn/workflows';
 import {
@@ -36,7 +38,7 @@ import {
   type WorkflowGraphInsertionContext,
   type WorkflowGraphSectionProposal,
 } from '@kbn/workflows-ui';
-import { unwrapSection, wrapStepsInSection } from '@kbn/workflows-yaml';
+import { modifyStepProperty, unwrapSection, wrapStepsInSection } from '@kbn/workflows-yaml';
 import {
   CANVAS_CONFIG_PANEL_MARGIN,
   CanvasConfigPanelShell,
@@ -47,6 +49,8 @@ import {
 } from './canvas_config_panel_shell';
 import type { DataReferenceRunControls } from './data_reference_catalog_tree';
 import { LastRunWorkflowIdProvider } from './last_run_hint';
+import type { SectionAiPromptRequest } from './section_ai_prompt_modal';
+import { SectionAiPromptModal } from './section_ai_prompt_modal';
 import { StepConfigPanel } from './step_config_panel';
 import { TriggerConfigPanel } from './trigger_config_panel';
 import { useCanvasUndo } from './use_canvas_undo';
@@ -128,6 +132,9 @@ import {
   setStepFallback,
   uniqueStepName,
 } from '../lib/yaml_mutations';
+import { isVirtualSectionName } from '../semantic_zoom/apply_semantic_clusters';
+import { SemanticZoomControls } from '../semantic_zoom/semantic_zoom_controls';
+import { useSemanticZoom } from '../semantic_zoom/use_semantic_zoom';
 
 const getMutationErrorMessage = (error: MutationError): string => {
   switch (error.code) {
@@ -538,6 +545,16 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       workflowId,
       sectionNames,
     });
+  // Experiment: while zoomed out, runs of related steps fold into cards of virtual sections.
+  const isSemanticZoomEnabled = useWorkflowsExperimentalUiSetting(
+    WORKFLOWS_UI_SEMANTIC_ZOOM_SETTING_ID
+  );
+  const semanticZoom = useSemanticZoom({
+    workflow,
+    enabled: isSemanticZoomEnabled && !isExecutionsTab,
+  });
+  const { virtualSectionNames } = semanticZoom;
+
   // On the executions tab a section with a failed or waiting step opens by itself, so a
   // run's problem is not hidden. Kept as a key so a status poll that changes nothing
   // does not rebuild the graph, and apart from `collapsedSections` so it never changes
@@ -553,14 +570,16 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const renderedCollapsedSections = useMemo(() => {
     const attention = new Set<string>(attentionKey ? JSON.parse(attentionKey) : []);
     if (proposedSectionName) attention.add(proposedSectionName);
-    return attention.size === 0
-      ? collapsedSections
-      : new Set([...collapsedSections].filter((name) => !attention.has(name)));
-  }, [collapsedSections, attentionKey, proposedSectionName]);
+    const opened =
+      attention.size === 0
+        ? collapsedSections
+        : new Set([...collapsedSections].filter((name) => !attention.has(name)));
+    return virtualSectionNames.size === 0 ? opened : new Set([...opened, ...virtualSectionNames]);
+  }, [collapsedSections, attentionKey, proposedSectionName, virtualSectionNames]);
 
   const { transformed, toggleWorkflowCall, previewLoaders } = useWorkflowCallPreviews({
     active: editorView === 'graph',
-    workflow,
+    workflow: semanticZoom.workflow,
     workflowId,
     history: isExecutionsTab,
     selectedExecutionId,
@@ -569,14 +588,24 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   });
 
   // Collapsing every section leaves open the one around a selected step: with the step
-  // hidden, the effect below would open it again.
+  // hidden, the effect below would open it again. Virtual sections are left out of collapse and expand all.
   const handleSetSectionsCollapsed = useCallback(
-    (names: readonly string[], collapsed: boolean) =>
+    (names: readonly string[], collapsed: boolean) => {
+      const real = names.filter((name) => !isVirtualSectionName(name));
       setSectionsCollapsed(
-        collapsed ? omitSectionsAroundNode(workflow, selectedStepId, names) : names,
+        collapsed ? omitSectionsAroundNode(workflow, selectedStepId, real) : real,
         collapsed
-      ),
+      );
+    },
     [setSectionsCollapsed, workflow, selectedStepId]
+  );
+  const { toggleVirtualSection } = semanticZoom;
+  const handleToggleSection = useCallback(
+    (name: string) => {
+      if (isVirtualSectionName(name)) toggleVirtualSection(name);
+      else toggleSection(name);
+    },
+    [toggleSection, toggleVirtualSection]
   );
 
   // A selected step that is hidden inside a collapsed section (e.g. a `?stepId=` link) has
@@ -1000,6 +1029,16 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
     [setSelectedStep]
   );
 
+  // A folded card stands for steps that are not in the YAML as a group, so it opens nothing.
+  const handleCanvasStepSelect = useCallback(
+    (id: string | undefined) => {
+      const ref = id === undefined ? undefined : transformed.nodeRefs[id];
+      if (ref?.kind === 'step' && isVirtualSectionName(ref.stepName)) return;
+      requestStepSelect(id);
+    },
+    [transformed.nodeRefs, requestStepSelect]
+  );
+
   const panelIsFallbackStep = useMemo(() => {
     if (panel?.mode !== 'edit') return false;
     const nodeId = nodeIdForStepName(panel.stepName);
@@ -1160,6 +1199,32 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   createSectionWithAiRef.current = onCreateSectionWithAi;
   const canCreateSectionWithAi = onCreateSectionWithAi !== undefined;
 
+  // Hands a section to the agent, which is asked to fill it from `description` when one is given.
+  const startSectionAi = useCallback((section: Step, description?: string) => {
+    const sectionName = section.name;
+    setGeneratingSectionName(sectionName);
+    createSectionWithAiRef.current?.({
+      sectionName,
+      message: buildSectionAiPrompt(section, description),
+      // A newer request may have taken over the progress bar by the time this one settles.
+      onSettled: () =>
+        setGeneratingSectionName((current) => (current === sectionName ? undefined : current)),
+    });
+  }, []);
+  // A section with no description asks for a prompt first.
+  const [promptSectionName, setPromptSectionName] = useState<string | undefined>();
+  // A prompt saved as the description is handed over once the render that carries the new YAML has
+  // committed: the chat attaches the workflow as it finds it then, and the agent's result replaces
+  // it, so an attachment without the description would take it away again.
+  const [queuedSectionAi, setQueuedSectionAi] = useState<
+    { readonly section: Step; readonly description: string } | undefined
+  >();
+  useEffect(() => {
+    if (!queuedSectionAi) return;
+    setQueuedSectionAi(undefined);
+    startSectionAi(queuedSectionAi.section, queuedSectionAi.description);
+  }, [queuedSectionAi, startSectionAi]);
+
   const editActions = useMemo<WorkflowGraphEditActions | undefined>(() => {
     if (!canEdit) return undefined;
     return {
@@ -1199,17 +1264,12 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
             if (ref?.kind !== 'step') return;
             const section = stepsByNameRef.current.get(ref.stepName);
             if (section?.type !== 'section') return;
-            const sectionName = section.name;
-            setGeneratingSectionName(sectionName);
-            createSectionWithAiRef.current?.({
-              sectionName,
-              message: buildSectionAiPrompt(section),
-              // A newer request may have taken over the progress bar by the time this one settles.
-              onSettled: () =>
-                setGeneratingSectionName((current) =>
-                  current === sectionName ? undefined : current
-                ),
-            });
+            const { description } = section as { description?: unknown };
+            if (typeof description === 'string' && description.trim() !== '') {
+              startSectionAi(section);
+              return;
+            }
+            setPromptSectionName(section.name);
           }
         : undefined,
       onWrapInSection: (stepNames) => {
@@ -1301,7 +1361,25 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         );
       },
     };
-  }, [canEdit, canCreateWorkflow, canCreateSectionWithAi, notifications.toasts]);
+  }, [canEdit, canCreateWorkflow, canCreateSectionWithAi, startSectionAi, notifications.toasts]);
+
+  const handleSubmitSectionPrompt = useCallback(
+    ({ prompt, saveAsDescription }: SectionAiPromptRequest) => {
+      const section = promptSectionName ? stepsByName.get(promptSectionName) : undefined;
+      setPromptSectionName(undefined);
+      if (section?.type !== 'section') return;
+      if (
+        saveAsDescription &&
+        !applyMutation(
+          fromSectionEdit(modifyStepProperty(yamlString, section.name, 'description', prompt))
+        )
+      ) {
+        return;
+      }
+      setQueuedSectionAi({ section, description: prompt });
+    },
+    [promptSectionName, stepsByName, yamlString, applyMutation]
+  );
 
   const renderStepIcon = useCallback<RenderStepIcon>(
     ({ stepType, isTrigger: _isTrigger, color }) => (
@@ -1387,15 +1465,15 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
     >
       {previewLoaders}
       <WorkflowGraphCanvasWithoutProvider
-        workflow={workflow}
+        workflow={semanticZoom.workflow}
         transformed={transformed}
         stepExecutions={stepExecutions}
         triggeredBy={triggeredBy}
         isYamlValid={isYamlValid}
         selectedStepId={selectedStepId}
         selectedNodePanelInset={floatingPanelOpen ? panelWidth + PANEL_MARGIN : undefined}
-        onStepSelect={requestStepSelect}
-        onToggleSection={toggleSection}
+        onStepSelect={handleCanvasStepSelect}
+        onToggleSection={handleToggleSection}
         onToggleWorkflowCall={toggleWorkflowCall}
         onSetSectionsCollapsed={handleSetSectionsCollapsed}
         colorMode={toColorMode(colorMode)}
@@ -1404,7 +1482,11 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         onStepRun={handleStepRun}
         canRunSteps={canRunSteps}
         showZoomControls
-        edit={editActions}
+        // The folded graph is for reading: its cards are not steps in the YAML.
+        edit={semanticZoom.level === 0 ? editActions : undefined}
+        onZoomEnd={semanticZoom.onZoomEnd}
+        lodKey={semanticZoom.lodKey}
+        lodZoomScale={semanticZoom.lodZoomScale}
         generatingSectionName={generatingSectionName}
         sectionProposal={sectionProposal}
         nodeConfigWarnings={nodeConfigWarnings}
@@ -1412,6 +1494,18 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         pendingInsert={pendingInsert ?? undefined}
         suppressInsertionControls={insertion != null}
       />
+      {isSemanticZoomEnabled && (
+        <div css={{ position: 'absolute', top: 12, left: 12 }}>
+          <SemanticZoomControls semanticZoom={semanticZoom} />
+        </div>
+      )}
+      {promptSectionName !== undefined && (
+        <SectionAiPromptModal
+          sectionName={promptSectionName}
+          onCancel={() => setPromptSectionName(undefined)}
+          onSubmit={handleSubmitSectionPrompt}
+        />
+      )}
       {insertion && (
         <ActionsMenuPopover
           isOpen

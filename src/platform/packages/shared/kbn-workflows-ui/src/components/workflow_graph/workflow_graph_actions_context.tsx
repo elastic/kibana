@@ -79,8 +79,9 @@ export interface WorkflowGraphEditActions {
   /** Wraps steps that sit next to each other in a new section. Receives their step names. */
   onWrapInSection?: (stepNames: readonly string[]) => void;
   /**
-   * Asks an AI agent to fill an empty section from its description. Receives the section's node
-   * id. Left undefined when the agent is unavailable, so the section offers no such action.
+   * Asks an AI agent to fill an empty section. Receives the section's node id; the editor asks
+   * for a prompt when the section has no description. Left undefined when the agent is
+   * unavailable, so the section offers no such action.
    */
   onCreateSectionWithAi?: (nodeId: string) => void;
 }

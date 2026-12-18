@@ -9,7 +9,7 @@ import type { Step } from '@kbn/workflows';
 import { buildSectionAiPrompt } from './section_ai_prompt';
 
 const section = (overrides: Record<string, unknown>) =>
-  ({ name: 'enrich_alert', type: 'section', steps: [], ...overrides } as unknown as Step);
+  ({ name: 'enrich_alert', type: 'section', steps: [], ...overrides }) as unknown as Step;
 
 describe('buildSectionAiPrompt', () => {
   it('names the section and gives its description as the brief', () => {
@@ -48,5 +48,24 @@ describe('buildSectionAiPrompt', () => {
     expect(prompt).toContain("only inside this section's `steps` list");
     expect(prompt).toContain('unchanged, triggers included');
     expect(prompt).toMatch(/not add a `type: section` step inside it/);
+  });
+
+  it('asks for the given description, in place of the section’s own', () => {
+    const prompt = buildSectionAiPrompt(
+      section({ description: 'Old text.' }),
+      'Pull the alerts and group them.'
+    );
+    expect(prompt).toContain('Description: Pull the alerts and group them.');
+    expect(prompt).not.toContain('Old text.');
+  });
+
+  it('asks for the given description when the section has none', () => {
+    const prompt = buildSectionAiPrompt(section({}), 'Pull the alerts.');
+    expect(prompt).toContain('Description: Pull the alerts.');
+  });
+
+  it('falls back to the section’s description when the given one is blank', () => {
+    const prompt = buildSectionAiPrompt(section({ description: 'Own text.' }), '   ');
+    expect(prompt).toContain('Description: Own text.');
   });
 });

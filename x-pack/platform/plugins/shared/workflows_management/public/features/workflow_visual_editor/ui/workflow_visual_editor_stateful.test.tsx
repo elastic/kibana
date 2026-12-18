@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import type { WorkflowGraphEditActions } from '@kbn/workflows-ui';
 import { WorkflowVisualEditorStateful } from './workflow_visual_editor_stateful';
@@ -353,6 +353,117 @@ steps:
 
       expect(onCreateSectionWithAi).not.toHaveBeenCalled();
       expect(mockCanvas.props?.generatingSectionName).toBeUndefined();
+    });
+
+    describe('a section without a description', () => {
+      const yamlWithoutDescription = `version: "1"
+name: Test
+enabled: false
+triggers:
+  - type: manual
+steps:
+  - name: enrich_alert
+    type: section
+    steps: []
+`;
+      const PROMPT = 'Look up the host, then summarise it.';
+      const askAndType = (props: React.ComponentProps<typeof WorkflowVisualEditorStateful>) => {
+        const rendered = renderEditor(yamlWithoutDescription, props);
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+        fireEvent.change(screen.getByTestId('workflowSectionAiPromptInput'), {
+          target: { value: `  ${PROMPT}  ` },
+        });
+        return rendered;
+      };
+
+      it('asks for a prompt instead of calling the agent', () => {
+        const onCreateSectionWithAi = jest.fn();
+        renderEditor(yamlWithoutDescription, { onCreateSectionWithAi });
+
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+
+        expect(screen.getByTestId('workflowSectionAiPromptModal')).toBeInTheDocument();
+        expect(onCreateSectionWithAi).not.toHaveBeenCalled();
+        expect(mockCanvas.props?.generatingSectionName).toBeUndefined();
+      });
+
+      it('asks too when the description is only whitespace', () => {
+        const onCreateSectionWithAi = jest.fn();
+        renderEditor(
+          yamlWithoutDescription.replace('type: section', 'type: section\n    description: "  "'),
+          {
+            onCreateSectionWithAi,
+          }
+        );
+
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+
+        expect(screen.getByTestId('workflowSectionAiPromptModal')).toBeInTheDocument();
+      });
+
+      it('cannot be submitted without a prompt', () => {
+        renderEditor(yamlWithoutDescription, { onCreateSectionWithAi: jest.fn() });
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+
+        expect(screen.getByTestId('workflowSectionAiPromptSubmit')).toBeDisabled();
+        fireEvent.change(screen.getByTestId('workflowSectionAiPromptInput'), {
+          target: { value: '   ' },
+        });
+        expect(screen.getByTestId('workflowSectionAiPromptSubmit')).toBeDisabled();
+      });
+
+      it('saves the prompt as the description, then asks the agent with it', () => {
+        const onCreateSectionWithAi = jest.fn();
+        const { store } = askAndType({ onCreateSectionWithAi });
+
+        expect(screen.getByTestId('workflowSectionAiPromptSaveAsDescription')).toBeChecked();
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptSubmit'));
+
+        expect(selectYamlString(store.getState())).toContain(`description: ${PROMPT}`);
+        expect(onCreateSectionWithAi).toHaveBeenCalledTimes(1);
+        expect(onCreateSectionWithAi.mock.calls[0][0].message).toContain(`Description: ${PROMPT}`);
+        expect(mockCanvas.props?.generatingSectionName).toBe('enrich_alert');
+        expect(screen.queryByTestId('workflowSectionAiPromptModal')).not.toBeInTheDocument();
+      });
+
+      it('has the description in the YAML by the time the agent is asked', () => {
+        const store = { yaml: '' };
+        const onCreateSectionWithAi = jest.fn();
+        const rendered = renderEditor(yamlWithoutDescription, { onCreateSectionWithAi });
+        onCreateSectionWithAi.mockImplementation(() => {
+          store.yaml = selectYamlString(rendered.store.getState());
+        });
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+        fireEvent.change(screen.getByTestId('workflowSectionAiPromptInput'), {
+          target: { value: PROMPT },
+        });
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptSubmit'));
+
+        expect(store.yaml).toContain(`description: ${PROMPT}`);
+      });
+
+      it('leaves the YAML alone when the prompt is not saved, and still asks the agent', () => {
+        const onCreateSectionWithAi = jest.fn();
+        const { store } = askAndType({ onCreateSectionWithAi });
+
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptSaveAsDescription'));
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptSubmit'));
+
+        expect(selectYamlString(store.getState())).toBe(yamlWithoutDescription);
+        expect(onCreateSectionWithAi).toHaveBeenCalledTimes(1);
+        expect(onCreateSectionWithAi.mock.calls[0][0].message).toContain(`Description: ${PROMPT}`);
+      });
+
+      it('does nothing when it is cancelled', () => {
+        const onCreateSectionWithAi = jest.fn();
+        const { store } = askAndType({ onCreateSectionWithAi });
+
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptCancel'));
+
+        expect(screen.queryByTestId('workflowSectionAiPromptModal')).not.toBeInTheDocument();
+        expect(onCreateSectionWithAi).not.toHaveBeenCalled();
+        expect(selectYamlString(store.getState())).toBe(yamlWithoutDescription);
+      });
     });
 
     it('keeps the edit actions identity while the YAML changes', () => {

@@ -77,9 +77,8 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
     actions.sectionProposal?.sectionName === label ? actions.sectionProposal : undefined;
   const onToggleSection = proposal ? undefined : actions.onToggleSection;
   const isGenerating = actions.generatingSectionName === label;
-  // The description is the prompt, so a section without one has nothing to ask the agent.
-  const onCreateWithAi =
-    !hasBodySteps && description !== undefined ? actions.edit?.onCreateSectionWithAi : undefined;
+  // Offered on any empty section: the editor asks for the prompt when there is no description.
+  const onCreateWithAi = !hasBodySteps ? actions.edit?.onCreateSectionWithAi : undefined;
 
   const handleAddFirstStep = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -109,8 +108,8 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
   const panelBorder = isSuccess
     ? colors.success
     : isFailed
-    ? colors.danger
-    : colors.borderBasePlain;
+      ? colors.danger
+      : colors.borderBasePlain;
   const borderRadius = euiTheme.border.radius.small;
 
   const cardLabel = execStatus

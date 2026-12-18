@@ -29,6 +29,12 @@ export const WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID = 'workflows:ui:showExecutor:
 export const WORKFLOWS_UI_SHOW_MANAGED_WORKFLOWS_SETTING_ID = 'workflows:ui:showManagedWorkflows';
 
 /**
+ * Experiment: folds the visual builder's graph into cards by tag when zoomed out, using the
+ * browser's on-device model to tag steps. Needs the experimental features setting too.
+ */
+export const WORKFLOWS_UI_SEMANTIC_ZOOM_SETTING_ID = 'workflows:ui:semanticZoom:enabled';
+
+/**
  * Global kill switch for workflow forms. Every form request reads it, so turning it off takes
  * every form offline without a restart. Registered only with `workflowsManagement.forms.enabled`.
  */

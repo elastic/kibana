@@ -11,16 +11,19 @@ const asText = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() !== '' ? value : undefined;
 
 // Not translated: the agent and its skills work in English. The button label is.
-/** Builds the agent request to fill an empty section from its description. */
-export const buildSectionAiPrompt = (section: Step): string => {
+/**
+ * Builds the agent request to fill an empty section from its description, or from `description`
+ * when one is given: a prompt the user typed for a section that has none, or whose is not wanted.
+ */
+export const buildSectionAiPrompt = (section: Step, description?: string): string => {
   const title = asText((section as { title?: unknown }).title);
-  const description = asText((section as { description?: unknown }).description);
+  const intent = asText(description) ?? asText((section as { description?: unknown }).description);
   return [
     `In the attached workflow, the step "${section.name}" is a section: a container step that groups other steps, and it is empty. Fill it with the steps that do what its description says.`,
     [
       `Section: ${section.name}`,
       ...(title ? [`Title: ${title}`] : []),
-      ...(description ? [`Description: ${description}`] : []),
+      ...(intent ? [`Description: ${intent}`] : []),
     ].join('\n'),
     [
       'A section has this shape, and the steps you add go in its `steps` list:',

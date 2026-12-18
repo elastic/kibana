@@ -46,7 +46,7 @@ const makeNodeProps = (
     yPos: 0,
     targetPosition: 'top',
     sourcePosition: 'bottom',
-  } as unknown as NodeProps<Node<SectionGroupNodeData>>);
+  }) as unknown as NodeProps<Node<SectionGroupNodeData>>;
 
 const renderSection = (
   data: Partial<SectionGroupNodeData> = {},
@@ -192,7 +192,7 @@ describe('WorkflowGraphSectionGroupNode', () => {
       edit: { ...editActions(), onCreateSectionWithAi },
     });
 
-    it('offers to create the steps with AI in an empty section that has a description', () => {
+    it('offers to create the steps with AI in an empty section', () => {
       const onCreateSectionWithAi = jest.fn();
       renderSection(empty, withAi(onCreateSectionWithAi));
 
@@ -211,16 +211,19 @@ describe('WorkflowGraphSectionGroupNode', () => {
       expect(onStepSelect).not.toHaveBeenCalled();
     });
 
-    it('does not offer it without a description, which is the prompt', () => {
-      renderSection({ hasBodySteps: false }, withAi());
+    it('offers it without a description too, so the editor can ask for the prompt', () => {
+      const onCreateSectionWithAi = jest.fn();
+      renderSection({ hasBodySteps: false }, withAi(onCreateSectionWithAi));
 
-      expect(screen.queryByTestId('workflowGraphSectionCreateWithAi')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('workflowGraphSectionCreateWithAi'));
+
+      expect(onCreateSectionWithAi).toHaveBeenCalledWith('group-1');
     });
 
-    it('does not offer it for a description of only whitespace', () => {
+    it('offers it for a description of only whitespace', () => {
       renderSection({ hasBodySteps: false, step: { description: '   ' } }, withAi());
 
-      expect(screen.queryByTestId('workflowGraphSectionCreateWithAi')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowGraphSectionCreateWithAi')).toBeInTheDocument();
     });
 
     it('does not offer it once the section has steps', () => {
