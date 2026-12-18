@@ -6,11 +6,13 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { proposalDecisionSchema } from '@kbn/proposals-common';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
 
 export const MAX_RECALLED_DECISION_CHARS = 6000;
+export const MAX_PROPOSAL_DECISION_SUBJECT_CHARS = 1024;
 export const REMEMBER_PROPOSAL_DECISION_STEP_ID = 'alertzero.rememberProposalDecision';
 export const RECALL_PROPOSAL_DECISIONS_STEP_ID = 'alertzero.recallProposalDecisions';
 
@@ -18,8 +20,10 @@ const rememberInput = lazySchema(() => z.strictObject({ proposalId: z.string().m
 const rememberOutput = lazySchema(() => z.object({ queued: z.boolean() }));
 const recallInput = lazySchema(() =>
   z.strictObject({
-    subject: z.string().trim().min(1).max(1024),
+    subject: z.string().trim().min(1).max(MAX_PROPOSAL_DECISION_SUBJECT_CHARS),
     sessionId: z.string().min(1).max(256).optional(),
+    decision: proposalDecisionSchema.optional(),
+    actionWorkflowId: z.string().min(1).max(256).optional(),
   })
 );
 const recallOutput = lazySchema(() =>

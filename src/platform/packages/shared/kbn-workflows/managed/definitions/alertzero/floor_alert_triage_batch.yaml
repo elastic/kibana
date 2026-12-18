@@ -156,6 +156,16 @@ steps:
     with:
       failure_conversation_count: 0
 
+  - name: recall_closure_decisions
+    type: alertzero.recallProposalDecisions
+    if: "${{ steps.load_alerts.output.closure_decision_subject != blank }}"
+    on-failure:
+      continue: true
+    with:
+      subject: "${{ steps.load_alerts.output.closure_decision_subject }}"
+      decision: dismissed
+      actionWorkflowId: system-alertzero-action-close-alerts-fp
+
   # ---------------------------------------------------------------------------
   # 4. Run the Alert Triage classification sub-workflow.
   #
@@ -197,6 +207,7 @@ steps:
         # explicitly or the sub-workflow analyses nothing and returns empty verdicts.
         alerts: "${{ steps.load_alerts.output.alerts }}"
         esqlOmitted: "${{ steps.load_alerts.output.esql_omitted }}"
+        priorClosureDecisions: "${{ steps.recall_closure_decisions.output.text }}"
         autoCloseEnabled: false
         autoCloseConfidenceScoreMinThreshold: "${{ inputs.confidence_floor }}"
         connectorIdByFeature: alertzero_efficient

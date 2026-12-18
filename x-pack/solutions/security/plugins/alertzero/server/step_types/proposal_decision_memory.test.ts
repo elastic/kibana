@@ -80,7 +80,12 @@ const setup = () => {
   return {
     save: () => rememberStep.handler(run({ proposalId: proposal.id })),
     read: (
-      input: { subject: string; sessionId?: string } = {
+      input: {
+        subject: string;
+        sessionId?: string;
+        decision?: 'approved' | 'dismissed';
+        actionWorkflowId?: string;
+      } = {
         subject: 'updater-rule',
         sessionId: proposal.conversationId,
       }
@@ -227,6 +232,31 @@ describe('AlertZero proposal decision memory steps', () => {
     for (const title of ['First', 'Second', 'Third']) {
       expect(text).toContain(recalled(title));
     }
+  });
+
+  it('can select only dismissed closure proposals from another Investigation', async () => {
+    const { read, recall, get } = setup();
+    const actionWorkflowId = 'system-alertzero-action-close-alerts-fp';
+    const earlier = 'earlier-investigation';
+    const proposals = new Map([
+      ['closure-refusal', { ...proposal, actionWorkflowId, conversationId: earlier }],
+      ['approved-close', { ...proposal, actionWorkflowId, decision: 'approved' }],
+      ['unrelated-refusal', { ...proposal, actionWorkflowId: 'other-action' }],
+    ]);
+    get.mockImplementation(async (id) => proposals.get(id));
+    recall.mockResolvedValue({
+      results: [
+        memory('approved-close', 'Approved close'),
+        memory('unrelated-refusal', 'Another action'),
+        memory('closure-refusal', 'Refused closure for svc-deploy', earlier),
+      ],
+    });
+
+    await expect(
+      read({ subject: 'svc-deploy', decision: 'dismissed', actionWorkflowId })
+    ).resolves.toEqual({
+      output: { text: recalled('Refused closure for svc-deploy') },
+    });
   });
 
   it('filters a reopened decision even if its memory became visible after the reopen', async () => {

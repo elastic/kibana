@@ -383,6 +383,8 @@ The `alertzero.proposalDecisionMemory` flag defaults to off. To enable it locall
 
 Run `alertzero.recallProposalDecisions` **before** the model call with a `subject` that identifies what the Worker is investigating. Omit `sessionId` to search across the Worker's Investigations in the same space, or supply an Investigation conversation ID to search only that session. Set `on-failure: { continue: true }` and include `output.text` as quoted historical data when it is present. The step verifies that the proposals are still current and returns up to three decisions in relevance order. Recall with multiple candidates requires a supported EIS reranker.
 
+Alert Triage searches by the user and host names on the current batch without a session filter and selects dismissed proposals for its false-positive closure action. Its classifier receives the records as historical context for individual alerts with the same identity. It can lower the confidence of an otherwise benign verdict when the analyst's earlier reason raises an unresolved concern.
+
 ## Working-group contribution map
 
 | Area | Where to land |

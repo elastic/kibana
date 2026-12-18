@@ -143,6 +143,26 @@ describe('Alert Triage batch workflow', () => {
   });
 
   describe('classification contract (batch → Alert Triage classification)', () => {
+    it('passes earlier closure refusals to classification without a session filter and continues on recall failure', () => {
+      const recall = stepByName('recall_closure_decisions');
+      expect(recall).toMatchObject({
+        type: 'alertzero.recallProposalDecisions',
+        if: '${{ steps.load_alerts.output.closure_decision_subject != blank }}',
+        'on-failure': { continue: true },
+      });
+      expect(recall.with).toEqual({
+        subject: '${{ steps.load_alerts.output.closure_decision_subject }}',
+        decision: 'dismissed',
+        actionWorkflowId: 'system-alertzero-action-close-alerts-fp',
+      });
+      const classify = stepByName('classify_alerts');
+      expect(batchSteps.indexOf(recall)).toBeLessThan(batchSteps.indexOf(classify));
+      expect(classify.with?.inputs).toHaveProperty(
+        'priorClosureDecisions',
+        '${{ steps.recall_closure_decisions.output.text }}'
+      );
+    });
+
     it('passes only inputs the classification workflow declares', () => {
       const declared = Object.keys(manualInputs(analysis)?.properties ?? {});
       const passed = Object.keys(

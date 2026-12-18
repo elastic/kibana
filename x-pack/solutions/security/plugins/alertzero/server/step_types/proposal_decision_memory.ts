@@ -130,9 +130,15 @@ export const getProposalDecisionMemoryStepDefinitions = ({
                   const proposal = await proposals
                     .getProposalsService()
                     .get(proposalId, spaceId, request);
-                  return proposal.conversationId === investigationId
-                    ? getWorkerDecisionStatus(proposal, accountId)
-                    : 'skip';
+                  if (
+                    proposal.conversationId !== investigationId ||
+                    (input.decision !== undefined && proposal.decision !== input.decision) ||
+                    (input.actionWorkflowId !== undefined &&
+                      proposal.actionWorkflowId !== input.actionWorkflowId)
+                  ) {
+                    return 'skip';
+                  }
+                  return getWorkerDecisionStatus(proposal, accountId);
                 } catch (error) {
                   if (!(error instanceof ProposalNotFoundError)) {
                     warnOnMemoryFailure('verify recalled', error);

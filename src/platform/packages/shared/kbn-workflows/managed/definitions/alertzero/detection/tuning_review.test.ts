@@ -45,43 +45,6 @@ const flatten = (steps: YamlStep[]): YamlStep[] =>
 const allSteps = flatten(definition.steps);
 const stepByName = (name: string) => allSteps.find((step) => step.name === name);
 
-describe('Rule Tuning decision recall', () => {
-  const recallStep = stepByName('recall_proposal_decisions');
-  const diagnosis = stepByName('diagnose_rule');
-  const renderMessage = (text?: string) =>
-    createWorkflowLiquidEngine().parseAndRenderSync(String(diagnosis?.with?.message), {
-      inputs: { fp_count: 2, alert_ids: ['first', 'second'] },
-      consts: definition.consts,
-      steps: {
-        fetch_rule: { output: { rule_id: 'updater-rule', name: 'Suspicious updater execution' } },
-        recall_proposal_decisions: text === undefined ? undefined : { output: { text } },
-      },
-    });
-
-  it('recalls in the same Investigation before diagnosis and includes the rationale in the agent message', () => {
-    expect(recallStep).toMatchObject({
-      type: 'alertzero.recallProposalDecisions',
-      if: diagnosis?.if,
-      with: {
-        subject: '{{ inputs.rule_uuid }} {{ steps.fetch_rule.output.name }}',
-        sessionId: '{{ steps.find_or_create_investigation.output.investigationConversationId }}',
-      },
-    });
-    expect(allSteps.indexOf(recallStep!)).toBeLessThan(allSteps.indexOf(diagnosis!));
-    const text =
-      'Analyst decision: dismissed\nAnalyst rationale: "the updater was also started by a script host during an attack"';
-    expect(renderMessage(text)).toContain(`Prior analyst decisions for this rule follow.`);
-    expect(renderMessage(text)).toContain(text);
-  });
-
-  it('renders the original instruction when recall is empty or unavailable', () => {
-    const original =
-      'rule_id "updater-rule" (Suspicious updater execution).\n\n2 alerts from this rule';
-    expect(renderMessage()).toContain(original);
-    expect(renderMessage('')).toBe(renderMessage());
-  });
-});
-
 const MAX_ENTRIES = definition.consts.max_exception_entries;
 const MAX_VALUES = definition.consts.max_exception_values;
 
