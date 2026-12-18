@@ -21,9 +21,14 @@ export const buildAlertAssigneesResponse = (
 ): AlertAssigneesResponse => ({
   ...response,
   affected_count: response.updated ?? 0,
-  errors: (response.failures ?? []).map(({ id, status, cause }) => ({
-    id,
-    status_code: status,
-    message: cause.reason ?? cause.type,
-  })),
+  // `failures` can also hold a search failure of a shard, which has no `id` and no `cause`,
+  // although the type does not say so. It is not a failure of one alert, and it stays in
+  // `failures`.
+  errors: (response.failures ?? [])
+    .filter(({ id, cause }) => Boolean(id && cause))
+    .map(({ id, status, cause }) => ({
+      id,
+      status_code: status,
+      message: cause.reason ?? cause.type,
+    })),
 });
