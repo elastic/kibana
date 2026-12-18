@@ -1,22 +1,26 @@
 #!/usr/bin/env bash
 #
-# Helpers to publish the Kibana CDN assets archive to the CDN bucket (https://kibana.estccdn.com).
+# Helpers to publish the Kibana CDN assets archive to the CDN bucket of the pipeline's trust tier.
 # Kibana serves static assets from `<server.cdn.url>/<build sha>/...`, so assets are uploaded
 # under the 12-char abbreviated commit, and a `.ready` marker is written once they are validated.
 #
-# The CDN service account is only reachable from the Buildkite pipelines allowlisted in the
-# Workload Identity provider (elastic/cloud-infra-terraform: workspaces/gcp-global-kibana-cdn-prod).
+# Each CDN service account is only reachable from the Buildkite pipelines allowlisted in its
+# Workload Identity provider (elastic/cloud-infra-terraform: workspaces/gcp-global-kibana-cdn-{prod,qa}).
 #
 # Usage (after sourcing .buildkite/scripts/common/util.sh):
 #   load_cdn_config     # read Vault early: the Vault token expires ~20 minutes into a job
 #   cdn_assets_ready    # returns 0 when the `.ready` marker for this commit exists
 #   upload_cdn_assets <path to kibana-<version>-cdn-assets.tar.gz>
-
 load_cdn_config() {
-  GCS_SA_CDN_EMAIL="$(vault_get gcs-sa-cdn-prod email)"
-  GCS_SA_CDN_BUCKET="$(vault_get gcs-sa-cdn-prod bucket)"
-  GCS_SA_CDN_URL="$(vault_get gcs-sa-cdn-prod cdn)"
-  GCS_SA_CDN_AUDIENCE="$(vault_get gcs-sa-cdn-prod audience)"
+  # Only publish pipelines may write to the production CDN; PR pipelines get their own bucket and CDN
+  local cdn_vault_path="kv/ci-shared/kibana/pr/cdn"
+  if [[ "$(docker_registry_tier)" == "publish" ]]; then
+    cdn_vault_path="kv/ci-shared/kibana/publish/cdn"
+  fi
+  GCS_SA_CDN_EMAIL="$(retry 5 5 vault kv get -field=email "$cdn_vault_path")"
+  GCS_SA_CDN_BUCKET="$(retry 5 5 vault kv get -field=bucket "$cdn_vault_path")"
+  GCS_SA_CDN_URL="$(retry 5 5 vault kv get -field=cdn "$cdn_vault_path")"
+  GCS_SA_CDN_AUDIENCE="$(retry 5 5 vault kv get -field=audience "$cdn_vault_path")"
 
   # Must match the build sha embedded by `node scripts/build` (src/dev/build/lib/version_info.ts)
   GIT_ABBREV_COMMIT="$(git rev-parse HEAD | cut -c1-12)"
@@ -51,7 +55,9 @@ upload_cdn_assets() {
   cdn_assets_folder="$(mktemp -d)"
   tar -xf "$archive" -C "$cdn_assets_folder" --strip=1
 
-  cdn_gcloud storage cp -r "$cdn_assets_folder/*" "gs://$GCS_SA_CDN_BUCKET/$GIT_ABBREV_COMMIT"
+  # Release writers are create-only; a retried upload must skip assets that already landed.
+  # Copy into the bucket root: copying to an existing gs://<bucket>/<commit> would nest the folder.
+  cdn_gcloud storage cp -r --no-clobber "$cdn_assets_folder/$GIT_ABBREV_COMMIT" "gs://$GCS_SA_CDN_BUCKET/"
 
   echo "--- Validate CDN assets"
   node "$(git rev-parse --show-toplevel)/.buildkite/scripts/steps/artifacts/validate_cdn_assets.ts" \
