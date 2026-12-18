@@ -16,6 +16,13 @@ import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks'
 import type { Datatable } from '@kbn/expressions-plugin/public';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
+import {
+  setupResizeObserverMock,
+  cleanResizeObserverMock,
+  setupCanvasMock,
+  cleanCanvasMock,
+  renderChart,
+} from '@kbn/chart-test-jest-helpers';
 import type { PartitionVisComponentProps } from './partition_vis_component';
 import PartitionVisComponent from './partition_vis_component';
 import {
@@ -47,6 +54,30 @@ jest.mock('@elastic/charts', () => {
 
 const getLastProps = <Props,>(component: React.ComponentType<Props>) =>
   jest.mocked(component).mock.lastCall?.[0];
+
+// Sized chart layout is enabled only for these renders, so other tests keep their unsized render.
+const renderPartitions = async (props: PartitionVisComponentProps) => {
+  setupCanvasMock();
+  setupResizeObserverMock();
+  jest.useFakeTimers();
+  try {
+    const { debugState } = await renderChart(props, PartitionVisComponent, true);
+    return debugState?.partition?.[0]?.partitions ?? [];
+  } finally {
+    cleanup();
+    window._echDebugStateFlag = false;
+    jest.useRealTimers();
+    cleanResizeObserverMock();
+    cleanCanvasMock();
+  }
+};
+
+const getPartitionNames = (
+  partitions: Awaited<ReturnType<typeof renderPartitions>>,
+  depth: number
+) => [
+  ...new Set(partitions.filter((partition) => partition.depth === depth).map(({ name }) => name)),
+];
 
 const getDonutHoleSize = () => {
   const theme = getLastProps(Settings)?.theme;
@@ -105,52 +136,43 @@ describe('PartitionVisComponent', function () {
     jest.clearAllMocks();
   });
 
-  it('should render correct structure for pie', function () {
-    renderWithKibanaRenderContext(<PartitionVisComponent {...wrapperProps} />);
-    const partitionProps = getLastProps(Partition);
-    expect(partitionProps?.id).toEqual('pie');
-    expect(partitionProps?.layout).toEqual('sunburst');
-    expect(partitionProps?.layers).toHaveLength(2);
+  it('should render correct structure for pie', async function () {
+    const partitions = await renderPartitions(wrapperProps);
+    expect(getPartitionNames(partitions, 1)).toEqual([
+      'JetBeats',
+      'ES-Air',
+      'Kibana Airlines',
+      'Logstash Airways',
+    ]);
+    expect(getPartitionNames(partitions, 2)).toEqual([0, 1]);
     expect(getDonutHoleSize()).toEqual(0);
   });
 
-  it('should render correct structure for multi-metric pie', function () {
+  it('should render correct structure for multi-metric pie', async function () {
     const localParams = cloneDeep(wrapperProps.visParams);
 
     localParams.dimensions.metrics = [...localParams.dimensions.metrics, 'col-3-1'];
 
     localParams.metricsToLabels = { 'col-3-1': 'metric1 label', 'col-1-1': 'metric2 label' };
 
-    renderWithKibanaRenderContext(
-      <PartitionVisComponent {...wrapperProps} visParams={localParams} />
-    );
-    const partitionProps = getLastProps(Partition);
-    expect(partitionProps?.id).toEqual('pie');
-    expect(partitionProps?.layout).toEqual('sunburst');
-    expect(partitionProps?.layers).toHaveLength(3);
-    expect(partitionProps?.data).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ 'metric-name': 'metric1 label' }),
-        expect.objectContaining({ 'metric-name': 'metric2 label' }),
-      ])
-    );
+    const partitions = await renderPartitions({ ...wrapperProps, visParams: localParams });
+    expect(getPartitionNames(partitions, 3)).toEqual(['metric2 label', 'metric1 label']);
   });
 
-  it('should render correct structure for donut', function () {
+  it('should render correct structure for donut', async function () {
     const donutVisParams = createMockDonutParams();
-    renderWithKibanaRenderContext(
-      <PartitionVisComponent
-        {...{
-          ...wrapperProps,
-          visType: ChartTypes.DONUT,
-          visParams: donutVisParams,
-        }}
-      />
-    );
-    const partitionProps = getLastProps(Partition);
-    expect(partitionProps?.id).toEqual('donut');
-    expect(partitionProps?.layout).toEqual('sunburst');
-    expect(partitionProps?.layers).toHaveLength(2);
+    const partitions = await renderPartitions({
+      ...wrapperProps,
+      visType: ChartTypes.DONUT,
+      visParams: donutVisParams,
+    });
+    expect(getPartitionNames(partitions, 1)).toEqual([
+      'JetBeats',
+      'ES-Air',
+      'Kibana Airlines',
+      'Logstash Airways',
+    ]);
+    expect(getPartitionNames(partitions, 2)).toEqual([0, 1]);
     expect(getDonutHoleSize()).toEqual(0.3);
   });
 
@@ -188,21 +210,20 @@ describe('PartitionVisComponent', function () {
     expect(partitionProps?.layers).toHaveLength(2);
   });
 
-  it('should render correct structure for waffle', function () {
+  it('should render correct structure for waffle', async function () {
     const waffleVisParams = createMockWaffleParams();
-    renderWithKibanaRenderContext(
-      <PartitionVisComponent
-        {...{
-          ...wrapperProps,
-          visType: ChartTypes.WAFFLE,
-          visParams: waffleVisParams,
-        }}
-      />
-    );
-    const partitionProps = getLastProps(Partition);
-    expect(partitionProps?.id).toEqual('waffle');
-    expect(partitionProps?.layout).toEqual('waffle');
-    expect(partitionProps?.layers).toHaveLength(1);
+    const partitions = await renderPartitions({
+      ...wrapperProps,
+      visType: ChartTypes.WAFFLE,
+      visParams: waffleVisParams,
+    });
+    expect(getPartitionNames(partitions, 1)).toEqual([
+      'Logstash Airways',
+      'JetBeats',
+      'ES-Air',
+      'Kibana Airlines',
+    ]);
+    expect(getPartitionNames(partitions, 2)).toEqual([]);
   });
 
   it('renders the legend toggle component', async () => {
