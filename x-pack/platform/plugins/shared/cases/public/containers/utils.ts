@@ -45,6 +45,7 @@ import type {
   UserActions,
 } from '../../common/types/domain';
 import { NO_ASSIGNEES_FILTERING_KEYWORD } from '../../common/constants';
+import { OBSERVABLE_VALUE_SEARCH_FIELD } from './constants';
 import type { CaseUI, ExtendedFieldFilter, FilterOptions, UpdateByKey } from './types';
 import * as i18n from './translations';
 import type { CustomFieldFactoryFilterOption } from '../components/custom_fields/types';
@@ -280,6 +281,18 @@ export const parseExtendedFieldSearch = (search: string): ParsedExtendedFieldSea
 
   return { extendedFieldFilters, freeText };
 };
+
+/**
+ * Drops the observable values from the search fields of a one-character search: it matches most
+ * values, and searching them across all cases is slow. The API still searches them when asked.
+ */
+export const getObservableValueSearchOverrides = ({
+  search,
+  searchFields,
+}: Pick<FilterOptions, 'search' | 'searchFields'>): Partial<FilterOptions> =>
+  [...search.trim()].length === 1 && searchFields.includes(OBSERVABLE_VALUE_SEARCH_FIELD)
+    ? { searchFields: searchFields.filter((field) => field !== OBSERVABLE_VALUE_SEARCH_FIELD) }
+    : {};
 
 export const getIncrementalIdSearchOverrides = (search: string) => {
   const incrementalIdRegEx = /^#(\d{1,50})\s*$/;

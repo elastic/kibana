@@ -112,11 +112,13 @@ export const inferenceKeys = {
   getConnectors: () => ['get-inference-connectors'] as const,
 };
 
+export const OBSERVABLE_VALUE_SEARCH_FIELD = 'cases.observables.value';
+
 const DEFAULT_SEARCH_FIELDS = [
   'cases.title',
   'cases.description',
   'cases.incremental_id.text',
-  'cases.observables.value',
+  OBSERVABLE_VALUE_SEARCH_FIELD,
   'cases.customFields.value',
   'cases-comments.comment',
   'cases-comments.alertId',

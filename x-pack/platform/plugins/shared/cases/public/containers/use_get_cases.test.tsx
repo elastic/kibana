@@ -7,7 +7,11 @@
 
 import React from 'react';
 import { waitFor, renderHook } from '@testing-library/react';
-import { DEFAULT_FILTER_OPTIONS, DEFAULT_QUERY_PARAMS } from './constants';
+import {
+  DEFAULT_FILTER_OPTIONS,
+  DEFAULT_QUERY_PARAMS,
+  OBSERVABLE_VALUE_SEARCH_FIELD,
+} from './constants';
 import { useGetCases } from './use_get_cases';
 import * as api from './api';
 import { TestProviders, allCasesCapabilities } from '../common/mock';
@@ -193,6 +197,72 @@ describe('useGetCases', () => {
       queryParams: DEFAULT_QUERY_PARAMS,
       signal: abortCtrl.signal,
     });
+  });
+
+  it('does not search the observable values for a one-character search', async () => {
+    const spyOnGetCases = jest.spyOn(api, 'getCases');
+
+    renderHook(() => useGetCases({ filterOptions: { search: 'a' } }), {
+      wrapper: (props) => <TestProviders {...props} />,
+    });
+
+    await waitFor(() => {
+      expect(spyOnGetCases).toHaveBeenCalled();
+    });
+
+    expect(spyOnGetCases).toHaveBeenCalledWith({
+      filterOptions: {
+        ...DEFAULT_FILTER_OPTIONS,
+        search: 'a',
+        searchFields: DEFAULT_FILTER_OPTIONS.searchFields.filter(
+          (field) => field !== OBSERVABLE_VALUE_SEARCH_FIELD
+        ),
+        owner: ['securitySolution'],
+      },
+      queryParams: DEFAULT_QUERY_PARAMS,
+      signal: abortCtrl.signal,
+    });
+  });
+
+  it('searches the observable values for a two-character search', async () => {
+    const spyOnGetCases = jest.spyOn(api, 'getCases');
+
+    renderHook(() => useGetCases({ filterOptions: { search: 'ab' } }), {
+      wrapper: (props) => <TestProviders {...props} />,
+    });
+
+    await waitFor(() => {
+      expect(spyOnGetCases).toHaveBeenCalled();
+    });
+
+    expect(spyOnGetCases).toHaveBeenCalledWith({
+      filterOptions: { ...DEFAULT_FILTER_OPTIONS, search: 'ab', owner: ['securitySolution'] },
+      queryParams: DEFAULT_QUERY_PARAMS,
+      signal: abortCtrl.signal,
+    });
+  });
+
+  it('does not search the observable values when one character is left after the field filters', async () => {
+    const spyOnGetCases = jest.spyOn(api, 'getCases');
+
+    renderHook(() => useGetCases({ filterOptions: { search: 'priority:high a' } }), {
+      wrapper: (props) => <TestProviders {...props} />,
+    });
+
+    await waitFor(() => {
+      expect(spyOnGetCases).toHaveBeenCalled();
+    });
+
+    expect(spyOnGetCases).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filterOptions: expect.objectContaining({
+          search: 'a',
+          searchFields: DEFAULT_FILTER_OPTIONS.searchFields.filter(
+            (field) => field !== OBSERVABLE_VALUE_SEARCH_FIELD
+          ),
+        }),
+      })
+    );
   });
 
   it('merges search-bar extendedFieldFilters with picker filters and strips matched tokens from search', async () => {

@@ -13,8 +13,10 @@ import {
   constructReportersFilter,
   constructCustomFieldsFilter,
   getIncrementalIdSearchOverrides,
+  getObservableValueSearchOverrides,
 } from './utils';
 
+import { DEFAULT_FILTER_OPTIONS, OBSERVABLE_VALUE_SEARCH_FIELD } from './constants';
 import type { CaseUI } from './types';
 import { CustomFieldTypes } from '../../common/types/domain';
 
@@ -296,6 +298,38 @@ describe('utils', () => {
         searchFields: ['cases.incremental_id.text'],
         search: '123',
       });
+    });
+  });
+
+  describe('getObservableValueSearchOverrides', () => {
+    const { searchFields } = DEFAULT_FILTER_OPTIONS;
+    const withoutObservableValues = searchFields.filter(
+      (field) => field !== OBSERVABLE_VALUE_SEARCH_FIELD
+    );
+
+    it.each(['a', ' a ', '1', 'é', '😀'])(
+      'drops the observable values for the one-character search %j',
+      (search) => {
+        expect(getObservableValueSearchOverrides({ search, searchFields })).toEqual({
+          searchFields: withoutObservableValues,
+        });
+      }
+    );
+
+    it.each(['', '  ', 'ab', 'a b', '😀😀'])(
+      'keeps the search fields for the search %j',
+      (search) => {
+        expect(getObservableValueSearchOverrides({ search, searchFields })).toEqual({});
+      }
+    );
+
+    it('keeps search fields without the observable values', () => {
+      expect(
+        getObservableValueSearchOverrides({
+          search: '1',
+          searchFields: ['cases.incremental_id.text'],
+        })
+      ).toEqual({});
     });
   });
 
