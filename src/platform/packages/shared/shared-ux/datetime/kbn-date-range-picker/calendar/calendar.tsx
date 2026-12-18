@@ -16,7 +16,7 @@ import React, {
   type KeyboardEvent,
 } from 'react';
 import { EuiButtonEmpty, keys } from '@elastic/eui';
-import { TZDate, type DateRange } from 'react-day-picker';
+import { TZDate, type DateRange, type Matcher } from 'react-day-picker';
 
 import { CalendarView } from './calendar_view';
 import { useCalendarStyles } from './calendar.styles';
@@ -49,6 +49,10 @@ interface CalendarProps {
   firstDayOfWeek?: FirstDayOfWeek;
   /** IANA time zone used for calendar dates. */
   timeZone?: string;
+  /** Days before the day of this date can't be selected. */
+  minDate?: Date;
+  /** Days after the day of this date can't be selected. */
+  maxDate?: Date;
 }
 
 interface ScrollAnchor {
@@ -57,8 +61,19 @@ interface ScrollAnchor {
 }
 
 /** Infinite-like month calendar using a fixed window with chunked prepend/append. */
-export function Calendar({ range, onRangeChange, firstDayOfWeek, timeZone }: CalendarProps) {
+export function Calendar({
+  range,
+  onRangeChange,
+  firstDayOfWeek,
+  timeZone,
+  minDate,
+  maxDate,
+}: CalendarProps) {
   const styles = useCalendarStyles();
+  const disabledDays = useMemo<Matcher[]>(
+    () => [...(minDate ? [{ before: minDate }] : []), ...(maxDate ? [{ after: maxDate }] : [])],
+    [minDate, maxDate]
+  );
 
   const referenceDate = useMemo(
     () => (timeZone ? new TZDate(Date.now(), timeZone) : new Date()),
@@ -327,6 +342,7 @@ export function Calendar({ range, onRangeChange, firstDayOfWeek, timeZone }: Cal
                 setRange={stableOnRangeChange}
                 firstDayOfWeek={firstDayOfWeek}
                 timeZone={timeZone}
+                disabledDays={disabledDays}
               />
             </div>
           );

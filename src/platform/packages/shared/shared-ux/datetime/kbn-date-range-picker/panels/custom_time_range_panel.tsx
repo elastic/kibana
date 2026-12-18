@@ -42,6 +42,7 @@ import {
 } from '../date_range_picker_panel_ui';
 import { useDateRangePickerContext } from '../date_range_picker_context';
 import { dateMathToRelativeParts, applyTimePrecision } from '../format';
+import { isOutOfRange } from '../parse';
 import type { DateString, DateType, DateOffset, TimeUnit } from '../types';
 import {
   DATE_TYPE_ABSOLUTE,
@@ -352,7 +353,7 @@ const isSameBounds = (a: SyncedBounds, b: SyncedBounds): boolean =>
  * Panel for specifying a custom absolute or relative time range.
  */
 export function CustomTimeRangePanel() {
-  const { timeRange, text, setText, applyRange, onPresetSave, settings } =
+  const { timeRange, text, setText, applyRange, onPresetSave, settings, minDate, maxDate } =
     useDateRangePickerContext();
   const absoluteFormat = applyTimePrecision(DEFAULT_DATE_FORMAT, settings.timePrecision ?? 's');
   const formId = useGeneratedHtmlId({ prefix: 'customTimeRangeForm' });
@@ -441,7 +442,16 @@ export function CustomTimeRangePanel() {
     timeRange.startDate != null &&
     timeRange.endDate != null &&
     timeRange.endDate.getTime() <= timeRange.startDate.getTime();
-  const endError = endBeforeStart ? customTimeRangePanelTexts.endBeforeStartError : undefined;
+  const outOfRange = isOutOfRange(timeRange);
+  const startError =
+    outOfRange && minDate && timeRange.startDate && timeRange.startDate < minDate
+      ? customTimeRangePanelTexts.beforeMinDateError(moment(minDate).format(absoluteFormat))
+      : undefined;
+  const maxDateError =
+    outOfRange && maxDate && timeRange.endDate && timeRange.endDate > maxDate
+      ? customTimeRangePanelTexts.afterMaxDateError(moment(maxDate).format(absoluteFormat))
+      : undefined;
+  const endError = endBeforeStart ? customTimeRangePanelTexts.endBeforeStartError : maxDateError;
 
   const handleGoBack = useCallback(() => {
     if (!hasAppliedRef.current) {
@@ -453,10 +463,10 @@ export function CustomTimeRangePanel() {
     (e: FormEvent) => {
       e.preventDefault();
       hasAppliedRef.current = true;
-      if (saveAsPreset && onPresetSave) {
+      const { isInvalid } = applyRange(undefined, inputText);
+      if (saveAsPreset && onPresetSave && !isInvalid) {
         onPresetSave({ start: startDateString, end: endDateString, label: inputText });
       }
-      applyRange(undefined, inputText);
     },
     [applyRange, saveAsPreset, onPresetSave, startDateString, endDateString, inputText]
   );
@@ -477,6 +487,7 @@ export function CustomTimeRangePanel() {
                 side="start"
                 state={startState}
                 onChange={handleStartStateChange}
+                error={startError}
               />
               <DatePartPicker
                 label={customTimeRangePanelTexts.endDateLabel}
@@ -487,7 +498,7 @@ export function CustomTimeRangePanel() {
               />
               <ShorthandDisplay
                 value={shorthandValue ?? ''}
-                isDisabled={shorthandValue == null || timeRange.isInvalid}
+                isDisabled={shorthandValue == null || (timeRange.isInvalid && !outOfRange)}
               />
             </EuiFlexGroup>
           </form>

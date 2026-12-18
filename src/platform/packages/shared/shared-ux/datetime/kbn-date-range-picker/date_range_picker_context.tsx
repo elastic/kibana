@@ -36,7 +36,7 @@ import type {
 } from './types';
 import { DATE_RANGE_INPUT_DELIMITER } from './constants';
 import { hasRoundedOffset } from './utils';
-import { textToTimeRange } from './parse';
+import { isOutOfRange, textToTimeRange } from './parse';
 import { prettifyValue } from './parse/prettify_value';
 import {
   durationToDisplayShortText,
@@ -64,10 +64,28 @@ export interface DateRangePickerContextValue {
    * Calls parent `onChange` and exits editing mode.
    */
   applyRange: (range?: TimeRangeBounds, textOverride?: string) => void;
+  /**
+   * The `minDate` prop resolved to a date, or `undefined` when it is not set. Resolved
+   * again whenever the time range is, so it matches the range's validity.
+   */
+  minDate?: Date;
+  /**
+   * The `maxDate` prop resolved to a date (rounded up), or `undefined` when it is not set.
+   * Resolved again whenever the time range is, so it matches the range's validity.
+   */
+  maxDate?: Date;
 }
 
 /** Internal context value used by sub-components. */
 interface DateRangePickerInternalContextValue extends DateRangePickerContextValue {
+  /** Same as the public `applyRange`, and returns the range it applied. */
+  applyRange: (range?: TimeRangeBounds, textOverride?: string) => TimeRange;
+  /**
+   * Apply a preset, recent range or time window step by its bounds, unless the date limits
+   * have moved past it since it was shown. In that case nothing is applied and the picker
+   * resolves again, so the option shows as disabled.
+   */
+  applySelectableRange: (range: TimeRangeBounds, inputText: string) => void;
   /** Whether the picker is in editing mode (input focused, panel open) or idle. */
   isEditing: boolean;
   /** Toggle editing mode; restores previous text when exiting without applying. */
@@ -186,6 +204,8 @@ export function DateRangePickerProvider({
   onChange,
   inputDateFormats,
   locale,
+  minDate,
+  maxDate,
   isInvalid = false,
   disabled = false,
   disabledTooltip,
@@ -226,9 +246,20 @@ export function DateRangePickerProvider({
       roundRelativeTime: settings.roundRelativeTime,
       timePrecision,
       locale,
+      minDate,
+      maxDate,
       displayNow,
     }),
-    [presets, inputDateFormats, settings.roundRelativeTime, timePrecision, locale, displayNow]
+    [
+      presets,
+      inputDateFormats,
+      settings.roundRelativeTime,
+      timePrecision,
+      locale,
+      minDate,
+      maxDate,
+      displayNow,
+    ]
   );
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -244,22 +275,23 @@ export function DateRangePickerProvider({
   // Relative bounds (e.g. `now-15m`) resolve against the clock, so the resolved dates (and the
   // absolute dates displayed from them) go stale while `text` is unchanged. Re-resolve on every
   // refresh: signalled by the host through `refreshEpoch` / `resolveEpoch`, or fired by the
-  // internal auto-refresh timer.
-  const [autoRefreshCount, setAutoRefreshCount] = useState(0);
+  // internal auto-refresh timer. Also after applying a range, or refusing one that the date
+  // limits have moved past.
+  const [resolveCount, setResolveCount] = useState(0);
   const onAutoRefresh = useMemo(
     () =>
       onRefresh &&
       (() => {
-        setAutoRefreshCount((count) => count + 1);
+        setResolveCount((count) => count + 1);
         onRefresh();
       }),
     [onRefresh]
   );
   // Keep `undefined` distinct from `0` so the first real epoch signal still re-resolves.
-  const timeRange = useResolvedTimeRange(
+  const { timeRange, dateLimits } = useResolvedTimeRange(
     text,
     transformOptions,
-    `${refreshEpoch}:${resolveEpoch}:${autoRefreshCount}`
+    `${refreshEpoch}:${resolveEpoch}:${resolveCount}`
   );
   const displayText = useMemo(
     () => timeRangeToDisplayText(timeRange, transformOptions),
@@ -336,38 +368,65 @@ export function DateRangePickerProvider({
     onAutoRefreshChange({ ...autoRefresh, isPaused: !autoRefresh.isPaused });
   }, [autoRefresh, onAutoRefreshChange]);
 
-  /** Apply a range: parse it, call `onChange`, and exit editing mode. */
-  const applyRange = useCallback(
-    (range?: TimeRangeBounds, textOverride?: string) => {
-      let rangeToApply: TimeRange;
-
-      if (textOverride !== undefined) {
-        rangeToApply = textToTimeRange(textOverride, transformOptions);
-        setText(textOverride);
-      } else if (range) {
-        const rangeText = `${range.start} ${DATE_RANGE_INPUT_DELIMITER} ${range.end}`;
-        rangeToApply = textToTimeRange(rangeText, transformOptions);
-        setText(rangeText);
-      } else {
-        rangeToApply = timeRange;
-      }
-
-      // When the caller provides absolute bounds (no datemath), preserve them
-      // as-is so UTC ISO strings from calendar / time window buttons aren't
-      // re-parsed into a different format. Datemath bounds (containing "now")
-      // go through the parser which may apply rounding.
-      const preserveBounds = range && !range.start.includes('now') && !range.end.includes('now');
+  /** Set the applied range as the input, call `onChange`, and exit editing mode. */
+  const commitRange = useCallback(
+    (rangeToApply: TimeRange) => {
+      setText(rangeToApply.value);
+      // Resolve again even if the text is unchanged, so the picker matches what `onChange` got
+      setResolveCount((count) => count + 1);
       onChange({
-        start: preserveBounds ? range.start : rangeToApply.start,
-        end: preserveBounds ? range.end : rangeToApply.end,
+        start: rangeToApply.start,
+        end: rangeToApply.end,
         startDate: rangeToApply.startDate,
         endDate: rangeToApply.endDate,
         value: rangeToApply.value,
         isInvalid: rangeToApply.isInvalid,
+        invalidReason: rangeToApply.invalidReason,
       } satisfies DateRangePickerOnChangeProps);
       setIsEditing(false);
     },
-    [onChange, timeRange, transformOptions]
+    [onChange]
+  );
+
+  /**
+   * Parse the range to apply at the moment of applying, so relative limits are checked against
+   * the current time.
+   */
+  const parseRangeToApply = useCallback(
+    (range?: TimeRangeBounds, textOverride?: string): TimeRange => {
+      if (!range) return textToTimeRange(textOverride ?? text, transformOptions);
+
+      const rangeText = textOverride ?? `${range.start} ${DATE_RANGE_INPUT_DELIMITER} ${range.end}`;
+      const parsed = textToTimeRange(rangeText, transformOptions);
+      // When the caller provides absolute bounds (no datemath), preserve them
+      // as-is so UTC ISO strings from calendar / time window buttons aren't
+      // re-parsed into a different format. Datemath bounds (containing "now")
+      // go through the parser which may apply rounding.
+      const preserveBounds = !range.start.includes('now') && !range.end.includes('now');
+      return preserveBounds ? { ...parsed, start: range.start, end: range.end } : parsed;
+    },
+    [text, transformOptions]
+  );
+
+  const applyRange = useCallback(
+    (range?: TimeRangeBounds, textOverride?: string): TimeRange => {
+      const rangeToApply = parseRangeToApply(range, textOverride);
+      commitRange(rangeToApply);
+      return rangeToApply;
+    },
+    [commitRange, parseRangeToApply]
+  );
+
+  const applySelectableRange = useCallback(
+    (range: TimeRangeBounds, inputText: string) => {
+      const rangeToApply = parseRangeToApply(range, inputText);
+      if (isOutOfRange(rangeToApply)) {
+        setResolveCount((count) => count + 1);
+        return;
+      }
+      commitRange(rangeToApply);
+    },
+    [commitRange, parseRangeToApply]
   );
 
   const contextValue = useMemo<DateRangePickerInternalContextValue>(
@@ -376,6 +435,9 @@ export function DateRangePickerProvider({
       isInvalid,
       setText,
       applyRange,
+      applySelectableRange,
+      minDate: dateLimits.minDate,
+      maxDate: dateLimits.maxDate,
       isEditing,
       setIsEditing: setIsEditingWithRestore,
       compressed,
@@ -419,6 +481,8 @@ export function DateRangePickerProvider({
       text,
       isInvalid,
       applyRange,
+      applySelectableRange,
+      dateLimits,
       isEditing,
       setIsEditingWithRestore,
       compressed,

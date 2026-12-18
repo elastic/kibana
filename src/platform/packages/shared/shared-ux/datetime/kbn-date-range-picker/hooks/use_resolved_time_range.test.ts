@@ -43,13 +43,13 @@ describe('useResolvedTimeRange', () => {
       text: 'last 15 minutes',
       resolveKey: 'a',
     });
-    const initial = result.current;
+    const initial = result.current.timeRange;
 
     jest.setSystemTime(laterNow);
     rerender({ text: 'last 15 minutes', resolveKey: 'a' });
 
-    expect(result.current).toBe(initial);
-    expect(result.current.endDate).toEqual(initialNow);
+    expect(result.current.timeRange).toBe(initial);
+    expect(result.current.timeRange.endDate).toEqual(initialNow);
   });
 
   it('re-resolves relative bounds when the resolve key changes and keeps the new resolution', () => {
@@ -57,21 +57,21 @@ describe('useResolvedTimeRange', () => {
       text: 'last 15 minutes',
       resolveKey: 'a',
     });
-    expect(result.current.endDate).toEqual(initialNow);
+    expect(result.current.timeRange.endDate).toEqual(initialNow);
 
     jest.setSystemTime(laterNow);
     rerender({ text: 'last 15 minutes', resolveKey: 'b' });
 
-    expect(result.current.endDate).toEqual(laterNow);
-    expect(result.current.startDate).toEqual(new Date('2026-06-04T11:50:00.000Z'));
+    expect(result.current.timeRange.endDate).toEqual(laterNow);
+    expect(result.current.timeRange.startDate).toEqual(new Date('2026-06-04T11:50:00.000Z'));
 
     // The resolution is stored: a later render with the same key does not hit the clock again.
-    const resolved = result.current;
+    const resolved = result.current.timeRange;
     jest.setSystemTime(new Date('2026-06-04T12:10:00.000Z'));
     rerender({ text: 'last 15 minutes', resolveKey: 'b' });
 
-    expect(result.current).toBe(resolved);
-    expect(result.current.endDate).toEqual(laterNow);
+    expect(result.current.timeRange).toBe(resolved);
+    expect(result.current.timeRange.endDate).toEqual(laterNow);
   });
 
   it('re-resolves against the current time when the text changes', () => {
@@ -79,13 +79,13 @@ describe('useResolvedTimeRange', () => {
       text: 'last 15 minutes',
       resolveKey: 'a',
     });
-    expect(result.current.endDate).toEqual(initialNow);
+    expect(result.current.timeRange.endDate).toEqual(initialNow);
 
     jest.setSystemTime(laterNow);
     rerender({ text: 'last 30 minutes', resolveKey: 'a' });
 
-    expect(result.current.endDate).toEqual(laterNow);
-    expect(result.current.startDate).toEqual(new Date('2026-06-04T11:35:00.000Z'));
+    expect(result.current.timeRange.endDate).toEqual(laterNow);
+    expect(result.current.timeRange.startDate).toEqual(new Date('2026-06-04T11:35:00.000Z'));
   });
 
   it('re-resolves when the transform options change', () => {
@@ -93,12 +93,12 @@ describe('useResolvedTimeRange', () => {
       text: 'last 15 minutes',
       resolveKey: 'a',
     });
-    expect(result.current.start).toBe('now-15m');
+    expect(result.current.timeRange.start).toBe('now-15m');
 
     jest.setSystemTime(laterNow);
     rerender({ text: 'last 15 minutes', resolveKey: 'a', options: { roundRelativeTime: true } });
 
-    expect(result.current.start).toBe('now-15m/s');
-    expect(result.current.endDate).toEqual(laterNow);
+    expect(result.current.timeRange.start).toBe('now-15m/s');
+    expect(result.current.timeRange.endDate).toEqual(laterNow);
   });
 });

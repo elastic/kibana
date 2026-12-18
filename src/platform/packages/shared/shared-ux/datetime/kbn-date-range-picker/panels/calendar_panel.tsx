@@ -12,7 +12,7 @@ import type { DateRange } from 'react-day-picker';
 import { EuiButton, EuiCheckbox, useGeneratedHtmlId } from '@elastic/eui';
 
 import { Calendar } from '../calendar';
-import { DATE_TYPE_ABSOLUTE } from '../constants';
+import { DATE_RANGE_INPUT_DELIMITER, DATE_TYPE_ABSOLUTE } from '../constants';
 import {
   PanelBody,
   PanelContainer,
@@ -22,8 +22,32 @@ import {
 } from '../date_range_picker_panel_ui';
 import { calendarPanelTexts, mainPanelTexts } from '../translations';
 import { timeRangeToDisplayText } from '../format';
-import { getEndDate, getStartDate, formatDateRange, formatInputDateRange } from '../utils';
+import { getEndDate, getStartDate, formatAbsoluteDate, formatDateRange } from '../utils';
 import { useDateRangePickerContext } from '../date_range_picker_context';
+import type { DateString, ResolvedDateLimits, TimeRangeTransformOptions } from '../types';
+
+/**
+ * Formats a calendar date as input text at full precision, or as the limit itself (e.g.
+ * `now-3d`) when it sits exactly on a relative limit, so it stays on the limit as the clock
+ * moves, both before and after the range is applied.
+ */
+function formatCalendarBound(date: Date, limit?: Date, limitText?: DateString): string {
+  return limitText?.startsWith('now') && limit?.getTime() === date.getTime()
+    ? limitText
+    : formatAbsoluteDate(date, 'ms');
+}
+
+/** Formats calendar dates as input text, writing a bound on a relative limit as the limit. */
+function formatCalendarInputText(
+  start: Date,
+  end: Date,
+  { minDate, maxDate }: ResolvedDateLimits,
+  limitTexts: Pick<TimeRangeTransformOptions, 'minDate' | 'maxDate'>
+): string {
+  const startText = formatCalendarBound(start, minDate, limitTexts.minDate);
+  const endText = formatCalendarBound(end, maxDate, limitTexts.maxDate);
+  return `${startText} ${DATE_RANGE_INPUT_DELIMITER} ${endText}`;
+}
 
 /** Calendar-based date selection panel. */
 export function CalendarPanel() {
@@ -36,6 +60,8 @@ export function CalendarPanel() {
     calendarOptions,
     transformOptions,
     timeZone,
+    minDate,
+    maxDate,
   } = useDateRangePickerContext();
   const calendarTimeZone = timeZone === 'Browser' ? undefined : timeZone;
   const timePrecision = transformOptions.timePrecision ?? 's';
@@ -62,10 +88,17 @@ export function CalendarPanel() {
     return undefined;
   }, [pendingFrom, timeRange.isInvalid, timeRange.startDate, timeRange.endDate]);
 
+  const dateLimitsRef = useRef({
+    resolved: { minDate, maxDate },
+    texts: { minDate: transformOptions.minDate, maxDate: transformOptions.maxDate },
+  });
+
   // On mount: convert to absolute format so user sees resolved dates
   useEffect(() => {
-    if (timeSourceRef.current.startDate && timeSourceRef.current.endDate) {
-      setText(formatInputDateRange(timeSourceRef.current.startDate, timeSourceRef.current.endDate));
+    const { startDate, endDate } = timeSourceRef.current;
+    if (startDate && endDate) {
+      const { resolved, texts } = dateLimitsRef.current;
+      setText(formatCalendarInputText(startDate, endDate, resolved, texts));
     }
   }, [setText]);
 
@@ -88,9 +121,17 @@ export function CalendarPanel() {
   const formatRangeText = useCallback(
     (from: Date, to: Date): string => {
       const { start, end } = getOrderedDates(from, to);
-      return formatInputDateRange(start, end);
+      // The day of a limit is only partly allowed, so its bound snaps to the limit
+      const clampedStart = minDate && start < minDate ? minDate : start;
+      const clampedEnd = maxDate && end > maxDate ? maxDate : end;
+      return formatCalendarInputText(
+        clampedStart,
+        clampedEnd,
+        { minDate, maxDate },
+        { minDate: transformOptions.minDate, maxDate: transformOptions.maxDate }
+      );
     },
-    [getOrderedDates]
+    [getOrderedDates, minDate, maxDate, transformOptions.minDate, transformOptions.maxDate]
   );
 
   const handleRangeChange = useCallback(
@@ -134,10 +175,8 @@ export function CalendarPanel() {
     // context, which applies the resolved range from `text`. This preserves any
     // manual time edits made after selecting days in the calendar, instead of
     // re-flooring the range to 00:00:00 / 23:59:59.
-    applyRange();
-
-    const { startDate, endDate } = timeRange;
-    if (onPresetSave && saveAsPreset && startDate && endDate) {
+    const { startDate, endDate, isInvalid } = applyRange();
+    if (onPresetSave && saveAsPreset && !isInvalid && startDate && endDate) {
       const start = startDate.toISOString();
       const end = endDate.toISOString();
 
@@ -161,7 +200,7 @@ export function CalendarPanel() {
         ),
       });
     }
-  }, [applyRange, onPresetSave, saveAsPreset, timeRange, timePrecision, transformOptions]);
+  }, [applyRange, onPresetSave, saveAsPreset, timePrecision, transformOptions]);
 
   const applyButton = (
     <EuiButton
@@ -188,6 +227,8 @@ export function CalendarPanel() {
           onRangeChange={handleRangeChange}
           firstDayOfWeek={calendarOptions?.firstDayOfWeek}
           timeZone={calendarTimeZone}
+          minDate={minDate}
+          maxDate={maxDate}
         />
       </PanelBody>
       <PanelFooter primaryAction={applyButton}>

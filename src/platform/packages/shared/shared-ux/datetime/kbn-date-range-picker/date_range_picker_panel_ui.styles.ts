@@ -99,17 +99,30 @@ export const panelBodySectionStyles = ({ euiTheme }: UseEuiTheme) => {
 };
 
 export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
+  // Grid rather than flex, so the main button fills the row even when wrapped in a
+  // tooltip anchor (see `disabledReason`), and the extra actions keep their own width.
   const root = css`
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     min-block-size: ${euiTheme.size.xl};
     padding-inline: ${euiTheme.size.xs};
     border-radius: ${euiTheme.border.radius.medium};
+    --kbnDateRangePickerRowActionsDisplay: none;
 
+    &:hover,
+    &:focus-within {
+      --kbnDateRangePickerRowActionsDisplay: flex;
+    }
+  `;
+  const rootInteractive = css`
     &:hover,
     &:focus-within {
       background-color: ${euiTheme.focus.backgroundColor};
     }
+  `;
+  const rootDisabled = css`
+    cursor: not-allowed;
   `;
   const button = css`
     appearance: none;
@@ -117,7 +130,7 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     align-items: center;
     justify-content: space-between;
     gap: ${euiTheme.size.s};
-    flex-grow: 1;
+    inline-size: 100%;
     padding: ${euiTheme.size.xs} ${euiTheme.size.xs};
     font-size: ${euiFontSizeFromScale('s', euiTheme)};
     line-height: ${euiLineHeightFromBaseline('s', euiTheme)};
@@ -126,6 +139,10 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     cursor: pointer;
     outline-offset: -${euiTheme.focus.width};
   `;
+  const buttonDisabled = css`
+    color: ${euiTheme.colors.textDisabled};
+    cursor: not-allowed;
+  `;
   const suffix = css`
     font-family: ${euiTheme.font.familyCode};
     font-size: ${euiFontSizeFromScale('xs', euiTheme)};
@@ -133,17 +150,23 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     font-weight: ${euiTheme.font.weight.regular};
     color: ${euiTheme.colors.textSubdued};
   `;
+  const suffixDisabled = css`
+    color: ${euiTheme.colors.textDisabled};
+  `;
   const extraActions = css`
-    display: none;
-    flex-shrink: 0;
-
-    .css-${root.name}:hover > &,
-    .css-${root.name}:focus-within > & {
-      display: flex;
-    }
+    display: var(--kbnDateRangePickerRowActionsDisplay);
   `;
 
-  return { root, button, suffix, extraActions };
+  return {
+    root,
+    rootInteractive,
+    rootDisabled,
+    button,
+    buttonDisabled,
+    suffix,
+    suffixDisabled,
+    extraActions,
+  };
 };
 
 export const panelNavItemStyles = ({ euiTheme }: UseEuiTheme) => {

@@ -165,6 +165,19 @@ export const AutoRefresh: Story = {
   render: (args) => <StatefulDateRangePicker {...args} />,
 };
 
+/** `minDate` / `maxDate`: nothing earlier than 3 days ago, and nothing in the future. */
+export const DateLimits: Story = {
+  args: {
+    defaultValue: 'last 24 hours',
+    presets: PLAYGROUND_PRESETS,
+    minDate: 'now-3d',
+    maxDate: 'now',
+    showTimeWindowButtons: true,
+    timeZone: 'Browser',
+  },
+  render: (args) => <StatefulDateRangePicker {...args} />,
+};
+
 export const Collapsed: Story = {
   args: {
     defaultValue: 'last 15 minutes',

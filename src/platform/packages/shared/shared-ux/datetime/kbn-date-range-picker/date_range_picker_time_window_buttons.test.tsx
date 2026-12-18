@@ -121,6 +121,92 @@ describe('TimeWindowButtons', () => {
     });
   });
 
+  describe('date limits', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('disables the steps that would start before minDate, and says why', () => {
+      renderPicker({ defaultValue: '-2d to now', minDate: 'now-2d' });
+
+      expect(screen.getByTestId('dateRangePickerPreviousButton')).toBeDisabled();
+      expect(screen.getByTestId('dateRangePickerZoomOutButton')).toBeDisabled();
+      expect(screen.getByTestId('dateRangePickerNextButton')).toBeEnabled();
+
+      fireEvent.mouseOver(screen.getByTestId('dateRangePickerPreviousButton'));
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'The previous time window is outside the allowed time range'
+      );
+    });
+
+    it('disables the steps that would end after maxDate', () => {
+      renderPicker({
+        defaultValue: '2025-01-01T00:00:00.000Z to 2025-01-02T00:00:00.000Z',
+        maxDate: '2025-01-02T01:00:00.000Z',
+      });
+
+      expect(screen.getByTestId('dateRangePickerNextButton')).toBeDisabled();
+      expect(screen.getByTestId('dateRangePickerZoomOutButton')).toBeDisabled();
+      expect(screen.getByTestId('dateRangePickerPreviousButton')).toBeEnabled();
+    });
+
+    it('keeps a step enabled when it lands exactly on the limit', () => {
+      // The previous window of a 1-day window starts 1 day and 1 ms earlier
+      renderPicker({
+        defaultValue: '2025-01-02T00:00:00.000Z to 2025-01-03T00:00:00.000Z',
+        minDate: '2024-12-31T23:59:59.999Z',
+      });
+
+      expect(screen.getByTestId('dateRangePickerPreviousButton')).toBeEnabled();
+    });
+
+    it('rechecks the limit when a previously enabled step is clicked', () => {
+      jest.useFakeTimers().setSystemTime(new Date('2025-01-01T10:59:00Z'));
+      const { onChange } = renderPicker({
+        defaultValue: '2025-01-01T10:00:00.000Z to 2025-01-01T11:00:00.000Z',
+        minDate: 'now-2h',
+      });
+      const previous = screen.getByTestId('dateRangePickerPreviousButton');
+      expect(previous).toBeEnabled();
+
+      jest.setSystemTime(new Date('2025-01-01T11:01:00Z'));
+      fireEvent.click(previous);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(previous).toBeDisabled();
+    });
+
+    it('disables Zoom In if the smaller window would still be outside the limits', () => {
+      const { onChange } = renderPicker({
+        defaultValue: '2025-01-01T00:00:00.000Z to 2025-01-05T00:00:00.000Z',
+        minDate: '2025-01-03T00:00:00.000Z',
+        showTimeWindowButtons: { showZoomIn: true },
+      });
+
+      const zoomIn = screen.getByTestId('dateRangePickerZoomInButton');
+      expect(zoomIn).toBeDisabled();
+      fireEvent.click(zoomIn);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('allows Zoom In when the smaller window lands inside the limits', () => {
+      const minDate = '2025-01-02T00:00:00.000Z';
+      const maxDate = '2025-01-04T00:00:00.000Z';
+      const { onChange } = renderPicker({
+        defaultValue: '2025-01-01T00:00:00.000Z to 2025-01-05T00:00:00.000Z',
+        minDate,
+        maxDate,
+        showTimeWindowButtons: { showZoomIn: true },
+      });
+
+      const zoomIn = screen.getByTestId('dateRangePickerZoomInButton');
+      expect(zoomIn).toBeEnabled();
+      fireEvent.click(zoomIn);
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ start: minDate, end: maxDate, isInvalid: false })
+      );
+    });
+  });
+
   describe('readOnly prop', () => {
     it('disables all time window buttons when readOnly is true', () => {
       renderPicker({ readOnly: true });

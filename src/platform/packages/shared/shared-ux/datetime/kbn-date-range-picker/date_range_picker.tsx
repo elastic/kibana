@@ -13,8 +13,10 @@ import type { SerializedStyles } from '@emotion/react';
 import type { IconType } from '@elastic/eui';
 
 import type {
+  DateString,
   TimeRangeBounds,
   TimeRangeBoundsOption,
+  TimeRangeInvalidReason,
   CalendarOptions,
   DateRangePickerSettings,
   AutoRefreshSettings,
@@ -167,6 +169,26 @@ export interface DateRangePickerProps {
   onPresetSave?: (option: TimeRangeBoundsOption) => void;
   /** Called when the user wants to delete a saved preset. */
   onPresetDelete?: (option: TimeRangeBoundsOption) => void;
+  /**
+   * Earliest instant the user can select, as datemath (e.g. `now-30d`) or an ISO date.
+   * Datemath resolves again whenever the range does, so a relative limit never goes stale.
+   *
+   * A range that starts earlier is invalid (`invalidReason: 'beforeMinDate'`). Earlier
+   * calendar days, presets, recent ranges and time window steps are disabled. A bound
+   * that crosses the limit only because it is rounded (`now-3d/h`), or a calendar day
+   * that starts before it, snaps to the limit instead.
+   */
+  minDate?: DateString;
+  /**
+   * Latest instant the user can select, as datemath (e.g. `now`) or an ISO date.
+   * Datemath rounds up, like a range end, so `now/d` allows the whole of today.
+   *
+   * A range that ends later is invalid (`invalidReason: 'afterMaxDate'`). Later calendar
+   * days, presets, recent ranges and time window steps are disabled. A bound that crosses
+   * the limit only because it is rounded (the `now/d` end of "Today" with `maxDate="now"`),
+   * or a calendar day that ends after it, snaps to the limit instead.
+   */
+  maxDate?: DateString;
   /** Calendar-specific options (e.g. first day of week). */
   calendarOptions?: CalendarOptions;
   /** Current picker display settings (e.g. rounding, time precision). */
@@ -247,6 +269,8 @@ export interface DateRangePickerOnChangeProps extends TimeRangeBounds {
   value: string;
   /** Whether the time range is invalid */
   isInvalid: boolean;
+  /** Why the time range is invalid. Set only when `isInvalid` is true. */
+  invalidReason?: TimeRangeInvalidReason;
 }
 
 /**

@@ -15,12 +15,24 @@ import type { DateRange } from 'react-day-picker';
 import { Calendar } from './calendar';
 
 jest.mock('./calendar_view', () => ({
-  CalendarView: ({ year, monthIndex }: { year: number; monthIndex: number }) => {
+  CalendarView: ({
+    year,
+    monthIndex,
+    disabledDays,
+  }: {
+    year: number;
+    monthIndex: number;
+    disabledDays?: unknown[];
+  }) => {
     const monthNum = String(monthIndex + 1).padStart(2, '0');
     const month = new Date(year, monthIndex, 1);
 
     return (
-      <div data-test-subj="calendar-view" data-month={`${year}-${monthNum}`}>
+      <div
+        data-test-subj="calendar-view"
+        data-month={`${year}-${monthNum}`}
+        data-disabled-days={JSON.stringify(disabledDays)}
+      >
         {month.toLocaleString('default', { month: 'long', year: 'numeric' })}
       </div>
     );
@@ -110,6 +122,17 @@ describe('Calendar', () => {
         (calendarView) => calendarView.getAttribute('data-month') === expectedMonth
       )
     ).toBe(true);
+  });
+
+  it('disables the days before minDate and after maxDate', () => {
+    const minDate = new Date(2026, 1, 10, 14, 30);
+    const maxDate = new Date(2026, 1, 20, 9, 0);
+    renderWithEuiTheme(<Calendar {...defaultProps} minDate={minDate} maxDate={maxDate} />);
+
+    expect(screen.getAllByTestId('calendar-view')[0]).toHaveAttribute(
+      'data-disabled-days',
+      JSON.stringify([{ before: minDate }, { after: maxDate }])
+    );
   });
 
   describe('"Today" button', () => {

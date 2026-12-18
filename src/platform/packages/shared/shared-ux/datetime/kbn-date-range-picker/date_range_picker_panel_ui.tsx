@@ -16,6 +16,7 @@ import {
   EuiLink,
   EuiMarkdownFormat,
   EuiText,
+  EuiToolTip,
   useEuiFontSize,
   useEuiTheme,
 } from '@elastic/eui';
@@ -240,6 +241,11 @@ interface PanelListItemProps {
   suffix?: string;
   /** Extra actions shown only on container hover */
   extraActions?: ReactNode;
+  /**
+   * When set, the item can't be selected and this text explains why in a tooltip.
+   * The button stays focusable (`aria-disabled`), so keyboard users can read it too.
+   */
+  disabledReason?: ReactNode;
 }
 
 /** A single selectable item within the panel body. */
@@ -248,19 +254,40 @@ export const PanelListItem = ({
   buttonProps,
   suffix,
   extraActions,
+  disabledReason,
   className,
   'data-test-subj': dataTestSubj,
   children,
 }: PanelListItemProps & PanelCommonProps) => {
   const euiThemeContext = useEuiTheme();
   const styles = panelListItemStyles(euiThemeContext);
+  const isDisabled = Boolean(disabledReason);
+
+  const button = (
+    <button
+      css={[styles.button, isDisabled && styles.buttonDisabled]}
+      {...buttonProps}
+      aria-disabled={isDisabled || undefined}
+      onClick={isDisabled ? undefined : onClick}
+    >
+      {children}
+      {suffix && <span css={[styles.suffix, isDisabled && styles.suffixDisabled]}>{suffix}</span>}
+    </button>
+  );
 
   return (
-    <li css={styles.root} className={className} data-test-subj={dataTestSubj}>
-      <button css={styles.button} {...buttonProps} onClick={onClick}>
-        {children}
-        {suffix && <span css={styles.suffix}>{suffix}</span>}
-      </button>
+    <li
+      css={[styles.root, isDisabled ? styles.rootDisabled : styles.rootInteractive]}
+      className={className}
+      data-test-subj={dataTestSubj}
+    >
+      {isDisabled ? (
+        <EuiToolTip content={disabledReason} display="block">
+          {button}
+        </EuiToolTip>
+      ) : (
+        button
+      )}
       {extraActions && <div css={styles.extraActions}>{extraActions}</div>}
     </li>
   );
