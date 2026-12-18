@@ -93,6 +93,14 @@ describe('DataGrid', () => {
     expect(grid).toHaveAttribute('data-row-keys', 'host');
   });
 
+  it('shows a spinner until the data source is ready', async () => {
+    renderGrid([column('a')]);
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+
+    expect(await screen.findByTestId('mockUnifiedDataTable')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
   it('renders the columns passed in props', async () => {
     renderGrid([column('a'), column('b')]);
     expect(await screen.findByTestId('mockUnifiedDataTable')).toHaveTextContent('a,b');

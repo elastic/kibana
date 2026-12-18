@@ -126,11 +126,63 @@ describe('ESQLDataGridAccordion', () => {
     expect(screen.queryByTestId('mockESQLDataGrid')).not.toBeInTheDocument();
   });
 
-  it('shows no empty message while opened and still loading', () => {
+  it('shows a spinner instead of the empty message while opened and still loading', () => {
     renderAccordion({ isAccordionOpen: true, isLoading: true });
 
+    expect(screen.getByTestId('ESQLQueryResultsLoading')).toBeInTheDocument();
     expect(screen.queryByTestId('ESQLQueryResultsEmpty')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mockESQLDataGrid')).not.toBeInTheDocument();
+  });
+
+  it('shows the spinner in the header and in the body while opened with no results yet', () => {
+    renderAccordion({ isAccordionOpen: true, isLoading: true });
+
+    expect(
+      within(screen.getByTestId('ESQLQueryResultsBadge')).getByLabelText(
+        'Loading ES|QL query results'
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('ESQLQueryResultsLoading')).getByLabelText(
+        'Loading ES|QL query results'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the header spinner when the body already shows results', () => {
+    renderAccordion({ isAccordionOpen: true, isLoading: true, dataGridAttrs });
+
+    expect(screen.getAllByLabelText('Loading ES|QL query results')).toHaveLength(1);
+    expect(screen.getByTestId('ESQLQueryResultsBadge')).not.toBeEmptyDOMElement();
+  });
+
+  it('dims the previous results while they refresh', () => {
+    const { rerender } = renderAccordion({ isAccordionOpen: true, isLoading: true, dataGridAttrs });
+
+    expect(screen.getByTestId('ESQLQueryResultsBody')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByTestId('ESQLQueryResultsBody')).toHaveStyle({ opacity: '0.5' });
+
+    rerender(
+      <ESQLDataGridAccordion
+        isAccordionOpen
+        isLoading={false}
+        dataGridAttrs={dataGridAttrs}
+        query={{ esql: 'from index1' }}
+        isTableView
+        isApproximate={false}
+        setIsAccordionOpen={jest.fn()}
+        onAccordionToggleCb={jest.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('ESQLQueryResultsBody')).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByTestId('ESQLQueryResultsBody')).toHaveStyle({ opacity: '1' });
+  });
+
+  it('shows no body spinner once results are available', () => {
+    renderAccordion({ isAccordionOpen: true, isLoading: true, dataGridAttrs });
+
+    expect(screen.queryByTestId('ESQLQueryResultsLoading')).not.toBeInTheDocument();
   });
 
   it('reports toggles through the callbacks', async () => {

@@ -6,7 +6,7 @@
  */
 
 import type { FC } from 'react';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { EuiFlyout, EuiLoadingSpinner, EuiOverlayMask } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { Provider } from 'react-redux';
@@ -48,7 +48,10 @@ import { LensEditConfigurationFlyout } from './lens_configuration_flyout';
 import type { EditConfigPanelProps, LensPanelStateUpdater } from './types';
 import { LensDocumentService } from '../../../persistence';
 import { EditorFrameServiceProvider } from '../../../editor_frame_service/editor_frame_service_context';
-import { ESQLEditorContext } from '../../../editor_frame_service/editor_frame/config_panel/esql_editor_context';
+import {
+  ESQLEditorContext,
+  createResultsAccordionStore,
+} from '../../../editor_frame_service/editor_frame/config_panel/esql_editor_context';
 
 export type EditLensConfigurationProps = Omit<
   EditConfigPanelProps,
@@ -203,6 +206,11 @@ const EditLensConfiguration: FC<
     useState<TypedLensSerializedState['attributes']>(attributes);
 
   const editorHeightRef = useRef<number | undefined>(undefined);
+  const [resultsAccordion] = useState(createResultsAccordionStore);
+  const esqlEditorContext = useMemo(
+    () => ({ editorHeightRef, resultsAccordion }),
+    [resultsAccordion]
+  );
 
   /**
    * During inline editing of a by reference panel, the panel is converted to a by value one.
@@ -297,7 +305,7 @@ const EditLensConfiguration: FC<
 
   return (
     <MaybeWrapper wrapInFlyout={wrapInFlyout} closeFlyout={closeFlyout}>
-      <ESQLEditorContext.Provider value={{ editorHeightRef }}>
+      <ESQLEditorContext.Provider value={esqlEditorContext}>
         <Provider store={lensStore}>
           <KibanaRenderContextProvider {...coreStart}>
             <KibanaContextProvider services={lensServices}>

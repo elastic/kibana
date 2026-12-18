@@ -17,7 +17,7 @@ import {
   renderCustomToolbar,
 } from '@kbn/unified-data-table';
 import { i18n } from '@kbn/i18n';
-import { EuiLink, EuiText, EuiIcon } from '@elastic/eui';
+import { EuiLink, EuiText, EuiIcon, EuiLoadingSpinner } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { Storage } from '@kbn/kibana-utils-browser';
 import type { ESQLRow } from '@kbn/es-types';
@@ -222,7 +222,7 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
   );
 
   if (!dataSource) {
-    return null;
+    return <EuiLoadingSpinner />;
   }
 
   return (

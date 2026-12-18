@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import type { AggregateQuery } from '@kbn/es-query';
 import { coreMock } from '@kbn/core/public/mocks';
 import { useFetchContext } from '@kbn/presentation-publishing';
@@ -63,8 +63,19 @@ jest.mock('../../../datasources/text_based/fieldlist_cache', () => ({
 
 // The initialization hook triggers an initial `runQuery` against real
 // services; irrelevant for these tests, which submit queries explicitly.
+// It only reports that the initial load finished, unless a test holds that back.
+let mockInitializeOnMount = true;
+let mockSetIsInitialized: ((isInitialized: boolean) => void) | undefined;
 jest.mock('./use_initialize_chart', () => ({
-  useInitializeChart: jest.fn(),
+  useInitializeChart: ({ setIsInitialized }: { setIsInitialized: (flag: boolean) => void }) => {
+    mockSetIsInitialized = setIsInitialized;
+    const { useEffect } = jest.requireActual('react');
+    useEffect(() => {
+      if (mockInitializeOnMount) {
+        setIsInitialized(true);
+      }
+    }, [setIsInitialized]);
+  },
 }));
 
 jest.mock('../../../app_plugin/shared/edit_on_the_fly/use_esql_variables', () => ({
@@ -155,6 +166,7 @@ describe('ESQLEditor', () => {
   };
 
   beforeEach(() => {
+    mockInitializeOnMount = true;
     capturedOnSubmit = undefined;
     capturedQuery = undefined;
     capturedShowNoTimeFieldWarning = undefined;
@@ -564,6 +576,28 @@ describe('ESQLEditor', () => {
       expect(onLayerQuerySubmit).not.toHaveBeenCalled();
     });
 
+    it('waits for the initial load before refreshing the results grid', async () => {
+      mockInitializeOnMount = false;
+      const editor = renderEditor();
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+      await act(() => capturedOnSubmit!(query, new AbortController()));
+      getSuggestionsMock.mockClear();
+
+      const variables = [{ key: 'field', value: 'memory', type: ESQLVariableType.FIELDS }];
+      useFetchContextMock.mockReturnValue(createMockFetchContext({ esqlVariables: variables }));
+      editor.rerenderEditor({});
+      expect(getSuggestionsMock).not.toHaveBeenCalled();
+
+      act(() => mockSetIsInitialized!(true));
+      const otherVariables = [{ key: 'field', value: 'cpu', type: ESQLVariableType.FIELDS }];
+      useFetchContextMock.mockReturnValue(
+        createMockFetchContext({ esqlVariables: otherVariables })
+      );
+      editor.rerenderEditor({});
+
+      await waitFor(() => expect(getSuggestionsMock).toHaveBeenCalledTimes(1));
+    });
+
     it('does not cache columns or mark the query submitted when the layer rejects it', async () => {
       const onLayerQuerySubmit = jest.fn().mockRejectedValue(new Error('incompatible dimensions'));
       renderEditor({ onLayerQuerySubmit });
@@ -615,6 +649,91 @@ describe('ESQLEditor', () => {
       await act(async () => editor.rerenderEditor({ layerQuery, onLayerQuerySubmit: jest.fn() }));
 
       expect(capturedQuery).toEqual(layerQuery);
+    });
+  });
+
+  describe('query results header', () => {
+    const loadingLabel = 'Loading ES|QL query results';
+    const gridAttrs = { columns: [], rows: [[1], [2]], dataView: mockDataView };
+    type GridAttrs = Awaited<ReturnType<typeof getGridAttrs>>;
+
+    it('is rendered from the first paint, with a spinner until the results load', async () => {
+      let resolveGridAttrs!: (attrs: GridAttrs) => void;
+      getGridAttrsMock.mockReturnValueOnce(
+        new Promise<GridAttrs>((resolve) => {
+          resolveGridAttrs = resolve;
+        })
+      );
+      renderEditor({ onLayerQuerySubmit: jest.fn() });
+
+      expect(screen.getByTestId('ESQLQueryResults')).toBeInTheDocument();
+      expect(screen.getByLabelText(loadingLabel)).toBeInTheDocument();
+
+      await act(async () => resolveGridAttrs(gridAttrs as unknown as GridAttrs));
+
+      expect(screen.queryByLabelText(loadingLabel)).not.toBeInTheDocument();
+      expect(screen.getByTestId('ESQLQueryResultsBadge')).toHaveTextContent('2');
+    });
+
+    it('stays, without a count, when the results fail to load', async () => {
+      getGridAttrsMock.mockRejectedValueOnce(new Error('preview failed'));
+      renderEditor({ onLayerQuerySubmit: jest.fn() });
+
+      await waitFor(() => expect(screen.queryByLabelText(loadingLabel)).not.toBeInTheDocument());
+      expect(screen.getByTestId('ESQLQueryResults')).toBeInTheDocument();
+      expect(screen.getByTestId('ESQLQueryResultsBadge')).toBeEmptyDOMElement();
+    });
+
+    it('stops the spinner once the results are delivered, before the submit finishes', async () => {
+      renderEditor();
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+
+      let finishSubmit!: () => void;
+      getSuggestionsMock.mockImplementationOnce(async (...args: unknown[]) => {
+        const [setGridAttrs] = args.slice(8) as [(attrs: unknown) => void];
+        setGridAttrs(gridAttrs);
+        await new Promise<void>((resolve) => {
+          finishSubmit = resolve;
+        });
+        return undefined;
+      });
+      let submission!: Promise<void>;
+      act(() => {
+        submission = capturedOnSubmit!({ esql: 'FROM index1 | LIMIT 3' }, new AbortController());
+      });
+
+      await waitFor(() => expect(screen.queryByLabelText(loadingLabel)).not.toBeInTheDocument());
+      expect(screen.getByTestId('ESQLQueryResultsBadge')).toHaveTextContent('2');
+
+      await act(async () => {
+        finishSubmit();
+        await submission;
+      });
+    });
+
+    it('shows the spinner again while a submitted query is running', async () => {
+      renderEditor();
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+      await act(() => capturedOnSubmit!({ esql: 'FROM index1 | LIMIT 1' }, new AbortController()));
+      expect(screen.queryByLabelText(loadingLabel)).not.toBeInTheDocument();
+
+      let resolveSuggestions!: () => void;
+      getSuggestionsMock.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSuggestions = () => resolve(undefined);
+        })
+      );
+      let submission!: Promise<void>;
+      act(() => {
+        submission = capturedOnSubmit!({ esql: 'FROM index1 | LIMIT 2' }, new AbortController());
+      });
+      expect(screen.getByLabelText(loadingLabel)).toBeInTheDocument();
+
+      await act(async () => {
+        resolveSuggestions();
+        await submission;
+      });
+      expect(screen.queryByLabelText(loadingLabel)).not.toBeInTheDocument();
     });
   });
 });

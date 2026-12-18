@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { useEffect, useCallback, type MutableRefObject } from 'react';
+import { useEffect, useCallback, useRef, type MutableRefObject } from 'react';
 import { type AggregateQuery, isOfAggregateQueryType, type Query } from '@kbn/es-query';
 import type { TypedLensSerializedState } from '@kbn/lens-common';
 import { type ESQLDataGridAttrs } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
@@ -45,6 +45,11 @@ export interface InitializeChartLogicArgs {
    */
   setIsInitialized: (isInitialized: boolean) => void;
   /**
+   * ES|QL of the query whose initial request was already started, so a re-run of the
+   * initialization while that request is in flight does not send it again.
+   */
+  startedQueryRef?: MutableRefObject<string | undefined>;
+  /**
    * Function to run the query and update the chart.
    */
   runQuery: (
@@ -68,6 +73,7 @@ export const createInitializeChartFunction = ({
   prevQueryRef,
   setErrors,
   setIsInitialized,
+  startedQueryRef,
 }: InitializeChartLogicArgs) => {
   return async (abortController?: AbortController) => {
     if (isInitialized) {
@@ -75,6 +81,12 @@ export const createInitializeChartFunction = ({
       return;
     }
     if (isTextBasedLanguage && isOfAggregateQueryType(query) && !dataGridAttrs) {
+      if (startedQueryRef?.current === query.esql) {
+        return;
+      }
+      if (startedQueryRef) {
+        startedQueryRef.current = query.esql;
+      }
       try {
         const shouldUpdateAttrs = Boolean(currentAttributes?.state.needsRefresh);
         await runQuery(query, abortController, shouldUpdateAttrs);
@@ -98,6 +110,7 @@ export function useInitializeChart({
   setErrors,
   setIsInitialized,
 }: InitializeChartLogicArgs) {
+  const startedQueryRef = useRef<string | undefined>(undefined);
   const initializeChartFunc = useCallback(() => {
     const abortController = new AbortController();
 
@@ -111,6 +124,7 @@ export function useInitializeChart({
       prevQueryRef,
       setErrors,
       setIsInitialized,
+      startedQueryRef,
     });
     func(abortController);
   }, [

@@ -8,7 +8,7 @@
  */
 
 import { ESQLDataGridPlugin } from './plugin';
-export { ESQLDataGrid } from './create_datagrid';
+export { ESQLDataGrid, preloadESQLDataGrid } from './create_datagrid';
 
 export function plugin() {
   return new ESQLDataGridPlugin();

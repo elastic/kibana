@@ -11,7 +11,6 @@ import { css } from '@emotion/react';
 import {
   EuiTitle,
   EuiAccordion,
-  EuiSpacer,
   EuiFlexItem,
   EuiLoadingSpinner,
   EuiNotificationBadge,
@@ -54,6 +53,14 @@ export const ESQLDataGridAccordion = ({
     [isAccordionOpen, onAccordionToggleCb, setIsAccordionOpen]
   );
   const { euiTheme } = useEuiTheme();
+  const loadingSpinner = (
+    <EuiLoadingSpinner
+      size="m"
+      aria-label={i18n.translate('xpack.lens.config.ESQLQueryResultsLoading', {
+        defaultMessage: 'Loading ES|QL query results',
+      })}
+    />
+  );
   return (
     <EuiFlexItem
       grow={isAccordionOpen ? 1 : false}
@@ -112,12 +119,7 @@ export const ESQLDataGridAccordion = ({
             `}
           >
             {isLoading ? (
-              <EuiLoadingSpinner
-                size="m"
-                aria-label={i18n.translate('xpack.lens.config.ESQLQueryResultsLoading', {
-                  defaultMessage: 'Loading ES|QL query results',
-                })}
-              />
+              loadingSpinner
             ) : dataGridAttrs ? (
               <EuiNotificationBadge size="m" color="subdued">
                 {dataGridAttrs.rows.length}
@@ -126,30 +128,42 @@ export const ESQLDataGridAccordion = ({
           </span>
         }
       >
-        {isAccordionOpen && dataGridAttrs && (
-          <>
-            <ESQLDataGrid
-              rows={dataGridAttrs.rows}
-              columns={dataGridAttrs.columns}
-              dataView={dataGridAttrs.dataView}
-              query={query}
-              flyoutType="overlay"
-              isTableView={isTableView}
-              isApproximate={isApproximate}
-              initialRowHeight={0}
-              controlColumnIds={['openDetails']}
-            />
-            <EuiSpacer />
-          </>
-        )}
-        {isAccordionOpen && !dataGridAttrs && !isLoading && (
-          <EuiText size="s" color="subdued" data-test-subj="ESQLQueryResultsEmpty">
-            <p>
-              {i18n.translate('xpack.lens.config.ESQLQueryResultsEmpty', {
-                defaultMessage: 'No results to display',
-              })}
-            </p>
-          </EuiText>
+        {isAccordionOpen && (
+          <div
+            aria-busy={isLoading}
+            data-test-subj="ESQLQueryResultsBody"
+            css={css`
+              padding-block: ${euiTheme.size.s} ${euiTheme.size.m};
+              opacity: ${isLoading && dataGridAttrs ? 0.5 : 1};
+              transition: opacity ${euiTheme.animation.fast};
+            `}
+          >
+            {dataGridAttrs ? (
+              <>
+                <ESQLDataGrid
+                  rows={dataGridAttrs.rows}
+                  columns={dataGridAttrs.columns}
+                  dataView={dataGridAttrs.dataView}
+                  query={query}
+                  flyoutType="overlay"
+                  isTableView={isTableView}
+                  isApproximate={isApproximate}
+                  initialRowHeight={0}
+                  controlColumnIds={['openDetails']}
+                />
+              </>
+            ) : isLoading ? (
+              <div data-test-subj="ESQLQueryResultsLoading">{loadingSpinner}</div>
+            ) : (
+              <EuiText size="s" color="subdued" data-test-subj="ESQLQueryResultsEmpty">
+                <p>
+                  {i18n.translate('xpack.lens.config.ESQLQueryResultsEmpty', {
+                    defaultMessage: 'No results to display',
+                  })}
+                </p>
+              </EuiText>
+            )}
+          </div>
         )}
       </EuiAccordion>
     </EuiFlexItem>
