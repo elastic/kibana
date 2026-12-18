@@ -433,6 +433,8 @@ const REGEXP_TRAILING_WILDCARD = /(?:\.[*+?])+\$?$/;
 
 /** A character that can continue a hostname or address, so it never ends an indicator. */
 const INDICATOR_CHARACTER = /[\p{L}\p{N}_.-]/u;
+/** A bare hostname with a letter in it: emails, URLs, paths and hashes are not domains and have no subdomains. */
+const HOSTNAME_INDICATOR = /^(?=.*\p{L})[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u;
 
 /**
  * Whether `text` holds `ioc` fenced in by characters that cannot continue it, or by its own edges.
@@ -446,7 +448,7 @@ const holdsFencedIoc = (
   open: { leading: boolean; trailing: boolean },
   patternText = true
 ): boolean => {
-  const isDomain = /\p{L}/u.test(ioc);
+  const isDomain = HOSTNAME_INDICATOR.test(ioc);
   const fences = (char: string, leadingSide: boolean): boolean =>
     !(patternText && LIKE_WILDCARD_CHARACTER.test(char)) &&
     (!INDICATOR_CHARACTER.test(char) || (leadingSide && isDomain && char === '.'));
