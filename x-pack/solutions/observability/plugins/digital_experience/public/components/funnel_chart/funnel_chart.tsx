@@ -9,17 +9,24 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useEuiTheme, useResizeObserver } from '@elastic/eui';
 import { useFormatters } from '../../hooks/use_formatters';
 import { FunnelFlow } from './funnel_flow';
-import type { FunnelAlignment, FunnelOrientation, FunnelPart, FunnelStep } from './funnel_layout';
-import { computeFunnelLayout, getDefaultHeight } from './funnel_layout';
+import type {
+  FunnelAlign,
+  FunnelNode,
+  FunnelOrientation,
+  FunnelPart,
+  FunnelStep,
+} from './funnel_layout';
+import { computeFunnelLayout, getDefaultHeight, getMinWidth, toFunnelNode } from './funnel_layout';
 import type { FunnelHighlight, FunnelStepText } from './funnel_step_view';
 import { FunnelStepView, isStepDimmed } from './funnel_step_view';
 
-/** What was clicked: a step, as those who reached it, or what it lost since the previous one. */
+/**
+ * What was clicked: the bar of a step (`node.series` is `retained`), or what it lost since the previous
+ * one (`dropped`). It is the `FunnelElementEvent` of elastic-charts.
+ */
 export interface FunnelElementEvent {
-  /** The index of the step in `steps`. */
-  index: number;
-  step: FunnelStep;
-  part: FunnelPart;
+  type: 'funnelElementEvent';
+  node: FunnelNode;
 }
 
 export interface FunnelChartProps {
@@ -28,11 +35,15 @@ export interface FunnelChartProps {
   /** The steps go left to right, or top to bottom when `vertical`. */
   orientation?: FunnelOrientation;
   /** The edge the bars sit against, `start` by default. */
-  alignment?: FunnelAlignment;
+  align?: FunnelAlign;
   /** Of a horizontal funnel. A vertical one is as tall as its steps need. */
   height?: number;
-  /** Makes the bar of each step and what it lost buttons, and is called when one is clicked. */
-  onElementClick?: (event: FunnelElementEvent) => void;
+  /**
+   * Makes the bar of each step and what it lost buttons, and is called when one is clicked. It gets a
+   * list of one event, as the listeners of elastic-charts do, so that swapping the chart is a change
+   * of component.
+   */
+  onElementClick?: (elements: FunnelElementEvent[]) => void;
   'aria-label': string;
   'data-test-subj'?: string;
 }
@@ -43,14 +54,18 @@ export interface FunnelChartProps {
  * that tapers and fades from each bar to the next one.
  *
  * It is as wide as its container and lays itself out again when that changes, so text keeps its
- * size. The geometry is worked out in `computeFunnelLayout`; the steps are elements placed by it, so
- * they take EUI's theme, tooltips and focus, and the flows between them are one SVG layer under
- * them.
+ * size. Where that is less than the funnel needs for its names and numbers to be read, as with many
+ * steps, it keeps that width and the container scrolls. The geometry is worked out in
+ * `computeFunnelLayout`; the steps are elements placed by it, so they take EUI's theme, tooltips and
+ * focus, and the flows between them are one SVG layer under them.
+ *
+ * It stands in for the `Funnel` of elastic-charts until that is released, and takes its names where
+ * it can: `align`, and the node of its click events.
  */
 export const FunnelChart = ({
   steps,
   orientation = 'horizontal',
-  alignment = 'start',
+  align = 'start',
   height,
   onElementClick,
   'aria-label': ariaLabel,
@@ -66,12 +81,20 @@ export const FunnelChart = ({
   const isInteractive = onElementClick !== undefined;
   const color = euiTheme.colors.vis.euiColorVis0;
 
+  const layoutWidth = Math.max(width, getMinWidth(orientation, steps.length));
+
   const layout = useMemo(
     () =>
       width > 0 && steps.length > 0
-        ? computeFunnelLayout({ steps, orientation, alignment, width, height: chartHeight })
+        ? computeFunnelLayout({
+            steps,
+            orientation,
+            align,
+            width: layoutWidth,
+            height: chartHeight,
+          })
         : null,
-    [steps, orientation, alignment, width, chartHeight]
+    [steps, orientation, align, width, layoutWidth, chartHeight]
   );
 
   const texts = useMemo<FunnelStepText[]>(
@@ -88,12 +111,12 @@ export const FunnelChart = ({
 
   const handleElementClick = useCallback(
     (index: number, part: FunnelPart) => {
-      const step = steps[index];
-      if (step && onElementClick) {
-        onElementClick({ index, step, part });
+      const stepLayout = layout?.steps[index];
+      if (stepLayout && onElementClick) {
+        onElementClick([{ type: 'funnelElementEvent', node: toFunnelNode(stepLayout, part) }]);
       }
     },
-    [steps, onElementClick]
+    [layout, onElementClick]
   );
 
   return (
@@ -102,10 +125,10 @@ export const FunnelChart = ({
       role="group"
       aria-label={ariaLabel}
       data-test-subj={dataTestSubj}
-      css={{ position: 'relative', width: '100%', height: chartHeight }}
+      css={{ width: '100%', minHeight: chartHeight, overflowX: 'auto' }}
     >
       {layout && (
-        <>
+        <div css={{ position: 'relative', width: layout.width, height: layout.height }}>
           <svg
             width={layout.width}
             height={layout.height}
@@ -152,7 +175,7 @@ export const FunnelChart = ({
               onElementClick={handleElementClick}
             />
           ))}
-        </>
+        </div>
       )}
     </div>
   );

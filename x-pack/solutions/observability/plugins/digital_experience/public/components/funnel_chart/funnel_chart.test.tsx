@@ -172,10 +172,38 @@ describe('FunnelChart', () => {
     renderChart({ onElementClick });
 
     await userEvent.click(screen.getByTestId('funnelChartStep-1'));
-    expect(onElementClick).toHaveBeenLastCalledWith({ index: 1, step: STEPS[1], part: 'step' });
+    expect(onElementClick).toHaveBeenLastCalledWith([
+      {
+        type: 'funnelElementEvent',
+        node: {
+          id: 'retained:1',
+          depth: 1,
+          index: 1,
+          series: 'retained',
+          label: 'click on ADD TO CART',
+          value: 600,
+          percentage: { prev: 0.6, first: 0.6 },
+          datum: STEPS[1],
+        },
+      },
+    ]);
 
     await userEvent.click(screen.getByTestId('funnelChartDropoff-2'));
-    expect(onElementClick).toHaveBeenLastCalledWith({ index: 2, step: STEPS[2], part: 'dropoff' });
+    expect(onElementClick).toHaveBeenLastCalledWith([
+      {
+        type: 'funnelElementEvent',
+        node: {
+          id: 'dropped:2',
+          depth: 2,
+          index: 2,
+          series: 'dropped',
+          label: '/cart',
+          value: 300,
+          percentage: { prev: 0.5, first: 0.3 },
+          datum: STEPS[2],
+        },
+      },
+    ]);
   });
 
   it('can be used with the keyboard', async () => {
@@ -186,7 +214,11 @@ describe('FunnelChart', () => {
     expect(screen.getByTestId('funnelChartStep-0')).toHaveFocus();
     await userEvent.keyboard('{Enter}');
 
-    expect(onElementClick).toHaveBeenCalledWith({ index: 0, step: STEPS[0], part: 'step' });
+    expect(onElementClick).toHaveBeenCalledWith([
+      expect.objectContaining({
+        node: expect.objectContaining({ id: 'retained:0', series: 'retained', datum: STEPS[0] }),
+      }),
+    ]);
   });
 
   it('goes from what a step lost to its bar with the keyboard, step after step', async () => {
@@ -211,7 +243,11 @@ describe('FunnelChart', () => {
 
     await userEvent.click(screen.getByTestId('funnelChartFlowArea-1'));
 
-    expect(onElementClick).toHaveBeenCalledWith({ index: 1, step: STEPS[1], part: 'step' });
+    expect(onElementClick).toHaveBeenCalledWith([
+      expect.objectContaining({
+        node: expect.objectContaining({ id: 'retained:1', series: 'retained', datum: STEPS[1] }),
+      }),
+    ]);
   });
 
   it('highlights a step when the pointer is on the flow after it', async () => {
@@ -276,7 +312,39 @@ describe('FunnelChart', () => {
 
     expect(screen.getByTestId('funnelChartNode-0')).toBeInTheDocument();
     expect(screen.getByTestId('funnelChartNode-2')).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Checkout funnel' })).toHaveStyle({ height: '288px' });
+    expect(screen.getByRole('group', { name: 'Checkout funnel' })).toHaveStyle({
+      minHeight: '288px',
+    });
+  });
+
+  it('keeps the steps still there, as a line with no flow, when nobody reached one', () => {
+    renderChart({
+      steps: [
+        { label: 'a', value: 100 },
+        { label: 'b', value: 0 },
+        { label: 'c', value: 0 },
+      ],
+    });
+
+    expect(screen.getByTestId('funnelChartCount-1')).toHaveTextContent('0');
+    expect(
+      screen.getByRole('img', { name: 'b: 0, 0% of the first step, 0% of the previous step' })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('funnelChartStep-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('funnelChartFlow-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('funnelChartFlow-1')).not.toBeInTheDocument();
+  });
+
+  it('keeps the width its steps need, and scrolls, when its container is narrower', () => {
+    jest.mocked(useResizeObserver).mockReturnValue({ width: 300, height: 360 });
+    renderChart();
+
+    expect(screen.getByRole('group', { name: 'Checkout funnel' })).toHaveStyle({
+      overflowX: 'auto',
+    });
+    // A column keeps the room that the name and the numbers of its step need.
+    expect(screen.getByTestId('funnelChartNode-0')).toHaveStyle({ width: '140px' });
+    expect(screen.getByTestId('funnelChartNode-2')).toHaveStyle({ left: '280px' });
   });
 
   it('formats the numbers the way Kibana is set up to', () => {

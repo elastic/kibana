@@ -6,7 +6,14 @@
  */
 
 import type { FunnelLayoutInput, FunnelStep } from './funnel_layout';
-import { computeFunnelLayout, DEFAULT_HEIGHT, getDefaultHeight, ROW_HEIGHT } from './funnel_layout';
+import {
+  computeFunnelLayout,
+  DEFAULT_HEIGHT,
+  getDefaultHeight,
+  getMinWidth,
+  ROW_HEIGHT,
+  toFunnelNode,
+} from './funnel_layout';
 
 const STEPS: FunnelStep[] = [
   { label: '/department/sofas', value: 1000 },
@@ -19,7 +26,7 @@ const layoutOf = (overrides: Partial<FunnelLayoutInput> = {}) =>
   computeFunnelLayout({
     steps: STEPS,
     orientation: 'horizontal',
-    alignment: 'start',
+    align: 'start',
     width: 800,
     height: 400,
     ...overrides,
@@ -60,7 +67,8 @@ describe('computeFunnelLayout', () => {
       [0, 0],
       [0, 0],
     ]);
-    expect(steps.every(({ bar }) => bar.height === 0)).toBe(true);
+    // A step nobody reached is still there, as a line.
+    expect(steps.every(({ bar }) => bar.height === 2)).toBe(true);
   });
 
   describe('horizontal', () => {
@@ -102,7 +110,7 @@ describe('computeFunnelLayout', () => {
     });
 
     it('writes the share a step lost on what it lost when that is big enough to hold it', () => {
-      const [first, cart] = layoutOf({ alignment: 'start' }).steps;
+      const [first, cart] = layoutOf({ align: 'start' }).steps;
 
       expect(first.dropoffLabel).toBeNull();
       expect(cart.isDropoffLabelInside).toBe(true);
@@ -115,7 +123,7 @@ describe('computeFunnelLayout', () => {
     it('puts the share a step lost beside what it lost when that is too thin: after the bar, below it', () => {
       // The bar is short, so there is room under it for the label.
       const [, , thin] = layoutOf({
-        alignment: 'start',
+        align: 'start',
         steps: [
           { label: 'a', value: 1000 },
           { label: 'b', value: 400 },
@@ -132,14 +140,14 @@ describe('computeFunnelLayout', () => {
     });
 
     it('writes the share on the strip before the bar when aligned to the end, and beside it above the bar when too thin', () => {
-      const [, cart] = layoutOf({ alignment: 'end' }).steps;
+      const [, cart] = layoutOf({ align: 'end' }).steps;
       expect(cart.isDropoffLabelInside).toBe(true);
       expect((cart.dropoffLabel?.y ?? 0) + (cart.dropoffLabel?.height ?? 0)).toBeLessThanOrEqual(
         cart.bar.y + 0.01
       );
 
       const [, , thin] = layoutOf({
-        alignment: 'end',
+        align: 'end',
         steps: [
           { label: 'a', value: 1000 },
           { label: 'b', value: 400 },
@@ -190,7 +198,7 @@ describe('computeFunnelLayout', () => {
     });
 
     it('keeps the top of every bar on one line, and what a step lost below its bar, when aligned to the start', () => {
-      const { steps } = layoutOf({ alignment: 'start' });
+      const { steps } = layoutOf({ align: 'start' });
 
       expect(new Set(steps.map(({ bar }) => bar.y)).size).toBe(1);
       const [, cart] = steps;
@@ -201,13 +209,13 @@ describe('computeFunnelLayout', () => {
     });
 
     it('keeps the bottom of every bar on one line when aligned to the end', () => {
-      const { steps } = layoutOf({ alignment: 'end' });
+      const { steps } = layoutOf({ align: 'end' });
 
       expect(new Set(steps.map(({ bar }) => bar.y + bar.height)).size).toBe(1);
     });
 
     it('centers the bars on one line when aligned to the center', () => {
-      const { steps } = layoutOf({ alignment: 'center' });
+      const { steps } = layoutOf({ align: 'center' });
 
       expect(new Set(steps.map(({ bar }) => bar.y + bar.height / 2)).size).toBe(1);
     });
@@ -229,9 +237,35 @@ describe('computeFunnelLayout', () => {
       expect(steps[0].flow?.fill).toMatch(/^M[\d. ]+C.+Z$/);
     });
 
+    it('draws a step nobody reached as a line, below the ghost of what it lost', () => {
+      const [, empty] = layoutOf({
+        steps: [
+          { label: 'a', value: 100 },
+          { label: 'b', value: 0 },
+        ],
+      }).steps;
+
+      expect(empty.bar.height).toBe(2);
+      expect(empty.dropoff).toBe(100);
+      expect(empty.lost?.height).toBeGreaterThan(empty.bar.height);
+    });
+
+    it('draws no flow from or to a step nobody reached', () => {
+      const { steps } = layoutOf({
+        steps: [
+          { label: 'a', value: 100 },
+          { label: 'b', value: 0 },
+          { label: 'c', value: 0 },
+          { label: 'd', value: 50 },
+        ],
+      });
+
+      expect(steps.map(({ flow }) => flow)).toEqual([null, null, null, null]);
+    });
+
     it('draws the edges of the flow that are free: one when aligned to a side, two at the center', () => {
-      const count = (alignment: 'start' | 'center' | 'end') =>
-        (layoutOf({ alignment }).steps[0].flow?.edges.match(/M/g) ?? []).length;
+      const count = (align: 'start' | 'center' | 'end') =>
+        (layoutOf({ align }).steps[0].flow?.edges.match(/M/g) ?? []).length;
 
       expect(count('start')).toBe(1);
       expect(count('end')).toBe(1);
@@ -267,7 +301,7 @@ describe('computeFunnelLayout', () => {
     });
 
     it('keeps the left of every bar on one line when aligned to the start', () => {
-      const { steps } = vertical({ alignment: 'start' });
+      const { steps } = vertical({ align: 'start' });
 
       expect(new Set(steps.map(({ bar }) => bar.x)).size).toBe(1);
     });
@@ -300,6 +334,54 @@ describe('computeFunnelLayout', () => {
 
   it('lays out nothing for no steps', () => {
     expect(layoutOf({ steps: [] }).steps).toEqual([]);
+  });
+});
+
+describe('getMinWidth', () => {
+  it('gives each column of a horizontal funnel the room its name and numbers need', () => {
+    expect(getMinWidth('horizontal', 3)).toBe(3 * 140);
+    expect(getMinWidth('horizontal', 12)).toBe(12 * 140);
+    expect(getMinWidth('horizontal', 0)).toBe(140);
+  });
+
+  it('keeps a vertical funnel as wide as its names, bars and drop-offs need, whatever its steps', () => {
+    expect(getMinWidth('vertical', 3)).toBe(400);
+    expect(getMinWidth('vertical', 30)).toBe(400);
+  });
+});
+
+describe('toFunnelNode', () => {
+  const [sofas, cart, view] = layoutOf().steps;
+
+  it('makes the node of the bar of a step', () => {
+    expect(toFunnelNode(cart, 'step')).toEqual({
+      id: 'retained:1',
+      depth: 1,
+      index: 1,
+      series: 'retained',
+      label: 'click on ADD TO CART',
+      value: 600,
+      percentage: { prev: 0.6, first: 0.6 },
+      datum: STEPS[1],
+    });
+    expect(toFunnelNode(sofas, 'step')).toMatchObject({
+      series: 'retained',
+      value: 1000,
+      percentage: { prev: 1, first: 1 },
+    });
+  });
+
+  it('makes the node of what a step lost, with its shares of the previous and the first step', () => {
+    expect(toFunnelNode(view, 'dropoff')).toEqual({
+      id: 'dropped:2',
+      depth: 2,
+      index: 2,
+      series: 'dropped',
+      label: '/cart',
+      value: 300,
+      percentage: { prev: 0.5, first: 0.3 },
+      datum: STEPS[2],
+    });
   });
 });
 
