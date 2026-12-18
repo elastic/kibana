@@ -7,13 +7,11 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
-import type { EuiThemeComputed } from '@elastic/eui';
 import { DashboardRenderer } from '@kbn/dashboard-plugin/public';
 import { useKibana } from '../../../common/lib/kibana';
-import { allCasesPermissions } from '../../../common/mock';
-import { basicCase } from '../../../containers/mock';
 import type { DashboardAttachmentData } from '../../../../common/types/domain/attachment/dashboard/v2';
-import { DashboardEmbedAttachment, type DashboardViewProps } from './dashboard_embed_attachment';
+import { DashboardEmbedAttachment } from './dashboard_embed_attachment';
+import { dashboardViewProps } from './mocks';
 
 jest.mock('../../../common/lib/kibana');
 jest.mock('@kbn/dashboard-plugin/public', () => ({
@@ -25,23 +23,6 @@ const useKibanaMock = useKibana as jest.Mock;
 
 const GLOBAL_TIME = { from: 'now-15m', to: 'now' };
 
-const viewProps: DashboardViewProps = {
-  attachmentId: 'dashboard-1',
-  savedObjectId: 'attachment-1',
-  metadata: { title: 'Dashboard', soType: 'dashboard' },
-  createdBy: { username: 'elastic', fullName: null, email: null, profileUid: undefined },
-  version: '1',
-  caseData: { title: basicCase.title, id: basicCase.id },
-  permissions: allCasesPermissions(),
-  rowContext: {
-    appId: 'cases',
-    manageMarkdownEditIds: [],
-    selectedOutlineCommentId: '',
-    loadingCommentIds: [],
-    euiTheme: {} as EuiThemeComputed<{}>,
-  },
-};
-
 const getInitialInput = async () => {
   const { getCreationOptions } = mockedDashboardRenderer.mock.calls.at(-1)[0];
   const options = await getCreationOptions();
@@ -49,7 +30,7 @@ const getInitialInput = async () => {
 };
 
 const renderEmbed = (data: DashboardAttachmentData) =>
-  render(<DashboardEmbedAttachment {...viewProps} data={data} />);
+  render(<DashboardEmbedAttachment {...dashboardViewProps} data={data} />);
 
 describe('DashboardEmbedAttachment', () => {
   beforeEach(() => {

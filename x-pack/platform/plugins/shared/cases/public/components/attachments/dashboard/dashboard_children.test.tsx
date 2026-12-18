@@ -7,12 +7,10 @@
 
 import React, { Suspense } from 'react';
 import { render, screen } from '@testing-library/react';
-import type { EuiThemeComputed } from '@elastic/eui';
 import { useApplicationCapabilities } from '../../../common/lib/kibana';
-import { allCasesPermissions } from '../../../common/mock';
-import { basicCase } from '../../../containers/mock';
-import { DashboardEmbedAttachment, type DashboardViewProps } from './dashboard_embed_attachment';
+import { DashboardEmbedAttachment } from './dashboard_embed_attachment';
 import { DashboardChildren } from './dashboard_children';
+import { dashboardViewProps } from './mocks';
 
 jest.mock('../../../common/lib/kibana');
 jest.mock('./dashboard_embed_attachment', () => ({
@@ -21,28 +19,13 @@ jest.mock('./dashboard_embed_attachment', () => ({
 
 const useApplicationCapabilitiesMock = useApplicationCapabilities as jest.Mock;
 
-const viewProps: DashboardViewProps = {
-  attachmentId: 'dashboard-1',
-  savedObjectId: 'attachment-1',
-  metadata: { title: 'Dashboard', soType: 'dashboard' },
-  data: { config: { title: 'Dashboard', panels: [] } },
-  createdBy: { username: 'elastic', fullName: null, email: null, profileUid: undefined },
-  version: '1',
-  caseData: { title: basicCase.title, id: basicCase.id },
-  permissions: allCasesPermissions(),
-  rowContext: {
-    appId: 'cases',
-    manageMarkdownEditIds: [],
-    selectedOutlineCommentId: '',
-    loadingCommentIds: [],
-    euiTheme: {} as EuiThemeComputed<{}>,
-  },
-};
-
 const renderChildren = () =>
   render(
     <Suspense fallback={null}>
-      <DashboardChildren {...viewProps} />
+      <DashboardChildren
+        {...dashboardViewProps}
+        data={{ config: { title: 'Dashboard', panels: [] } }}
+      />
     </Suspense>
   );
 

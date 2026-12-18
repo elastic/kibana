@@ -7,27 +7,15 @@
 
 import React from 'react';
 import { DASHBOARD_ATTACHMENT_TYPE, DASHBOARD_SO_TYPE } from '../../../../common/constants';
-import {
-  DashboardAttachmentPayloadSchema,
-  type DashboardAttachmentData,
-  type DashboardAttachmentMetadata,
-} from '../../../../common/types/domain/attachment/dashboard/v2';
-import {
-  defineAttachment,
-  type UnifiedReferenceAttachmentViewProps,
-} from '../../../client/attachment_framework/types';
+import { DashboardAttachmentPayloadSchema } from '../../../../common/types/domain/attachment/dashboard/v2';
+import { defineAttachment } from '../../../client/attachment_framework/types';
 import * as i18n from './translations';
 import {
   SavedObjectAddedEvent,
   getSavedObjectDeletedEvent,
 } from '../common/saved_object/saved_object_added_event';
 import { createSavedObjectAttachmentsTab } from '../common/saved_object/saved_object_attachments_tab';
-
-type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
-  DashboardAttachmentMetadata,
-  string,
-  DashboardAttachmentData
->;
+import type { DashboardViewProps } from './dashboard_embed_attachment';
 
 const DashboardChildrenLazy = React.lazy(async () => {
   const { DashboardChildren } = await import('./dashboard_children');
