@@ -30,7 +30,7 @@ const intl = createIntl(i18n.getTranslation());
 /**
  * When using @kbn/i18n `injectI18n` on components, props.intl is required.
  */
-export function nodeWithIntlProp<T>(node: ReactElement<T>): ReactElement<T & { intl: IntlShape }> {
+function nodeWithIntlProp<T>(node: ReactElement<T>): ReactElement<T & { intl: IntlShape }> {
   return React.cloneElement<any>(node, { intl });
 }
 

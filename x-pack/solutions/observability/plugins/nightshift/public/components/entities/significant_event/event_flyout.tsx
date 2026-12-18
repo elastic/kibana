@@ -153,6 +153,8 @@ export interface EventFlyoutProps {
   type?: 'push' | 'overlay';
   /** The flyout's width: an EUI size or pixels. */
   size?: 's' | 'm' | number;
+  /** The EUI history group that this flyout joins. The default is `EVENT_FLYOUT_HISTORY_KEY`. */
+  historyKey?: symbol;
 }
 
 export function EventFlyout({
@@ -160,6 +162,7 @@ export function EventFlyout({
   onClose,
   type = 'push',
   size = 's',
+  historyKey = EVENT_FLYOUT_HISTORY_KEY,
 }: EventFlyoutProps): React.ReactElement {
   const formatTimestamp = useFormatTimestamp();
   const { euiTheme } = useEuiTheme();
@@ -433,7 +436,7 @@ export function EventFlyout({
         type={type}
         ownFocus={type === 'overlay' ? false : undefined}
         session="start"
-        historyKey={EVENT_FLYOUT_HISTORY_KEY}
+        historyKey={historyKey}
         resizable
         flyoutMenuProps={flyoutMenuProps}
         tabs={TABS}

@@ -57,7 +57,7 @@ const createContext = (
 
 describe('KnownFailuresStrategy', () => {
   describe('resources', () => {
-    it('wants one measuring rule per countable match knowledge indicator', async () => {
+    it('wants one counting rule per countable match knowledge indicator', async () => {
       const { resources, skipped } = await new KnownFailuresStrategy().resources(
         createContext([createQuery()])
       );
@@ -72,11 +72,11 @@ describe('KnownFailuresStrategy', () => {
             kind: 'signal',
             metadata: {
               name: 'Checkout timeouts',
-              description: expect.stringMatching(/^Measures how often knowledge indicator ki-1 /),
+              description: expect.stringMatching(/^Counts how often knowledge indicator ki-1 /),
             },
             query: {
               base: expect.stringMatching(
-                /\nFROM logs-\*\n\| WHERE service\.name == "checkout" AND message : "timeout"\n.*\| WHERE @timestamp >= .*CHANGE_POINT count ON minute/s
+                /\nFROM logs-\*\n\| WHERE service\.name == "checkout" AND message : "timeout"\n.*\| WHERE @timestamp >= .*\| EVAL series = "[0-9a-f]{64}"$/s
               ),
             },
           }),
