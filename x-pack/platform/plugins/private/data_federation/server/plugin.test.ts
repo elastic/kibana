@@ -65,6 +65,22 @@ describe('DataFederationServerPlugin', () => {
     expect(registerDataSetsRoutes).toHaveBeenCalled();
   });
 
+  it('grants queryLogAccess only with manage and read access to the query log data stream', () => {
+    const { features } = setupPlugin({ ...baseConfig, enabled: true });
+
+    expect(features.registerElasticsearchFeature).toHaveBeenCalledWith(
+      expect.objectContaining({
+        privileges: expect.arrayContaining([
+          {
+            requiredClusterPrivileges: ['manage'],
+            requiredIndexPrivileges: { 'logs-elasticsearch.querylog-default': ['read'] },
+            ui: ['queryLogAccess'],
+          },
+        ]),
+      })
+    );
+  });
+
   it('registers the UI setting for serverless', () => {
     const { coreSetup } = setupPlugin(baseConfig, { isServerless: true });
 

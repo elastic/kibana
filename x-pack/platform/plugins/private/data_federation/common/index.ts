@@ -29,7 +29,17 @@ export {
 
 export const PLUGIN_ID = 'data_federation';
 
+/** Id of the saved object dashboard showing ES|QL data federation query usage. */
+export const USAGE_DASHBOARD_ID = 'data-fed-query-usage';
+
+export const USAGE_DASHBOARD_TITLE = i18n.translate('xpack.dataFederation.usageDashboard.title', {
+  defaultMessage: 'ES|QL Data Federation query usage',
+});
+
 export const MINIMUM_LICENSE_TYPE: LicenseType = 'enterprise';
+
+/** Data stream Elasticsearch query logs are shipped to. */
+export const QUERY_LOG_DATA_STREAM = 'logs-elasticsearch.querylog-default';
 
 /** Base path for this plugin's HTTP APIs (internal). */
 export const INTERNAL_API_BASE_PATH = '/internal/data_federation' as const;
@@ -49,6 +59,12 @@ export const DATA_SOURCE_BY_ID_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/data_sour
 export function getDataSourceByIdApiPath(id: string): string {
   return DATA_SOURCE_BY_ID_ROUTE_PATH.replace('{id}', encodeURIComponent(id));
 }
+
+/**
+ * POST — installs the usage dashboard (and its data view and panels) in the current space when it
+ * is not installed yet, and returns its id.
+ */
+export const USAGE_DASHBOARD_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/usage_dashboard` as const;
 
 /** GET — list data sets (proxies to Elasticsearch `GET /_query/data_set`). */
 export const DATA_SETS_LIST_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/dataset` as const;

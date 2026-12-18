@@ -16,6 +16,7 @@
       "dataFederation"
     ],
     "requiredPlugins": [
+      "data",
       "management",
       "features",
       "licensing",

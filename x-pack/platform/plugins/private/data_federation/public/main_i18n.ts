@@ -29,6 +29,14 @@ export const mainTranslations = {
     defaultMessage: 'Quickstart',
   }),
 
+  usageStatsButton: i18n.translate('xpack.dataFederation.usageStatsButton', {
+    defaultMessage: 'Usage stats',
+  }),
+
+  usageStatsErrorTitle: i18n.translate('xpack.dataFederation.usageStatsErrorTitle', {
+    defaultMessage: 'Could not open the usage stats dashboard',
+  }),
+
   columns: {
     dataSources: {
       name: i18n.translate('xpack.dataFederation.table.columnName', {

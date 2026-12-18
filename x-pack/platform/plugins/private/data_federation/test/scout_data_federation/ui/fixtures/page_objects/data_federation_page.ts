@@ -14,6 +14,7 @@ export class DataFederationPage {
   readonly dataSetsTable;
   readonly connectDataSourceButton;
   readonly createDataSetButton;
+  readonly usageStatsButton;
 
   readonly createDataSourceFlyoutType;
   readonly createDataSourceFlyout;
@@ -45,6 +46,7 @@ export class DataFederationPage {
     this.dataSourcesTable = page.testSubj.locator('dataSetsTable');
     this.dataSetsTable = page.testSubj.locator('dataSetsSetsTable');
     this.connectDataSourceButton = page.testSubj.locator('dataSetsCreateButton');
+    this.usageStatsButton = page.testSubj.locator('dataFederationUsageStatsButton');
     this.createDataSetButton = page.testSubj.locator('dataSetsSetsCreateButton');
 
     this.createDataSourceFlyoutType = page.testSubj.locator('createDataSourceFlyoutType');
@@ -95,11 +97,11 @@ export class DataFederationPage {
   }
 
   getDataSourceRow(dataSourceName: string) {
-    return this.dataSourcesTable.locator('tr').filter({ hasText: dataSourceName });
+    return this.dataSourcesTable.getByRole('row').filter({ hasText: dataSourceName });
   }
 
   getDataSetRow(dataSetName: string) {
-    return this.dataSetsTable.locator('tr').filter({ hasText: dataSetName });
+    return this.dataSetsTable.getByRole('row').filter({ hasText: dataSetName });
   }
 
   async filterDataSets(dataSetName: string): Promise<void> {

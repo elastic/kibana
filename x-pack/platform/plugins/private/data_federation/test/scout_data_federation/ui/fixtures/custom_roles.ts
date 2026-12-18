@@ -34,4 +34,17 @@ export const CUSTOM_ROLES: Record<string, KibanaRole> = {
       },
     ],
   },
+  // Can additionally read the Elasticsearch query log, which unlocks the "Usage stats" button.
+  data_federation_manager_with_query_log: {
+    elasticsearch: {
+      cluster: ['manage'],
+      indices: [
+        { names: ['*'], privileges: ['manage'] },
+        { names: ['logs-elasticsearch.querylog-*'], privileges: ['read'] },
+      ],
+    },
+    kibana: [
+      { base: [], feature: { dashboard: ['read'], advancedSettings: ['read'] }, spaces: ['*'] },
+    ],
+  },
 };

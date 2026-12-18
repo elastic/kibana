@@ -16,6 +16,9 @@ export const getDataSourceByIdApiPath = (id: string): string =>
 export const getDataSetByIdApiPath = (id: string): string =>
   DATA_SET_BY_ID_ROUTE_PATH.replace('{id}', encodeURIComponent(id));
 
+export const USAGE_DASHBOARD_API_PATH = '/internal/data_federation/usage_dashboard' as const;
+export const USAGE_DASHBOARD_ID = 'data-fed-query-usage' as const;
+
 export const COMMON_HEADERS = {
   'kbn-xsrf': 'scout',
   'x-elastic-internal-origin': 'kibana',
@@ -32,6 +35,19 @@ export const CUSTOM_ROLES: Record<string, KibanaRole> = {
       cluster: ['manage'],
       indices: [{ names: ['*'], privileges: ['manage'] }],
     },
+    kibana: [],
+  },
+  // Without read access to the query log the usage dashboard must not be installable.
+  usage_dashboard_no_query_log: {
+    elasticsearch: { cluster: ['manage'] },
+    kibana: [],
+  },
+  usage_dashboard_with_query_log: {
+    elasticsearch: {
+      cluster: ['manage'],
+      indices: [{ names: ['logs-elasticsearch.querylog-*'], privileges: ['read'] }],
+    },
+    // The route installs with its own saved objects access, so no Kibana privileges are needed.
     kibana: [],
   },
 };

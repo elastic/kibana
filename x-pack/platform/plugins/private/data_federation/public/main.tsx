@@ -6,13 +6,13 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Redirect, useHistory, useLocation } from 'react-router-dom';
 import { EuiSpacer } from '@elastic/eui';
 
 import { Routes, Route } from '@kbn/shared-ux-router';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { AppHeader, type AppHeaderTab } from '@kbn/app-header';
+import { AppHeader, type AppHeaderMenu, type AppHeaderTab } from '@kbn/app-header';
 import type { DataSetWithName, DataSource } from '../common';
 import { mainTranslations } from './main_i18n';
 import { DataSourcesTabContent } from './data_sources_tab_content';
@@ -20,6 +20,7 @@ import { DatasetsTabContent } from './datasets_tab_content';
 import { CreateDatasetWizardPage } from './create_dataset_wizard';
 import type { DataFederationKibanaServices } from './types';
 import { useLoadList } from './use_load_list';
+import { getFlyoutSaveErrorMessage } from './get_flyout_save_error_message';
 
 import {
   CLONE_DATASET_PATH,
@@ -33,7 +34,15 @@ import {
 
 export const Main: FunctionComponent = () => {
   const {
-    services: { dataSourcesClient, datasetsClient, docLinks },
+    services: {
+      dataSourcesClient,
+      datasetsClient,
+      docLinks,
+      dashboardLocator,
+      usageDashboardClient,
+      toasts,
+      queryLogAccess,
+    },
   } = useKibana<DataFederationKibanaServices>();
 
   const dataFederationLinks = docLinks.links.dataFederation;
@@ -84,6 +93,71 @@ export const Main: FunctionComponent = () => {
     [onTabClick, selectedTabId]
   );
 
+  const [hasQueryLogData, setHasQueryLogData] = useState(false);
+
+  useEffect(() => {
+    if (!dashboardLocator || !queryLogAccess) {
+      return;
+    }
+    let isCancelled = false;
+    usageDashboardClient
+      .hasQueryLogData()
+      .then((hasData) => !isCancelled && setHasQueryLogData(hasData))
+      .catch(() => !isCancelled && setHasQueryLogData(false));
+    return () => {
+      isCancelled = true;
+    };
+  }, [dashboardLocator, queryLogAccess, usageDashboardClient]);
+
+  const openUsageDashboard = useCallback(async () => {
+    if (!dashboardLocator) {
+      return;
+    }
+    try {
+      const dashboardId = await usageDashboardClient.ensureExists();
+      await dashboardLocator.navigate({ dashboardId });
+    } catch (e) {
+      toasts.addDanger({
+        title: mainTranslations.usageStatsErrorTitle,
+        text: getFlyoutSaveErrorMessage(e),
+      });
+    }
+  }, [dashboardLocator, toasts, usageDashboardClient]);
+
+  const menu = useMemo<AppHeaderMenu>(
+    () => ({
+      ...(dashboardLocator && queryLogAccess && hasQueryLogData
+        ? {
+            primaryActionItem: {
+              id: 'usageStats',
+              label: mainTranslations.usageStatsButton,
+              iconType: 'productDashboard',
+              testId: 'dataFederationUsageStatsButton',
+              run: openUsageDashboard,
+            },
+          }
+        : {}),
+      items: [
+        {
+          id: 'quickstart',
+          label: mainTranslations.quickstartLink,
+          iconType: 'rocket',
+          href: dataFederationLinks.quickstart,
+          target: '_blank',
+          overflow: true,
+          order: 3,
+        },
+      ],
+    }),
+    [
+      dashboardLocator,
+      dataFederationLinks.quickstart,
+      hasQueryLogData,
+      openUsageDashboard,
+      queryLogAccess,
+    ]
+  );
+
   return (
     <>
       {!isWizardPath && (
@@ -95,19 +169,7 @@ export const Main: FunctionComponent = () => {
             description={mainTranslations.pageDescription}
             spacing="bleed"
             docLink={dataFederationLinks.overview}
-            menu={{
-              items: [
-                {
-                  id: 'quickstart',
-                  label: mainTranslations.quickstartLink,
-                  iconType: 'rocket',
-                  href: dataFederationLinks.quickstart,
-                  target: '_blank',
-                  overflow: true,
-                  order: 3,
-                },
-              ],
-            }}
+            menu={menu}
           />
           <EuiSpacer size="l" />
         </>

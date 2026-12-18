@@ -1,5 +1,5 @@
 {
-  "sha1": "6c12fad165194fdef10a5ad43c0f7d0b4b271688",
+  "sha1": "b896fbdc87e03546905150c0f0124475bfd369ce",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -86,6 +86,34 @@
         "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/s3_settings_contract.spec.ts",
         "line": 41,
         "column": 9
+      }
+    },
+    {
+      "id": "ed98192206bce0c-f75f9085aacccff",
+      "title": "ES|QL Data Federation — usage dashboard API rejects users without read access to the query log",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/usage_dashboard.spec.ts",
+        "line": 34,
+        "column": 13
+      }
+    },
+    {
+      "id": "ed98192206bce0c-6f87a4039278cfb",
+      "title": "ES|QL Data Federation — usage dashboard API installs the dashboard once and is idempotent",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/api/tests/usage_dashboard.spec.ts",
+        "line": 44,
+        "column": 15
       }
     }
   ]

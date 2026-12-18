@@ -40,7 +40,10 @@
     "@kbn/usage-collection-plugin",
     "@kbn/analytics",
     "@kbn/scout",
-    "@kbn/es-errors"
+    "@kbn/es-errors",
+    "@kbn/data-plugin",
+    "@kbn/es-types",
+    "@kbn/search-types"
   ],
   "exclude": [
     "target/**/*",
