@@ -430,6 +430,45 @@ On CI, `.buildkite/scripts/common/env.sh` exports `SCOUT_TARGET_ATTRIBUTES=fips`
 
 Limits are applied the same way test targets are: as a Playwright `--grep-invert` next to the `--grep` that selects the target. `scout run-tests` builds it from the declared attributes; CI lanes, which call the Playwright binary directly, receive the one `create-test-tracks` built for their track. A plain `playwright test` applies neither, so it runs every test regardless of target or limit — which is also what lets committed test config manifests (`**/test/scout/.meta/*.json`) record every test with its raw tags.
 
+#### Subset tags
+
+Subset tags mark a test as part of a named slice of the suite that some pipeline runs, so that pipeline can ask for just that slice. The format is `@subset/<name>`:
+
+| Subset        | Description                                                        |
+| ------------- | ------------------------------------------------------------------ |
+| `stagingGate` | Runs against a build candidate on Staging, before it is promoted   |
+
+Unlike a limit tag, a subset tag is **additive**: it only matters to a run that asks for the subset by name. Adding one never takes the test out of the PR or on-merge runs it takes part in today.
+
+```ts
+import { test, tags } from '@kbn/scout';
+
+test.describe(
+  'build candidate smoke test',
+  { tag: [...tags.deploymentAgnostic, tags.subset.stagingGate] },
+  () => {
+    // ...
+  }
+);
+```
+
+Like limits, a subset narrows a target selection rather than being one, so a test carrying only a subset tag is rejected. The two combine with an "and": a run asking for `stagingGate` against a non-FIPS target skips a test tagged `@subset/stagingGate` **and** `@limit/only-fips`.
+
+Asking for a subset is a single `--subset <name>`, on both the discovery and the execution side:
+
+```bash
+# Discovery: only report configs that hold a test in the subset
+node scripts/scout discover-playwright-configs --target ech --subset stagingGate --save
+
+# Execution: run only the tests in the subset
+node scripts/scout run-tests --location cloud --arch stateful --domain classic \
+  --subset stagingGate --config <plugin-path>/test/scout/ui/playwright.config.ts
+```
+
+Omitting the flag changes nothing, which is why existing pipelines are unaffected. With it, the target tag and the subset tag are composed into the one `--grep` Playwright accepts, so a test needs both to run. Configs left without a runnable test drop out of discovery entirely, so a pipeline that creates a deployment per config does not create one that would run nothing.
+
+Adding a new subset means adding its name to `SCOUT_TEST_SUBSET_VALUES` in `@kbn/scout-info` and its tag to `tags.subset`; tagging tests for an existing subset touches only the test files.
+
 #### Target attributes in test events and runtime statistics
 
 Every Scout test event records the attributes its run was executed under as `test_run.target.attributes`. `scout update-test-config-stats` groups runtime statistics by that attribute set, and `scout create-test-tracks` prefers statistics gathered under the attributes the lane is about to run with — a FIPS run is not a useful runtime prediction for a non-FIPS one, and vice versa.
