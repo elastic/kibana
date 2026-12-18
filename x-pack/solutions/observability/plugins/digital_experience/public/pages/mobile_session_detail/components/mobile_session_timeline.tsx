@@ -35,6 +35,7 @@ import {
 } from '../../../../common/mobile/sessions';
 import type { Formatters } from '../../../hooks/use_formatters';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
+import { FREEZE_KIND_LABELS } from '../../../labels';
 import { formatDurationMs } from '../../../utils/format_duration';
 
 const KIND_LABELS: Record<MobileSessionTimelineKind, string> = {
@@ -515,9 +516,7 @@ export function MobileSessionTimeline({
             );
             const badgeLabel =
               event.kind === 'freeze' && event.freezeKind
-                ? event.freezeKind === 'anr'
-                  ? 'ANR'
-                  : 'Hang'
+                ? FREEZE_KIND_LABELS[event.freezeKind]
                 : KIND_BADGE_LABELS[event.kind];
 
             return (

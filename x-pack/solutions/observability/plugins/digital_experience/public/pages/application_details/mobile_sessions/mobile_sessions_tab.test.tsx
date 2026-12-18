@@ -298,6 +298,49 @@ describe('MobileSessionsTab', () => {
     });
   });
 
+  describe('table', () => {
+    const HIDDEN_COLUMNS_KEY = 'xpack.digitalExperience.mobileSessions.hiddenColumns';
+
+    afterEach(() => {
+      localStorage.removeItem(HIDDEN_COLUMNS_KEY);
+      jest.restoreAllMocks();
+    });
+
+    it('shows the issues, duration and screens columns until the user picks others', () => {
+      renderTab();
+
+      expect(screen.getByText('Issues')).toBeInTheDocument();
+      expect(screen.getByText('Duration')).toBeInTheDocument();
+      expect(screen.queryByText('Install ID')).not.toBeInTheDocument();
+    });
+
+    it('keeps the columns the user hid, and shows the ones that were not hidden', () => {
+      // The hidden ones are stored, so a column added later shows up for a user who customized.
+      localStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify(['issues']));
+
+      renderTab();
+
+      expect(screen.queryByText('Issues')).not.toBeInTheDocument();
+      expect(screen.getByText('Install ID')).toBeInTheDocument();
+    });
+
+    it('opens the session in a new tab on a Shift, Ctrl or Cmd click, not in the app', () => {
+      const open = jest.spyOn(window, 'open').mockReturnValue(null);
+      renderTab();
+
+      fireEvent.click(screen.getByTestId('digitalExperienceMobileSessionRow-sess-crash-1234'), {
+        shiftKey: true,
+      });
+
+      expect(open).toHaveBeenCalledWith(
+        '/app/digital_experience/shop-ios/sessions/sess-crash-1234',
+        '_blank',
+        'noopener,noreferrer'
+      );
+      expect(navigateToUrl).not.toHaveBeenCalled();
+    });
+  });
+
   it('renders mobile triage KPIs (with distinct install users), hidden background count, and session row', () => {
     renderTab();
 
