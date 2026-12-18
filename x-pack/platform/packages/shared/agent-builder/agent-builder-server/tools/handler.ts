@@ -200,8 +200,8 @@ export interface ToolHandlerContext {
   runAs?: string;
   /**
    * Request timeout, in milliseconds, for the Elasticsearch queries the tool runs, from the
-   * `agentBuilder:toolQueryTimeout` space setting. Absent unless `agentBuilder:toolQueryTimeoutEnabled`
-   * is on, in which case the deployment's `elasticsearch.requestTimeout` applies.
+   * `agentBuilder:toolQueryTimeout` space setting. Absent while `agentBuilder:toolQueryTimeoutEnabled`
+   * is off; the deployment's `elasticsearch.requestTimeout` then applies.
    */
   toolQueryTimeoutMs?: number;
   /**
