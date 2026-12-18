@@ -11,6 +11,7 @@ import {
   OBSERVABLE_TYPE_HOSTNAME,
   OBSERVABLE_TYPE_IPV4,
 } from '@kbn/cases-plugin/common/constants';
+import type { ObservablePost } from '@kbn/cases-plugin/common/types/api';
 import type { Observable } from '@kbn/cases-plugin/common/types/domain';
 import { UserActionTypes } from '@kbn/cases-plugin/common/types/domain';
 import type { CasePersistedAttributes } from '@kbn/cases-plugin/server/common/types/case';
@@ -36,6 +37,17 @@ export const fieldIp: Observable = {
 };
 
 export const ipValues = (observables: Observable[]) => observables.map(({ value }) => value).sort();
+export const ipPost = (value: string, description: string | null = null): ObservablePost => ({
+  typeKey: OBSERVABLE_TYPE_IPV4.key,
+  value,
+  description,
+});
+export const typeIp = (caseId: string, value = TYPE_IP): ObservableToSeed => ({
+  id: `${caseId}-type-ip`,
+  typeKey: OBSERVABLE_TYPE_IPV4.key,
+  value,
+  createdAt: '2025-01-02T00:00:00.000Z',
+});
 export const limitMessage = (limit: number) => `Max ${limit} observables per case is allowed.`;
 export const hostnames = (caseId: string, count: number): ObservableToSeed[] =>
   Array.from({ length: count }, (_, i) => ({

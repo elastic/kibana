@@ -10,6 +10,7 @@ import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import {
+  MAX_BULK_CREATE_OBSERVABLES,
   MAX_OBSERVABLES_PER_CASE,
   MAX_STORED_OBSERVABLES_PER_CASE,
 } from '../../../common/constants';
@@ -20,6 +21,8 @@ import {
   type AddObservableRequest,
   type UpdateObservableRequest,
   type BulkAddObservablesRequest,
+  type BulkCreateObservablesRequest,
+  type BulkCreateObservablesResponse,
   type BulkDeleteObservablesRequest,
   type BulkGetObservablesRequest,
   type ObservablePost,
@@ -28,6 +31,8 @@ import {
   AddObservableRequestSchema,
   UpdateObservableRequestSchema,
   BulkAddObservablesRequestSchema,
+  BulkCreateObservablesRequestSchema,
+  BulkCreateObservablesResponseSchema,
   BulkDeleteObservablesRequestSchema,
   BulkGetObservablesRequestSchema,
 } from '../../../common/types/api';
@@ -46,12 +51,14 @@ import {
   validateChangedObservableLengths,
   validateDuplicatedObservablesInRequest,
   validateObservableTypeKeyExists,
+  validateObservableTypeKeysExist,
   validateObservableValue,
 } from '../validators';
 import { processObservables } from './utils';
 import { getObservableDedupeKey } from '../../../common/observables/get_observable_dedupe_key';
 import { emitObservablesAddedEvent } from './trigger_utils';
 import { addObservablesToType } from './add_observables_to_type';
+import { getSkippedObservables, type SkippedObservables } from './skipped_observables';
 
 const ensureUpdateAuthorized = async (
   authorization: PublicMethodsOf<Authorization>,
@@ -224,8 +231,9 @@ type ApplyObservablesResult =
       status: 'added';
       caseWithPatch: CaseSavedObjectTransformed;
       newlyAddedObservables: Observable[];
+      skipped: SkippedObservables;
     }
-  | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached' };
+  | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached'; skipped: SkippedObservables };
 
 /**
  * License-agnostic core that dedupes, caps, persists, and records a user action
@@ -239,7 +247,8 @@ type ApplyObservablesResult =
  * Skips both the patchCase write and the user action write when no new
  * observables were added (idempotency — avoids a no-op SO write on every
  * re-extraction of the same alert), and reports whether that was because
- * every observable was already stored or because the case is full.
+ * every observable was already stored or because the case is full. Either
+ * way, the result lists the inputs it skipped as repeats or over the limit.
  *
  * @param prefetchedCase - The case as a read returned it, with the owner the caller was authorized
  *   against, which saves a getCase round-trip. The add starts from it: a case that an import gave
@@ -259,7 +268,7 @@ export const applyObservablesToCase = async (
   } = clientArgs;
 
   if (observables.length === 0) {
-    return { status: 'skipped', reason: 'nothing_new' };
+    return { status: 'skipped', reason: 'nothing_new', skipped: { duplicates: [], overLimit: [] } };
   }
 
   if (clientArgs.config.observablesTypeWrites.enabled) {
@@ -293,8 +302,9 @@ export const applyObservablesToCase = async (
     });
   }
 
-  // Set by the last `compute` run, which is the one that decided there was nothing to write.
+  // Set by the last `compute` run, which is the one that wrote or decided there was nothing to write.
   let skipReason: 'nothing_new' | 'limit_reached' = 'nothing_new';
+  let skipped: SkippedObservables = { duplicates: [], overLimit: [] };
 
   const written = await writeObservablesWithRetry({
     caseId,
@@ -327,10 +337,11 @@ export const applyObservablesToCase = async (
 
       // Each object of the type repeats at most one candidate, so candidates beyond the ones that fit,
       // plus one per object and one more, cannot change what is added or why nothing is. This bounds
-      // the search however many values alert extraction supplies.
+      // the search however many values alert extraction supplies. It never cuts a bulk create, so
+      // that route can tell every repeat from an observable over the limit.
       const candidates = Array.from(incomingMap.values()).slice(
         0,
-        remainingCapacity + typeCount + 1
+        Math.max(remainingCapacity + typeCount + 1, MAX_BULK_CREATE_OBSERVABLES)
       );
 
       // The type is searched only when it holds objects, which it doesn't until a later release
@@ -344,6 +355,10 @@ export const applyObservablesToCase = async (
         (observable) => !heldInTypeKeys.has(toObservableKey(observable))
       );
       const newlyAddedObservables = newObservables.slice(0, remainingCapacity);
+      skipped = getSkippedObservables(observables, {
+        saved: new Set(newlyAddedObservables.map(toObservableKey)),
+        held: new Set([...existingKeys, ...heldInTypeKeys]),
+      });
 
       // Nothing new was added — skip both the patch write and the user action to
       // avoid a no-op SO write on every idempotent re-extraction (e.g. the same
@@ -361,7 +376,7 @@ export const applyObservablesToCase = async (
   });
 
   if (!written) {
-    return { status: 'skipped', reason: skipReason };
+    return { status: 'skipped', reason: skipReason, skipped };
   }
 
   const { retrievedCase, patchedCase, result: newlyAddedObservables } = written;
@@ -390,6 +405,7 @@ export const applyObservablesToCase = async (
       references: retrievedCase.references,
     },
     newlyAddedObservables,
+    skipped,
   };
 };
 
@@ -842,6 +858,82 @@ export const bulkAddObservables = async (
 
   emitObservablesAddedEvent(clientArgs, caseForEmit, observablesForEmit);
   return decodedCase;
+};
+
+/**
+ * Counts both stores from a new read of the case. A skipped add can decide from a read newer than
+ * its first one, when a conflict made it read the case again.
+ */
+const countObservables = async (
+  caseId: string,
+  { services: { caseService, observableService } }: CasesClientArgs
+): Promise<number> => {
+  const { attributes } = await caseService.getCase({ id: caseId });
+  return (
+    (attributes.observables ?? []).length + (await observableService.getter.countForCase(caseId))
+  );
+};
+
+/**
+ * Adds up to 1,000 observables and lists the ones it skipped as repeats or over the limit, instead
+ * of failing when it added none. Backs the internal bulk create route.
+ */
+export const bulkCreateObservables = async (
+  caseId: string,
+  params: BulkCreateObservablesRequest,
+  clientArgs: CasesClientArgs,
+  casesClient: CasesClient
+): Promise<BulkCreateObservablesResponse> => {
+  const {
+    services: { caseService, licensingService },
+    authorization,
+  } = clientArgs;
+
+  const hasPlatinumLicenseOrGreater = await licensingService.isAtLeastPlatinum();
+
+  if (!hasPlatinumLicenseOrGreater) {
+    throw Boom.forbidden(
+      'In order to assign observables to cases, you must be subscribed to an Elastic Platinum license'
+    );
+  }
+
+  licensingService.notifyUsage(LICENSING_CASE_OBSERVABLES_FEATURE);
+
+  // Checked before the write's error boundary, which would turn their 403, 404 and 400 into a 400.
+  const { observables } = decodeWithExcessOrThrowZod(BulkCreateObservablesRequestSchema)(params);
+  const retrievedCase = await caseService.getCase({ id: caseId });
+  await ensureUpdateAuthorized(authorization, retrievedCase);
+  await validateObservableTypeKeysExist(casesClient, {
+    caseOwner: retrievedCase.attributes.owner,
+    observableTypeKeys: observables.map(({ typeKey }) => typeKey),
+  });
+  observables.forEach(({ typeKey, value }) => validateObservableValue(typeKey, value));
+
+  // As in addObservable, the emit runs outside the boundary and after the response is decoded.
+  const { response, applied } = await (async () => {
+    const result = await applyObservablesToCase(caseId, observables, clientArgs, retrievedCase);
+    const totalObservables =
+      (result.status === 'added' ? result.caseWithPatch.attributes.total_observables : undefined) ??
+      (await countObservables(caseId, clientArgs));
+
+    return {
+      applied: result,
+      response: decodeOrThrowZod(BulkCreateObservablesResponseSchema)({
+        added: result.status === 'added' ? result.newlyAddedObservables : [],
+        skipped_duplicates: result.skipped.duplicates,
+        skipped_over_limit: result.skipped.overLimit,
+        total_observables: totalObservables,
+      }),
+    };
+  })().catch((error) => {
+    throw toObservableAddError(error);
+  });
+
+  if (applied.status === 'added') {
+    emitObservablesAddedEvent(clientArgs, applied.caseWithPatch, applied.newlyAddedObservables);
+  }
+
+  return response;
 };
 
 /**
