@@ -62,7 +62,7 @@ export const decodeBadgeName = (path: string): string => {
   }
 };
 
-const BADGE_LINK_PATTERN = /\[((?:\\.|[^\]\\])+)\]\((\w+):\/\/([^)]*)\)/g;
+export const BADGE_LINK_PATTERN = /\[((?:\\.|[^\]\\])+)\]\((\w+):\/\/([^)]*)\)/g;
 // Characters EUI's markdown parser (GFM mode) can backslash-escape.
 const ESCAPABLE_MARKDOWN_CHARACTERS = /[\\`*{}[\]()#+\-.!_>~|]/g;
 

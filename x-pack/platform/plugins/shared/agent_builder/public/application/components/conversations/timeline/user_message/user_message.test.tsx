@@ -127,6 +127,19 @@ describe('UserMessage', () => {
     expect(props.copyTarget).toBe('prompt');
   });
 
+  it('copies the readable text, not the badge links', () => {
+    render(
+      <UserMessage
+        input="[@Elastic AI Agent](mention://agent-1?kind=agent) hello"
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+      />
+    );
+
+    const [props] = MockResponseActions.mock.calls[0];
+    expect(props.content).toBe('@Elastic AI Agent hello');
+  });
+
   it("puts the current user's message on the right, the avatar after the name", () => {
     render(
       <UserMessage

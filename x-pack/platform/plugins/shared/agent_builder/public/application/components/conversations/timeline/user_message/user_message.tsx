@@ -28,6 +28,7 @@ import { ResponseActions } from '../response/response_actions';
 import { AttachmentReferences } from '../attachments/attachment_references';
 import { useResolvedAttachmentReferences } from '../attachments/use_resolved_attachment_references';
 import { UserMessageText } from './user_message_text';
+import { toReadableText } from './readable_message_text';
 import { UserMessageAvatar } from './user_message_avatar';
 import { AuthorHeader, MessageTime } from '../author_header';
 import {
@@ -198,7 +199,9 @@ export const UserMessage = ({
       )}
       {/* The footer row keeps its height while hidden, so nothing shifts on hover. */}
       <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">
-        {hasText && <ResponseActions content={input} isVisible copyTarget="prompt" />}
+        {hasText && (
+          <ResponseActions content={toReadableText(input)} isVisible copyTarget="prompt" />
+        )}
         <MessageTime startedAt={startedAt} />
       </div>
     </div>
