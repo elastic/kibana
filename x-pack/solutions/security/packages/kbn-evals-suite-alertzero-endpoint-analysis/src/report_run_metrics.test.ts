@@ -27,7 +27,7 @@ const step = (overrides: Record<string, unknown> = {}) =>
       },
     },
     ...overrides,
-  } as unknown as WorkflowStepExecutionDto);
+  }) as unknown as WorkflowStepExecutionDto;
 
 const scoreOf = async (name: string, metadata: Record<string, unknown>) => {
   const evaluator = analysisRunMetricEvaluators.find((candidate) => candidate.name === name);

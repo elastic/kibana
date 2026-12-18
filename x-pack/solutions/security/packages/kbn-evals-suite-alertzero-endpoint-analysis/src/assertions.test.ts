@@ -506,7 +506,7 @@ describe('AlertZero L4 durable proposal evidence', () => {
 describe('AlertZero persisted forensic attachments', () => {
   // The list route answers ListAttachmentsResponse: { results, total_token_estimate }.
   const response = (ids: string[]) =>
-    ({ results: ids.map((id) => ({ id })), total_token_estimate: 0 } as ListAttachmentsResponse);
+    ({ results: ids.map((id) => ({ id })), total_token_estimate: 0 }) as ListAttachmentsResponse;
 
   it('requires both the timeline and the IoC attachment for the investigation', () => {
     expect(() =>
