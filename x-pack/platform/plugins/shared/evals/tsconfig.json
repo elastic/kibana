@@ -56,6 +56,10 @@
     "@kbn/std",
     "@kbn/repo-info",
     "@kbn/ui-callout",
-    "@kbn/core-http-browser-mocks"
+    "@kbn/charts-theme",
+    "@kbn/core-http-browser-mocks",
+    "@kbn/app-header",
+    "@kbn/ui-ai-components",
+    "@kbn/agent-builder-common"
   ]
 }
