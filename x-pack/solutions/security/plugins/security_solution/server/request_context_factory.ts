@@ -37,6 +37,7 @@ import { getApiKeyManager as getApiKeyManagerPrivilegedUserMonitoring } from './
 import { monitoringEntitySourceType } from './lib/entity_analytics/privilege_monitoring/saved_objects';
 import { getSiemMigrationClients } from './lib/siem_migrations';
 import { calculateRulesAuthz } from './lib/detection_engine/rule_management/authz';
+import { createOsqueryResponseActionCheckers } from './endpoint/services/actions/utils/osquery_response_action_checkers';
 
 export interface IRequestContextFactory {
   create(
@@ -96,6 +97,9 @@ export class RequestContextFactory implements IRequestContextFactory {
     );
 
     const getSpaceId = (): string => request.spaceId;
+
+    // `osquery` is an optional plugin: the checkers fail closed when it is unavailable.
+    const osqueryCheckers = createOsqueryResponseActionCheckers(plugins.osquery);
 
     const getInternalSoClient = memoize(() =>
       coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(getSpaceId())
@@ -158,11 +162,10 @@ export class RequestContextFactory implements IRequestContextFactory {
 
       getEndpointService: () => endpointAppContextService,
 
-      getCheckOsqueryResponseActionAuthz: () => (params) =>
-        plugins.osquery.checkResponseActionAuthz(request, params),
+      getCheckOsqueryResponseActionAuthz: () => osqueryCheckers.getAuthzChecker(request),
 
-      getCheckOsqueryResponseActionCapabilities: () => (params) =>
-        plugins.osquery.checkResponseActionCapabilities(request, params),
+      getCheckOsqueryResponseActionCapabilities: () =>
+        osqueryCheckers.getCapabilityChecker(request),
 
       getConfig: () => config,
 

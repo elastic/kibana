@@ -184,6 +184,13 @@ export interface ValidateRuleResponseActionsOptions<
    * scripts have since changed.
    */
   skipRunscriptPayloadValidation?: boolean;
+  /**
+   * Skip the privilege/capability re-check of *retained* (unchanged) response actions. Only for
+   * writes that cannot change what the rule's actions fire against, e.g. a read-auth edit that only
+   * touches exception lists, investigation fields or the investigation guide. Added, changed and
+   * removed actions are still fully validated.
+   */
+  skipRetainedResponseActionsAuthz?: boolean;
 }
 
 /**
@@ -201,6 +208,7 @@ export const validateRuleResponseActions = async <
   checkOsqueryResponseActionAuthz,
   checkOsqueryResponseActionCapabilities,
   skipRunscriptPayloadValidation,
+  skipRetainedResponseActionsAuthz = false,
 }: ValidateRuleResponseActionsOptions<T>): Promise<void> => {
   const logger = endpointService.createLogger('validateRuleResponseActions');
   const existingRuleResponseActions = existingRule?.params?.responseActions;
@@ -248,11 +256,9 @@ export const validateRuleResponseActions = async <
   // PRIVILEGE/CAPABILITY-only re-check (no payload re-validation): a write that leaves the action
   // object untouched can still change what hosts/processes it fires against (via query, index,
   // schedule, enabled, ...), which is a *use* of the action and must be authorized.
-  const retainedActions = excessOccurrences(
-    normalizedPayloadActions,
-    addedOrChangedActions,
-    isEqual
-  );
+  const retainedActions = skipRetainedResponseActionsAuthz
+    ? []
+    : excessOccurrences(normalizedPayloadActions, addedOrChangedActions, isEqual);
   const responseActionsToValidate = [...addedOrChangedActions, ...removedActions];
   // `excessOccurrences` returns the source objects themselves, so membership here identifies
   // the removed *occurrence*. A value check cannot: for `[A, A] -> [A]` the removed copy still

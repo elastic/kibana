@@ -22,7 +22,7 @@ import { invariant } from '../../../../../../common/utils/invariant';
 import type { MlAuthz } from '../../../../machine_learning/authz';
 import { throwAuthzError } from '../../../../machine_learning/validation';
 import type { RuleAlertType } from '../../../rule_schema';
-import { throwDryRunError } from './dry_run';
+import { DryRunError, throwDryRunError } from './dry_run';
 import { isIndexPatternsBulkEditAction } from './utils';
 
 interface BulkActionsValidationArgs {
@@ -33,6 +33,44 @@ interface BulkActionsValidationArgs {
 interface BulkEnableDisableActionValidationArgs extends BulkActionsValidationArgs {
   rulesAuthz: DetectionRulesAuthz;
 }
+
+/**
+ * Authorizes a rule's response actions for a dry run. Rejects with a 403 when the user lacks a
+ * response-action privilege; any other rejection (e.g. 400 for an invalid payload) is also possible.
+ */
+export type ValidateResponseActionsAuthz = (rule: RuleAlertType) => Promise<void>;
+
+interface BulkEnableActionValidationArgs extends BulkEnableDisableActionValidationArgs {
+  /**
+   * Validates the rule's persisted response actions the way the live enable does (Alerting
+   * re-authorizes persisted params before activating a rule). Optional so callers that don't run a
+   * dry run can skip it: the live path already enforces it.
+   */
+  validateResponseActionsAuthz?: ValidateResponseActionsAuthz;
+}
+
+/**
+ * Runs response-action validation for a dry run. Only a 403 is reported as
+ * `USER_INSUFFICIENT_RULE_PRIVILEGES`; other errors (invalid payload, unexpected failures) are
+ * rethrown as-is so they are not mislabelled as a privilege problem.
+ */
+const dryRunValidateResponseActions = async (
+  validateResponseActionsAuthz: ValidateResponseActionsAuthz,
+  rule: RuleAlertType
+): Promise<void> => {
+  try {
+    await validateResponseActionsAuthz(rule);
+  } catch (error) {
+    if (error?.statusCode === 403) {
+      throw new DryRunError(
+        error.message,
+        BulkActionsDryRunErrCodeEnum.USER_INSUFFICIENT_RULE_PRIVILEGES,
+        403
+      );
+    }
+    throw error;
+  }
+};
 
 interface BulkManualRunActionValidationArgs extends BulkActionsValidationArgs {
   rulesAuthz: DetectionRulesAuthz;
@@ -88,13 +126,18 @@ export const validateBulkEnableRule = async ({
   rule,
   mlAuthz,
   rulesAuthz,
-}: BulkEnableDisableActionValidationArgs) => {
+  validateResponseActionsAuthz,
+}: BulkEnableActionValidationArgs) => {
   await throwMlAuthError(mlAuthz, rule.params.type);
   await throwDryRunError(
     () =>
       invariant(rulesAuthz.canEnableDisableRules, 'User does not have permission to enable rules'),
     BulkActionsDryRunErrCodeEnum.USER_INSUFFICIENT_RULE_PRIVILEGES
   );
+
+  if (validateResponseActionsAuthz) {
+    await dryRunValidateResponseActions(validateResponseActionsAuthz, rule);
+  }
 };
 
 /**
@@ -235,7 +278,7 @@ interface DryRunBulkEditBulkActionsValidationArgs {
    * authorizer; the dry run mirrors it here so dry run and live agree. Rejects with a 403 when
    * unauthorized. Optional so callers without endpoint context (e.g. tests) can skip it.
    */
-  validateResponseActionsAuthz?: (rule: RuleAlertType) => Promise<void>;
+  validateResponseActionsAuthz?: ValidateResponseActionsAuthz;
 }
 
 /**
@@ -260,10 +303,7 @@ export const dryRunValidateBulkEditRule = async ({
 
   // Retained response actions must stay authorized (parity with the live bulk-edit path).
   if (validateResponseActionsAuthz) {
-    await throwDryRunError(
-      () => validateResponseActionsAuthz(rule),
-      BulkActionsDryRunErrCodeEnum.USER_INSUFFICIENT_RULE_PRIVILEGES
-    );
+    await dryRunValidateResponseActions(validateResponseActionsAuthz, rule);
   }
 
   // if rule is machine_learning, index pattern action can't be applied to it

@@ -198,7 +198,7 @@ describe('Rules Endpoint response actions validators', () => {
       // A kill-process action that is RETAINED unchanged must not re-run payload validation, so a
       // config that would fail payload validation on add/change does not brick an unrelated edit.
       endpointAuthz.canKillProcess = true;
-      const retained = { command: 'kill-process', config: { overwrite: true } };
+      const retained = { command: 'kill-process' as const, config: { overwrite: true } };
       rulePayload.response_actions = [createRulePayloadResponseActionMock({ params: retained })];
       existingRule.params.responseActions = [
         { actionTypeId: '.endpoint', params: retained } as RuleResponseAction,

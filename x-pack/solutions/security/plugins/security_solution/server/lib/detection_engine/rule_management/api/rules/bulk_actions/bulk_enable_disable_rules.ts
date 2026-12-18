@@ -15,6 +15,7 @@ import type { RuleAlertType } from '../../../../rule_schema';
 import {
   validateBulkDisableRule,
   validateBulkEnableRule,
+  type ValidateResponseActionsAuthz,
 } from '../../../logic/bulk_actions/validations';
 
 interface BulkEnableDisableRulesArgs {
@@ -24,6 +25,11 @@ interface BulkEnableDisableRulesArgs {
   rulesClient: RulesClient;
   mlAuthz: MlAuthz;
   rulesAuthz: DetectionRulesAuthz;
+  /**
+   * Enable only: validates each rule's persisted response actions, as the live enable does. Pass it
+   * for dry runs so they report the rules the live enable would reject.
+   */
+  validateResponseActionsAuthz?: ValidateResponseActionsAuthz;
 }
 
 interface BulkEnableDisableRulesOutcome {
@@ -38,6 +44,7 @@ export const bulkEnableDisableRules = async ({
   action: operation,
   mlAuthz,
   rulesAuthz,
+  validateResponseActionsAuthz,
 }: BulkEnableDisableRulesArgs): Promise<BulkEnableDisableRulesOutcome> =>
   withSecuritySpan(
     {
@@ -53,7 +60,12 @@ export const bulkEnableDisableRules = async ({
         rules.map(async (rule) => {
           try {
             if (operation === 'enable') {
-              await validateBulkEnableRule({ mlAuthz, rule, rulesAuthz });
+              await validateBulkEnableRule({
+                mlAuthz,
+                rule,
+                rulesAuthz,
+                validateResponseActionsAuthz,
+              });
             } else {
               await validateBulkDisableRule({ mlAuthz, rule, rulesAuthz });
             }

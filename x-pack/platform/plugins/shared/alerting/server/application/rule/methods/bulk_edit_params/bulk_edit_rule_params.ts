@@ -109,6 +109,7 @@ async function updateRuleParamsInMemory<Params extends RuleParams>({
       paramsModifier,
       shouldInvalidateApiKeys,
       shouldIncrementRevision,
+      isReadAuthParamsEdit: true,
       updateAttributesFn: async ({ domainRule, ruleActions }) => {
         const result = await getUpdatedParamAttributesFromOperations({
           operations,

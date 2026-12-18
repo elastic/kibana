@@ -62,6 +62,8 @@ export interface UpdateRuleInMemoryOpts<Params extends RuleParams> {
   paramsModifier?: ParamsModifier<Params>;
   shouldIncrementRevision?: ShouldIncrementRevision<Params>;
   hasMigratedLegacyActions?: boolean;
+  /** Set by `bulkEditRuleParamsWithReadAuth`; forwarded to the rule type's params authorizer. */
+  isReadAuthParamsEdit?: boolean;
 }
 
 export async function updateRuleInMemory<Params extends RuleParams>(
@@ -79,6 +81,7 @@ export async function updateRuleInMemory<Params extends RuleParams>(
     shouldInvalidateApiKeys,
     shouldIncrementRevision = () => true,
     hasMigratedLegacyActions = false,
+    isReadAuthParamsEdit,
   }: UpdateRuleInMemoryOpts<Params>
 ): Promise<void> {
   context.logger.info(`Updating rule in memory for rule: ${rule.id}`);
@@ -161,6 +164,7 @@ export async function updateRuleInMemory<Params extends RuleParams>(
   await authorizeRuleTypeParams(validatedMutatedAlertTypeParams, ruleType.authorize?.params, {
     request: context.request,
     previousParams: rule.attributes.params,
+    isReadAuthParamsEdit,
   });
 
   const {

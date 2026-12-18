@@ -218,6 +218,12 @@ export interface RuleTypeParamsValidator<Params extends RuleTypeParams> {
 export interface RuleTypeParamsAuthorizerContext<Params extends RuleTypeParams> {
   request: KibanaRequest;
   previousParams?: Params;
+  /**
+   * `true` when the write is a `bulkEditRuleParamsWithReadAuth` edit: only params change (no
+   * schedule, enabled state, actions or API key), and only the params that read-auth callers may
+   * edit. Lets the authorizer skip checks that only matter when the rule's targeting can change.
+   */
+  isReadAuthParamsEdit?: boolean;
 }
 
 /**

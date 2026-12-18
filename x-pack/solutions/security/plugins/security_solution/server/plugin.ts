@@ -42,6 +42,7 @@ import { endpointPackagePoliciesStatsSearchStrategyProvider } from './search_str
 import { turnOffPolicyProtectionsIfNotSupported } from './endpoint/migrations/turn_off_policy_protections';
 import { endpointSearchStrategyProvider } from './search_strategy/endpoint';
 import { getScheduleNotificationResponseActionsService } from './lib/detection_engine/rule_response_actions/schedule_notification_response_actions';
+import { createOsqueryResponseActionCheckers } from './endpoint/services/actions/utils/osquery_response_action_checkers';
 import { registerAlertUpdateAuthorizationAudit } from './lib/detection_engine/routes/common/operations/audit_alert_update_authz';
 import { registerExportProviderKeyAuthorizationAudit } from './endpoint/routes/policy/export_provider_key_authz_audit';
 import {
@@ -635,18 +636,12 @@ export class Plugin implements ISecuritySolutionPlugin {
       secondaryAlias: undefined,
     });
 
-    const osquery = plugins.osquery;
-    const getOsqueryResponseActionsAuthzChecker: CreateSecurityRuleTypeWrapperProps['getOsqueryResponseActionsAuthzChecker'] =
-      osquery
-        ? (request) => (actionParams) =>
-            osquery?.checkResponseActionAuthz(request, actionParams) ?? Promise.resolve()
-        : undefined;
-
-    const getOsqueryResponseActionsCapabilityChecker: CreateSecurityRuleTypeWrapperProps['getOsqueryResponseActionsCapabilityChecker'] =
-      osquery
-        ? (request) => (actionParams) =>
-            osquery?.checkResponseActionCapabilities(request, actionParams) ?? Promise.resolve()
-        : undefined;
+    // `osquery` is an optional plugin: the checkers fail closed (403) when it is unavailable, so a
+    // rule carrying an osquery response action is never written without its privileges verified.
+    const {
+      getAuthzChecker: getOsqueryResponseActionsAuthzChecker,
+      getCapabilityChecker: getOsqueryResponseActionsCapabilityChecker,
+    } = createOsqueryResponseActionCheckers(plugins.osquery);
 
     // Resolves the acting user's detection-rules authorization for a request.
     const getRulesAuthz: CreateSecurityRuleTypeWrapperProps['getRulesAuthz'] = async (request) => {

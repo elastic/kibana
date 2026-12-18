@@ -6,7 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
-import { isEqual } from 'lodash';
+import { isEqual, isUndefined, omit, omitBy } from 'lodash';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { RuleTypeParamsAuthorizer } from '@kbn/alerting-plugin/server';
 import { transformAlertToRuleResponseAction } from '../../../../../common/detection_engine/transform_actions';
@@ -57,11 +57,12 @@ export const createSecurityRuleParamsAuthorizer = <TParams extends RuleParams>({
   getOsqueryResponseActionsAuthzChecker,
   getOsqueryResponseActionsCapabilityChecker,
 }: CreateSecurityRuleParamsAuthorizerDeps): RuleTypeParamsAuthorizer<TParams> => ({
-  authorize: async (params, { request, previousParams }) => {
+  authorize: async (params, { request, previousParams, isReadAuthParamsEdit }) => {
     await authorizeResponseActions({
       params,
       previousParams,
       request,
+      isReadAuthParamsEdit,
       endpointAppContextService,
       getOsqueryResponseActionsAuthzChecker,
       getOsqueryResponseActionsCapabilityChecker,
@@ -81,10 +82,12 @@ const authorizeResponseActions = async <TParams extends RuleParams>({
   endpointAppContextService,
   getOsqueryResponseActionsAuthzChecker,
   getOsqueryResponseActionsCapabilityChecker,
+  isReadAuthParamsEdit = false,
 }: {
   params: TParams;
   previousParams: TParams | undefined;
   request: KibanaRequest;
+  isReadAuthParamsEdit?: boolean;
   endpointAppContextService: EndpointAppContextService;
   getOsqueryResponseActionsAuthzChecker?: (
     request: KibanaRequest
@@ -116,6 +119,13 @@ const authorizeResponseActions = async <TParams extends RuleParams>({
         : null,
       checkOsqueryResponseActionAuthz: getOsqueryResponseActionsAuthzChecker?.(request),
       checkOsqueryResponseActionCapabilities: getOsqueryResponseActionsCapabilityChecker?.(request),
+      // A read-auth edit that only adds exception lists or annotates the rule (investigation
+      // fields, guide) cannot widen what its response actions fire against, so retained actions are
+      // not re-authorized. Those fields have their own capability gate in
+      // `authorizeReadAuthParamFields`. Dropping or replacing an exception list can widen it, so
+      // that still re-authorizes retained actions.
+      skipRetainedResponseActionsAuthz:
+        isReadAuthParamsEdit && cannotWidenResponseActionTargets(params, previousParams),
     });
   } catch (err) {
     // Preserve the HTTP status code (403 for authz failures, 400 for invalid
@@ -130,6 +140,46 @@ const authorizeResponseActions = async <TParams extends RuleParams>({
     const statusCode = typeof err.statusCode === 'number' ? err.statusCode : 400;
     throw new Boom.Boom(err.message, { statusCode });
   }
+};
+
+/**
+ * Params `bulkEditRuleParamsWithReadAuth` may set. `ruleSource` is recomputed for prebuilt rules
+ * (customization tracking) and does not affect what a rule's response actions fire against.
+ */
+const READ_AUTH_EDITABLE_PARAMS: string[] = [
+  ...READ_AUTH_PARAM_FIELDS.map(({ param }) => param),
+  'ruleSource',
+];
+
+const withoutReadAuthEditableParams = (params: RuleParams) =>
+  omitBy(omit(params, READ_AUTH_EDITABLE_PARAMS), isUndefined);
+
+/**
+ * `true` when the write cannot widen what the rule's response actions fire against:
+ * - every param outside {@link READ_AUTH_EDITABLE_PARAMS} is unchanged (defense in depth for
+ *   `isReadAuthParamsEdit`: a read-auth write that somehow changed any other param is treated as a
+ *   regular edit), and
+ * - every previous exception list is kept. Adding a list only narrows; dropping or replacing one
+ *   can widen the rule's matches, so it is treated as a regular edit.
+ */
+const cannotWidenResponseActionTargets = <TParams extends RuleParams>(
+  params: TParams,
+  previousParams: TParams | undefined
+): boolean => {
+  if (previousParams === undefined) {
+    return false;
+  }
+
+  if (
+    !isEqual(withoutReadAuthEditableParams(params), withoutReadAuthEditableParams(previousParams))
+  ) {
+    return false;
+  }
+
+  const nextExceptionLists = params.exceptionsList ?? [];
+  return (previousParams.exceptionsList ?? []).every((previousList) =>
+    nextExceptionLists.some((nextList) => isEqual(nextList, previousList))
+  );
 };
 
 /**

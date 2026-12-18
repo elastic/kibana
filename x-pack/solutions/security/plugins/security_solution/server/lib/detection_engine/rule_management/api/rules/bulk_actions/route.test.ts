@@ -30,6 +30,7 @@ import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/de
 import { DETECTION_RULE_DUPLICATE_EVENT } from '../../../../../telemetry/event_based/events';
 import { analyticsServiceMock } from '@kbn/core/server/mocks';
 import { createMockEndpointAppContextService } from '../../../../../../endpoint/mocks';
+import { getEndpointAuthzInitialStateMock } from '../../../../../../../common/endpoint/service/authz/mocks';
 import { validateRuleResponseActions as _validateRuleResponseActions } from '../../../../../../endpoint/services';
 import { duplicateExceptions as _duplicateExceptions } from '../../../logic/actions/duplicate_exceptions';
 
@@ -1295,6 +1296,88 @@ describe('Perform bulk action route', () => {
         },
       })
     );
+  });
+
+  describe('dry run of rules carrying a response action the user is not authorized for', () => {
+    const ruleWithIsolateAction = {
+      ...mockRule,
+      params: {
+        ...mockRule.params,
+        responseActions: [
+          { actionTypeId: '.endpoint' as const, params: { command: 'isolate', comment: '' } },
+        ],
+      },
+    };
+
+    beforeEach(() => {
+      clients.rulesClient.find.mockResolvedValue({
+        ...getFindResultWithSingleHit(),
+        data: [ruleWithIsolateAction],
+      });
+      bulkGetRulesMock.mockResolvedValue({ rules: [ruleWithIsolateAction], errors: [] });
+      context.securitySolution.getEndpointAuthz.mockResolvedValue(
+        getEndpointAuthzInitialStateMock({ canIsolateHost: false })
+      );
+    });
+
+    const expectInsufficientPrivilegesError = (body: unknown) =>
+      expect(body).toEqual(
+        expect.objectContaining({
+          attributes: expect.objectContaining({
+            errors: [
+              expect.objectContaining({
+                message: 'User is not authorized to create/update isolate response action',
+                err_code: BulkActionsDryRunErrCodeEnum.USER_INSUFFICIENT_RULE_PRIVILEGES,
+                status_code: 403,
+              }),
+            ],
+          }),
+        })
+      );
+
+    it('reports a bulk edit of a rule with a retained response action as a privilege error', async () => {
+      const response = await server.inject(
+        { ...getBulkActionEditRequest(), query: { dry_run: 'true' } },
+        requestContextMock.convertContext(context)
+      );
+
+      expectInsufficientPrivilegesError(response.body);
+      expect(clients.rulesClient.bulkEdit).not.toHaveBeenCalled();
+    });
+
+    it('reports a bulk enable of a rule with a response action as a privilege error', async () => {
+      const response = await server.inject(
+        {
+          ...getBulkDisableRuleActionRequest(),
+          body: { ...getBulkDisableRuleActionSchemaMock(), action: BulkActionTypeEnum.enable },
+          query: { dry_run: 'true' },
+        },
+        requestContextMock.convertContext(context)
+      );
+
+      expectInsufficientPrivilegesError(response.body);
+      expect(clients.rulesClient.bulkEnableRules).not.toHaveBeenCalled();
+    });
+
+    it('leaves the live bulk enable to the Alerting params authorizer', async () => {
+      clients.rulesClient.bulkEnableRules.mockResolvedValue({
+        rules: [ruleWithIsolateAction],
+        errors: [],
+        total: 1,
+        taskIdsFailedToBeEnabled: [],
+      });
+
+      await server.inject(
+        {
+          ...getBulkDisableRuleActionRequest(),
+          body: { ...getBulkDisableRuleActionSchemaMock(), action: BulkActionTypeEnum.enable },
+        },
+        requestContextMock.convertContext(context)
+      );
+
+      expect(validateRuleResponseActionsMock).not.toHaveBeenCalled();
+      expect(clients.rulesClient.bulkEnableRules).toHaveBeenCalled();
+    });
   });
 });
 

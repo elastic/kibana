@@ -32,6 +32,8 @@ import type {
   SecuritySolutionRequestHandlerContextMock,
 } from '../../../../routes/__mocks__/request_context';
 import { createMockEndpointAppContextService } from '../../../../../../endpoint/mocks';
+import { getEndpointAuthzInitialStateMock } from '../../../../../../../common/endpoint/service/authz/mocks';
+import { ResponseActionTypesEnum } from '../../../../../../../common/api/detection_engine';
 
 describe('Patch rule route', () => {
   let server: ReturnType<typeof serverMock.create>;
@@ -247,6 +249,70 @@ describe('Patch rule route', () => {
       expect(result.badRequest).toHaveBeenCalledWith(
         expect.stringContaining('from: Failed to parse date-math expression')
       );
+    });
+  });
+
+  describe('rule containing a retained response action', () => {
+    beforeEach(() => {
+      clients.rulesClient.find.mockResolvedValue({
+        page: 1,
+        perPage: 1,
+        total: 1,
+        data: [
+          getRuleMock({
+            ...getQueryRuleParams(),
+            responseActions: [
+              {
+                actionTypeId: ResponseActionTypesEnum['.endpoint'],
+                params: { command: 'isolate', comment: '' },
+              },
+            ],
+          }),
+        ],
+      });
+    });
+
+    const patchKeepingIsolateAction = () =>
+      requestMock.create({
+        method: 'patch',
+        path: DETECTION_ENGINE_RULES_URL,
+        body: {
+          ...getPatchRulesSchemaMock(),
+          query: 'host.name: changed',
+          response_actions: [
+            { action_type_id: '.endpoint', params: { command: 'isolate', comment: '' } },
+          ],
+        },
+      });
+
+    test('fails with a 403 when the user lacks the isolate privilege', async () => {
+      context.securitySolution.getEndpointAuthz.mockResolvedValue(
+        getEndpointAuthzInitialStateMock({ canIsolateHost: false })
+      );
+
+      const response = await server.inject(
+        patchKeepingIsolateAction(),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(403);
+      expect(response.body.message).toEqual(
+        'User is not authorized to create/update isolate response action'
+      );
+      expect(clients.detectionRulesClient.patchRule).not.toHaveBeenCalled();
+    });
+
+    test('succeeds when the user has the isolate privilege', async () => {
+      context.securitySolution.getEndpointAuthz.mockResolvedValue(
+        getEndpointAuthzInitialStateMock({ canIsolateHost: true })
+      );
+
+      const response = await server.inject(
+        patchKeepingIsolateAction(),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(200);
     });
   });
 });

@@ -150,6 +150,194 @@ describe('createSecurityRuleParamsAuthorizer', () => {
       });
     });
 
+    describe('retained osquery response actions', () => {
+      const retainedOsqueryAction = (): RuleResponseAction =>
+        ({
+          actionTypeId: '.osquery',
+          params: { savedQueryId: 'deleted-saved-query' },
+        }) as RuleResponseAction;
+
+      it('re-authorizes with the capability-only checker, not the full checker', async () => {
+        // The full checker resolves the saved query, which no longer exists. An unrelated edit must
+        // still succeed, which also proves the unchanged action is classified as retained.
+        const fullCheck = jest.fn().mockRejectedValue(
+          Object.assign(new Error('saved query not found'), { statusCode: 400 })
+        );
+        const capabilityCheck = jest.fn().mockResolvedValue(undefined);
+        const getOsqueryResponseActionsCapabilityChecker = jest
+          .fn()
+          .mockReturnValue(capabilityCheck);
+
+        await expect(
+          buildAuthorizer({
+            getOsqueryResponseActionsAuthzChecker: () => fullCheck,
+            getOsqueryResponseActionsCapabilityChecker,
+          }).authorize(
+            paramsWith({
+              responseActions: [retainedOsqueryAction()],
+              query: 'host.name: changed',
+            } as Partial<RuleParams>),
+            { request, previousParams: paramsWithResponseActions([retainedOsqueryAction()]) }
+          )
+        ).resolves.toBeUndefined();
+
+        expect(getOsqueryResponseActionsCapabilityChecker).toHaveBeenCalledWith(request);
+        expect(capabilityCheck).toHaveBeenCalledWith(
+          expect.objectContaining({ saved_query_id: 'deleted-saved-query' })
+        );
+        expect(fullCheck).not.toHaveBeenCalled();
+      });
+
+      it('throws a 403 Boom error when the capability-only checker rejects', async () => {
+        const capabilityError = Object.assign(new Error('not authorized for osquery'), {
+          statusCode: 403,
+        });
+
+        const error = await buildAuthorizer({
+          getOsqueryResponseActionsCapabilityChecker: () =>
+            jest.fn().mockRejectedValue(capabilityError),
+        })
+          .authorize(paramsWithResponseActions([retainedOsqueryAction()]), {
+            request,
+            previousParams: paramsWithResponseActions([retainedOsqueryAction()]),
+          })
+          .catch((e) => e);
+
+        expect(Boom.isBoom(error)).toBe(true);
+        expect(error.output.statusCode).toBe(403);
+        expect(error.message).toBe('not authorized for osquery');
+      });
+    });
+
+    describe('read-auth params edits', () => {
+      const exceptionList = {
+        id: 'list-1',
+        list_id: 'list-1',
+        type: 'rule_default',
+        namespace_type: 'single',
+      };
+
+      beforeEach(() => {
+        endpointAppContextService.getEndpointAuthz.mockResolvedValue(
+          getEndpointAuthzInitialStateMock({ canIsolateHost: false })
+        );
+      });
+
+      it('does not re-authorize retained response actions when only read-auth params change', async () => {
+        // Adding a rule exception can only narrow what the isolate action fires against, so a user
+        // with exceptions privileges but no isolate privilege can still add one.
+        const responseActions = [isolateResponseAction()];
+        const previousParams = paramsWithResponseActions(responseActions);
+
+        await expect(
+          buildAuthorizer().authorize(
+            paramsWith({
+              responseActions,
+              exceptionsList: [...previousParams.exceptionsList, exceptionList],
+              note: 'updated guide',
+            } as Partial<RuleParams>),
+            { request, previousParams, isReadAuthParamsEdit: true }
+          )
+        ).resolves.toBeUndefined();
+      });
+
+      it('re-authorizes retained response actions when a read-auth edit changes any other param', async () => {
+        const responseActions = [isolateResponseAction()];
+
+        await expect(
+          buildAuthorizer().authorize(
+            paramsWith({
+              responseActions,
+              exceptionsList: [exceptionList],
+              query: 'host.name: changed',
+            } as Partial<RuleParams>),
+            {
+              request,
+              previousParams: paramsWithResponseActions(responseActions),
+              isReadAuthParamsEdit: true,
+            }
+          )
+        ).rejects.toThrow('User is not authorized to create/update isolate response action');
+      });
+
+      it('re-authorizes retained response actions when a read-auth edit drops an exception list', async () => {
+        // Removing an exception can widen what the isolate action fires against.
+        const responseActions = [isolateResponseAction()];
+        const otherExceptionList = { ...exceptionList, id: 'list-2', list_id: 'list-2' };
+
+        await expect(
+          buildAuthorizer().authorize(
+            paramsWith({
+              responseActions,
+              exceptionsList: [otherExceptionList],
+            } as Partial<RuleParams>),
+            {
+              request,
+              previousParams: paramsWith({
+                responseActions,
+                exceptionsList: [exceptionList],
+              } as Partial<RuleParams>),
+              isReadAuthParamsEdit: true,
+            }
+          )
+        ).rejects.toThrow('User is not authorized to create/update isolate response action');
+      });
+
+      it('does not re-authorize retained response actions when a read-auth edit keeps every exception list', async () => {
+        const responseActions = [isolateResponseAction()];
+        const otherExceptionList = { ...exceptionList, id: 'list-2', list_id: 'list-2' };
+
+        await expect(
+          buildAuthorizer().authorize(
+            paramsWith({
+              responseActions,
+              exceptionsList: [exceptionList, otherExceptionList],
+            } as Partial<RuleParams>),
+            {
+              request,
+              previousParams: paramsWith({
+                responseActions,
+                exceptionsList: [exceptionList],
+              } as Partial<RuleParams>),
+              isReadAuthParamsEdit: true,
+            }
+          )
+        ).resolves.toBeUndefined();
+      });
+
+      it('re-authorizes retained response actions on a regular edit of read-auth params', async () => {
+        // Without `isReadAuthParamsEdit` the write may also change the schedule or enabled state,
+        // which the authorizer cannot see, so the retained action is re-checked.
+        const responseActions = [isolateResponseAction()];
+
+        await expect(
+          buildAuthorizer().authorize(
+            paramsWith({
+              responseActions,
+              exceptionsList: [exceptionList],
+            } as Partial<RuleParams>),
+            { request, previousParams: paramsWithResponseActions(responseActions) }
+          )
+        ).rejects.toThrow('User is not authorized to create/update isolate response action');
+      });
+
+      it('still fully validates a response action added by a read-auth edit', async () => {
+        await expect(
+          buildAuthorizer().authorize(
+            paramsWith({
+              responseActions: [isolateResponseAction()],
+              exceptionsList: [exceptionList],
+            } as Partial<RuleParams>),
+            {
+              request,
+              previousParams: paramsWithResponseActions([]),
+              isReadAuthParamsEdit: true,
+            }
+          )
+        ).rejects.toThrow('User is not authorized to create/update isolate response action');
+      });
+    });
+
     it('uses the request-scoped osquery authz checker for osquery response actions', async () => {
       const osqueryCheck = jest.fn().mockResolvedValue(undefined);
       const getOsqueryResponseActionsAuthzChecker = jest.fn().mockReturnValue(osqueryCheck);

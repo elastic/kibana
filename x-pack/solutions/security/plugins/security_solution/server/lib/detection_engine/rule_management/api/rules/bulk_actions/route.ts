@@ -309,6 +309,24 @@ export const performBulkActionRoute = (
                 action: 'enable',
                 mlAuthz,
                 rulesAuthz,
+                // The live enable re-authorizes persisted params in Alerting (full validation, no
+                // previous params). Mirror that in the dry run so it reports the same rejections.
+                validateResponseActionsAuthz: isDryRun
+                  ? (ruleToCheck) =>
+                      validateRuleResponseActions({
+                        rulePayload: {
+                          response_actions: (ruleToCheck.params.responseActions ?? []).map(
+                            transformAlertToRuleResponseAction
+                          ),
+                        },
+                        existingRule: null,
+                        endpointAuthz,
+                        endpointService,
+                        spaceId,
+                        checkOsqueryResponseActionAuthz:
+                          ctx.securitySolution.getCheckOsqueryResponseActionAuthz(),
+                      })
+                  : undefined,
               });
               errors.push(...bulkActionErrors);
               updated = updatedRules;

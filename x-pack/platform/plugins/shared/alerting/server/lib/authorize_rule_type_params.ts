@@ -5,8 +5,11 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
-import type { RuleTypeParams, RuleTypeParamsAuthorizer } from '../types';
+import type {
+  RuleTypeParams,
+  RuleTypeParamsAuthorizer,
+  RuleTypeParamsAuthorizerContext,
+} from '../types';
 
 /**
  * Runs a rule type's optional params authorizer on a rule write path
@@ -20,7 +23,7 @@ import type { RuleTypeParams, RuleTypeParamsAuthorizer } from '../types';
 export async function authorizeRuleTypeParams<Params extends RuleTypeParams>(
   params: Params,
   authorizer: RuleTypeParamsAuthorizer<Params> | undefined,
-  context: { request: KibanaRequest; previousParams?: Params }
+  context: RuleTypeParamsAuthorizerContext<Params>
 ): Promise<void> {
   if (!authorizer) {
     return;

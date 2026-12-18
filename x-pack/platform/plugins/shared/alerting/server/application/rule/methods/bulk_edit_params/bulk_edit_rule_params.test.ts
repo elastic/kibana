@@ -433,6 +433,61 @@ describe('bulkEditRuleParamsWithReadAuth()', () => {
       expect(result.errors).toHaveLength(1);
       expect(result.errors[0]).toHaveProperty('message', 'Not authorized to edit params');
     });
+
+    test('tells the rule type params authorizer that this is a read-auth params edit', async () => {
+      const authorize = jest.fn().mockResolvedValue(undefined);
+      ruleTypeRegistry.get.mockReturnValue({
+        id: 'myType',
+        name: 'Test',
+        actionGroups: [{ id: 'default', name: 'Default' }],
+        defaultActionGroupId: 'default',
+        minimumLicenseRequired: 'basic',
+        isExportable: true,
+        recoveryActionGroup: RecoveredActionGroup,
+        async executor() {
+          return { state: {} };
+        },
+        category: 'test',
+        validLegacyConsumers: [],
+        producer: 'alerts',
+        solution: 'stack',
+        validate: {
+          params: { validate: (params) => params },
+        },
+        authorize: { params: { authorize } },
+      });
+
+      await rulesClient.bulkEditRuleParamsWithReadAuth({
+        operations: [
+          {
+            field: 'exceptionsList',
+            operation: 'set',
+            value: [
+              {
+                id: 'exception-list-id',
+                list_id: 'exception-list',
+                type: 'detection',
+                namespace_type: 'single',
+              },
+              {
+                id: 'exception-list-id-2',
+                list_id: 'exception-list',
+                type: 'detection',
+                namespace_type: 'single',
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(authorize).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          previousParams: expect.anything(),
+          isReadAuthParamsEdit: true,
+        })
+      );
+    });
   });
 
   describe('apiKeys', () => {

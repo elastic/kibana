@@ -34,6 +34,52 @@ describe('bulk actions validations', () => {
       await expect(validateBulkEnableRule({ rule, mlAuthz, rulesAuthz })).resolves.not.toThrow();
     });
 
+    it('should throw USER_INSUFFICIENT_RULE_PRIVILEGES when response-action validation rejects with a 403', async () => {
+      const mlAuthz = createMockMlAuthz();
+      const rulesAuthz = getMockRulesAuthz();
+      const rule = getRuleMock(getQueryRuleParams());
+      const validateResponseActionsAuthz = jest
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('not authorized'), { statusCode: 403 }));
+
+      await expect(
+        validateBulkEnableRule({ rule, mlAuthz, rulesAuthz, validateResponseActionsAuthz })
+      ).rejects.toThrow(
+        expect.objectContaining({
+          message: 'not authorized',
+          statusCode: 403,
+          errorCode: BulkActionsDryRunErrCodeEnum.USER_INSUFFICIENT_RULE_PRIVILEGES,
+        })
+      );
+      expect(validateResponseActionsAuthz).toHaveBeenCalledWith(rule);
+    });
+
+    it('should rethrow a non-403 response-action error as-is', async () => {
+      const mlAuthz = createMockMlAuthz();
+      const rulesAuthz = getMockRulesAuthz();
+      const rule = getRuleMock(getQueryRuleParams());
+      const invalidPayloadError = Object.assign(new Error('script not found'), {
+        statusCode: 400,
+      });
+      const validateResponseActionsAuthz = jest.fn().mockRejectedValue(invalidPayloadError);
+
+      await expect(
+        validateBulkEnableRule({ rule, mlAuthz, rulesAuthz, validateResponseActionsAuthz })
+      ).rejects.toBe(invalidPayloadError);
+    });
+
+    it('should not validate response actions when the user cannot enable rules', async () => {
+      const mlAuthz = createMockMlAuthz();
+      const rulesAuthz = { ...getMockRulesAuthz(), canEnableDisableRules: false };
+      const rule = getRuleMock(getQueryRuleParams());
+      const validateResponseActionsAuthz = jest.fn().mockResolvedValue(undefined);
+
+      await expect(
+        validateBulkEnableRule({ rule, mlAuthz, rulesAuthz, validateResponseActionsAuthz })
+      ).rejects.toThrow();
+      expect(validateResponseActionsAuthz).not.toHaveBeenCalled();
+    });
+
     it('should throw USER_INSUFFICIENT_RULE_PRIVILEGES when canEnableDisableRules is false', async () => {
       const mlAuthz = createMockMlAuthz();
       const rulesAuthz = { ...getMockRulesAuthz(), canEnableDisableRules: false };
@@ -464,6 +510,26 @@ describe('bulk actions validations', () => {
         })
       ).resolves.not.toThrow();
       expect(validateResponseActionsAuthz).toHaveBeenCalledWith(rule);
+    });
+
+    it('should rethrow a non-403 response-action error without labelling it as a privilege error', async () => {
+      const mlAuthz = createMockMlAuthz();
+      const rulesAuthz = getMockRulesAuthz();
+      const rule = getRuleMock(getQueryRuleParams());
+      const editActions: BulkActionEditPayload[] = [{ type: 'set_tags', value: ['x'] }];
+      const unexpectedError = new TypeError('unexpected failure');
+      const validateResponseActionsAuthz = jest.fn().mockRejectedValue(unexpectedError);
+
+      await expect(
+        dryRunValidateBulkEditRule({
+          rule,
+          edit: editActions,
+          mlAuthz,
+          rulesAuthz,
+          ruleCustomizationStatus,
+          validateResponseActionsAuthz,
+        })
+      ).rejects.toBe(unexpectedError);
     });
   });
 });
