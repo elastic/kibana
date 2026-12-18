@@ -7,7 +7,7 @@ applies_to:
 
 # URLVoid connector [urlvoid-action-type]
 
-The URLVoid connector communicates with the URLVoid API to check domain and URL reputation using multi-engine scanning.
+The URLVoid connector checks domain and URL reputation using multi-engine scanning.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -22,8 +22,8 @@ URLVoid connectors have the following configuration properties:
 API Key
 :   The API key for authentication. The kind of key you need depends on your version:
 
-    - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` An APIVoid v2 API key.
-    - {applies_to}`stack: preview 9.3-9.6` A URLVoid API key.
+    - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` An APIVoid v2 API key
+    - {applies_to}`stack: preview 9.3-9.6` A URLVoid API key
 
 ## Test connectors [urlvoid-action-configuration]
 
@@ -50,7 +50,10 @@ Scan Domain Stats
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking configurations, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-{applies_to}`stack: preview 9.7+` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `api.apivoid.com` to it. The connector no longer calls `api.urlvoid.com`.
+If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the host that the connector calls:
+
+- {applies_to}`stack: preview 9.7+` `api.apivoid.com`
+- {applies_to}`stack: preview 9.3-9.6` `api.urlvoid.com`
 
 ## Get API credentials [urlvoid-api-credentials]
 

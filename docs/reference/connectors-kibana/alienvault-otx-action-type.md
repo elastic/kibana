@@ -37,8 +37,8 @@ Get Indicator
 Search Pulses
 :   Search for threat pulses (threat intelligence reports).  
     - **Query** (optional): Search query string. What it searches depends on your version:
-        - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` All public pulses. Without a query, the action lists the pulses you subscribe to.
-        - {applies_to}`stack: preview 9.3-9.6` Only the pulses you subscribe to.  
+        - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` With a query, the action searches all public pulses. Without one, it lists the pulses you subscribe to.
+        - {applies_to}`stack: preview 9.3-9.6` With or without a query, the action returns only the pulses you subscribe to.  
     - **Page** (optional): Page number (default 1).  
     - **Limit** (optional): Results per page (1-100, default 20).
 
