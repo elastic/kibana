@@ -19,6 +19,22 @@ const withDataSource = (config: object): object => {
 };
 
 describe('Lens config examples', () => {
+  const tables = getConfigExamples(SupportedChartType.Datatable).map(({ config }) => config);
+
+  it('shows a capacity ratio as the only decoration, with a 0-1 bar and explicit auto color', () => {
+    const plain = { column: expect.any(String) };
+    const bar = {
+      column: expect.any(String),
+      format: expect.objectContaining({ type: 'percent' }),
+      apply_color_to: 'progress_bar',
+      color: { type: 'auto' },
+      value_range: { type: 'custom', min: 0, max: 1 },
+    };
+    expect(tables).toContainEqual(
+      expect.objectContaining({ rows: [plain], metrics: [plain, bar] })
+    );
+  });
+
   it('maps HTTP badges by class with a gray fallback', () => {
     const severity = (index: number) => ({ type: 'from_palette', palette: 'severity', index });
     const badge = expect.objectContaining({
@@ -35,7 +51,6 @@ describe('Lens config examples', () => {
         unassigned: severity(5),
       },
     });
-    const tables = getConfigExamples(SupportedChartType.Datatable).map(({ config }) => config);
     expect(tables).toContainEqual(expect.objectContaining({ rows: [badge] }));
   });
 

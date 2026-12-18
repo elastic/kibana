@@ -52,8 +52,8 @@ const categoryColorMapping = {
 
 /**
  * House-style examples per chart type. They use placeholder column names, follow
- * the chart rules, and leave out `data_source` and schema defaults so the model
- * does not copy them.
+ * the chart rules, and leave out `data_source` and any schema defaults the
+ * rules do not call for.
  */
 const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[]> = {
   [SupportedChartType.Metric]: [
@@ -297,7 +297,7 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
     },
     {
       label:
-        'One measure where higher is worse and no threshold is given (already scaled to 0-100) next to plain context columns: a badge on that column only',
+        'One non-capacity measure where higher is worse and no threshold is given (already scaled to 0-100) next to plain context columns: a badge on that column only',
       config: {
         type: 'data_table',
         title: '<Measures> by <category>',
@@ -335,6 +335,25 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
                 { gte: 5, color: highErrorRateColor },
               ],
             },
+          },
+        ],
+      } satisfies AuthoredLensConfig<SupportedChartType.Datatable>,
+    },
+    {
+      label:
+        'Capacity used as a 0-1 ratio with no given threshold: a progress bar from 0 to 1 in the default colors, on that column only',
+      config: {
+        type: 'data_table',
+        title: '<Measures> by <category>',
+        rows: [{ column: '<category column>' }],
+        metrics: [
+          { column: '<count column>' },
+          {
+            column: '<capacity used column>',
+            format: { type: 'percent', decimals: 1, compact: true },
+            apply_color_to: 'progress_bar',
+            color: { type: 'auto' },
+            value_range: { type: 'custom', min: 0, max: 1 },
           },
         ],
       } satisfies AuthoredLensConfig<SupportedChartType.Datatable>,
