@@ -24,7 +24,7 @@ import { PendingPrompts } from './items/pending_prompts';
 import type { AgentTurnItem } from './types';
 import { useHoverOrFocus } from './use_hover_or_focus';
 import { useIsMultiUserView } from './conversation_view_context';
-import { TURN_COLUMN_GUTTER, turnAvatarColumnWidth } from './turn_content_inset';
+import { turnAvatarColumnWidth, turnColumnGap } from './turn_content_inset';
 import {
   isCompletedTurn,
   isFailedTurn,
@@ -151,6 +151,10 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
     agent && <AgentAvatar agent={agent} size="s" iconSize="l" />
   );
 
+  const rowStyles = css`
+    column-gap: ${turnColumnGap(euiTheme)};
+  `;
+
   const avatarColumnStyles = css`
     min-inline-size: ${turnAvatarColumnWidth(euiTheme)};
   `;
@@ -167,7 +171,8 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
 
   return (
     <EuiFlexGroup
-      gutterSize={TURN_COLUMN_GUTTER}
+      gutterSize="none"
+      css={rowStyles}
       alignItems="flexStart"
       responsive={false}
       {...handlers}
