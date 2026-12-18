@@ -9,7 +9,7 @@ applies_to:
 
 # Palo Alto Strata Cloud Manager connector [palo-alto-scm-action-type]
 
-The Palo Alto Strata Cloud Manager connector calls the configuration API of a Strata Cloud Manager tenant. It creates, changes, and deletes address objects, address groups, tags, external dynamic lists, security rules, and custom URL categories, adds devices to the quarantined devices list, and pushes the candidate configuration or an earlier configuration version. It also reads folders, configuration versions, push jobs, predefined URL categories, and directory users, so you can find what to change and confirm a change. It signs in with a Strata Cloud Manager service account.
+The Palo Alto Strata Cloud Manager connector calls the configuration API of a Strata Cloud Manager tenant. It creates, changes, and deletes address objects, address groups, tags, external dynamic lists, security rules, and custom URL categories. It also adds devices to the quarantined devices list and pushes the candidate configuration or an earlier configuration version. To find what to change and confirm a change, it reads folders, configuration versions, push jobs, predefined URL categories, and directory users. It signs in with a Strata Cloud Manager service account.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change Strata Cloud Manager aren't available to agents: run them as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
@@ -20,7 +20,7 @@ Changes stay in the candidate configuration until `pushCandidateConfig` runs. A 
 ## Prerequisites [palo-alto-scm-prerequisites]
 
 * A Strata Cloud Manager tenant and its tenant service group (TSG) ID.
-* A service account with a role, created in **Identity & Access** of the tenant. A service account without a role gets a token, but every call fails with HTTP 403.
+* Access to **Identity & Access** in Strata Cloud Manager, to create a service account and give it a role.
 * For `quarantineHost`, device quarantine set up for Prisma Access with GlobalProtect.
 * For `getUser`, a directory connected to Cloud Identity Engine.
 
@@ -28,11 +28,21 @@ Changes stay in the candidate configuration until `pushCandidateConfig` runs. A 
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
+### Required permissions [palo-alto-scm-permissions]
+
+Give the service account a role on the tenant service group. The role decides which actions the connector can run:
+
+| Actions | Role |
+| --- | --- |
+| Connection test, list and read actions, `getConfigJob`, `getUser` | A role that can view the configuration |
+| Create, update, and delete actions, `quarantineHost`, `releaseQuarantinedHost` | A role that can edit the configuration, such as Superuser |
+| `pushCandidateConfig`, `rollbackRunningConfig` | A role that can push the configuration, such as Superuser |
+
 ### Get API credentials [palo-alto-scm-api-credentials]
 
-1. In Strata Cloud Manager, go to **Identity & Access** → **Service Accounts** and add a service account for this connector.
+1. In Strata Cloud Manager, go to **Settings** → **Identity & Access** and add a service account for this connector.
 2. Copy the client ID and the client secret.
-3. Give the service account a role on the tenant service group. A role that can view and edit the configuration, such as Superuser, covers every action. Read-only roles cover only the read actions.
+3. Give the service account a role on the tenant service group. A role that can view and edit the configuration, such as Superuser, covers every action. Read-only roles cover only the read actions. A service account without a role gets a token, but every call fails with HTTP 403.
 4. Note the TSG ID of the tenant service group.
 
 ### Connector configuration [palo-alto-scm-connector-configuration]
@@ -63,7 +73,7 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 The connector has the following actions.
 
 ::::{note}
-Agents can use only the list and read actions. The actions that create, change, delete, quarantine, push, or roll back are not available to agents. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action of the connector, including the ones that change Strata Cloud Manager. A workflow can also run them. To keep these actions from running, give the service account a read-only role.
+The limit on agents doesn't apply to people or workflows. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action of the connector, including the ones that change Strata Cloud Manager, and a workflow can run them too. To keep these actions from running, give the service account a read-only role.
 ::::
 
 Most actions take a `folder`, such as `Shared`, `Mobile Users`, `Remote Networks`, or `Service Connections`. `listFolders` returns the folders of your tenant. `Shared`, the folder whose objects every other folder can use, can be missing from that list.
@@ -74,7 +84,7 @@ Most actions take a `folder`, such as `Shared`, `Mobile Users`, `Remote Networks
 :   Lists the tenant folders with their parent. `name` returns only the folder with that exact name, and an unknown name fails with HTTP 404.
 
 `pushCandidateConfig`
-:   Pushes the candidate configuration of the folders in `folders` (at least one) and returns the response of Strata Cloud Manager, with the `job_id` of the push job. `All` can't be pushed: name its child folders. `admin` limits the push to the changes made by the named administrators or service accounts; the other pending changes of the folders stay in the candidate configuration. `description` is saved with the push. Strata Cloud Manager starts a push job and the response carries its `job_id` as a string, with `success` and a `message`. Poll the job with `getConfigJob` until `status_str` is `FIN`, then check that `result_str` is `OK`. Not available to agents.
+:   Pushes the candidate configuration of the folders in `folders` (at least one). `All` can't be pushed: name its child folders. `admin` limits the push to the changes made by the named administrators or service accounts. The other pending changes of the folders stay in the candidate configuration. `description` is saved with the push. The response has `success`, a `message`, and the `job_id` of the push job as a string. To follow the job, call `getConfigJob` until `status_str` is `FIN`, then check that `result_str` is `OK`. Not available to agents.
 
 `getConfigJob`
 :   Reads a configuration job by `jobId`, a numeric string such as `115`. The result has `data` with `status_str` (`ACT`, `PEND`, or `FIN`), `result_str` (`OK`, `FAIL`, and others), `percent`, and `summary`. Each entry also has `type_str` (`CommitAndPush` for a push), `uname` (who started the job), and `details`, a JSON string with `info`, `errors`, and `warnings` of the job. Call the action again until `status_str` is `FIN`, then check that `result_str` is `OK`. For an unknown job ID, Strata Cloud Manager responds with status 500 and the message that the list of jobs can't be loaded, and the action fails with that message.
@@ -201,13 +211,3 @@ Most actions take a `folder`, such as `Shared`, `Mobile Users`, `Remote Networks
 * **Pagination.** The list actions return one page per call, with `data`, `offset`, `limit`, and `total`. Strata Cloud Manager returns 200 items when you omit `limit`, and `limit` takes up to 5,000. To read the next page, call the action again with `offset` increased by `limit`. With `name`, a list action returns that one object instead of a page, and a name that matches nothing fails with HTTP 404. `listUrlCategories` and `listQuarantinedDevices` return the whole list.
 * **Identifiers.** Object, group, tag, list, rule, and category IDs are UUIDs, as the list actions return them.
 * **Errors.** A failed request fails the action with the action name, the HTTP status, and the message that Strata Cloud Manager returned, such as `deleteTag: 409 Your configuration is not valid. Please review the error message for more details.` for a tag still in use. A name that already exists in the folder fails with HTTP 400, an object still in use with HTTP 409, and an unknown ID with HTTP 404. The connector doesn't retry a request.
-
-## Required permissions [palo-alto-scm-permissions]
-
-Strata Cloud Manager doesn't document a permission per API call. The service account needs a role on the tenant service group:
-
-| Actions | Role |
-| --- | --- |
-| Connection test, list and read actions, `getConfigJob`, `getUser` | A role that can view the configuration |
-| Create, update, and delete actions, `quarantineHost`, `releaseQuarantinedHost` | A role that can edit the configuration, such as Superuser |
-| `pushCandidateConfig`, `rollbackRunningConfig` | A role that can push the configuration, such as Superuser |
