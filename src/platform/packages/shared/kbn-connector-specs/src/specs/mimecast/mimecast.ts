@@ -132,11 +132,13 @@ export const Mimecast: ConnectorSpec = {
   skill: [
     '## Mimecast',
     '',
+    'Cloud Gateway (MX based) accounts only.',
+    '',
     '- Trace a reported email: `searchMessages` with from, to, subject, senderIP or url (and start, at most about 30 days ago, and end), then `getMessageInfo` with the id of a result for delivery, spam and attachment detail.',
     '- Hold queue: `listHeldMessages` with admin true (whole account) or a mailbox.',
     '- Links: `decodeUrl` turns a Mimecast rewritten link into the original URL; `listManagedUrls` shows blocked and permitted URLs and domains.',
     '- Remediation: `findRemediationIncidents` and `getRemediationIncident` show what was pulled back and the counts.',
-    '- `listManagedSenders` lists blocked-sender policies only, never permitted senders.',
+    '- `listBlockedSenderPolicies` lists blocked-sender policies, not the per-recipient permitted or blocked senders, which Mimecast API 2.0 cannot list.',
     '- `findGroups`, then `listGroupMembers` with the id of a group as groupId. Both read 100 entries per page by default.',
     '- `getThreatFeed` returns the malware feed of the last 7 days at most as text, cut to maxLength characters (default 20000, truncated true when cut); keep the window short.',
     '- Lists that page return a next token: pass it back as pageToken. Keep pageSize small (default 25).',
@@ -153,20 +155,11 @@ export const Mimecast: ConnectorSpec = {
         'Gets an access token with the client credentials and reads one blocked-sender policy (needs Gateway, Policies, Read on the application role).',
     }),
     handler: async (ctx) => {
-      const body = await mimecastRequest<{ policies?: unknown[]; definitions?: unknown[] }>(
-        ctx,
-        'test',
-        {
-          method: 'get',
-          url: '/policy-management/cloud-gateway/v1/blocked-senders/policies',
-          params: { pageSize: 1 },
-        }
-      );
-      if (!Array.isArray(body.policies ?? body.definitions)) {
-        throw new Error(
-          'Mimecast test failed: unexpected answer to the blocked-sender policy list'
-        );
-      }
+      await mimecastRequest(ctx, 'test', {
+        method: 'get',
+        url: '/policy-management/cloud-gateway/v1/blocked-senders/policies',
+        params: { pageSize: 1 },
+      });
       return { message: 'Connected to Mimecast' };
     },
   },

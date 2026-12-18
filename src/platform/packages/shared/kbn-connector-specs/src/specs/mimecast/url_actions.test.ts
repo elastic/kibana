@@ -78,6 +78,29 @@ describe('managed URL actions', () => {
     expect(result).toEqual(body);
   });
 
+  it('listManagedUrls sends pageSize and pageToken as meta.pagination', async () => {
+    const body = {
+      meta: { pagination: { pageSize: 2, next: 'tok-2' } },
+      data: [{ id: 'url-1' }, { id: 'url-2' }],
+      fail: [],
+    };
+    answer(body);
+    const result = await run('listManagedUrls', {
+      domainOrComment: 'example.com',
+      pageSize: 2,
+      pageToken: 'tok-1',
+    });
+    expect(sent()).toEqual({
+      method: 'post',
+      url: `${API}/api/ttp/url/get-all-managed-urls`,
+      data: {
+        meta: { pagination: { pageSize: 2, pageToken: 'tok-1' } },
+        data: [{ domainOrComment: 'example.com' }],
+      },
+    });
+    expect(result).toEqual(body);
+  });
+
   it('deleteManagedUrl posts the id and reports the deletion', async () => {
     answer({ meta: { status: 200 }, data: [], fail: [] });
     const result = await run('deleteManagedUrl', { id: 'url-1' });
@@ -86,13 +109,22 @@ describe('managed URL actions', () => {
       url: `${API}/api/ttp/url/delete-managed-url`,
       data: { data: [{ id: 'url-1' }] },
     });
-    expect(result).toEqual({ id: 'url-1', deleted: true });
+    expect(result).toEqual({ id: 'url-1', deleted: true, notFound: false });
   });
 
-  it('deleteManagedUrl throws the fail[] code of an HTTP 200 answer', async () => {
+  it('deleteManagedUrl reports an unknown id as not found instead of failing', async () => {
     answer(gatewayFail('err_managed_url_not_found', 'Not found'));
+    await expect(run('deleteManagedUrl', { id: 'url-x' })).resolves.toEqual({
+      id: 'url-x',
+      deleted: false,
+      notFound: true,
+    });
+  });
+
+  it('deleteManagedUrl throws any other fail[] code of an HTTP 200 answer', async () => {
+    answer(gatewayFail('err_validation_blank_id', 'Blank id'));
     await expect(run('deleteManagedUrl', { id: 'url-x' })).rejects.toThrow(
-      'Mimecast deleteManagedUrl failed: err_managed_url_not_found: Not found'
+      'Mimecast deleteManagedUrl failed: err_validation_blank_id: Blank id'
     );
   });
 

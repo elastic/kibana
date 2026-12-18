@@ -7,7 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { answer, API, gatewayFail, httpError, mockClient, run, sent } from './test_helpers';
+import {
+  answer,
+  API,
+  gatewayFail,
+  httpError,
+  inputOf,
+  mockClient,
+  run,
+  sent,
+} from './test_helpers';
 
 describe('remediation actions', () => {
   it('createRemediationIncident posts one item with the search value and window', async () => {
@@ -84,20 +93,42 @@ describe('remediation actions', () => {
 
   it('getThreatFeed reads the feed as text and returns it', async () => {
     answer('timestamp,sha256\n2026-12-01,abc\n');
-    const result = await run('getThreatFeed', { feedType: 'malware_grid', fileType: 'csv' });
+    const result = await run('getThreatFeed', {
+      feedType: 'malware_grid',
+      fileType: 'csv',
+      token: ' tok-2 ',
+    });
     expect(sent()).toEqual({
       method: 'post',
       url: `${API}/api/ttp/threat-intel/get-feed`,
       responseType: 'text',
-      data: { data: [{ feedType: 'malware_grid', fileType: 'csv' }] },
+      data: { data: [{ feedType: 'malware_grid', fileType: 'csv', token: 'tok-2' }] },
     });
     expect(result).toEqual({
       content: 'timestamp,sha256\n2026-12-01,abc\n',
       fileType: 'csv',
       noResults: false,
+      nextToken: null,
       truncated: false,
       totalLength: 32,
     });
+  });
+
+  it.each([['x-mc-threat-feed-next-token'], ['X-MC-Threat-Feed-Next-Token']])(
+    'getThreatFeed returns the %s response header as nextToken',
+    async (header) => {
+      mockClient.request.mockResolvedValueOnce({
+        data: 'timestamp,sha256\n',
+        headers: { 'content-type': 'text/csv', [header]: 'tok-3' },
+      });
+      await expect(run('getThreatFeed', {})).resolves.toMatchObject({ nextToken: 'tok-3' });
+    }
+  );
+
+  it('getThreatFeed accepts a maxLength of 100000 and refuses 100001', () => {
+    const schema = inputOf('getThreatFeed');
+    expect(schema.safeParse({ maxLength: 100000 }).success).toBe(true);
+    expect(schema.safeParse({ maxLength: 100001 }).success).toBe(false);
   });
 
   it('getThreatFeed returns empty content with noResults for the no-data code', async () => {
@@ -108,6 +139,7 @@ describe('remediation actions', () => {
       content: '',
       fileType: 'stix',
       noResults: true,
+      nextToken: null,
       truncated: false,
       totalLength: 0,
     });

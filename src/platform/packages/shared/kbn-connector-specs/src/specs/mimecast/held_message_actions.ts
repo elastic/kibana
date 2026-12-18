@@ -56,7 +56,7 @@ export const heldMessageActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List Mimecast held messages (the gateway hold queue) with hold reason, hold group, policy, sender, recipients, subject and the secure id (id) of each message. admin true lists the whole account; otherwise give mailbox. Optional time window, searchBy and filterBy. One page per call (pageSize default 25, at most 100): pass meta.pagination.next back as pageToken. Cloud Gateway (MX based) accounts only.',
+      'List Mimecast held messages (the gateway hold queue) with hold reason, hold group, policy, sender, recipients, subject and the secure id (id) of each message. admin true lists the whole account; otherwise give mailbox. Optional time window, searchBy and filterBy. One page per call (pageSize default 25, at most 100): pass meta.pagination.next back as pageToken.',
     input: ListHeldMessagesInputSchema,
     handler: async (ctx, input: ListHeldMessagesInput) =>
       gatewayPost(
@@ -79,7 +79,7 @@ export const heldMessageActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'write',
     description:
-      'Release one Mimecast held message to its recipients, by its secure id (id from listHeldMessages). Returns an error when Mimecast does not report the message as released (it may be unknown, not held, or already handled). Cannot be undone. Cloud Gateway (MX based) accounts only.',
+      'Release one Mimecast held message to its recipients, by its secure id (id from listHeldMessages). Returns an error when Mimecast does not report the message as released (it may be unknown, not held, or already handled). Cannot be undone.',
     input: ReleaseHeldMessageInputSchema,
     handler: async (ctx, input: ReleaseHeldMessageInput) =>
       checkHoldResult(
@@ -96,7 +96,7 @@ export const heldMessageActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Reject one Mimecast held message so it is not delivered, by its secure id (id from listHeldMessages). Optional reasonType, message (rejection message returned to the sender) and notify (deliver a rejection notification to the sender, default false). Returns an error when Mimecast does not report the message as rejected (it may be unknown, not held, or already handled). Cannot be undone. Cloud Gateway (MX based) accounts only.',
+      'Reject one Mimecast held message so it is not delivered, by its secure id (id from listHeldMessages). Optional reasonType, message (rejection message returned to the sender) and notify (deliver a rejection notification to the sender, default false). Returns an error when Mimecast does not report the message as rejected (it may be unknown, not held, or already handled). Cannot be undone.',
     input: RejectHeldMessageInputSchema,
     handler: async (ctx, input: RejectHeldMessageInput) =>
       checkHoldResult(

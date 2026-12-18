@@ -9,8 +9,9 @@
 
 import type { AxiosRequestConfig } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import type { Region } from './constants';
-import { DEFAULT_REGION, REGIONS, regionOrigin } from './constants';
+import { DEFAULT_REGION, regionOrigin } from './constants';
 
 type JsonObject = Record<string, unknown>;
 
@@ -19,24 +20,17 @@ interface VendorError {
   message: string;
 }
 
-const isObject = (value: unknown): value is JsonObject =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 const firstOf = (value: unknown): JsonObject | undefined =>
-  Array.isArray(value) && isObject(value[0]) ? value[0] : undefined;
+  Array.isArray(value) && isRecord(value[0]) ? value[0] : undefined;
 
 const toVendorError = (entry: JsonObject | undefined): VendorError | undefined =>
   entry && (typeof entry.code === 'string' || typeof entry.message === 'string')
     ? { code: String(entry.code ?? ''), message: String(entry.message ?? '') }
     : undefined;
 
-const isRegion = (value: unknown): value is Region => REGIONS.some((region) => region === value);
-
 /** The API origin of the configured region. */
-export const apiOrigin = (ctx: ActionContext): string => {
-  const region = ctx.config?.region;
-  return regionOrigin(isRegion(region) ? region : DEFAULT_REGION);
-};
+export const apiOrigin = (ctx: ActionContext): string =>
+  regionOrigin((ctx.config?.region as Region | undefined) ?? DEFAULT_REGION);
 
 /** A text answer (getThreatFeed reads text) that holds a JSON object, else undefined. */
 const parseJsonObject = (text: string): unknown => {
@@ -60,7 +54,7 @@ const UNREADABLE_FAIL: VendorError = {
  */
 export const vendorError = (answer: unknown): VendorError | undefined => {
   const body = typeof answer === 'string' ? parseJsonObject(answer) : answer;
-  if (!isObject(body)) return undefined;
+  if (!isRecord(body)) return undefined;
   const fail = firstOf(body.fail);
   return (
     toVendorError(firstOf(fail?.errors)) ??
@@ -78,19 +72,20 @@ const originOf = (url: unknown): string | undefined =>
   typeof url === 'string' && URL.canParse(url) ? new URL(url).origin : undefined;
 
 /**
- * Sends one request to the Mimecast API. A 2xx answer that carries an error (Gateway fail[]) is
- * thrown as an error that names the action and the vendor code. A 4xx or 5xx answer with a
- * Mimecast error body is thrown as the platform error with that text as its message, so its HTTP
- * status and headers stay on error.response; any other failure is thrown unchanged. A 2xx answer
- * whose code is the documented no-data code `noDataCode` is returned as it is. The request is
- * refused before it is sent when the token URL is not on the host of the selected region.
+ * Sends one request to the Mimecast API and returns the body with the response headers. A 2xx
+ * answer that carries an error (Gateway fail[]) is thrown as an error that names the action and
+ * the vendor code. A 4xx or 5xx answer with a Mimecast error body is thrown as the platform error
+ * with that text as its message, so its HTTP status and headers stay on error.response; any other
+ * failure is thrown unchanged. A 2xx answer whose code is the documented no-data code `noDataCode`
+ * is returned as it is. The request is refused before it is sent when the token URL is not on the
+ * host of the selected region.
  */
-export const mimecastRequest = async <T = JsonObject>(
+export const mimecastResponse = async <T = JsonObject>(
   ctx: ActionContext,
   action: string,
   config: AxiosRequestConfig,
   noDataCode?: string
-): Promise<T> => {
+): Promise<{ data: T; headers: Record<string, unknown> }> => {
   const origin = apiOrigin(ctx);
   const tokenUrl = ctx.secrets?.tokenUrl;
   if (originOf(tokenUrl) !== origin) {
@@ -101,8 +96,9 @@ export const mimecastRequest = async <T = JsonObject>(
     );
   }
   let data: unknown;
+  let headers: Record<string, unknown> | undefined;
   try {
-    ({ data } = await ctx.client.request({ ...config, url: `${origin}${config.url}` }));
+    ({ data, headers } = await ctx.client.request({ ...config, url: `${origin}${config.url}` }));
   } catch (error) {
     const response = (error as { response?: { status?: number; data?: unknown } }).response;
     const vendor = vendorError(response?.data);
@@ -112,7 +108,21 @@ export const mimecastRequest = async <T = JsonObject>(
   }
   const vendor = vendorError(data);
   if (vendor && vendor.code !== noDataCode) throw new Error(failure(action, vendor));
-  return data as T;
+  return { data: data as T, headers: headers ?? {} };
+};
+
+/** Sends one request to the Mimecast API (see mimecastResponse) and returns the body only. */
+export const mimecastRequest = async <T = JsonObject>(
+  ctx: ActionContext,
+  action: string,
+  config: AxiosRequestConfig,
+  noDataCode?: string
+): Promise<T> => (await mimecastResponse<T>(ctx, action, config, noDataCode)).data;
+
+/** A response header read case-insensitively; null when it is absent or not a non-empty text. */
+export const responseHeader = (headers: Record<string, unknown>, name: string): string | null => {
+  const value = Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
+  return typeof value === 'string' && value !== '' ? value : null;
 };
 
 /** POSTs one item to a Gateway, URL Protection, tracking or remediation route: {data: [item]}. */

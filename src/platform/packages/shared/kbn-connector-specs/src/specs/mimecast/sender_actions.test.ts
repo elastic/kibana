@@ -35,10 +35,10 @@ describe('sender actions', () => {
     );
   });
 
-  it('listManagedSenders reads one page of blocked-sender policies', async () => {
+  it('listBlockedSenderPolicies reads one page of blocked-sender policies', async () => {
     const policy = { id: 'pol-1', description: 'Block spammer', option: 'block_sender' };
     answer({ policies: [policy], meta: { nextPage: 'p2' } });
-    const result = await run('listManagedSenders', { pageSize: 100, pageToken: 'p1' });
+    const result = await run('listBlockedSenderPolicies', { pageSize: 100, pageToken: 'p1' });
     expect(sent()).toEqual({
       method: 'get',
       url: `${API}/policy-management/cloud-gateway/v1/blocked-senders/policies`,
@@ -47,14 +47,14 @@ describe('sender actions', () => {
     expect(result).toEqual({ nextPage: 'p2', policies: [policy] });
   });
 
-  it('listManagedSenders throws the errors[] code of a 400 answer', async () => {
+  it('listBlockedSenderPolicies throws the errors[] code of a 400 answer', async () => {
     mockClient.request.mockRejectedValueOnce(
       httpError(400, {
         errors: [{ code: 'invalid_page_token', message: 'Bad token', field: 'pageToken' }],
       })
     );
-    await expect(run('listManagedSenders', { pageToken: 'x' })).rejects.toThrow(
-      'Mimecast listManagedSenders failed (status 400): invalid_page_token: Bad token'
+    await expect(run('listBlockedSenderPolicies', { pageToken: 'x' })).rejects.toThrow(
+      'Mimecast listBlockedSenderPolicies failed (status 400): invalid_page_token: Bad token'
     );
   });
 });

@@ -8,8 +8,15 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { gatewayPost, mimecastRequest, paginationMeta, vendorError, vendorTime } from './client';
-import { THREAT_FEED_NO_RESULT } from './constants';
+import {
+  gatewayPost,
+  mimecastResponse,
+  paginationMeta,
+  responseHeader,
+  vendorError,
+  vendorTime,
+} from './client';
+import { THREAT_FEED_NEXT_TOKEN_HEADER, THREAT_FEED_NO_RESULT } from './constants';
 import type {
   CreateRemediationIncidentInput,
   FindRemediationIncidentsInput,
@@ -28,7 +35,7 @@ export const remediationActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Open a Mimecast threat remediation incident that removes delivered mail from mailboxes. Choose searchBy hash, url or message_ids and give the matching value, plus a reason. Optional start and end limit the delivery window (default: the last calendar month up to now). Returns the incident id and code; check progress with getRemediationIncident. Cloud Gateway (MX based) accounts only.',
+      'Open a Mimecast threat remediation incident that removes delivered mail from mailboxes. Choose searchBy hash, url or message_ids and give the matching value, plus a reason. Optional start and end limit the delivery window (default: the last calendar month up to now). Returns the incident id and code; check progress with getRemediationIncident.',
     input: CreateRemediationIncidentInputSchema,
     handler: async (ctx, input: CreateRemediationIncidentInput) =>
       gatewayPost(ctx, 'createRemediationIncident', '/api/ttp/remediation/v2/create', {
@@ -79,10 +86,10 @@ export const remediationActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Get the Mimecast threat intelligence malware feed: feedType malware_customer (your account, default) or malware_grid (all customers), fileType csv (default) or stix, for a window of at most the last 7 days (start, end; default end is now). Returns the feed text in content, cut to maxLength characters (default 20000; truncated is true and totalLength is the full length when it was cut). The malware_grid feed can be hundreds of KB: keep the window short. content is empty and noResults true when Mimecast has no feed data for the window. Needs the Threat Intel feature on the account.',
+      'Get the Mimecast threat intelligence malware feed: feedType malware_customer (your account, default) or malware_grid (all customers), fileType csv (default) or stix, for a window of at most the last 7 days (start, end; default end is now); token continues the feed from a previous response. Returns the feed text in content, cut to maxLength characters (default 20000; truncated is true and totalLength is the full length when it was cut). The malware_grid feed can be hundreds of KB: keep the window short. content is empty and noResults true when Mimecast has no feed data for the window. nextToken is the token of the next part of the feed (null when Mimecast returns none): pass it back as token to continue the feed. Needs the Threat Intel feature on the account.',
     input: GetThreatFeedInputSchema,
     handler: async (ctx, input: GetThreatFeedInput) => {
-      const answer = await mimecastRequest<unknown>(
+      const { data: answer, headers } = await mimecastResponse<unknown>(
         ctx,
         'getThreatFeed',
         {
@@ -96,6 +103,7 @@ export const remediationActions: ConnectorSpec['actions'] = {
                 fileType: input.fileType,
                 start: vendorTime(input.start),
                 end: vendorTime(input.end),
+                token: input.token,
               },
             ],
           },
@@ -107,6 +115,7 @@ export const remediationActions: ConnectorSpec['actions'] = {
       return {
         fileType: input.fileType ?? 'csv',
         noResults,
+        nextToken: responseHeader(headers, THREAT_FEED_NEXT_TOKEN_HEADER),
         truncated: text.length > input.maxLength,
         totalLength: text.length,
         content: text.slice(0, input.maxLength),

@@ -84,7 +84,7 @@
             "sizeParam": "meta.pagination.pageSize"
           },
           "response": {
-            "itemsPath": "data",
+            "itemsPath": "data[0].incidents",
             "nextPath": "meta.pagination.next"
           },
           "style": "cursor"
@@ -112,6 +112,25 @@
         "method": "post",
         "path": "/api/ttp/threat-intel/get-feed",
         "source": "threatmanagement"
+      }
+    ],
+    "listBlockedSenderPolicies": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "policies",
+            "nextPath": "meta.nextPage"
+          },
+          "style": "cursor"
+        },
+        "path": "/policy-management/cloud-gateway/v1/blocked-senders/policies",
+        "source": "policymanagement"
       }
     ],
     "listGroupMembers": [
@@ -144,32 +163,13 @@
             "sizeParam": "meta.pagination.pageSize"
           },
           "response": {
-            "itemsPath": "data",
+            "itemsPath": "data[0].heldEmails",
             "nextPath": "meta.pagination.next"
           },
           "style": "cursor"
         },
         "path": "/api/gateway/find-held-messages",
         "source": "cloudgateway"
-      }
-    ],
-    "listManagedSenders": [
-      {
-        "method": "get",
-        "pagination": {
-          "end": "missing",
-          "request": {
-            "cursorParam": "pageToken",
-            "sizeParam": "pageSize"
-          },
-          "response": {
-            "itemsPath": "policies",
-            "nextPath": "meta.nextPage"
-          },
-          "style": "cursor"
-        },
-        "path": "/policy-management/cloud-gateway/v1/blocked-senders/policies",
-        "source": "policymanagement"
       }
     ],
     "listManagedUrls": [

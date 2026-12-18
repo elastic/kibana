@@ -44,9 +44,13 @@ export const POLICY_PAGE_SIZE_MAX = 100;
 export const DEFAULT_PAGE_SIZE = 25;
 /** Connector-side default and cap of the feed text getThreatFeed returns, in characters. */
 export const THREAT_FEED_DEFAULT_MAX_LENGTH = 20000;
-export const THREAT_FEED_MAX_LENGTH = 1000000;
+export const THREAT_FEED_MAX_LENGTH = 100000;
 /** Vendor limit of message ids in one remediation incident. */
 export const MESSAGE_IDS_MAX = 1000;
 
 /** The vendor code getThreatFeed answers when the window holds no feed data. */
 export const THREAT_FEED_NO_RESULT = 'err_threat_intel_feed_no_result_found';
+/** The get-feed response header (lower case) that carries the token of the next part of the feed. */
+export const THREAT_FEED_NEXT_TOKEN_HEADER = 'x-mc-threat-feed-next-token';
+/** The vendor code deleteManagedUrl answers for an id that has no managed URL entry. */
+export const MANAGED_URL_NOT_FOUND = 'err_managed_url_not_found';

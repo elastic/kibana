@@ -43,13 +43,15 @@ const groupPath = (groupId: string, route: 'members' | 'remove-members') =>
 const memberOf = (value: string) =>
   value.includes('@') ? { emailAddress: value } : { domain: value };
 
-/** A member change answers 200 with results[]: success false on the member is a failure. */
-const checkMemberChange = (action: string, value: string, body: MemberChange): MemberChange => {
-  if (body.results?.some((result) => result.success === false)) {
-    throw new Error(`Mimecast ${action} failed: Mimecast reported success false for ${value}`);
-  }
-  return body;
-};
+/**
+ * A member change that left the group as it was answers 200 with success false on the member
+ * (live: adding a member that is already in the group, removing a member that is not in it).
+ * It is reported as changed false, not thrown.
+ */
+const memberChangeResult = (body: MemberChange) => ({
+  ...body,
+  changed: !body.results?.some((result) => result.success === false),
+});
 
 export const groupActions: ConnectorSpec['actions'] = {
   findGroups: {
@@ -100,12 +102,10 @@ export const groupActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'write',
     description:
-      'Add one email address or domain to a Mimecast group created in Mimecast (findGroups source cloud). A value with @ is added as an email address, any other value as a domain; optional note (at most 100 characters). Returns results[] with member and success. Synchronised (ldap) groups cannot be changed.',
+      'Add one email address or domain to a Mimecast group created in Mimecast (findGroups source cloud). A value with @ is added as an email address, any other value as a domain; optional note (at most 100 characters). Returns results[] with member and success, and changed: false when Mimecast added nothing (for example the member is already in the group), so a repeated add succeeds. Synchronised (ldap) groups cannot be changed.',
     input: AddGroupMemberInputSchema,
     handler: async (ctx, input: AddGroupMemberInput) =>
-      checkMemberChange(
-        'addGroupMember',
-        input.value,
+      memberChangeResult(
         await mimecastRequest<MemberChange>(ctx, 'addGroupMember', {
           method: 'post',
           url: groupPath(input.groupId, 'members'),
@@ -118,12 +118,10 @@ export const groupActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Remove one email address or domain from a Mimecast group created in Mimecast (findGroups source cloud). A value with @ is removed as an email address, any other value as a domain. Exactly one member per call. Returns results[] with member and success.',
+      'Remove one email address or domain from a Mimecast group created in Mimecast (findGroups source cloud). A value with @ is removed as an email address, any other value as a domain. Exactly one member per call. Returns results[] with member and success, and changed: false when Mimecast removed nothing (for example the member is not in the group), so a repeated remove succeeds.',
     input: RemoveGroupMemberInputSchema,
     handler: async (ctx, input: RemoveGroupMemberInput) =>
-      checkMemberChange(
-        'removeGroupMember',
-        input.value,
+      memberChangeResult(
         await mimecastRequest<MemberChange>(ctx, 'removeGroupMember', {
           method: 'post',
           url: groupPath(input.groupId, 'remove-members'),

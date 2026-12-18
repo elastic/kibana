@@ -98,7 +98,7 @@ export type CreateRemediationIncidentInput = z.infer<typeof CreateRemediationInc
 export const GetRemediationIncidentInputSchema = lazySchema(() =>
   z.strictObject({
     id: text(2048).describe(
-      'Remediation incident id, from createRemediationIncident or findRemediationIncidents.'
+      'Remediation incident id (findRemediationIncidents data[0].incidents[].id).'
     ),
   })
 );
@@ -149,6 +149,7 @@ export const GetThreatFeedInputSchema = lazySchema(() =>
     fileType: z.enum(['csv', 'stix']).optional().describe('csv (default) or stix.'),
     start: dateTime('Start of the window, at most 7 days before now'),
     end: dateTime('End of the window (default: now)'),
+    token: text(2048).optional().describe('Token from a previous response to continue the feed.'),
     maxLength: z
       .number()
       .int()
@@ -243,13 +244,13 @@ export const PermitOrBlockSenderInputSchema = lazySchema(() =>
 );
 export type PermitOrBlockSenderInput = z.infer<typeof PermitOrBlockSenderInputSchema>;
 
-export const ListManagedSendersInputSchema = lazySchema(() =>
+export const ListBlockedSenderPoliciesInputSchema = lazySchema(() =>
   z.strictObject({
     pageSize: pageSize(POLICY_PAGE_SIZE_MAX),
     pageToken: pageToken('nextPage'),
   })
 );
-export type ListManagedSendersInput = z.infer<typeof ListManagedSendersInputSchema>;
+export type ListBlockedSenderPoliciesInput = z.infer<typeof ListBlockedSenderPoliciesInputSchema>;
 
 // Tracking and URLs
 
@@ -361,6 +362,20 @@ export const ListManagedUrlsInputSchema = lazySchema(() =>
         .max(5)
         .optional()
         .describe('Filters: {fieldName: overridetype, value: all, permitted or blocked}.'),
+      pageSize: z
+        .number()
+        .int()
+        .min(1)
+        .max(GATEWAY_PAGE_SIZE_MAX)
+        .optional()
+        .describe(
+          `Items per page, 1 to ${GATEWAY_PAGE_SIZE_MAX} (default: the Mimecast page size). Keep pages small and page with pageToken.`
+        ),
+      pageToken: text(2048)
+        .optional()
+        .describe(
+          'Next-page token: meta.pagination.next of the previous response, sent back unchanged.'
+        ),
     })
     .refine((input) => input.domainOrUrl !== undefined || input.domainOrComment !== undefined, {
       message: 'Give domainOrUrl or domainOrComment',

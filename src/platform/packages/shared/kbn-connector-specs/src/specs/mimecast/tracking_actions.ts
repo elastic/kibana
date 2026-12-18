@@ -21,7 +21,7 @@ export const trackingActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Search Mimecast message tracking. Give at least one of from, to, subject, senderIP or url; optional start (at most about 30 days ago) and end, route and status filters and a searchReason (audit text). Returns the first page of tracked messages; pass the id of a result to getMessageInfo. Cloud Gateway (MX based) accounts only.',
+      'Search Mimecast message tracking. Give at least one of from, to, subject, senderIP or url; optional start (at most about 30 days ago) and end, route and status filters and a searchReason (audit text). Returns the first page of tracked messages; pass the id of a result to getMessageInfo.',
     input: SearchMessagesInputSchema,
     handler: async (ctx, input: SearchMessagesInput) =>
       gatewayPost(ctx, 'searchMessages', '/api/message-finder/search', {
@@ -44,7 +44,7 @@ export const trackingActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Get Mimecast tracking detail for one tracked message id (from searchMessages): recipient, delivery and retention information, spam information and attachments with md5, sha256 and verdict. Cloud Gateway (MX based) accounts only.',
+      'Get Mimecast tracking detail for one tracked message id (from searchMessages): recipient, delivery and retention information, spam information and attachments with md5, sha256 and verdict.',
     input: GetMessageInfoInputSchema,
     handler: async (ctx, input: GetMessageInfoInput) =>
       gatewayPost(ctx, 'getMessageInfo', '/api/message-finder/get-message-info', {

@@ -8,7 +8,8 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { gatewayPost } from './client';
+import { gatewayPost, mimecastRequest, paginationMeta, vendorError } from './client';
+import { MANAGED_URL_NOT_FOUND } from './constants';
 import type { CreateManagedUrlInput, DeleteManagedUrlInput, ListManagedUrlsInput } from './types';
 import {
   CreateManagedUrlInputSchema,
@@ -39,28 +40,42 @@ export const urlActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List Mimecast URL Protection managed URL entries (blocked or permitted URLs and domains). Give domainOrUrl or domainOrComment (Mimecast needs at least one); exactMatch true matches the whole URL (a bare domain then finds nothing) and filterBy {fieldName: overridetype, value: all, permitted or blocked}. Returns the first page of entries with their ids, domain, action and match type.',
+      'List Mimecast URL Protection managed URL entries (blocked or permitted URLs and domains). Give domainOrUrl or domainOrComment (Mimecast needs at least one); exactMatch true matches the whole URL (a bare domain then finds nothing) and filterBy {fieldName: overridetype, value: all, permitted or blocked}. Returns one page of entries with their ids, domain, action and match type. One page per call (optional pageSize, at most 100): pass meta.pagination.next back as pageToken.',
     input: ListManagedUrlsInputSchema,
     handler: async (ctx, input: ListManagedUrlsInput) =>
-      gatewayPost(ctx, 'listManagedUrls', '/api/ttp/url/get-all-managed-urls', {
-        domainOrUrl: input.domainOrUrl,
-        domainOrComment: input.domainOrComment,
-        exactMatch: input.exactMatch,
-        filterBy: input.filterBy,
-      }),
+      gatewayPost(
+        ctx,
+        'listManagedUrls',
+        '/api/ttp/url/get-all-managed-urls',
+        {
+          domainOrUrl: input.domainOrUrl,
+          domainOrComment: input.domainOrComment,
+          exactMatch: input.exactMatch,
+          filterBy: input.filterBy,
+        },
+        paginationMeta(input.pageSize, input.pageToken)
+      ),
   },
 
   deleteManagedUrl: {
     isTool: false,
     scope: 'destroy',
     description:
-      'Delete one Mimecast URL Protection managed URL entry by its id (from listManagedUrls or createManagedUrl).',
+      'Delete one Mimecast URL Protection managed URL entry by its id (from listManagedUrls or createManagedUrl). Returns id, deleted and notFound: an id with no entry returns deleted false and notFound true instead of an error, so a repeated delete succeeds.',
     input: DeleteManagedUrlInputSchema,
     handler: async (ctx, input: DeleteManagedUrlInput) => {
-      await gatewayPost(ctx, 'deleteManagedUrl', '/api/ttp/url/delete-managed-url', {
-        id: input.id,
-      });
-      return { id: input.id, deleted: true };
+      const answer = await mimecastRequest(
+        ctx,
+        'deleteManagedUrl',
+        {
+          method: 'post',
+          url: '/api/ttp/url/delete-managed-url',
+          data: { data: [{ id: input.id }] },
+        },
+        MANAGED_URL_NOT_FOUND
+      );
+      const notFound = vendorError(answer)?.code === MANAGED_URL_NOT_FOUND;
+      return { id: input.id, deleted: !notFound, notFound };
     },
   },
 };

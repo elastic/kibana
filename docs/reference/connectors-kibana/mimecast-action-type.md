@@ -50,7 +50,7 @@ Each action needs the permission in the following table in the role of the API a
 | `listManagedUrls` | **URL Protection** \| **Read** |
 | `deleteManagedUrl` | **URL Protection** \| **Edit** |
 | `permitOrBlockSender` | **Gateway** \| **Managed Senders** \| **Edit** |
-| `listManagedSenders` | **Gateway** \| **Policies** \| **Read** |
+| `listBlockedSenderPolicies` | **Gateway** \| **Policies** \| **Read** |
 | `findGroups` | **Directories** \| **Groups** \| **Read** |
 | `listGroupMembers` | **Directories** \| **Groups** \| **Read** |
 | `addGroupMember` | **Directories** \| **Groups** \| **Edit** (Mimecast documents **Read** for this endpoint, which changes data, so give the role **Edit**) |
@@ -95,7 +95,7 @@ The regions map to the following Mimecast API 2.0 gateways:
 
 ### Connector networking configuration [mimecast-connector-networking-configuration]
 
-Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. The host of the selected gateway, for example `api.services.mimecast.com`, must be in the {{kib}} allowed hosts list (`xpack.actions.allowedHosts`).
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. If you use `xpack.actions.allowedHosts`, add the host of the selected gateway.
 
 ### Test connectors [mimecast-connector-test]
 
@@ -126,10 +126,10 @@ The Mimecast connector exposes the following actions:
     * Optional filters are `start`, `end`, `searchBy`, and `filterBy`.
 
 `releaseHeldMessage`
-:   Releases one held message to its recipients, by its secure `id` from `listHeldMessages` (input `secureId`). For MX-based (Cloud Gateway) accounts only. Returns an error when Mimecast doesn't report the message as released: the message might be unknown, not held, or already handled. An error that Mimecast lists in `fail[]` is returned even when `data` reports `release` as `true`. This can't be undone.
+:   Releases one held message to its recipients, by its secure `id` from `listHeldMessages` (input `secureId`). Returns an error when Mimecast doesn't report the message as released: the message might be unknown, not held, or already handled. An error that Mimecast lists in `fail[]` is returned even when `data` reports `release` as `true`. This can't be undone.
 
 `rejectHeldMessage`
-:   Rejects one held message so it isn't delivered, by its secure `id` from `listHeldMessages` (input `secureId`). For MX-based (Cloud Gateway) accounts only. Optional `reasonType`, a `message` returned to the sender, and `notify` to deliver a rejection notification to the sender (default `false`). Returns an error when Mimecast doesn't report the message as rejected: the message might be unknown, not held, or already handled. An error that Mimecast lists in `fail[]` is returned even when `data` reports `reject` as `true`. This can't be undone.
+:   Rejects one held message so it isn't delivered, by its secure `id` from `listHeldMessages` (input `secureId`). Optional `reasonType`, a `message` returned to the sender, and `notify` to deliver a rejection notification to the sender (default `false`). Returns an error when Mimecast doesn't report the message as rejected: the message might be unknown, not held, or already handled. An error that Mimecast lists in `fail[]` is returned even when `data` reports `reject` as `true`. This can't be undone.
 
 `createRemediationIncident`
 :   Opens a threat remediation incident that removes delivered mail from mailboxes. Set `searchBy` to `hash`, `url`, or `message_ids` and give the matching `hash`, `url`, or `messageIds` (up to 1,000 message IDs, with the `<` `>` delimiters), plus a `reason`. Optional `start` and `end` limit the delivery window. Without them, Mimecast searches the last calendar month up to now. Returns the incident `id` and `code`.
@@ -152,24 +152,25 @@ The Mimecast connector exposes the following actions:
     * `feedType` is `malware_customer` (your account, default) or `malware_grid` (all customers).
     * `fileType` is `csv` (default) or `stix`.
     * The window is at most the last 7 days.
+    * Optional `token` from a previous response continues the feed.
     * Optional `maxLength`.
 
-    `content` holds at most `maxLength` characters (default 20,000, up to 1,000,000), and `truncated` is `true` with the full length in `totalLength` when the feed is longer. The `malware_grid` feed can be several hundred kilobytes and fails above the {{kib}} action response limit (`xpack.actions.maxResponseContentLength`, 1 MB by default), so keep the window short. When Mimecast has no feed data for the window, `content` is empty and `noResults` is `true`.
+    `content` holds at most `maxLength` characters (default 20,000, up to 100,000), and `truncated` is `true` with the full length in `totalLength` when the feed is longer. The `malware_grid` feed can be several hundred kilobytes and fails above the {{kib}} action response limit (`xpack.actions.maxResponseContentLength`, 1 MB by default), so keep the window short. When Mimecast has no feed data for the window, `content` is empty and `noResults` is `true`. `nextToken` holds the token of the next part of the feed, or `null` when Mimecast returns none. To continue the feed, pass it back as `token`.
 
 `createManagedUrl`
 :   Creates a URL Protection managed URL entry that blocks or permits a URL or domain. `matchType` `explicit` matches the full URL, `domain` the whole domain. `disableRewrite` and `disableUserAwareness` apply to permitted entries, and `disableLogClick` turns off the logging of visits to the link. The URL can't contain a fragment (`#`). Returns the entry `id`.
 
 `listManagedUrls`
-:   Lists URL Protection managed URL entries. Give `domainOrUrl`, `domainOrComment`, or both. Optional `filterBy` on `overridetype` (`all`, `permitted`, or `blocked`) and `exactMatch`. With `exactMatch` set to `true`, Mimecast matches the whole URL, so a bare domain finds nothing. To search by domain, leave `exactMatch` unset. Returns the first page of entries with their `id`, `domain`, `action`, and `matchType`.
+:   Lists URL Protection managed URL entries. Give `domainOrUrl`, `domainOrComment`, or both. Optional `filterBy` on `overridetype` (`all`, `permitted`, or `blocked`) and `exactMatch`. With `exactMatch` set to `true`, Mimecast matches the whole URL, so a bare domain finds nothing. To search by domain, leave `exactMatch` unset. Returns one page of entries with their `id`, `domain`, `action`, and `matchType`. Optional `pageSize` is 1 to 100, and without it Mimecast uses its own page size.
 
 `deleteManagedUrl`
-:   Deletes one managed URL entry by `id`. Returns `id` and `deleted`. An `id` that doesn't exist fails with Mimecast's error.
+:   Deletes one managed URL entry by `id`. Returns `id`, `deleted`, and `notFound`. An `id` that doesn't exist returns `deleted` as `false` and `notFound` as `true` instead of an error, so a repeated delete succeeds. Other errors fail the action.
 
 `permitOrBlockSender`
 :   Permits or blocks a `sender` (address or domain) for the recipient `to` in Managed Senders. `action` `permit` lets the sender bypass spam checks, and `block` rejects its mail. Returns the entry `id`, `sender`, `to`, and `type`.
 
-`listManagedSenders`
-:   Lists the Cloud Gateway blocked-sender policies: `id`, description, option, from and to targets, validity window, and whether each is enabled. It lists block policies only. It doesn't show permitted senders, and it doesn't read the Managed Senders list that `permitOrBlockSender` writes to, because Mimecast API 2.0 has no endpoint that reads that list. `pageSize` is 1 to 100 (default 25). Returns `policies` and `nextPage`.
+`listBlockedSenderPolicies`
+:   Lists the Cloud Gateway blocked-sender policies: `id`, description, option, from and to targets, validity window, and whether each is enabled. It lists policies only. It doesn't return the permitted or blocked sender entries that `permitOrBlockSender` writes to Managed Senders, because Mimecast API 2.0 has no endpoint that lists those entries. `pageSize` is 1 to 100 (default 25). Returns `policies` and `nextPage`.
 
 `findGroups`
 :   Finds groups. `source` is `cloud` (groups created in Mimecast, the only groups whose members can be changed) or `ldap` (synchronized groups). Without `source`, both kinds are returned. `query` is a case-insensitive contains filter on the group description. Returns one page of `pageSize` groups (default 100, at most 100) in `groups`, each with `id`, `description`, and `source`, and the next-page token in `nextPage`. A group that Mimecast repeats within a page is returned once. Pass the group `id` as `groupId` to the other group actions.
@@ -178,15 +179,15 @@ The Mimecast connector exposes the following actions:
 :   Lists the members of a group by `groupId`: `emailAddress`, `name`, `internal`, `domain`, `type`, and `note`. `type` tells how the entry was created, for example `CREATED_MANUALLY`, and is returned as Mimecast sends it. Optional `domain` filter. Returns one page of `pageSize` members (default 100, at most 100) in `groupMembers` and the next-page token in `nextPage`.
 
 `addGroupMember`
-:   Adds one email address or domain in `value` to a group created in Mimecast (`source` `cloud`), with an optional `note` of at most 100 characters. A `value` that contains `@` is added as an email address, and any other value as a domain. Returns `results` with `member` and `success`. Synchronized (`ldap`) groups can't be changed. When Mimecast reports `success` as `false`, the action fails, and Mimecast gives no reason.
+:   Adds one email address or domain in `value` to a group created in Mimecast (`source` `cloud`), with an optional `note` of at most 100 characters. A `value` that contains `@` is added as an email address, and any other value as a domain. Returns `results` with `member` and `success`, plus `changed`. Synchronized (`ldap`) groups can't be changed. When Mimecast reports `success` as `false`, for example because the member is already in the group, `changed` is `false` instead of an error, so a repeated add succeeds.
 
 `removeGroupMember`
-:   Removes one email address or domain in `value` from a group created in Mimecast. A `value` that contains `@` is removed as an email address, and any other value as a domain. Returns `results` with `member` and `success`. When Mimecast reports `success` as `false`, the action fails.
+:   Removes one email address or domain in `value` from a group created in Mimecast. A `value` that contains `@` is removed as an email address, and any other value as a domain. Returns `results` with `member` and `success`, plus `changed`. When Mimecast reports `success` as `false`, for example because the member isn't in the group, `changed` is `false` instead of an error, so a repeated remove succeeds.
 
 ## Usage notes [mimecast-usage-notes]
 
-* **Pagination.** `listHeldMessages` and `findRemediationIncidents` return the next-page token in `meta.pagination.next`, and `listManagedSenders`, `findGroups`, and `listGroupMembers` return it in `nextPage`. Pass it back as `pageToken`. `searchMessages` and `listManagedUrls` return the first page, because Mimecast offers no page input for them.
+* **Pagination.** `listHeldMessages`, `findRemediationIncidents`, and `listManagedUrls` return the next-page token in `meta.pagination.next`, and `listBlockedSenderPolicies`, `findGroups`, and `listGroupMembers` return it in `nextPage`. Pass it back as `pageToken`. Each call returns one page. `searchMessages` returns the first page, because Mimecast offers no page input for it.
 * **Date-times.** `start` and `end` take an ISO 8601 date-time with a time zone, for example `2026-12-01T00:00:00Z`. The connector converts them to UTC in the form Mimecast reads, `2026-12-01T00:00:00+0000`, without fractions of a second.
-* **Input limits.** The connector sets a default `pageSize` of 25 (100 for `findGroups` and `listGroupMembers`) and caps the `pageSize` of `listHeldMessages` and `findRemediationIncidents` at 100. It returns at most 20,000 characters of feed text by default, and you can change this with `maxLength`. Where Mimecast sets no limit, the connector also caps each input at a large size. These caps aren't Mimecast limits. Mimecast limits a remediation incident to 1,000 `messageIds`, the `pageSize` of `listManagedSenders`, `findGroups`, and `listGroupMembers` to 1 to 100, and a group member `note` to 100 characters.
+* **Input limits.** The connector sets a default `pageSize` of 25 (100 for `findGroups` and `listGroupMembers`) and caps the `pageSize` of `listHeldMessages`, `findRemediationIncidents`, and `listManagedUrls` at 100. It returns at most 20,000 characters of feed text by default, and you can change this with `maxLength`. Where Mimecast sets no limit, the connector also caps each input at a large size. These caps aren't Mimecast limits. Mimecast limits a remediation incident to 1,000 `messageIds`, the `pageSize` of `listBlockedSenderPolicies`, `findGroups`, and `listGroupMembers` to 1 to 100, and a group member `note` to 100 characters.
 * **Errors.** A failed action returns Mimecast's error code and message, also when Mimecast reports the error in an HTTP 200 response. When Mimecast responds with an HTTP error, its status is in `error_meta.statusCode`.
 * **Untrusted data.** Message subjects, senders, URLs, and feed content come from email and are untrusted data.

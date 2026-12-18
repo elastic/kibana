@@ -82,15 +82,26 @@ describe('group actions', () => {
       url: MEMBERS,
       data: { groupMembers: [{ emailAddress: 'bad@example.com', note: 'SOC case 42' }] },
     });
-    expect(result).toEqual(body);
+    expect(result).toEqual({ ...body, changed: true });
   });
 
-  it('addGroupMember throws when Mimecast reports success false', async () => {
-    answer({ results: [{ member: 'bad.example', success: false }] });
+  it('addGroupMember reports changed false for a member that is already in the group', async () => {
+    const body = { results: [{ member: 'bad.example', success: false }], meta: {} };
+    answer(body);
     await expect(
       run('addGroupMember', { groupId: GROUP_ID, value: 'bad.example' })
+    ).resolves.toEqual({ ...body, changed: false });
+    expect(sent().data).toEqual({ groupMembers: [{ domain: 'bad.example' }] });
+  });
+
+  it('addGroupMember throws the error[] code of a 400 answer', async () => {
+    mockClient.request.mockRejectedValueOnce(
+      httpError(400, { error: [{ code: 'err_group_not_cloud', message: 'Not a cloud group' }] })
+    );
+    await expect(
+      run('addGroupMember', { groupId: GROUP_ID, value: 'bad@example.com' })
     ).rejects.toThrow(
-      'Mimecast addGroupMember failed: Mimecast reported success false for bad.example'
+      'Mimecast addGroupMember failed (status 400): err_group_not_cloud: Not a cloud group'
     );
   });
 
@@ -104,16 +115,15 @@ describe('group actions', () => {
       data: { groupMembers: [{ emailAddress: 'bad@example.com' }] },
     });
     expect(sent().data).not.toHaveProperty('all');
-    expect(result).toEqual(body);
+    expect(result).toEqual({ ...body, changed: true });
   });
 
-  it('removeGroupMember throws when Mimecast reports success false', async () => {
-    answer({ results: [{ member: 'bad@example.com', success: false }] });
+  it('removeGroupMember reports changed false for a member that is not in the group', async () => {
+    const body = { results: [{ member: 'bad@example.com', success: false }], meta: {} };
+    answer(body);
     await expect(
       run('removeGroupMember', { groupId: GROUP_ID, value: 'bad@example.com' })
-    ).rejects.toThrow(
-      'Mimecast removeGroupMember failed: Mimecast reported success false for bad@example.com'
-    );
+    ).resolves.toEqual({ ...body, changed: false });
   });
 
   it('listGroupMembers throws the error[] code of a 404 answer', async () => {

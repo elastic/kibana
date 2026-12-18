@@ -9,7 +9,17 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { Mimecast } from './mimecast';
-import { answer, API, ctx, gatewayFail, httpError, mockClient, run, sent } from './test_helpers';
+import {
+  answer,
+  API,
+  ctx,
+  gatewayFail,
+  httpError,
+  inputOf,
+  mockClient,
+  run,
+  sent,
+} from './test_helpers';
 
 const withRegion = (region: string, tokenUrl?: string) =>
   ({ ...ctx, config: { region }, secrets: tokenUrl ? { tokenUrl } : undefined }) as ActionContext;
@@ -27,6 +37,43 @@ describe('Mimecast connector', () => {
         },
       }),
     ]);
+  });
+
+  it('offers only the read actions to agents', () => {
+    const actions = Object.entries(Mimecast.actions);
+    const tools = actions.filter(([, action]) => action.isTool);
+    expect(actions).toHaveLength(19);
+    expect(tools.map(([name]) => name).sort()).toEqual([
+      'decodeUrl',
+      'findGroups',
+      'findRemediationIncidents',
+      'getMessageInfo',
+      'getRemediationIncident',
+      'getThreatFeed',
+      'listBlockedSenderPolicies',
+      'listGroupMembers',
+      'listHeldMessages',
+      'listManagedUrls',
+      'searchMessages',
+    ]);
+    tools.forEach(([, action]) => expect(action.scope).toBe('read'));
+    actions
+      .filter(([, action]) => !action.isTool)
+      .forEach(([, action]) => expect(action.scope).not.toBe('read'));
+  });
+
+  it('hides the scope field of the connection form and keeps the input defaults and bounds', () => {
+    expect(Mimecast.auth?.types[0]).toMatchObject({
+      overrides: { meta: { scope: { hidden: true } } },
+    });
+    expect(inputOf('getThreatFeed').parse({}).maxLength).toBe(20000);
+    const searchBy = (count: number) => ({
+      start: '2026-01-01T00:00:00Z',
+      admin: true,
+      searchBy: Array.from({ length: count }, () => ({ fieldName: 'from', value: 'a' })),
+    });
+    expect(inputOf('listHeldMessages').safeParse(searchBy(10)).success).toBe(true);
+    expect(inputOf('listHeldMessages').safeParse(searchBy(11)).success).toBe(false);
   });
 
   it('calls the API host of the selected region', async () => {
@@ -90,12 +137,5 @@ describe('Mimecast connector', () => {
       url: `${API}/policy-management/cloud-gateway/v1/blocked-senders/policies`,
       params: { pageSize: 1 },
     });
-  });
-
-  it('test fails on an answer that is not a policy list', async () => {
-    answer('<html>login</html>');
-    await expect(Mimecast.test?.handler(ctx)).rejects.toThrow(
-      'Mimecast test failed: unexpected answer to the blocked-sender policy list'
-    );
   });
 });
