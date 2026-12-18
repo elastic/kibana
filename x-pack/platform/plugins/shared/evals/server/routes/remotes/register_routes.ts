@@ -408,6 +408,8 @@ export const registerRemoteConfigsRoutes = ({
             },
             signal: deadline,
           });
+          // An unread body keeps its connection busy until it's garbage-collected.
+          await res.body?.cancel().catch(() => {});
 
           if (res.ok) {
             return response.ok({

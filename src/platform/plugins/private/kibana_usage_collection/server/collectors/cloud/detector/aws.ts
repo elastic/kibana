@@ -103,6 +103,8 @@ export class AWSCloudService extends CloudService {
       });
 
       if (!response.ok || response.status === 404) {
+        // An unread body keeps its connection busy until it's garbage-collected.
+        await response.body?.cancel().catch(() => {});
         throw new Error('AWS request failed');
       }
 

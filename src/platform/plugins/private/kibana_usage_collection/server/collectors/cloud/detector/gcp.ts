@@ -40,6 +40,19 @@ export class GCPCloudService extends CloudService {
       })
     );
 
+    // An unread body keeps its connection busy until it's garbage-collected.
+    await Promise.all(
+      settledResponses.map(async (settledResponse) => {
+        if (settledResponse.status === 'rejected') {
+          return;
+        }
+        const { value } = settledResponse;
+        if (!this.isValidResponse(settledResponse)) {
+          await value.body?.cancel().catch(() => {});
+        }
+      })
+    );
+
     const hasValidResponses = settledResponses.some(this.isValidResponse);
 
     if (!hasValidResponses) {

@@ -94,7 +94,7 @@ async function registryFetch(url: string) {
   } else {
     // 4xx & 5xx responses
     // An unread body keeps its connection busy until it's garbage-collected.
-    await response.body?.cancel();
+    await response.body?.cancel().catch(() => {});
     const { status, statusText, url: resUrl } = response;
     const message = `'${status} ${statusText}' error response from package registry at ${
       resUrl || url

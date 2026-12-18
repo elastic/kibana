@@ -58,6 +58,8 @@ export const getLatestEcfVersion = async (
     const response = await fetch(RESOLVE_TEMPLATE_URL, { signal: deadline });
 
     if (!response.ok) {
+      // An unread body keeps its connection busy until it's garbage-collected.
+      await response.body?.cancel().catch(() => {});
       logger.debug(
         `ECF S3 fetch returned HTTP ${response.status}; falling back to ${ECF_FALLBACK_TEMPLATE_VERSION}`
       );

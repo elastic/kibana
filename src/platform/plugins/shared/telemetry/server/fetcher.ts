@@ -143,8 +143,10 @@ export class FetcherTask {
         ),
         exhaustMap(async ({ telemetryUrl, failureCount }) => {
           try {
-            await fetch(telemetryUrl, { method: 'options' });
+            const response = await fetch(telemetryUrl, { method: 'options' });
             this.isOnline$.next(true);
+            // An unread body keeps its connection busy until it's garbage-collected.
+            await response.body?.cancel().catch(() => {});
           } catch (err) {
             this.logger.error(`Cannot reach the remote telemetry endpoint ${telemetryUrl}`);
             await this.updateReportFailure({ failureCount });
@@ -316,7 +318,7 @@ export class FetcherTask {
 
     await Promise.all(
       payload.map(async ({ clusterUuid, stats }) => {
-        await fetch(telemetryUrl, {
+        const response = await fetch(telemetryUrl, {
           method: 'post',
           body: stats,
           headers: {
@@ -326,6 +328,8 @@ export class FetcherTask {
             'X-Elastic-Content-Encoding': PAYLOAD_CONTENT_ENCODING,
           },
         });
+        // An unread body keeps its connection busy until it's garbage-collected.
+        await response.body?.cancel().catch(() => {});
       })
     );
   }

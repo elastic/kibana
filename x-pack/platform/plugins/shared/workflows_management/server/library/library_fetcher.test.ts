@@ -392,7 +392,9 @@ describe('LibraryFetcher.listTemplates', () => {
 
   it('translates a network failure into reason `connection`', async () => {
     mockedFetch.mockRejectedValue(
-      new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') })
+      new TypeError('fetch failed', {
+        cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+      })
     );
     const fetcher = buildFetcher();
 
@@ -402,6 +404,21 @@ describe('LibraryFetcher.listTemplates', () => {
     });
     // Retried, even though p-retry skips the TypeError that fetch rejects network failures with.
     expect(mockedFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not retry an invalid URL', async () => {
+    mockedFetch.mockRejectedValue(
+      new TypeError('Failed to parse URL', {
+        cause: Object.assign(new TypeError('Invalid URL'), { code: 'ERR_INVALID_URL' }),
+      })
+    );
+    const fetcher = buildFetcher();
+
+    await expect(fetcher.listTemplates()).rejects.toMatchObject({
+      reason: 'connection',
+      message: expect.stringContaining('Unexpected error fetching'),
+    });
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
   });
 
   it('translates a request that outlives the timeout into reason `timeout`', async () => {

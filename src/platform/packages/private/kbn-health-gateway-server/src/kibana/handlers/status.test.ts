@@ -103,6 +103,16 @@ describe('StatusHandler', () => {
       }
     );
 
+    it('should cancel the response body of the Kibana host', async () => {
+      const body = new ReadableStream();
+      const cancelSpy = jest.spyOn(body, 'cancel');
+      fetchMock.mockResolvedValueOnce(new Response(body, ok));
+
+      await server.inject({ method: 'get', url: '/' });
+
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+    });
+
     it("should return 'failure' with 502 when `fetch` throws an error", async () => {
       fetchMock.mockRejectedValueOnce(new Error('Fetch Error'));
       const response = server.inject({

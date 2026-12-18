@@ -82,6 +82,8 @@ export class StatusHandler {
 
     try {
       const response = await this.fetch(host);
+      // An unread body keeps its connection busy until it's garbage-collected.
+      await response.body?.cancel().catch(() => {});
       const status = StatusHandler.isHealthy(response) ? 'healthy' : 'unhealthy';
       this.logger.debug(
         `${capitalize(status)} response from '${host}' with code ${response.status}`

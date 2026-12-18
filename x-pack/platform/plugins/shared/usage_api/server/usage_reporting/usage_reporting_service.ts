@@ -65,6 +65,8 @@ export class UsageReportingService {
     for (let attempt = 0; attempt < METERING_RETRY_ATTEMPTS; attempt++) {
       try {
         const response = await this._sendUsage(records);
+        // An unread body keeps its connection busy until it's garbage-collected.
+        await response.body?.cancel().catch(() => {});
 
         if (response.ok) {
           this.logger.debug(

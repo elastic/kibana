@@ -101,6 +101,23 @@ describe('UsageReportingService', () => {
       expect(logger.debug).toHaveBeenCalledTimes(1);
     });
 
+    it('cancels the response body of every attempt', async () => {
+      const cancelSpies = [jest.fn(), jest.fn()].map((cancel) =>
+        cancel.mockResolvedValue(undefined)
+      );
+      fetchMock
+        .mockResolvedValueOnce({ ...errorResponse(503), body: { cancel: cancelSpies[0] } })
+        .mockResolvedValueOnce({ ...okResponse(), body: { cancel: cancelSpies[1] } });
+
+      const service = createService();
+      const promise = service.reportUsage([createRecord()]);
+
+      await jest.advanceTimersByTimeAsync(METERING_RETRY_BASE_DELAY_MS);
+      await promise;
+
+      cancelSpies.forEach((cancelSpy) => expect(cancelSpy).toHaveBeenCalledTimes(1));
+    });
+
     it('retries on network error and succeeds', async () => {
       fetchMock
         .mockRejectedValueOnce(new Error('ECONNREFUSED'))

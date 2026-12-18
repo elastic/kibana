@@ -461,12 +461,17 @@ async function readText(response: Response, url: string, maxBytes?: number): Pro
 }
 
 /**
- * fetch rejects a network failure with a `TypeError` whose `cause` holds the reason. Checked by
- * name, as the error can come from another realm in tests.
+ * fetch rejects a network failure with a `TypeError` whose `cause` holds the Node system error and its
+ * `code`. An invalid URL is rejected the same way (`ERR_INVALID_URL`), but it isn't a network failure.
+ * Checked by name, as the error can come from another realm in tests.
  */
 function isFetchNetworkError(err: unknown): err is TypeError & { cause: { message?: string } } {
   const { name, cause } = (err ?? {}) as { name?: string; cause?: unknown };
-  return name === 'TypeError' && typeof cause === 'object' && cause !== null;
+  if (name !== 'TypeError' || typeof cause !== 'object' || cause === null) {
+    return false;
+  }
+  const { code } = cause as { code?: unknown };
+  return typeof code === 'string' && code !== 'ERR_INVALID_URL';
 }
 
 function formatZodIssues(err: ZodError): string {
