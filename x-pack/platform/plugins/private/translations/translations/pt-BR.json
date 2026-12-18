@@ -15665,7 +15665,6 @@
     "xpack.agentBuilder.attachmentHeader.previewOnly": "Prévia somente leitura",
     "xpack.agentBuilder.attachmentPill.removeAriaLabel": "Remover anexo",
     "xpack.agentBuilder.attachmentPillsRow.attachments": "Anexos",
-    "xpack.agentBuilder.attachmentPillsRow.uploadingLabel": "Carregando {name}",
     "xpack.agentBuilder.attachmentReferences.added": "Adicionado",
     "xpack.agentBuilder.attachmentReferences.attachments": "Anexos",
     "xpack.agentBuilder.attachments.renderErrorBoundary.title": "Não consegui renderizar esse anexo",

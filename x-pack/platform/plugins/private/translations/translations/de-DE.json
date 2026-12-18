@@ -15615,7 +15615,6 @@
     "xpack.agentBuilder.attachmentHeader.previewOnly": "Schreibgeschützte Vorschau",
     "xpack.agentBuilder.attachmentPill.removeAriaLabel": "Anhang entfernen",
     "xpack.agentBuilder.attachmentPillsRow.attachments": "Anhänge",
-    "xpack.agentBuilder.attachmentPillsRow.uploadingLabel": "{name} wird hochgeladen",
     "xpack.agentBuilder.attachmentReferences.added": "Hinzugefügt",
     "xpack.agentBuilder.attachmentReferences.attachments": "Anhänge",
     "xpack.agentBuilder.attachments.renderErrorBoundary.title": "Dieser Anhang konnte nicht gerendert werden",
