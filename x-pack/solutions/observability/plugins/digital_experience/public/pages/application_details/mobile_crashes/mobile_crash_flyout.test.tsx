@@ -150,13 +150,7 @@ describe('MobileCrashFlyout', () => {
     );
     expect(flyout).toHaveTextContent('New in 4.2.0');
     expect(flyout).toHaveTextContent('184');
-    // With the group's type, so the detail fingerprints only the crashes of that type.
-    expect(useMobileCrashGroup).toHaveBeenCalledWith(
-      'trailmap-android',
-      'npe',
-      'java.lang.NullPointerException',
-      'crashes'
-    );
+    expect(useMobileCrashGroup).toHaveBeenCalledWith('trailmap-android', 'npe', 'crashes');
   });
 
   it('names the latest crash in the header once loaded, though the list named another', () => {
@@ -227,12 +221,7 @@ describe('MobileCrashFlyout', () => {
     });
     renderFlyout({ kind: 'freezes' });
 
-    expect(useMobileCrashGroup).toHaveBeenCalledWith(
-      'trailmap-android',
-      'npe',
-      'java.lang.NullPointerException',
-      'freezes'
-    );
+    expect(useMobileCrashGroup).toHaveBeenCalledWith('trailmap-android', 'npe', 'freezes');
     const flyout = screen.getByTestId('digitalExperienceMobileCrashFlyout');
     expect(flyout).toHaveTextContent('Main thread of the latest freeze');
     expect(flyout).toHaveTextContent('Freezes by app version, OS and device');

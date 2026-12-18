@@ -146,3 +146,96 @@ actions:
             required: true
             schema:
               type: string
+
+  - target: $.paths
+    description: >-
+      https://learn.microsoft.com/en-us/graph/api/sitepage-get?view=graph-rest-1.0 documents
+      GET /sites/{site-id}/pages/{page-id}/microsoft.graph.sitePage with the full namespace; the
+      spec only spells the cast with its `graph` alias, as
+      /sites/{site-id}/pages/{baseSitePage-id}/graph.sitePage. Copied from it.
+    update:
+      /sites/{site-id}/pages/{page-id}/microsoft.graph.sitePage:
+        get:
+          operationId: sites.GetPages.AsSitePage.FullNamespace
+          parameters:
+            - name: site-id
+              in: path
+              required: true
+              schema:
+                type: string
+            - name: page-id
+              in: path
+              required: true
+              schema:
+                type: string
+            - name: $select
+              in: query
+              style: form
+              explode: false
+              schema:
+                uniqueItems: true
+                type: array
+                items:
+                  type: string
+            - name: $expand
+              in: query
+              style: form
+              explode: false
+              schema:
+                uniqueItems: true
+                type: array
+                items:
+                  type: string
+          responses:
+            2XX:
+              description: Entity result.
+              content:
+                application/json:
+                  schema:
+                    $ref: '#/components/schemas/microsoft.graph.sitePage'
+
+  - target: $.paths
+    description: >-
+      The service root, GET https://graph.microsoft.com/v1.0/, which the test calls to check the
+      token (Graph answers 401 to an invalid one). It serves the OData service document
+      (https://docs.oasis-open.org/odata/odata-json-format/v4.01/odata-json-format-v4.01.html#sec_ServiceDocument),
+      a `value` list of the entity sets and singletons, which the spec has no operation for.
+    update:
+      /:
+        get:
+          operationId: serviceRoot.GetServiceDocument
+          responses:
+            2XX:
+              description: The service document.
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    required:
+                      - value
+                    properties:
+                      '@odata.context':
+                        type: string
+                      value:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - name
+                            - url
+                          properties:
+                            name:
+                              type: string
+                            kind:
+                              type: string
+                              enum:
+                                - EntitySet
+                                - Singleton
+                                - FunctionImport
+                                - ServiceDocument
+                            url:
+                              type: string
+            4XX:
+              $ref: '#/components/responses/error'
+            5XX:
+              $ref: '#/components/responses/error'

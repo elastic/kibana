@@ -8,9 +8,11 @@
 import { loggerMock } from '@kbn/logging-mocks';
 import type { InvestigationNotificationDestination } from '../../../common';
 import type { NotifiableInvestigation, NotificationExecution } from './notification_delivery';
+import { MISSING_NOTIFICATION_THREAD } from './notification_routing';
 import type { NotificationPhase } from './notification_routing';
 import { deliverInvestigationNotifications } from './deliver_investigation_notifications';
 import { createRoutingTestContext, getTestIsomerRuntime } from './notification_routing.mock';
+import { getSlackDeliveryStatus } from './slack_delivery_status';
 
 const destination = {
   type: 'slack',
@@ -162,19 +164,14 @@ describe('investigation notification lifecycle', () => {
     expect(claims.filter(Boolean)).toHaveLength(1);
   });
 
-  it('later executions reuse the retained thread even without new destination inputs', async () => {
+  it('later executions leave the root alone until they finish, even without new destination inputs', async () => {
     const { send, execute } = setup();
     await send('started');
     await send('completed');
-    await send('started', 'exec-2', []);
+    expect(await send('started', 'exec-2', [])).toEqual({ sent: 0, failed: 0, unconfirmed: 0 });
     await send('completed', 'exec-2', []);
-    expect(execute).toHaveBeenCalledTimes(4);
-    // The later execution's started message replies in the thread, and its terminal phase edits it.
-    expect(execute.mock.calls[2][0].params).toMatchObject({
-      subAction: 'sendMessage',
-      subActionParams: { channel: 'C123', threadTs: '1.000001' },
-    });
-    for (const index of [1, 3])
+    expect(execute).toHaveBeenCalledTimes(3);
+    for (const index of [1, 2])
       expect(execute.mock.calls[index][0].params).toMatchObject({
         subAction: 'updateMessage',
         subActionParams: { channel: 'C123', messageTs: '1.000001' },
@@ -206,6 +203,17 @@ describe('investigation notification lifecycle', () => {
         expect((await client.get())?.destinations[0].thread?.thread_ts).toBe('0.000001');
       }
     );
+
+    it('replies under the parent again in a later execution that asks for it', async () => {
+      const { send, execute } = setup();
+      await send('started', 'exec-1', [input]);
+      await send('completed', 'exec-1', [input]);
+      await send('started', 'exec-2', [input]);
+      expect(execute.mock.calls[2][0].params).toMatchObject({
+        subAction: 'sendMessage',
+        subActionParams: { threadTs: '0.000001' },
+      });
+    });
 
     it('retries without blocks when Slack rejects the blocks', async () => {
       const { send, execute, client } = setup();
@@ -304,6 +312,41 @@ describe('investigation notification lifecycle', () => {
     expect(await send('started')).toEqual({ sent: 0, failed: 1, unconfirmed: 0 });
     expect(await send('started', 'exec-2')).toEqual({ sent: 1, failed: 0, unconfirmed: 0 });
     expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it('records findings without a thread as failed in the first write', async () => {
+    const { send, execute, client } = setup();
+    const serviceMessage = 'This Slack channel needs to be linked again.';
+    execute.mockResolvedValueOnce({
+      status: 'error',
+      message: 'an error occurred while running the action',
+      serviceMessage,
+    } as never);
+    expect(await send('started')).toEqual({ sent: 0, failed: 1, unconfirmed: 0 });
+    const started = await client.get();
+    expect(started?.attempts[0]).toMatchObject({
+      phase: 'started',
+      status: 'failed',
+      error: serviceMessage,
+    });
+    expect(started && getSlackDeliveryStatus(started)).toMatchObject([
+      { phase: 'started', status: 'failed', message: serviceMessage },
+    ]);
+    const record = jest.spyOn(client, 'record');
+
+    expect(await send('completed')).toEqual({ sent: 0, failed: 1, unconfirmed: 0 });
+    const completed = await client.get();
+    expect(completed?.attempts[1]).toMatchObject({
+      phase: 'completed',
+      status: 'failed',
+      error: MISSING_NOTIFICATION_THREAD,
+    });
+    expect(completed && getSlackDeliveryStatus(completed, new Set(['exec-1']))).toMatchObject([
+      { phase: 'completed', status: 'failed', message: serviceMessage },
+    ]);
+    expect(await send('completed')).toEqual({ sent: 0, failed: 1, unconfirmed: 0 });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalled();
   });
 
   it('connector exceptions remain unconfirmed with bounded diagnostics', async () => {
@@ -462,9 +505,11 @@ describe('investigation notification lifecycle', () => {
     expect(execute.mock.calls[0][0].params.subActionParams).not.toHaveProperty('threadTs');
     expect((await client.get())?.attempts[0].creates_root).toBe(true);
     await send('started', 'exec-2', []);
-    expect(execute.mock.calls[1][0].params.subActionParams).toMatchObject({
-      channel: 'C123',
-      threadTs: '1.000001',
+    await send('completed', 'exec-2', []);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute.mock.calls[1][0].params).toMatchObject({
+      subAction: 'updateMessage',
+      subActionParams: { channel: 'C123', messageTs: '1.000001' },
     });
   });
 

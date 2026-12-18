@@ -5,41 +5,21 @@
  * 2.0.
  */
 
-import type { QueryDslQueryContainer, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
+import type { SearchRequest, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { partitionFilterValues } from '../../../../common/filter_values';
-import type { OverviewFilterName, OverviewFilters } from '../../../../common/overview_filters';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
+import type { OverviewFilters } from '../../../../common/overview_filters';
 import { PAGE_LIST_ROWS } from '../../../../common/top_rows';
 import type { ApplicationEntryPagesResponse } from '../../../../common/types/overview';
 import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations';
-import { SESSION_FACET_FIELDS, sessionScopeFilters } from '../../sessions/list_sessions';
-
-/** How many entry pages the Overview holds, which its table pages through. */
-export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS;
+import { sessionScopeFilters } from '../../sessions/list_sessions';
+import { summaryFilterClauses } from './summary_filters';
 
 /**
- * The summary field of each Overview filter the session summaries have too, which they fill from
- * the same event attributes as the filter (`SESSION_ATTRIBUTE_FIELDS`). The page filters and the
- * KQL query read single events, which a summary doesn't keep.
+ * How many entry pages are read: more than Top pages lists, so a page of its list is rarely outside
+ * them, as the pages sessions start on the most are among those viewed the most.
  */
-const SUMMARY_FILTER_FIELDS: ReadonlyArray<readonly [OverviewFilterName, string]> = [
-  ['browser', SESSION_FACET_FIELDS.browsers],
-  ['os', SESSION_FACET_FIELDS.os],
-  ['device', 'user_agent.device'],
-  ['country', SESSION_FACET_FIELDS.countries],
-  ['appVersion', 'service.version'],
-];
-
-/** Sessions with any included value of each filter and none of the excluded ones. */
-const filterClauses = (filters: OverviewFilters): QueryDslQueryContainer[] =>
-  SUMMARY_FILTER_FIELDS.flatMap(([name, field]) => {
-    const { include, exclude } = partitionFilterValues(filters[name] ?? []);
-    return [
-      ...(include.length > 0 ? [{ terms: { [field]: include } }] : []),
-      ...(exclude.length > 0 ? [{ bool: { must_not: [{ terms: { [field]: exclude } }] } }] : []),
-    ];
-  });
+export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS * 3;
 
 interface EntryPageBucket {
   key: string | number;
@@ -47,9 +27,31 @@ interface EntryPageBucket {
   bounced: { doc_count: number };
 }
 
-interface EntryPagesAggs {
-  entry_pages: Omit<CountedTermsAggregation, 'buckets'> & { buckets: EntryPageBucket[] };
+interface EntryPageTerms {
+  pages: Omit<CountedTermsAggregation, 'buckets'> & {
+    buckets: EntryPageBucket[];
+    sum_other_doc_count?: number;
+  };
 }
+
+interface EntryPagesAggs {
+  matching: {
+    doc_count: number;
+    by_route: EntryPageTerms & { doc_count: number };
+    by_path: EntryPageTerms & { doc_count: number };
+    with_routes: { doc_count: number };
+  };
+}
+
+/** The sessions that started on each page, and those of them that bounced. */
+const entryPageTerms = (field: string) => ({
+  pages: {
+    terms: { field, size: ENTRY_PAGES_SIZE },
+    aggs: { bounced: { filter: { term: { bounced: true } } } },
+  },
+});
+
+const HAS_ENTRY_ROUTE = { exists: { field: 'entry_route' } };
 
 export const buildEntryPagesRequest = ({
   serviceName,
@@ -57,17 +59,22 @@ export const buildEntryPagesRequest = ({
   end,
   environment,
   filters = {},
+  indices,
 }: {
   serviceName: string;
   start: number;
   end: number;
   environment?: string;
   filters?: OverviewFilters;
-}) => ({
-  index: SESSIONS_INDEX_PATTERN,
+  /** The index expressions the summaries are read from. */
+  indices: DigitalExperienceIndices;
+}): SearchRequest => ({
+  index: indices.browserSessions,
   ignore_unavailable: true,
   allow_no_indices: true,
   size: 0,
+  // Whether there are summaries at all: with none, the pages' entries are not known rather than 0
+  track_total_hits: 1,
   allow_partial_search_results: false,
   query: {
     bool: {
@@ -78,20 +85,65 @@ export const buildEntryPagesRequest = ({
           end: new Date(end).toISOString(),
           environment,
         }),
-        { exists: { field: 'entry_page' } },
-        ...filterClauses(filters),
+        {
+          bool: {
+            should: [HAS_ENTRY_ROUTE, { exists: { field: 'entry_page' } }],
+            minimum_should_match: 1,
+          },
+        },
       ],
     },
   },
   aggs: {
-    entry_pages: {
-      terms: { field: 'entry_page', size: ENTRY_PAGES_SIZE },
-      aggs: { bounced: { filter: { term: { bounced: true } } } },
+    // The summaries of the filters: those that match none still say summaries exist
+    matching: {
+      filter: { bool: { filter: summaryFilterClauses(filters) } },
+      aggs: {
+        // Summaries that name pages by route; every one written since has its journey's routes
+        with_routes: { filter: { exists: { field: 'journey_routes' } } },
+        // Each page named as Top pages names it: by its route, or by its path without one
+        by_route: { filter: HAS_ENTRY_ROUTE, aggs: entryPageTerms('entry_route') },
+        // Summaries written before they named pages by route have the path only
+        by_path: {
+          filter: { bool: { must_not: [HAS_ENTRY_ROUTE] } },
+          aggs: entryPageTerms('entry_page'),
+        },
+      },
     },
   },
 });
 
-/** The pages the application's sessions started on, from the session summaries. */
+/**
+ * The pages of both lists, a page in both counted once, with the most sessions first: a range
+ * with summaries written before and after the routes has a page's sessions in both.
+ */
+const mergeEntryPages = (
+  lists: EntryPageBucket[][]
+): ApplicationEntryPagesResponse['entryPages'] => {
+  const pages = new Map<string, { sessions: number; bounced: number }>();
+  for (const { key, doc_count: sessions, bounced } of lists.flat()) {
+    const page = String(key);
+    const counted = pages.get(page) ?? { sessions: 0, bounced: 0 };
+    pages.set(page, {
+      sessions: counted.sessions + sessions,
+      bounced: counted.bounced + bounced.doc_count,
+    });
+  }
+  return [...pages]
+    .map(([page, { sessions, bounced }]) => ({
+      page,
+      sessions,
+      bounceRate: sessions > 0 ? bounced / sessions : 0,
+    }))
+    .sort((a, b) => b.sessions - a.sessions || a.page.localeCompare(b.page));
+};
+
+const isComplete = (terms?: EntryPageTerms) => (terms?.pages.sum_other_doc_count ?? 0) === 0;
+
+/**
+ * The pages the application's sessions started on, from the session summaries, named as Top pages
+ * names them.
+ */
 export const getEntryPages = async (
   client: ElasticsearchClient,
   params: Parameters<typeof buildEntryPagesRequest>[0],
@@ -101,12 +153,15 @@ export const getEntryPages = async (
     buildEntryPagesRequest(params),
     { signal }
   );
-  const aggs = response.aggregations;
+  const aggs = response.aggregations?.matching;
+  const total = response.hits.total;
   return {
-    entryPages: (aggs?.entry_pages.buckets ?? []).map((bucket) => ({
-      page: String(bucket.key),
-      sessions: bucket.doc_count,
-      bounceRate: bucket.doc_count > 0 ? bucket.bounced.doc_count / bucket.doc_count : 0,
-    })),
+    hasSummaries: (typeof total === 'number' ? total : (total?.value ?? 0)) > 0,
+    entryPages: mergeEntryPages([
+      aggs?.by_route.pages.buckets ?? [],
+      aggs?.by_path.pages.buckets ?? [],
+    ]),
+    isComplete: isComplete(aggs?.by_route) && isComplete(aggs?.by_path),
+    summariesWithoutRoutes: (aggs?.doc_count ?? 0) > 0 && aggs?.with_routes.doc_count === 0,
   };
 };

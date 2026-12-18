@@ -14,6 +14,7 @@ import { renderWithTheme } from '../../../utils/test_helpers';
 
 // Mock the usePerformanceContext hook
 jest.mock('@kbn/ebt-tools/react', () => ({
+  ...jest.requireActual('@kbn/ebt-tools/react'),
   usePerformanceContext: () => ({
     onPageReady: jest.fn(),
   }),

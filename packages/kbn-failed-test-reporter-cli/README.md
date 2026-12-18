@@ -7,22 +7,46 @@ CLIs that turn CI test results into GitHub issues on `elastic/kibana`.
 Reads the JUnit and Scout reports of a CI job and files or updates one `failed-test` issue per
 failing test. Run by `.buildkite/scripts/lifecycle/post_command.sh` after every job. With
 `--report-failing-suites` it also files one `Failing … suite` issue per test file whose tests
-started failing every attempt build after build, by the Scout test events, in `elastic/kibana` or
-the `--failing-suites-repo owner/name` given. A suite that already has an issue of its own, flaky
+broke, by the Scout test events, in `elastic/kibana` or the `--failing-suites-repo owner/name`
+given: after 20 passing builds, they failed every attempt of one build and failed in another
+within 5 builds, whether that one passed on retry or not.
+A suite that already has an issue of its own, flaky
 or failing, gets a comment on it instead, with the builds the tests failed in and the commits
-since they last passed: at most once a day for each pipeline and branch while the break lasts
-(`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
+since they last passed: at most once a day for each pipeline, branch and run scope while the break
+lasts (`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
 updated in the last 30 days, which reopens it. Each post also adds the break's tests, branch and
 pipeline to the issue's `flaky-test-suite` metadata, so `/skip` skips the suite on that branch too.
-A build counts once the job's retry reported the test too; on a pipeline whose jobs aren't
-retried, like the Elastic Cloud ones, `FAILING_SUITES_JOB_RETRIES=0` counts it on its one attempt.
+A build has failed every attempt once the job's retry reported the test too, and counts as the
+other failing build until then; on a pipeline whose jobs aren't retried, like the Elastic Cloud
+ones, `FAILING_SUITES_JOB_RETRIES=0` counts it on its one attempt.
+A build that declares a run scope (`SCOUT_TEST_RUN_SCOPE`) is only compared with the builds of
+that scope: an ES forward compatibility build with those of the same Elasticsearch minor.
 Builds of another repository than `elastic/kibana` get no link to the commits in between.
+
+A `Failing … suite` issue reads top to bottom as a flaky suite issue does (below):
+
+- one bold line with the number of failing tests, the suite and the branch. What sets the builds
+  apart follows the branch when no target says it: "with FIPS", "with Elasticsearch 9.7";
+- the failing tests, a row each: a button to the test's history dashboard and its title;
+- the owners and the issues it replaces ("Previously tracked in #N"), on one line;
+- the failures, in a table with a row per failing build, dated and oldest first, and a column per
+  Scout target ("Serverless Search · MKI"). A cell says what the build's runs did on the target,
+  "🟥 Failed in #N", "🟨 Passed on retry in #N" or "⏳ Retry pending in #N", and links to the job
+  they failed in. A framework that records no target has one column, named after the pipeline.
+  Of more than 5 failing builds, the first and the latest 4 are named;
+- the errors of those failures under "Errors", as in a flaky suite issue: each with its share of
+  the failed runs and its latest job, the most common in full and the rest collapsed, so it shows
+  whether every failure is the same one. An error names the tests that hit it and the targets it
+  was seen on when that is not all of them;
+- a warning that asks the owners to skip the tests, so CI stays stable, and to look into the
+  latest failing build to tell a product bug from a problem with the test: the link opens the job
+  the tests failed in. The changes since the tests last passed follow, when both commits are known.
 
 `REPORT_FAILED_TESTS_PER_TEST_ISSUES=false` keeps it from opening or updating per-test issues: a
 failure that a suite issue tracks still bumps it, and one that none tracks is indexed and written
 to the failure report but touches no issue, not even a per-test issue about the test. Its suite
 issue comes from `report_flaky_test_issues` below once it qualifies as flaky, or from
-`--report-failing-suites` once it fails every attempt. Both replace the per-test issues with the
+`--report-failing-suites` once it breaks. Both replace the per-test issues with the
 suite issue (see "Which issues count as tracking a test"): the consistent failure check of such a
 job, and the daily report with `--replace-per-test-issues`. Unset or `true` (the default) is the
 legacy behaviour, where every failure opens or updates a per-test issue. It only disables the
@@ -79,22 +103,34 @@ With `--judgedTogether` (`FLAKY_TESTS_JUDGED_TOGETHER` in the pipeline: `kibana-
 same local environment), only those pipelines' builds are counted together, those the report
 doesn't read ignored. Every
 other pipeline is judged per branch on its own: those running the tests in another environment,
-FIPS mode (`kibana-fips`) and Elastic Cloud (ECH and MKI), with far fewer builds. A test failing 4
+FIPS mode (`kibana-fips`), newer Elasticsearch versions
+(`kibana-es-forward-compatibility-testing-9-dot-x`) and Elastic Cloud (ECH and MKI), with far fewer
+builds. A test failing 4
 of the 14 FIPS builds on `main` is flaky there, even with 500 clean on-merge builds of `main`.
-Their branch entries carry the pipeline (`byBranch[].pipeline`), and the issue names it: "`main`
-in `kibana-fips`". The issue's `suite.branches` only lists the branch, so `/skip` skips the suite
-on that branch in every pipeline. A pipeline added to the report is judged on its own unless it is
-added to those judged together too.
+Their branch entries carry the pipeline (`byBranch[].pipeline`), and the issue says what sets it
+apart: "`main` with FIPS", "`main` on Elastic Cloud (ECH)", or "`main` in `some-pipeline`" for a
+pipeline it has no words for. The issue's `suite.branches` only lists the branch, so `/skip` skips
+the suite on that branch in every pipeline. A pipeline added to the report is judged on its own
+unless it is added to those judged together too.
 
 Breakages don't count as flakiness. A breakage is a run of at least 3 builds in a row in one
-pipeline, config and target where the test failed every attempt, with less than a 1% chance for a
-test failing every attempt at random as often. A build where a retry passed ends the run: a test
+pipeline, run scope, config and target where the test failed every attempt, with less than a 1%
+chance for a test failing every attempt at random as often. A build where a retry passed ends the
+run: a test
 that fails, then passes on a retry, build after build is flaky, not broken, and stays in the report.
 A test in a breakage up to its latest build is broken right now and is dropped from the report, as
 it's the consistently failing check's to report. A test whose breakages are over is checked against the
 thresholds again without their builds: it's dropped if it no longer clears them, and otherwise
 kept, counted and ranked without those builds. Each test dropped this way is logged with the
 breakage that dropped it, or the longest one, and each test kept with how many builds it lost.
+
+Infra failures don't count as flakiness either. A build where every failed attempt of the test
+matches an infra failure rule (`INFRA_FAILURE_RULES` in `@kbn/scout-reporting`, the rules the failed
+test reporter files no issue for: Elastic Cloud login, missing test roles, refused connections,
+bundles the CDN didn't serve) doesn't count as a failed build of the test. It still counts as a
+build, unlike the builds of a past breakage. The test is dropped if it no longer clears the
+thresholds, and otherwise kept, counted and ranked without those failures. A build with one failure
+matching no rule still counts as failed.
 
 Tests that were fixed since are dropped too. On every branch the test qualifies on, its last failure
 was at least 24 hours before the end of the window, and it has passed enough builds since then
@@ -120,18 +156,96 @@ first and at most `--max-new-issues` per run (default 10). The issue is titled
 `elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
 runs and where the `failed-test-label` triage script reads them from. The owners the report
 recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
-The body opens with how many days of the report window the suite's tests
-failed on and how many pipelines, branches and PRs they failed on, then a row per flaky test: a
-Kibana logo button that opens its
-[Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history), the
-branch it qualified on, and a square per day of the window, oldest first: 🟥 for a day it failed
-on, 🟩 for one it only passed on, ⬜ for one it didn't run on. The days are counted on the branches
-it is flaky on, back from the end of the window, from `byBranch[].failedDaysAgo` and
-`byBranch[].ranDaysAgo` in the report; reports written before those were recorded get neither.
-A line names the owners and the config. Then come the suite's distinct errors with their share of
-the failures and a line on where each was last seen, the status by branch (⏭️ marks the branches
-every setup skips it on) and by Scout target, the failures by pipeline when it failed on more than
-one, and issues that mention the same file as possibly related.
+The body leads with numbers and tables to scan, in words that need no knowledge of the pipelines.
+
+It opens, under no heading, with a link to the suite's file and a table of its tests, a row each
+with the test's own numbers:
+
+|          | Test              | Rank on `main` | Days failed     | Failed builds on `main`                    |
+| -------- | ----------------- | -------------- | --------------- | ------------------------------------------ |
+| (button) | `sorts by status` | **Top 5**      | **6** of last 7 | 🔴 **49** of 509 (10%) · `kibana-on-merge` |
+| (button) | `filters by tag`  | -              | **2** of last 7 | **12** of 509 (2%) · `kibana-on-merge`     |
+
+- a button to its
+  [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history);
+- its rank among the report's flaky tests by failed builds on `main`, when in the top 10;
+- the days of the window it failed on, on a branch of the report scope. Pull requests are left
+  out: the report records their days per file, not per test;
+- the builds it failed on one branch: the one that makes the suite high impact (below), else one
+  the test is flaky on, else any it failed on, `main` first. The branch is in the header when the
+  tests share it, else in each cell ("**30** of 509 (6%) on `9.6`"). The pipelines behind those
+  builds follow: the pipeline judged on its own, else those judged together the test's errors were
+  seen on, the one with the most failed builds first.
+
+A number no test has gets no column. 🔴 marks the builds that make the suite
+[high impact](#high-impact-suites); the pull requests that do are marked on their row of "By
+branch". At most 15 tests are listed, the rest counted. Under the table, on one line, come the
+owners and the issues it replaces ("Previously tracked in #N").
+
+Two tables follow, with the runs the suite failed in and its latest failing build on each row:
+
+- **By branch**: a row for the pull requests, by the counts of the file on the pipeline that
+  builds them (`files[].byPipeline[]`), and a row per branch of the report scope, by the counts of
+  the suite's worst test (`byBranch[]`). The row of the pull requests says how many the suite's
+  own tests failed in, the count 🔴 and the label go by, rather than the file's, which also covers
+  its other suites. The pipelines judged together share the row of their
+  branch, a pipeline judged on its own has its own ("`main` with FIPS"). The branches it ran on
+  without failing are summed up in one row when there are several ("4 other branches, e.g. …"),
+  and a branch every test of the suite is skipped on is marked "⏭️ skipped". Each row has a square
+  per day of the window, oldest first: 🟩 for a day it only passed on, 🟨 for a day every failure
+  passed on a retry, 🟥 for a day it failed on every attempt, retries included, ⬜ for one it
+  didn't run on. The days come from `failedDaysAgo`, `ranDaysAgo` and `unrecoveredDaysAgo`;
+  reports written before those were recorded get no squares, or no 🟨. There is no 🟨 either when
+  a row that failed doesn't know its `unrecoveredDaysAgo`, as for a test the report left unchecked
+  for breakages: every day it failed on is then 🟥 on all rows, and the legend under the table,
+  in small text, says so.
+- **By environment**: a row per Scout target (`byTarget[]`), in words that say where the servers
+  under test ran ("Stateful, local with FIPS", "Serverless Security (complete), local",
+  "Stateful, on Elastic Cloud (ECH)"). Those it failed on come first, marked 🟡. Those it didn't
+  are marked 🟢, the ones that ran in the same places sharing a row ("Serverless Observability
+  (complete, logs essentials): local, on Elastic Cloud (MKI)"). A note under the table, in small
+  text, says what the marks mean and that the runs leave out the pull requests (when the suite
+  has a row for them and their pipeline is outside the report scope), then what "local" means,
+  once rather than on every row: Kibana and Elasticsearch run on the same machine as the tests,
+  not on Elastic Cloud, and serverless is simulated there (said when a serverless target ran
+  locally). A suite of a framework without Scout targets has no such table.
+
+The pipelines outside the report scope the file failed on are under them, collapsed ("Other
+pipelines it failed on"), a row each with the branches it failed on. The report leaves out the
+pipelines the file only passed on.
+
+**Errors** shows the suite's most common error in full and the next ones collapsed, each with its
+share of the failed runs and its latest build: the newest on a pipeline of the report scope when
+the report records one (`errors[].byPipeline[].lastFailedBuildUrl`), as on a pull request the
+error may come from its change, else the newest on any pipeline.
+
+Issues that mention the same file follow, as possibly related. The body ends with a tip saying
+that an AI agent reviews the failures (the `failed-test-investigator` workflow, started by the new
+issue), and how to skip the test in the meantime.
+
+### High impact suites
+
+A suite is high impact when, within the report window:
+
+- one of its tests failed 40 builds or more of one branch, or 20% or more of at least 50 builds,
+  pull requests left out. The count is there for busy branches, where a low rate is still many
+  failed builds: 9% of a week of `main` is about 40. Or
+- its tests failed in 100 pull requests or more, on any pipeline. One pull request can break a
+  test itself, a hundred that fail on it don't.
+
+Its issue is labelled `impact:high`, so the suites that fail the most builds stand out from the
+other `failed-test` issues: when the issue is filed, or by the first daily report that finds the
+suite high impact after that. That report comments right away, even when no comment is due, as a
+label alone notifies nobody.
+
+A refresh that adds it says why at the end of its comment, with the numbers that got it the
+label: "Adding the `impact:high` label because, in the past 7 days, a test failed 42 builds on
+`main` (threshold: 40) and the suite failed in 107 pull requests (threshold: 100)." A new issue
+marks the numbers that make it high impact with 🔴: the builds in its tests table, the pull
+requests on their row of "By branch".
+
+The label is added once (`report.highImpactAt` in the metadata records the report that did). It is
+not removed when the suite fails less, and not added again when someone removes it.
 
 ### Which issues count as tracking a test
 
@@ -139,8 +253,8 @@ one, and issues that mention the same file as possibly related.
   about the suite, or about the whole file.
 - A closed one, as long as the test has not failed since it was closed, or only within
   `--reopen-grace-hours` of the close (below). Once it fails again the closed issue stops
-  counting, and the new suite issue names it next to its test, in the tests table's "Previously
-  tracked in" column (`supersedes` in the summary). Without this, a closed issue would keep the
+  counting, and the new suite issue names it in a "Previously tracked in #N" line
+  (`supersedes` in the summary). Without this, a closed issue would keep the
   suite silent for up to `--closed-since-days`: once `report_failed_tests` stops writing, its per-test issues get no
   new comments and the stale sweep closes them. The suite's own issue is the exception: it is
   reopened instead (below).
@@ -149,10 +263,10 @@ one, and issues that mention the same file as possibly related.
 With `--replace-per-test-issues` (`FLAKY_TESTS_REPLACE_PER_TEST_ISSUES=true` in the pipeline),
 for when CI no longer updates per-test issues, an open per-test issue doesn't count: the suite gets
 its issue anyway. Once that issue is filed or refreshed, the open per-test issues of its flaky
-tests are closed as its duplicates (`replaced` in the summary). A new issue names each next to
-its test, in the tests table's "Previously tracked in" column, or in a "Previously tracked in #N"
-line for the tests the table has no room for. An existing issue lists them in that line, at the
-end of its text (`suite.previousIssues` in its hidden data), and the comment of the refresh names
+tests are closed as its duplicates (`replaced` in the summary). An issue lists them in a
+"Previously tracked in #N" line at the end of its summary, on the line of its owners
+(`suite.previousIssues` in its hidden data; at the end of the text of an issue filed without
+sections), and the comment of the refresh names
 them: one is posted for them even when `--comment-cooldown-days` isn't up. Each per-test issue
 gets a comment: "Now tracked in #M, together with the other tests of its suite. New failures will
 be reported there, so this issue is closed as a duplicate." It is
@@ -184,8 +298,8 @@ whole file. A closed one isn't reopened for a block: the block gets an issue of 
   the suite stopped failing on this week.
 - A short comment on where the suite is still flaky is posted when the suite failed since the
   last one, or since the issue was filed, and at least `--comment-cooldown-days` later (default
-  3), or right away when it replaces per-test issues (above). Failures in between are covered by
-  the next comment. It has one line per test that failed
+  3), or right away when it replaces per-test issues or labels the issue `impact:high` (above).
+  Failures in between are covered by the next comment. It has one line per test that failed
   there, even a single one, with the test's own numbers on each branch it's flaky on ("`sorts by
   status`: 4% of builds (18 / 441), last failed […]"), and marks the tests the issue has not shown yet, in its
   body or an earlier comment, as "(newly flaky)". On an issue no report has found flaky before, a
@@ -216,8 +330,9 @@ The body ends with `flaky-test-suite` metadata (`<!-- kibanaCiData = … -->`): 
 title, framework and test ids, the branches its tests failed on (`suite.branches`, pull requests
 left out), the pipelines its file failed on (`suite.pipelines`), and the reports that found it
 flaky (`report.count`, `report.generatedAt`, the last 30 in `report.history`,
-`report.commentedAt` once a comment was posted, and in `report.shownTestIds` the tests the body
-and the comments have shown). This command uses it to recognise its own issues;
+`report.commentedAt` once a comment was posted, in `report.shownTestIds` the tests the body
+and the comments have shown, and `report.highImpactAt` once it was labelled `impact:high`). This
+command uses it to recognise its own issues;
 `elastic/kibana-operations` (`triage/`) reads it too: `/skip` for the `describe` block to skip and
 the branches to skip it on, the failed-test alerts for the pipelines and the report count.
 

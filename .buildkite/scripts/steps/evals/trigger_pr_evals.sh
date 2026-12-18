@@ -32,9 +32,9 @@ on_trigger_error() {
 trap on_trigger_error ERR
 
 echo "--- Resolving the eval suites to run"
-# Re-reads the PR labels live (a decision label added while CI ran still counts) and skips gated
-# suites whose earlier verdict still holds. This step is also emitted for PRs that touch a suite's
-# requireDecisionOnPaths without eval labels, so finding nothing to run is normal.
+# Re-reads the PR labels live (a decision label added while CI ran still counts). This step is also
+# emitted for PRs that touch a suite's requireDecisionOnPaths without eval labels, so finding
+# nothing to run is normal.
 RESOLVED_PR_LABELS="$(node .buildkite/scripts/steps/evals/resolve_pr_eval_labels.ts)"
 if [[ -z "$RESOLVED_PR_LABELS" ]]; then
   echo "No eval suites to run for the current PR labels; not triggering."

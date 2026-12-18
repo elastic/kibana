@@ -8,7 +8,7 @@
 import { parse } from 'yaml';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { analyticsServiceMock } from '@kbn/core/server/mocks';
+import { analyticsServiceMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { EsWorkflowStepExecution } from '@kbn/workflows';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import {
@@ -189,7 +189,7 @@ export interface ProposalGateFixture {
   /**
    * The same answer, arriving after the deadline. Reachable because the step
    * only treats a wake as expired when it carries no `resumeInput`, so a
-   * resume through the platform API or the Inbox is accepted past the
+   * resume through the platform API is accepted past the
    * deadline where the HTTP routes would refuse it. That is the only reason
    * `settle_expired_after_gate` exists.
    */
@@ -212,6 +212,8 @@ export interface ProposalGateFixture {
    * nothing in the workflow settles the record.
    */
   cancelGate: () => void;
+  /** Removes every stored proposal, as the cleanup of a deleted conversation does. */
+  deleteProposals: () => void;
   /** Flips what `proposals.checkDecidePrivileges` reports. */
   setCanDecide: (canDecide: boolean) => void;
   /** Sets the user the execution request resolves to, which the decision is attributed from. */
@@ -224,6 +226,8 @@ export interface ProposalGateFixture {
   setActionMetadata: (actionMetadata: Record<string, unknown>) => void;
   /** Makes the action workflow unreadable, as a transient API failure would. */
   failActionLookup: () => void;
+  /** Makes the proposal's conversation read as deleted, as if the user removed the investigation. */
+  deleteConversation: () => void;
   /**
    * Installs `actionWorkflowId` as an action a gateless approval's resolve run
    * can start, and that completes at once. Returns the inputs of each run.
@@ -295,11 +299,14 @@ export const createProposalGateFixture = (): ProposalGateFixture => {
   };
 
   const attachedProposalIds: string[] = [];
+  let conversationDeleted = false;
   const service = new ProposalsService({
     storage: client,
+    esClient: elasticsearchServiceMock.createElasticsearchClient(),
     logger: loggerMock.create(),
     analytics: analyticsServiceMock.createAnalyticsServiceStart(),
     getWorkflowsApi: () => workflowsApi as never,
+    conversationExists: async () => !conversationDeleted,
     // The gate's behaviour does not depend on the conversation card, so the
     // attachment write is stubbed rather than simulated.
     getAttachmentsClient: async () =>
@@ -561,6 +568,9 @@ export const createProposalGateFixture = (): ProposalGateFixture => {
       const execution = executions.get(FIXTURE_EXECUTION_ID)!;
       executions.set(execution.id, { ...execution, status: ExecutionStatus.CANCELLED });
     },
+    deleteProposals: () => {
+      documents.clear();
+    },
     setCanDecide: (value) => {
       canDecide = value;
     },
@@ -578,6 +588,9 @@ export const createProposalGateFixture = (): ProposalGateFixture => {
         enabled: true,
         definition: { consts: { actionMetadata } },
       });
+    },
+    deleteConversation: () => {
+      conversationDeleted = true;
     },
     failActionLookup: () => {
       workflowsApi.getWorkflow.mockRejectedValue(new Error('workflows API unavailable'));

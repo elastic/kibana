@@ -23,6 +23,10 @@ import { readSessionTranscriptsStepDefinition } from './read_session_transcripts
 import { loadSessionTranscriptsStepDefinition } from './load_session_transcripts';
 import { applyDreamChangesStepDefinition } from './apply_dream_changes';
 import { applyDreamRelationshipsStepDefinition } from './apply_dream_relationships';
+import {
+  getDreamingCursorStepDefinition,
+  setDreamingCursorStepDefinition,
+} from './dreaming_cursor';
 
 /** Every Context Engine workflow step, as the server registers them. */
 export const contextEngineStepDefinitions: readonly PublicStepDefinition[] = [
@@ -43,4 +47,6 @@ export const contextEngineStepDefinitions: readonly PublicStepDefinition[] = [
   loadSessionTranscriptsStepDefinition,
   applyDreamChangesStepDefinition,
   applyDreamRelationshipsStepDefinition,
+  getDreamingCursorStepDefinition,
+  setDreamingCursorStepDefinition,
 ];

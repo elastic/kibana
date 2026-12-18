@@ -21,7 +21,7 @@ import {
   compareFilters,
   COMPARE_ALL_OPTIONS,
 } from '@kbn/es-query';
-import type { PersistableStateService } from '@kbn/kibana-utils-plugin/common/persistable_state';
+import type { PersistableStateService } from '@kbn/kibana-utils-common';
 import { sortFilters } from './lib/sort_filters';
 import { mapAndFlattenFilters } from './lib/map_and_flatten_filters';
 

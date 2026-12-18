@@ -14,4 +14,6 @@ export * from './data_regex_replace_step';
 export * from './data_aggregate_step';
 export * from './data_concat_step';
 export * from './data_parse_json_step';
+export * from './data_parse_xml_step';
+export * from './data_parse_yaml_step';
 export * from './data_stringify_json_step';

@@ -468,6 +468,18 @@ describe('SystemFlyoutService', () => {
       expect(getByRole('heading', { level: 2, name: 'My Flyout Title' })).toBeInTheDocument();
     });
 
+    it('forwards the ref option to the flyout element', () => {
+      const ref = React.createRef<HTMLElement>();
+      systemFlyouts.openTemplate(
+        { session: 'never', ref, 'data-test-subj': 'refFlyout' },
+        content('With a ref')
+      );
+
+      const { getByTestId } = render(mockReactDomRender.mock.calls[0][0]);
+
+      expect(ref.current).toBe(getByTestId('refFlyout'));
+    });
+
     it('runs content hooks inside React, so state updates re-render the zones', () => {
       const Content = ({ onClose }: { onClose: () => void }) => {
         const [count, setCount] = React.useState(0);

@@ -33,8 +33,13 @@ export interface BackgroundTaskSource {
   taskType: string;
 }
 export type BackgroundTaskExecutionSource = ActionExecutionSource<BackgroundTaskSource>;
+export interface AgentBuilderRunContext {
+  conversationId?: string;
+  executionId?: string;
+}
 export interface AgentBuilderSource {
   toolId: string;
+  runContext?: AgentBuilderRunContext;
 }
 export type AgentBuilderExecutionSource = ActionExecutionSource<AgentBuilderSource>;
 export interface WorkflowSource {
@@ -90,11 +95,13 @@ export function asBackgroundTaskExecutionSource(
 }
 
 export function asAgentBuilderExecutionSource(
-  source: AgentBuilderSource
+  source: AgentBuilderSource,
+  meta?: Record<string, unknown>
 ): AgentBuilderExecutionSource {
   return {
     type: ActionExecutionSourceType.AGENT_BUILDER,
     source,
+    meta,
   };
 }
 
@@ -125,6 +132,12 @@ export function isNotificationExecutionSource(
   executionSource?: ActionExecutionSource<unknown>
 ): executionSource is NotificationExecutionSource {
   return executionSource?.type === ActionExecutionSourceType.NOTIFICATION;
+}
+
+export function isAgentBuilderExecutionSource(
+  executionSource?: ActionExecutionSource<unknown>
+): executionSource is AgentBuilderExecutionSource {
+  return executionSource?.type === ActionExecutionSourceType.AGENT_BUILDER;
 }
 
 export function isBackgroundTaskExecutionSource(

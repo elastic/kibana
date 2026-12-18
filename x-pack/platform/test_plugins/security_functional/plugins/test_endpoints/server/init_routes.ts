@@ -49,6 +49,8 @@ export const SESSION_INDEX_CLEANUP_TASK_NAME = 'session_cleanup';
 const SELF_CLIENT_ES_TARGET = '/internal/test_endpoints/self_client/fake_request';
 const SELF_CLIENT_OAUTH_TARGET = '/internal/test_endpoints/self_client/oauth_me';
 const SELF_CLIENT_PROFILE_TARGET = '/internal/test_endpoints/self_client/current_profile';
+const SELF_CLIENT_OAUTH_PROFILE_TARGET =
+  '/internal/test_endpoints/self_client/oauth_current_profile';
 const SELF_CLIENT_TARGET_PATH = lazySchema(() =>
   z.enum([SELF_CLIENT_ES_TARGET, SELF_CLIENT_OAUTH_TARGET]).optional()
 );
@@ -1064,6 +1066,30 @@ export function initRoutes(
       options: { access: 'internal' },
     },
     async (context, request, response) => {
+      const { userProfile } = await context.core;
+      const profile = await userProfile.getCurrent();
+      const body: CurrentProfileBody = {
+        profileId: await userProfile.getCurrentProfileId(),
+        profileUid: profile?.uid ?? null,
+      };
+      return response.ok({ body });
+    }
+  );
+
+  router.get(
+    {
+      path: SELF_CLIENT_OAUTH_PROFILE_TARGET,
+      security: {
+        authz: {
+          enabled: false,
+          reason:
+            'Security test endpoint verifies how the profile of a UIAM OAuth Bearer request resolves.',
+        },
+      },
+      validate: false,
+      options: { access: 'internal', tags: ['security:acceptUiamOAuth'] },
+    },
+    async (context, _request, response) => {
       const { userProfile } = await context.core;
       const profile = await userProfile.getCurrent();
       const body: CurrentProfileBody = {

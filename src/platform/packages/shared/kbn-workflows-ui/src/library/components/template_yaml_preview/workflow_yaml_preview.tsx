@@ -48,17 +48,55 @@ const READ_ONLY_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions = {
 
 const noop = () => {};
 
-function buildIconCss(rules: Array<{ cssClass: string; url: string }>): string {
+const SVG_PAINT_COLOR =
+  /<image|#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|\s(?:fill|stroke)="(?!none"|currentColor")/i;
+
+const decodeSvgDataUrl = (dataUrl: string): string | undefined => {
+  if (!dataUrl.startsWith('data:image/svg+xml')) {
+    return undefined;
+  }
+  const commaIndex = dataUrl.indexOf(',');
+  const data = dataUrl.slice(commaIndex + 1);
+  try {
+    return dataUrl.slice(0, commaIndex).endsWith(';base64') ? atob(data) : decodeURIComponent(data);
+  } catch {
+    return undefined;
+  }
+};
+
+// A glyph with no paint color of its own renders black as a background image,
+// so it is masked and painted with currentColor, same as the workflow editor.
+export const isPlainSvgGlyph = (dataUrl: string): boolean => {
+  const svg = decodeSvgDataUrl(dataUrl);
+  return svg !== undefined && !SVG_PAINT_COLOR.test(svg);
+};
+
+export function buildIconCss(rules: Array<{ cssClass: string; url: string }>): string {
   // The `::after` box (size, spacing, background-size) comes from
   // getTypeIconBaseStyles; here we only set the per-type icon image.
   return rules
     .filter((rule) => rule.url)
-    .map(
-      (rule) => `
-.monaco-editor .view-line span.${INLINE_HIGHLIGHT_CLASS}.${rule.cssClass}::after {
+    .map((rule) => {
+      const selector = `.monaco-editor .view-line span.${INLINE_HIGHLIGHT_CLASS}.${rule.cssClass}::after`;
+      if (isPlainSvgGlyph(rule.url)) {
+        return `
+${selector} {
+  background-color: currentColor;
+  mask-image: url("${rule.url}");
+  -webkit-mask-image: url("${rule.url}");
+  mask-size: contain;
+  -webkit-mask-size: contain;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+  mask-position: center;
+  -webkit-mask-position: center;
+}`;
+      }
+      return `
+${selector} {
   background-image: url("${rule.url}");
-}`
-    )
+}`;
+    })
     .join('\n');
 }
 

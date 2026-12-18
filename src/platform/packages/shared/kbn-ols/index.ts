@@ -39,6 +39,7 @@ export {
   type StoredAclGeneral,
 } from './src/acl';
 export { buildAclReadFilter, type BuildAclReadFilterParams } from './src/read_filter';
+export { failClosed } from './src/fail_closed';
 export {
   evaluateAcl,
   generalAccessPermits,

@@ -23,6 +23,7 @@ import type { ReportingCore } from '../../..';
 import type { ReportingRequestHandlerContext, ReportingUser } from '../../../types';
 import type { SavedReport } from '../../../lib/store';
 import { Report } from '../../../lib/store';
+import { logUnresolvedReportOwner, resolveReportOwnership } from '../../../lib';
 import type { RequestParams } from './request_handler';
 import {
   RequestHandler,
@@ -111,10 +112,17 @@ export class GenerateSystemReportRequestHandler<
       spaceId,
     };
 
+    const ownership = await resolveReportOwnership({
+      user,
+      request: req,
+      esClient: await reporting.getEsClient(),
+    });
+
     const report = await store.addReport(
       new Report({
         jobtype: jobType,
         created_by: user ? user.username : false,
+        ...ownership,
         payload,
         migration_version: version,
         space_id: spaceId || DEFAULT_SPACE_ID,
@@ -126,6 +134,7 @@ export class GenerateSystemReportRequestHandler<
       })
     );
     logger.debug(`Successfully stored pending job: ${report._index}/${report._id}`);
+    logUnresolvedReportOwner(report, logger);
 
     const task = await reporting.scheduleTaskWithInternalES(req, report.toReportTaskJSON());
     logger.info(

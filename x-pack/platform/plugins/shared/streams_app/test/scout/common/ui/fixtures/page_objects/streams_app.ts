@@ -60,6 +60,18 @@ export class StreamsApp {
   public readonly canvasUndo;
   public readonly canvasRedo;
   public readonly canvasSaveChanges;
+  public readonly canvasUnsavedCount;
+  public readonly canvasDiscardChanges;
+  public readonly canvasDiscardModal;
+  public readonly canvasDiscardConfirm;
+  public readonly canvasReviewModal;
+  public readonly canvasReviewSave;
+  public readonly canvasReviewCheckWarnings;
+  public readonly canvasReviewCancel;
+  public readonly canvasLeaveModal;
+  public readonly canvasLeaveStay;
+  public readonly canvasLeaveDiscard;
+  public readonly canvasLeaveSave;
   public readonly canvasAddSource;
   public readonly canvasAddDestination;
   public readonly canvasContextMenu;
@@ -127,6 +139,18 @@ export class StreamsApp {
     this.canvasUndo = this.page.testSubj.locator('streamsCanvasUndo');
     this.canvasRedo = this.page.testSubj.locator('streamsCanvasRedo');
     this.canvasSaveChanges = this.page.testSubj.locator('streamsCanvasSaveChanges');
+    this.canvasUnsavedCount = this.page.testSubj.locator('streamsCanvasUnsavedCount');
+    this.canvasDiscardChanges = this.page.testSubj.locator('streamsCanvasDiscardChanges');
+    this.canvasDiscardModal = this.page.testSubj.locator('streamsCanvasDiscardModal');
+    this.canvasDiscardConfirm = this.page.testSubj.locator('streamsCanvasDiscardConfirm');
+    this.canvasReviewModal = this.page.testSubj.locator('streamsCanvasReviewModal');
+    this.canvasReviewSave = this.page.testSubj.locator('streamsCanvasReviewSave');
+    this.canvasReviewCheckWarnings = this.page.testSubj.locator('streamsCanvasReviewCheckWarnings');
+    this.canvasReviewCancel = this.page.testSubj.locator('streamsCanvasReviewCancel');
+    this.canvasLeaveModal = this.page.testSubj.locator('streamsCanvasLeaveModal');
+    this.canvasLeaveStay = this.page.testSubj.locator('streamsCanvasLeaveStay');
+    this.canvasLeaveDiscard = this.page.testSubj.locator('streamsCanvasLeaveDiscard');
+    this.canvasLeaveSave = this.page.testSubj.locator('streamsCanvasLeaveSave');
     this.canvasAddSource = this.page.testSubj.locator('streamsCanvasAddSource');
     this.canvasAddDestination = this.page.testSubj.locator('streamsCanvasAddDestination');
     this.canvasContextMenu = this.page.testSubj.locator('streamsCanvasContextMenu');
@@ -157,6 +181,12 @@ export class StreamsApp {
   // Scoped to the toast list: core's screen reader announcer repeats every toast's text page-wide.
   private toastWithText(text: string): Locator {
     return this.globalToastList.toasts.getByText(text);
+  }
+
+  async saveCanvasChanges() {
+    await this.canvasSaveChanges.click();
+    await this.canvasReviewSave.click();
+    await expect(this.canvasReviewModal).toBeHidden();
   }
 
   async goto() {
