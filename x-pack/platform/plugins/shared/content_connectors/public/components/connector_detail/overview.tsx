@@ -30,7 +30,9 @@ import { CONNECTOR_DETAIL_TAB_PATH } from '../routes';
 import { SyncJobs } from '../search_index/sync_jobs/sync_jobs';
 
 import { ConnectorDetailTabId } from './connector_detail';
+import { CancelSyncApiLogic } from '../../api/connector/cancel_sync_api_logic';
 import { ConnectorStats } from './connector_stats';
+import { StreamingSyncJobPanel } from './streaming_sync_job_panel';
 import { ConnectorViewLogic } from './connector_view_logic';
 import { generateEncodedPath } from '../shared/encode_path_params';
 import { IndexViewLogic } from '../search_index/index_view_logic';
@@ -47,11 +49,19 @@ export const ConnectorDetailOverview: React.FC = () => {
     services: { http },
   } = useKibana();
   const isCloud = useAppContext();
+  const {
+    plugins: { discover },
+  } = useAppContext();
   const { indexData } = useValues(IndexViewLogic({ http }));
-  const { connector, error, isWaitingOnAgentlessDeployment, connectorAgentlessPolicy } = useValues(
-    ConnectorViewLogic({ http })
-  );
+  const {
+    connector,
+    error,
+    isWaitingOnAgentlessDeployment,
+    connectorAgentlessPolicy,
+    streamingSyncJob,
+  } = useValues(ConnectorViewLogic({ http }));
 
+  const { makeRequest: stopStreaming } = useActions(CancelSyncApiLogic);
   const { showModal } = useActions(ConvertConnectorLogic({ http }));
   const { isModalVisible } = useValues(ConvertConnectorLogic({ http }));
 
@@ -231,6 +241,20 @@ export const ConnectorDetailOverview: React.FC = () => {
       {connector && connector.service_type !== ENTERPRISE_SEARCH_CONNECTOR_CRAWLER_SERVICE_TYPE && (
         <>
           <EuiSpacer />
+          <StreamingSyncJobPanel
+            connector={connector}
+            syncJob={streamingSyncJob}
+            onStopStreaming={(syncJobId) => stopStreaming({ http, syncJobId })}
+            onViewDeadLetterDocuments={
+              discover?.locator
+                ? (dataStream) =>
+                    discover.locator?.navigate({
+                      query: { esql: `FROM "${dataStream}" | SORT @timestamp DESC | LIMIT 100` },
+                      timeRange: { from: 'now-7d', to: 'now' },
+                    })
+                : undefined
+            }
+          />
           <SyncJobs connector={connector} />
         </>
       )}

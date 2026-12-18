@@ -9,7 +9,7 @@
 
 import { i18n } from '@kbn/i18n';
 
-import type { NativeConnector } from './connectors';
+import type { ConnectorConfigProperties, NativeConnector } from './connectors';
 import { DisplayType, FeatureName, FieldType } from './connectors';
 
 // assigning these to a local var significantly improves bundle size
@@ -111,6 +111,87 @@ const GITHUB_APP = 'github_app';
 
 const BOX_FREE = 'box_free';
 const BOX_ENTERPRISE = 'box_enterprise';
+
+const DEAD_LETTER_CONFIGURATION: Record<string, ConnectorConfigProperties> = {
+  dead_letter_enabled: {
+    default_value: null,
+    depends_on: [],
+    display: TOGGLE,
+    label: translate('searchConnectors.nativeConnectors.deadLetter.enabledLabel', {
+      defaultMessage: 'Keep rejected documents in a dead letter data stream',
+    }),
+    options: [],
+    order: 1000,
+    required: true,
+    sensitive: false,
+    tooltip: translate('searchConnectors.nativeConnectors.deadLetter.enabledTooltip', {
+      defaultMessage:
+        'Appends every document Elasticsearch rejects to a data stream. The API key of the connector needs privileges on it.',
+    }),
+    type: BOOLEAN,
+    ui_restrictions: ['advanced'],
+    validations: [],
+    value: false,
+  },
+  dead_letter_data_stream: {
+    default_value: null,
+    depends_on: [{ field: 'dead_letter_enabled', value: true }],
+    display: TEXTBOX,
+    label: translate('searchConnectors.nativeConnectors.deadLetter.dataStreamLabel', {
+      defaultMessage: 'Dead letter data stream',
+    }),
+    options: [],
+    order: 1001,
+    required: false,
+    sensitive: false,
+    tooltip: translate('searchConnectors.nativeConnectors.deadLetter.dataStreamTooltip', {
+      defaultMessage: 'Leave empty for the name of the content index followed by -dlq.',
+    }),
+    type: STRING,
+    ui_restrictions: ['advanced'],
+    validations: [],
+    value: '',
+  },
+  dead_letter_retention: {
+    default_value: null,
+    depends_on: [{ field: 'dead_letter_enabled', value: true }],
+    display: TEXTBOX,
+    label: translate('searchConnectors.nativeConnectors.deadLetter.retentionLabel', {
+      defaultMessage: 'Dead letter retention',
+    }),
+    options: [],
+    order: 1002,
+    required: false,
+    sensitive: false,
+    tooltip: translate('searchConnectors.nativeConnectors.deadLetter.retentionTooltip', {
+      defaultMessage:
+        'How long rejected documents are kept, as an Elasticsearch time value like 7d or 12h.',
+    }),
+    type: STRING,
+    ui_restrictions: ['advanced'],
+    validations: [],
+    value: '7d',
+  },
+  dead_letter_max_document_size: {
+    default_value: null,
+    depends_on: [{ field: 'dead_letter_enabled', value: true }],
+    display: NUMERIC,
+    label: translate('searchConnectors.nativeConnectors.deadLetter.maxDocumentSizeLabel', {
+      defaultMessage: 'Dead letter maximum document size in bytes',
+    }),
+    options: [],
+    order: 1003,
+    required: false,
+    sensitive: false,
+    tooltip: translate('searchConnectors.nativeConnectors.deadLetter.maxDocumentSizeTooltip', {
+      defaultMessage: 'A rejected document above this size is stored truncated.',
+    }),
+    type: INTEGER,
+    ui_restrictions: ['advanced'],
+    validations: [],
+    value: 100000,
+  },
+};
 
 export const NATIVE_CONNECTOR_DEFINITIONS: Record<string, NativeConnector | undefined> = {
   azure_blob_storage: {
@@ -2917,6 +2998,75 @@ export const NATIVE_CONNECTOR_DEFINITIONS: Record<string, NativeConnector | unde
         validations: [],
         value: 'DATETIME',
       },
+      read_order: {
+        default_value: null,
+        depends_on: [],
+        display: DROPDOWN,
+        label: translate('searchConnectors.nativeConnectors.mongodb.configuration.readOrderLabel', {
+          defaultMessage: 'Full sync read order',
+        }),
+        options: [
+          {
+            label: translate(
+              'searchConnectors.nativeConnectors.mongodb.configuration.readOrderIdLabel',
+              {
+                defaultMessage: 'By _id, resumable',
+              }
+            ),
+            value: '_id',
+          },
+          {
+            label: translate(
+              'searchConnectors.nativeConnectors.mongodb.configuration.readOrderNaturalLabel',
+              {
+                defaultMessage: 'As stored, starts again when interrupted',
+              }
+            ),
+            value: 'natural',
+          },
+        ],
+        order: 11,
+        required: false,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.mongodb.configuration.readOrderTooltip',
+          {
+            defaultMessage:
+              'A full sync that reads by _id continues where it stopped when it is interrupted. For a collection with random _id values that does not fit into the memory of the server, that read is very slow. Reading the documents as they are stored is not.',
+          }
+        ),
+        type: STRING,
+        ui_restrictions: ['advanced'],
+        validations: [],
+        value: '_id',
+      },
+      typed_document_ids: {
+        default_value: null,
+        depends_on: [],
+        display: TOGGLE,
+        label: translate(
+          'searchConnectors.nativeConnectors.mongodb.configuration.typedDocumentIdsLabel',
+          {
+            defaultMessage: 'Document ids with the BSON type',
+          }
+        ),
+        options: [],
+        order: 12,
+        required: true,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.mongodb.configuration.typedDocumentIdsTooltip',
+          {
+            defaultMessage:
+              'On: the Elasticsearch _id of a document whose _id is not an ObjectId or a plain string carries its type, such as int:1, and two documents never share an id. Streaming needs this. Off: the ids of earlier versions, where 1 and "1" share one Elasticsearch document. Changing this setting changes the Elasticsearch _id of those documents: the next full sync writes them under their new ids and deletes the old ones when it ends, searches return them twice until then, and streaming stops until that full sync completed.',
+          }
+        ),
+        type: BOOLEAN,
+        ui_restrictions: ['advanced'],
+        validations: [],
+        value: true,
+      },
+      ...DEAD_LETTER_CONFIGURATION,
     },
     features: {
       [FILTERING_ADVANCED_CONFIG]: true,
@@ -4455,6 +4605,267 @@ export const NATIVE_CONNECTOR_DEFINITIONS: Record<string, NativeConnector | unde
         validations: [],
         value: 3,
       },
+      streaming_enabled: {
+        default_value: false,
+        depends_on: [],
+        display: TOGGLE,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.streamingEnabledLabel',
+          {
+            defaultMessage: 'Stream changes (preview)',
+          }
+        ),
+        options: [],
+        order: 8,
+        required: true,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.streamingEnabledTooltip',
+          {
+            defaultMessage:
+              "Keeps the index up to date by following the database's replication log. Needs wal_level=logical and a role with the REPLICATION attribute.",
+          }
+        ),
+        type: BOOLEAN,
+        ui_restrictions: [],
+        validations: [],
+        value: false,
+      },
+      advanced_rules_statement_timeout: {
+        default_value: 0,
+        depends_on: [],
+        display: NUMERIC,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.advancedRulesStatementTimeoutLabel',
+          {
+            defaultMessage: 'Advanced sync rule statement timeout (seconds)',
+          }
+        ),
+        options: [],
+        order: 12,
+        required: false,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.advancedRulesStatementTimeoutTooltip',
+          {
+            defaultMessage:
+              'The database cancels an advanced sync rule query when it needs longer than this to return the next batch of rows. 0 means no limit.',
+          }
+        ),
+        type: INTEGER,
+        ui_restrictions: ['advanced'],
+        validations: [],
+        value: '',
+      },
+      cursor_column: {
+        default_value: null,
+        depends_on: [],
+        display: TEXTBOX,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.cursorColumnLabel',
+          {
+            defaultMessage: 'Cursor column for incremental syncs',
+          }
+        ),
+        options: [],
+        order: 13,
+        required: false,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.cursorColumnTooltip',
+          {
+            defaultMessage:
+              'Name of a column that increases whenever a row is inserted or updated, such as updated_at. An incremental sync reads the rows above the last synced value in every table that has this column. Tables without it are only read by full syncs.',
+          }
+        ),
+        type: STRING,
+        ui_restrictions: [],
+        validations: [],
+        value: '',
+      },
+      table_cursor_columns: {
+        default_value: null,
+        depends_on: [],
+        display: TEXTAREA,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.tableCursorColumnsLabel',
+          {
+            defaultMessage: 'Cursor columns per table',
+          }
+        ),
+        options: [],
+        order: 14,
+        required: false,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.tableCursorColumnsTooltip',
+          {
+            defaultMessage:
+              'Comma-separated list of table:column entries for tables whose cursor column has another name.',
+          }
+        ),
+        type: LIST,
+        ui_restrictions: [],
+        validations: [],
+        value: '',
+      },
+      cursor_overlap: {
+        default_value: 300,
+        depends_on: [],
+        display: NUMERIC,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.cursorOverlapLabel',
+          {
+            defaultMessage: 'Cursor overlap',
+          }
+        ),
+        options: [],
+        order: 15,
+        required: false,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.cursorOverlapTooltip',
+          {
+            defaultMessage:
+              'An incremental sync reads again from this far below the last synced cursor value, to find rows that were committed late. In seconds for date and time columns, in units of the column for numeric columns.',
+          }
+        ),
+        type: INTEGER,
+        ui_restrictions: ['advanced'],
+        validations: [],
+        value: '',
+      },
+      query_timeout: {
+        default_value: 300,
+        depends_on: [],
+        display: NUMERIC,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.queryTimeoutLabel',
+          {
+            defaultMessage: 'Statement timeout (seconds)',
+          }
+        ),
+        options: [],
+        order: 16,
+        required: false,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.queryTimeoutTooltip',
+          {
+            defaultMessage:
+              'The connector gives up on a statement, or on the next batch of rows of an advanced sync rule query, that does not return within this time. It bounds how long a connection that was dropped without notice can hold up a sync. 0 means no limit.',
+          }
+        ),
+        type: INTEGER,
+        ui_restrictions: ['advanced'],
+        validations: [],
+        value: '',
+      },
+      network_timeout: {
+        default_value: 60,
+        depends_on: [],
+        display: NUMERIC,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.networkTimeoutLabel',
+          {
+            defaultMessage: 'Network timeout (seconds)',
+          }
+        ),
+        options: [],
+        order: 17,
+        required: false,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.networkTimeoutTooltip',
+          {
+            defaultMessage:
+              'A connection counts as lost when the server gives no sign of life for this long: TCP keepalive on every connection, and the replies to status updates on the replication connection of a streaming sync. Also the time to connect. 0 leaves it to the operating system.',
+          }
+        ),
+        type: INTEGER,
+        ui_restrictions: ['advanced'],
+        validations: [],
+        value: '',
+      },
+      slot_creation_timeout: {
+        default_value: 300,
+        depends_on: [],
+        display: NUMERIC,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.slotCreationTimeoutLabel',
+          {
+            defaultMessage: 'Wait for open transactions (seconds)',
+          }
+        ),
+        options: [],
+        order: 18,
+        required: false,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.slotCreationTimeoutTooltip',
+          {
+            defaultMessage:
+              'A full sync of tables selected for streaming creates a replication slot, which waits for every transaction that is writing at that moment. The full sync fails when they are still open after this time, and names them.',
+          }
+        ),
+        type: INTEGER,
+        ui_restrictions: ['advanced'],
+        validations: [],
+        value: '',
+      },
+      max_column_size: {
+        default_value: 1048576,
+        depends_on: [],
+        display: NUMERIC,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.maxColumnSizeLabel',
+          {
+            defaultMessage: 'Largest column value (bytes)',
+          }
+        ),
+        options: [],
+        order: 19,
+        required: false,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.maxColumnSizeTooltip',
+          {
+            defaultMessage:
+              'A text value above this size is indexed up to this many characters, a value of another type above it is indexed as null, and a warning names the table and the key of the row. 0 means no limit.',
+          }
+        ),
+        type: INTEGER,
+        ui_restrictions: ['advanced'],
+        validations: [],
+        value: '',
+      },
+      deconflicted_ids: {
+        default_value: null,
+        depends_on: [],
+        display: TOGGLE,
+        label: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.deconflictedIdsLabel',
+          {
+            defaultMessage: 'Deconflicted document ids',
+          }
+        ),
+        options: [],
+        order: 20,
+        required: true,
+        sensitive: false,
+        tooltip: translate(
+          'searchConnectors.nativeConnectors.postgresql.configuration.deconflictedIdsTooltip',
+          {
+            defaultMessage:
+              'Gives every row an id that no row of another table can have, so tables such as user and user_role can be synced into one index. Changing this setting changes document ids and costs a full reindex: incremental and streaming syncs fail until a full sync has indexed every row again, which also deletes the documents with the old ids.',
+          }
+        ),
+        type: BOOLEAN,
+        ui_restrictions: ['advanced'],
+        validations: [],
+        value: true,
+      },
+      ...DEAD_LETTER_CONFIGURATION,
     },
     features: {
       [SYNC_RULES]: {

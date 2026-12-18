@@ -121,6 +121,44 @@ describe('ConnectorStats', () => {
     );
   });
 
+  describe('Fleet links', () => {
+    afterEach(() => {
+      window.localStorage.clear();
+    });
+
+    it('hides the links to Fleet while Fleet hides agentless resources', () => {
+      renderStats(agentlessOverview);
+
+      expect(
+        screen.queryByTestId('contentConnectorsConnectorStatsHostOverviewButton')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('contentConnectorsConnectorStatsManagePolicyButton')
+      ).not.toBeInTheDocument();
+      expect(screen.getByText('Healthy')).toBeInTheDocument();
+      expect(screen.getByTestId('connectorStatsViewLogsButton')).toBeEnabled();
+    });
+
+    it('shows the links to Fleet when Fleet shows agentless resources', () => {
+      window.localStorage.setItem('fleet:showAgentlessResources', 'true');
+
+      renderStats(agentlessOverview);
+
+      expect(
+        screen.getByTestId('contentConnectorsConnectorStatsHostOverviewButton')
+      ).toHaveAttribute('href', expect.stringContaining(AGENT_ID));
+      expect(
+        screen.getByTestId('contentConnectorsConnectorStatsManagePolicyButton')
+      ).toHaveAttribute('href', expect.stringContaining('policy-id'));
+    });
+
+    it('says when there is no policy, with or without the links', () => {
+      renderStats({ agent: agentlessOverview.agent } as GetConnectorAgentlessPolicyApiResponse);
+
+      expect(screen.getByText('No policy found')).toBeInTheDocument();
+    });
+  });
+
   it('disables the logs button when the connector has no agent', () => {
     renderStats(undefined);
 

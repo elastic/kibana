@@ -22,6 +22,7 @@ import type {
   SearchConnectorsPluginStartDependencies,
 } from './types';
 import { registerConnectorRoutes } from './routes/connectors';
+import { registerStreamingRoutes } from './routes/streaming';
 import { registerStatsRoutes } from './routes/stats';
 import { registerMappingRoute } from './routes/mapping';
 import { registerSearchRoute } from './routes/search';
@@ -103,6 +104,7 @@ export class SearchConnectorsPlugin implements Plugin<
         getStartServices: coreSetup.getStartServices,
         log: this.logger.get(),
       });
+      registerStreamingRoutes({ ...plugins, router, log: this.logger.get() });
       registerStatsRoutes({ ...plugins, router, log: this.logger.get() });
       registerMappingRoute({ ...plugins, router, log: this.logger.get() });
       registerSearchRoute({ ...plugins, router, log: this.logger.get() });

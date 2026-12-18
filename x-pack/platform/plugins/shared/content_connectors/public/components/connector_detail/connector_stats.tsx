@@ -49,6 +49,7 @@ import { AgentlessConnectorStatusBadge } from './agentless_status_badge';
 import { ConnectorDetailTabId } from './connector_detail';
 import { generateEncodedPath } from '../shared/encode_path_params';
 import { useAppContext } from '../../app_context';
+import { showsAgentlessResourcesInFleet } from '../../utils/agentless_resources';
 import { EuiButtonEmptyTo, EuiButtonTo } from '../shared/react_router_helpers';
 
 export interface ConnectorStatsProps {
@@ -144,6 +145,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
 
   const columns = connector.is_native ? 2 : 3;
 
+  const showFleetLinks = useMemo(() => showsAgentlessResourcesInFleet(), []);
   const agnetlessPolicyExists = !!agentlessOverview?.policy;
   const agentlessAgentExists = !!agentlessOverview?.agent;
 
@@ -436,7 +438,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
                   </EuiButtonEmpty>
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
-                  {agentlessAgentExists && (
+                  {agentlessAgentExists && showFleetLinks && (
                     <EuiButtonEmpty
                       data-test-subj="contentConnectorsConnectorStatsHostOverviewButton"
                       isDisabled={!agentlessOverview || !agentlessOverview.agent.id}
@@ -454,7 +456,11 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
                   )}
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
-                  {agnetlessPolicyExists ? (
+                  {!agnetlessPolicyExists ? (
+                    <EuiText size="s" color="warning">
+                      {noPolicyLabel}
+                    </EuiText>
+                  ) : showFleetLinks ? (
                     <EuiButtonEmpty
                       data-test-subj="contentConnectorsConnectorStatsManagePolicyButton"
                       isDisabled={!agentlessOverview || !agentlessOverview.policy.id}
@@ -469,11 +475,7 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
                         defaultMessage: 'Manage policy',
                       })}
                     </EuiButtonEmpty>
-                  ) : (
-                    <EuiText size="s" color="warning">
-                      {noPolicyLabel}
-                    </EuiText>
-                  )}
+                  ) : null}
                 </EuiFlexItem>
               </EuiFlexGroup>
             }

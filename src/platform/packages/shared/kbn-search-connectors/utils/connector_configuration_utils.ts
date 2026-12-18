@@ -19,6 +19,7 @@ import type {
 import { isCategoryEntry } from './is_category_entry';
 
 import { isNotNullish } from './is_not_nullish';
+import { STREAM_DISCOVERY_FIELDS } from './stream_discovery';
 
 export type ConnectorConfigEntry = ConnectorConfigProperties & { key: string };
 
@@ -162,7 +163,7 @@ export const sortAndFilterConnectorConfiguration = (
   // we explicitly filter it out as well
   const entries = Object.entries(
     config as Omit<ConnectorConfiguration, 'extract_full_html'>
-  ).filter(([key]) => key !== 'extract_full_html');
+  ).filter(([key]) => key !== 'extract_full_html' && !STREAM_DISCOVERY_FIELDS.includes(key));
 
   const groupedConfigView = entries
     .map(([key, entry]) => {
@@ -200,19 +201,17 @@ export const sortAndFilterConnectorConfiguration = (
     })
     .filter(isNotNullish);
 
-  const advancedConfigurations = isNative
-    ? []
-    : filterSortValidateEntries(
-        entries
-          .map(([key, entry]) => {
-            return entry && isConfigEntry(entry) && entry.ui_restrictions.includes('advanced')
-              ? { key, ...entry }
-              : null;
-          })
-          .filter(isNotNullish),
-        config,
-        isNative
-      );
+  const advancedConfigurations = filterSortValidateEntries(
+    entries
+      .map(([key, entry]) => {
+        return entry && isConfigEntry(entry) && entry.ui_restrictions.includes('advanced')
+          ? { key, ...entry }
+          : null;
+      })
+      .filter(isNotNullish),
+    config,
+    false
+  );
   return {
     advancedConfigurations: advancedConfigurations || [],
     categories,

@@ -12,6 +12,7 @@ import { asyncForEach } from '@kbn/std';
 
 import { fetchSyncJobs, cancelSync } from '..';
 import { SyncStatus } from '../types/connectors';
+import { isStreamingSyncJob } from '../utils/streaming_sync_job';
 
 export const cancelSyncs = async (
   client: ElasticsearchClient,
@@ -21,7 +22,8 @@ export const cancelSyncs = async (
     [SyncStatus.PENDING, SyncStatus.IN_PROGRESS, SyncStatus.SUSPENDED],
     async (status) => {
       const syncJobsToCancel = await fetchSyncJobs(client, connectorId, 0, 1000, 'all', status);
-      await asyncForEach(syncJobsToCancel.data, async (syncJob) => {
+      const batchJobs = syncJobsToCancel.data.filter((syncJob) => !isStreamingSyncJob(syncJob));
+      await asyncForEach(batchJobs, async (syncJob) => {
         await cancelSync(client, syncJob.id);
       });
     }
