@@ -124,6 +124,30 @@ describe('useVarGroupCloudConnector hook', () => {
     );
   });
 
+  it('should return the provider credential vars the selected cloud connector option does not list', () => {
+    const varGroups = createMockVarGroups();
+    varGroups[0].options[0].vars = ['role_arn'];
+
+    const { result, rerender } = renderHook(
+      ({ selections }: { selections: VarGroupSelection }) =>
+        useVarGroupCloudConnector({
+          varGroups,
+          varGroupSelections: selections,
+          packagePolicy: createMockPackagePolicy() as any,
+          updatePackagePolicy: mockUpdatePackagePolicy,
+        }),
+      { initialProps: { selections: { auth_method: 'cloud_connector' } } }
+    );
+
+    expect(result.current.unlistedCredentialVars).toEqual(
+      new Set(['aws.role_arn', 'external_id', 'aws.credentials.external_id'])
+    );
+
+    rerender({ selections: { auth_method: 'manual' } });
+
+    expect(result.current.unlistedCredentialVars.size).toBe(0);
+  });
+
   it('should return accountType from enabled input vars', () => {
     const varGroups = createMockVarGroups();
     const selections: VarGroupSelection = { auth_method: 'cloud_connector' };

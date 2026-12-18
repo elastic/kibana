@@ -14,6 +14,7 @@ import {
   getSelectedOption,
   getCloudConnectorOption,
   getCloudConnectorVars,
+  getUnlistedCloudConnectorCredentialVars,
   getAllCloudConnectorVarNames,
   getIacTemplateUrlFromVarGroupSelection,
   getAccountTypeFromVarGroupOrInputs,
@@ -192,6 +193,72 @@ describe('var_group_helpers (cloud connector)', () => {
       const selections: VarGroupSelection = { auth_method: 'nonexistent' };
       const result = getCloudConnectorVars(varGroups, selections);
       expect(result).toEqual(new Set());
+    });
+  });
+
+  describe('getUnlistedCloudConnectorCredentialVars', () => {
+    const createRoleArnOnlyVarGroups = (): RegistryVarGroup[] => [
+      {
+        name: 'credential_type',
+        title: 'Setup Access',
+        selector_title: 'Preferred method',
+        options: [
+          {
+            name: 'identity_federation',
+            title: 'Identity Federation',
+            vars: ['role_arn', 'supports_identity_federation'],
+            provider: 'aws',
+          },
+          {
+            name: 'assume_role',
+            title: 'Assume Role',
+            vars: ['role_arn'],
+          },
+        ],
+      },
+    ];
+
+    it('should return empty set when varGroups is undefined or empty', () => {
+      const selections: VarGroupSelection = { credential_type: 'identity_federation' };
+      expect(getUnlistedCloudConnectorCredentialVars(undefined, selections)).toEqual(new Set());
+      expect(getUnlistedCloudConnectorCredentialVars([], selections)).toEqual(new Set());
+    });
+
+    it('should return empty set when no selection is made', () => {
+      const result = getUnlistedCloudConnectorCredentialVars(createRoleArnOnlyVarGroups(), {});
+      expect(result).toEqual(new Set());
+    });
+
+    it('should return empty set when non-cloud-connector option is selected', () => {
+      const result = getUnlistedCloudConnectorCredentialVars(createRoleArnOnlyVarGroups(), {
+        credential_type: 'assume_role',
+      });
+      expect(result).toEqual(new Set());
+    });
+
+    it('should return the provider credential vars the selected option does not list', () => {
+      const result = getUnlistedCloudConnectorCredentialVars(createRoleArnOnlyVarGroups(), {
+        credential_type: 'identity_federation',
+      });
+      expect(result).toEqual(
+        new Set(['aws.role_arn', 'external_id', 'aws.credentials.external_id'])
+      );
+    });
+
+    it('should not return credential vars the selected option lists', () => {
+      const result = getUnlistedCloudConnectorCredentialVars(createMockVarGroups(), {
+        auth_method: 'cloud_connector',
+      });
+      expect(result.has('role_arn')).toBe(false);
+      expect(result.has('external_id')).toBe(false);
+    });
+
+    it('should not return vars that are not credentials of the provider', () => {
+      const result = getUnlistedCloudConnectorCredentialVars(createRoleArnOnlyVarGroups(), {
+        credential_type: 'identity_federation',
+      });
+      expect(result.has('supports_identity_federation')).toBe(false);
+      expect(result.has('tenant_id')).toBe(false);
     });
   });
 

@@ -868,6 +868,93 @@ describe('StepDefinePackagePolicy', () => {
     });
   });
 
+  describe('credential vars the Identity Federation option does not list', () => {
+    const awsPackage: PackageInfo = {
+      ...packageInfo,
+      name: 'aws_cloudwatch_input_otel',
+      version: '0.8.0',
+      vars: [
+        { name: 'role_arn', type: 'text', title: 'AWS Role ARN', show_user: false },
+        { name: 'external_id', type: 'text', title: 'AWS External ID', show_user: false },
+      ],
+      var_groups: [
+        {
+          name: 'credential_type',
+          title: 'Setup Access',
+          selector_title: 'Preferred method',
+          required: true,
+          options: [
+            {
+              name: 'identity_federation',
+              title: 'Identity Federation',
+              provider: 'aws',
+              vars: ['role_arn'],
+            },
+            {
+              name: 'assume_role',
+              title: 'Assume Role',
+              vars: ['role_arn'],
+            },
+          ],
+        },
+      ],
+    };
+    const createAwsPolicy = (): NewPackagePolicy => ({
+      ...packagePolicy,
+      vars: {
+        role_arn: { type: 'text', value: undefined },
+        external_id: { type: 'text', value: undefined },
+      },
+      inputs: [{ type: 'otelcol', enabled: true, policy_template: 'aws.ec2', streams: [] }],
+    });
+
+    it('hides the External ID var from advanced options when Identity Federation is selected', async () => {
+      renderResult = testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={{
+            ...createAwsPolicy(),
+            supports_agentless: true,
+            var_group_selections: { credential_type: 'identity_federation' },
+          }}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+          isAgentlessSelected
+          identityFederation={{ provider: 'aws', onReadyChange: jest.fn() }}
+        />
+      );
+
+      await userEvent.click(renderResult.getByText('Advanced options').closest('button')!);
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('packagePolicyNamespaceInput')).toBeInTheDocument();
+      });
+      expect(renderResult.queryByTestId('textInput-aws-external-id')).not.toBeInTheDocument();
+    });
+
+    it('keeps the External ID var in advanced options for an option that is not a cloud connector', async () => {
+      renderResult = testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={{
+            ...createAwsPolicy(),
+            var_group_selections: { credential_type: 'assume_role' },
+          }}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+        />
+      );
+
+      await userEvent.click(renderResult.getByText('Advanced options').closest('button')!);
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('textInput-aws-external-id')).toBeInTheDocument();
+      });
+    });
+  });
+
   describe('var group selections state management', () => {
     const packageInfoWithVarGroups: PackageInfo = {
       ...packageInfo,
