@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { type Edge, MarkerType } from '@xyflow/react';
+import { type Edge } from '@xyflow/react';
 import type { DiscoveryEdge } from '../../../types';
 import { LEVELS } from '../../levels';
 
@@ -15,21 +15,11 @@ export interface DiscoveryEdgeData extends Record<string, unknown> {
 
 export type DiscoveryFlowEdge = Edge<DiscoveryEdgeData, 'ki'> & { data: DiscoveryEdgeData };
 
-const MARKER_SIZE = 4;
-
-export const toFlowEdge = (edge: DiscoveryEdge, color: string): DiscoveryFlowEdge => ({
+export const toFlowEdge = (edge: DiscoveryEdge): DiscoveryFlowEdge => ({
   id: edge.id,
   source: edge.sourceId,
   target: edge.targetId,
   type: 'ki',
   zIndex: LEVELS.ki.depth,
-  selectable: false,
-  focusable: false,
   data: { edge },
-  markerEnd: {
-    type: MarkerType.ArrowClosed,
-    color,
-    width: MARKER_SIZE,
-    height: MARKER_SIZE,
-  },
 });

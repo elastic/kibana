@@ -7,7 +7,7 @@
 
 import { COLOR_MODES_STANDARD, EuiProgress, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { Panel, ReactFlow, type OnMove, type Viewport } from '@xyflow/react';
+import { ConnectionMode, Panel, ReactFlow, type OnMove, type Viewport } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
 import '@xyflow/react/dist/style.css';
 import React, { useCallback, useMemo } from 'react';
@@ -98,10 +98,7 @@ export const DiscoveryGraphCanvas = ({
 
   const flowNodes = useMemo(() => renderedNodes.map((node) => toFlowNode(node)), [renderedNodes]);
 
-  const flowEdges = useMemo(
-    () => edges.map((edge) => toFlowEdge(edge, canvasColors.edge)),
-    [edges, canvasColors.edge]
-  );
+  const flowEdges = useMemo(() => edges.map((edge) => toFlowEdge(edge)), [edges]);
 
   const handleEdgeClick = useCallback(
     (_event: React.MouseEvent, { data }: DiscoveryFlowEdge) => {
@@ -147,6 +144,8 @@ export const DiscoveryGraphCanvas = ({
         edgeTypes={EDGE_TYPES}
         edgesFocusable={false}
         onEdgeClick={handleEdgeClick}
+        // Lets the single anchor handle of each node serve as both ends of an edge.
+        connectionMode={ConnectionMode.Loose}
         nodeTypes={NODE_TYPES}
         colorMode={reactFlowColorMode}
         defaultViewport={INITIAL_VIEWPORT}

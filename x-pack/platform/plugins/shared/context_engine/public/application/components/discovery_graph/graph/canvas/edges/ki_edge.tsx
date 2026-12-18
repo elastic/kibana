@@ -8,7 +8,7 @@
 import { euiCanAnimate, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
-import { type EdgeProps } from '@xyflow/react';
+import { getStraightPath, type EdgeProps } from '@xyflow/react';
 import React, { memo } from 'react';
 import { toScreenLength } from '../../../helpers';
 import { useCanvasColors } from '../use_canvas_colors';
@@ -17,13 +17,19 @@ import type { DiscoveryFlowEdge } from './to_flow_edge';
 const VISIBLE_PATH_CLASS = 'contextDiscoveryGraphKiEdgeVisible';
 const HIT_PATH_CLASS = 'contextDiscoveryGraphKiEdgeHit';
 
-const KiEdgeComponent = ({ data, markerEnd }: EdgeProps<DiscoveryFlowEdge>): React.ReactElement => {
+const KiEdgeComponent = ({
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  data,
+}: EdgeProps<DiscoveryFlowEdge>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { edge: edgeColor } = useCanvasColors();
   const {
-    edge: { line, label },
+    edge: { label },
   } = data;
-  const path = `M ${line.x1} ${line.y1} L ${line.x2} ${line.y2}`;
+  const [path] = getStraightPath({ sourceX, sourceY, targetX, targetY });
   const normalStrokeWidth = toScreenLength('2px');
   const hoverStrokeWidth = toScreenLength('3px');
   const hitStrokeWidth = toScreenLength('12px');
@@ -50,7 +56,7 @@ const KiEdgeComponent = ({ data, markerEnd }: EdgeProps<DiscoveryFlowEdge>): Rea
   return (
     <g css={groupCss}>
       <title>{tooltip}</title>
-      <path className={VISIBLE_PATH_CLASS} d={path} fill="none" markerEnd={markerEnd} />
+      <path className={VISIBLE_PATH_CLASS} d={path} fill="none" />
       <path className={HIT_PATH_CLASS} d={path} fill="none" stroke="transparent" />
     </g>
   );

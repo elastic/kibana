@@ -64,24 +64,15 @@ export interface RenderedNode {
   isLabelVisible: boolean;
 }
 
-/** A straight line between two shapes, in world units. */
-export interface EdgeLine {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-}
-
 /** A reference from the selected KI to another KI. */
 export interface DiscoveryEdge {
   id: string;
   /** Node the edge starts at: the selected KI. */
   sourceId: string;
-  /** Node the arrow ends at: the referenced KI, or its type or group when that KI is not drawn. */
+  /** Node the edge ends at: the referenced KI, or its type or group when that KI is not drawn. */
   targetId: string;
   /** Title of the referenced KI. */
   label: string;
-  line: EdgeLine;
   /** Where a click goes: focus `typeId` and select the KI node `kiNodeId`. */
   destination: { typeId: string; kiNodeId: string };
 }
