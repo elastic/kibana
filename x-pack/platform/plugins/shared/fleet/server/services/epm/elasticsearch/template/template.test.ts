@@ -3281,9 +3281,7 @@ describe('EPM template', () => {
 
       beforeEach(() => {
         appContextService.start(
-          createAppContextStartContractMock({}, undefined, undefined, {
-            enableOtelIntegrations: true,
-          } as ExperimentalFeatures)
+          createAppContextStartContractMock({}, undefined, undefined, {} as ExperimentalFeatures)
         );
       });
 
@@ -3313,18 +3311,6 @@ describe('EPM template', () => {
 
       it('leaves patterns unsuffixed when no package context is given', () => {
         expect(generateESIndexPatterns([otelDataStream])).toEqual({
-          metrics: 'metrics-supabase.metrics-*',
-        });
-      });
-
-      it('leaves patterns unsuffixed when OTel integrations are disabled', () => {
-        appContextService.start(
-          createAppContextStartContractMock({}, undefined, undefined, {
-            enableOtelIntegrations: false,
-          } as ExperimentalFeatures)
-        );
-
-        expect(generateESIndexPatterns([otelDataStream], packageInfo)).toEqual({
           metrics: 'metrics-supabase.metrics-*',
         });
       });

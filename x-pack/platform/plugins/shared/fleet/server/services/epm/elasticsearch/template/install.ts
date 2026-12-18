@@ -641,10 +641,7 @@ export function prepareTemplate({
     fieldAssetsMap,
     dataStream.path
   );
-  const experimentalFeature = appContextService.getExperimentalFeatures();
-  const isOtelInputType =
-    experimentalFeature.enableOtelIntegrations &&
-    dataStreamUsesOtelInput(packageInstallContext.packageInfo, dataStream);
+  const isOtelInputType = dataStreamUsesOtelInput(packageInstallContext.packageInfo, dataStream);
   // OTel metrics default to TSDS (parity with ES native metrics-*.otel-* templates and
   // input-package applyTimeSeriesIndexMode). Integration packages never go through that
   // input-package path, so the default must be applied here during template install.
