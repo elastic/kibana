@@ -14,7 +14,6 @@ import type { EnableDetection } from './use_enable_detection';
 export const HOME_SECTION_IDS = {
   investigations: 'nightshiftHomeInvestigations',
   detections: 'nightshiftHomeDetections',
-  automations: 'nightshiftHomeAutomations',
 } as const;
 
 export const TurnOnDetectionButton = ({

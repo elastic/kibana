@@ -31,8 +31,6 @@ interface AutomationTemplatesViewProps {
   onUseTemplate: (template: AutomationTemplate | undefined) => void;
   disabledReason?: string;
   header?: React.ReactNode;
-  /** `top` puts the connections above the templates, for pages where they share the width. */
-  connectionsPlacement?: 'side' | 'top';
 }
 
 const CHAT_PROMPT = i18n.translate('xpack.nightshift.automations.templates.chatPrompt', {
@@ -47,16 +45,13 @@ export const AutomationTemplatesView = ({
   onUseTemplate,
   disabledReason,
   header,
-  connectionsPlacement = 'side',
 }: AutomationTemplatesViewProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const isNarrow = useIsWithinMaxBreakpoint('l');
   const { agentBuilder } = useKibana().services;
   const { slack, github } = useAutomationConnections();
   const [highlighted, setHighlighted] = useState<AutomationTemplate | undefined>();
-  const needsConnections = needsSetup(slack) || needsSetup(github);
-  const showConnectionsOnTop = needsConnections && connectionsPlacement === 'top';
-  const showConnections = needsConnections && !showConnectionsOnTop;
+  const showConnections = needsSetup(slack) || needsSetup(github);
 
   const scratchButton = (
     <EuiButtonEmpty
@@ -80,15 +75,6 @@ export const AutomationTemplatesView = ({
   return (
     <div data-test-subj="nightshiftAutomationTemplatesView">
       {header}
-      {showConnectionsOnTop && (
-        <div
-          css={css`
-            margin-block-end: ${euiTheme.size.m};
-          `}
-        >
-          <ConnectionsPanel highlight={highlighted?.requirements} direction="row" />
-        </div>
-      )}
       <div
         css={css`
           display: grid;

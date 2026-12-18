@@ -213,6 +213,7 @@ export const AlwaysOnStatus = ({
 }): React.ReactElement => {
   const isMobile = useIsMobile();
   const { euiTheme } = useEuiTheme();
+  const { application } = useKibana().services;
   const alerts = useActiveAlerts();
   const automations = useFetchAutomations();
   const alertCount = alerts.data?.length ?? 0;
@@ -288,12 +289,20 @@ export const AlwaysOnStatus = ({
           openAction={NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATIONS}
           action={
             runningCount > 0 ? undefined : (
-              <ScrollButton
-                target={HOME_SECTION_IDS.automations}
-                label={labels.addAutomation}
-                testSubject="nightshiftAlwaysOnAddAutomation"
-                action={NIGHTSHIFT_EBT_ACTIONS.CREATE_AUTOMATION}
-              />
+              <EuiButton
+                size="s"
+                color="text"
+                href={application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+                  path: '/automations?tab=templates',
+                })}
+                data-test-subj="nightshiftAlwaysOnAddAutomation"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.CREATE_AUTOMATION,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.HOMEPAGE_V2,
+                })}
+              >
+                {labels.addAutomation}
+              </EuiButton>
             )
           }
         />
