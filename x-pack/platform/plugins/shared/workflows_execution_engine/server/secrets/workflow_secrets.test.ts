@@ -162,7 +162,7 @@ describe('loadWorkflowSecrets', () => {
         workflowId: 'workflow-1',
         spaceId,
         workflowDefinition,
-        yaml: yaml ?? stringify(workflowDefinition),
+        yaml: yaml ?? stringify(workflowDefinition, { aliasDuplicateObjects: false }),
         isTestRun,
         context,
       },
@@ -190,11 +190,10 @@ describe('loadWorkflowSecrets', () => {
 
   it('reads the secrets for the workload of the run', async () => {
     const secretsStart = startOf(resolverOf({ values: new Map([['token', VALUE]]) }));
+    const step = httpStep('https://x/{{ secrets.token }}');
 
-    const secrets = await load({
-      steps: [httpStep('https://x/{{ secrets.token }}')],
-      secretsStart,
-    });
+    // The second step shares the `with` object of the first.
+    const secrets = await load({ steps: [step, { ...step, name: 'call again' }], secretsStart });
 
     expect(secrets?.values.get('token')).toBe(VALUE);
     expect(secretsStart.getResolver).toHaveBeenCalledWith({
@@ -254,6 +253,16 @@ describe('loadWorkflowSecrets', () => {
     ).rejects.toThrow(
       'Secrets cannot be used in a value marked with a YAML anchor (&name), which an alias can repeat anywhere. They are used in: step "call" (http).'
     );
+    expect(secretsStart.getResolver).not.toHaveBeenCalled();
+  });
+
+  it('fails before reading when the definition uses secrets that its YAML does not', async () => {
+    const secretsStart = startOf(resolverOf({}));
+    const yaml = stringify({ steps: [httpStep('https://x')] });
+
+    await expect(
+      load({ steps: [httpStep('https://x/{{ secrets.token }}')], yaml, secretsStart })
+    ).rejects.toThrow('The workflow of this run uses secrets that its YAML does not: "token".');
     expect(secretsStart.getResolver).not.toHaveBeenCalled();
   });
 

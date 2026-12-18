@@ -20,7 +20,7 @@ import type {
 import type { EsWorkflowExecution, WorkflowRepository } from '@kbn/workflows';
 import { findSecretUses, STEP_TYPES_THAT_CAN_USE_SECRETS } from '@kbn/workflows-yaml';
 import type { SecretUse, SecretUsePlace, SecretUseProblem } from '@kbn/workflows-yaml';
-import { usesSecrets } from './find_referenced_secret_names';
+import { findReferencedSecretNames, usesSecrets } from './find_referenced_secret_names';
 import { createSecretScrubber } from './secret_scrubber';
 import type { SecretScrubber } from './secret_scrubber';
 import { WORKFLOW_SERVICE_ACCOUNT_TYPE } from '../service_account_execution';
@@ -189,6 +189,15 @@ export const loadWorkflowSecrets = async ({
     throw new WorkflowSecretsError(misuse.join(' '));
   }
   const names = [...new Set(uses.flatMap((use) => use.names))];
+  // Steps render the definition, but the rules read the YAML, and nothing keeps the two in sync.
+  const unchecked = findReferencedSecretNames(workflowDefinition).filter(
+    (name) => !names.includes(name)
+  );
+  if (unchecked.length > 0) {
+    throw new WorkflowSecretsError(
+      `The workflow of this run uses secrets that its YAML does not: ${quote(unchecked)}.`
+    );
+  }
   if (names.length === 0) {
     return undefined;
   }
