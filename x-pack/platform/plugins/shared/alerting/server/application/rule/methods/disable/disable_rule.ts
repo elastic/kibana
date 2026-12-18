@@ -46,6 +46,7 @@ async function disableWithOCC(
     throw Boom.badRequest(`Error validating disable rule parameters - ${error.message}`);
   }
   let alert: SavedObject<RawRule>;
+  let apiKeysCannotBeDecrypted = false;
   try {
     const decryptedAlert =
       await context.encryptedSavedObjectsClient.getDecryptedAsInternalUser<RawRule>(
@@ -60,6 +61,7 @@ async function disableWithOCC(
     alert = decryptedAlert;
   } catch (e) {
     context.logger.error(`disable(): Failed to load API key of alert ${id}: ${e.message}`);
+    apiKeysCannotBeDecrypted = true;
     // Still attempt to load the attributes and version using SOC
     alert = await context.unsecuredSavedObjectsClient.get<RawRule>(RULE_SAVED_OBJECT_TYPE, id);
     attributes = alert.attributes;
@@ -108,6 +110,9 @@ async function disableWithOCC(
       id,
       updateMeta(context, {
         ...attributes,
+        // The stored API keys could not be decrypted, so they cannot be encrypted again for the
+        // disabled rule. Remove them. Enabling the rule creates new ones.
+        ...(apiKeysCannotBeDecrypted ? { apiKey: null, uiamApiKey: null } : {}),
         enabled: false,
         scheduledTaskId: attributes.scheduledTaskId === id ? attributes.scheduledTaskId : null,
         updatedBy: username,
