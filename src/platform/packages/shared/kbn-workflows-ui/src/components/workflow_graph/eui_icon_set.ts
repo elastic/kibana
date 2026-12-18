@@ -19,7 +19,9 @@ import { icon as code } from '@elastic/eui/optimize/es/components/icon/assets/co
 import { icon as copy } from '@elastic/eui/optimize/es/components/icon/assets/copy';
 import { icon as cross } from '@elastic/eui/optimize/es/components/icon/assets/cross';
 import { icon as ellipsis } from '@elastic/eui/optimize/es/components/icon/assets/ellipsis';
+import { icon as grid } from '@elastic/eui/optimize/es/components/icon/assets/grid';
 import { icon as info } from '@elastic/eui/optimize/es/components/icon/assets/info';
+import { icon as merge } from '@elastic/eui/optimize/es/components/icon/assets/merge';
 import { icon as minus } from '@elastic/eui/optimize/es/components/icon/assets/minus';
 import { icon as pencil } from '@elastic/eui/optimize/es/components/icon/assets/pencil';
 import { icon as play } from '@elastic/eui/optimize/es/components/icon/assets/play';
@@ -65,7 +67,9 @@ export type EuiIconKey =
   | 'copy'
   | 'cross'
   | 'ellipsis'
+  | 'grid'
   | 'info'
+  | 'merge'
   | 'minus'
   | 'pencil'
   | 'play'
@@ -98,7 +102,9 @@ export const euiIconComponents: Readonly<Record<EuiIconKey, EuiIconComponent>> =
   copy,
   cross,
   ellipsis,
+  grid,
   info,
+  merge,
   minus,
   pencil,
   play,

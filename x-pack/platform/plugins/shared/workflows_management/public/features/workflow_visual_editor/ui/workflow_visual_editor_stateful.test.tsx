@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import type { WorkflowGraphEditActions } from '@kbn/workflows-ui';
 import { WorkflowVisualEditorStateful } from './workflow_visual_editor_stateful';
@@ -25,6 +25,7 @@ const mockCanvas: {
     | {
         edit?: WorkflowGraphEditActions;
         flashNodeId?: string;
+        generatingSectionName?: string;
         canRunSteps?: boolean;
         transformed?: { nodeRefs: Record<string, { kind: string; triggerIndex?: number }> };
         onStepSelect?: (id: string | undefined) => void;
@@ -275,6 +276,210 @@ describe('WorkflowVisualEditorStateful', () => {
     });
   });
 
+  describe('creating a section with AI', () => {
+    const yamlWithEmptySections = `version: "1"
+name: Test
+enabled: false
+triggers:
+  - type: manual
+steps:
+  - name: enrich_alert
+    type: section
+    title: Enrich the alert
+    description: Look up the host and the user.
+    steps: []
+  - name: notify_team
+    type: section
+    description: Tell the team.
+    steps: []
+  - name: first
+    type: console
+    with:
+      message: one
+`;
+
+    it('is not offered to the canvas while the agent is unavailable', () => {
+      renderEditor(yamlWithEmptySections);
+
+      expect(mockCanvas.props?.edit?.onCreateSectionWithAi).toBeUndefined();
+    });
+
+    it('asks the agent to fill the section, from its title and description', () => {
+      const onCreateSectionWithAi = jest.fn();
+      renderEditor(yamlWithEmptySections, { onCreateSectionWithAi });
+
+      act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+
+      expect(onCreateSectionWithAi).toHaveBeenCalledTimes(1);
+      const { message } = onCreateSectionWithAi.mock.calls[0][0];
+      expect(message).toContain('"enrich_alert"');
+      expect(message).toContain('Title: Enrich the alert');
+      expect(message).toContain('Description: Look up the host and the user.');
+    });
+
+    it('shows progress on that section until the agent settles', () => {
+      const onCreateSectionWithAi = jest.fn();
+      renderEditor(yamlWithEmptySections, { onCreateSectionWithAi });
+      expect(mockCanvas.props?.generatingSectionName).toBeUndefined();
+
+      act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+      expect(mockCanvas.props?.generatingSectionName).toBe('enrich_alert');
+
+      act(() => onCreateSectionWithAi.mock.calls[0][0].onSettled('proposal'));
+      expect(mockCanvas.props?.generatingSectionName).toBeUndefined();
+    });
+
+    it('does not let an earlier request stop the progress of a later one', () => {
+      const onCreateSectionWithAi = jest.fn();
+      renderEditor(yamlWithEmptySections, { onCreateSectionWithAi });
+
+      act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+      act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('notify-team'));
+      expect(mockCanvas.props?.generatingSectionName).toBe('notify_team');
+
+      // The first chat ends because the second took its place.
+      act(() => onCreateSectionWithAi.mock.calls[0][0].onSettled('ended'));
+      expect(mockCanvas.props?.generatingSectionName).toBe('notify_team');
+
+      act(() => onCreateSectionWithAi.mock.calls[1][0].onSettled('completed'));
+      expect(mockCanvas.props?.generatingSectionName).toBeUndefined();
+    });
+
+    it('ignores a node that is not a section', () => {
+      const onCreateSectionWithAi = jest.fn();
+      renderEditor(yamlWithEmptySections, { onCreateSectionWithAi });
+
+      act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('first'));
+
+      expect(onCreateSectionWithAi).not.toHaveBeenCalled();
+      expect(mockCanvas.props?.generatingSectionName).toBeUndefined();
+    });
+
+    describe('a section without a description', () => {
+      const yamlWithoutDescription = `version: "1"
+name: Test
+enabled: false
+triggers:
+  - type: manual
+steps:
+  - name: enrich_alert
+    type: section
+    steps: []
+`;
+      const PROMPT = 'Look up the host, then summarise it.';
+      const askAndType = (props: React.ComponentProps<typeof WorkflowVisualEditorStateful>) => {
+        const rendered = renderEditor(yamlWithoutDescription, props);
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+        fireEvent.change(screen.getByTestId('workflowSectionAiPromptInput'), {
+          target: { value: `  ${PROMPT}  ` },
+        });
+        return rendered;
+      };
+
+      it('asks for a prompt instead of calling the agent', () => {
+        const onCreateSectionWithAi = jest.fn();
+        renderEditor(yamlWithoutDescription, { onCreateSectionWithAi });
+
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+
+        expect(screen.getByTestId('workflowSectionAiPromptModal')).toBeInTheDocument();
+        expect(onCreateSectionWithAi).not.toHaveBeenCalled();
+        expect(mockCanvas.props?.generatingSectionName).toBeUndefined();
+      });
+
+      it('asks too when the description is only whitespace', () => {
+        const onCreateSectionWithAi = jest.fn();
+        renderEditor(
+          yamlWithoutDescription.replace('type: section', 'type: section\n    description: "  "'),
+          {
+            onCreateSectionWithAi,
+          }
+        );
+
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+
+        expect(screen.getByTestId('workflowSectionAiPromptModal')).toBeInTheDocument();
+      });
+
+      it('cannot be submitted without a prompt', () => {
+        renderEditor(yamlWithoutDescription, { onCreateSectionWithAi: jest.fn() });
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+
+        expect(screen.getByTestId('workflowSectionAiPromptSubmit')).toBeDisabled();
+        fireEvent.change(screen.getByTestId('workflowSectionAiPromptInput'), {
+          target: { value: '   ' },
+        });
+        expect(screen.getByTestId('workflowSectionAiPromptSubmit')).toBeDisabled();
+      });
+
+      it('saves the prompt as the description, then asks the agent with it', () => {
+        const onCreateSectionWithAi = jest.fn();
+        const { store } = askAndType({ onCreateSectionWithAi });
+
+        expect(screen.getByTestId('workflowSectionAiPromptSaveAsDescription')).toBeChecked();
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptSubmit'));
+
+        expect(selectYamlString(store.getState())).toContain(`description: ${PROMPT}`);
+        expect(onCreateSectionWithAi).toHaveBeenCalledTimes(1);
+        expect(onCreateSectionWithAi.mock.calls[0][0].message).toContain(`Description: ${PROMPT}`);
+        expect(mockCanvas.props?.generatingSectionName).toBe('enrich_alert');
+        expect(screen.queryByTestId('workflowSectionAiPromptModal')).not.toBeInTheDocument();
+      });
+
+      it('has the description in the YAML by the time the agent is asked', () => {
+        const store = { yaml: '' };
+        const onCreateSectionWithAi = jest.fn();
+        const rendered = renderEditor(yamlWithoutDescription, { onCreateSectionWithAi });
+        onCreateSectionWithAi.mockImplementation(() => {
+          store.yaml = selectYamlString(rendered.store.getState());
+        });
+        act(() => mockCanvas.props?.edit?.onCreateSectionWithAi?.('enrich-alert'));
+        fireEvent.change(screen.getByTestId('workflowSectionAiPromptInput'), {
+          target: { value: PROMPT },
+        });
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptSubmit'));
+
+        expect(store.yaml).toContain(`description: ${PROMPT}`);
+      });
+
+      it('leaves the YAML alone when the prompt is not saved, and still asks the agent', () => {
+        const onCreateSectionWithAi = jest.fn();
+        const { store } = askAndType({ onCreateSectionWithAi });
+
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptSaveAsDescription'));
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptSubmit'));
+
+        expect(selectYamlString(store.getState())).toBe(yamlWithoutDescription);
+        expect(onCreateSectionWithAi).toHaveBeenCalledTimes(1);
+        expect(onCreateSectionWithAi.mock.calls[0][0].message).toContain(`Description: ${PROMPT}`);
+      });
+
+      it('does nothing when it is cancelled', () => {
+        const onCreateSectionWithAi = jest.fn();
+        const { store } = askAndType({ onCreateSectionWithAi });
+
+        fireEvent.click(screen.getByTestId('workflowSectionAiPromptCancel'));
+
+        expect(screen.queryByTestId('workflowSectionAiPromptModal')).not.toBeInTheDocument();
+        expect(onCreateSectionWithAi).not.toHaveBeenCalled();
+        expect(selectYamlString(store.getState())).toBe(yamlWithoutDescription);
+      });
+    });
+
+    it('keeps the edit actions identity while the YAML changes', () => {
+      const { store } = renderEditor(yamlWithEmptySections, {
+        onCreateSectionWithAi: jest.fn(),
+      });
+      const initial = mockCanvas.props?.edit;
+
+      act(() => {
+        store.dispatch(applyYamlEdit(`${yamlWithEmptySections}# edited\n`));
+      });
+
+      expect(mockCanvas.props?.edit).toBe(initial);
+    });
+  });
+
   describe('Undo on the delete toast', () => {
     it('restores a document nothing touched since the delete', () => {
       const original = yamlWithMessage('one');
@@ -342,7 +547,11 @@ steps:
 
       act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'inner' }, anchor));
 
-      expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: true });
+      expect(mockMenu.props?.insertionContext).toEqual({
+        mode: 'step',
+        insideLoop: true,
+        insideSection: false,
+      });
     });
 
     it('offers them at the start of the loop body itself', () => {
@@ -355,17 +564,29 @@ steps:
         )
       );
 
-      expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: true });
+      expect(mockMenu.props?.insertionContext).toEqual({
+        mode: 'step',
+        insideLoop: true,
+        insideSection: false,
+      });
     });
 
     it('does not offer them after a step outside any loop, or after the loop itself', () => {
       renderEditor(yamlWithLoop);
 
       act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'first' }, anchor));
-      expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: false });
+      expect(mockMenu.props?.insertionContext).toEqual({
+        mode: 'step',
+        insideLoop: false,
+        insideSection: false,
+      });
 
       act(() => mockCanvas.props?.edit?.onInsert({ mode: 'after', stepName: 'each' }, anchor));
-      expect(mockMenu.props?.insertionContext).toEqual({ mode: 'step', insideLoop: false });
+      expect(mockMenu.props?.insertionContext).toEqual({
+        mode: 'step',
+        insideLoop: false,
+        insideSection: false,
+      });
     });
   });
 

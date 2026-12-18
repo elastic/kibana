@@ -51,3 +51,4 @@ What becomes easier, what becomes harder, what constraints this imposes on futur
 | [0013](0013_structure_driven_cross_axis_packing.md) | Structure-driven cross-axis packing | Accepted |
 | [0014](0014_one_lazy_boundary_per_heavy_surface.md) | One lazy boundary per heavy surface | Accepted |
 | [0015](0015_graph_mutations_are_yaml_document_functions.md) | Graph mutations are pure functions over the YAML Document | Accepted |
+| [0016](0016_sections_transparent_grouping.md) | Sections: a transparent grouping container | Accepted |

@@ -101,6 +101,12 @@ export function generateBuiltInStepSnippet(
         ],
       };
       break;
+    case 'section':
+      parameters = {
+        title: 'Section title',
+        steps: [],
+      };
+      break;
     case 'data.set':
       parameters = {
         with: {

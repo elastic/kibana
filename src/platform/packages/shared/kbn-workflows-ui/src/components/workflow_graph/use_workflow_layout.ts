@@ -13,9 +13,12 @@ import { useCallback, useMemo, useRef } from 'react';
 import useLatest from 'react-use/lib/useLatest';
 import { i18n } from '@kbn/i18n';
 import {
+  collectDescendantStepNames,
   ExecutionStatus,
   getIfGuardStepId,
   getTriggerName,
+  getWorkflowCallOwnerId,
+  indexLatestStepExecutions,
   transformWorkflowToGraph,
 } from '@kbn/workflows';
 import type {
@@ -26,6 +29,7 @@ import type {
   WorkflowStepExecutionDto,
   WorkflowYaml,
 } from '@kbn/workflows';
+import { rollUpSectionStatus } from './roll_up_section_status';
 import { computeWorkflowLayout } from './workflow_layout_pipeline';
 import type { LayoutSnapshot } from './workflow_layout_pipeline';
 import { nodeLabel, nodeStepType } from './workflow_node_data';
@@ -99,18 +103,34 @@ const computeLayoutKey = (transformed: TransformResult): string =>
     ...structureSignature(transformed.structure.items),
   ].join('\n');
 
+type PreLayoutNode = TransformResult['nodes'][number];
+
+/** A section frame is a transform container, but it renders with its own node type. */
+const getReactFlowNodeType = (n: PreLayoutNode): string => {
+  if (n.type !== 'foreachGroup') return n.type;
+  if (n.data.workflowCallState) return 'step';
+  return n.data.stepType === 'section' ? 'sectionGroup' : n.type;
+};
+
+/** Every step under a section, expanded or collapsed; `undefined` for any other node. */
+const getSectionMembers = (n: PreLayoutNode): readonly string[] | undefined => {
+  if (n.type === 'trigger' || n.data.stepType !== 'section') return undefined;
+  if (n.type === 'step' && n.data.section) return n.data.section.memberStepNames;
+  return n.data.step ? collectDescendantStepNames(n.data.step) : [];
+};
+
 /**
  * The engine records an `if:` guard as its own `if_<step>` execution. A completed guard with no
  * execution of the step itself means the guard was false, and execution went on past the step.
  */
 const isSkippedByGuard = (
-  stepExecutionMap: Record<string, WorkflowStepExecutionDto> | null,
+  steps: Record<string, WorkflowStepExecutionDto> | undefined,
   label: string | undefined,
   stepExecution: WorkflowStepExecutionDto | undefined
 ): boolean =>
   stepExecution === undefined &&
   label !== undefined &&
-  stepExecutionMap?.[getIfGuardStepId(label)]?.status === ExecutionStatus.COMPLETED;
+  steps?.[getIfGuardStepId(label)]?.status === ExecutionStatus.COMPLETED;
 
 const HANDLE_SIDE_TO_POSITION: Record<HandleSide, Position> = {
   top: Position.Top,
@@ -127,6 +147,11 @@ interface UseWorkflowLayoutParams {
    */
   transformed?: TransformResult;
   stepExecutions?: WorkflowStepExecutionDto[];
+  /**
+   * Names of sections to render collapsed. Only used when the hook computes the transform
+   * itself; a caller that passes `transformed` has already applied it.
+   */
+  collapsedSections?: ReadonlySet<string>;
   /**
    * The trigger type that fired the run being shown. Only trigger nodes of that type are lit;
    * none are when no trigger matches. Left out, every trigger is lit.
@@ -158,6 +183,7 @@ export function useWorkflowLayout({
   workflow,
   transformed: transformedProp,
   stepExecutions,
+  collapsedSections,
   triggeredBy,
   direction = 'TB',
   onPerfMark,
@@ -173,15 +199,18 @@ export function useWorkflowLayout({
     if (transformedProp) return transformedProp;
     if (!workflow) return EMPTY_TRANSFORM;
     const t0 = performance.now();
-    const next = transformWorkflowToGraph(workflow, (triggerType) =>
-      getTriggerName(
-        triggerType,
-        services?.workflowsExtensions.getTriggerDefinition(triggerType)?.title
-      )
+    const next = transformWorkflowToGraph(
+      workflow,
+      (triggerType) =>
+        getTriggerName(
+          triggerType,
+          services?.workflowsExtensions.getTriggerDefinition(triggerType)?.title
+        ),
+      { collapsedSections }
     );
     onPerfMarkRef.current?.('transform_ms', performance.now() - t0);
     return next;
-  }, [transformedProp, workflow, onPerfMarkRef, services]);
+  }, [transformedProp, workflow, collapsedSections, onPerfMarkRef, services]);
 
   // Keyed on the layout inputs (not `transformed` identity) so edits that change
   // neither the topology nor an empty branch's label never retrigger dagre.
@@ -212,50 +241,43 @@ export function useWorkflowLayout({
     }
   }, [layoutInput, direction, onPerfMarkRef, onLayoutFailedRef]);
 
-  const stepExecutionMap = useMemo(() => {
-    if (!stepExecutions) return null;
-    return stepExecutions.reduce<Record<string, WorkflowStepExecutionDto>>((acc, e) => {
-      acc[e.stepId] = e;
-      return acc;
-    }, {});
-  }, [stepExecutions]);
-
-  // Steps that failed and whose `on-failure: continue` let the run go on: the engine marks their
-  // `state`. Read from every record, not the map above: a step with a fallback has two, and the
-  // marker is not on the last.
-  const continuedStepIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const exec of stepExecutions ?? []) {
-      if (exec.status === ExecutionStatus.FAILED && exec.state?.continued === true) {
-        ids.add(exec.stepId);
-      }
-    }
-    return ids;
-  }, [stepExecutions]);
-
-  // Which branch scopes each gate (`if`/`switch`) actually entered, keyed by the
-  // gate's step name. A taken branch's child steps carry a `scopeStack` frame
-  // `{ stepId: <gateName>, nestedScopes: [{ scopeId: 'true' | 'false' |
-  // 'case_<match>' | 'default' }] }`. The gate's own `conditionResult` /
-  // `matchedIndex` lives in `output`, which is stripped from the execution-detail
-  // fetch, so branch detection relies on these child scopes (unions naturally
-  // across loop iterations).
-  const scopeIdsByStepId = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    if (!stepExecutions) return map;
-    for (const exec of stepExecutions) {
-      for (const frame of exec.scopeStack ?? []) {
-        for (const scope of frame.nestedScopes ?? []) {
-          if (scope.scopeId) {
-            const set = map.get(frame.stepId);
-            if (set) set.add(scope.scopeId);
-            else map.set(frame.stepId, new Set([scope.scopeId]));
+  const executionScopes = useMemo(() => {
+    const stepsByOwner = new Map(transformed.previewStepExecutions);
+    if (stepExecutions) stepsByOwner.set('', stepExecutions);
+    return new Map(
+      Array.from(stepsByOwner, ([ownerId, executions]) => {
+        // Which branch scopes each gate (`if`/`switch`) actually entered, keyed by the gate's
+        // step name. A taken branch's child steps carry a `scopeStack` frame
+        // `{ stepId: <gateName>, nestedScopes: [{ scopeId: 'true' | 'false' |
+        // 'case_<match>' | 'default' }] }`. The gate's own `conditionResult` / `matchedIndex`
+        // lives in `output`, which is stripped from the execution-detail fetch, so branch
+        // detection relies on these child scopes (unions naturally across loop iterations).
+        const branchesByStep = new Map<string, Set<string>>();
+        // Steps that failed and whose `on-failure: continue` let the run go on: the engine marks
+        // their `state`. Read from every record, not the latest: a step with a fallback has two,
+        // and the marker is not on the last.
+        const continuedStepIds = new Set<string>();
+        for (const exec of executions) {
+          if (exec.status === ExecutionStatus.FAILED && exec.state?.continued === true) {
+            continuedStepIds.add(exec.stepId);
+          }
+          for (const frame of exec.scopeStack ?? []) {
+            for (const scope of frame.nestedScopes ?? []) {
+              if (scope.scopeId) {
+                const set = branchesByStep.get(frame.stepId);
+                if (set) set.add(scope.scopeId);
+                else branchesByStep.set(frame.stepId, new Set([scope.scopeId]));
+              }
+            }
           }
         }
-      }
-    }
-    return map;
-  }, [stepExecutions]);
+        return [
+          ownerId,
+          { steps: indexLatestStepExecutions(executions), branchesByStep, continuedStepIds },
+        ] as const;
+      })
+    );
+  }, [stepExecutions, transformed.previewStepExecutions]);
 
   const syntheticTriggerExecution = useMemo<WorkflowStepExecutionDto | null>(() => {
     if (!stepExecutions || stepExecutions.length === 0) return null;
@@ -369,18 +391,23 @@ export function useWorkflowLayout({
     transformed.fallbackLanes,
   ]);
 
+  const getNodeExecution = useMemo(
+    () => (nodeId: string) => {
+      const ownerId = getWorkflowCallOwnerId(nodeId);
+      const steps = executionScopes.get(ownerId ?? '')?.steps;
+      const label = nodeLabel(topologyMeta.nodeById.get(nodeId));
+      const localId = ownerId ? nodeId.slice(ownerId.length + 1) : nodeId;
+      return (label ? steps?.[label] : undefined) ?? steps?.[localId];
+    },
+    [executionScopes, topologyMeta.nodeById]
+  );
+
   const { forkNodeToJoinId } = transformed;
 
   // Resolve the taken fork edges, empty branches and completed joins on each status update.
   const branchTraversal = useMemo(() => {
     const { allBypassLaneIds, nodeById, allEdges } = topologyMeta;
     type ForkEdge = (typeof allEdges)[number];
-
-    const getStatus = (nodeId: string): ExecutionStatus | undefined => {
-      const label = nodeLabel(nodeById.get(nodeId));
-      const exec = (label ? stepExecutionMap?.[label] : undefined) ?? stepExecutionMap?.[nodeId];
-      return exec?.status;
-    };
 
     // Switch: a case edge (`label` = match value) maps to scope `case_<match>`;
     // the default edge maps to scope `default`.
@@ -447,14 +474,17 @@ export function useWorkflowLayout({
     forkEdgesByGate.forEach((forkEdges, gateId) => {
       // A branch whose child ran is shown whatever became of the gate (it may have failed or still
       // be running). Only a completed gate lets us infer an empty branch, or the way out.
-      const gateCompleted = getStatus(gateId) === ExecutionStatus.COMPLETED;
+      const gateCompleted = getNodeExecution(gateId)?.status === ExecutionStatus.COMPLETED;
 
       // The engine completes the gate when control reaches its join.
       const joinId = forkNodeToJoinId.get(gateId);
       if (gateCompleted && joinId !== undefined) traversedBypassIds.add(joinId);
 
-      const gateLabel = nodeLabel(nodeById.get(gateId)) ?? gateId;
-      const scopeIds = scopeIdsByStepId.get(gateLabel) ?? scopeIdsByStepId.get(gateId);
+      const ownerId = getWorkflowCallOwnerId(gateId);
+      const localId = ownerId ? gateId.slice(ownerId.length + 1) : gateId;
+      const gateLabel = nodeLabel(nodeById.get(gateId)) ?? localId;
+      const branches = executionScopes.get(ownerId ?? '')?.branchesByStep;
+      const scopeIds = branches?.get(gateLabel) ?? branches?.get(localId);
 
       const isParallel = forkEdges.some((e) => e.branchType === 'parallel');
       const isSwitch = forkEdges.some((e) => e.branchType === 'switch');
@@ -473,7 +503,7 @@ export function useWorkflowLayout({
     });
 
     return { traversedForkEdgeIds, traversedBypassIds };
-  }, [stepExecutionMap, scopeIdsByStepId, topologyMeta, forkNodeToJoinId]);
+  }, [getNodeExecution, executionScopes, topologyMeta, forkNodeToJoinId]);
 
   const derivedNodes = useMemo<Node[]>(() => {
     const { allBypassLaneIds, innerNodeToGroupId, innerNodeCountByGroupId, allDomainNodes } =
@@ -493,7 +523,7 @@ export function useWorkflowLayout({
         const parentId = innerNodeToGroupId.get(n.id);
         return {
           id: n.id,
-          type: n.type,
+          type: getReactFlowNodeType(n),
           position: { x: 0, y: 0 },
           data: n.data,
           ...(parentId ? { parentId, extent: 'parent' as const } : {}),
@@ -515,16 +545,29 @@ export function useWorkflowLayout({
       }
 
       const label = nodeLabel(n);
-      const explicitExec = stepExecutionMap?.[label ?? n.id] ?? stepExecutionMap?.[n.id];
-      const exec =
-        explicitExec ?? (firedTrigger(n) ? (syntheticTriggerExecution ?? undefined) : undefined);
+      const explicitExec = getNodeExecution(n.id);
+      // A section has no execution of its own: show what its steps add up to.
+      const sectionMembers = getSectionMembers(n);
+      const sectionExecutions = sectionMembers
+        ? executionScopes.get(getWorkflowCallOwnerId(n.id) ?? '')?.steps
+        : undefined;
+      const sectionRollUp =
+        sectionMembers && sectionExecutions
+          ? rollUpSectionStatus(sectionMembers, sectionExecutions)
+          : undefined;
+      const triggerExec = firedTrigger(n) ? (syntheticTriggerExecution ?? undefined) : undefined;
+      const sectionExec = sectionRollUp?.status
+        ? ({ status: sectionRollUp.status } as WorkflowStepExecutionDto)
+        : undefined;
+      const exec = explicitExec ?? triggerExec ?? sectionExec;
 
       return {
         id: n.id,
-        type: n.type,
+        type: getReactFlowNodeType(n),
         position,
         parentId,
         extent: parentId ? ('parent' as const) : undefined,
+        ...(getWorkflowCallOwnerId(n.id) ? { selectable: false } : {}),
         width: pos.width,
         height: pos.height,
         // Preserve `handleBounds` across layout changes by forwarding the
@@ -542,7 +585,14 @@ export function useWorkflowLayout({
         data: {
           ...n.data,
           stepExecution: exec,
-          ...(isSkippedByGuard(stepExecutionMap, label, exec) ? { skippedByGuard: true } : {}),
+          ...(sectionRollUp ? { sectionProgress: sectionRollUp } : {}),
+          ...(isSkippedByGuard(
+            executionScopes.get(getWorkflowCallOwnerId(n.id) ?? '')?.steps,
+            label,
+            exec
+          )
+            ? { skippedByGuard: true }
+            : {}),
           ...(n.type === 'foreachGroup'
             ? { hasBodySteps: (innerNodeCountByGroupId.get(n.id) ?? 0) > 0 }
             : {}),
@@ -621,7 +671,8 @@ export function useWorkflowLayout({
     return [...domainNodes, ...bypassLaneReactNodes];
   }, [
     layoutSnapshot.nodes,
-    stepExecutionMap,
+    executionScopes,
+    getNodeExecution,
     syntheticTriggerExecution,
     firedTrigger,
     topologyMeta,
@@ -638,23 +689,28 @@ export function useWorkflowLayout({
       fallbackOwnerByNode,
     } = topologyMeta;
     const { traversedForkEdgeIds, traversedBypassIds } = branchTraversal;
-    // Regular step cards with a failure route mount named continuation handles.
+    // Regular step cards with a failure route mount named continuation handles. An expanded
+    // workflow call is a transform container but renders as a step card, so ask the rendered type.
     const nodesWithFailureHandle = new Set(
       allEdges
-        .filter((e) => e.isFailure && nodeById.get(e.source)?.type === 'step')
+        .filter((e) => {
+          const source = nodeById.get(e.source);
+          return e.isFailure && source !== undefined && getReactFlowNodeType(source) === 'step';
+        })
         .map((e) => e.source)
     );
-    const getExec = (nodeId: string): WorkflowStepExecutionDto | undefined => {
-      const label = nodeLabel(nodeById.get(nodeId));
-      return (label ? stepExecutionMap?.[label] : undefined) ?? stepExecutionMap?.[nodeId];
-    };
-
     const continuedLabel = i18n.translate('workflowsUi.graph.continuedEdgeLabel', {
       defaultMessage: 'continued',
     });
     const hasContinued = (nodeId: string): boolean => {
+      const ownerId = getWorkflowCallOwnerId(nodeId);
+      const continuedStepIds = executionScopes.get(ownerId ?? '')?.continuedStepIds;
       const label = nodeLabel(nodeById.get(nodeId));
-      return (label !== undefined && continuedStepIds.has(label)) || continuedStepIds.has(nodeId);
+      const localId = ownerId ? nodeId.slice(ownerId.length + 1) : nodeId;
+      return (
+        (label !== undefined && continuedStepIds?.has(label) === true) ||
+        continuedStepIds?.has(localId) === true
+      );
     };
     // A step that failed and continued carries a fallback only as a side branch: the run went on
     // from the step itself (the continued edge), not from the end of the lane. So the edge that
@@ -696,13 +752,17 @@ export function useWorkflowLayout({
       // synthetic "completed" status so the trigger's outgoing edge highlights
       // alongside it once the run has started.
       const sourceExec =
-        getExec(e.source) ??
+        getNodeExecution(e.source) ??
         (firedTrigger(nodeById.get(e.source))
           ? (syntheticTriggerExecution ?? undefined)
           : undefined);
       return (
         sourceExec?.status === ExecutionStatus.COMPLETED ||
-        isSkippedByGuard(stepExecutionMap, nodeLabel(nodeById.get(e.source)), sourceExec)
+        isSkippedByGuard(
+          executionScopes.get(getWorkflowCallOwnerId(e.source) ?? '')?.steps,
+          nodeLabel(nodeById.get(e.source)),
+          sourceExec
+        )
       );
     };
 
@@ -721,7 +781,7 @@ export function useWorkflowLayout({
         // A guard can skip the lane head while a later step still runs.
         traversed =
           fallbackNodesByOwner.get(e.source)?.some((nodeId) => {
-            const status = getExec(nodeId)?.status;
+            const status = getNodeExecution(nodeId)?.status;
             return status !== undefined && status !== ExecutionStatus.SKIPPED;
           }) ?? false;
       } else if (e.branchType) {
@@ -770,8 +830,8 @@ export function useWorkflowLayout({
       data.continued ? 2 : Number(data.traversed);
     return mapped.sort((a, b) => paintRank(a) - paintRank(b));
   }, [
-    stepExecutionMap,
-    continuedStepIds,
+    getNodeExecution,
+    executionScopes,
     topologyMeta,
     branchTraversal,
     syntheticTriggerExecution,

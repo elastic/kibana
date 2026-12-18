@@ -29,6 +29,12 @@ export const WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID = 'workflows:ui:showExecutor:
 export const WORKFLOWS_UI_SHOW_MANAGED_WORKFLOWS_SETTING_ID = 'workflows:ui:showManagedWorkflows';
 
 /**
+ * Experiment: folds the visual builder's graph into cards by tag when zoomed out, using the
+ * browser's on-device model to tag steps. Needs the experimental features setting too.
+ */
+export const WORKFLOWS_UI_SEMANTIC_ZOOM_SETTING_ID = 'workflows:ui:semanticZoom:enabled';
+
+/**
  * Global kill switch for workflow forms. Every form request reads it, so turning it off takes
  * every form offline without a restart. Registered only with `workflowsManagement.forms.enabled`.
  */
@@ -100,6 +106,10 @@ export const ALL_CONNECTOR_IDS = '*';
  * A longer expression can be hoisted into a `data.set` step and compared as a short flag.
  */
 export const IF_CONDITION_MAX_LENGTH = 2000;
+
+/** Upper bounds on a `section` step's display `title` and free-text `description`. */
+export const SECTION_TITLE_MAX_LENGTH = 200;
+export const SECTION_DESCRIPTION_MAX_LENGTH = 2000;
 
 /**
  * Map of regular (saved object) connector types -> their system connector equivalents.

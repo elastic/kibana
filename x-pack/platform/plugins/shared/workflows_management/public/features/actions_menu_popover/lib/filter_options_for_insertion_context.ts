@@ -10,6 +10,7 @@ import { isActionConnectorGroup, isActionGroup } from '../types';
 
 const TRIGGERS_GROUP_ID = 'triggers';
 const FLOW_CONTROL_GROUP_ID = 'flowControl';
+const SECTION_OPTION_ID = 'section';
 /** Steps the server rejects outside a foreach or while body. */
 const LOOP_ONLY_ACTION_IDS: ReadonlySet<string> = new Set(['loop.break', 'loop.continue']);
 
@@ -42,7 +43,7 @@ export const omitDisabledTriggers = (
  * editor menu has no context, so it never lists them, as its autocomplete does outside a loop.
  *
  * - `trigger`: only the Triggers group's leaves
- * - `step`: hide Triggers
+ * - `step`: hide Triggers; inside a section, also hide Section (sections cannot be nested)
  * - `error`: hide Triggers and Flow control (same as canvas error-port eligibility)
  */
 export const filterOptionsForInsertionContext = (
@@ -61,6 +62,13 @@ export const filterOptionsForInsertionContext = (
   const withoutTriggers = options.filter((o) => o.id !== TRIGGERS_GROUP_ID);
   if (context.mode === 'error') {
     return withoutTriggers.filter((o) => o.id !== FLOW_CONTROL_GROUP_ID);
+  }
+  if (context.mode === 'step' && context.insideSection) {
+    return withoutTriggers.map((opt) =>
+      opt.id === FLOW_CONTROL_GROUP_ID && isActionGroup(opt)
+        ? { ...opt, options: opt.options.filter((leaf) => leaf.id !== SECTION_OPTION_ID) }
+        : opt
+    );
   }
   return withoutTriggers;
 };

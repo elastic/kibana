@@ -14,6 +14,7 @@ import {
   countTriggers,
   deleteStepByName,
   deleteTrigger,
+  fromSectionEdit,
   getStepFragment,
   getStepSourceRange,
   getTriggerFragment,
@@ -1203,6 +1204,33 @@ steps:
       expect(withFallback.endsWith(source.slice(endOfStep))).toBe(true);
       expect(parse(withFallback).steps[17]['on-failure']).toEqual({
         fallback: [{ name: 'recover', type: 'console' }],
+      });
+    });
+  });
+
+  describe('fromSectionEdit', () => {
+    it('passes a successful section edit through', () => {
+      expect(fromSectionEdit({ success: true, yaml: 'a: 1' })).toEqual({
+        success: true,
+        yaml: 'a: 1',
+      });
+    });
+
+    it('keeps the YAML of a refused edit and carries the reason as a section-edit-failed error', () => {
+      expect(
+        fromSectionEdit({ success: false, yaml: 'a: 1', error: 'Sections cannot be nested' })
+      ).toEqual({
+        success: false,
+        yaml: 'a: 1',
+        error: { code: 'section-edit-failed', detail: 'Sections cannot be nested' },
+      });
+    });
+
+    it('has an empty reason when the edit gave none', () => {
+      expect(fromSectionEdit({ success: false, yaml: 'a: 1' })).toEqual({
+        success: false,
+        yaml: 'a: 1',
+        error: { code: 'section-edit-failed', detail: '' },
       });
     });
   });

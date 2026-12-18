@@ -58,6 +58,78 @@ const labelOf = (edge: { data?: unknown } | undefined): string | undefined =>
   (edge?.data as Record<string, unknown> | undefined)?.label as string | undefined;
 
 describe('useWorkflowLayout', () => {
+  it.each(['TB', 'LR'] as const)(
+    'lays out nested calls in %s with scoped status and parent flow and fallback handles',
+    (direction) => {
+      const wait = { type: 'wait', with: { duration: '1s' } } as const;
+      const execute = { type: 'workflow.execute', with: { 'workflow-id': 'child' } } as const;
+      const workflow = minimal({
+        steps: [
+          {
+            ...execute,
+            name: 'call',
+            'on-failure': { fallback: [{ ...wait, name: 'recover' }] },
+          },
+          { ...wait, name: 'duplicate' },
+        ],
+      });
+      const child = minimal({
+        steps: [
+          { ...wait, name: 'duplicate' },
+          { ...execute, name: 'nested' },
+        ],
+      });
+      const grandchild = minimal({ steps: [{ ...wait, name: 'duplicate' }] });
+      const transformed = transformWorkflowToGraph(workflow, undefined, {
+        getWorkflowCallPreview: (id) => {
+          if (id === 'call') {
+            return {
+              state: 'ready',
+              definition: child,
+              stepExecutions: [stepExec('duplicate', ExecutionStatus.FAILED)],
+            };
+          }
+          if (id === 'call/nested') return { state: 'ready', definition: grandchild };
+        },
+      });
+      const { result } = renderHook(() =>
+        useWorkflowLayout({
+          workflow,
+          transformed,
+          direction,
+          stepExecutions: [
+            stepExec('call', ExecutionStatus.COMPLETED),
+            stepExec('duplicate', ExecutionStatus.COMPLETED),
+          ],
+        })
+      );
+      expect(result.current.layoutError).toBeUndefined();
+      const byId = new Map(result.current.nodes.map((node) => [node.id, node]));
+      expect(byId.get('call')).toMatchObject({
+        type: 'step',
+        data: { stepExecution: { status: ExecutionStatus.COMPLETED } },
+      });
+      expect(byId.get('call/duplicate')).toMatchObject({
+        parentId: 'call',
+        selectable: false,
+        data: { stepExecution: { status: ExecutionStatus.FAILED } },
+      });
+      expect(byId.get('call/nested/duplicate')).toMatchObject({ parentId: 'call/nested' });
+      expect(byId.get('call/nested/duplicate')?.data.stepExecution).toBeUndefined();
+      expect(byId.get('duplicate')?.data.stepExecution).toMatchObject({
+        status: ExecutionStatus.COMPLETED,
+      });
+      expect(Object.keys(transformed.nodeRefs)).toEqual(['manual', 'call', 'recover', 'duplicate']);
+      expect(result.current.edges).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ source: 'call', target: 'duplicate', sourceHandle: 'step' }),
+          expect.objectContaining({ source: 'call', target: 'recover', sourceHandle: 'fallback' }),
+          expect.objectContaining({ source: 'call/duplicate', target: 'call/nested' }),
+        ])
+      );
+    }
+  );
+
   describe('isMerge / hideEndMarker edge tagging', () => {
     it('tags ALL fan-in edges isMerge for a then-only if (bypass on else lane)', () => {
       const workflow = minimal({
@@ -1305,6 +1377,113 @@ describe('useWorkflowLayout', () => {
         transformed: transformWorkflowToGraph(switchWorkflow([filledCase('a'), emptyCase('b')])),
       });
       expect(layoutRuns()).toBe(2);
+    });
+  });
+});
+
+describe('useWorkflowLayout — sections', () => {
+  const sectioned = minimal({
+    steps: [
+      { name: 'before', type: 'http' },
+      {
+        name: 'ingest',
+        type: 'section',
+        title: 'Ingest',
+        steps: [
+          { name: 'fetch', type: 'http' },
+          { name: 'parse', type: 'http' },
+        ],
+      },
+      { name: 'later', type: 'section', steps: [] },
+    ] as unknown as WorkflowYaml['steps'],
+  });
+
+  const nodeOf = (nodes: Array<{ id: string }>, id: string) =>
+    nodes.find((n) => n.id === id) as
+      | { type?: string; parentId?: string; data: Record<string, unknown> }
+      | undefined;
+
+  it('renders an expanded section as a section frame around its steps', () => {
+    const { result } = renderHook(() => useWorkflowLayout({ workflow: sectioned }));
+
+    expect(nodeOf(result.current.nodes, 'ingest')).toMatchObject({
+      type: 'sectionGroup',
+      data: { stepType: 'section', hasBodySteps: true },
+    });
+    expect(nodeOf(result.current.nodes, 'fetch')?.parentId).toBe('ingest');
+    expect(nodeOf(result.current.nodes, 'later')).toMatchObject({
+      type: 'sectionGroup',
+      data: { hasBodySteps: false },
+    });
+  });
+
+  it('keeps foreach containers on their own node type', () => {
+    const workflow = minimal({
+      steps: [
+        { name: 'loop', type: 'foreach', foreach: 'items', steps: [{ name: 'i', type: 'http' }] },
+      ] as unknown as WorkflowYaml['steps'],
+    });
+    const { result } = renderHook(() => useWorkflowLayout({ workflow }));
+
+    expect(nodeOf(result.current.nodes, 'loop')?.type).toBe('foreachGroup');
+  });
+
+  it('renders a collapsed section as one step node that lists what it hides', () => {
+    const { result } = renderHook(() =>
+      useWorkflowLayout({ workflow: sectioned, collapsedSections: new Set(['ingest']) })
+    );
+
+    expect(nodeOf(result.current.nodes, 'ingest')).toMatchObject({
+      type: 'step',
+      data: { section: { memberStepNames: ['fetch', 'parse'] } },
+    });
+    expect(nodeOf(result.current.nodes, 'fetch')).toBeUndefined();
+    // The other section stays expanded.
+    expect(nodeOf(result.current.nodes, 'later')?.type).toBe('sectionGroup');
+  });
+
+  describe('execution status', () => {
+    it.each([
+      ['expanded', undefined],
+      ['collapsed', new Set(['ingest'])],
+    ])('rolls the status of the steps up to the %s section', (_state, collapsedSections) => {
+      const { result } = renderHook(() =>
+        useWorkflowLayout({
+          workflow: sectioned,
+          collapsedSections,
+          stepExecutions: [
+            stepExec('fetch', ExecutionStatus.COMPLETED),
+            stepExec('parse', ExecutionStatus.FAILED),
+          ],
+        })
+      );
+
+      expect(nodeOf(result.current.nodes, 'ingest')?.data).toMatchObject({
+        stepExecution: { status: ExecutionStatus.FAILED },
+        sectionProgress: { status: ExecutionStatus.FAILED, ran: 2, total: 2 },
+      });
+    });
+
+    it('rolls up nothing for a section with no steps', () => {
+      const { result } = renderHook(() =>
+        useWorkflowLayout({
+          workflow: sectioned,
+          stepExecutions: [stepExec('fetch', ExecutionStatus.COMPLETED)],
+        })
+      );
+
+      expect(nodeOf(result.current.nodes, 'later')?.data.stepExecution).toBeUndefined();
+      expect(nodeOf(result.current.nodes, 'later')?.data.sectionProgress).toMatchObject({
+        ran: 0,
+        total: 0,
+      });
+    });
+
+    it('adds no progress when there are no executions', () => {
+      const { result } = renderHook(() => useWorkflowLayout({ workflow: sectioned }));
+
+      expect(nodeOf(result.current.nodes, 'ingest')?.data.sectionProgress).toBeUndefined();
+      expect(nodeOf(result.current.nodes, 'ingest')?.data.stepExecution).toBeUndefined();
     });
   });
 });

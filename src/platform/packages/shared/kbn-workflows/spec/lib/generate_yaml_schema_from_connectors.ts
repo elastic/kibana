@@ -19,6 +19,7 @@ import {
   getIfStepSchema,
   getOnFailureStepSchema,
   getParallelStepSchema,
+  getSectionStepSchema,
   getSwitchStepSchema,
   getWhileStepSchema,
   getWorkflowSettingsSchema,
@@ -140,6 +141,7 @@ function createRecursiveStepSchema(
     const ifSchema = getIfStepSchema(stepSchema, loose);
     const switchSchema = getSwitchStepSchema(stepSchema, loose);
     const parallelSchema = getParallelStepSchema(stepSchema, loose);
+    const sectionSchema = getSectionStepSchema(stepSchema, loose);
 
     const connectorSchemas = connectors.map((c) =>
       generateStepSchemaForConnector(c, stepSchema, loose)
@@ -160,6 +162,7 @@ function createRecursiveStepSchema(
       ifSchema,
       switchSchema,
       parallelSchema,
+      sectionSchema,
       WaitStepSchema,
       WaitForInputStepSchema.extend(stepLevelOnFailure),
       WaitForApprovalStepSchema.extend(stepLevelOnFailure),

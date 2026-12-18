@@ -10,6 +10,8 @@ import {
   collectAllSteps,
   collectIgnoredKibanaFetcherOccurrences,
   DEPRECATED_SETTINGS_TIMEZONE_MESSAGE,
+  findNestedSections,
+  getNestedSectionMessage,
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   validateStepNameUniqueness,
 } from '@kbn/workflows';
@@ -171,6 +173,20 @@ const collectStepNameDiagnostics = (workflow: WorkflowYaml): WorkflowDiagnostic[
   }
 };
 
+const collectSectionNestingDiagnostics = (workflow: WorkflowYaml): WorkflowDiagnostic[] => {
+  try {
+    return findNestedSections(workflow).map((nested) => ({
+      severity: 'error',
+      message: getNestedSectionMessage(nested),
+      source: 'section-nesting',
+      ruleId: 'nestedSection',
+    }));
+  } catch {
+    // Structure too malformed for section validation
+    return [];
+  }
+};
+
 const collectTriggerDiagnostics = (
   workflow: WorkflowYaml,
   triggerDefinitions: ValidateWorkflowYamlOptions['triggerDefinitions']
@@ -277,6 +293,7 @@ const collectWorkflowDiagnostics = async (
   return {
     diagnostics: [
       ...collectStepNameDiagnostics(workflow),
+      ...collectSectionNestingDiagnostics(workflow),
       ...(options.isManaged !== undefined
         ? collectStepExposureDiagnostics(workflow, options.isManaged)
         : []),

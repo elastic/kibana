@@ -14,6 +14,7 @@ import {
   LoopBreakStepSchema,
   LoopContinueStepSchema,
   ParallelStepSchema,
+  SectionStepSchema,
   SwitchStepSchema,
   WaitForApprovalStepSchema,
   WaitForInputStepSchema,
@@ -259,6 +260,11 @@ function getBuiltInStepTypesFromSchema(): Array<{
       schema: ParallelStepSchema,
       description: 'Run a branch body once per item in a list, concurrently',
       icon: monaco.languages.CompletionItemKind.Class,
+    },
+    {
+      schema: SectionStepSchema,
+      description: 'Group steps under a title for readability, without changing what runs',
+      icon: monaco.languages.CompletionItemKind.Module,
     },
     {
       schema: DataSetStepSchema,
