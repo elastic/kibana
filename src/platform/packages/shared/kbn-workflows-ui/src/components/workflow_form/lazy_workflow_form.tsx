@@ -9,18 +9,18 @@
 
 import { EuiDelayRender, EuiSkeletonText } from '@elastic/eui';
 import React from 'react';
-import type { WorkflowFormProps } from './workflow_form';
+import type { WorkflowFormProps } from '@kbn/workflows-form-renderer';
 
 /**
  * RJSF is large, and several surfaces draw forms: the form editor and the resume modal. Every one
  * of them goes through THIS dynamic `import()`, so the form ships as one on-demand chunk.
  *
- * Never import `./workflow_form` as a value from anywhere else. A static import in a chunk that
- * also loads this boundary would put RJSF in 2+ chunks, and the optimizer then promotes it into
- * `shared-packages`, which is preloaded on every Kibana page.
+ * Never import `@kbn/workflows-form-renderer` as a value from anywhere else. A static import in a
+ * chunk that also loads this boundary would put RJSF in 2+ chunks, and the optimizer then promotes
+ * it into `shared-packages`, which is preloaded on every Kibana page.
  */
 const LazyWorkflowFormContent = React.lazy(() =>
-  import('./workflow_form').then((module) => ({ default: module.WorkflowFormContent }))
+  import('@kbn/workflows-form-renderer').then((module) => ({ default: module.WorkflowFormContent }))
 );
 
 const FormSkeleton = () => (

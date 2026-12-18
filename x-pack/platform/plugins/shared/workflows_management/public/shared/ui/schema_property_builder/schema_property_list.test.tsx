@@ -317,6 +317,46 @@ describe('SchemaPropertyList', () => {
       ]);
     });
 
+    it('gives a label with no Latin letters or digits a placeholder name, so the question is kept', () => {
+      const onChange = renderForm(jest.fn(), [
+        createEmptyQuestion({ id: 'q', name: 'question_1' }),
+        createEmptyQuestion({ id: 'r', name: 'question_2' }),
+      ]);
+      fireEvent.change(screen.getByTestId('schemaProperty-label-q'), {
+        target: { value: '日本語' },
+      });
+
+      expect(onChange).toHaveBeenCalledWith([
+        expect.objectContaining({ title: '日本語', name: 'question_1' }),
+        expect.objectContaining({ id: 'r' }),
+      ]);
+    });
+
+    it('keeps the name of an answer that steps read when the label changes', () => {
+      const findReferencingSteps = jest.fn(() => ['notify']);
+      const onChange = jest.fn();
+      render(
+        <TestProvider>
+          <SchemaPropertyList
+            mode="form"
+            properties={[
+              createEmptyQuestion({ id: 'q', name: 'which_host', title: 'Which host?' }),
+            ]}
+            onChange={onChange}
+            findReferencingSteps={findReferencingSteps}
+          />
+        </TestProvider>
+      );
+      fireEvent.change(screen.getByTestId('schemaProperty-label-q'), {
+        target: { value: 'Which hosts?' },
+      });
+
+      expect(findReferencingSteps).toHaveBeenCalledWith('which_host');
+      expect(onChange).toHaveBeenCalledWith([
+        expect.objectContaining({ title: 'Which hosts?', name: 'which_host' }),
+      ]);
+    });
+
     it('keeps a name that was edited by hand when the label changes', () => {
       const onChange = renderForm(jest.fn(), [
         createEmptyQuestion({ id: 'q', name: 'target', title: 'Host' }),
@@ -374,16 +414,18 @@ describe('SchemaPropertyList', () => {
       expect(screen.getByTestId('schemaProperty-description-host')).toBeInTheDocument();
     });
 
-    it('opens the first question to show what one holds, and keeps the others closed', () => {
+    it('starts every question closed, except one that has no label yet', () => {
       const second = createEmptyQuestion({ id: 'port', name: 'port', title: 'Port' });
-      renderForm(jest.fn(), [host, second]);
+      const unlabelled = createEmptyQuestion({ id: 'new', name: 'new', title: '' });
+      renderForm(jest.fn(), [host, second, unlabelled]);
 
       const isOpen = (id: string) =>
         within(screen.getByTestId(`schemaProperty-row-${id}`))
           .queryAllByRole('button', { expanded: true })
           .some((button) => button.classList.contains('euiAccordion__button'));
-      expect(isOpen('host')).toBe(true);
+      expect(isOpen('host')).toBe(false);
       expect(isOpen('port')).toBe(false);
+      expect(isOpen('new')).toBe(true);
     });
 
     it('takes the help text away again, and clears what was typed in it', async () => {

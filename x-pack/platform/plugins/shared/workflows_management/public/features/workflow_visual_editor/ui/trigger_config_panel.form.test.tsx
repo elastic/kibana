@@ -16,26 +16,15 @@ jest.mock('@kbn/code-editor', () => ({
   CodeEditor: () => null,
 }));
 jest.mock('@kbn/monaco', () => ({ YAML_LANG_ID: 'yaml' }));
-// The form itself is covered where it lives; here it shows what the panel hands it.
-jest.mock('@kbn/workflows-ui', () => ({
-  workflowsEditorChromeOverrides: {},
-  ensureWorkflowGraphEuiIcons: jest.fn(),
-  resolveNodeChipStyle: () => ({ background: 'bg', border: 'border', iconColor: 'icon' }),
-  WorkflowForm: ({ schema, ui }: { schema: unknown; ui: unknown }) =>
-    jest
-      .requireActual('react')
-      .createElement(
-        'pre',
-        { 'data-test-subj': 'workflowFormPreviewStub' },
-        JSON.stringify({ schema, ui })
-      ),
-}));
+jest.mock('@kbn/workflows-ui', () =>
+  jest.requireActual('../test_utils/mock_workflows_ui').createWorkflowsUiModuleMock()
+);
 jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
   StepIcon: () => null,
 }));
 
 const FRAGMENT = [
-  'type: page',
+  'type: form',
   'id: default',
   'title: Report an issue',
   'description: Tell us what broke',
@@ -48,31 +37,29 @@ const FRAGMENT = [
   '',
 ].join('\n');
 
-const renderPanel = (initialFragment = FRAGMENT, onExpandedChange = jest.fn()) => {
+const renderPanel = (initialFragment = FRAGMENT) => {
   const onFragmentChange = jest.fn();
   render(
     <I18nProvider>
       <TriggerConfigPanel
         mode="edit"
         triggerType="form"
-        triggerLabel="Page"
+        triggerLabel="Form"
         initialFragment={initialFragment}
         onFragmentChange={onFragmentChange}
         onClose={jest.fn()}
         onRevert={jest.fn()}
-        onExpandedChange={onExpandedChange}
       />
     </I18nProvider>
   );
   return {
-    onExpandedChange,
     written: (): Record<string, unknown> =>
       parseDocument(onFragmentChange.mock.calls.at(-1)?.[0] ?? '').toJS(),
   };
 };
 
 describe('TriggerConfigPanel form trigger', () => {
-  describe('with pages enabled', () => {
+  describe('with forms enabled', () => {
     beforeEach(() => {
       jest.spyOn(triggerSchemas, 'getTriggerSchemaOptions').mockReturnValue({
         includeFormTrigger: true,
@@ -87,9 +74,7 @@ describe('TriggerConfigPanel form trigger', () => {
       expect(screen.getByTestId('workflowTriggerConfigPageDescription')).toHaveValue(
         'Tell us what broke'
       );
-      expect(screen.getByTestId('workflowTriggerConfigForm-summary')).toHaveTextContent(
-        '1 question'
-      );
+      expect(screen.getAllByTestId(/^workflowFormQuestion-label-/)).toHaveLength(1);
       expect(screen.queryByTestId('workflowTriggerConfigPanelAlertInfo')).not.toBeInTheDocument();
     });
 
@@ -111,31 +96,58 @@ describe('TriggerConfigPanel form trigger', () => {
     });
 
     it('flags a title left empty', () => {
-      renderPanel('type: page\ntitle: ""\n');
+      renderPanel('type: form\ntitle: ""\n');
 
-      expect(screen.getByText('A page needs a title.')).toBeInTheDocument();
+      expect(screen.getByText('A form needs a title.')).toBeInTheDocument();
     });
 
-    it('opens the form editor, widens the panel, and shows the page heading and notice in the preview', () => {
-      const { onExpandedChange } = renderPanel();
+    it('opens the preview beside the fields, with the form heading and notice', () => {
+      renderPanel();
+      expect(screen.queryByTestId('workflowFormPreviewPanel')).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByTestId('workflowTriggerConfigForm-edit'));
+      fireEvent.click(screen.getByTestId('workflowFormPreviewButton'));
 
-      expect(onExpandedChange).toHaveBeenLastCalledWith(true);
-      expect(screen.getByTestId('workflowFormEditorPageTitle')).toHaveTextContent(
-        'Report an issue'
-      );
-      expect(screen.getByTestId('workflowFormEditorPageDescription')).toHaveTextContent(
+      expect(screen.getByTestId('workflowFormPreviewTitle')).toHaveTextContent('Report an issue');
+      expect(screen.getByTestId('workflowFormPreviewDescription')).toHaveTextContent(
         'Tell us what broke'
       );
-      expect(screen.getByTestId('workflowFormEditorPageNotice')).toHaveTextContent(
+      expect(screen.getByTestId('workflowFormPreviewNotice')).toHaveTextContent(
         'A user of this Elastic deployment made this form, not Elastic.'
       );
+      expect(screen.getByTestId('workflowTriggerConfigPageTitle')).toBeInTheDocument();
     });
 
-    it('writes inputs and ui when a question is added, and keeps the title', () => {
+    it('keeps the preview in step with the title as it is typed', () => {
+      renderPanel();
+      fireEvent.click(screen.getByTestId('workflowFormPreviewButton'));
+
+      fireEvent.change(screen.getByTestId('workflowTriggerConfigPageTitle'), {
+        target: { value: 'Report a problem' },
+      });
+
+      expect(screen.getByTestId('workflowFormPreviewTitle')).toHaveTextContent('Report a problem');
+    });
+
+    it('closes the preview from its button, its close button and Escape, leaving the panel open', () => {
+      renderPanel();
+      const button = screen.getByTestId('workflowFormPreviewButton');
+
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(screen.queryByTestId('workflowFormPreviewPanel')).not.toBeInTheDocument();
+
+      fireEvent.click(button);
+      fireEvent.click(screen.getByTestId('workflowFormPreviewClose'));
+      expect(screen.queryByTestId('workflowFormPreviewPanel')).not.toBeInTheDocument();
+
+      fireEvent.click(button);
+      fireEvent.keyDown(screen.getByTestId('workflowFormPreviewPanel'), { key: 'Escape' });
+      expect(screen.queryByTestId('workflowFormPreviewPanel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowTriggerConfigPageTitle')).toBeInTheDocument();
+    });
+
+    it('edits the questions in place, and writes inputs and ui without losing the title', () => {
       const { written } = renderPanel();
-      fireEvent.click(screen.getByTestId('workflowTriggerConfigForm-edit'));
 
       fireEvent.click(screen.getByTestId('workflowFormQuestion-add'));
 
@@ -146,19 +158,9 @@ describe('TriggerConfigPanel form trigger', () => {
       expect(result.title).toBe('Report an issue');
       expect(Object.keys(result.inputs.properties)).toEqual(['summary', 'question_1']);
     });
-
-    it('goes back to the fields, and the panel is narrow again', () => {
-      const { onExpandedChange } = renderPanel();
-      fireEvent.click(screen.getByTestId('workflowTriggerConfigForm-edit'));
-
-      fireEvent.click(screen.getByTestId('workflowFormEditorSubFlyoutBack'));
-
-      expect(onExpandedChange).toHaveBeenLastCalledWith(false);
-      expect(screen.getByTestId('workflowTriggerConfigPageTitle')).toBeInTheDocument();
-    });
   });
 
-  it('keeps the previous panel when pages are not enabled', () => {
+  it('keeps the previous panel when forms are not enabled', () => {
     renderPanel();
 
     expect(screen.queryByTestId('workflowTriggerConfigPanelPage')).not.toBeInTheDocument();

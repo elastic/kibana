@@ -75,8 +75,8 @@ export const MessageWithReferences = ({ message }: { readonly message: string })
               css={{ marginInline: euiTheme.size.xxs }}
               data-test-subj={
                 segment.kind === 'logic'
-                  ? 'workflowFormEditorMessageLogic'
-                  : 'workflowFormEditorMessageReference'
+                  ? 'workflowFormPreviewMessageLogic'
+                  : 'workflowFormPreviewMessageReference'
               }
             >
               {segment.label}

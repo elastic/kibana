@@ -7,11 +7,13 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
   CanvasConfigPanelShell,
   clampConfigPanelWidth,
   getMaxConfigPanelWidth,
   MIN_CONFIG_PANEL_WIDTH,
+  useCanvasAsideHost,
 } from './canvas_config_panel_shell';
 import { TestProvider } from '../../../shared/mocks/test_providers';
 
@@ -223,5 +225,44 @@ describe('CanvasConfigPanelShell resize separator', () => {
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: 1000 });
 
     expect(onWidthChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('the child docked beside the panel', () => {
+  const Child = () => {
+    const host = useCanvasAsideHost();
+    return host ? createPortal(<p>{'child content'}</p>, host) : null;
+  };
+  const getHost = (): HTMLElement => screen.getByTestId('workflowCanvasAsidePanelHost');
+
+  const rightOf = (element: HTMLElement): number => parseFloat(getComputedStyle(element).right);
+
+  it('draws what a child renders into its host, flush against the left edge of the panel', () => {
+    render(<Harness onWidthChange={jest.fn()} content={<Child />} />, { wrapper: TestProvider });
+
+    expect(getHost()).toContainElement(screen.getByText('child content'));
+    // The panel is 400px wide: the child starts where it ends.
+    expect(rightOf(getHost()) - rightOf(getContainer())).toBe(400);
+  });
+
+  it('squares the left corners of the panel while a child is docked, and shows no host after', () => {
+    const { rerender } = render(<Harness onWidthChange={jest.fn()} content={<Child />} />, {
+      wrapper: TestProvider,
+    });
+    expect(parseFloat(getComputedStyle(getContainer()).borderTopLeftRadius)).toBe(0);
+    expect(getComputedStyle(getHost()).display).toBe('flex');
+
+    rerender(<Harness onWidthChange={jest.fn()} content={null} />);
+
+    expect(parseFloat(getComputedStyle(getContainer()).borderRadius)).toBeGreaterThan(0);
+    expect(getComputedStyle(getHost()).display).toBe('none');
+  });
+
+  it('follows the panel as it is resized', () => {
+    render(<Harness onWidthChange={jest.fn()} initialWidth={500} content={<Child />} />, {
+      wrapper: TestProvider,
+    });
+
+    expect(rightOf(getHost()) - rightOf(getContainer())).toBe(500);
   });
 });

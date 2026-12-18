@@ -8,4 +8,4 @@
  */
 
 export { WorkflowForm } from './lazy_workflow_form';
-export type { WorkflowFormProps } from './workflow_form';
+export type { WorkflowFormProps } from '@kbn/workflows-form-renderer';

@@ -3121,6 +3121,8 @@
       "@kbn/workflows-extensions/*": ["./x-pack/platform/plugins/shared/workflows_extensions/*"],
       "@kbn/workflows-extensions-example": ["./examples/workflows_extensions_example"],
       "@kbn/workflows-extensions-example/*": ["./examples/workflows_extensions_example/*"],
+      "@kbn/workflows-form-renderer": ["./src/platform/packages/shared/kbn-workflows-form-renderer"],
+      "@kbn/workflows-form-renderer/*": ["./src/platform/packages/shared/kbn-workflows-form-renderer/*"],
       "@kbn/workflows-forms-plugin": ["./x-pack/platform/plugins/shared/workflows_forms"],
       "@kbn/workflows-forms-plugin/*": ["./x-pack/platform/plugins/shared/workflows_forms/*"],
       "@kbn/workflows-inbound-hub-test-plugin": ["./x-pack/platform/test_plugins/workflows_inbound_hub/plugins/inbound_hub_connector"],

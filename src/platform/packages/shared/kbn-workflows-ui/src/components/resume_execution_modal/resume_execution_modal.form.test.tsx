@@ -83,6 +83,18 @@ describe('ResumeExecutionModal as a form', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('keeps the footer button enabled in the form while the answers are incomplete, but not in the JSON view', async () => {
+    renderModal();
+    await screen.findByLabelText('Note');
+
+    // The form says what is missing when it is submitted; only the JSON view is gated on validity.
+    expect(screen.getByTestId('workflowSubmitResume')).toBeEnabled();
+
+    fireEvent.click(screen.getByTestId('workflowResumeViewJson'));
+
+    expect(screen.getByTestId('workflowSubmitResume')).toBeDisabled();
+  });
+
   it('carries the answer to the JSON editor and back', async () => {
     const { onSubmit } = renderModal();
     fireEvent.change(await screen.findByLabelText('Note'), { target: { value: 'First' } });

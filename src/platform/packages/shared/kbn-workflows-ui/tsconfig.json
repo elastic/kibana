@@ -11,6 +11,7 @@
     "@kbn/react-query",
     "@kbn/kibana-react-plugin",
     "@kbn/workflows",
+    "@kbn/workflows-form-renderer",
     "@kbn/workflows-library",
     "@kbn/workflows-yaml",
     "@kbn/react-kibana-context-theme",

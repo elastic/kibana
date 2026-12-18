@@ -56,16 +56,8 @@ export interface FieldEditorSubFlyoutProps {
   readonly error?: string;
   /** Close this panel only (Back / Escape / history pop). */
   readonly onBack: () => void;
-  /** Says where Back goes when it is not to the step form. */
-  readonly backLabel?: string;
   /** Close the whole step-config stack (header ✕). */
   readonly onCloseStack: () => void;
-  /** A shortcut to the editor of a neighbouring part of the same step, beside Back. */
-  readonly siblingAction?: {
-    readonly label: string;
-    readonly onClick: () => void;
-    readonly isDisabled?: boolean;
-  };
 }
 
 const VALUE_LABEL = i18n.translate('workflows.fieldEditorSubFlyout.valueLabel', {
@@ -114,9 +106,7 @@ export function FieldEditorSubFlyout({
   valueFormWhenWhole = false,
   error,
   onBack,
-  backLabel,
   onCloseStack,
-  siblingAction,
 }: FieldEditorSubFlyoutProps) {
   const { euiTheme } = useEuiTheme();
   const readOnly = useStepFormReadOnly();
@@ -312,27 +302,11 @@ export function FieldEditorSubFlyout({
                 onClick={onBack}
                 data-test-subj="workflowFieldEditorSubFlyoutBack"
               >
-                {backLabel ??
-                  i18n.translate('workflows.fieldEditorSubFlyout.back', {
-                    defaultMessage: 'Back',
-                  })}
+                {i18n.translate('workflows.fieldEditorSubFlyout.back', {
+                  defaultMessage: 'Back',
+                })}
               </EuiButtonEmpty>
             </EuiFlexItem>
-            <EuiFlexItem grow />
-            {siblingAction ? (
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  size="s"
-                  iconType="fullScreen"
-                  iconSide="right"
-                  isDisabled={siblingAction.isDisabled}
-                  onClick={siblingAction.onClick}
-                  data-test-subj="workflowFieldEditorSubFlyoutSibling"
-                >
-                  {siblingAction.label}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            ) : null}
             <EuiFlexItem grow={false}>
               <EuiToolTip content={closeStackLabel} disableScreenReaderOutput>
                 <EuiButtonIcon

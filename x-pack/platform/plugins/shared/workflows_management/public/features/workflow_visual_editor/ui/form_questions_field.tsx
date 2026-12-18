@@ -5,103 +5,133 @@
  * 2.0.
  */
 
-import {
-  EuiBadge,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiPanel,
-  EuiText,
-} from '@elastic/eui';
-import React from 'react';
+import { EuiButtonEmpty, EuiFormRow, EuiPanel, EuiText } from '@elastic/eui';
+import { isEqual } from 'lodash';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
-import { useStepFormReadOnly } from './step_form_read_only_context';
 import {
-  answerTypeLabel,
-  answerTypeOf,
   definitionToForm,
+  type FormDefinition,
+  formToDefinition,
   isFormEditable,
+  type SchemaPropertyField,
+  SchemaPropertyList,
 } from '../../../shared/ui/schema_property_builder';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** How many questions a `schema` asks, whatever its shape; undefined when it is not a mapping of properties. */
-export const countQuestions = (schema: unknown): number | undefined => {
-  if (schema === undefined || schema === null) return 0;
-  if (!isRecord(schema)) return undefined;
-  return isRecord(schema.properties) ? Object.keys(schema.properties).length : 0;
+const toFields = (schema: unknown, ui: unknown): SchemaPropertyField[] => {
+  const fields = definitionToForm(schema, ui);
+  return fields === 'unsupported' ? [] : fields;
 };
+
+// What the step holds, as the YAML gives it back: no `undefined` entries, which a write leaves out.
+const normalized = (schema: unknown, ui: unknown): unknown =>
+  JSON.parse(JSON.stringify({ schema: schema ?? null, ui: ui ?? null }));
 
 export interface FormQuestionsFieldProps {
   readonly label: string;
   readonly description?: string;
+  /** The `schema` / `inputs` and the layout hints (`ui`) of the form, as they stand in the step. */
   readonly schema: unknown;
   readonly ui: unknown;
-  readonly onEdit: () => void;
+  readonly readOnly?: boolean;
+  /** Every edit, as the two documents to write. */
+  readonly onChange: (definition: FormDefinition) => void;
+  /** The steps that read the answer named so, to ask before a removal or a rename breaks them. */
+  readonly findReferencingSteps?: (name: string) => string[];
+  /** Opens the questions as JSON, when the question editor cannot take them as they are. */
+  readonly onEditJson: () => void;
   readonly 'data-test-subj': string;
 }
 
-/** The questions of a form as a row: how many there are, and a button that opens the form editor. */
+/**
+ * The questions of a form, edited where they are: one card per question, and a button to add one.
+ * Edits are written straight to the step, like any other field.
+ */
 export const FormQuestionsField = ({
   label,
   description,
   schema,
   ui,
-  onEdit,
+  readOnly = false,
+  onChange,
+  findReferencingSteps,
+  onEditJson,
   'data-test-subj': dataTestSubj,
 }: FormQuestionsFieldProps) => {
-  const readOnly = useStepFormReadOnly();
-  const count = countQuestions(schema);
   const editable = isFormEditable(schema, ui);
-  const summary =
-    count === undefined
-      ? i18n.translate('workflows.formQuestionsField.notAMapping', {
-          defaultMessage: 'Defined as text or a reference. Edit it as JSON.',
-        })
-      : count === 0
-        ? i18n.translate('workflows.formQuestionsField.none', {
-            defaultMessage: 'No questions yet. The person only sees the message.',
-          })
-        : i18n.translate('workflows.formQuestionsField.count', {
-            defaultMessage: '{count, plural, one {# question} other {# questions}}',
-            values: { count },
-          });
+  const [fields, setFields] = useState<SchemaPropertyField[]>(() => toFields(schema, ui));
+  // The step's `ui` as it is now: what a write keeps of it (an order, the submit text).
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
+  // What the questions were last drawn from or written as. The step changing to anything else (a
+  // reset, an undo, an edit in the YAML tab) redraws them; the step answering our own write does not.
+  const syncedRef = useRef<unknown>(undefined);
+  if (syncedRef.current === undefined) syncedRef.current = normalized(schema, ui);
 
-  const fields = editable ? definitionToForm(schema, ui) : 'unsupported';
-  const questions = fields === 'unsupported' ? [] : fields;
+  useEffect(() => {
+    const incoming = normalized(schema, ui);
+    if (isEqual(incoming, syncedRef.current)) return;
+    syncedRef.current = incoming;
+    setFields(toFields(schema, ui));
+  }, [schema, ui]);
+
+  const handleFieldsChange = useCallback(
+    (next: readonly SchemaPropertyField[]) => {
+      setFields([...next]);
+      const definition = formToDefinition(
+        next,
+        isRecord(uiRef.current) ? uiRef.current : undefined
+      );
+      syncedRef.current = normalized(definition.schema, definition.ui);
+      onChange(definition);
+    },
+    [onChange]
+  );
+
+  const questions = (
+    <SchemaPropertyList
+      mode="form"
+      properties={fields}
+      onChange={handleFieldsChange}
+      findReferencingSteps={findReferencingSteps}
+      readOnly={readOnly}
+      dataTestSubjPrefix="workflowFormQuestion"
+      emptyTitle={i18n.translate('workflows.formQuestionsField.emptyTitle', {
+        defaultMessage: 'No questions yet',
+      })}
+      emptyBody={i18n.translate('workflows.formQuestionsField.emptyBody', {
+        defaultMessage:
+          'Add the questions the person answers. Without any, they only see the message and a button.',
+      })}
+      addButtonLabel={i18n.translate('workflows.formQuestionsField.addQuestion', {
+        defaultMessage: 'Add question',
+      })}
+    />
+  );
 
   return (
-    <EuiFormRow
-      label={label}
-      labelAppend={
-        <EuiBadge color="hollow">
-          {i18n.translate('workflows.formQuestionsField.formTag', { defaultMessage: 'FORM' })}
-        </EuiBadge>
-      }
-      helpText={description}
-      fullWidth
-      data-test-subj={dataTestSubj}
-    >
+    <EuiFormRow label={label} helpText={description} fullWidth data-test-subj={dataTestSubj}>
       <EuiPanel hasBorder hasShadow={false} paddingSize="s">
-        <EuiFlexGroup
-          gutterSize="s"
-          alignItems="center"
-          justifyContent="spaceBetween"
-          responsive={false}
-        >
-          <EuiFlexItem grow={false}>
-            <EuiText size="s" data-test-subj={`${dataTestSubj}-summary`}>
-              <strong>{summary}</strong>
+        {editable ? (
+          questions
+        ) : (
+          <>
+            <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}-jsonHint`}>
+              {isRecord(schema) || schema == null
+                ? i18n.translate('workflows.formQuestionsField.jsonHint', {
+                    defaultMessage:
+                      'It uses options the question editor does not cover, so it opens as JSON.',
+                  })
+                : i18n.translate('workflows.formQuestionsField.notAMapping', {
+                    defaultMessage: 'Defined as text or a reference. Edit it as JSON.',
+                  })}
             </EuiText>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
             <EuiButtonEmpty
               size="s"
-              iconType="fullScreen"
-              iconSide="right"
-              onClick={onEdit}
+              iconType="code"
               // A disabled step form makes native buttons inert, and looking at the questions is
               // not editing them; a link is not one of them.
               {...(readOnly
@@ -109,60 +139,22 @@ export const FormQuestionsField = ({
                     href: '#',
                     onClick: (event: React.MouseEvent) => {
                       event.preventDefault();
-                      onEdit();
+                      onEditJson();
                     },
                   }
-                : {})}
-              data-test-subj={`${dataTestSubj}-edit`}
+                : { onClick: onEditJson })}
+              data-test-subj={`${dataTestSubj}-editJson`}
             >
-              {editable
-                ? readOnly
-                  ? i18n.translate('workflows.formQuestionsField.viewForm', {
-                      defaultMessage: 'View form',
-                    })
-                  : i18n.translate('workflows.formQuestionsField.editForm', {
-                      defaultMessage: 'Edit form',
-                    })
-                : readOnly
-                  ? i18n.translate('workflows.formQuestionsField.viewJson', {
-                      defaultMessage: 'View as JSON',
-                    })
-                  : i18n.translate('workflows.formQuestionsField.editJson', {
-                      defaultMessage: 'Edit as JSON',
-                    })}
+              {readOnly
+                ? i18n.translate('workflows.formQuestionsField.viewJson', {
+                    defaultMessage: 'View as JSON',
+                  })
+                : i18n.translate('workflows.formQuestionsField.editJson', {
+                    defaultMessage: 'Edit as JSON',
+                  })}
             </EuiButtonEmpty>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        {questions.length > 0 ? (
-          <EuiFlexGroup
-            gutterSize="xs"
-            wrap
-            responsive={false}
-            data-test-subj={`${dataTestSubj}-chips`}
-          >
-            {questions.map((question) => (
-              <EuiFlexItem grow={false} key={question.id}>
-                <EuiBadge color="hollow">
-                  <strong>{question.title?.trim() || question.name}</strong>
-                  {` · ${answerTypeLabel(answerTypeOf(question)).toLowerCase()}`}
-                  {question.required
-                    ? ` · ${i18n.translate('workflows.formQuestionsField.required', {
-                        defaultMessage: 'required',
-                      })}`
-                    : ''}
-                </EuiBadge>
-              </EuiFlexItem>
-            ))}
-          </EuiFlexGroup>
-        ) : null}
-        {!editable && count !== undefined ? (
-          <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}-jsonHint`}>
-            {i18n.translate('workflows.formQuestionsField.jsonHint', {
-              defaultMessage:
-                'It uses options the form editor does not cover, so it opens as JSON.',
-            })}
-          </EuiText>
-        ) : null}
+          </>
+        )}
       </EuiPanel>
     </EuiFormRow>
   );

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-// The package entry also exports `getTestRegistry`, which imports `@rjsf/validator-ajv8`. Ajv
+// The `@rjsf/core` entry also exports `getTestRegistry`, which imports `@rjsf/validator-ajv8`. Ajv
 // compiles schemas with `new Function`, so the form imports the component alone.
 import type { IChangeEvent } from '@rjsf/core';
 import Form from '@rjsf/core/lib/components/Form.js';
@@ -15,11 +15,11 @@ import type { ErrorSchema } from '@rjsf/utils';
 import React, { useMemo } from 'react';
 import type { FormInputs, FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { toFormSchema, toFormUiSchema } from './form_schema';
-import type { WorkflowFormContext } from './form_templates';
-import { pageTemplates } from './form_templates';
+import type { FormContext } from './form_templates';
+import { formTemplates } from './form_templates';
 import type { WorkflowFormData } from './form_validator';
-import { WorkflowFormValidator } from './form_validator';
-import { pageWidgets } from './form_widgets';
+import { FormValidator } from './form_validator';
+import { formWidgets } from './form_widgets';
 
 export interface WorkflowFormProps {
   /** The JSON Schema of the questions: a waitForInput `schema` or a form trigger's `inputs`. */
@@ -43,7 +43,10 @@ export interface WorkflowFormProps {
 
 const ignoreValidationErrors = (): void => {};
 
-/** Draws a form definition. Load it through `WorkflowForm`, which keeps RJSF in its own chunk. */
+/**
+ * Draws a form definition. A surface of the main app loads it through `WorkflowForm`
+ * (`@kbn/workflows-ui`), which keeps RJSF in its own chunk.
+ */
 export const WorkflowFormContent = ({
   schema,
   ui,
@@ -57,7 +60,7 @@ export const WorkflowFormContent = ({
   hideSubmit = false,
 }: WorkflowFormProps) => {
   const formSchema = useMemo(() => toFormSchema(schema), [schema]);
-  const validator = useMemo(() => new WorkflowFormValidator(schema), [schema]);
+  const validator = useMemo(() => new FormValidator(schema), [schema]);
   const uiSchema = useMemo(() => {
     const resolved = toFormUiSchema(schema, ui);
     return hideSubmit
@@ -67,7 +70,7 @@ export const WorkflowFormContent = ({
         }
       : resolved;
   }, [schema, ui, hideSubmit]);
-  const formContext = useMemo<WorkflowFormContext>(
+  const formContext = useMemo<FormContext>(
     () => ({ isSubmitting, isPreview }),
     [isSubmitting, isPreview]
   );
@@ -79,8 +82,8 @@ export const WorkflowFormContent = ({
       uiSchema={uiSchema}
       formData={formData}
       validator={validator}
-      widgets={pageWidgets}
-      templates={pageTemplates}
+      widgets={formWidgets}
+      templates={formTemplates}
       extraErrors={serverErrors}
       onChange={({ formData: changed }: IChangeEvent<WorkflowFormData>) => onChange(changed ?? {})}
       onSubmit={({ formData: submitted }: IChangeEvent<WorkflowFormData>) =>

@@ -39,7 +39,7 @@ import { detectIndent, isReferenceValue } from '@kbn/workflows-yaml';
 import type { DataReferenceRunControls } from './data_reference_catalog_tree';
 import { FieldEditorSubFlyout } from './field_editor_sub_flyout';
 import { FlyoutMonacoFrame, getFlyoutMonacoEditorOptions } from './flyout_monaco_frame';
-import { FormEditorSubFlyout, FormMessageIntro } from './form_editor_sub_flyout';
+import { FormMessageIntro, FormPreviewButton, FormPreviewPanel } from './form_preview_panel';
 import { StepConfigHeader } from './step_config_header';
 import { StepErrorHandlingSection } from './step_error_handling_section';
 import { StepFieldRow } from './step_field_row';
@@ -47,19 +47,22 @@ import { StepForm } from './step_form';
 import { StepFormReadOnlyContext } from './step_form_read_only_context';
 import { useStepFragment } from './use_step_fragment';
 import { useStepNameEditor } from './use_step_name_editor';
-import { isFormEditable } from '../../../shared/ui/schema_property_builder';
+import {
+  findStepsReferencingPath,
+  type FormDefinition,
+} from '../../../shared/ui/schema_property_builder';
 import { resolveCatalogDisplayName } from '../../../shared/utils/catalog_display_name';
 import type { StepScope } from '../lib/build_data_reference_catalog';
 import { buildDataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import { collectStepNames } from '../lib/collect_step_names';
-import { writeFragmentValue } from '../lib/fragment_yaml';
+import { writeFragmentValue, writeFragmentValues } from '../lib/fragment_yaml';
 import { isInParallelBody } from '../lib/is_in_parallel_body';
 import { asJsonField, isTagValue } from '../lib/list_value';
 import { isStepFragmentDirty } from '../lib/parse_step_fragment';
 import { parseJsonDraft } from '../lib/reference_value';
 import {
   fieldId,
-  FORM_UI_KEY,
+  formUiFieldOf,
   getStepFormSchema,
   isEmptyFieldValue,
   type StepFormField,
@@ -110,6 +113,8 @@ export interface StepConfigPanelProps {
   readonly connectors: readonly ConnectorContractUnion[];
   /** Full workflow definition — powers data-reference sources (triggers/steps/consts). */
   readonly workflowDefinition?: WorkflowYaml;
+  /** The workflow's YAML, to find the steps that read an answer of a form step. */
+  readonly workflowYaml?: string;
   /** What the named step can read (its loop, the steps before it, the inputs), for the picker. */
   readonly resolveStepScope?: (stepName: string) => StepScope;
   /** Resolves the event fields of registered triggers, for the reference tree. */
@@ -222,6 +227,7 @@ export function StepConfigPanel({
   initialFragment,
   connectors,
   workflowDefinition,
+  workflowYaml = '',
   resolveStepScope,
   registry,
   onClose,
@@ -279,8 +285,7 @@ export function StepConfigPanel({
   const settingsOpen = settingsOpenProp ?? localSettingsOpen;
   /** Field currently open in the expanded editor (depth ≤ 2). */
   const [expandedField, setExpandedField] = useState<StepFormField | null>(null);
-  // The editor Back returns to, when this one was opened from it (the message from the questions).
-  const [returnTo, setReturnTo] = useState<StepFormField | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   // What Discard does: leave the expanded editor (Back), or close the step (Close).
   const [discardIsBack, setDiscardIsBack] = useState(false);
@@ -349,23 +354,9 @@ export function StepConfigPanel({
     [registry, workflowDefinition, currentStepName, connectors, resolveStepScope]
   );
 
-  // The message and the questions of a waiting step are two editors of one step; each links to the other.
-  const messageField = fields.find(({ path }) => path.join('.') === 'with.message');
-  const questionsField = fields.find(({ kind }) => kind === 'form');
-  const formPreviewIntro = (
-    <FormMessageIntro
-      message={parsed.read(['with', 'message'])}
-      onEdit={
-        messageField
-          ? () => {
-              setReturnTo(expandedField);
-              handleExpandField(messageField);
-            }
-          : undefined
-      }
-      readOnly={readOnly}
-    />
-  );
+  // A step that asks questions (waitForInput) can preview the form its person will see.
+  const formField = fields.find(({ kind }) => kind === 'form');
+  const formPreviewIntro = <FormMessageIntro message={parsed.read(['with', 'message'])} />;
   // Slack and email links draw the questions with the older HTML form, which ignores the layout hints.
   const channels = parsed.read(['with', 'channels']);
   const formPreviewNote =
@@ -375,16 +366,35 @@ export function StepConfigPanel({
         })
       : undefined;
 
-  // Where the layout hints of a `form` field live: beside it.
-  const formUiPath = (field: StepFormField): readonly string[] => [
-    ...field.path.slice(0, -1),
-    FORM_UI_KEY,
-  ];
-
   const handleFieldChange = useCallback(
     (field: StepFormField, value: unknown) =>
       setFragment((current) => writeFragmentValue(current, field, value, indent)),
     [indent]
+  );
+
+  // The questions and their layout hints are two keys of the step, written together in one pass.
+  const handleFormChange = useCallback(
+    (field: StepFormField, { schema: nextSchema, ui: nextUi }: FormDefinition) =>
+      setFragment((current) =>
+        writeFragmentValues(
+          current,
+          [
+            [field, nextSchema],
+            [formUiFieldOf(field), nextUi],
+          ],
+          indent
+        )
+      ),
+    [indent]
+  );
+
+  // The answers of a form step are read as `steps.<name>.output.<answer>`.
+  const findAnswerReferences = useCallback(
+    (answer: string) =>
+      currentStepName
+        ? findStepsReferencingPath(workflowYaml, `steps.${currentStepName}.output`, answer)
+        : [],
+    [currentStepName, workflowYaml]
   );
 
   // The JSON the user last typed in the expanded editor. The step holds the value it parses to, which
@@ -493,12 +503,9 @@ export function StepConfigPanel({
       typedExpandedJsonRef.current = undefined;
       // A list that is not tags is a JSON editor in its row, so it is one when expanded too.
       const isJsonList = field.kind === 'list' && !isTagValue(parsed.read(field.path));
-      // Questions the form editor cannot take as they are open as JSON, as a field it has no control for.
-      const isJsonForm =
-        field.kind === 'form' &&
-        !isFormEditable(parsed.read(field.path), parsed.read(formUiPath(field)));
-      if (isJsonForm) setExpandedField({ ...field, kind: 'code', language: 'json' });
-      else setExpandedField(isJsonList ? asJsonField(field) : field);
+      // Questions are edited in the form; the expander only opens those the question editor
+      // cannot take as they are, as JSON.
+      setExpandedField(field.kind === 'form' || isJsonList ? asJsonField(field) : field);
     },
     [parsed]
   );
@@ -511,9 +518,8 @@ export function StepConfigPanel({
       setShowDiscardConfirm(true);
       return;
     }
-    setExpandedField(returnTo);
-    setReturnTo(null);
-  }, [expandedDraftError, returnTo]);
+    setExpandedField(null);
+  }, [expandedDraftError]);
 
   const catalogLabel = useMemo(
     () => resolveCatalogLabel(stepType, connectors, actionLabel),
@@ -568,13 +574,9 @@ export function StepConfigPanel({
 
   const handleDiscardInvalidDraft = useCallback(() => {
     setShowDiscardConfirm(false);
-    if (discardIsBack) {
-      setExpandedField(returnTo);
-      setReturnTo(null);
-    } else {
-      onClose();
-    }
-  }, [discardIsBack, onClose, returnTo]);
+    if (discardIsBack) setExpandedField(null);
+    else onClose();
+  }, [discardIsBack, onClose]);
 
   // The engine rejects a step-level `if`, `timeout` and `on-failure` on a step directly inside a
   // parallel branch.
@@ -665,6 +667,14 @@ export function StepConfigPanel({
             nameEditor={nameEditor}
             onClose={attemptClose}
             readOnly={readOnly}
+            actions={
+              formField ? (
+                <FormPreviewButton
+                  isOpen={previewOpen}
+                  onToggle={() => setPreviewOpen((open) => !open)}
+                />
+              ) : undefined
+            }
           >
             <EuiTabs
               size="s"
@@ -761,6 +771,8 @@ export function StepConfigPanel({
                           accuseEmptyRequired={mode === 'edit' && !readOnly}
                           referenceCatalog={referenceCatalog}
                           onChange={handleFieldChange}
+                          onFormChange={handleFormChange}
+                          findAnswerReferences={findAnswerReferences}
                           onDraftErrorChange={handleDraftErrorChange}
                           onExpandField={handleExpandField}
                           readOnly={readOnly}
@@ -937,48 +949,16 @@ export function StepConfigPanel({
             </EuiFlexGroup>
           </div>
 
-          {expandedField?.kind === 'form' ? (
-            <div
-              css={{
-                position: 'absolute',
-                inset: 0,
-                zIndex: 3,
-                background: euiTheme.colors.backgroundBasePlain,
-                display: 'flex',
-                flexDirection: 'column',
-                minHeight: 0,
-              }}
-            >
-              <FormEditorSubFlyout
-                title={expandedField.label}
-                schema={parsed.read(expandedField.path)}
-                ui={parsed.read(formUiPath(expandedField))}
-                intro={formPreviewIntro}
-                previewNote={formPreviewNote}
-                readOnly={readOnly}
-                onChange={({ schema: nextSchema, ui: nextUi }) => {
-                  handleFieldChange(expandedField, nextSchema);
-                  handleFieldChange(
-                    {
-                      ...expandedField,
-                      key: FORM_UI_KEY,
-                      path: formUiPath(expandedField),
-                      kind: 'code',
-                      language: 'json',
-                    },
-                    nextUi
-                  );
-                }}
-                onBack={handleFieldEditorBack}
-                onCloseStack={attemptClose}
-                onEditAsYaml={() => {
-                  handleFieldEditorBack();
-                  setParametersMode('yaml');
-                }}
-              />
-            </div>
+          {previewOpen && formField ? (
+            <FormPreviewPanel
+              schema={parsed.read(formField.path)}
+              ui={parsed.read(formUiFieldOf(formField).path)}
+              intro={formPreviewIntro}
+              note={formPreviewNote}
+              onClose={() => setPreviewOpen(false)}
+            />
           ) : null}
-          {expandedField && expandedField.kind !== 'form' ? (
+          {expandedField ? (
             <div
               css={{
                 position: 'absolute',
@@ -1005,38 +985,7 @@ export function StepConfigPanel({
                 }
                 error={expandedDraftError}
                 onBack={handleFieldEditorBack}
-                backLabel={
-                  returnTo?.kind === 'form'
-                    ? i18n.translate('workflows.stepConfigPanel.backToQuestions', {
-                        defaultMessage: 'Back to questions',
-                      })
-                    : undefined
-                }
                 onCloseStack={attemptClose}
-                siblingAction={
-                  questionsField && messageField && fieldId(expandedField) === fieldId(messageField)
-                    ? {
-                        label: readOnly
-                          ? i18n.translate('workflows.stepConfigPanel.viewQuestions', {
-                              defaultMessage: 'View questions',
-                            })
-                          : i18n.translate('workflows.stepConfigPanel.editQuestions', {
-                              defaultMessage: 'Edit questions',
-                            }),
-                        // Opened from the questions, it is the way back to them.
-                        onClick: () => {
-                          if (returnTo) {
-                            setExpandedField(returnTo);
-                            setReturnTo(null);
-                          } else {
-                            handleExpandField(questionsField);
-                          }
-                        },
-                        // A draft the step could not take is asked about on Back, not dropped here.
-                        isDisabled: expandedDraftError !== undefined,
-                      }
-                    : undefined
-                }
               />
             </div>
           ) : null}

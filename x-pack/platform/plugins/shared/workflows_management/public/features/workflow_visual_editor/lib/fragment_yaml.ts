@@ -86,19 +86,8 @@ const prepareAncestors = (doc: Document, path: readonly string[]): boolean => {
   return true;
 };
 
-/**
- * Writes one form-owned key back into the fragment. Only that key changes —
- * comments, unknown keys and Liquid expressions elsewhere are untouched.
- */
-export const writeFragmentValue = (
-  fragment: string,
-  field: StepFormField,
-  value: unknown,
-  indent: number
-): string => {
-  const doc = parseDocument(fragment);
-  // A document with errors cannot be stringified, so there is nothing to write back into.
-  if (doc.errors.length > 0 || !isMap(doc.contents)) return fragment;
+/** Applies one form-owned value to the parsed document; false when its ancestors cannot take it. */
+const applyFragmentValue = (doc: Document, field: StepFormField, value: unknown): boolean => {
   const path = [...field.path];
   // An empty string is the expression-mode sentinel for boolean/number fields —
   // don't delete it; keep the key so the UI stays in expression mode, unless the field opts out (`deleteWhenEmpty`).
@@ -116,17 +105,40 @@ export const writeFragmentValue = (
     if (doc.hasIn(path)) {
       doc.deleteIn(path);
     }
-  } else {
-    if (!prepareAncestors(doc, path)) return fragment;
-    const current = doc.getIn(path, true);
-    // An empty list has no items whose nodes are worth keeping, only its `[]` flow style, which
-    // would drag every item written into it (and every step inserted under it later) into flow
-    // style. So the first items are written fresh, in block style.
-    const growsFromEmpty =
-      isSeq(current) && current.items.length === 0 && Array.isArray(value) && value.length > 0;
-    if (isSeq(current) && Array.isArray(value) && !growsFromEmpty)
-      syncSequence(doc, current, value);
-    else doc.setIn(path, value);
+    return true;
   }
-  return doc.toString({ indent, lineWidth: 0 });
+  if (!prepareAncestors(doc, path)) return false;
+  const current = doc.getIn(path, true);
+  // An empty list has no items whose nodes are worth keeping, only its `[]` flow style, which
+  // would drag every item written into it (and every step inserted under it later) into flow
+  // style. So the first items are written fresh, in block style.
+  const growsFromEmpty =
+    isSeq(current) && current.items.length === 0 && Array.isArray(value) && value.length > 0;
+  if (isSeq(current) && Array.isArray(value) && !growsFromEmpty) syncSequence(doc, current, value);
+  else doc.setIn(path, value);
+  return true;
 };
+
+/**
+ * Writes form-owned keys back into the fragment in one pass over the document. Only those keys
+ * change — comments, unknown keys and Liquid expressions elsewhere are untouched.
+ */
+export const writeFragmentValues = (
+  fragment: string,
+  entries: ReadonlyArray<readonly [field: StepFormField, value: unknown]>,
+  indent: number
+): string => {
+  const doc = parseDocument(fragment);
+  // A document with errors cannot be stringified, so there is nothing to write back into.
+  if (doc.errors.length > 0 || !isMap(doc.contents)) return fragment;
+  const written = entries.every(([field, value]) => applyFragmentValue(doc, field, value));
+  return written ? doc.toString({ indent, lineWidth: 0 }) : fragment;
+};
+
+/** Writes one form-owned key back into the fragment (see `writeFragmentValues`). */
+export const writeFragmentValue = (
+  fragment: string,
+  field: StepFormField,
+  value: unknown,
+  indent: number
+): string => writeFragmentValues(fragment, [[field, value]], indent);

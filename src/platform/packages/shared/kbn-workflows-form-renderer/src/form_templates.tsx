@@ -1,8 +1,10 @@
 /*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
- * or more contributor license agreements. Licensed under the Elastic License
- * 2.0; you may not use this file except in compliance with the Elastic License
- * 2.0.
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
 import {
@@ -45,23 +47,23 @@ import {
   ToggleWidget,
 } from './form_widgets';
 
-const moveUpLabel = i18n.translate('workflowsForms.form.array.moveUp', {
+const moveUpLabel = i18n.translate('workflowsFormRenderer.array.moveUp', {
   defaultMessage: 'Move up',
 });
-const moveDownLabel = i18n.translate('workflowsForms.form.array.moveDown', {
+const moveDownLabel = i18n.translate('workflowsFormRenderer.array.moveDown', {
   defaultMessage: 'Move down',
 });
-const copyLabel = i18n.translate('workflowsForms.form.array.copy', {
+const copyLabel = i18n.translate('workflowsFormRenderer.array.copy', {
   defaultMessage: 'Copy item',
 });
-const removeLabel = i18n.translate('workflowsForms.form.array.remove', {
+const removeLabel = i18n.translate('workflowsFormRenderer.array.remove', {
   defaultMessage: 'Remove item',
 });
-const addLabel = i18n.translate('workflowsForms.form.array.add', { defaultMessage: 'Add item' });
-const requiredLabel = i18n.translate('workflowsForms.form.required', {
+const addLabel = i18n.translate('workflowsFormRenderer.array.add', { defaultMessage: 'Add item' });
+const requiredLabel = i18n.translate('workflowsFormRenderer.required', {
   defaultMessage: 'Required',
 });
-const clearLabel = i18n.translate('workflowsForms.form.clear', { defaultMessage: 'Clear' });
+const clearLabel = i18n.translate('workflowsFormRenderer.clear', { defaultMessage: 'Clear' });
 
 const ROOT_ID = 'root';
 
@@ -99,6 +101,8 @@ const RequiredBadge = () => (
 /** The form state that the form templates read. */
 export interface FormContext {
   isSubmitting: boolean;
+  /** An author's preview: the submit button is shown but disabled. */
+  isPreview?: boolean;
 }
 
 /**
@@ -451,6 +455,7 @@ const SubmitButton = ({
           type="submit"
           fill
           isLoading={registry.formContext.isSubmitting}
+          isDisabled={registry.formContext.isPreview}
           data-test-subj="workflowFormSubmit"
         >
           {submitText}

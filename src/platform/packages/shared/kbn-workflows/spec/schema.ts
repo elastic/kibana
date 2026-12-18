@@ -646,11 +646,9 @@ export const WaitForInputStepInputSchema = lazySchema(() =>
       schema: JsonModelSchema.optional().describe(
         'JSON Schema describing the expected input payload. Used for validation, autocomplete, and default values in the resume UI'
       ),
-      ui: z
-        .lazy(() => FormUiSchema.optional())
-        .describe(
-          'Layout hints for the form drawn from `schema`: field order, widgets, placeholders, help text and the submit text'
-        ),
+      ui: FormUiSchema.optional().describe(
+        'Layout hints for the form drawn from `schema`: field order, widgets, placeholders, help text and the submit text'
+      ),
       channels: WaitForInputChannelsSchema,
     })
     .optional()

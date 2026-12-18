@@ -76,6 +76,8 @@ export interface ResumeExecutionForm {
 
 type ResumeView = 'form' | 'json';
 
+const isResumeView = (id: string): id is ResumeView => id === 'form' || id === 'json';
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -262,7 +264,9 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
               })}
               buttonSize="compressed"
               idSelected={view}
-              onChange={(id) => handleViewChange(id as ResumeView)}
+              onChange={(id) => {
+                if (isResumeView(id)) handleViewChange(id);
+              }}
               options={[
                 {
                   id: 'form',

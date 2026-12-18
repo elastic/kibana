@@ -4283,6 +4283,12 @@ importers:
       '@kbn/workflows-extensions-example':
         specifier: workspace:*
         version: link:examples/workflows_extensions_example
+      '@kbn/workflows-form-renderer':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/kbn-workflows-form-renderer
+      '@kbn/workflows-forms-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/workflows_forms
       '@kbn/workflows-inbound-hub-test-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/test_plugins/workflows_inbound_hub/plugins/inbound_hub_connector
@@ -4292,9 +4298,6 @@ importers:
       '@kbn/workflows-management-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/workflows_management
-      '@kbn/workflows-forms-plugin':
-        specifier: workspace:*
-        version: link:x-pack/platform/plugins/shared/workflows_forms
       '@kbn/workflows-topics':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-workflows-topics
@@ -8647,6 +8650,8 @@ importers:
 
   src/platform/packages/shared/kbn-workflows: {}
 
+  src/platform/packages/shared/kbn-workflows-form-renderer: {}
+
   src/platform/packages/shared/kbn-workflows-library: {}
 
   src/platform/packages/shared/kbn-workflows-topics: {}
@@ -9801,9 +9806,9 @@ importers:
 
   x-pack/platform/plugins/shared/workflows_extensions: {}
 
-  x-pack/platform/plugins/shared/workflows_management: {}
-
   x-pack/platform/plugins/shared/workflows_forms: {}
+
+  x-pack/platform/plugins/shared/workflows_management: {}
 
   x-pack/platform/test: {}
 

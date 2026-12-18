@@ -8,6 +8,7 @@
 import { normalizeFieldsToJsonSchema } from '@kbn/workflows/spec/lib/field_conversion';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import type { JsonSchema } from '@kbn/workflows/spec/schema/common/json_model_shape_schema';
+import type { FormUiWidget } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import {
   applyTypeChange,
   createEmptySchemaProperty,
@@ -35,6 +36,10 @@ export const FORM_ANSWER_TYPES: readonly FormAnswerType[] = [
   'list',
 ];
 
+/** True when `value` names one of the answer types. */
+export const isFormAnswerType = (value: string): value is FormAnswerType =>
+  FORM_ANSWER_TYPES.some((answer) => answer === value);
+
 /** Questions that live inside a group or a list are plain: one level only. */
 export const NESTED_FORM_ANSWER_TYPES: readonly FormAnswerType[] = [
   'short_text',
@@ -46,9 +51,9 @@ export const NESTED_FORM_ANSWER_TYPES: readonly FormAnswerType[] = [
 
 const WIDGET_KEY = 'ui:widget';
 /** The widget the renderer uses for a single choice when `ui` names none; `radio` is the other one. */
-const RADIO_WIDGET = 'radio';
+const RADIO_WIDGET = 'radio' satisfies FormUiWidget;
 /** The widgets the builder writes for an answer type. Every other answer type writes none (the renderer's default). */
-const ANSWER_WIDGET: Partial<Record<FormAnswerType, string>> = {
+const ANSWER_WIDGET: Partial<Record<FormAnswerType, FormUiWidget>> = {
   long_text: 'textarea',
   yes_no: 'toggle',
 };
@@ -242,7 +247,7 @@ export const definitionToForm = (
   if (!isFormEditable(inputs, ui)) return 'unsupported';
   const schema = inputs == null ? undefined : normalizeFieldsToJsonSchema(inputs);
   if (!schema) return [];
-  const uiByName = (isRecord(ui) ? ui : {}) as Record<string, unknown>;
+  const uiByName = isRecord(ui) ? ui : {};
   return schemaToProperties(schema).map((field) => {
     const entry = uiByName[field.name];
     const withUi = isRecord(entry) ? { ...field, ui: entry } : field;

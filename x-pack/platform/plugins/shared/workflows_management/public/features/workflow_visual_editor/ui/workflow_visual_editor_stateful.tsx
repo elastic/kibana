@@ -1271,6 +1271,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 }
                 connectors={connectors}
                 workflowDefinition={workflow}
+                workflowYaml={editorYaml}
                 resolveStepScope={resolveStepScope}
                 registry={contextRegistry}
                 onClose={handleStepClose}
@@ -1317,7 +1318,6 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
               readOnly={!canEdit}
               onOpenInYaml={handleOpenInYaml}
               onYamlEditorMount={fragmentYamlEditorMount}
-              onExpandedChange={setFieldEditorExpanded}
             />
           </KibanaSectionErrorBoundary>
         </CanvasConfigPanelShell>

@@ -9,6 +9,7 @@ import { EuiFieldText, EuiFormRow, EuiSpacer, EuiText, EuiTextArea, EuiTitle } f
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormQuestionsField } from './form_questions_field';
+import type { FormDefinition } from '../../../shared/ui/schema_property_builder';
 
 const asText = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -18,7 +19,11 @@ export interface FormTriggerFieldsProps {
   readonly readOnly?: boolean;
   readonly onTitleChange: (title: string) => void;
   readonly onDescriptionChange: (description: string) => void;
-  readonly onEditForm: () => void;
+  readonly onFormChange: (definition: FormDefinition) => void;
+  /** The steps that read the answer named so, to ask before a removal or a rename breaks them. */
+  readonly findAnswerReferences?: (name: string) => string[];
+  /** Opens the form as YAML, when the question editor cannot take it as it is. */
+  readonly onEditJson: () => void;
 }
 
 /** What a form trigger asks of its author: a title, a description, and the questions of the form. */
@@ -27,7 +32,9 @@ export const FormTriggerFields = ({
   readOnly = false,
   onTitleChange,
   onDescriptionChange,
-  onEditForm,
+  onFormChange,
+  findAnswerReferences,
+  onEditJson,
 }: FormTriggerFieldsProps) => {
   const title = asText(value?.title);
   return (
@@ -40,11 +47,11 @@ export const FormTriggerFields = ({
           defaultMessage: 'Title',
         })}
         helpText={i18n.translate('workflows.formTriggerFields.titleHelp', {
-          defaultMessage: 'The heading of the page.',
+          defaultMessage: 'The heading of the form.',
         })}
         isInvalid={title.trim() === ''}
         error={i18n.translate('workflows.formTriggerFields.titleRequired', {
-          defaultMessage: 'A page needs a title.',
+          defaultMessage: 'A form needs a title.',
         })}
         fullWidth
       >
@@ -89,14 +96,17 @@ export const FormTriggerFields = ({
         })}
         schema={value?.inputs}
         ui={value?.ui}
-        onEdit={onEditForm}
+        readOnly={readOnly}
+        onChange={onFormChange}
+        findReferencingSteps={findAnswerReferences}
+        onEditJson={onEditJson}
         data-test-subj="workflowTriggerConfigForm"
       />
     </div>
   );
 };
 
-/** The page heading as a visitor sees it, above the questions. */
+/** The form heading as a visitor sees it, above the questions. */
 export const FormPreviewHeader = ({
   title,
   description,
@@ -111,11 +121,11 @@ export const FormPreviewHeader = ({
     <>
       {heading ? (
         <EuiTitle size="m">
-          <h2 data-test-subj="workflowFormEditorPageTitle">{heading}</h2>
+          <h2 data-test-subj="workflowFormPreviewTitle">{heading}</h2>
         </EuiTitle>
       ) : null}
       {text ? (
-        <EuiText size="s" color="subdued" data-test-subj="workflowFormEditorPageDescription">
+        <EuiText size="s" color="subdued" data-test-subj="workflowFormPreviewDescription">
           <p css={{ whiteSpace: 'pre-wrap' }}>{text}</p>
         </EuiText>
       ) : null}
@@ -124,25 +134,20 @@ export const FormPreviewHeader = ({
   );
 };
 
-/** What a page always shows under the form, whatever the author wrote. */
+/** What a form always shows under its questions, whatever the author wrote. */
 export const FormPreviewFooter = () => (
-  <EuiText
-    size="xs"
-    color="subdued"
-    textAlign="center"
-    data-test-subj="workflowFormEditorPageNotice"
-  >
+  <EuiText size="xs" color="subdued" textAlign="center" data-test-subj="workflowFormPreviewNotice">
     <p>
-      {i18n.translate('workflows.pagePreview.noticeAuthor', {
+      {i18n.translate('workflows.formPreview.noticeAuthor', {
         defaultMessage: 'A user of this Elastic deployment made this form, not Elastic.',
       })}
       <br />
-      {i18n.translate('workflows.pagePreview.noticeWarning', {
+      {i18n.translate('workflows.formPreview.noticeWarning', {
         defaultMessage: 'Do not use it to send passwords or sensitive personal information.',
       })}
     </p>
     <p>
-      {i18n.translate('workflows.pagePreview.poweredBy', { defaultMessage: 'Powered by Elastic' })}
+      {i18n.translate('workflows.formPreview.poweredBy', { defaultMessage: 'Powered by Elastic' })}
     </p>
   </EuiText>
 );

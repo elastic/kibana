@@ -452,9 +452,18 @@ const resolveListShape = (
 };
 
 /** The step whose `with.schema` is a form (see the `form` kind); its layout hints, `with.ui`, are edited with it. */
-export const FORM_STEP_TYPE = 'waitForInput';
-export const FORM_SCHEMA_KEY = 'schema';
-export const FORM_UI_KEY = 'ui';
+const FORM_STEP_TYPE = 'waitForInput';
+const FORM_SCHEMA_KEY = 'schema';
+const FORM_UI_KEY = 'ui';
+
+/** The field that holds the layout hints of a `form` field: beside it, as JSON. */
+export const formUiFieldOf = (field: StepFormField): StepFormField => ({
+  ...field,
+  key: FORM_UI_KEY,
+  path: [...field.path.slice(0, -1), FORM_UI_KEY],
+  kind: 'code',
+  language: 'json',
+});
 
 // The schema's own wording is for tools that read JSON Schema; the form editor speaks to the author.
 const FORM_FIELD_LABEL = i18n.translate('workflows.stepConfigPanel.formField.label', {
@@ -1287,7 +1296,6 @@ export const isFieldValueRepresentable = (field: StepFormField, value: unknown):
     case 'parallel-branches':
       return true;
     case 'form':
-      return typeof value === 'object';
     case 'key-value':
       return typeof value === 'object' && !Array.isArray(value);
     case 'list':

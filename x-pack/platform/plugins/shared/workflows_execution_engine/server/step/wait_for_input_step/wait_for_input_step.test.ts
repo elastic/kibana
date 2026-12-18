@@ -106,6 +106,7 @@ describe('WaitForInputStepImpl', () => {
 
     workflowLogger = {
       logDebug: jest.fn(),
+      logWarn: jest.fn(),
     } as unknown as IWorkflowEventLogger;
 
     mockConnectorExecutor = {
@@ -242,6 +243,41 @@ describe('WaitForInputStepImpl', () => {
       expect(persisted.ui['ui:order']).toEqual(['severity', 'notes']);
       expect(persisted.ui.notes['ui:widget']).toBe('textarea');
       expect(persisted.ui.notes['ui:help']).toBe('Add context for web-01');
+    });
+
+    it('leaves out only the ui hints the form cannot show, and says so', async () => {
+      const tooLong = 'x'.repeat(1001);
+      (
+        mockStepExecutionRuntime.contextManager.renderValueAccordingToContext as jest.Mock
+      ).mockImplementation((v: unknown) => v);
+      node.configuration.with = {
+        schema: { properties: { severity: { type: 'string' }, notes: { type: 'string' } } },
+        ui: {
+          'ui:order': ['severity', 'notes'],
+          severity: { 'ui:widget': 'radio' },
+          notes: { 'ui:help': tooLong },
+        },
+      } as WaitForInputStep['with'];
+
+      underTest = new WaitForInputStepImpl(
+        node,
+        mockStepExecutionRuntime,
+        mockWorkflowRuntime,
+        workflowLogger,
+        mockConnectorExecutor,
+        mockDependencies
+      );
+      await underTest.run();
+
+      const persisted = (mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0];
+      expect(persisted.ui).toEqual({
+        'ui:order': ['severity', 'notes'],
+        severity: { 'ui:widget': 'radio' },
+      });
+      expect(workflowLogger.logWarn).toHaveBeenCalledWith(
+        expect.stringContaining('notes'),
+        expect.anything()
+      );
     });
 
     it('leaves ui out of the input when the step has none', async () => {

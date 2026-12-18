@@ -1220,6 +1220,13 @@ describe('step_form_schema', () => {
       expect(isFieldValueRepresentable({ ...text, kind: 'code' }, { a: 1 })).toBe(true);
     });
 
+    it('takes a mapping in a form control, but not a list or a string', () => {
+      const form = { ...text, kind: 'form' as const };
+      expect(isFieldValueRepresentable(form, { type: 'object' })).toBe(true);
+      expect(isFieldValueRepresentable(form, [])).toBe(false);
+      expect(isFieldValueRepresentable(form, '{{ inputs.schema }}')).toBe(false);
+    });
+
     it('takes a string or a list in a list control, but not a map or a number', () => {
       const list = { ...text, kind: 'list' as const };
       expect(isFieldValueRepresentable(list, 'a')).toBe(true);

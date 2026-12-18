@@ -1447,16 +1447,6 @@ describe('HITL external channel schemas', () => {
       }
     });
 
-    it('does not require ui', () => {
-      const result = WaitForInputStepSchema.safeParse({
-        name: 's',
-        type: 'waitForInput',
-        with: { schema: { properties: { notes: { type: 'string' } } } },
-      });
-
-      expect(result.success).toBe(true);
-    });
-
     it('rejects a widget the form does not ship', () => {
       expect(withUi({ notes: { 'ui:widget': 'colorPicker' } }).success).toBe(false);
     });

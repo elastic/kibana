@@ -24,7 +24,7 @@ import type { FormInputIssue } from '@kbn/workflows/spec/lib/form_inputs';
 import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
 import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 
-/** The values of a page form. The shared validator checks every value. */
+/** The values of a form. The shared validator checks every value. */
 export type WorkflowFormData = Record<string, unknown>;
 
 const toProperty = (path: string[]): string => path.map((segment) => `.${segment}`).join('');
@@ -45,8 +45,8 @@ export const toErrorSchema = (issues: FormInputIssue[]): ErrorSchema<WorkflowFor
  * Kibana CSP forbids it. Sharing `validateFormInputs` also means the form and the server report
  * the same issues.
  */
-export class WorkflowFormValidator implements ValidatorType<WorkflowFormData, RJSFSchema> {
-  /** @param inputs The page inputs. RJSF passes its own copy of the schema, which this ignores. */
+export class FormValidator implements ValidatorType<WorkflowFormData, RJSFSchema> {
+  /** @param inputs The form inputs. RJSF passes its own copy of the schema, which this ignores. */
   constructor(private readonly inputs: FormInputs | undefined) {}
 
   private readonly fieldIssues = new Map<string, FormInputIssue>();

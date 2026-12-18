@@ -39,7 +39,15 @@ import {
 
 type FieldSchemas = Record<string, JSONSchema7>;
 
-/** The component for each `ui:widget` name a page YAML can use. */
+/** The component for each `ui:widget` name a form YAML can use. */
+/** The `ui:options` of a list that the list templates read. */
+export interface FormListOptions {
+  /** The fewest items the list keeps. An item cannot be removed below it. */
+  minItems: number;
+  /** True when each item is a group of fields, not a single control. */
+  objectItems: boolean;
+}
+
 const WIDGETS_BY_NAME: Record<FormUiWidget, Widget> = {
   text: TextWidget,
   textarea: TextareaWidget,
@@ -85,8 +93,8 @@ const isChoiceList = (schema: JSONSchema7): boolean =>
   isSchemaObject(schema.items as JSONSchema7Definition) &&
   isChoice(schema.items as JSONSchema7);
 
-const isPassword = (schema: JSONSchema7): boolean =>
-  schema.type === 'string' && schema.format === 'password';
+// `format` is the only signal, so a nullable password (`type: ['string', 'null']`) stays masked.
+const isPassword = (schema: JSONSchema7): boolean => schema.format === 'password';
 
 const defaultWidgetFor = (schema: JSONSchema7): Widget | undefined => {
   // A password stays masked, also when it lists its allowed values.
@@ -124,6 +132,13 @@ export const toSentenceCase = (name: string): string => {
 type RootSchema = Parameters<typeof resolveRef>[1];
 
 /**
+ * How many schemas the ref inlining visits before it leaves the rest as refs. A schema whose refs
+ * fan out (A holds two Bs, each B two Cs...) grows with every level, so an author's input cannot
+ * make the page do unbounded work: RJSF still resolves a ref that stays when it renders it.
+ */
+const MAX_INLINED_SCHEMAS = 5000;
+
+/**
  * Puts the schema of each `$ref` in place of the ref, in fields, list items, and map values, so
  * the widget checks below see the `type` and `format`. Keys next to the ref, such as `title`,
  * win. A ref that points back to itself stays a ref: RJSF resolves it when it renders.
@@ -131,18 +146,20 @@ type RootSchema = Parameters<typeof resolveRef>[1];
 const inlineRefs = (
   field: JSONSchema7,
   root: RootSchema,
-  seen: ReadonlySet<string>
+  seen: ReadonlySet<string>,
+  budget: { remaining: number }
 ): JSONSchema7 => {
+  budget.remaining -= 1;
   const { $ref: ref, ...siblings } = field;
-  if (ref !== undefined && !seen.has(ref)) {
+  if (ref !== undefined && !seen.has(ref) && budget.remaining > 0) {
     const target = resolveRef(ref, root);
     if (target) {
-      return inlineRefs({ ...target, ...siblings }, root, new Set([...seen, ref]));
+      return inlineRefs({ ...target, ...siblings }, root, new Set([...seen, ref]), budget);
     }
   }
   const { properties, items, additionalProperties } = field;
   const inline = (child: JSONSchema7Definition): JSONSchema7Definition =>
-    isSchemaObject(child) ? inlineRefs(child, root, seen) : child;
+    isSchemaObject(child) ? inlineRefs(child, root, seen, budget) : child;
   return {
     ...field,
     ...(properties
@@ -164,7 +181,10 @@ const inlineRefs = (
 };
 
 const withInlineRefs = (inputs: FormInputs | undefined): FormInputs | undefined =>
-  inputs && (inlineRefs(inputs as JSONSchema7, inputs as RootSchema, new Set()) as FormInputs);
+  inputs &&
+  (inlineRefs(inputs as JSONSchema7, inputs as RootSchema, new Set(), {
+    remaining: MAX_INLINED_SCHEMAS,
+  }) as FormInputs);
 
 /** Titles the fields inside a field: an object's properties and a list's item fields. */
 const toFormField = (field: JSONSchema7): JSONSchema7 => {
@@ -193,7 +213,7 @@ const toFormFields = (properties: unknown): FieldSchemas =>
   );
 
 /**
- * The schema RJSF renders: the page inputs, where a field without a `title` gets its name in
+ * The schema RJSF renders: the form inputs, where a field without a `title` gets its name in
  * sentence case. RJSF draws a label in the field row, the checkbox, the group title, and the
  * error, so the title goes in the schema once.
  */
@@ -237,8 +257,13 @@ const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
     isSchemaObject(items as JSONSchema7Definition) &&
     !Array.isArray(items)
   ) {
+    const listOptions: FormListOptions = {
+      minItems: field.minItems ?? 0,
+      objectItems: (items as JSONSchema7).type === 'object',
+    };
     return {
       ...fieldUi,
+      'ui:options': { ...(fieldUi['ui:options'] as object | undefined), ...listOptions },
       items: withFieldWidgets(items as JSONSchema7, (fieldUi.items ?? {}) as UiSchema),
     };
   }
@@ -263,7 +288,7 @@ export const toFormUiSchema = (
     ...ui,
     ...(order ? { 'ui:order': order.includes('*') ? order : [...order, '*'] } : {}),
     'ui:submitButtonOptions': {
-      submitText: i18n.translate('workflowsUi.workflowForm.submit', { defaultMessage: 'Submit' }),
+      submitText: i18n.translate('workflowsFormRenderer.submit', { defaultMessage: 'Submit' }),
       ...ui?.['ui:submitButtonOptions'],
     },
   };

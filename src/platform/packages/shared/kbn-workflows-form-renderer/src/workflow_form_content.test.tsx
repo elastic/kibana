@@ -7,12 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
-import { WorkflowForm } from './lazy_workflow_form';
-import type { WorkflowFormProps } from './workflow_form';
+import type { WorkflowFormProps } from './workflow_form_content';
+import { WorkflowFormContent } from './workflow_form_content';
 
 const schema = {
   properties: {
@@ -27,7 +28,7 @@ const renderForm = (props: Partial<WorkflowFormProps> = {}) => {
   const onSubmit = jest.fn();
   render(
     <I18nProvider>
-      <WorkflowForm
+      <WorkflowFormContent
         schema={schema}
         formData={{}}
         onChange={onChange}
@@ -39,7 +40,7 @@ const renderForm = (props: Partial<WorkflowFormProps> = {}) => {
   return { onChange, onSubmit };
 };
 
-describe('WorkflowForm', () => {
+describe('WorkflowFormContent', () => {
   it('draws one field per question, with the required mark', async () => {
     renderForm();
 
@@ -104,5 +105,56 @@ describe('WorkflowForm', () => {
     await screen.findByText('Severity');
 
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
+  });
+
+  it('bounds the arrows of a number with its minimum, maximum and step', async () => {
+    renderForm({
+      schema: {
+        properties: {
+          count: { type: 'integer', title: 'Count', minimum: 1, maximum: 9, multipleOf: 2 },
+        },
+      } as FormInputs,
+    });
+
+    const input = await screen.findByLabelText('Count');
+    expect(input).toHaveAttribute('min', '1');
+    expect(input).toHaveAttribute('max', '9');
+    expect(input).toHaveAttribute('step', '2');
+  });
+
+  it('masks a password that may also be null', async () => {
+    renderForm({
+      schema: {
+        properties: {
+          token: { type: ['string', 'null'], format: 'password', title: 'Token' },
+        },
+      } as unknown as FormInputs,
+    });
+
+    expect(await screen.findByLabelText('Token')).toHaveAttribute('type', 'password');
+  });
+
+  describe('a list with a minimum number of items', () => {
+    const labels = {
+      properties: {
+        labels: { type: 'array', title: 'Labels', minItems: 1, items: { type: 'string' } },
+      },
+    } as FormInputs;
+
+    it('cannot remove an item at the minimum', async () => {
+      renderForm({ schema: labels, formData: { labels: ['a'] } });
+      await screen.findByText('Labels');
+
+      expect(screen.queryByRole('button', { name: 'Remove item' })).not.toBeInTheDocument();
+    });
+
+    it('removes an item above the minimum', async () => {
+      const { onChange } = renderForm({ schema: labels, formData: { labels: ['a', 'b'] } });
+      await screen.findByText('Labels');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove item' })[0]);
+
+      await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ labels: ['b'] }));
+    });
   });
 });

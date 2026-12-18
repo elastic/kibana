@@ -25,12 +25,13 @@ import {
   answerTypeOf,
   applyAnswerType,
   FORM_ANSWER_TYPES,
+  isFormAnswerType,
   NESTED_FORM_ANSWER_TYPES,
   showsRadioChoices,
   uniqueNameFromLabel,
   withRadioChoices,
 } from './form_definition_model';
-import { validateSchemaPropertyName } from './schema_property_model';
+import { firstUnusedName, validateSchemaPropertyName } from './schema_property_model';
 import { schemaPropertyNameErrorMessage } from './schema_property_name_error_message';
 import type { FormAnswerType, SchemaPropertyField } from './types';
 import type { useNameDraft } from './use_name_draft';
@@ -249,6 +250,8 @@ interface FormQuestionFieldsProps extends QuestionPartProps {
   readonly siblings: readonly SchemaPropertyField[];
   readonly depth: number;
   readonly nameInput: ReturnType<typeof useNameDraft>;
+  /** Whether renaming the answer named so would break steps that read it. */
+  readonly renameNeedsConfirm?: (name: string) => boolean;
   /** The list of columns of a group or a list of records. */
   readonly renderColumns: (field: SchemaPropertyField) => React.ReactNode;
 }
@@ -261,6 +264,7 @@ export const FormQuestionFields = ({
   dataTestSubjPrefix,
   onUpdate,
   nameInput,
+  renameNeedsConfirm,
   renderColumns,
 }: FormQuestionFieldsProps) => {
   const answer = answerTypeOf(field);
@@ -273,13 +277,23 @@ export const FormQuestionFields = ({
   const part = { field, dataTestSubjPrefix, onUpdate };
 
   const handleLabelChange = (title: string) => {
-    // The name follows the label until the name is edited by hand.
+    // The name follows the label until the name is edited by hand, or steps start reading the
+    // answer by it: fixing a typo in the label must not break them.
     const taken = siblings.filter((sibling) => sibling.id !== field.id).map((s) => s.name);
     const followsLabel =
       !field.name.trim() ||
-      PLACEHOLDER_NAME_RE.test(field.name) ||
-      field.name === uniqueNameFromLabel(field.title ?? '', taken);
-    const name = followsLabel ? uniqueNameFromLabel(title, taken) : field.name;
+      ((PLACEHOLDER_NAME_RE.test(field.name) ||
+        field.name === uniqueNameFromLabel(field.title ?? '', taken)) &&
+        !renameNeedsConfirm?.(field.name));
+    if (!followsLabel) {
+      onUpdate({ ...field, title });
+      return;
+    }
+    // A label with no Latin letters or digits ("日本語") has no name of its own, and a question
+    // without a name is left out of the form: a placeholder keeps it in.
+    const derived = uniqueNameFromLabel(title, taken);
+    const name =
+      derived || (title.trim() ? firstUnusedName(depth === 0 ? 'question_' : 'field_', taken) : '');
     onUpdate({ ...field, title, name });
   };
 
@@ -312,7 +326,10 @@ export const FormQuestionFields = ({
               fullWidth
               options={answerTypes.map((value) => ({ value, text: answerTypeLabel(value) }))}
               value={answer}
-              onChange={(e) => onUpdate(applyAnswerType(field, e.target.value as FormAnswerType))}
+              onChange={(e) => {
+                const next = e.target.value;
+                if (isFormAnswerType(next)) onUpdate(applyAnswerType(field, next));
+              }}
               data-test-subj={`${dataTestSubjPrefix}-answer-${field.id}`}
             />
           </EuiFormRow>

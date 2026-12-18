@@ -48,7 +48,7 @@ describe('MessageWithReferences', () => {
       </I18nProvider>
     );
 
-    const chip = screen.getByTestId('workflowFormEditorMessageReference');
+    const chip = screen.getByTestId('workflowFormPreviewMessageReference');
     expect(chip).toHaveTextContent('function_arn');
     expect(screen.queryByText('{{ steps.build.output.function_arn }}')).not.toBeInTheDocument();
 
@@ -63,6 +63,6 @@ describe('MessageWithReferences', () => {
       </I18nProvider>
     );
 
-    expect(screen.getAllByTestId('workflowFormEditorMessageLogic')).toHaveLength(2);
+    expect(screen.getAllByTestId('workflowFormPreviewMessageLogic')).toHaveLength(2);
   });
 });
