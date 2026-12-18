@@ -18,7 +18,11 @@ import { createPublicConfigMock, MockEntityInventoryProvider } from '../../mocks
 import { useEntityInventorySearch } from '../context/search_context';
 import { useEntityInventoryDataView } from './use_entity_inventory_data_view';
 
-const definition = (type: string, category: string, indexPatterns: string[]): InventoryType =>
+const definition = (
+  type: string,
+  category: InventoryType['category'],
+  indexPatterns: string[]
+): InventoryType =>
   inventoryType({
     type,
     category,
