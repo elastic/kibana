@@ -58,9 +58,9 @@ const getNames = (attachments: ConversationAttachment[] = []): string[] =>
   });
 
 const renderUploads = ({
-                         modelSupportsImages = true,
-                         inFlightAttachments = [],
-                       }: { modelSupportsImages?: boolean; inFlightAttachments?: ConversationAttachment[] } = {}) => {
+  modelSupportsImages = true,
+  inFlightAttachments = [],
+}: { modelSupportsImages?: boolean; inFlightAttachments?: ConversationAttachment[] } = {}) => {
   const queryClient = new QueryClient();
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>
@@ -164,7 +164,7 @@ describe('useAttachmentUploads', () => {
 
   it('gives a file the name of one that is being answered, without a number', async () => {
     const sent = { type: 'text', data: { content: 'x', name: 'notes.md' } };
-    const { result } = renderUploads([sent]);
+    const { result } = renderUploads({ inFlightAttachments: [sent] });
     act(() => result.current.upsertAttachments?.([sent]));
 
     paste(result, [createFile('notes.md')]);
@@ -387,7 +387,8 @@ describe('useAttachmentUploads', () => {
 
       expect(removed).toBe(true);
       expect(getNames(result.current.attachments)).toEqual(['b.md']);
-      expect(result.current.uploads.uploadingNames.size).toBe(0);
+      expect(result.current.uploads.uploadingPreviews.size).toBe(0);
+      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:slow.png');
       expect(signals.get('slow.png')?.aborted).toBe(true);
       expect(messageEditorController.removePlaceholderByName).toHaveBeenCalledWith(
         'done.png',
@@ -447,7 +448,7 @@ describe('useAttachmentUploads', () => {
         type: 'image',
         data: { file_id: `file-${index}`, name: index === 0 ? 'a.png' : `sent-${index}.png` },
       }));
-      const { result } = renderUploads(sentImages);
+      const { result } = renderUploads({ inFlightAttachments: sentImages });
       act(() => result.current.upsertAttachments?.(sentImages));
 
       paste(result, [createFile('a.png', 'image/png')]);

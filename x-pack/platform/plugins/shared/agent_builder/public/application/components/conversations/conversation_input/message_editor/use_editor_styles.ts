@@ -29,7 +29,7 @@ export const useAttachmentPlaceholderStyles = () => {
       gap: ${euiTheme.size.xs};
       color: ${euiTheme.colors.textPrimary};
       background-color: ${euiTheme.colors.backgroundBasePrimary};
-      border-radius: calc(${euiTheme.size.xs} * 2);
+      border-radius: ${euiTheme.size.s} / ${euiTheme.size.xs};
       margin: 0;
       border: 0 solid transparent;
       border-inline-width: ${euiTheme.size.xs};

@@ -49,7 +49,7 @@ export const useImageUpload = ({
   modelSupportsImages,
   inFlightAttachments,
 }: UseImageUploadParams): UseImageUploadResult => {
-  const { filesClient } = useAgentBuilderServices();
+  const { filesClient, attachmentsService } = useAgentBuilderServices();
   const { services } = useKibana();
   const { attachments, conversationId, upsertAttachments, removeAttachment, removeAttachments } =
     useConversationContext();
@@ -147,6 +147,12 @@ export const useImageUpload = ({
         addErrorToast,
         reportEvent: services.analytics.reportEvent,
         abortSignal: controller.signal,
+        getImageUrl: (fileId) =>
+          attachmentsService.getAttachmentUiDefinition(AttachmentType.image)?.getThumbnail?.({
+            id: fileId,
+            type: AttachmentType.image,
+            data: { file_id: fileId },
+          }),
       })
         .then((success) => {
           // A name can be reused after this upload was aborted and removed.
@@ -166,6 +172,7 @@ export const useImageUpload = ({
       addErrorToast,
       services.analytics,
       messageEditorController,
+      attachmentsService,
       modelSupportsImages,
       forgetUpload,
     ]
@@ -235,19 +242,17 @@ export const useImageUpload = ({
     const uploads = uploadControllers.current;
     if (images.length === 0 && uploads.size === 0) return false;
 
-    for (const [name, controller] of uploads) {
-      controller.abort();
+    for (const name of [...uploads.keys()]) {
       messageEditorController.removePlaceholderByName(name, 'image');
+      abortUpload(name);
     }
-    uploads.clear();
-    setUploadingNames(new Set());
     for (const image of images) {
       const name = (image.data as { name?: string }).name;
       if (name) messageEditorController.removePlaceholderByName(name, 'image');
     }
     removeAttachments?.(images);
     return true;
-  }, [removeAttachments, messageEditorController]);
+  }, [removeAttachments, messageEditorController, abortUpload]);
 
   return {
     uploadingNames,

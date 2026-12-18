@@ -925,6 +925,7 @@ describe('ConversationInput', () => {
         pendingMessage: undefined,
         isResuming: false,
         isResponseLoading: true,
+        inFlightAttachments: [],
         canCancel: true,
       } as never);
       givenAttachments([image]);
