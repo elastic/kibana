@@ -254,7 +254,7 @@ const diffSchema = (
       before.length === after.length
     ) {
       before.forEach((branch, index) =>
-        diffSchema(branch, after[index], direction, `${at} ${keyword}[${index}]`, report)
+        diffSchema(branch, after[index], direction, `${at} ${keyword}[${index}]`, report, protocol)
       );
     } else if (!isEqual(before, after)) {
       report('breaking', `mcp-${direction}-schema-changed`, `${at} ${keyword} changed`);
