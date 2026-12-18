@@ -20,6 +20,11 @@ export const APPLICATIONS_LABEL = i18n.translate('xpack.digitalExperience.applic
   defaultMessage: 'Applications',
 });
 
+/** In-app navigations to a page that did not reload it (soft navigations). */
+export const ROUTE_CHANGES_LABEL = i18n.translate('xpack.digitalExperience.routeChanges.label', {
+  defaultMessage: 'Route changes',
+});
+
 export const PAGE_LOADS_LABEL = i18n.translate('xpack.digitalExperience.pageLoads.label', {
   defaultMessage: 'Page loads',
 });

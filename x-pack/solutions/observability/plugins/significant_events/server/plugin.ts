@@ -21,9 +21,13 @@ import type { AlertActionsClientApi, AlertEventsClientApi } from '@kbn/alerting-
 import { combineLatest, distinctUntilChanged, filter, skip, switchMap } from 'rxjs';
 import type { Subscription } from 'rxjs';
 import { PROJECT_ROUTING_ALL } from '@kbn/cps-server-utils';
-import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import {
+  NIGHTSHIFT_ENABLED_FLAG,
+  NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
+} from '@kbn/nightshift-shared';
 import { SIGNIFICANT_EVENTS_SOURCE_RECONCILIATION_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import { nightshiftSpaceGate } from './lib/assert_nightshift_space';
 import {
   createSourceKnowledgeStateClient,
   sourceKnowledgeStateSavedObjectType,
@@ -742,6 +746,9 @@ export class SignificantEventsPlugin implements Plugin<
     core: CoreStart,
     plugins: SignificantEventsPluginStartDependencies
   ): SignificantEventsServerStart {
+    nightshiftSpaceGate.followMultiSpaceFlag(
+      core.featureFlags.getBooleanValue$(NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG, false)
+    );
     if (this.server) {
       this.server.core = core;
       this.server.isServerless = this.server.cloud?.isServerlessEnabled ?? false;
