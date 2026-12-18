@@ -1348,6 +1348,14 @@
       "approvedBy": "@elastic/security-detection-engineering",
       "oasdiffId": "request-property-removed",
       "prUrl": "https://github.com/elastic/kibana/pull/309461"
+    },
+    {
+      "path": "/api/workflows/executions/{executionId}/steps/{stepId}/resume/external/form",
+      "method": "get",
+      "reason": "Intentional: the external input form of a waitForInput step moved to the workflow forms app. This route now answers 302 to the app URL instead of 200 with the server-rendered HTML. Links already sent keep working, because browsers follow the redirect.",
+      "approvedBy": "@elastic/workflows-eng",
+      "oasdiffId": "response-success-status-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/311874"
     }
   ]
 }
