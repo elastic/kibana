@@ -69,7 +69,7 @@ const expectSecurityOverrides = (configSet: string, env?: Record<string, string>
 
 describe('withEvalsSecurity', () => {
   const base = (serverArgs_: string[]) =>
-    ({ kbnTestServer: { env: {}, serverArgs: serverArgs_ } } as unknown as ScoutServerConfig);
+    ({ kbnTestServer: { env: {}, serverArgs: serverArgs_ } }) as unknown as ScoutServerConfig;
 
   it('adds the overrides once and replaces inherited values', () => {
     const args = withEvalsSecurity(
