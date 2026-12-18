@@ -289,15 +289,26 @@ export const UserActionsList = React.memo(
       () => comments.findIndex(({ actionId }) => actionId === ADD_COMMENT_ACTION_ID),
       [comments]
     );
-    // Quoting writes into the comment editor, so its row stays mounted when it is out of view.
+    const editedIndexes = useMemo(
+      () =>
+        comments.flatMap(({ linkId }, index) =>
+          linkId != null && manageMarkdownEditIds.includes(linkId) ? [index] : []
+        ),
+      [comments, manageMarkdownEditIds]
+    );
+    // Quoting writes into the comment editor and an edited comment holds unsaved text, so their
+    // rows stay mounted when they are out of view.
     const rangeExtractor = React.useCallback(
       (range: Range) => {
         const indexes = defaultRangeExtractor(range);
-        return commentEditorIndex < 0 || indexes.includes(commentEditorIndex)
+        const pinnedIndexes = [commentEditorIndex, ...editedIndexes].filter(
+          (index) => index >= 0 && !indexes.includes(index)
+        );
+        return pinnedIndexes.length === 0
           ? indexes
-          : [...indexes, commentEditorIndex].sort((a, b) => a - b);
+          : [...new Set([...indexes, ...pinnedIndexes])].sort((a, b) => a - b);
       },
-      [commentEditorIndex]
+      [commentEditorIndex, editedIndexes]
     );
 
     // A short feed mounts every row, so the browser's find-in-page reaches all of them.

@@ -232,6 +232,38 @@ describe('UserActionsList', () => {
       expect(within(list).getAllByRole('listitem').length).toBeLessThan(20);
     });
 
+    it('keeps comments in edit mode mounted when they are far outside the viewport', async () => {
+      const comments = Array.from({ length: longFeedLength }, (_, i) => ({
+        actionId: `action-${i}-0`,
+        linkId: `comment-${i}`,
+        username: 'elastic',
+        children: <div>{`Comment number ${i}`}</div>,
+      }));
+
+      renderWithTestingProviders(
+        <UserActionsList
+          {...defaultProps}
+          comments={comments}
+          actionsHandler={{
+            ...actionsHandlerMock,
+            manageMarkdownEditIds: ['comment-180', 'comment-150'],
+          }}
+        />
+      );
+
+      expect(await screen.findByText('Comment number 0')).toBeInTheDocument();
+      expect(screen.getByText('Comment number 150')).toBeInTheDocument();
+      expect(screen.getByText('Comment number 180')).toBeInTheDocument();
+      expect(screen.queryByText('Comment number 151')).not.toBeInTheDocument();
+      expect(screen.queryByText('Comment number 199')).not.toBeInTheDocument();
+
+      const rows = within(screen.getByTestId('user-actions-list')).getAllByRole('listitem');
+      const rowIndexes = rows.map((row) => Number(row.getAttribute('data-index')));
+      expect(rows.length).toBeLessThan(20);
+      expect(rowIndexes.slice(-2)).toEqual([150, 180]);
+      expect(rowIndexes).toEqual([...new Set(rowIndexes)].sort((a, b) => a - b));
+    });
+
     it('scrolls to the outlined activity when it is not mounted', async () => {
       const pageScroller = addPageScroller();
       // jsdom does not implement scrollTo and has no scroll height. A browser reports the scroll later.
