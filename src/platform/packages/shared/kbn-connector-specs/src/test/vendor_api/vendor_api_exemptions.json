@@ -130,5 +130,10 @@
     "category": "permanent",
     "apiType": "no_public_spec",
     "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
+  },
+  ".tenable_sc": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Tenable publishes no machine-readable OpenAPI/Swagger spec for the Security Center REST API (/rest), so there is no public spec URL to record against. It is documented only as HTML pages and a PDF of the same pages (https://docs.tenable.com/security-center/api/index.htm); the OpenAPI files on developer.tenable.com cover other Tenable products, and the vendor GitHub organisation has none."
   }
 }

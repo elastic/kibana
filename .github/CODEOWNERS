@@ -2706,6 +2706,7 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/duo_hmac* @elast
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_jwt_helpers* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_service_account* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_password* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/tenable_sc_api_keys* @elastic/workflows-eng
 
 ## EARS
 x-pack/platform/plugins/shared/actions/server/lib/ears @elastic/workchat-eng
@@ -2855,6 +2856,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/ssf/** @elastic/workf
 src/platform/packages/shared/kbn-connector-specs/src/specs/sublime_security/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/supabase/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/tavily/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/tenable_sc/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/tenable_vm/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/threatq/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/trello/** @elastic/workchat-eng

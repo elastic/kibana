@@ -17,6 +17,7 @@ import { KubernetesAksAuth } from './src/auth_types/kubernetes_aks_server';
 import { KubernetesEksAuth } from './src/auth_types/kubernetes_eks_server';
 import { KubernetesGkeAuth } from './src/auth_types/kubernetes_gke_server';
 import { OAuthPassword } from './src/auth_types/oauth_password_server';
+import { TenableScApiKeysAuth } from './src/auth_types/tenable_sc_api_keys_server';
 
 export const authTypeSpecs = {
   ...authTypeDefinitions,
@@ -29,6 +30,7 @@ export const authTypeSpecs = {
   KubernetesEksAuth,
   KubernetesGkeAuth,
   OAuthPassword,
+  TenableScApiKeysAuth,
 };
 
 export { clientTypes } from './src/lib/clients';

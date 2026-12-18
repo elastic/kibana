@@ -189,6 +189,7 @@ toc:
           - file: connectors-kibana/sublime-security-action-type.md
           - file: connectors-kibana/supabase-action-type.md
           - file: connectors-kibana/tavily-action-type.md
+          - file: connectors-kibana/tenable-sc-action-type.md
           - file: connectors-kibana/tenable-vm-action-type.md
           - file: connectors-kibana/threatq-action-type.md
           - file: connectors-kibana/trello-action-type.md
