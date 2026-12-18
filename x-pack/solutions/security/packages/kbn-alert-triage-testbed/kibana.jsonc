@@ -1,0 +1,8 @@
+{
+  "type": "shared-server",
+  "id": "@kbn/alert-triage-testbed",
+  "owner": "@elastic/security-investigations",
+  "group": "security",
+  "visibility": "private",
+  "devOnly": true
+}
