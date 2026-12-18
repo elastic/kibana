@@ -116,9 +116,13 @@ async function handleFromAutocomplete(
     return suggestions;
   }
 
+  // A standalone suggestion replaces the entire editor, so never discard a following pipeline.
+  const standaloneSource =
+    !context?.isCursorInSubquery && cursorPos === query.length ? query : undefined;
+
   // Case 2: FROM index | (after space, suggest next actions)
   if (endsWithWhitespace(commandText) && !isRestartingExpression(commandText)) {
-    return suggestNextActions(context, callbacks);
+    return suggestNextActions(context, callbacks, standaloneSource);
   }
 
   // Case 3: FROM in|, FROM index, | (typing or adding more indexes)
@@ -131,6 +135,7 @@ async function handleFromAutocomplete(
     context,
     callbacks,
     indexes,
+    standaloneSource,
     subquerySuggestions,
     // Rewriting to TS replaces the whole command, so it would drop any other source.
     sourceCount === 1
@@ -183,7 +188,8 @@ function suggestInitialSources(
  */
 async function suggestNextActions(
   context: ICommandContext | undefined,
-  callbacks: ICommandCallbacks | undefined
+  callbacks: ICommandCallbacks | undefined,
+  standaloneSource?: string
 ): Promise<ISuggestionItem[]> {
   const suggestions: ISuggestionItem[] = [
     ...newLineAndPipeCompleteItems,
@@ -194,7 +200,8 @@ async function suggestNextActions(
   const recommendedQueries = await getRecommendedQueriesSuggestions(
     context?.editorExtensions ?? EMPTY_EXTENSIONS,
     callbacks?.getByType,
-    context?.patternQueryMode
+    context?.patternQueryMode,
+    standaloneSource
   );
 
   return [...suggestions, ...recommendedQueries];
@@ -208,6 +215,7 @@ async function suggestAdditionalSources(
   context: ICommandContext | undefined,
   callbacks: ICommandCallbacks | undefined,
   indexes: ReturnType<typeof getSourcesFromCommands>,
+  standaloneSource: string | undefined,
   subquerySuggestions?: ISuggestionItem[],
   sourceReplacementContext?: {
     textBeforeCursor: string;
@@ -229,7 +237,8 @@ async function suggestAdditionalSources(
   const recommendedQueries = await getRecommendedQueriesSuggestions(
     context?.editorExtensions ?? EMPTY_EXTENSIONS,
     callbacks?.getByType,
-    context?.patternQueryMode
+    context?.patternQueryMode,
+    standaloneSource
   );
 
   const suggestions = await additionalSourcesSuggestions(

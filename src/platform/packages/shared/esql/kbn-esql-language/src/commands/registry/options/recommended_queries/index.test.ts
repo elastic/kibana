@@ -64,8 +64,8 @@ describe('getRecommendedQueriesTemplates', () => {
 
     it.each([
       ['platinum', 'FROM a /', true],
-      ['enterprise', 'FROM a /', false],
-      ['enterprise', 'SET unmapped_fields = "LOAD"; FROM a /', false],
+      ['enterprise', 'FROM a / | LIMIT 10', false],
+      ['basic', 'FROM a /', false],
       ['enterprise', 'SET approximation = false; FROM a /', true],
       ['enterprise', 'SET approximation = {"rows":1000}; FROM a /', true],
     ] as const)('offers a pipeline fragment for %s and %s: %s', async (tier, query, available) => {
@@ -80,7 +80,42 @@ describe('getRecommendedQueriesTemplates', () => {
       });
       const pattern = items.find(({ label }) => label === 'Identify patterns');
       expect(Boolean(pattern)).toBe(available);
-      if (available) expect(pattern?.text.trimStart()).toMatch(/^\| STATS/);
+      if (available) {
+        expect(pattern?.text.trimStart()).toMatch(/^\| STATS/);
+        expect(pattern?.command?.arguments).toEqual([{ queryLabel: 'Identify patterns' }]);
+      }
+    });
+
+    it.each([
+      'FROM a',
+      'FROM a ',
+      'SET unmapped_fields = "LOAD";\n// keep this header\nFROM a, b ',
+    ])('offers a standalone approximate query after %s', async (source) => {
+      const { suggest, callbacks } = await setup('^');
+      const items = await suggest(source + '^', {
+        callbacks: {
+          ...callbacks,
+          getSources: async () => [
+            { name: 'a', hidden: false },
+            { name: 'b', hidden: false },
+          ],
+          getLicense: async () => ({ hasAtLeast: () => true }),
+        },
+      });
+      const pattern = items.find(({ label }) => label === 'Identify patterns');
+      expect(pattern?.text).toBe('');
+      expect(pattern?.rangeToReplace).toEqual({ start: source.length, end: source.length });
+      expect(pattern?.command).toMatchObject({
+        id: 'esql.recommendedQuery.accept',
+        arguments: [
+          {
+            queryLabel: 'Identify patterns',
+            queryText: expect.stringContaining(
+              `SET approximation = true;\n${source.trimEnd()}\n| STATS`
+            ),
+          },
+        ],
+      });
     });
 
     it.each([

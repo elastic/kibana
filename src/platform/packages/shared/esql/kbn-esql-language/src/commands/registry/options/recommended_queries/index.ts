@@ -27,6 +27,7 @@ export interface QueryTemplate {
   label: string;
   description: string;
   queryString: string;
+  standalonePrefix?: string;
   category?: SuggestionCategory;
 }
 
@@ -65,6 +66,7 @@ export const getRecommendedQueriesTemplates = ({
   patternMode = 'exact',
   explicitApproximation,
   patternsOnly = false,
+  standaloneSource,
 }: {
   fromCommand: string;
   timeField?: string;
@@ -72,6 +74,7 @@ export const getRecommendedQueriesTemplates = ({
   patternMode?: PatternQueryMode;
   explicitApproximation?: string;
   patternsOnly?: boolean;
+  standaloneSource?: string;
 }): QueryTemplate[] => {
   const timeField = timeFieldName ? escapeEsqlColumnName(timeFieldName) : undefined;
   const categorizationField = categorizationFieldName
@@ -211,12 +214,19 @@ export const getRecommendedQueriesTemplates = ({
   const queries = patternsOnly ? [] : generalQueries;
   const approximation =
     explicitApproximation ?? (patternMode === 'approximate' ? 'true' : undefined);
-  // Autocomplete after FROM can only append, so adding a SET header requires a full-query suggestion.
-  if (categorizationField && patternMode !== 'unavailable' && (fromCommand || !approximation)) {
-    const source = approximation
-      ? `SET approximation = ${approximation}; ${fromCommand}`
-      : fromCommand;
+  if (
+    categorizationField &&
+    patternMode !== 'unavailable' &&
+    (fromCommand || !approximation || standaloneSource)
+  ) {
+    const header = approximation ? `SET approximation = ${approximation};\n` : '';
+    const source = fromCommand ? header + fromCommand : '';
+
     queries.push({
+      // Preserve the original source and comments when autocomplete needs to insert SET before FROM.
+      ...(header && standaloneSource
+        ? { standalonePrefix: header + standaloneSource.trimEnd() }
+        : {}),
       label: i18n.translate('esqlLanguage.recommendedQueries.patternAnalysis.label', {
         defaultMessage: 'Identify patterns',
       }),
@@ -273,7 +283,8 @@ const buildRecommendedQueryCommand = (
 export const getRecommendedQueriesSuggestionsFromStaticTemplates = async (
   getFieldsByType: GetColumnsByTypeFn,
   fromCommand: string = '',
-  patternMode?: PatternQueryMode
+  patternMode?: PatternQueryMode,
+  standaloneSource?: string
 ): Promise<ISuggestionItem[]> => {
   const { timeField, categorizationField } = await getTimeAndCategorizationFields(getFieldsByType);
 
@@ -282,20 +293,24 @@ export const getRecommendedQueriesSuggestionsFromStaticTemplates = async (
     timeField,
     categorizationField,
     patternMode,
+    standaloneSource,
   });
 
-  const suggestions: ISuggestionItem[] = recommendedQueries.map((query) => {
+  return recommendedQueries.map((query) => {
+    const queryText = query.standalonePrefix && query.standalonePrefix + query.queryString;
     return {
       label: query.label,
-      text: query.queryString,
+      text: queryText ? '' : query.queryString,
+      // Keep Monaco from filtering the standalone suggestion by the index name at the cursor.
+      ...(queryText && standaloneSource
+        ? { rangeToReplace: { start: standaloneSource.length, end: standaloneSource.length } }
+        : {}),
       kind: 'Issue',
       detail: query.description,
       category: query.category ?? SuggestionCategory.RECOMMENDED_QUERY,
-      command: buildRecommendedQueryCommand(query.label),
+      command: buildRecommendedQueryCommand(query.label, queryText),
     };
   });
-
-  return suggestions;
 };
 
 const buildExtensionSuggestion = (
@@ -350,7 +365,8 @@ export const getRecommendedQueriesSuggestions = async (
   editorExtensions: EditorExtensions,
   // Optional function to get fields by type, if not provided only the extensions will be used
   getColumnsByType?: GetColumnsByTypeFn,
-  patternMode?: PatternQueryMode
+  patternMode?: PatternQueryMode,
+  standaloneSource?: string
 ) => {
   const recommendedQueriesFromExtensions = getRecommendedQueriesTemplatesFromExtensions(
     editorExtensions.recommendedQueries
@@ -365,7 +381,8 @@ export const getRecommendedQueriesSuggestions = async (
   const recommendedQueriesFromTemplates = await getRecommendedQueriesSuggestionsFromStaticTemplates(
     getColumnsByType,
     '',
-    patternMode
+    patternMode,
+    standaloneSource
   );
 
   return [...recommendedQueriesFromExtensions, ...recommendedQueriesFromTemplates];
