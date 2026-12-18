@@ -384,6 +384,12 @@ describe('renderInvestigationSlackMessage', () => {
 
     expect(JSON.stringify(message.blocks[1])).toContain('⚠️');
     expect(sectionTitles(message)).toEqual(['What went wrong']);
+    expect(message.blocks.find(({ type }) => type === 'container')).toMatchObject({
+      width: 'full',
+    });
+    expect(message.blocks.find(({ type }) => type === 'container')).not.toHaveProperty(
+      'default_collapsed'
+    );
     expect(message.text).toContain(expected);
   });
 });

@@ -12,7 +12,7 @@ Kibana's [Isomer](https://github.com/elastic/isomer) pack of content and layout 
   - `{ type: 'header', text, level? }`. Slack gets a `header` block, clamped to 150 characters; React and Markdown nest it below the composition title.
   - To label content, use a `section`.
 - `section`: a labeled part of a message, holding its content.
-  - `{ type: 'section', title, collapsible?, body }`, with `body` one or more nodes, authored as JSX children. Slack gets a `container` block, collapsible when `collapsible` is set; a body Slack can't fit in one falls back to a level 3 `header` and its blocks. React and Markdown render the title at a level 3 `header`'s depth.
+  - `{ type: 'section', title, collapsible?, defaultCollapsed?, width?, body }`, with `body` one or more nodes, authored as JSX children. Slack gets a `container` block, collapsible when `collapsible` is set, starting collapsed when `defaultCollapsed` is also set, and as wide as `width` (`narrow`, `standard`, `wide` or `full`); a body Slack can't fit in one falls back to a level 3 `header` and its blocks. React and Markdown render the title at a level 3 `header`'s depth.
 - `context`: a line of small, secondary facts.
   - `{ type: 'context', items: [{ text }] }`, 1 to 10 plain-text items. Slack gets one escaped `mrkdwn` element, clamped to 2,000 characters; other surfaces join the items with ` · `.
   - Plain text reaches every surface as written, so use Unicode emoji (⚠️), not Slack shortcodes (`:warning:`).
