@@ -124,6 +124,7 @@
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
 - [Cloudflare](/reference/connectors-kibana/cloudflare-action-type.md): Block or challenge attackers at the Cloudflare edge, manage WAF custom rules, IP lists and DNS records, purge the cache, and read firewall events.
+- [Juniper SRX Firewall](/reference/connectors-kibana/juniper-srx-action-type.md): Block IP addresses and applications, suspend and restore security policies, clear live sessions, and commit or roll back configuration on a Juniper SRX firewall.
 
 **Threat intelligence**
 

@@ -131,6 +131,11 @@
     "apiType": "jsonrpc",
     "reason": "JSON-RPC 2.0 API: every call is a POST to a single endpoint ({baseUrl}/api_jsonrpc.php) and the method name is in the request body. Zabbix publishes no OpenAPI/Swagger description, and OpenAPI path templates cannot distinguish its operations."
   },
+  ".juniper_srx": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "No public spec URL exists: Juniper publishes the SRX REST API only as HTML documentation pages and PDF guides (https://www.juniper.net/documentation/us/en/software/junos/rest-api/) and ships no OpenAPI, Swagger, Smithy or Discovery description on juniper.net or in its developer portal, so there is no machine-readable document to fetch, trim or record. The device serves no description of its own RPC surface either: the operation set is the Junos XML RPC vocabulary, which is only obtainable one element at a time with `| display xml rpc` on the device command line. The connector contract was verified against a live Juniper vSRX running Junos 23.2R2.21 instead of against a spec snapshot."
+  },
   ".netskope": {
     "category": "permanent",
     "apiType": "no_public_spec",
