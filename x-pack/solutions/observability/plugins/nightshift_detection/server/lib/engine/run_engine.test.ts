@@ -17,6 +17,7 @@ import { InMemorySavedObjectsRepository } from '../../test_utils/in_memory_saved
 import { createTestStrategy, TEST_STRATEGY_ID } from '../../test_utils/test_strategy';
 import type { RunSummary } from '../../../common/run_summary';
 import type { ManagedRuleReader } from '../rules/managed_rule_reader';
+import type { RuleEventsWriter } from '../rules/rule_events_writer';
 import { EngineRunner, RUN_BUDGET_MS } from './run_engine';
 import type { SpaceRunLock } from './space_run_lock';
 import { MINUTE_MS } from '../../../common/time';
@@ -78,7 +79,11 @@ function createRunner({
     { list: async () => [] },
     elasticsearchServiceMock.createElasticsearchClient(),
     { listQueries: async () => [], listFeatures: async () => [] },
-    { listManaged: async () => [], readRows: async () => [] } as unknown as ManagedRuleReader,
+    {
+      listManaged: async () => [],
+      queryRuleEvents: async () => [],
+    } as unknown as ManagedRuleReader,
+    { write: async () => {} } as unknown as RuleEventsWriter,
     activity,
     { write: async (summary: RunSummary) => void summaries.push(summary) },
     logger,

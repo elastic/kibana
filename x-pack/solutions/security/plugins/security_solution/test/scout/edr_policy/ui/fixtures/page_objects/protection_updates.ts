@@ -27,6 +27,11 @@ export class ProtectionUpdatesPage {
   readonly saveButton: Locator;
   readonly successToast: Locator;
   readonly settingsTab: Locator;
+  /** The layout of the tab; absent where the tab shows the upsell instead. */
+  readonly layout: Locator;
+  readonly lockedCard: Locator;
+  readonly lockedCardBadge: Locator;
+  readonly lockedCardTitle: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.title = this.page.testSubj.locator('protection-updates-manifest-name-title');
@@ -58,6 +63,14 @@ export class ProtectionUpdatesPage {
     this.saveButton = this.page.testSubj.locator('protectionUpdatesSaveButton');
     this.successToast = this.page.testSubj.locator('protectionUpdatesSuccessfulMessage');
     this.settingsTab = this.page.testSubj.locator('policySettingsTab');
+    this.layout = this.page.testSubj.locator('protection-updates-layout');
+    this.lockedCard = this.page.testSubj.locator('endpointPolicy-protectionUpdatesLockedCard');
+    this.lockedCardBadge = this.page.testSubj.locator(
+      'endpointPolicy-protectionUpdatesLockedCard-badge'
+    );
+    this.lockedCardTitle = this.page.testSubj.locator(
+      'endpointPolicy-protectionUpdatesLockedCard-title'
+    );
   }
 
   /** Opens the tab of `policyId` and waits until the policy has loaded into it. */
@@ -65,6 +78,14 @@ export class ProtectionUpdatesPage {
     await this.page.gotoApp(`security/administration/policy/${policyId}/protectionUpdates`, {
       readyWhen: this.title,
       // A cold Security app load after a custom-role login can exceed the 30s default.
+      readyTimeout: APP_LOAD_TIMEOUT_MS,
+    });
+  }
+
+  /** Opens the tab of `policyId` on a tier that shows the upsell, and waits until it is shown. */
+  async gotoUpsell(policyId: string): Promise<void> {
+    await this.page.gotoApp(`security/administration/policy/${policyId}/protectionUpdates`, {
+      readyWhen: this.lockedCard,
       readyTimeout: APP_LOAD_TIMEOUT_MS,
     });
   }
