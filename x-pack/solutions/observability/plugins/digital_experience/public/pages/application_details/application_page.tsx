@@ -7,12 +7,14 @@
 
 import React, { useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import { EuiEmptyPrompt, EuiLoadingLogo, EuiPageSection } from '@elastic/eui';
 import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
+import { omit, pick } from 'lodash';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../common/application_source';
+import { URL_FILTER_NAMES, type OverviewFilters } from '../../../common/overview_filters';
 import {
   WEB_APPLICATION_TAB_IDS,
   type ApplicationSource,
@@ -29,13 +31,25 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useQueryParam } from '../../hooks/use_query_param';
 import { useShareAction } from '../../hooks/use_share_action';
 import { useEnvironment } from '../../hooks/use_environment';
+import { useOverviewFilters } from '../../hooks/use_overview_filters';
+import { useOverviewKuery } from '../../hooks/use_overview_search';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
+import { NETWORK_SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
+import { AlertsTab } from '../alerts/alerts_tab';
+import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
+import { useCreateSloMenuItem } from '../slos/use_create_slo_menu_item';
 import { ErrorsTab } from '../errors/errors_tab';
 import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
 import { ScorecardReport } from '../reports/scorecard/scorecard_report';
+import { RemoteClustersCallout } from '../../components/remote_clusters/remote_clusters_callout';
+import { useRemoteClustersSettingsMenu } from '../../hooks/use_remote_clusters_settings_menu';
+import {
+  useSessionsAlertFilters,
+  type SessionsAlertFilters,
+} from '../sessions/hooks/use_sessions_list_query';
 import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
 import { SessionsTab } from '../sessions/sessions_tab';
 import { MobileApplicationPage } from './mobile_overview/mobile_application_page';
@@ -50,6 +64,37 @@ const tabsOf = (source: ApplicationSource): readonly WebApplicationTabId[] =>
 
 const isTabOf = (source: ApplicationSource, tab: ApplicationTabId): boolean =>
   tabsOf(source).some((id) => id === tab);
+
+const getTabAlertFilters = (
+  tab: ApplicationTabId,
+  filters: OverviewFilters,
+  sessionsFilters: SessionsAlertFilters,
+  search: string,
+  kuery: string | undefined
+): { filters?: OverviewFilters; hasUnsupportedFilters?: boolean; kuery?: string } => {
+  switch (tab) {
+    case 'overview':
+      return { filters, kuery };
+    // The Errors tab shares the Overview's KQL query; the other tabs don't apply it.
+    case 'errors':
+      return {
+        filters: omit(filters, URL_FILTER_NAMES),
+        hasUnsupportedFilters: new URLSearchParams(search).has('errorFacets'),
+        kuery,
+      };
+    case 'network':
+      return {
+        filters: pick(filters, NETWORK_SHARED_FILTER_NAMES),
+        hasUnsupportedFilters: new URLSearchParams(search).has('networkFacets'),
+      };
+    case 'alerts':
+      return {};
+    case 'sessions':
+      return sessionsFilters;
+    default:
+      return { filters };
+  }
+};
 const sessionsUnavailablePrompt = (
   <EuiEmptyPrompt
     data-test-subj="digitalExperienceSessionsUnavailable"
@@ -193,16 +238,19 @@ function WebApplicationPage({
 }) {
   const applicationsHref = useApplicationsHref();
   const history = useHistory();
+  const { search } = useLocation();
   const {
     overviewHref,
     overviewPath,
     errorsHref,
     networkHref,
     reportsHref,
+    alertsHref,
     scorecardReportHref,
     sessionsHref,
   } = useApplicationLinks(serviceName, source);
   const shareAction = useShareAction({ serviceName, source, tab: selectedTab, report });
+  const remoteClustersSettings = useRemoteClustersSettingsMenu();
   const sessionsSettings = useSessionsSettingsMenu({
     enabled: source === APPLICATION_SOURCE.otel && selectedTab === 'sessions',
   });
@@ -212,6 +260,22 @@ function WebApplicationPage({
   // Classic RUM only has the Overview (and Sessions' unavailable prompt); any other tab's URL is
   // replaced by the Overview's.
   const isUnsupportedTab = selectedTab !== 'sessions' && !isTabOf(source, selectedTab);
+  const { environment } = useEnvironment();
+  const { filters } = useOverviewFilters();
+  const { kuery } = useOverviewKuery();
+  const sessionsAlertFilters = useSessionsAlertFilters();
+  const createAlertMenuItem = useCreateAlertMenuItem(
+    source === APPLICATION_SOURCE.otel && !isUnsupportedTab
+      ? {
+          serviceName,
+          environment,
+          ...getTabAlertFilters(selectedTab, filters, sessionsAlertFilters, search, kuery),
+        }
+      : undefined
+  );
+  const createSloMenuItem = useCreateSloMenuItem(
+    source === APPLICATION_SOURCE.otel && !isUnsupportedTab ? { serviceName } : undefined
+  );
   useEffect(() => {
     if (isUnsupportedTab) {
       history.replace(overviewPath);
@@ -223,6 +287,7 @@ function WebApplicationPage({
     network: networkHref,
     reports: reportsHref,
     sessions: sessionsHref(),
+    alerts: alertsHref,
   };
 
   const reportTitle = REPORT_TEMPLATES.find(({ id }) => id === report)?.title;
@@ -275,12 +340,18 @@ function WebApplicationPage({
             <ReportsTab serviceName={serviceName} hrefs={{ scorecard: scorecardReportHref }} />
           )
         );
+      case 'alerts':
+        return withPagePadding(<AlertsTab serviceName={serviceName} />);
       default:
         return renderOverview();
     }
   };
 
   const getMenu = (): AppHeaderMenu | undefined => {
+    // The settings serve every application, so they're in the menu rather than on the tab.
+    const settingsItems = [remoteClustersSettings.menuItem, sessionsSettings.menuItem].filter(
+      (item): item is NonNullable<typeof item> => item !== undefined
+    );
     if (source === APPLICATION_SOURCE.otel && selectedTab === 'overview') {
       return {
         items: [
@@ -294,11 +365,16 @@ function WebApplicationPage({
             testId: 'digitalExperienceOverviewCompareToggle',
             ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
           },
+          ...(createAlertMenuItem ? [createAlertMenuItem] : []),
+          ...(createSloMenuItem ? [createSloMenuItem] : []),
+          ...settingsItems,
         ],
       };
     }
-    // The settings serve every application, so they're in the menu rather than on the tab.
-    return sessionsSettings.menuItem ? { items: [sessionsSettings.menuItem] } : undefined;
+    const items = [createAlertMenuItem, createSloMenuItem, ...settingsItems].filter(
+      (item): item is NonNullable<typeof item> => item !== undefined
+    );
+    return items.length > 0 ? { items } : undefined;
   };
 
   return (
@@ -316,8 +392,10 @@ function WebApplicationPage({
           'data-test-subj': `digitalExperienceTab-${id}`,
         }))}
       />
+      {!isUnsupportedTab && <RemoteClustersCallout inPageSection />}
       {renderTab()}
       {sessionsSettings.flyout}
+      {remoteClustersSettings.flyout}
     </>
   );
 }

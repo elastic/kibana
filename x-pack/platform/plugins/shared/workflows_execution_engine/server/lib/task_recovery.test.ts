@@ -29,6 +29,7 @@ jest.mock('../topics/publish_workflow_execution_finished', () => ({
   publishWorkflowExecutionFinished: jest.fn().mockResolvedValue(undefined),
 }));
 import type { WorkflowExecutionsDataClient } from '../repositories/data_access_layer';
+import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import {
   createMockGetExecutionsByIdsResponse,
   createMockStepDataClient,
@@ -842,6 +843,30 @@ describe('markScheduledExecutionFailedAfterTaskError', () => {
       )
     );
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('update rejected'));
+  });
+
+  it('logs a warning, not an error, when execution storage stopped during shutdown', async () => {
+    // The logger is shared across tests in this block; drop calls from earlier tests.
+    jest.mocked(logger.error).mockClear();
+    jest.mocked(logger.warn).mockClear();
+    workflowExecutionsDataClient.getByIds.mockRejectedValueOnce(
+      new WorkflowExecutionStorageStoppedError()
+    );
+
+    await markScheduledExecutionFailedAfterTaskError({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'sched-1',
+      spaceId: 'default',
+      logger,
+    });
+
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'Could not mark scheduled workflow execution sched-1 as FAILED: execution storage stopped during shutdown'
+      )
+    );
   });
 });
 

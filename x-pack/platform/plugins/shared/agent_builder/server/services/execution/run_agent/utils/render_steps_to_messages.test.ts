@@ -35,7 +35,7 @@ import {
 import { toolCallKey } from './filestore_substitution';
 import type { ToolCallResultTransformer } from './tool_summarization';
 import { attachmentEventFixture } from '../../../../test_utils/timeline';
-import { createAttachmentNoticeRenderer } from './attachment_event_presentation';
+import { createNoticeRenderer } from './notice_renderer';
 
 const other = (id: string, data: object = { id }): ToolResult => ({
   tool_result_id: `r-${id}`,
@@ -491,14 +491,14 @@ describe('renderCurrentRun', () => {
         cycleLimit: 10,
         pendingToolCallIds: [],
         retryNotices: [],
-        attachmentEvents: [
+        noticeEvents: [
           attachmentEventFixture({ id: 't', toolCallId: 'c1', attachmentId: 'att-2' }),
         ],
       },
       phase: 'research',
       imageResolver: async () => ({ base64: 'AAA', mimeType: 'image/png' }),
-      attachments: {
-        notices: createAttachmentNoticeRenderer({ describeType: () => undefined }),
+      notices: {
+        renderer: createNoticeRenderer({ describeType: () => undefined }),
         resumeAnchors: new Map(),
       },
     });
@@ -519,7 +519,7 @@ describe('renderCurrentRun', () => {
         cycleLimit: 10,
         pendingToolCallIds: [],
         retryNotices: [],
-        attachmentEvents: [attachmentEventFixture({ id: 't', toolCallId: 'c1' })],
+        noticeEvents: [attachmentEventFixture({ id: 't', toolCallId: 'c1' })],
       },
       phase: 'research',
     });

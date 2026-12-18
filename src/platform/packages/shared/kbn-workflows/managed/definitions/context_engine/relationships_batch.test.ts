@@ -136,6 +136,12 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
       }),
     ]);
     expect(workflow.settings).not.toHaveProperty('concurrency');
+    expect(workflow.settings).toEqual(
+      expect.objectContaining({
+        'max-step-size': '10mb',
+        liquid: { parseLimit: 150000, renderLimit: 2000, memoryLimit: 30000000 },
+      })
+    );
     expect(() => convertToWorkflowGraph(workflow)).not.toThrow();
   });
 
@@ -330,6 +336,33 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     );
     expect(rendered).toContain(
       `EXISTING ENTITIES (one per line, none when empty):\n${pick(lyon)}\n${pick(paris)}\n`
+    );
+  });
+
+  it('lists the entity types each end of a relationship type takes, and the rule they set', () => {
+    const typed = parse(
+      CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW.yamlTemplate({
+        ...values,
+        relationshipTypes: [
+          { type: 'lives_in', description: 'A customer lives in a city.', to: ['city'] },
+          { type: 'knows', from: ['customer'], to: ['customer', 'city'] },
+        ],
+      })
+    );
+    const rendered = createWorkflowLiquidEngine().parseAndRenderSync(
+      String(findStep(typed.steps, 'relate').with?.prompt),
+      {
+        consts: typed.consts,
+        variables: { items: [bob] },
+        steps: { read_entities: hits([]), read_facts: hits([]), read_relationships: hits([]) },
+      }
+    );
+
+    expect(rendered).toContain(
+      '- lives_in (from any entity to entity.city): A customer lives in a city.\n- knows (from entity.customer to entity.customer or entity.city)\n'
+    );
+    expect(rendered).toContain(
+      '- A type that names entity types for from or to links only entities of those types at that end.'
     );
   });
 

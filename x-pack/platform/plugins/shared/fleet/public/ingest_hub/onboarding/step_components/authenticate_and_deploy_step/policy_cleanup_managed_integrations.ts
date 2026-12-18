@@ -9,8 +9,8 @@ import {
   sendDeleteAgentlessPolicy,
   sendUpdateAgentlessPolicy,
   sendGetAgentlessPolicy,
-  sendGetPackageInfoByKey,
-} from '../../../..';
+} from '../../../../hooks/use_request/agentless_policy';
+import { sendGetPackageInfoByKey } from '../../../../hooks/use_request/epm';
 
 import { getEffectiveNamespace } from '../../common/effective_namespace';
 import { getDefaultEnabledDataStreams } from '../../aws_service_matrix';

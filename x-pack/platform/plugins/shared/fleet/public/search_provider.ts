@@ -34,10 +34,10 @@ import {
 import {
   COLLECTION_QUERYPARAM,
   getMatchingCollectionMembers,
+  matchesSearchTerm,
   type CollectionMember,
 } from './services/collections';
-import { ExperimentalFeaturesService } from './services/experimental_features';
-import { INTEGRATION_GROUPS } from './applications/integrations/sections/epm/screens/home/integration_groups';
+import { groupIntegrations } from './services/integration_groups';
 
 const packageType = 'integration';
 
@@ -142,7 +142,7 @@ const toCollectionResult = (
     includeAll ||
     (term !== undefined &&
       [collection.title, collection.name, ...collection.searchTitles].some((text) =>
-        text.toLowerCase().includes(term)
+        matchesSearchTerm(term, text)
       ));
   if (!matches) {
     return undefined;
@@ -219,50 +219,37 @@ const getAwsCollection = (
 };
 
 /**
- * The packages sharing a manifest `group`, as one collection per group. Like the integrations
- * page, a group needs at least two packages to be a collection.
+ * The packages sharing a manifest `group`, as one collection per group, grouped like the
+ * integrations page.
  */
 const getGroupCollections = (
   packages: PackageListItem[],
   application: ApplicationStart,
   basePath: IBasePath
 ): Collection[] => {
-  const byGroup = new Map<string, Map<string, PackageListItem>>();
-  for (const pkg of packages) {
-    if (pkg.group && INTEGRATION_GROUPS[pkg.group]) {
-      const members = byGroup.get(pkg.group) ?? new Map<string, PackageListItem>();
-      members.set(pkg.name, pkg);
-      byGroup.set(pkg.group, members);
-    }
-  }
-
   const browsePath = `${application.getUrlForApp(INTEGRATIONS_PLUGIN_ID)}${
     pagePathGetters.integrations_all({})[1]
   }`;
 
-  return [...byGroup.entries()]
-    .filter(([, members]) => members.size >= 2)
-    .map(([groupId, members]) => {
-      const memberPackages = [...members.values()];
+  return groupIntegrations(packages).groups.map(
+    ({ id: groupId, group, packages: memberPackages, namedPackage }) => ({
+      id: `collection:${groupId}`,
+      title: group.title,
+      name: groupId,
       // Use the icon of the member named after the group (the ECS package), like the browse tiles.
-      const iconMember = members.get(groupId) ?? memberPackages[0];
-      return {
-        id: `collection:${groupId}`,
-        title: INTEGRATION_GROUPS[groupId].title,
-        name: groupId,
-        icon: getEuiIconType(iconMember, basePath),
-        url: `${browsePath}?${COLLECTION_QUERYPARAM}=${encodeURIComponent(groupId)}`,
-        members: memberPackages.map(({ name, title }) => ({ name, title })),
-        // The package titles, plus the titles the packages' own results had so a search for a policy
-        // template still finds the collection. `individual_policies` packages have no result of
-        // their own, so their title has to be added explicitly.
-        searchTitles: memberPackages.flatMap((pkg) => [
-          pkg.name,
-          pkg.title,
-          ...toSearchResult(pkg, application, basePath).map(({ title }) => title),
-        ]),
-      };
-    });
+      icon: getEuiIconType(namedPackage ?? memberPackages[0], basePath),
+      url: `${browsePath}?${COLLECTION_QUERYPARAM}=${encodeURIComponent(groupId)}`,
+      members: memberPackages.map(({ name, title }) => ({ name, title })),
+      // The package titles, plus the titles the packages' own results had so a search for a policy
+      // template still finds the collection. `individual_policies` packages have no result of
+      // their own, so their title has to be added explicitly.
+      searchTitles: memberPackages.flatMap((pkg) => [
+        pkg.name,
+        pkg.title,
+        ...toSearchResult(pkg, application, basePath).map(({ title }) => title),
+      ]),
+    })
+  );
 };
 
 export const createPackageSearchProvider = (core: CoreSetup): GlobalSearchResultProvider => {
@@ -319,19 +306,19 @@ export const createPackageSearchProvider = (core: CoreSetup): GlobalSearchResult
           collections.push(awsCollection);
         }
 
-        let visiblePackages = remainingPackages;
-        if (ExperimentalFeaturesService.get().enableIntegrationCollectionTiles) {
-          const groupCollections = getGroupCollections(
-            remainingPackages,
-            coreStart.application,
-            coreStart.http.basePath
-          );
-          const groupedNames = new Set(
-            groupCollections.flatMap((collection) => collection.members.map(({ name }) => name))
-          );
-          visiblePackages = remainingPackages.filter((pkg) => !groupedNames.has(pkg.name));
-          collections.push(...groupCollections);
-        }
+        const groupCollections = getGroupCollections(
+          remainingPackages,
+          coreStart.application,
+          coreStart.http.basePath
+        );
+        const groupedNames = new Set(
+          groupCollections.flatMap((collection) => collection.members.map(({ name }) => name))
+        );
+        let visiblePackages = remainingPackages.filter((pkg) => !groupedNames.has(pkg.name));
+        collections.push(...groupCollections);
+
+        // Like the integrations page, hide content packages unless they are part of a collection.
+        visiblePackages = visiblePackages.filter((pkg) => pkg.type !== 'content');
 
         const results = [
           ...collections.flatMap(

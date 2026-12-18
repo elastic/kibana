@@ -1,0 +1,191 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { Suspense, useMemo, useState } from 'react';
+import {
+  EuiFieldSearch,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiInMemoryTable,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
+import type { EuiBasicTableColumn } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
+import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
+import { CoreStart, useService } from '@kbn/core-di-browser';
+import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS } from '../../../common/external_sources/external_source_connector_type_ids';
+import { useDeleteExternalSource } from '../../hooks/use_delete_external_source';
+import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
+import { buildExternalSourceWebhookUrl } from '../../lib/external_sources/build_external_source_webhook_url';
+import { UserCapabilities } from '../../services/user_capabilities';
+import { DeleteExternalSourceConfirmModal } from './delete_external_source_confirm_modal';
+import { ExternalSourceActionsMenu } from './external_source_actions_menu';
+
+const TYPE_LABELS: Readonly<Record<ExternalSourceType, string>> = {
+  datadog: i18n.translate('xpack.alertingV2.externalSources.list.type.datadog', {
+    defaultMessage: 'Datadog',
+  }),
+};
+
+/** The icon of the connector type behind an external source type; a generic plug when it has none. */
+const TypeIcon = ({ type }: { type: ExternalSourceType }) => {
+  const icon = ConnectorIconsMap.get(EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS[type]);
+  if (!icon) {
+    return <EuiIcon type="plugs" size="m" aria-hidden="true" />;
+  }
+
+  return (
+    <Suspense fallback={<EuiIcon type="empty" size="m" aria-hidden="true" />}>
+      <EuiIcon type={icon} size="m" aria-hidden="true" />
+    </Suspense>
+  );
+};
+
+const getColumns = ({
+  getWebhookUrl,
+  onDelete,
+}: {
+  getWebhookUrl: (item: ExternalSourceListItem) => string;
+  /** Delete is offered only when this is set. */
+  onDelete?: (item: ExternalSourceListItem) => void;
+}): Array<EuiBasicTableColumn<ExternalSourceListItem>> => [
+  {
+    field: 'name',
+    name: i18n.translate('xpack.alertingV2.externalSources.list.column.name', {
+      defaultMessage: 'Name',
+    }),
+    sortable: true,
+    render: (name: ExternalSourceListItem['name'], { id, type }: ExternalSourceListItem) => (
+      <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <TypeIcon type={type} />
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <EuiText size="s">{name}</EuiText>
+          <EuiText size="xs" color="subdued" data-test-subj={`externalSourceType-${id}`}>
+            {TYPE_LABELS[type]}
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    ),
+  },
+  {
+    name: i18n.translate('xpack.alertingV2.externalSources.list.column.actions', {
+      defaultMessage: 'Actions',
+    }),
+    align: 'right',
+    width: '8%',
+    render: (item: ExternalSourceListItem) => (
+      <ExternalSourceActionsMenu
+        sourceId={item.id}
+        webhookUrl={getWebhookUrl(item)}
+        onDelete={onDelete ? () => onDelete(item) : undefined}
+      />
+    ),
+  },
+];
+
+const SEARCH_LABEL = i18n.translate('xpack.alertingV2.externalSources.list.searchPlaceholder', {
+  defaultMessage: 'Search by name',
+});
+
+/** Case-insensitive match on the external source name. */
+export const filterExternalSourcesByName = (
+  items: readonly ExternalSourceListItem[],
+  searchText: string
+): ExternalSourceListItem[] => {
+  const needle = searchText.trim().toLowerCase();
+  return needle === ''
+    ? [...items]
+    : items.filter(({ name }) => name.toLowerCase().includes(needle));
+};
+
+interface ExternalSourcesTableProps {
+  items: ExternalSourceListItem[];
+  isLoading: boolean;
+  error?: Error | null;
+}
+
+/** The external sources of the current space, searched by name, sorted and paged in the browser. */
+export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSourcesTableProps) => {
+  const { basePath } = useService(CoreStart('http'));
+  const canWriteAlerts = useService(UserCapabilities).canWrite('alerts');
+  const { mutate: deleteExternalSource, isLoading: isDeleting } = useDeleteExternalSource();
+  const [searchText, setSearchText] = useState('');
+  const [sourceToDelete, setSourceToDelete] = useState<ExternalSourceListItem | null>(null);
+  const columns = useMemo(
+    () =>
+      getColumns({
+        getWebhookUrl: ({ type, connectorId }) =>
+          buildExternalSourceWebhookUrl({
+            basePath,
+            origin: window.location.origin,
+            type,
+            connectorId,
+          }),
+        onDelete: canWriteAlerts ? setSourceToDelete : undefined,
+      }),
+    [basePath, canWriteAlerts]
+  );
+  const rows = useMemo(() => filterExternalSourcesByName(items, searchText), [items, searchText]);
+
+  const confirmDelete = () => {
+    if (!sourceToDelete) {
+      return;
+    }
+    deleteExternalSource(sourceToDelete.id, { onSettled: () => setSourceToDelete(null) });
+  };
+
+  return (
+    <>
+      <EuiFieldSearch
+        fullWidth
+        incremental
+        value={searchText}
+        onChange={(event) => setSearchText(event.target.value)}
+        placeholder={SEARCH_LABEL}
+        aria-label={SEARCH_LABEL}
+        data-test-subj="externalSourcesListSearch"
+      />
+      <EuiSpacer size="m" />
+      <EuiInMemoryTable
+        tableCaption={i18n.translate('xpack.alertingV2.externalSources.list.tableCaption', {
+          defaultMessage: 'External sources',
+        })}
+        items={rows}
+        itemId="id"
+        columns={columns}
+        sorting={{ sort: { field: 'name', direction: 'asc' } }}
+        pagination={{ pageSizeOptions: [10, 25, 50], initialPageSize: 25 }}
+        loading={isLoading}
+        error={error?.message}
+        noItemsMessage={
+          searchText.trim() === ''
+            ? i18n.translate('xpack.alertingV2.externalSources.list.noItems', {
+                defaultMessage:
+                  'No external sources yet. Add an external source to start receiving alerts.',
+              })
+            : i18n.translate('xpack.alertingV2.externalSources.list.noMatches', {
+                defaultMessage: 'No external sources match your search.',
+              })
+        }
+        data-test-subj="externalSourcesTable"
+      />
+      {sourceToDelete && (
+        <DeleteExternalSourceConfirmModal
+          sourceName={sourceToDelete.name}
+          onCancel={() => setSourceToDelete(null)}
+          onConfirm={confirmDelete}
+          isLoading={isDeleting}
+        />
+      )}
+    </>
+  );
+};

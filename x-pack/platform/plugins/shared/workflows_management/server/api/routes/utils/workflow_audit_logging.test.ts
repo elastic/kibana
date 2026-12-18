@@ -11,9 +11,9 @@ import {
   WorkflowManagementAuditLog,
 } from './workflow_audit_logging';
 import {
-  getWorkflowPageSavedObjectId,
-  WORKFLOW_PAGE_SAVED_OBJECT_TYPE,
-} from '../../../pages/page_saved_object';
+  getWorkflowFormSavedObjectId,
+  WORKFLOW_FORM_SAVED_OBJECT_TYPE,
+} from '../../../forms/form_saved_object';
 import type { WorkflowsService } from '../../workflows_management_service';
 
 async function createAuditHarness() {
@@ -475,29 +475,29 @@ describe('WorkflowManagementAuditLog', () => {
     });
   });
 
-  describe('page events', () => {
-    const ref = { workflowId: 'w-1', pageId: 'default', spaceId: 'default' };
+  describe('form events', () => {
+    const ref = { workflowId: 'w-1', formId: 'default', spaceId: 'default' };
     const savedObject = {
-      type: WORKFLOW_PAGE_SAVED_OBJECT_TYPE,
-      id: getWorkflowPageSavedObjectId(ref),
+      type: WORKFLOW_FORM_SAVED_OBJECT_TYPE,
+      id: getWorkflowFormSavedObjectId(ref),
     };
 
     it.each([
-      ['logPageLinkRead', WorkflowManagementAuditActions.PAGE_LINK_READ, {}],
-      ['logPageSecretRotated', WorkflowManagementAuditActions.PAGE_SECRET_ROTATE, {}],
+      ['logFormLinkRead', WorkflowManagementAuditActions.FORM_LINK_READ, {}],
+      ['logFormSecretRotated', WorkflowManagementAuditActions.FORM_SECRET_ROTATE, {}],
       [
-        'logPageAccessChanged',
-        WorkflowManagementAuditActions.PAGE_ACCESS_CHANGE,
+        'logFormAccessChanged',
+        WorkflowManagementAuditActions.FORM_ACCESS_CHANGE,
         { access: { level: 'secret_link' } },
       ],
       [
-        'logPageEnabledChanged',
-        WorkflowManagementAuditActions.PAGE_ENABLED_CHANGE,
+        'logFormEnabledChanged',
+        WorkflowManagementAuditActions.FORM_ENABLED_CHANGE,
         { enabled: false },
       ],
-      ['logPageCreated', WorkflowManagementAuditActions.PAGE_CREATE, {}],
-      ['logPageRetired', WorkflowManagementAuditActions.PAGE_RETIRE, { reason: 'trigger_removed' }],
-    ] as const)('%s records the page saved object', async (method, action, extra) => {
+      ['logFormCreated', WorkflowManagementAuditActions.FORM_CREATE, {}],
+      ['logFormRetired', WorkflowManagementAuditActions.FORM_RETIRE, { reason: 'trigger_removed' }],
+    ] as const)('%s records the form saved object', async (method, action, extra) => {
       const { audit, request, log } = await createAuditHarness();
       audit[method](request, { ...ref, ...extra } as never);
       expect(log.mock.calls[0][0]).toEqual(
@@ -510,8 +510,8 @@ describe('WorkflowManagementAuditLog', () => {
 
     it('records the lifecycle as a creation and a deletion, with the retire reason', async () => {
       const { audit, request, log } = await createAuditHarness();
-      audit.logPageCreated(request, ref);
-      audit.logPageRetired(request, { ...ref, reason: 'workflow_moved' });
+      audit.logFormCreated(request, ref);
+      audit.logFormRetired(request, { ...ref, reason: 'workflow_moved' });
 
       expect(log.mock.calls[0][0].event.type).toEqual(['creation']);
       expect(log.mock.calls[1][0].event.type).toEqual(['deletion']);
@@ -520,14 +520,14 @@ describe('WorkflowManagementAuditLog', () => {
 
     it('logs the system as the actor of a lifecycle event without a request', async () => {
       const { audit, systemLog } = await createAuditHarness();
-      audit.logPageRetired(undefined, { ...ref, reason: 'workflow_deleted' });
+      audit.logFormRetired(undefined, { ...ref, reason: 'workflow_deleted' });
 
-      expect(systemLog.mock.calls[0][0].message).toContain('System retired workflow page');
+      expect(systemLog.mock.calls[0][0].message).toContain('System retired workflow form');
     });
 
-    it('records the page saved object on a failure', async () => {
+    it('records the form saved object on a failure', async () => {
       const { audit, request, log } = await createAuditHarness();
-      audit.logPageLinkRead(request, { ...ref, error: new Error('denied') });
+      audit.logFormLinkRead(request, { ...ref, error: new Error('denied') });
       expect(log.mock.calls[0][0]).toEqual(
         expect.objectContaining({
           event: expect.objectContaining({ outcome: 'failure' }),
@@ -537,60 +537,53 @@ describe('WorkflowManagementAuditLog', () => {
     });
   });
 
-  describe('logPageRequest', () => {
-    const page = {
-      kind: 'submit',
-      workflowId: 'w-1',
-      pageId: 'default',
-      spaceId: 'default',
-    } as const;
+  describe('logFormRequest', () => {
+    const form = { kind: 'submit', spaceId: 'default' } as const;
     const withUserAgent = (userAgent: string) =>
       ({ headers: { 'user-agent': userAgent } }) as unknown as KibanaRequest;
 
     it('logs a verified submission with its ids and the user agent', async () => {
       const { audit, log } = await createAuditHarness();
-      audit.logPageRequest(withUserAgent('Mozilla/5.0'), {
-        ...page,
+      audit.logFormRequest(withUserAgent('Mozilla/5.0'), {
+        ...form,
+        ref: { workflowId: 'w-1', formId: 'default' },
         outcome: 'submitted',
-        verified: true,
         executionId: 'e-1',
       });
 
       expect(log.mock.calls[0][0]).toEqual(
         expect.objectContaining({
           event: expect.objectContaining({
-            action: WorkflowManagementAuditActions.PAGE_SUBMIT,
+            action: WorkflowManagementAuditActions.FORM_SUBMIT,
             outcome: 'success',
           }),
           user_agent: { original: 'Mozilla/5.0' },
         })
       );
-      expect(log.mock.calls[0][0].message).toContain('[workflowId=w-1] [pageId=default]');
+      expect(log.mock.calls[0][0].message).toContain('[workflowId=w-1] [formId=default]');
       expect(log.mock.calls[0][0].message).toContain('[executionId=e-1]');
     });
 
-    it('marks the ids as claimed when the secret never matched', async () => {
+    it('logs no ids when the secret never matched', async () => {
       const { audit, log } = await createAuditHarness();
-      audit.logPageRequest(withUserAgent('curl'), {
-        ...page,
+      audit.logFormRequest(withUserAgent('curl'), {
+        ...form,
         outcome: 'not_found',
         reason: 'secret_mismatch',
-        verified: false,
       });
 
       const { message, event } = log.mock.calls[0][0];
       expect(event.outcome).toBe('failure');
-      expect(message).toContain('[claimedWorkflowId=w-1] [claimedPageId=default]');
+      expect(message).toContain('workflow form [space=default]');
       expect(message).toContain('[reason=secret_mismatch]');
       expect(message).not.toContain('[workflowId=');
     });
 
     it('bounds the user agent the visitor sends', async () => {
       const { audit, log } = await createAuditHarness();
-      audit.logPageRequest(withUserAgent('x'.repeat(10_000)), {
-        ...page,
+      audit.logFormRequest(withUserAgent('x'.repeat(10_000)), {
+        ...form,
         outcome: 'not_found',
-        verified: false,
       });
 
       expect(log.mock.calls[0][0].user_agent.original).toHaveLength(512);

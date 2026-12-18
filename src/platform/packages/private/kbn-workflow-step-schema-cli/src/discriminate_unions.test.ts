@@ -151,6 +151,67 @@ describe('addUnionDiscriminators (via transformToStrict/transformToTemplate)', (
     expect(union.discriminator).toEqual({ propertyName: 'type' });
   });
 
+  describe('inline union members', () => {
+    const inlineBranch = (literal: string): JsonObject => ({
+      type: 'object',
+      properties: { type: { type: 'string', const: literal } },
+      required: ['type'],
+    });
+
+    const inlineSchema = (): JsonObject => ({
+      type: 'object',
+      properties: { steps: { type: 'array', items: { $ref: '#/definitions/StepUnion' } } },
+      definitions: {
+        StepUnion: {
+          oneOf: [
+            inlineBranch('delay'),
+            // Sanitizes to the same key as the next member's would: forces the index suffix.
+            inlineBranch('a/b'),
+            inlineBranch('a_b'),
+            { $ref: '#/definitions/Existing' },
+          ],
+        },
+        Existing: inlineBranch('existing'),
+      },
+    });
+
+    it.each([
+      ['strict', transformToStrict],
+      ['template', transformToTemplate],
+    ])('hoists every inline member into `definitions` as a $ref (%s)', (_variant, transform) => {
+      const root = transform(inlineSchema());
+      const union = asObject(resolveTopLevelUnion(root, 'steps'));
+      const members = (union.oneOf ?? union.anyOf) as JsonValue[];
+
+      expect(union.discriminator).toEqual({ propertyName: 'type' });
+      for (const member of members) {
+        expect(Object.keys(asObject(member))).toEqual(['$ref']);
+      }
+
+      const branches = members.map((member) => asObject(resolveMember(root, member)));
+      const consts = branches.map((branch) => asObject(asObject(branch.properties).type).const);
+      expect(consts.sort()).toEqual(['a/b', 'a_b', 'delay', 'existing']);
+      for (const branch of branches) {
+        expect(branch.required).toContain('type');
+      }
+    });
+
+    it('derives deterministic definition keys and suffixes the index on a collision', () => {
+      const root = transformToStrict(inlineSchema());
+      const union = asObject(resolveTopLevelUnion(root, 'steps'));
+      const refs = ((union.oneOf ?? union.anyOf) as JsonObject[]).map((member) => member.$ref);
+
+      expect(refs).toEqual(
+        expect.arrayContaining([
+          '#/definitions/__steps_delay',
+          '#/definitions/__steps_a_b',
+          '#/definitions/__steps_a_b_2',
+          '#/definitions/Existing',
+        ])
+      );
+    });
+  });
+
   it('leaves the union untouched when a branch has no determinable `type` literal', () => {
     const schema: JsonObject = {
       type: 'object',

@@ -88,6 +88,7 @@ import type { ConnectorUpdateParams } from '../application/connector/methods/upd
 import type { ConnectorCreateParams } from '../application/connector/methods/create/types';
 import { isPreconfigured } from '../lib/is_preconfigured';
 import { isSystemAction } from '../lib/is_system_action';
+import { getExcludedConnectorIds } from '../lib/hidden_connectors';
 import type { ConnectorExecuteParams } from '../application/connector/methods/execute/types';
 import { connectorFromInMemoryConnector } from '../application/connector/lib/connector_from_in_memory_connector';
 import { getAxiosInstance } from '../application/connector/methods/get_axios_instance';
@@ -303,7 +304,7 @@ export class ActionsClient {
   }: {
     id: string;
     specVersion?: string;
-    configurationUtilities: ActionsConfigurationUtilities;
+    configurationUtilities?: ActionsConfigurationUtilities;
   }) {
     return getConnectorSpecAsJsonSchema({
       context: this.context,
@@ -746,13 +747,24 @@ export class ActionsClient {
 
     const eventLogClient = await this.context.getEventLogClient();
 
+    // The lookup misses connectors created after it starts. With object-level security (OLS), the
+    // query ends no later than the request time, which comes before any of their events. An empty
+    // list still means object-level security is on, and a connector created right after the lookup
+    // isn't in it, so the cap applies then too.
+    const excludedIds = await getExcludedConnectorIds(
+      { ...this.context, esClient: this.context.scopedClusterClient.asInternalUser },
+      { namespaces }
+    );
+    const parsedQueryEnd =
+      excludedIds !== undefined && parsedDateEnd > dateNow ? dateNow : parsedDateEnd;
+
     try {
       const aggResult = await eventLogClient.aggregateEventsWithAuthFilter(
         'action',
         authorizationTuple.filter,
         {
           start: parsedDateStart.toISOString(),
-          end: parsedDateEnd.toISOString(),
+          end: parsedQueryEnd.toISOString(),
           aggs: getExecutionLogAggregation({
             filter: filter ? `${filter} AND (${ACTION_FILTER})` : ACTION_FILTER,
             page,
@@ -761,7 +773,8 @@ export class ActionsClient {
           }),
         },
         namespaces,
-        true
+        true,
+        excludedIds
       );
 
       return formatExecutionLogResult(aggResult);
@@ -808,19 +821,31 @@ export class ActionsClient {
 
     const eventLogClient = await this.context.getEventLogClient();
 
+    // The lookup misses connectors created after it starts. With object-level security (OLS), the
+    // query ends no later than the request time, which comes before any of their events. An empty
+    // list still means object-level security is on, and a connector created right after the lookup
+    // isn't in it, so the cap applies then too.
+    const excludedIds = await getExcludedConnectorIds(
+      { ...this.context, esClient: this.context.scopedClusterClient.asInternalUser },
+      { namespaces }
+    );
+    const parsedQueryEnd =
+      excludedIds !== undefined && parsedDateEnd > dateNow ? dateNow : parsedDateEnd;
+
     try {
       const aggResult = await eventLogClient.aggregateEventsWithAuthFilter(
         'action',
         authorizationTuple.filter,
         {
           start: parsedDateStart.toISOString(),
-          end: parsedDateEnd.toISOString(),
+          end: parsedQueryEnd.toISOString(),
           aggs: getExecutionKPIAggregation(
             filter ? `${filter} AND (${ACTION_FILTER})` : ACTION_FILTER
           ),
         },
         namespaces,
-        true
+        true,
+        excludedIds
       );
 
       return formatExecutionKPIResult(aggResult);

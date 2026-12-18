@@ -21,10 +21,10 @@ export const CANCELLATION_DEADLINE_MS = 5_000;
  * GET (plus a full read only when events landed), and the interval bounds how late streamed
  * events reach the client.
  */
-export const FOLLOW_POLL_INTERVAL_MS = 200;
+export const FOLLOW_POLL_INTERVAL_MS = 250;
 
 /** How often (ms) execution events are batched before being written to ES. */
-export const EVENT_BATCH_INTERVAL_MS = 200;
+export const EVENT_BATCH_INTERVAL_MS = 250;
 
 /**
  * Max number of retries when reading remaining events after a terminal execution status.

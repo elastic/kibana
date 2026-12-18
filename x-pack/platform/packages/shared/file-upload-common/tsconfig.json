@@ -16,5 +16,6 @@
   "kbn_references": [
     "@kbn/data-plugin",
     "@kbn/core",
+    "@kbn/field-types",
   ]
 }

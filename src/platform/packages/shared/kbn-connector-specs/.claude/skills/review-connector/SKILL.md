@@ -27,7 +27,8 @@ They cover the docs page location, the availability statement and workflow claim
 internal wording in the docs page,
 navigation links, action and parameter descriptions, and `.max()` bounds on input strings and arrays.
 The vendor API contract test covers whether the connector's `vendor_api/` artifacts are current, and
-whether any action sends a request its vendor spec rejects, including at every schema bound and enum value.
+whether any action, or the connectivity `test` (recorded as `_test`), sends a request its vendor spec
+rejects, including at every schema bound and enum value.
 The checklist below is for what a test cannot judge: whether those descriptions and limits are *right*,
 and whether the vendor API artifacts are trustworthy.
 
@@ -127,7 +128,7 @@ and whether the vendor API artifacts are trustworthy.
 
 The contract test only checks the connector against what `vendor_api/` says the vendor accepts. Every
 correction in that folder relaxes or reshapes the check, so review each one as you would a code change.
-See "Vendor API artifacts" in the package README for the formats.
+See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/test/vendor_api/README.md) for the formats.
 
 - **Source choice** (`manifest.json` `sources`): each URL is the vendor's own spec, from its docs host or
   its own repository, not a community mirror or a copy committed elsewhere; and it describes the API
@@ -136,7 +137,9 @@ See "Vendor API artifacts" in the package README for the formats.
   the Discovery document (`…/$discovery/rest?version=v1`).
 - **Exemptions** (`vendor_api_exemptions.json`): only a connector added in this PR may get one, and the
   reason must name why no spec can be recorded (no public spec, a database wire protocol, an MCP server).
-  "Artifacts not recorded yet" is not a reason for a new connector.
+  "Artifacts not recorded yet" is not a reason for a new connector. Check that the `apiType` matches what
+  the connector talks to, and the `category`: `permanent` only when no tooling could record it, otherwise
+  `temporary` with a `blockedBy` issue that is open and would let it be recorded.
 - **Overlay actions** (`overlay.yaml`): each action has a `description` with its evidence, a docs URL and
   what it says, or what the real API did during live testing. Flag an action without one. Be most
   skeptical of actions that *loosen* the spec (remove a `maxLength` or `enum`, make a required field
@@ -146,7 +149,9 @@ See "Vendor API artifacts" in the package README for the formats.
 - **Unmatched requests** (`manifest.json` `unmatched`): each `reason` links the vendor's docs for the
   endpoint, or a follow-up issue. Check the request isn't a connector bug (a typo in the path, a wrong API
   version prefix): compare it with the vendor's docs. If the docs document the endpoint, an overlay action
-  adding it is better than an `unmatched` entry, as the contract test then checks the request too.
+  adding it is better than an `unmatched` entry, as the contract test then checks the request too. An
+  entry whose `reason` says the vendor removed or retired the endpoint needs `"status": "removed"`, or
+  the drift check shows the broken action as not checked.
 - **Pagination** (`manifest.json` `pagination`): for each descriptor, check the vendor's docs for the page
   selector parameter, the page size parameter, where the next cursor or link sits and what marks the
   last page. The contract test only checks that a descriptor is declared and doesn't page with it, so it
@@ -155,12 +160,54 @@ See "Vendor API artifacts" in the package README for the formats.
   should say page 2 was fetched for each paging list action.
 - **Fixtures** (`fixtures.json`): every `queries` entry claims an operation changes no vendor state; check
   the vendor's docs agree, or the `read` scope is wrong. `input` and `responses` should only supply what
-  generated values can't, such as an ID in the vendor's format.
+  generated values can't, such as an ID in the vendor's format. A `looseInputs` or `responseChecks`
+  entry turns a check off, so its reason should name why the action is meant to differ: a refinement
+  that validates the input another way, or a response the action handles on purpose. "Makes the test
+  pass" isn't a reason. The contract test fails on an entry that no longer turns anything off, so a
+  change that tightens an input or drops a call should remove the entry too.
 - **Schema bounds**: a `.max()` tightened to make the contract test pass should match the vendor's
-  documented limit, and the action's `.describe()` text should state the same limit.
+  documented limit, and the action's `.describe()` text should state the same limit. A `.regex()`,
+  `.guid()` or `.datetime()` added for the strictness check should sit only on the input fed to the
+  vendor field with that constraint. Flag one copied onto a filter, a prefix or a cursor, which then
+  rejects the wildcards or names its `.describe()` text gives as examples. Flag `.uuid()` for a
+  vendor `format: uuid`, which rejects UUIDs outside versions 1 to 8; `.guid()` matches the format.
+  Each such input should have a row in `src/connector_spec_input_formats.test.ts` whose values come
+  from the vendor's docs or real responses.
 - **Snapshot and manifest diffs**: on a PR that changes the connector, operations added to or removed
-  from `manifest.json` should match the handler changes. A snapshot diff means the vendor's spec changed
+  from `manifest.json` should match the handler changes, including the `test` handler's under `_test`. A snapshot diff means the vendor's spec changed
   (`--refresh`); check whether the connector needs to follow.
+
+### Keep the Spec Small
+
+A connector is a thin bridge to the vendor. Workflows and agents chain actions, retry steps, and read
+errors, so the spec should not do that work for them.
+
+- **One vendor call per action**: Flag an action that makes more than one vendor request: a composite
+  (create, then edit, then delete), a GET to fill in fields the caller left out, a page loop inside a
+  mutation, or a follow-up GET to enrich the answer. A composite is not atomic, and a workflow can chain
+  the single actions. Palo Alto `blockIp`/`unblockIp` made up to 3 calls that `createAddress`,
+  `editAddressGroup`, and `deleteAddress` already covered; Netskope read the URL list when `name` or `type`
+  was missing, where making both required removed the read. The exception is an endpoint that only takes
+  the whole object or list (the Zscaler allowlist): a read-modify-write is fine there, and the action's
+  `description` says so.
+- **No retries**: Flag any retry in a spec: a retry on 429 or 5xx, backoff or `Retry-After` handling, or
+  a new login after a 401. A failed call fails, and the caller decides what to do (a workflow step can
+  set `on-failure` retry). Each execution gets a fresh client, so a 401 right after a login means a
+  wrong credential or a missing permission, not an expired token.
+- **No module-level state**: Flag a module-level map, cache, pending-promise table, or lock in a spec.
+  It only lives in one Kibana node, so a second node (or an admin editing the same object in the vendor
+  console) is not protected, and it leaks state across connectors. Tokens and sessions belong to an auth
+  type in `src/auth_types/` (owned by `@elastic/response-ops`). If no auth type fits, extend one or add
+  one; do not cache in the spec. Cisco FTD and FMC kept sessions in module-level maps with a refresh
+  flow and a 401 retry; Cato serialized policy changes with a per-account lock.
+- **Keep the axios error**: Flag code that builds a new `Error` from a failed response, which drops
+  `response.data`, and long message formatters (regex parsing of the body, per-status text, redaction
+  helpers). Keep the axios error and at most prepend the status and the vendor's own message:
+  ``error.message = `${error.message}: ${text}` `` in `onelogin/client.ts` is the pattern.
+- **No defensive code**: Flag checks for what the schema or the vendor already guarantees: an
+  `Array.isArray` on a documented list response, a `typeof` on a schema-validated input, a `String()` on
+  a numeric ID, a fallback for a field the vendor always returns. A bad response should fail loudly
+  rather than be smoothed over. A bad tenant URL already fails the request; it needs no extra guard.
 
 ### Vendor API Correctness
 
@@ -168,9 +215,10 @@ These are easy to write incorrectly by assuming generic REST conventions instead
 actual documented behavior — flag them even without live access to the API, based on what the code assumes:
 
 - **Partial vs. full-replace updates**: If an update action sends only the fields present in its input,
-  check whether the underlying endpoint is a `PATCH`/merge or a `PUT`/full-replace. A `PUT` handler that
-  doesn't first `GET` the current resource and backfill omitted fields will silently drop or reject
-  partial updates. This is easy to miss in review because the code "looks like" a normal partial update.
+  check whether the underlying endpoint is a `PATCH`/merge or a `PUT`/full-replace. A `PUT` handler with
+  optional fields will silently drop or reject partial updates. Make the fields the endpoint replaces
+  required; a `GET` to backfill them is only for an endpoint that takes the whole object (see "One vendor
+  call per action"). This is easy to miss in review because the code "looks like" a normal partial update.
 - **Nested objects replaced whole**: Apply the same check one level down. For every sub-object a handler
   sends to a "set X config" endpoint, open the vendor's type for it (often already in `types.ts` as a
   response type) and compare its fields with the ones the handler sends. Flag any field the input does not
@@ -273,9 +321,9 @@ actual documented behavior — flag them even without live access to the API, ba
   URL the *caller* supplies (a `nextCursor` handed back as input), an origin check is not enough: flag it
   unless the path is also restricted to this action's endpoint for the configured tenant and requested
   resource. The Bitbucket cursor passed a host check while naming another workspace's repository.
-- **Poll and retry loops that swallow permanent errors**: Flag a poll or retry loop that catches every
-  error. Only transient statuses (a short-lived 404 while an operation is created, 429, 5xx) should be
-  retried; 400/401/403 should surface at once with the vendor's message rather than as a timeout. Flag
+- **Poll loops that swallow permanent errors**: Flag a poll loop that catches every error. Only a
+  short-lived 404 while an operation is created should be polled through; 400/401/403 should surface at
+  once with the vendor's message rather than as a timeout. Retry loops are flagged under "No retries". Flag
   a friendly error branch that gives 401 (credential rejected) and 403 (credential lacks a permission) the
   same explanation.
 - **Identifier patterns reused across fields**: Flag a single regex helper applied to identifier fields
@@ -438,7 +486,7 @@ Report documentation issues alongside code issues.
 
 ### PR Description
 
-- **`## Actions` section**: Present and complete; see "Chosen set" under Tool Design.
+- **`## Connector actions` section**: Present and complete; see "Chosen set" under Tool Design.
 - **`## Validated` table**: The PR description must include a `## Validated` section with a table
   listing every action the spec exposes (plus the connectivity `test` handler, if present) and whether
   it's been observed working — see
@@ -513,6 +561,10 @@ Report documentation issues alongside code issues.
   Do not read the first row as a reason to make every error a result. An ordinary `GET` that 404s or 500s
   is an error, and should stay one; the row applies to an action whose non-2xx answer is part of what the
   caller asked for.
+- **Workflow visual builder coverage**: A PR that adds `'workflows'` to `supportedFeatureIds` must add a step
+  of the connector to the graph rebuild `connectors` fixture
+  (`x-pack/platform/plugins/shared/workflows_management/test/scout/ui/fixtures/graph_rebuild/`). Flag the PR when
+  the fixture has no step of this connector, or when a `knownGaps` entry was added without a reason.
 
 ### Security
 
@@ -575,7 +627,7 @@ Report documentation issues alongside code issues.
 
 ### Tool Design
 
-- **Chosen set**: The PR description's `## Actions` section (format in
+- **Chosen set**: The PR description's `## Connector actions` section (format in
   `create-connector/reference/pr-validation-table.md`) lists each action with its vendor operation and
   the question it answers, says whether the user confirmed the set, and gives a reason for each notable
   operation left out. Flag a PR without it, an action that answers no question a user would ask, a

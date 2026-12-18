@@ -168,4 +168,37 @@ describe('MonacoEditorOutputActionsProvider', () => {
 
     expect(getLastActionsCss()).toEqual({ visibility: 'visible', top: 1 });
   });
+
+  describe('getParsedOutput', () => {
+    const FIRST = '{\n  "a": """x"""\n}';
+    const SECOND = '{\n  "b": """y"""\n}';
+    const OUTPUT = `# 1 GET /a [200 OK]\n${FIRST}\n# 2 GET /b [200 OK]\n${SECOND}`;
+
+    const select = (startLineNumber: number, endLineNumber: number) => {
+      editor.getModel.mockReturnValue(createMockModel(OUTPUT));
+      editor.getSelection.mockReturnValue({ startLineNumber, endLineNumber } as monaco.Selection);
+    };
+
+    it('returns the displayed text of the selected responses by default', async () => {
+      select(1, 8);
+
+      expect(await provider.getParsedOutput()).toBe(`${FIRST}\n${SECOND}\n`);
+    });
+
+    it('lets the caller replace the text of the selected responses only', async () => {
+      select(5, 8);
+      const getCopyText = jest.fn(() => 'original');
+
+      expect(await provider.getParsedOutput(getCopyText)).toBe('original\n');
+      expect(getCopyText).toHaveBeenCalledTimes(1);
+      // the line the second response starts on
+      expect(getCopyText).toHaveBeenCalledWith(6);
+    });
+
+    it('keeps the displayed text when the caller has no replacement', async () => {
+      select(1, 8);
+
+      expect(await provider.getParsedOutput(() => undefined)).toBe(`${FIRST}\n${SECOND}\n`);
+    });
+  });
 });

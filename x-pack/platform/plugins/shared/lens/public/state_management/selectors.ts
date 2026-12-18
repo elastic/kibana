@@ -13,9 +13,9 @@ import { getDatasourceLayers } from './utils';
 import { mergeToNewDoc } from './shared_logic';
 
 export const selectPersistedDoc = (state: LensState) => state.lens.persistedDoc;
-export const selectQuery = (state: LensState) => state.lens.query;
+const selectQuery = (state: LensState) => state.lens.query;
 export const selectSearchSessionId = (state: LensState) => state.lens.searchSessionId;
-export const selectFilters = (state: LensState) => state.lens.filters;
+const selectFilters = (state: LensState) => state.lens.filters;
 export const selectResolvedDateRange = (state: LensState) => state.lens.resolvedDateRange;
 export const selectProjectRouting = (state: LensState) => state.lens.projectRouting;
 export const selectAdHocDataViews = createSelector(
@@ -28,7 +28,7 @@ export const selectAdHocDataViews = createSelector(
     )
 );
 export const selectVisualization = (state: LensState) => state.lens.visualization;
-export const selectStagedPreview = (state: LensState) => state.lens.stagedPreview;
+const selectStagedPreview = (state: LensState) => state.lens.stagedPreview;
 export const selectStagedActiveData = (state: LensState) =>
   state.lens.stagedPreview?.activeData || state.lens.activeData;
 export const selectAutoApplyEnabled = (state: LensState) => !state.lens.autoApplyDisabled;
@@ -37,7 +37,7 @@ export const selectChangesApplied = (state: LensState) =>
 export const selectDatasourceStates = (state: LensState) => state.lens.datasourceStates;
 export const selectVisualizationState = (state: LensState) => state.lens.visualization;
 export const selectActiveDatasourceId = (state: LensState) => state.lens.activeDatasourceId;
-export const selectActiveData = (state: LensState) => state.lens.activeData;
+const selectActiveData = (state: LensState) => state.lens.activeData;
 export const selectDataViews = (state: LensState) => state.lens.dataViews;
 export const selectIsManaged = (state: LensState) => state.lens.managed;
 export const selectIsFullscreenDatasource = (state: LensState) =>

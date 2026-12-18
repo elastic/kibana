@@ -106,8 +106,7 @@ const FIRST_RECORD_PAGINATION = {
 };
 
 /**
- * Runs the same data hooks as the v1 `UserPanel`, but without the expandable-flyout
- * navigation or preview-mode handling. Detail panels (risk inputs, Okta, Entra, etc.)
+ * Detail panels (risk inputs, Okta, Entra, etc.)
  * open as separate system flyouts via `useFlyoutApi`.
  */
 export const User: FC<UserProps> = memo(function User({

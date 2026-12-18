@@ -7,10 +7,39 @@
 
 import type { ReactNode, Ref } from 'react';
 import React from 'react';
-import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { useEnvironment } from '../hooks/use_environment';
 import { EnvironmentFilter } from './environment_filter';
 import { TimeRangePicker } from './time_range_picker';
+
+export function ApplicationFilterGroup({
+  environments,
+  isLoading,
+  layout,
+  children,
+}: {
+  environments?: string[];
+  isLoading?: boolean;
+  layout: 'inline' | 'wrapped' | 'flyout';
+  children: ReactNode;
+}) {
+  const { environment, setEnvironment } = useEnvironment();
+  return (
+    <EuiFilterGroup
+      compressed
+      fullWidth={layout !== 'inline'}
+      css={layout === 'wrapped' ? { minInlineSize: 'max-content' } : undefined}
+    >
+      <EnvironmentFilter
+        environments={environments ?? []}
+        selected={environment}
+        onChange={setEnvironment}
+        isLoading={Boolean(isLoading && !environments)}
+      />
+      {children}
+    </EuiFilterGroup>
+  );
+}
 
 /** The environment picker and time range of an application's tab, shared with the Overview. */
 export function ApplicationTabToolbar({
@@ -19,6 +48,8 @@ export function ApplicationTabToolbar({
   onRefresh,
   leading,
   filters,
+  children,
+  showFilters = true,
   actions,
   containerRef,
   isFiltersOnOwnRow = false,
@@ -34,31 +65,38 @@ export function ApplicationTabToolbar({
   leading?: ReactNode;
   /** Filter buttons that follow the environment picker in its group. */
   filters?: ReactNode;
+  /** Applied filter pills stay on the page when the controls move into the push flyout. */
+  children?: ReactNode;
+  showFilters?: boolean;
   /** Buttons of the tab, before the time range at the end of the row. */
   actions?: ReactNode;
   /** The positioned element around the row, to measure it or to place what grows over it. */
   containerRef?: Ref<HTMLDivElement>;
-  /** The filters have a row of their own: they fill it, to end where the rows around it do. */
+  /** Move the filters below the search and time range when they no longer fit. */
   isFiltersOnOwnRow?: boolean;
 }) {
-  const { environment, setEnvironment } = useEnvironment();
-
   return (
     <div ref={containerRef} css={{ position: 'relative' }}>
       <EuiFlexGroup gutterSize="s" alignItems={leading ? 'flexStart' : 'center'} wrap>
         {leading}
-        <EuiFlexItem grow={isFiltersOnOwnRow}>
-          {/* Compressed, as tall as the date picker beside it. */}
-          <EuiFilterGroup compressed fullWidth={isFiltersOnOwnRow}>
-            <EnvironmentFilter
-              environments={environments ?? []}
-              selected={environment}
-              onChange={setEnvironment}
-              isLoading={isLoading && !environments}
-            />
-            {filters}
-          </EuiFilterGroup>
-        </EuiFlexItem>
+        {showFilters && (
+          <EuiFlexItem
+            grow={false}
+            css={
+              isFiltersOnOwnRow
+                ? { order: 1, flexBasis: '100%', minInlineSize: 0, overflowX: 'auto' }
+                : undefined
+            }
+          >
+            <ApplicationFilterGroup
+              environments={environments}
+              isLoading={isLoading}
+              layout={isFiltersOnOwnRow ? 'wrapped' : 'inline'}
+            >
+              {filters}
+            </ApplicationFilterGroup>
+          </EuiFlexItem>
+        )}
         {/*
           At the end of the row, or of its own when the filters leave no room. As wide as the
           picker is, which a range's label changes: a fixed width would leave a gap before a short
@@ -76,6 +114,12 @@ export function ApplicationTabToolbar({
           <TimeRangePicker onRefresh={onRefresh} />
         </EuiFlexItem>
       </EuiFlexGroup>
+      {children && (
+        <>
+          <EuiSpacer size="s" />
+          {children}
+        </>
+      )}
     </div>
   );
 }

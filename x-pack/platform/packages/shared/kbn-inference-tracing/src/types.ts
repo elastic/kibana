@@ -51,6 +51,8 @@ export enum ElasticGenAIAttributes {
 export enum UserAttributes {
   UserId = 'user.id',
   UserName = 'user.name',
+  UserEmail = 'user.email',
+  UserFullName = 'user.full_name',
   UserHash = 'user.hash',
 }
 
@@ -91,6 +93,8 @@ export interface GenAISemConvAttributes {
   [ElasticGenAIAttributes.ConversationTitle]?: string;
   [UserAttributes.UserId]?: string;
   [UserAttributes.UserName]?: string;
+  [UserAttributes.UserEmail]?: string;
+  [UserAttributes.UserFullName]?: string;
   [UserAttributes.UserHash]?: string;
 }
 

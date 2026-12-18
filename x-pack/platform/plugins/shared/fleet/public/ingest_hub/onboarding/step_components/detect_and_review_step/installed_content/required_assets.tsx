@@ -17,7 +17,7 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { AssetTitleMap } from '../../../../..';
+import { AssetTitleMap } from '../../../../../applications/integrations/sections/epm/constants';
 import type { EnrichedEsAsset } from './use_installed_content';
 import { AssetRow } from './asset_row';
 
