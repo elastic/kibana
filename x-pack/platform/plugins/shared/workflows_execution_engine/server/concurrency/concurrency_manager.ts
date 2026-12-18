@@ -17,6 +17,7 @@ import {
   ExecutionStatus,
 } from '@kbn/workflows';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { getExecutionTaskRunAs } from '../service_account_execution';
 import { WorkflowTemplatingEngine } from '../templating_engine';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
@@ -223,21 +224,61 @@ export class ConcurrencyManager {
       // until that loop writes cancelled.
       const executionIdsToCancel = runningExecutionIds.slice(0, executionsToCancel);
 
+      const existingById =
+        typeof this.workflowExecutionRepository.getWorkflowExecutionsByIds === 'function'
+          ? await this.workflowExecutionRepository.getWorkflowExecutionsByIds(
+              executionIdsToCancel,
+              spaceId,
+              {
+                sourceIncludes: [
+                  'id',
+                  'spaceId',
+                  'workflowId',
+                  'workflowDefinition',
+                  'effectiveIdentity',
+                  'cancelRequested',
+                  'cancelledAt',
+                ],
+              }
+            )
+          : new Map<string, EsWorkflowExecution>();
+
       const cancellationTimestamp = new Date().toISOString();
       const cancellationReason = `Cancelled due to concurrency limit (max: ${maxConcurrency})`;
-      await this.workflowExecutionRepository.bulkUpdateWorkflowExecutions(
-        executionIdsToCancel.map((id) => ({
-          id,
-          cancelRequested: true,
-          cancellationReason,
-          cancelledAt: cancellationTimestamp,
-          cancelledBy: 'system',
-        }))
-      );
+      const updates = executionIdsToCancel.flatMap((id) => {
+        const existing = existingById.get(id);
+        // Preserve an existing cancellation timestamp so repeated collisions do not reset
+        // the cancellation grace window.
+        if (existing?.cancelRequested && existing.cancelledAt) {
+          return [];
+        }
+        return [
+          {
+            id,
+            cancelRequested: true,
+            cancellationReason,
+            cancelledAt: existing?.cancelledAt ?? cancellationTimestamp,
+            cancelledBy: 'system',
+          },
+        ];
+      });
+      if (updates.length > 0) {
+        await this.workflowExecutionRepository.bulkUpdateWorkflowExecutions(updates);
+      }
 
-      // Propagate cancellation to running tasks (can be done in parallel)
+      // Propagate cancellation to running tasks (can be done in parallel).
+      // Never borrow the incoming execution's credentials: bound displaced runs use their own
+      // recorded service-account binding, while unbound runs wake their own task or schedule a
+      // credential-free cancellation-only resume task.
       await Promise.all(
-        executionIdsToCancel.map((id) => this.workflowTaskManager.forceRunIdleTasks(id))
+        executionIdsToCancel.map((id) => {
+          const existing = existingById.get(id);
+          const displacedRunAs = existing ? getExecutionTaskRunAs(existing) : undefined;
+          return this.workflowTaskManager.forceRunIdleTasks(
+            id,
+            displacedRunAs ? { spaceId, runAs: displacedRunAs } : { spaceId }
+          );
+        })
       );
 
       return true; // Execution can proceed after cancelling old ones

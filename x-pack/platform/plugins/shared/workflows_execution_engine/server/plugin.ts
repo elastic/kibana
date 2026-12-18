@@ -11,6 +11,7 @@ import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Subscription } from 'rxjs';
+import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import { schema } from '@kbn/config-schema';
 import type {
   CoreSetup,
@@ -21,7 +22,7 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/server';
 import { LockManagerService } from '@kbn/lock-manager';
-import type { TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
+import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { TaskPriority, throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import {
   ExecutionStatus,
@@ -287,6 +288,249 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           space_id: spaceId,
           outcome: 'failed',
         });
+      },
+      cancel: async () => {
+        stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+          workflow_execution_id: workflowRunId,
+          space_id: spaceId,
+          outcome: 'cancelled',
+        });
+      },
+    };
+  }
+
+  /**
+   * Handles `workflow:resume` tasks that run without a Task Manager identity.
+   * For executions already marked `cancelRequested`, finalizes cancellation
+   * without borrowing another execution's credentials; otherwise falls back to
+   * failing the execution for missing identity.
+   */
+  private createMissingIdentityResumeTaskRunner({
+    core,
+    cloudSetup,
+    taskInstance,
+    workflowRunId,
+    spaceId,
+    setCustomTaskRunEventFields,
+  }: {
+    core: CoreSetup<WorkflowsExecutionEnginePluginStartDeps, WorkflowsExecutionEnginePluginStart>;
+    cloudSetup?: CloudSetup;
+    taskInstance: ConcreteTaskInstance;
+    workflowRunId: string;
+    spaceId: string;
+    setCustomTaskRunEventFields: (fields: Record<string, unknown>) => void;
+  }): {
+    run: () => Promise<{ runAt: Date; state: Record<string, unknown> } | void>;
+    cancel: () => Promise<void>;
+  } {
+    return {
+      run: async () => {
+        const { workflowExecutionRepository, stepExecutionRepository } =
+          this.createScopedRepositories();
+        const currentExecution = await workflowExecutionRepository.getWorkflowExecutionById(
+          workflowRunId,
+          spaceId
+        );
+        if (!currentExecution?.cancelRequested) {
+          await this.createMissingIdentityTaskRunner({
+            workflowRunId,
+            spaceId,
+            setCustomTaskRunEventFields,
+          }).run();
+          return;
+        }
+
+        const [, pluginsStart] = await core.getStartServices();
+        const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
+
+        if (taskInstance.id !== getWorkflowImmediateResumeTaskId(workflowRunId)) {
+          const retainedWake = taskInstance.id === getWorkflowWakeTaskId(workflowRunId);
+          if (isTerminalStatus(currentExecution.status)) {
+            await workflowTaskManager.removeTasksForExecution(workflowRunId, {
+              exceptTaskId: taskInstance.id,
+            });
+            const outcome = mapExecutionStatusToOutcome(currentExecution.status);
+            if (outcome) {
+              stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                workflow_execution_id: workflowRunId,
+                workflow_id: currentExecution.workflowId,
+                space_id: spaceId,
+                outcome,
+              });
+            }
+            return;
+          }
+
+          const executionRunAs = getExecutionTaskRunAs(currentExecution);
+          const accepted = await workflowTaskManager.tryRunImmediateResume({
+            executionId: workflowRunId,
+            spaceId,
+            ...(executionRunAs ? { runAs: executionRunAs } : {}),
+          });
+          if (retainedWake) {
+            return {
+              runAt: new Date(Date.now() + (accepted ? WORKFLOW_WAKE_POLL_INTERVAL_MS : 1000)),
+              state: {},
+            };
+          }
+          if (!accepted) {
+            await workflowTaskManager.handOffToWakeTask({
+              executionId: workflowRunId,
+              spaceId,
+              ...(executionRunAs ? { runAs: executionRunAs } : {}),
+            });
+          }
+          return;
+        }
+
+        if (isTerminalStatus(currentExecution.status)) {
+          await handlePostExecutionLoop({
+            workflowRunId,
+            spaceId,
+            logger: this.logger,
+            workflowExecutionRepository,
+            stepExecutionRepository,
+            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+            workflowTaskManager,
+            meteringService: this.meteringService,
+            cloudSetup,
+          });
+          const outcome = mapExecutionStatusToOutcome(currentExecution.status);
+          if (outcome) {
+            stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+              workflow_execution_id: workflowRunId,
+              workflow_id: currentExecution.workflowId,
+              space_id: spaceId,
+              outcome,
+            });
+          }
+          return;
+        }
+
+        if (
+          currentExecution.status === ExecutionStatus.RUNNING &&
+          (await workflowTaskManager.hasActiveExecutionTask(workflowRunId, {
+            excludeTaskIds: [taskInstance.id, getWorkflowWakeTaskId(workflowRunId)],
+          }))
+        ) {
+          return { runAt: new Date(Date.now() + 1000), state: {} };
+        }
+
+        try {
+          const stepExecutionIds = currentExecution.stepExecutionIds?.length
+            ? currentExecution.stepExecutionIds
+            : undefined;
+          const stepExecutions = await stepExecutionRepository.getStepExecutionsByWorkflowExecution(
+            workflowRunId,
+            stepExecutionIds
+          );
+          const nonTerminalSteps = stepExecutions.filter((step) => !isTerminalStatus(step.status));
+          const finishedAt = new Date().toISOString();
+          const cancellationMessage = currentExecution.cancellationReason ?? 'Workflow cancelled.';
+
+          if (nonTerminalSteps.length > 0) {
+            await stepExecutionRepository.bulkUpsert(
+              nonTerminalSteps.map((step) => ({
+                id: step.id,
+                status: ExecutionStatus.CANCELLED,
+                error: {
+                  type: 'WorkflowCancelled',
+                  message: cancellationMessage,
+                },
+                finishedAt,
+              }))
+            );
+          }
+
+          const duration = currentExecution.startedAt
+            ? new Date(finishedAt).getTime() - new Date(currentExecution.startedAt).getTime()
+            : undefined;
+          const refreshForQueueDrain =
+            currentExecution.workflowDefinition?.settings?.concurrency?.strategy === 'queue' &&
+            Boolean(currentExecution.concurrencyGroupKey);
+
+          await workflowExecutionRepository.updateWorkflowExecution(
+            {
+              id: workflowRunId,
+              status: ExecutionStatus.CANCELLED,
+              finishedAt,
+              ...(duration !== undefined ? { duration } : {}),
+            },
+            refreshForQueueDrain ? { refresh: 'wait_for' } : {}
+          );
+
+          await publishFinishedWorkflowExecution(currentExecution, {
+            status: ExecutionStatus.CANCELLED,
+            finishedAt,
+            ...(duration !== undefined ? { duration } : {}),
+          });
+
+          await handlePostExecutionLoop({
+            workflowRunId,
+            spaceId,
+            logger: this.logger,
+            workflowExecutionRepository,
+            stepExecutionRepository,
+            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+            workflowTaskManager,
+            meteringService: this.meteringService,
+            cloudSetup,
+          });
+
+          stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+            workflow_execution_id: workflowRunId,
+            workflow_id: currentExecution.workflowId,
+            space_id: spaceId,
+            outcome: 'cancelled',
+          });
+        } catch (error) {
+          logWorkflowTaskFailure(this.logger, error, {
+            taskType: WORKFLOW_RESUME_TASK_TYPE,
+            workflowRunId,
+            spaceId,
+            taskId: taskInstance.id,
+            attempt: taskInstance.attempts,
+            maxAttempts: WORKFLOW_RESUME_TASK_MAX_ATTEMPTS,
+            aborted: false,
+          });
+          await resolveExhaustedWorkflowRunTask({
+            workflowExecutionRepository,
+            stepExecutionRepository,
+            workflowRunId,
+            spaceId,
+            taskAttempts: taskInstance.attempts,
+            maxAttempts: WORKFLOW_RESUME_TASK_MAX_ATTEMPTS,
+            error,
+            logger: this.logger,
+          });
+          const isExhausted = taskInstance.attempts >= WORKFLOW_RESUME_TASK_MAX_ATTEMPTS;
+          if (isExhausted) {
+            await handlePostExecutionLoop({
+              workflowRunId,
+              spaceId,
+              logger: this.logger,
+              workflowExecutionRepository,
+              stepExecutionRepository,
+              internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+              workflowTaskManager,
+              meteringService: this.meteringService,
+              cloudSetup,
+            }).catch((cleanupErr) => {
+              this.logger.warn(
+                `Failed post-exhaustion cleanup for cancelled execution ${workflowRunId}: ${
+                  cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr)
+                }`
+              );
+            });
+          }
+          stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+            workflow_execution_id: workflowRunId,
+            workflow_id: currentExecution.workflowId,
+            space_id: spaceId,
+            outcome: isExhausted ? 'interrupted' : 'failed',
+          });
+          throw error;
+        }
       },
       cancel: async () => {
         stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
@@ -746,7 +990,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         createTaskRunner: ({ taskInstance, fakeRequest, signal, setCustomTaskRunEventFields }) => {
           const { workflowRunId, spaceId } = taskInstance.params as ResumeWorkflowExecutionParams;
           if (!fakeRequest) {
-            return this.createMissingIdentityTaskRunner({
+            return this.createMissingIdentityResumeTaskRunner({
+              core,
+              cloudSetup: setupDependencies.cloudSetup,
+              taskInstance,
               workflowRunId,
               spaceId,
               setCustomTaskRunEventFields,
