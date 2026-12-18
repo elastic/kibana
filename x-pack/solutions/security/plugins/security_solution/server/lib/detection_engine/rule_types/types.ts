@@ -36,7 +36,10 @@ import type { DocLinksServiceSetup, KibanaRequest } from '@kbn/core/server';
 import type { EntityStoreStartContract, EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import type { DetectionRulesAuthz } from '../../../../common/detection_engine/rule_management/authz';
 import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
-import type { CheckOsqueryResponseActionAuthz } from '../../../endpoint/services/actions/utils/rule_response_actions_validators';
+import type {
+  CheckOsqueryResponseActionAuthz,
+  CheckOsqueryResponseActionCapabilities,
+} from '../../../endpoint/services/actions/utils/rule_response_actions_validators';
 import type { RulePreviewLoggedRequest } from '../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
 import type { RuleResponseAction } from '../../../../common/api/detection_engine/model/rule_response_actions';
 import type { ConfigType } from '../../../config';
@@ -184,6 +187,13 @@ export interface CreateSecurityRuleTypeWrapperProps {
   getOsqueryResponseActionsAuthzChecker?: (
     request: KibanaRequest
   ) => CheckOsqueryResponseActionAuthz;
+  /**
+   * Returns a request-scoped capability-only osquery checker for *retained* response actions.
+   * Optional because osquery may be unavailable.
+   */
+  getOsqueryResponseActionsCapabilityChecker?: (
+    request: KibanaRequest
+  ) => CheckOsqueryResponseActionCapabilities;
 }
 
 export type CreateSecurityRuleTypeWrapper = (

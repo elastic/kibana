@@ -101,6 +101,8 @@ export const updateRuleRoute = (router: SecuritySolutionPluginRouter) => {
             existingRule,
             checkOsqueryResponseActionAuthz:
               ctx.securitySolution.getCheckOsqueryResponseActionAuthz(),
+            checkOsqueryResponseActionCapabilities:
+              ctx.securitySolution.getCheckOsqueryResponseActionCapabilities(),
           });
 
           const updatedRule = await detectionRulesClient.updateRule({

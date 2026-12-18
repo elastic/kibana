@@ -15,7 +15,10 @@ import {
   type DetectionRulesAuthz,
 } from '../../../../../common/detection_engine/rule_management/authz';
 import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
-import type { CheckOsqueryResponseActionAuthz } from '../../../../endpoint/services/actions/utils/rule_response_actions_validators';
+import type {
+  CheckOsqueryResponseActionAuthz,
+  CheckOsqueryResponseActionCapabilities,
+} from '../../../../endpoint/services/actions/utils/rule_response_actions_validators';
 import { validateRuleResponseActions } from '../../../../endpoint/services';
 import type { RuleAlertType, RuleParams } from '../../rule_schema';
 
@@ -34,6 +37,13 @@ interface CreateSecurityRuleParamsAuthorizerDeps {
   getOsqueryResponseActionsAuthzChecker?: (
     request: KibanaRequest
   ) => CheckOsqueryResponseActionAuthz;
+  /**
+   * Returns a request-scoped capability-only osquery checker for retained response actions.
+   * Optional; when omitted, retained osquery actions are not re-authorized here.
+   */
+  getOsqueryResponseActionsCapabilityChecker?: (
+    request: KibanaRequest
+  ) => CheckOsqueryResponseActionCapabilities;
 }
 
 /**
@@ -45,6 +55,7 @@ export const createSecurityRuleParamsAuthorizer = <TParams extends RuleParams>({
   endpointAppContextService,
   getRulesAuthz,
   getOsqueryResponseActionsAuthzChecker,
+  getOsqueryResponseActionsCapabilityChecker,
 }: CreateSecurityRuleParamsAuthorizerDeps): RuleTypeParamsAuthorizer<TParams> => ({
   authorize: async (params, { request, previousParams }) => {
     await authorizeResponseActions({
@@ -53,6 +64,7 @@ export const createSecurityRuleParamsAuthorizer = <TParams extends RuleParams>({
       request,
       endpointAppContextService,
       getOsqueryResponseActionsAuthzChecker,
+      getOsqueryResponseActionsCapabilityChecker,
     });
 
     await authorizeReadAuthParamFields({ params, previousParams, request, getRulesAuthz });
@@ -68,6 +80,7 @@ const authorizeResponseActions = async <TParams extends RuleParams>({
   request,
   endpointAppContextService,
   getOsqueryResponseActionsAuthzChecker,
+  getOsqueryResponseActionsCapabilityChecker,
 }: {
   params: TParams;
   previousParams: TParams | undefined;
@@ -76,6 +89,9 @@ const authorizeResponseActions = async <TParams extends RuleParams>({
   getOsqueryResponseActionsAuthzChecker?: (
     request: KibanaRequest
   ) => CheckOsqueryResponseActionAuthz;
+  getOsqueryResponseActionsCapabilityChecker?: (
+    request: KibanaRequest
+  ) => CheckOsqueryResponseActionCapabilities;
 }): Promise<void> => {
   const hasPayloadActions = (params.responseActions?.length ?? 0) > 0;
   const hasPreviousActions = (previousParams?.responseActions?.length ?? 0) > 0;
@@ -99,6 +115,7 @@ const authorizeResponseActions = async <TParams extends RuleParams>({
         ? ({ params: previousParams } as unknown as RuleAlertType)
         : null,
       checkOsqueryResponseActionAuthz: getOsqueryResponseActionsAuthzChecker?.(request),
+      checkOsqueryResponseActionCapabilities: getOsqueryResponseActionsCapabilityChecker?.(request),
     });
   } catch (err) {
     // Preserve the HTTP status code (403 for authz failures, 400 for invalid

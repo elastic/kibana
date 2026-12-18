@@ -413,5 +413,57 @@ describe('bulk actions validations', () => {
         })
       );
     });
+
+    // Dry run must mirror the live path and reject a bulk edit of a rule whose retained response
+    // actions the caller is not authorized for.
+    it('should throw USER_INSUFFICIENT_RULE_PRIVILEGES when response-action authz rejects', async () => {
+      const mlAuthz = createMockMlAuthz();
+      const rulesAuthz = getMockRulesAuthz();
+      const rule = getRuleMock(getQueryRuleParams());
+      const editActions: BulkActionEditPayload[] = [
+        { type: 'set_index_patterns', value: ['logs-*'] },
+      ];
+      const validateResponseActionsAuthz = jest
+        .fn()
+        .mockRejectedValue(
+          new DryRunError('not authorized', BulkActionsDryRunErrCodeEnum.MACHINE_LEARNING_AUTH, 403)
+        );
+
+      await expect(
+        dryRunValidateBulkEditRule({
+          rule,
+          edit: editActions,
+          mlAuthz,
+          rulesAuthz,
+          ruleCustomizationStatus,
+          validateResponseActionsAuthz,
+        })
+      ).rejects.toThrow(
+        expect.objectContaining({
+          errorCode: BulkActionsDryRunErrCodeEnum.USER_INSUFFICIENT_RULE_PRIVILEGES,
+        })
+      );
+      expect(validateResponseActionsAuthz).toHaveBeenCalledWith(rule);
+    });
+
+    it('should pass when response-action authz resolves', async () => {
+      const mlAuthz = createMockMlAuthz();
+      const rulesAuthz = getMockRulesAuthz();
+      const rule = getRuleMock(getQueryRuleParams());
+      const editActions: BulkActionEditPayload[] = [{ type: 'set_tags', value: ['x'] }];
+      const validateResponseActionsAuthz = jest.fn().mockResolvedValue(undefined);
+
+      await expect(
+        dryRunValidateBulkEditRule({
+          rule,
+          edit: editActions,
+          mlAuthz,
+          rulesAuthz,
+          ruleCustomizationStatus,
+          validateResponseActionsAuthz,
+        })
+      ).resolves.not.toThrow();
+      expect(validateResponseActionsAuthz).toHaveBeenCalledWith(rule);
+    });
   });
 });

@@ -10,7 +10,10 @@ import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { escapeQuotes } from '@kbn/es-query';
 import type { ParsedTechnicalFields } from '@kbn/rule-registry-plugin/common';
-import { isOsqueryResponseActionAuthorized } from './check_response_action_authz';
+import {
+  isOsqueryResponseActionAuthorized,
+  isOsqueryResponseActionCapabilityAuthorized,
+} from './check_response_action_authz';
 import { packSavedObjectType, savedQuerySavedObjectType } from '../../common/types';
 
 const SAVED_QUERY_ID = 'test-saved-query-id';
@@ -791,5 +794,84 @@ describe('isOsqueryResponseActionAuthorized', () => {
       const soClient = (coreStart.savedObjects.getScopedClient as jest.Mock).mock.results[0].value;
       expect(soClient.get).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('isOsqueryResponseActionCapabilityAuthorized (retained actions, capability-only)', () => {
+  let request: KibanaRequest;
+
+  const getScopedClient = jest.fn();
+
+  const coreWith = (capabilities: Record<string, boolean>): CoreStart =>
+    ({
+      capabilities: {
+        resolveCapabilities: jest.fn().mockResolvedValue({ osquery: capabilities }),
+      },
+      savedObjects: { getScopedClient },
+    }) as unknown as CoreStart;
+
+  beforeEach(() => {
+    request = httpServerMock.createKibanaRequest();
+    getScopedClient.mockClear();
+  });
+
+  it('authorizes a pack action when the caller can read packs', async () => {
+    const core = coreWith({ writeLiveQueries: false, runSavedQueries: true, readPacks: true });
+    await expect(
+      isOsqueryResponseActionCapabilityAuthorized(core, request, { pack_id: 'pack-1' })
+    ).resolves.toBe(true);
+  });
+
+  it('rejects a pack action when the caller cannot read packs', async () => {
+    const core = coreWith({ writeLiveQueries: true, runSavedQueries: true, readPacks: false });
+    await expect(
+      isOsqueryResponseActionCapabilityAuthorized(core, request, { pack_id: 'pack-1' })
+    ).resolves.toBe(false);
+  });
+
+  it('authorizes a saved-query action under runSavedQueries with readSavedQueries', async () => {
+    const core = coreWith({
+      writeLiveQueries: false,
+      runSavedQueries: true,
+      readSavedQueries: true,
+    });
+    await expect(
+      isOsqueryResponseActionCapabilityAuthorized(core, request, { saved_query_id: 'sq-1' })
+    ).resolves.toBe(true);
+  });
+
+  it('rejects a saved-query action without readSavedQueries', async () => {
+    const core = coreWith({
+      writeLiveQueries: false,
+      runSavedQueries: true,
+      readSavedQueries: false,
+    });
+    await expect(
+      isOsqueryResponseActionCapabilityAuthorized(core, request, { saved_query_id: 'sq-1' })
+    ).resolves.toBe(false);
+  });
+
+  it('authorizes an inline query action only with writeLiveQueries', async () => {
+    // Capabilities are cached per request, so use a fresh request for each assertion.
+    await expect(
+      isOsqueryResponseActionCapabilityAuthorized(
+        coreWith({ writeLiveQueries: true }),
+        httpServerMock.createKibanaRequest(),
+        { query: 'select 1;' }
+      )
+    ).resolves.toBe(true);
+    await expect(
+      isOsqueryResponseActionCapabilityAuthorized(
+        coreWith({ writeLiveQueries: false, runSavedQueries: true }),
+        httpServerMock.createKibanaRequest(),
+        { query: 'select 1;' }
+      )
+    ).resolves.toBe(false);
+  });
+
+  it('never resolves the referenced saved object (capability-only)', async () => {
+    const core = coreWith({ writeLiveQueries: false, runSavedQueries: true, readPacks: true });
+    await isOsqueryResponseActionCapabilityAuthorized(core, request, { pack_id: 'pack-1' });
+    expect(getScopedClient).not.toHaveBeenCalled();
   });
 });

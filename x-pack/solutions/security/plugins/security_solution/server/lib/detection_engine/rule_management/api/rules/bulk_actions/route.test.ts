@@ -1047,6 +1047,7 @@ describe('Perform bulk action route', () => {
 
       expect(validateRuleResponseActionsMock).toHaveBeenCalledWith({
         checkOsqueryResponseActionAuthz: expect.any(Function),
+        checkOsqueryResponseActionCapabilities: expect.any(Function),
         endpointAuthz: expect.any(Object),
         endpointService: expect.any(Object),
         spaceId: 'default',

@@ -161,6 +161,9 @@ export class RequestContextFactory implements IRequestContextFactory {
       getCheckOsqueryResponseActionAuthz: () => (params) =>
         plugins.osquery.checkResponseActionAuthz(request, params),
 
+      getCheckOsqueryResponseActionCapabilities: () => (params) =>
+        plugins.osquery.checkResponseActionCapabilities(request, params),
+
       getConfig: () => config,
 
       getFrameworkRequest: () => frameworkRequest,
