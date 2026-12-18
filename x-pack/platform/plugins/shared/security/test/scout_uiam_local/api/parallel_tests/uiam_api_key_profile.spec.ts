@@ -26,7 +26,12 @@ import { timeoutSignal } from '@kbn/std';
 import { lazySchema, z } from '@kbn/zod';
 
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../../../common/constants';
-import { COMMON_HEADERS, COMMON_UNSAFE_HEADERS, extractAttributeValue } from '../fixtures';
+import {
+  COMMON_HEADERS,
+  COMMON_UNSAFE_HEADERS,
+  extractAttributeValue,
+  UIAM_REVOCATION_TIMEOUT_MS,
+} from '../fixtures';
 
 const grantedKeySchema = lazySchema(() => z.object({ id: z.string(), key: z.string() }));
 
@@ -40,6 +45,17 @@ const invalidateKey = async (apiClient: ApiClientFixture, key: { id: string; key
     body: { id: key.id, authcScheme: 'ApiKey', credential: key.key },
   });
   expect(response).toHaveStatusCode(200);
+};
+
+/** Resolves the profile ID of a credential on a fake request, the way a background task does. */
+const resolveOnFakeRequest = async (apiClient: ApiClientFixture, authorization: string) => {
+  const response = await apiClient.post('test_endpoints/user_profile/fake_request_profile_id', {
+    headers: { ...COMMON_UNSAFE_HEADERS },
+    responseType: 'json',
+    body: { authorization },
+  });
+  expect(response).toHaveStatusCode(200);
+  return response.body;
 };
 
 // These compare against what Elasticsearch really created for the user when they logged in, not
@@ -127,6 +143,40 @@ apiTest.describe(
         } finally {
           await invalidateKey(apiClient, internalUiamApiKey);
         }
+      }
+    );
+
+    apiTest(
+      'stops resolving the profile on a fake request after the key is invalidated',
+      async ({ apiClient }) => {
+        const { cookie, accessToken } = await userSessionFactory();
+        const meResponse = await apiClient.get('internal/security/me', {
+          headers: { ...COMMON_HEADERS, Cookie: cookie },
+          responseType: 'json',
+        });
+        expect(meResponse).toHaveStatusCode(200);
+
+        const key = await grantUiamApiKey(accessToken);
+        const authorization = new HTTPAuthorizationHeader('ApiKey', key.key).toString();
+
+        try {
+          // Kibana keeps the creator of the key after this lookup.
+          expect(await resolveOnFakeRequest(apiClient, authorization)).toStrictEqual({
+            profileId: meResponse.body.profile_uid,
+          });
+        } finally {
+          await invalidateKey(apiClient, key);
+        }
+
+        // A fake request is not authenticated by Kibana, so the kept creator is used only after
+        // Elasticsearch accepts the key. UIAM applies the revocation asynchronously, so the result
+        // is polled. Kibana keeps the creator for 5 minutes, so the poll still fails if Kibana
+        // skips that check.
+        await expect
+          .poll(() => resolveOnFakeRequest(apiClient, authorization), {
+            timeout: UIAM_REVOCATION_TIMEOUT_MS,
+          })
+          .toStrictEqual({ profileId: null });
       }
     );
 
