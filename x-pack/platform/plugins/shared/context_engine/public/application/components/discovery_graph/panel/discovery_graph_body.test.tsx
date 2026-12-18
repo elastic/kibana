@@ -361,6 +361,7 @@ describe('DiscoveryGraphBody', () => {
       targetId: 'ki:target',
       targetGroupId: 'fact',
       label: 'Ref',
+      relation: 'about',
       destination: { typeId, kiNodeId },
     });
 

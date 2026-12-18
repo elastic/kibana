@@ -121,6 +121,7 @@ export const getKiEdges = (params: GetKiEdgesParams): DiscoveryEdge[] => {
       targetId: targetNode.id,
       targetGroupId: targetNode.groupId,
       label,
+      relation: connection.relation,
       destination: { typeId: resolvedTypeId, kiNodeId },
     });
   }

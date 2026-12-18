@@ -75,6 +75,8 @@ export interface DiscoveryEdge {
   targetGroupId: GroupId;
   /** Title of the referenced KI. */
   label: string;
+  /** Relationship type from the connections API, e.g. `hosts` or `about`. */
+  relation: string;
   /** Where a click goes: focus `typeId` and select the KI node `kiNodeId`. */
   destination: { typeId: string; kiNodeId: string };
 }

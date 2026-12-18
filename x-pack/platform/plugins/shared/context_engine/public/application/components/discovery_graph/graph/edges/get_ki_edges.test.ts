@@ -93,6 +93,7 @@ describe('getKiEdges', () => {
     expect(edges[0]?.targetId).toBe(targetId);
     expect(edges[0]?.targetGroupId).toBe('fact');
     expect(edges[0]?.label).toBe('Conn title');
+    expect(edges[0]?.relation).toBe('relates_to');
     expect(edges[0]?.destination).toEqual({ typeId: factTypeId, kiNodeId: targetId });
   });
 
