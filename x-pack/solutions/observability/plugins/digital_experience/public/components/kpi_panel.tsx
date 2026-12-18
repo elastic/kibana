@@ -28,7 +28,11 @@ import {
 export function KpiPanel({
   label,
   hint,
+  infoAction,
+  editAction,
+  footer,
   discoverAction,
+  alertAction,
   value,
   isEmpty = false,
   isLoading,
@@ -39,8 +43,16 @@ export function KpiPanel({
   label: string;
   /** How the value is calculated. */
   hint?: string;
+  /** A richer explanation, e.g. a popover, in place of `hint`. */
+  infoAction?: ReactNode;
+  /** A button that edits a setting the value depends on; none without it. */
+  editAction?: ReactNode;
+  /** A line under the change, e.g. the setting the value is computed with. */
+  footer?: ReactNode;
   /** A button that opens the events behind the value in Discover; none without it. */
   discoverAction?: ReactNode;
+  /** A button that creates an alert rule from this KPI; none without it. */
+  alertAction?: ReactNode;
   value: ReactNode;
   /** The value says there is none, e.g. not enough data: shown as a note, not as a number. */
   isEmpty?: boolean;
@@ -69,17 +81,33 @@ export function KpiPanel({
           }}
         >
           <EuiFlexGroup alignItems="flexStart" gutterSize="xs" responsive={false}>
-            <EuiFlexItem>
+            {/* Shrinks below its longest word, so a narrow tile wraps the label, not the icons out. */}
+            <EuiFlexItem css={{ minInlineSize: 0, overflowWrap: 'break-word' }}>
               <EuiText size="s" color="subdued">
                 {label}
               </EuiText>
             </EuiFlexItem>
+            {alertAction && (
+              <EuiFlexItem grow={false} css={iconCellCss}>
+                {alertAction}
+              </EuiFlexItem>
+            )}
             {discoverAction && (
               <EuiFlexItem grow={false} css={iconCellCss}>
                 {discoverAction}
               </EuiFlexItem>
             )}
-            {hint && (
+            {editAction && (
+              <EuiFlexItem grow={false} css={iconCellCss}>
+                {editAction}
+              </EuiFlexItem>
+            )}
+            {infoAction && (
+              <EuiFlexItem grow={false} css={iconCellCss}>
+                {infoAction}
+              </EuiFlexItem>
+            )}
+            {!infoAction && hint && (
               <EuiFlexItem grow={false} css={iconCellCss}>
                 <EuiIconTip
                   content={hint}
@@ -121,6 +149,7 @@ export function KpiPanel({
               {/* On one line whatever the width; a previous value too long for it is cut. */}
               {previous && <EuiFlexItem css={{ minInlineSize: 0 }}>{previous}</EuiFlexItem>}
             </EuiFlexGroup>
+            {footer}
           </div>
         </div>
       </EuiPanel>

@@ -28,11 +28,14 @@ The default export is the editor component. All props are documented on `ESQLEdi
 | `src/editor_footer/` | Footer: errors and warnings, history and starred queries, keyboard shortcuts |
 | `src/editor_menu/` | Editor menu and help popover |
 | `src/editor_visor/` | Quick search visor with natural-language input |
-| `src/comment_to_esql/` | Generate ES\|QL from a `//` comment; see its [README](src/comment_to_esql/README.md) |
+| `src/comment_to_esql/` | Generate ES\|QL from a `//` comment, and the review engine shared by all AI flows (`useReplaceReview`, `useReviewHost`); see its [README](src/comment_to_esql/README.md) |
 | `src/suggest_fix/` | AI suggested fix for query errors |
 | `src/resource_browser/` | Data source and field browser |
 | `src/lookup_join/` | Lookup index creation and editing for `LOOKUP JOIN` |
 | `src/save_as_view/` | Save a query as an ES\|QL view |
 | `src/query_heat/` | Per-command heat shown from query profile data |
 | `src/telemetry/` | Analytics events and the telemetry service |
+| `src/editor_actions/` | The editor's actions (history, visor, run a query, ...), shared with the menu so that a standalone `ESQLMenu` can use them |
+| `src/editor_messages.ts` | Parsing and filtering of errors and warnings, and the "no time field" warning |
+| `src/custom_editor_commands.ts` | Monaco commands and keybindings of the editor |
 | `src/restorable_state.ts` | State that survives remounting (history panel, resizable height) |

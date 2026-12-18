@@ -6,8 +6,10 @@
  */
 
 export const METRICS_EXEMPLARS_PLUGIN_ID = 'metricsExemplars';
-export const EXEMPLARS_OVERLAY_PROVIDER_ID = 'metricsExemplars.exemplars';
-export const EXEMPLARS_FEATURE_FLAG = 'observability.metricsExemplarsEnabled';
+export {
+  EXEMPLARS_FEATURE_FLAG,
+  EXEMPLARS_OVERLAY_PROVIDER_ID,
+} from '@kbn/metrics-exemplars-common';
 
 export const TIMESTAMP_COLUMN = '@timestamp';
 export const VALUE_COLUMN = 'value';
@@ -25,3 +27,8 @@ export const EXEMPLAR_FLYOUT_HISTORY_KEY = Symbol('metricsExemplarsFlyout');
 export const TRACE_OVERVIEW_TAB_ID = 'metrics_exemplars_trace_overview';
 /** Default doc viewer tab registered by the unifiedDocViewer plugin. */
 export const TABLE_TAB_ID = 'doc_view_table';
+
+/** Raise it to draw more exemplars, closer together on horizontal axis. */
+export const SLICE_COUNT = 8;
+/** Raise it to draw fewer exemplars, less apart on vertical axis. */
+export const SIGMA_MULTIPLIER = 2;

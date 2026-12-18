@@ -8,7 +8,7 @@
  */
 
 import type { DashboardApiDataInput } from '@kbn/as-code-dashboard-schema';
-import { spaceTest, tags } from '@kbn/scout';
+import { spaceTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
 type DashboardPanel = NonNullable<DashboardApiDataInput['panels']>[number];
@@ -70,9 +70,30 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
     messageTestSubj: 'dataSourceNotFoundMessage',
     expectedTexts: ['Data source not found', 'scout-missing-lookup'],
   },
+  {
+    state: 'an ES|QL panel where one of the data sources is missing',
+    panelTitle: 'Missing source next to an existing one',
+    // The missing name matches "logstash-*", which every viewer role can read. For a name the viewer
+    // can't read, Elasticsearch answers with a 403 instead of "index not found".
+    createPanel: esqlMetricPanel(
+      'FROM logstash-2015.09.22, logstash-scout-missing | STATS count = COUNT(*)'
+    ),
+    messageTestSubj: 'dataSourceNotFoundMessage',
+    expectedTexts: ['Data source not found', 'logstash-scout-missing'],
+  },
 ];
 
-spaceTest.describe('Panel messages (dashboard)', { tag: tags.deploymentAgnostic }, () => {
+// Local only: MKI runs with cross-project search, where Elasticsearch names only the first
+// missing FROM source and returns a 403 for names the viewer can't read.
+// Re-enable the test when https://github.com/elastic/esql-planning/issues/3167 is fixed.
+const LOCAL_TAGS = [
+  '@local-stateful-classic',
+  '@local-serverless-search',
+  '@local-serverless-observability_complete',
+  '@local-serverless-security_complete',
+];
+
+spaceTest.describe('Panel messages (dashboard)', { tag: LOCAL_TAGS }, () => {
   let dashboardId: string;
 
   spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {

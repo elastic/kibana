@@ -18,7 +18,10 @@ export interface ConnectorProbeTaskOutput {
   /** The assistant's final reply. */
   response?: string;
   conversation_id?: string;
+  /** The round's last trace, read by the per-trace evaluators. */
   traceId?: string;
+  /** Every trace of the round, so evaluators that sum over a run (cost) price all of it. */
+  traceIds?: string[];
   /** Wall-clock time of the `converse` call, which is the whole agent run. */
   duration_ms: number;
   tool_call_trajectory: TrajectoryStep[];

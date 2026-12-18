@@ -45,7 +45,7 @@ describe('AiIndexDataReadService', () => {
   const esqlQuery = jest.fn();
   const esClient = { esql: { query: esqlQuery } } as unknown as ElasticsearchClient;
   const auditLogger = { log: jest.fn() } as unknown as jest.Mocked<AuditLogger>;
-  const aiIndexService = { get: jest.fn(), list: jest.fn() };
+  const aiIndexService = { get: jest.fn(), list: jest.fn(), listByIds: jest.fn() };
   const logger = loggingSystemMock.createLogger();
   const isMemoryEnabled = jest.fn().mockResolvedValue(true);
   const service = new AiIndexDataReadService({
@@ -61,6 +61,7 @@ describe('AiIndexDataReadService', () => {
     esqlQuery.mockReset();
     auditLogger.log.mockReset();
     aiIndexService.get.mockReset();
+    aiIndexService.listByIds.mockReset();
     aiIndexService.list.mockReset();
     isMemoryEnabled.mockClear();
     describeAiIndexMock.mockReset();
@@ -250,6 +251,7 @@ describe('AiIndexDataReadService', () => {
       const result = await service.export('support', { userId: 'alice' });
 
       expect(result.asOf).toBe(snapshot.asOf);
+      expect(result.managed).toBe(false);
       expect((await result.items.next()).done).toBe(true);
       expect(aiIndexService.get).toHaveBeenCalledWith('support', 'marketing');
       expect(probeAiIndicesMock).toHaveBeenCalledWith({
@@ -374,18 +376,6 @@ describe('AiIndexDataReadService', () => {
       );
     });
 
-    it('narrows the registry to the requested ids before probing', async () => {
-      aiIndexService.list.mockResolvedValue(registry);
-      filterReadableAiIndicesMock.mockResolvedValue([registry[0]]);
-
-      const result = await service.list(['readable', 'not-registered']);
-
-      expect(filterReadableAiIndicesMock).toHaveBeenCalledWith(
-        expect.objectContaining({ aiIndices: [registry[0]] })
-      );
-      expect(result.map(({ id }) => id)).toEqual(['readable']);
-    });
-
     it('audit-logs failure and rethrows', async () => {
       aiIndexService.list.mockRejectedValue(new Error('boom'));
 
@@ -398,6 +388,95 @@ describe('AiIndexDataReadService', () => {
           error: { code: 'Error', message: 'boom' },
         })
       );
+    });
+  });
+
+  describe('listByIds', () => {
+    const withId = (id: string): AiIndexItem => ({ ...aiIndex, id });
+    const auditedGets = () =>
+      auditLogger.log.mock.calls.map(([event]) => ({
+        action: event?.event?.action,
+        id: event?.kibana?.saved_object?.id,
+        outcome: event?.event?.outcome,
+        error: event?.error?.code,
+      }));
+
+    it('returns the readable AI indices and audits a get of every requested id', async () => {
+      const [readable, notCreated, forbidden, closed] = [
+        'readable',
+        'not-created',
+        'forbidden',
+        'closed',
+      ].map(withId);
+      aiIndexService.listByIds.mockResolvedValue([readable, notCreated, forbidden, closed]);
+      probeAiIndicesMock.mockResolvedValue([
+        { aiIndex: readable },
+        { aiIndex: notCreated, missing: true },
+        { aiIndex: forbidden, failure: { reason: 'security_exception', privilege: true } },
+        { aiIndex: closed, failure: { reason: 'index_closed_exception', privilege: false } },
+      ]);
+      const ids = ['readable', 'not-created', 'forbidden', 'closed', 'unknown', 'unknown'];
+
+      const result = await service.listByIds(ids);
+
+      expect(aiIndexService.listByIds).toHaveBeenCalledWith(ids, 'marketing');
+      expect(aiIndexService.list).not.toHaveBeenCalled();
+      expect(probeAiIndicesMock).toHaveBeenCalledWith({
+        esClient,
+        aiIndices: [readable, notCreated, forbidden, closed],
+        logger,
+      });
+      expect(result).toEqual([readable, notCreated]);
+      expect(auditedGets()).toEqual([
+        {
+          action: 'ai_index_get',
+          id: 'unknown',
+          outcome: 'failure',
+          error: 'AiIndexNotFoundError',
+        },
+        { action: 'ai_index_get', id: 'readable', outcome: 'success', error: undefined },
+        { action: 'ai_index_get', id: 'not-created', outcome: 'success', error: undefined },
+        {
+          action: 'ai_index_get',
+          id: 'forbidden',
+          outcome: 'failure',
+          error: 'AiIndexNotReadableError',
+        },
+        { action: 'ai_index_get', id: 'closed', outcome: 'failure', error: 'Error' },
+      ]);
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Failed attempt to access AI index [id=closed]',
+          error: {
+            code: 'Error',
+            message: "AI index 'closed' is not available: index_closed_exception",
+          },
+        })
+      );
+    });
+
+    it('audits one failure without an id and rethrows when the lookup fails', async () => {
+      aiIndexService.listByIds.mockRejectedValue(new Error('boom'));
+
+      await expect(service.listByIds(['readable'])).rejects.toThrow('boom');
+
+      expect(probeAiIndicesMock).not.toHaveBeenCalled();
+      expect(auditedGets()).toEqual([
+        { action: 'ai_index_get', id: undefined, outcome: 'failure', error: 'Error' },
+      ]);
+    });
+
+    it('audits one failure without an id and rethrows when the probe is refused outright', async () => {
+      aiIndexService.listByIds.mockResolvedValue([withId('readable')]);
+      probeAiIndicesMock.mockRejectedValue(new Error('security_exception'));
+
+      await expect(service.listByIds(['readable', 'unknown'])).rejects.toThrow(
+        'security_exception'
+      );
+
+      expect(auditedGets()).toEqual([
+        { action: 'ai_index_get', id: undefined, outcome: 'failure', error: 'Error' },
+      ]);
     });
   });
 

@@ -6,14 +6,17 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../../common/apdex';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
+import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import { p75Of, sumOf } from '../../../lib/helpers/aggregations';
 import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
 import { MAX_ENVIRONMENTS } from '../../../lib/constants';
 import { summedVitalAggs } from '../../../lib/helpers/web_vitals';
-import { sessionOverlapFilters } from '../../sessions/list_sessions';
+import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
 import { MAX_APPLICATIONS_PER_SOURCE, MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
 
 export interface SearchParams {
@@ -22,9 +25,48 @@ export interface SearchParams {
   /** Only this environment's data when set. */
   environment?: string;
   histogram: HistogramParams;
+  /** The index expressions the summaries are read from. */
+  indices: DigitalExperienceIndices;
+  /** The Apdex threshold of each application. */
+  apdexThresholdOf: ApdexThresholdResolver;
 }
 
 const ENVIRONMENT_FIELD = 'environment';
+
+/** The key of the experience aggregation of the applications with a saved threshold `thresholdMs`. */
+export const savedExperienceAggregationKey = (thresholdMs: number): `savedExperience_${number}` =>
+  `savedExperience_${thresholdMs}`;
+
+/**
+ * The session ratings of the applications with a saved Apdex threshold, which rates their sessions:
+ * per distinct threshold, a bucket per application that saved it and has sessions in the range.
+ * Asked for once per saved application rather than under every application, so the buckets are
+ * bounded by the services with sessions in the range, not by every saved setting.
+ */
+const savedExperienceAggregations = ({ savedThresholds }: ApdexThresholdResolver) => {
+  const servicesByThreshold = new Map<number, string[]>();
+  for (const [serviceName, thresholdMs] of savedThresholds) {
+    const serviceNames = servicesByThreshold.get(thresholdMs);
+    if (serviceNames) {
+      serviceNames.push(serviceName);
+    } else {
+      servicesByThreshold.set(thresholdMs, [serviceName]);
+    }
+  }
+  return Object.fromEntries(
+    [...servicesByThreshold].map(([thresholdMs, serviceNames]) => [
+      savedExperienceAggregationKey(thresholdMs),
+      {
+        terms: {
+          field: 'service.name',
+          include: serviceNames,
+          size: serviceNames.length,
+        },
+        aggs: { experience: webExperienceAggregation(thresholdMs) },
+      },
+    ])
+  );
+};
 
 type SessionsSearchRequest = estypes.SearchRequest & {
   index: string;
@@ -45,11 +87,12 @@ const applicationsTerms = {
 const overlappingSessions = ({
   start,
   end,
+  indices,
   filters = [],
-}: Pick<SearchParams, 'start' | 'end'> & {
+}: Pick<SearchParams, 'start' | 'end' | 'indices'> & {
   filters?: estypes.QueryDslQueryContainer[];
 }): SessionsSearchRequest => ({
-  index: SESSIONS_INDEX_PATTERN,
+  index: indices.browserSessions,
   size: 0,
   track_total_hits: false,
   // Before sessions are set up there is no index: no applications, which the app explains.
@@ -81,13 +124,15 @@ export const sessionsSearch = ({
   end,
   environment,
   histogram,
+  indices,
+  apdexThresholdOf,
 }: SearchParams): SessionsSearchRequest => {
   const startedInRange: estypes.QueryDslQueryContainer = {
     range: { start_time: { gte: new Date(start).toISOString() } },
   };
 
   return {
-    ...overlappingSessions({ start, end }),
+    ...overlappingSessions({ start, end, indices }),
     aggs: {
       // Every environment for the picker, whatever the selected one.
       environments: { terms: { field: ENVIRONMENT_FIELD, size: MAX_ENVIRONMENTS } },
@@ -111,9 +156,12 @@ export const sessionsSearch = ({
               cls: summedVitalAggs(CORE_WEB_VITAL.cls),
               fcp: summedVitalAggs(CORE_WEB_VITAL.fcp),
               ttfb: summedVitalAggs(CORE_WEB_VITAL.ttfb),
+              // At the default T: an application with its own T reads `savedExperience_<T>` instead.
+              experience: webExperienceAggregation(DEFAULT_APDEX_THRESHOLD_MS),
               lastSeen: { max: { field: 'end_time' } },
             },
           },
+          ...savedExperienceAggregations(apdexThresholdOf),
           // Only the sessions that started in the range are bucketed: a bucket holds them from its
           // start, so an overlapping session that started in the first bucket but before the
           // range would count as having started in it.
@@ -143,10 +191,12 @@ export const sessionsVitalsSearch = ({
   start,
   end,
   environment,
-}: Omit<SearchParams, 'histogram'>): SessionsSearchRequest => ({
+  indices,
+}: Omit<SearchParams, 'histogram' | 'apdexThresholdOf'>): SessionsSearchRequest => ({
   ...overlappingSessions({
     start,
     end,
+    indices,
     filters: [environmentFilter([ENVIRONMENT_FIELD], environment)],
   }),
   aggs: {

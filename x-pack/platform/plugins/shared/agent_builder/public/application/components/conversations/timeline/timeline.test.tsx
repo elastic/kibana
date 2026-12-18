@@ -11,12 +11,34 @@ import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
 import type { TimelineItem } from './types';
 import { createUserMessageEvent } from './items/user_message_event.factory';
 import { createAttachmentAddedEvent } from './items/attachment_added_event.factory';
+import {
+  createThreadCreatedEvent,
+  createThreadSummary,
+} from './items/thread_created_event.factory';
 import { createAttachmentItem, createCustomEventItem } from './items/timeline_item.factory';
 import { Timeline } from './timeline';
 
 jest.mock('./items/user_message_event', () => ({ UserMessageEvent: () => null }));
 jest.mock('./thread_started_divider', () => ({
   ThreadStartedDivider: () => <div data-test-subj="threadStartedDivider" />,
+}));
+jest.mock('./items/thread_created_event', () => ({
+  ThreadCreatedEvent: ({
+    event,
+    summary,
+    isSummaryLoading,
+  }: {
+    event: { data: { conversation_id: string } };
+    summary?: { title: string };
+    isSummaryLoading?: boolean;
+  }) => (
+    <div
+      data-test-subj="threadCreatedEvent"
+      data-thread-id={event.data.conversation_id}
+      data-summary-title={summary?.title ?? ''}
+      data-summary-loading={String(Boolean(isSummaryLoading))}
+    />
+  ),
 }));
 jest.mock('./items/attachment_event', () => ({
   AttachmentEvent: () => <div data-test-subj="attachmentEvent" />,
@@ -166,6 +188,61 @@ describe('Timeline', () => {
     });
   });
 
+  describe('thread created card', () => {
+    it('renders the card for its thread without a date divider of its own', () => {
+      const { container } = render(
+        <Timeline
+          items={[
+            {
+              kind: 'userMessage',
+              key: 'u1',
+              event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-01T09:00:00.000Z' }),
+            },
+            {
+              kind: 'threadCreated',
+              key: 'thread-created-1',
+              event: createThreadCreatedEvent({ created_at: '2025-01-02T09:00:00.000Z' }),
+            },
+          ]}
+        />
+      );
+
+      const children = Array.from(container.querySelector('.euiFlexGroup')!.children);
+      expect(
+        children.map((el) =>
+          el.getAttribute('role') === 'separator'
+            ? 'divider'
+            : el.getAttribute('data-timeline-item-key')
+        )
+      ).toEqual(['u1', 'thread-created-1']);
+      expect(screen.getByTestId('threadCreatedEvent')).toHaveAttribute(
+        'data-thread-id',
+        'thread-1'
+      );
+    });
+
+    it('passes the matching thread summary and loading flag to the card', () => {
+      const summary = createThreadSummary({ id: 'thread-1', title: 'Log spike' });
+      render(
+        <Timeline
+          items={[
+            {
+              kind: 'threadCreated',
+              key: 'thread-created-1',
+              event: createThreadCreatedEvent(),
+            },
+          ]}
+          threadSummaries={new Map([[summary.id, summary]])}
+          isThreadSummariesLoading={false}
+        />
+      );
+
+      const card = screen.getByTestId('threadCreatedEvent');
+      expect(card).toHaveAttribute('data-summary-title', 'Log spike');
+      expect(card).toHaveAttribute('data-summary-loading', 'false');
+    });
+  });
+
   describe('date dividers', () => {
     const message = (id: string, createdAt: string): TimelineItem => ({
       kind: 'userMessage',
@@ -180,7 +257,7 @@ describe('Timeline', () => {
       steps: [],
     });
 
-    it('draws one divider for items on the same day', () => {
+    it('draws no divider for items on the same day', () => {
       render(
         <Timeline
           items={[
@@ -191,7 +268,7 @@ describe('Timeline', () => {
         />
       );
 
-      expect(screen.getAllByRole('separator')).toHaveLength(1);
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });
 
     it('draws a divider above the first item of each new day', () => {
@@ -212,22 +289,35 @@ describe('Timeline', () => {
           ? 'divider'
           : el.getAttribute('data-timeline-item-key')
       );
-      expect(kinds).toEqual(['divider', 'u1', 't1', 'divider', 'u2', 't2']);
+      expect(kinds).toEqual(['u1', 't1', 'divider', 'u2', 't2']);
     });
 
     it('labels a message sent now as today', () => {
-      render(<Timeline items={[message('u1', new Date().toISOString())]} />);
+      render(
+        <Timeline
+          items={[
+            message('u1', '2025-01-01T09:00:00.000Z'),
+            message('u2', new Date().toISOString()),
+          ]}
+        />
+      );
 
       expect(screen.getByRole('separator')).toHaveAttribute('aria-label', 'Today');
     });
 
-    it('dates an attachment item by its event', () => {
+    it('draws no divider before a reply or an attachment, even on a new day', () => {
       const attachment = createAttachmentItem({
         key: 'a1',
         event: createAttachmentAddedEvent({ id: 'a1', created_at: '2025-01-02T09:00:00.000Z' }),
       });
       const { container } = render(
-        <Timeline items={[message('u1', '2025-01-01T09:00:00.000Z'), attachment]} />
+        <Timeline
+          items={[
+            message('u1', '2025-01-01T09:00:00.000Z'),
+            attachment,
+            turn('t1', '2025-01-03T09:00:00.000Z'),
+          ]}
+        />
       );
 
       const children = Array.from(container.querySelector('.euiFlexGroup')!.children);
@@ -236,7 +326,21 @@ describe('Timeline', () => {
           ? 'divider'
           : el.getAttribute('data-timeline-item-key')
       );
-      expect(kinds).toEqual(['divider', 'u1', 'divider', 'a1']);
+      expect(kinds).toEqual(['u1', 'a1', 't1']);
+    });
+
+    it('compares a message with the previous person message, not with the replies between', () => {
+      render(
+        <Timeline
+          items={[
+            message('u1', '2025-01-01T09:00:00.000Z'),
+            turn('t1', '2025-01-02T09:00:00.000Z'),
+            message('u2', '2025-01-01T17:00:00.000Z'),
+          ]}
+        />
+      );
+
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });
   });
 });

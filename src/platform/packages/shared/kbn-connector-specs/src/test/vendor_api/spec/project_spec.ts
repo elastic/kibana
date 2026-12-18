@@ -8,18 +8,20 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import { AWS_JSON_EXTENSION, convertSwagger2 } from '@kbn/connector-emulate';
-import type { JsonObject } from '../json_pointer';
+import { AWS_JSON_EXTENSION } from '@kbn/connector-emulate';
+import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
+import type { JsonObject } from './json_pointer';
+import { PATH_MAPS } from './openapi_paths';
 import {
   forEachRef,
   getAtTokens,
-  isJsonObject,
   localRefToPointer,
   resolvePathItem,
   setAtTokens,
   toPointer,
   toTokens,
-} from '../json_pointer';
+} from './json_pointer';
+import { isRecord } from '../../../lib/is_record';
 
 /** An operation to keep: its lowercase method and path template. */
 export interface ProjectedOperation {
@@ -85,11 +87,11 @@ const PATH_ITEM_KEYS = new Set(['parameters', 'servers', '$ref']);
  * Removes documentation and `x-` extensions other than pagination ones from spec objects,
  * keeping names and literal values.
  */
-export const normalizeSpecNode = (value: unknown, isNameMap = false): unknown => {
+const normalizeSpecNode = (value: unknown, isNameMap = false): unknown => {
   if (Array.isArray(value)) {
     return value.map((item) => normalizeSpecNode(item));
   }
-  if (!isJsonObject(value)) {
+  if (!isRecord(value)) {
     return value;
   }
   const result: JsonObject = {};
@@ -102,15 +104,11 @@ export const normalizeSpecNode = (value: unknown, isNameMap = false): unknown =>
       // Requirements are keyed by scheme names, which may start with `x-`.
       result[key] = child.map((requirement) => normalizeSpecNode(requirement, true));
     } else if (!STRIPPED_KEYWORDS.has(key) && !key.startsWith('x-')) {
-      result[key] = normalizeSpecNode(child, NAME_MAPS.has(key) && isJsonObject(child));
+      result[key] = normalizeSpecNode(child, NAME_MAPS.has(key) && isRecord(child));
     }
   }
   return result;
 };
-
-// AutoRest's `x-ms-paths` holds operations whose keys add fixed query parameters, such as Azure
-// Blob Storage's `/?comp=list`; the emulator routes them like `paths`.
-const PATH_MAPS = ['paths', 'x-ms-paths'] as const;
 
 const pickPaths = (
   document: OpenApiDocument,
@@ -120,9 +118,9 @@ const pickPaths = (
   const paths = document[pathMap];
   const picked: JsonObject = {};
   for (const { method, path } of operations) {
-    const item = resolvePathItem(document, isJsonObject(paths) ? paths[path] : undefined);
-    if (isJsonObject(item) && isJsonObject(item[method])) {
-      const kept = isJsonObject(picked[path])
+    const item = resolvePathItem(document, isRecord(paths) ? paths[path] : undefined);
+    if (isRecord(item) && isRecord(item[method])) {
+      const kept = isRecord(picked[path])
         ? (picked[path] as JsonObject)
         : Object.fromEntries(Object.entries(item).filter(([key]) => PATH_ITEM_KEYS.has(key)));
       picked[path] = { ...kept, [method]: item[method] };
@@ -133,7 +131,7 @@ const pickPaths = (
 
 const securitySchemeNames = (requirements: unknown): string[] =>
   Array.isArray(requirements)
-    ? requirements.flatMap((r) => (isJsonObject(r) ? Object.keys(r) : []))
+    ? requirements.flatMap((r) => (isRecord(r) ? Object.keys(r) : []))
     : [];
 
 // Refs into components keep the whole component, so refs into its parts keep resolving.
@@ -151,6 +149,47 @@ const mappingTargetTokens = (target: string): string[] | undefined => {
   return target.includes('/') ? undefined : ['components', 'schemas', target];
 };
 
+// Microsoft Graph marks the properties that link to other entities, which it returns only when
+// a request names them in `$expand`. Most of Graph is reachable through them.
+const NAVIGATION_PROPERTY = 'x-ms-navigationProperty';
+
+/**
+ * Leaves out the navigation properties of schemas, other than those named in `expanded`, so a
+ * snapshot keeps what responses carry rather than everything they could link to.
+ */
+const withoutNavigationProperties = (
+  value: unknown,
+  expanded: ReadonlySet<string>,
+  isNameMap = false
+): unknown => {
+  if (Array.isArray(value)) {
+    return value.map((item) => withoutNavigationProperties(item, expanded));
+  }
+  if (!isRecord(value)) {
+    return value;
+  }
+  const result: JsonObject = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (isNameMap) {
+      result[key] = withoutNavigationProperties(child, expanded);
+    } else if (LITERAL_KEYWORDS.has(key)) {
+      result[key] = child;
+    } else if (key === 'properties' && isRecord(child)) {
+      result[key] = Object.fromEntries(
+        Object.entries(child)
+          .filter(
+            ([name, property]) =>
+              !isRecord(property) || property[NAVIGATION_PROPERTY] !== true || expanded.has(name)
+          )
+          .map(([name, property]) => [name, withoutNavigationProperties(property, expanded)])
+      );
+    } else {
+      result[key] = withoutNavigationProperties(child, expanded, NAME_MAPS.has(key));
+    }
+  }
+  return result;
+};
+
 /**
  * Drops the `discriminator.mapping` entries that name a schema the projection left out. Mapping
  * values are plain strings, so keeping what they name isn't part of following `$ref`s, and
@@ -163,7 +202,7 @@ const pruneDiscriminatorMappings = (projected: JsonObject): void => {
       value.forEach((item) => visit(item));
       return;
     }
-    if (!isJsonObject(value)) {
+    if (!isRecord(value)) {
       return;
     }
     if (isNameMap) {
@@ -172,7 +211,7 @@ const pruneDiscriminatorMappings = (projected: JsonObject): void => {
       return;
     }
     const { discriminator } = value;
-    if (isJsonObject(discriminator) && isJsonObject(discriminator.mapping)) {
+    if (isRecord(discriminator) && isRecord(discriminator.mapping)) {
       const { mapping } = discriminator;
       for (const [name, target] of Object.entries(mapping)) {
         const tokens = typeof target === 'string' ? mappingTargetTokens(target) : undefined;
@@ -200,27 +239,33 @@ const pruneDiscriminatorMappings = (projected: JsonObject): void => {
  * they reference, directly or through other components. Documentation, examples, `x-`
  * extensions other than pagination ones and `info` other than the title are left out, so the
  * result only changes when the contract does. `refs` keeps more components, e.g. those that an
- * overlay applied to the result references.
+ * overlay applied to the result references. Microsoft Graph's navigation properties are left out
+ * unless `expanded` names them, as requests that don't `$expand` them get none back.
  */
 export const projectSpec = (
   source: OpenApiDocument,
   operations: readonly ProjectedOperation[],
-  refs: readonly string[] = []
+  refs: readonly string[] = [],
+  expanded: readonly string[] = []
 ): OpenApiDocument => {
   const document = source.swagger === '2.0' ? convertSwagger2(source) : source;
+  // Applied to the parts kept rather than to the whole document, which may be large.
+  const expandedNames = new Set(expanded);
+  const withoutUnexpanded = (value: unknown, isNameMap = false) =>
+    withoutNavigationProperties(value, expandedNames, isNameMap);
   const { openapi, jsonSchemaDialect, info, servers, security } = document;
   const projected = normalizeSpecNode({
     openapi,
     ...(jsonSchemaDialect === undefined ? {} : { jsonSchemaDialect }),
-    info: { title: isJsonObject(info) ? info.title : undefined },
+    info: { title: isRecord(info) ? info.title : undefined },
     ...(servers === undefined ? {} : { servers }),
     ...(security === undefined ? {} : { security }),
-    paths: pickPaths(document, operations, 'paths'),
+    paths: withoutUnexpanded(pickPaths(document, operations, 'paths'), true),
   }) as JsonObject;
   // Added after normalizing, which drops `x-` keys; left out when empty, as in most specs.
   const msPaths = pickPaths(document, operations, 'x-ms-paths');
   if (Object.keys(msPaths).length > 0) {
-    projected['x-ms-paths'] = normalizeSpecNode(msPaths, true);
+    projected['x-ms-paths'] = normalizeSpecNode(withoutUnexpanded(msPaths, true), true);
   }
   // Converted awsJson models are served by `X-Amz-Target`, which this marks.
   const awsJson = document[AWS_JSON_EXTENSION];
@@ -237,7 +282,7 @@ export const projectSpec = (
       return;
     }
     kept.add(pointer);
-    const normalized = normalizeSpecNode(target);
+    const normalized = normalizeSpecNode(withoutUnexpanded(target));
     setAtTokens(projected, tokens, normalized);
     queue.push(normalized);
   };
@@ -245,11 +290,11 @@ export const projectSpec = (
   const schemeNames = new Set(securitySchemeNames(security));
   const pathItems = PATH_MAPS.flatMap((pathMap) => {
     const items = projected[pathMap];
-    return isJsonObject(items) ? Object.values(items) : [];
+    return isRecord(items) ? Object.values(items) : [];
   });
   for (const item of pathItems) {
     for (const operation of Object.values(item as JsonObject)) {
-      if (isJsonObject(operation)) {
+      if (isRecord(operation)) {
         securitySchemeNames(operation.security).forEach((name) => schemeNames.add(name));
       }
     }

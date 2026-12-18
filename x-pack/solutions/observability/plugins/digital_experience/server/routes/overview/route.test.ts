@@ -5,21 +5,33 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encode } from '@kbn/rison';
+import { LOCAL_INDICES } from '../../../common/indices';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
-import type { ApplicationOverviewResponse } from '../../../common/types/overview';
+import type {
+  ApplicationOverviewResponse,
+  ApplicationTrendSourceResponse,
+} from '../../../common/types/overview';
+import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
+import { getSummariesReach } from '../../services/sessions/summaries_reach';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
 import {
   APPLICATION_OVERVIEW_ENDPOINT,
   APPLICATION_OVERVIEW_KPIS_ENDPOINT,
+  APPLICATION_TREND_SOURCE_ENDPOINT,
   overviewRouteRepository,
 } from './route';
 
+jest.mock('../../lib/apdex/apdex_thresholds', () => ({
+  getApdexThreshold: jest.fn().mockResolvedValue({ thresholdMs: 3000, isDefault: true }),
+}));
 jest.mock('./otel/get_otel_overview');
 jest.mock('./otel/get_otel_overview_kpis');
+jest.mock('../../services/sessions/summaries_reach');
 
 const mockedOtel = jest.mocked(getOtelOverview);
 
@@ -32,37 +44,71 @@ const RESPONSE = {
 } as unknown as ApplicationOverviewResponse;
 
 const esClient = { search: jest.fn() };
+const SO_CLIENT = { get: jest.fn() };
+
+const REACH = {
+  until: Date.parse(END),
+  lagThresholdMs: 300_000,
+  from: Date.parse(START),
+  summarizedFrom: null,
+};
+
+/** A request context of a space whose settings select every remote cluster. */
+const remoteClustersCore = () => ({
+  elasticsearch: {
+    client: {
+      asCurrentUser: esClient,
+      asInternalUser: { cluster: { remoteInfo: jest.fn().mockResolvedValue({}) } },
+    },
+  },
+  savedObjects: {
+    client: {
+      get: jest.fn().mockResolvedValue({
+        attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+      }),
+    },
+  },
+  featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+});
+
+const withSummaries = { getSessionsServices: async () => ({ taskManager: {} }) };
 
 const include = (...values: string[]) => values.map((value) => ({ value, exclude: false }));
 const exclude = (...values: string[]) => values.map((value) => ({ value, exclude: true }));
 
 const runHandler = ({
+  endpoint = APPLICATION_OVERVIEW_ENDPOINT,
   serviceName = 'shop',
   query = { start: START, end: END },
+  core = {
+    elasticsearch: { client: { asCurrentUser: esClient } },
+    savedObjects: { client: SO_CLIENT },
+    featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+  },
+  sessionsServices = { getSessionsServices: async () => ({ taskManager: undefined }) },
 }: {
+  endpoint?: typeof APPLICATION_OVERVIEW_ENDPOINT | typeof APPLICATION_TREND_SOURCE_ENDPOINT;
+  core?: object;
+  sessionsServices?: { getSessionsServices: () => Promise<{ taskManager: unknown }> };
   serviceName?: string;
   // As the schema parses it: the percentile is a number by now, and the time zone defaults to UTC.
   query?: { start: string; end: string; environment?: string; percentile?: number } & Partial<
     Record<'filters' | 'kuery' | 'timeZone', string>
   >;
 } = {}) => {
-  const handler = overviewRouteRepository[APPLICATION_OVERVIEW_ENDPOINT].handler as unknown as (
+  const handler = overviewRouteRepository[endpoint].handler as unknown as (
     resources: unknown
-  ) => Promise<ApplicationOverviewResponse>;
+  ) => Promise<ApplicationOverviewResponse | ApplicationTrendSourceResponse>;
   return handler({
     params: { path: { serviceName }, query: { timeZone: 'UTC', ...query } },
-    context: {
-      core: Promise.resolve({
-        elasticsearch: { client: { asCurrentUser: esClient } },
-        featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
-      }),
-    },
+    context: { core: Promise.resolve(core) },
     request: { events: { aborted$: NEVER } },
     plugins: {},
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
-    getSessionsServices: async () => ({ taskManager: undefined }),
+    isCrossProjectSearch: () => false,
+    ...sessionsServices,
   });
 };
 
@@ -92,6 +138,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
   beforeEach(() => {
     jest.clearAllMocks();
     mockedOtel.mockResolvedValue(RESPONSE);
+    jest.mocked(getSummariesReach).mockResolvedValue(null);
   });
 
   it('searches the requested application with the current user and returns its Overview', async () => {
@@ -102,10 +149,42 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     );
   });
 
+  it('computes the trend with the target read on this request', async () => {
+    const saved = { thresholdMs: 2000, isDefault: false };
+    jest.mocked(getApdexThreshold).mockResolvedValueOnce(saved);
+
+    await runHandler();
+
+    expect(getApdexThreshold).toHaveBeenCalledWith(SO_CLIENT, 'shop');
+    expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ apdexThreshold: saved }));
+  });
+
   it('reads the events alone when Task Manager is not there to tell how far the summaries reach', async () => {
     await runHandler();
 
     expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ summaries: null }));
+  });
+
+  it('reads the summaries as far as this cluster summaries task reaches', async () => {
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+
+    await runHandler({ sessionsServices: withSummaries });
+
+    expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ summaries: REACH }));
+  });
+
+  it("reads the events when remote clusters are searched, as this cluster's task says nothing of theirs", async () => {
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+
+    await runHandler({ core: remoteClustersCore(), sessionsServices: withSummaries });
+
+    expect(mockedOtel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        summaries: null,
+        indices: expect.objectContaining({ remoteClusters: ['*'] }),
+      })
+    );
+    expect(getSummariesReach).not.toHaveBeenCalled();
   });
 
   it('converts the ISO range to epoch milliseconds and passes an abort signal', async () => {
@@ -339,6 +418,120 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
   });
 });
 
+describe('GET /internal/digital_experience/applications/{serviceName}/overview/trend-source', () => {
+  const start = '2020-10-20T13:00:00.000Z';
+  const range = { start, end: END };
+  const reach = { ...REACH, summarizedFrom: Date.parse(start) };
+  const checkSource = (query = range, core?: object) =>
+    runHandler({
+      endpoint: APPLICATION_TREND_SOURCE_ENDPOINT,
+      query,
+      core,
+      sessionsServices: withSummaries,
+    });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getSummariesReach).mockResolvedValue(reach);
+    esClient.search.mockResolvedValue({ hits: { hits: [{}] } });
+  });
+
+  it('requires the same privileges as the Overview', () => {
+    expect(overviewRouteRepository[APPLICATION_TREND_SOURCE_ENDPOINT].security).toEqual(
+      overviewRouteRepository[APPLICATION_OVERVIEW_ENDPOINT].security
+    );
+  });
+
+  it('checks one matching session in retained history and gives Lens the scope without the range', async () => {
+    const query = {
+      ...range,
+      environment: 'staging',
+      filters: encodeOverviewFilters({ browser: include('Firefox'), os: exclude('Linux') }),
+    };
+    const scope = {
+      bool: {
+        filter: [
+          { term: { 'service.name': 'shop' } },
+          { bool: { should: [{ term: { environment: 'staging' } }], minimum_should_match: 1 } },
+          { terms: { 'user_agent.browser': ['Firefox'] } },
+          { bool: { must_not: [{ terms: { 'user_agent.os': ['Linux'] } }] } },
+        ],
+      },
+    };
+    await expect(checkSource(query)).resolves.toEqual({ summariesQuery: scope });
+    expect(esClient.search).toHaveBeenCalledTimes(1);
+    const [[request, options]] = esClient.search.mock.calls;
+    expect(request).toMatchObject({
+      index: LOCAL_INDICES.browserSessions,
+      size: 1,
+      terminate_after: 1,
+      _source: false,
+      track_total_hits: false,
+      allow_partial_search_results: false,
+      query: {
+        bool: {
+          filter: [
+            scope,
+            { range: { start_time: { gte: Date.parse(start), lte: Date.parse(END) } } },
+          ],
+        },
+      },
+    });
+    expect(request.aggs).toBeUndefined();
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each([
+    { start: START, end: END },
+    { ...range, kuery: 'user.id: test' },
+    { ...range, filters: encodeOverviewFilters({ pageUrl: include('/') }) },
+    { ...range, filters: encodeOverviewFilters({ pageContains: exclude('/shop') }) },
+  ])('skips summaries for event-only queries %j', async (query) => {
+    await expect(checkSource(query)).resolves.toEqual({ summariesQuery: null });
+    expect(getSummariesReach).not.toHaveBeenCalled();
+    expect(esClient.search).not.toHaveBeenCalled();
+  });
+
+  it('skips local summaries for remote searches', async () => {
+    await expect(checkSource(range, remoteClustersCore())).resolves.toEqual({
+      summariesQuery: null,
+    });
+    expect(getSummariesReach).not.toHaveBeenCalled();
+    expect(esClient.search).not.toHaveBeenCalled();
+  });
+
+  it.each([null, REACH, { ...reach, until: Date.parse(START) - 2 * 86400000 }])(
+    'skips summaries when retention or the checkpoint does not cover the range: %j',
+    async (summaries) => {
+      jest.mocked(getSummariesReach).mockResolvedValue(summaries);
+      await expect(checkSource()).resolves.toEqual({ summariesQuery: null });
+      expect(esClient.search).not.toHaveBeenCalled();
+    }
+  );
+
+  it('uses events if the scope has no summaries or the current user cannot read them', async () => {
+    esClient.search.mockResolvedValueOnce({ hits: { hits: [] } });
+    await expect(checkSource()).resolves.toEqual({ summariesQuery: null });
+    esClient.search.mockRejectedValueOnce(
+      new errors.ResponseError({
+        statusCode: 403,
+        body: { error: { type: 'security_exception', reason: 'unauthorized' } },
+        headers: {},
+        meta: {} as never,
+        warnings: [],
+      })
+    );
+    await expect(checkSource()).resolves.toEqual({ summariesQuery: null });
+  });
+
+  it('does not mistake a failed lookup for missing summaries', async () => {
+    esClient.search.mockRejectedValueOnce(new Error('search failed'));
+    await expect(checkSource()).rejects.toMatchObject({ output: { statusCode: 500 } });
+    esClient.search.mockResolvedValueOnce({ hits: { hits: [] }, timed_out: true });
+    await expect(checkSource()).rejects.toMatchObject({ output: { statusCode: 500 } });
+  });
+});
+
 describe('GET /internal/digital_experience/applications/{serviceName}/overview/kpis', () => {
   const route = overviewRouteRepository[APPLICATION_OVERVIEW_KPIS_ENDPOINT];
   const kpisQuerySchema = () =>
@@ -355,6 +548,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(getOtelOverviewKpis).mockResolvedValue({} as never);
+    jest.mocked(getSummariesReach).mockResolvedValue(null);
   });
 
   it('searches with the filters, the KQL and the percentile of the Overview', async () => {
@@ -377,10 +571,12 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
         core: Promise.resolve({
           elasticsearch: { client: { asCurrentUser: esClient } },
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+          savedObjects: { client: SO_CLIENT },
         }),
       },
       request: { events: { aborted$: NEVER } },
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
       getSessionsServices: async () => ({ taskManager: undefined }),
     });
 
@@ -397,6 +593,34 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
         summaries: null,
       })
     );
+  });
+
+  const runKpis = (core: object, getSessionsServices: () => Promise<{ taskManager: unknown }>) =>
+    (route.handler as unknown as (resources: unknown) => Promise<unknown>)({
+      params: { path: { serviceName: 'shop' }, query: { start: START, end: END } },
+      context: { core: Promise.resolve({ savedObjects: { client: SO_CLIENT }, ...core }) },
+      request: { events: { aborted$: NEVER } },
+      logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
+      getSessionsServices,
+    });
+
+  it('reads the summaries as far as this cluster summaries task reaches', async () => {
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+    const { elasticsearch, featureFlags } = remoteClustersCore();
+
+    await runKpis({ elasticsearch, featureFlags }, async () => ({ taskManager: {} }));
+
+    expect(getOtelOverviewKpis).toHaveBeenCalledWith(expect.objectContaining({ summaries: REACH }));
+  });
+
+  it('reads the events when remote clusters are searched', async () => {
+    jest.mocked(getSummariesReach).mockResolvedValue(REACH);
+
+    await runKpis(remoteClustersCore(), async () => ({ taskManager: {} }));
+
+    expect(getOtelOverviewKpis).toHaveBeenCalledWith(expect.objectContaining({ summaries: null }));
+    expect(getSummariesReach).not.toHaveBeenCalled();
   });
 
   it('takes the percentiles the Overview offers, and the page filters', () => {

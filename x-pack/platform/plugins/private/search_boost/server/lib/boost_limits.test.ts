@@ -38,6 +38,20 @@ describe('toBoostLimits', () => {
     ).toStrictEqual({ minBoost: 1, maxBoost: 20, maxRatio: 4 });
   });
 
+  it('reads whether boosts must be whole numbers, for each type', () => {
+    expect(
+      toBoostLimits({
+        defaults: settings({
+          indices: { min: '1.0', max: '20.0', integers_only: 'true' },
+          data_streams: { min: '1.0', max: '10.0', integers_only: 'false' },
+        }),
+      })
+    ).toStrictEqual({
+      indices: { minBoost: 1, maxBoost: 20, integersOnly: true },
+      data_streams: { minBoost: 1, maxBoost: 10 },
+    });
+  });
+
   it('prefers transient settings over persistent ones, and those over defaults', () => {
     expect(
       toBoostLimits({

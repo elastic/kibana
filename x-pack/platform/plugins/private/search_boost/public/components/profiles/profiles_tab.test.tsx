@@ -152,7 +152,7 @@ describe('ProfilesTab', () => {
       expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     });
 
-    it('calls back to create and edit, with edit disabled on managed profiles', async () => {
+    it('calls back to create and edit, offering edit on custom profiles only', async () => {
       const user = userEvent.setup();
       const onCreate = jest.fn();
       const onEdit = jest.fn();
@@ -162,8 +162,8 @@ describe('ProfilesTab', () => {
       expect(onCreate).toHaveBeenCalled();
 
       expect(
-        within(await getRow('default_indices')).getByRole('button', { name: 'Edit' })
-      ).toHaveAttribute('aria-disabled', 'true');
+        within(await getRow('default_indices')).queryByRole('button', { name: 'Edit' })
+      ).toBeNull();
 
       await user.click(within(await getRow('catalog-fast')).getByRole('button', { name: 'Edit' }));
       expect(onEdit).toHaveBeenCalledWith(findProfile('catalog-fast'));

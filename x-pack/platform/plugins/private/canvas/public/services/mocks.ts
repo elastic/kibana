@@ -8,7 +8,6 @@
 import moment from 'moment';
 
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
-import { contentManagementMock } from '@kbn/content-management-plugin/public/mocks';
 import type { CoreStart } from '@kbn/core/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
@@ -49,7 +48,6 @@ export const setStubKibanaServices = () => {
     core,
     {
       charts: chartPluginMock.createStartContract(),
-      contentManagement: contentManagementMock.createStartContract(),
       data: dataPluginMock.createStartContract(),
       dataViews: dataViewPluginMocks.createStartContract(),
       embeddable: embeddablePluginMock.createStartContract(),

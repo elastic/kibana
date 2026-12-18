@@ -9,6 +9,7 @@ import type { IRouter, Logger } from '@kbn/core/server';
 import { AI_INDEX_EXPORT_PATH, AI_INDEX_INTERNAL_API_VERSION } from '../../common/constants';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { toSnapshotStream } from '../ai_indices/export';
+import { startExportTelemetry, type ContextEngineAnalyticsService } from '../telemetry';
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import { READ_SECURITY, handleReadError } from './ai_indices';
 import { aiIndexIdParamsSchema, describeAiIndexQuerySchema } from './schemas/ai_indices_schema';
@@ -19,9 +20,11 @@ export const registerAiIndexExportRoute = ({
   router,
   logger,
   getAiIndexDataReadService,
+  analyticsService,
 }: {
   router: IRouter;
   logger: Logger;
+  analyticsService: Pick<ContextEngineAnalyticsService, 'reportAiIndexExport'>;
   getAiIndexDataReadService: (params: GetAiIndexDataReadServiceParams) => AiIndexDataReadServiceApi;
 }) => {
   router.versioned
@@ -50,19 +53,23 @@ export const registerAiIndexExportRoute = ({
         const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
         const { aiIndexId } = request.params;
         const { user_id: userId } = request.query;
+        const telemetry = startExportTelemetry({ analyticsService, aiIndexId });
         try {
           const snapshot = await getAiIndexDataReadService({ esClient, request }).export(
             aiIndexId,
             { userId }
           );
           return response.ok({
-            body: toSnapshotStream(aiIndexId, snapshot, logger),
+            body: telemetry.measure(snapshot, (counted) =>
+              toSnapshotStream(aiIndexId, counted, logger)
+            ),
             headers: {
               'content-type': 'application/gzip',
               'content-disposition': `attachment; filename="${aiIndexId}.ndjson.gz"`,
             },
           });
         } catch (error) {
+          telemetry.failed(error);
           return handleReadError(error, response, logger);
         }
       })
