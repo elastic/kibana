@@ -14,7 +14,7 @@ import { RECORDINGS_DIR } from '../distributor/load_recording';
 import type { DistributorRecording } from '../distributor/recording';
 import { RECORD_START_PATH, RECORD_STOP_PATH } from '../distributor/recording_proxy';
 import { saveArchive } from '../metrics/save_archive';
-import { UNIT_METRICS_STREAM } from '../metrics/load_corpus';
+import { UNIT_METRICS_STREAM } from '../metrics/load_recorded_metrics';
 import { DEFAULT_PROXY_PORT } from './proxy_command';
 
 /** Metrics arrive every 10 seconds, so a window aligned to 10 seconds holds whole intervals. */

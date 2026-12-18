@@ -8,7 +8,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { resolveMetricTemplates } from './metrics/dynamic_templates';
-import type { MetricsDocument } from './metrics/rebase_corpus';
+import type { MetricsDocument } from './metrics/rebase_recorded_metrics';
 import { readArchiveDocuments } from './metrics/read_archive';
 import { RECORDINGS_DIR } from './distributor/load_recording';
 

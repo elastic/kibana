@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { MetricsDocument } from './rebase_corpus';
+import type { MetricsDocument } from './rebase_recorded_metrics';
 
 interface FieldMapping {
   type?: string;

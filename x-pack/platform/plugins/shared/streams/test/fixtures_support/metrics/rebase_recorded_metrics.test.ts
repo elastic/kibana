@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { createRunUnitId, rebaseCorpus, type MetricsDocument } from './rebase_corpus';
+import {
+  createRunUnitId,
+  rebaseRecordedMetrics,
+  type MetricsDocument,
+} from './rebase_recorded_metrics';
 
 const document = (timestamp: string, startTimestamp: string | undefined): MetricsDocument => ({
   '@timestamp': timestamp,
@@ -14,15 +18,19 @@ const document = (timestamp: string, startTimestamp: string | undefined): Metric
   metrics: { 'streams.destination.bytes': 1098 },
 });
 
-const CORPUS: MetricsDocument[] = [
+const RECORDED_METRICS: MetricsDocument[] = [
   document('2026-12-18T15:20:28.649Z', '2026-12-18T15:19:58.651Z'),
   document('2026-12-18T15:19:58.651Z', '2026-12-18T15:19:28.650Z'),
   document('2026-12-18T15:20:58.700Z', undefined),
 ];
 
-describe('rebaseCorpus', () => {
+describe('rebaseRecordedMetrics', () => {
   const anchor = new Date('2030-01-01T00:00:00.000Z');
-  const { documents, shiftMs } = rebaseCorpus({ documents: CORPUS, anchor, unitId: 'run-1' });
+  const { documents, shiftMs } = rebaseRecordedMetrics({
+    documents: RECORDED_METRICS,
+    anchor,
+    unitId: 'run-1',
+  });
 
   it('puts the newest document on the anchor', () => {
     expect(documents.map((doc) => doc['@timestamp'])).toEqual([
@@ -52,12 +60,12 @@ describe('rebaseCorpus', () => {
   });
 
   it('does not change the input', () => {
-    expect(CORPUS[0]['@timestamp']).toBe('2026-12-18T15:20:28.649Z');
-    expect(CORPUS[0].resource.attributes['unit.id']).toBe('default');
+    expect(RECORDED_METRICS[0]['@timestamp']).toBe('2026-12-18T15:20:28.649Z');
+    expect(RECORDED_METRICS[0].resource.attributes['unit.id']).toBe('default');
   });
 
-  it('accepts an empty corpus', () => {
-    expect(rebaseCorpus({ documents: [], anchor, unitId: 'run-1' })).toEqual({
+  it('accepts no documents', () => {
+    expect(rebaseRecordedMetrics({ documents: [], anchor, unitId: 'run-1' })).toEqual({
       documents: [],
       shiftMs: 0,
     });
@@ -65,7 +73,11 @@ describe('rebaseCorpus', () => {
 
   it('names the document with an unreadable timestamp', () => {
     expect(() =>
-      rebaseCorpus({ documents: [document('not a date', undefined)], anchor, unitId: 'run-1' })
+      rebaseRecordedMetrics({
+        documents: [document('not a date', undefined)],
+        anchor,
+        unitId: 'run-1',
+      })
     ).toThrow('Document 0 has an unreadable @timestamp: not a date');
   });
 });

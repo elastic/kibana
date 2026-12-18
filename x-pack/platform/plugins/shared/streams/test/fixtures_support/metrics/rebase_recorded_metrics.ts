@@ -27,11 +27,11 @@ const toEpochMs = (value: string, field: string, index: number): number => {
 };
 
 /**
- * Moves the whole corpus in time with one shift, so every document keeps its distance to the
+ * Moves all recorded metrics in time with one shift, so every document keeps its distance to the
  * others and to its own `start_timestamp`. A time-series data stream only accepts timestamps near
  * now, so the shift puts the newest document on `anchor`.
  */
-export const rebaseCorpus = ({
+export const rebaseRecordedMetrics = ({
   documents,
   anchor,
   unitId,

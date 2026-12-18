@@ -34,8 +34,8 @@ The mock is strict. A request with no recorded answer fails with a message that 
 | `distributor/replay_handlers.ts` | Answers requests from a recording. |
 | `distributor/distributor_mock.ts` | Starts and stops the mock on port 9100. |
 | `distributor/recording_proxy.ts` | Records the real distributor. |
-| `metrics/rebase_corpus.ts` | Shifts timestamps and stamps the unit id. |
-| `metrics/read_archive.ts`, `load_corpus.ts` | Read an archive and load it into the data stream. |
+| `metrics/rebase_recorded_metrics.ts` | Shifts timestamps and stamps the unit id. |
+| `metrics/read_archive.ts`, `load_recorded_metrics.ts` | Read an archive and load it into the data stream. |
 | `metrics/save_archive.ts` | Writes an archive from a running stack. |
 | `recordings.ts` | Reads the files of a recording. |
 | `cli/` | The `streams_fixtures` command. |

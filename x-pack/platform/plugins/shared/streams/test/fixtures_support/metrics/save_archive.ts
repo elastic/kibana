@@ -10,7 +10,7 @@ import { join } from 'path';
 import { gzipSync } from 'zlib';
 
 const RECORD_SEPARATOR = '\n\n';
-/** One page holds a whole corpus. A bigger capture needs paging first. */
+/** One page holds a whole capture. A bigger capture needs paging first. */
 const MAX_DOCUMENTS = 10000;
 
 /** The part of the Elasticsearch client that the capture needs, so a test can pass a plain mock. */
