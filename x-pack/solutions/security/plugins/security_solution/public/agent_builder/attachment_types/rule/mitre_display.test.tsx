@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import { THREAT_FRAMEWORK_NAME } from '@kbn/security-mitre-attack-common';
 import type { Threat } from '../../../../common/api/detection_engine/model/rule_schema';
 import { MitreAttackDisplay } from './mitre_display';
 
@@ -137,6 +138,28 @@ describe('MitreAttackDisplay', () => {
       expect(titles).toHaveLength(2);
       expect(titles[0]).toHaveTextContent('MITRE ATT&CK®');
       expect(titles[1]).toHaveTextContent('MITRE ATLAS™');
+    });
+
+    it('renders ICS as a known group with its display name after ATLAS', () => {
+      const icsThreat: Threat = {
+        framework: THREAT_FRAMEWORK_NAME.ics,
+        tactic: {
+          id: 'TA0108',
+          name: 'Initial Access',
+          reference: 'https://attack.mitre.org/tactics/TA0108/',
+        },
+        technique: [],
+      };
+      render(<MitreAttackDisplay threat={[icsThreat, atlasThreat, fullThreat]} />);
+
+      const titles = screen.getAllByTestId('mitreFrameworkGroupTitle');
+      expect(titles.map((title) => title.textContent)).toEqual([
+        'MITRE ATT&CK®',
+        'MITRE ATLAS™',
+        'MITRE ATT&CK® for ICS',
+      ]);
+      expect(screen.getByTestId('mitreFrameworkGroup-ics')).toBeInTheDocument();
+      expect(screen.queryByTestId('mitreFrameworkGroup-unknown')).not.toBeInTheDocument();
     });
 
     it('renders the raw string for an unknown framework', () => {

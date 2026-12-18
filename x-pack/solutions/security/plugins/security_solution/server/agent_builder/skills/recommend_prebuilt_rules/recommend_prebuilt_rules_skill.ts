@@ -128,7 +128,7 @@ Every tag value, rule name, \`rule_id\`, count, total, and MITRE tactic/techniqu
 
 **Coverage intent** ("which MITRE tactics am I missing?"):
 1. Call \`security.get_installed_rules_mitre_coverage\`. Frame the answer with \`total_with_mitre_mapping\` out of \`total_installed_rules\` (e.g. "of your 320 installed rules, 290 carry MITRE mappings") so the user knows how much of their estate the coverage reflects.
-2. Diff its \`tactics\` against the canonical 15 below — any tactic not present has zero installed coverage.
+2. Diff its ATT&CK Enterprise \`tactics\` (framework \`MITRE ATT&CK\`) against the canonical 15 below — any tactic not present has zero installed coverage. Entries for ATT&CK for ICS and ATLAS carry their own framework and are not part of that list; an ICS and an Enterprise technique can share an ID, so read \`id\` together with \`framework\`.
 3. Use the per-\`technique\` counts to judge depth **within** a covered tactic: a high tactic count can still be lopsided (many rules on a few techniques, none on others). The result lists only techniques with coverage, so a technique you'd expect from your own ATT&CK knowledge but don't see has zero installed coverage — call those out as thin spots even when the parent tactic looks covered.
 4. To recommend rules that fill the gaps, call \`security.find_prebuilt_rules\` with \`mitreTactic: ["<TA-ID-1>", "<TA-ID-2>", ...]\` for the missing tactics in one call (or one call per tactic when you want balanced coverage of each). For a thin technique inside an otherwise-covered tactic, target it directly with \`mitreTechnique: ["<T-ID>"]\`.
 

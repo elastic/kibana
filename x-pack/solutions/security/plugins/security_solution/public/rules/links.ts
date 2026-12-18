@@ -144,7 +144,7 @@ export const links: LinkItem = {
         'xpack.securitySolution.appLinks.coverageOverviewDashboardDescription',
         {
           defaultMessage:
-            'Review and maintain your protections MITRE ATT&CK® and MITRE ATLAS™ coverage.',
+            'Review and maintain your protections MITRE ATT&CK®, MITRE ATT&CK® for ICS and MITRE ATLAS™ coverage.',
         }
       ),
       path: COVERAGE_OVERVIEW_PATH,
@@ -155,6 +155,9 @@ export const links: LinkItem = {
         }),
         i18n.translate('xpack.securitySolution.appLinks.coverageOverviewDashboardAtlas', {
           defaultMessage: 'MITRE ATLAS coverage',
+        }),
+        i18n.translate('xpack.securitySolution.appLinks.coverageOverviewDashboardIcs', {
+          defaultMessage: 'MITRE ATT&CK for ICS coverage',
         }),
       ],
     },

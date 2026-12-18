@@ -25,7 +25,6 @@ export {
   THREAT_FRAMEWORK_NAME,
   THREAT_FRAMEWORK_DISPLAY_NAME,
   getMitreFrameworkByThreatName,
-  isMitreFrameworkEnabledInConsumers,
   isAtlasEntityId,
   buildMitreReferenceUrl,
   MITRE_ATTACK_FRAMEWORK,
@@ -49,7 +48,6 @@ export type {
 export {
   DEFAULT_MITRE_FRAMEWORK,
   DEFAULT_MITRE_ENTITY_STATUS,
-  MITRE_FRAMEWORKS_ENABLED_IN_CONSUMERS,
   MITRE_INTERNAL_URL,
   GET_MITRE_ENTITIES_URL,
   MITRE_ATTACK_ENTITY_SO_TYPE,

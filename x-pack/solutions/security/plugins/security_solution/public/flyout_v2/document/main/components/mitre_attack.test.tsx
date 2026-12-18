@@ -8,6 +8,7 @@
 import React from 'react';
 import { render } from '@testing-library/react';
 import type { DataTableRecord } from '@kbn/discover-utils';
+import { THREAT_FRAMEWORK_NAME } from '@kbn/security-mitre-attack-common';
 import { TestProviders } from '../../../../common/mock';
 import { MitreAttack } from './mitre_attack';
 import { MITRE_ATTACK_DETAILS_TEST_ID, MITRE_ATTACK_TITLE_TEST_ID } from './test_ids';
@@ -92,6 +93,27 @@ describe('<MitreAttack />', () => {
       'MITRE ATT&CK®',
       'MITRE ATLAS™',
     ]);
+  });
+
+  it('should render ICS threat mappings as a known framework group', () => {
+    const entry = (framework: string, id: string) => ({
+      framework,
+      tactic: { id, reference: `https://example.com/${id}`, name: 'Tactic' },
+      technique: [],
+    });
+    const hit = createMockHit({
+      'kibana.alert.rule.parameters': [
+        { threat: [entry(THREAT_FRAMEWORK_NAME.ics, 'TA0108'), entry('MITRE ATT&CK', 'TA0001')] },
+      ],
+    });
+
+    const { getAllByTestId, queryByTestId } = renderMitreAttack(hit);
+
+    expect(getAllByTestId('threatFrameworkGroupTitle').map((title) => title.textContent)).toEqual([
+      'MITRE ATT&CK®',
+      'MITRE ATT&CK® for ICS',
+    ]);
+    expect(queryByTestId('threatUnknownFrameworkWarning')).not.toBeInTheDocument();
   });
 
   it('should render mitre attack information (in object form)', () => {

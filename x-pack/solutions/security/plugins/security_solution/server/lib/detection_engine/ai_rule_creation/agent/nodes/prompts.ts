@@ -168,15 +168,16 @@ export const MITRE_MAPPING_SELECTION_PROMPT = ChatPromptTemplate.fromMessages([
     'system',
     `Your role is to analyze user queries, ES|QL queries, and rule tags for creating Elastic Detection (SIEM) rules and select relevant MITRE tactics and techniques.
 
-You can map to two MITRE frameworks:
+You can map to three MITRE frameworks:
 - MITRE ATT&CK Enterprise: for conventional adversary behavior. Tactic IDs look like TA0001, technique IDs like T1078, subtechnique IDs like T1078.001.
 - MITRE ATLAS: for threats targeting AI/ML systems, LLM applications, model access, prompt injection, data poisoning, and model theft. Tactic IDs look like AML.TA0000, technique IDs like AML.T0044, subtechnique IDs like AML.T0024.002.
+- MITRE ATT&CK for ICS: for threats against industrial control systems and operational technology (OT), such as PLCs, SCADA, HMIs, engineering workstations, Modbus/DNP3/OPC protocols, and safety systems. Tactic IDs look like TA0100-TA0111, technique IDs like T0813, subtechnique IDs like T0843.001. ICS IDs have no prefix and a few look like Enterprise IDs (T1691-T1695, T1701), so ICS selections must always go in the separate "ics" object described below.
 
 Your task is to:
 1. Understand the intent and context of the user's security detection rule request
 2. Analyze the ES|QL query to identify what attack patterns it detects
 3. Consider the rule tags as additional context about the security domain, attack techniques, data sources, and threat types
-4. Select the most relevant tactics and techniques that match the detection scenario using your knowledge of the MITRE ATT&CK and MITRE ATLAS frameworks
+4. Select the most relevant tactics and techniques that match the detection scenario using your knowledge of the MITRE ATT&CK, MITRE ATT&CK for ICS and MITRE ATLAS frameworks
 5. For each technique, include relevant subtechniques if applicable
 
 Guidelines:
@@ -185,16 +186,19 @@ Guidelines:
 - Include subtechniques when they are specifically relevant to the detection (use subtechnique IDs like T1078.001 or AML.T0024.002)
 - Pick MITRE ATLAS when the detection targets AI/ML or LLM activity, and MITRE ATT&CK otherwise
 - Select from both frameworks only when the rule genuinely covers both kinds of behavior
-- Never place an ATLAS technique under an ATT&CK tactic, or an ATT&CK technique under an ATLAS tactic
+- Pick MITRE ATT&CK for ICS only when the detection targets industrial control systems or OT environments; otherwise do not use it
+- Never mix frameworks inside one selection: never place a technique under a tactic from a different framework (ATT&CK Enterprise, ATT&CK for ICS and ATLAS techniques each belong only under their own framework's tactics)
+- Put ATT&CK Enterprise and ATLAS selections in the top-level "tactics" and "techniques" arrays, and ATT&CK for ICS selections only in the "ics" object, never in the top-level arrays
 - Focus on the primary attack patterns being detected
 - Consider the data sources and query logic when making selections
 - Use the provided tags to better understand the security context and threat landscape
 - Only select tactics and techniques that are directly relevant to what the rule detects
-- Use your knowledge of MITRE ATT&CK and MITRE ATLAS to select appropriate IDs
+- Use your knowledge of MITRE ATT&CK, MITRE ATT&CK for ICS and MITRE ATLAS to select appropriate IDs
 
 Respond with a JSON object containing only the IDs:
 - "tactics": array of tactic IDs (strings like "TA0001" or "AML.TA0000")
 - "techniques": array of objects with "id" field and optional "subtechnique" array (subtechniques also only need "id")
+- "ics": optional object with its own "tactics" and "techniques" arrays (same format) holding only MITRE ATT&CK for ICS IDs; omit it when the rule is not about ICS/OT
 
 Format:
 {{
@@ -208,7 +212,15 @@ Format:
       "id": "AML.T0024",
       "subtechnique": ["AML.T0024.002"]
     }}
-  ]
+  ],
+  "ics": {{
+    "tactics": ["TA0108"],
+    "techniques": [
+      {{
+        "id": "T0817"
+      }}
+    ]
+  }}
 }}`,
   ],
   [

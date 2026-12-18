@@ -11,7 +11,8 @@ import type { ToolEventEmitter } from '@kbn/agent-builder-server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { MitreEntitySummaryBuckets, MitreFramework } from '@kbn/security-mitre-attack-common';
 import {
-  MITRE_FRAMEWORKS_ENABLED_IN_CONSUMERS,
+  MITRE_FRAMEWORKS,
+  THREAT_FRAMEWORK_DISPLAY_NAME,
   THREAT_FRAMEWORK_NAME,
 } from '@kbn/security-mitre-attack-common';
 import type { RuleCreationState } from '../state';
@@ -22,7 +23,7 @@ import type {
   ThreatTechnique,
 } from '../../../../../../common/api/detection_engine/model/rule_schema/common_attributes.gen';
 
-interface MitreMappingSelectionResponse {
+interface MitreSelection {
   // Array of tactic IDs like ["TA0001", "TA0002"] (ATT&CK) or ["AML.TA0000"] (ATLAS)
   tactics: string[];
   techniques: Array<{
@@ -32,6 +33,23 @@ interface MitreMappingSelectionResponse {
   }>;
 }
 
+interface MitreMappingSelectionResponse extends MitreSelection {
+  // ICS ids have the same shape as some Enterprise ids, so ICS selections are kept in their own block.
+  ics?: Partial<MitreSelection>;
+}
+
+interface FrameworkLookup {
+  framework: MitreFramework;
+  tacticsMap: Map<string, MitreEntitySummaryBuckets['tactics'][number]>;
+  techniquesMap: Map<string, MitreEntitySummaryBuckets['techniques'][number]>;
+  subtechniquesMap: Map<string, MitreEntitySummaryBuckets['subtechniques'][number]>;
+}
+
+// Frameworks whose ids are unambiguous by prefix/range and share the top-level selection.
+const TOP_LEVEL_SELECTION_FRAMEWORKS: readonly MitreFramework[] = MITRE_FRAMEWORKS.filter(
+  (framework) => framework !== 'ics'
+);
+
 interface AddMitreMappingsNodeParams {
   model: InferenceChatModel;
   events?: ToolEventEmitter;
@@ -39,18 +57,11 @@ interface AddMitreMappingsNodeParams {
   mitreDataClient?: MitreAttackDataClient;
 }
 
-/**
- * Validates and formats the MITRE mapping response according to the Threat schema.
- * Operates on the managed shape: techniques carry `tactic_ids` (ID-based membership),
- * and subtechniques carry `technique_id` for parent-technique validation.
- */
-export const formatMitreMapping = (
-  response: MitreMappingSelectionResponse,
+const buildLookups = (
+  frameworks: readonly MitreFramework[],
   bucketsByFramework: Partial<Record<MitreFramework, MitreEntitySummaryBuckets>>
-): Array<Threat> => {
-  const threatMappings: Array<Threat> = [];
-
-  const lookups = MITRE_FRAMEWORKS_ENABLED_IN_CONSUMERS.flatMap((framework) => {
+): FrameworkLookup[] =>
+  frameworks.flatMap((framework) => {
     const buckets = bucketsByFramework[framework];
     if (!buckets) {
       return [];
@@ -64,6 +75,12 @@ export const formatMitreMapping = (
       },
     ];
   });
+
+const formatSelection = (
+  response: Partial<MitreSelection>,
+  lookups: FrameworkLookup[]
+): Array<Threat> => {
+  const threatMappings: Array<Threat> = [];
 
   // A valid technique picked under the wrong tactic is re-homed under its own tactic instead
   // of being dropped, but only when it belongs to exactly one tactic. A multi-tactic technique
@@ -149,6 +166,49 @@ export const formatMitreMapping = (
   return threatMappings;
 };
 
+/**
+ * Validates and formats the MITRE mapping response according to the Threat schema.
+ * Operates on the managed shape: techniques carry `tactic_ids` (ID-based membership),
+ * and subtechniques carry `technique_id` for parent-technique validation. Enterprise and
+ * ATLAS selections are resolved from the top-level arrays and ICS selections only from the
+ * `ics` block, each against its own framework's data, so frameworks never mix in one entry.
+ */
+export const formatMitreMapping = (
+  response: MitreMappingSelectionResponse,
+  bucketsByFramework: Partial<Record<MitreFramework, MitreEntitySummaryBuckets>>
+): Array<Threat> => [
+  ...formatSelection(response, buildLookups(TOP_LEVEL_SELECTION_FRAMEWORKS, bucketsByFramework)),
+  ...formatSelection(response.ics ?? {}, buildLookups(['ics'], bucketsByFramework)),
+];
+
+const ATLAS_ID_PREFIX = 'AML.';
+
+/**
+ * Returns the frameworks the model response selected anything for. Enterprise and ATLAS share the
+ * top-level arrays and are told apart by the ATLAS id prefix, while ICS is read from its own block.
+ */
+const getSelectedFrameworks = (response: MitreMappingSelectionResponse): MitreFramework[] => {
+  const topLevelIds = [
+    ...(response.tactics ?? []),
+    ...(response.techniques ?? []).map(({ id }) => id),
+  ];
+  const icsIds = [
+    ...(response.ics?.tactics ?? []),
+    ...(response.ics?.techniques ?? []).map(({ id }) => id),
+  ];
+  const selected: MitreFramework[] = [];
+  if (topLevelIds.some((id) => !id.startsWith(ATLAS_ID_PREFIX))) {
+    selected.push('enterprise');
+  }
+  if (topLevelIds.some((id) => id.startsWith(ATLAS_ID_PREFIX))) {
+    selected.push('atlas');
+  }
+  if (icsIds.length > 0) {
+    selected.push('ics');
+  }
+  return selected;
+};
+
 export const addMitreMappingsNode = ({
   model,
   events,
@@ -171,13 +231,21 @@ export const addMitreMappingsNode = ({
       });
       const bucketsByFramework = await resolveMitreBucketsByFramework(
         mitreDataClient,
-        MITRE_FRAMEWORKS_ENABLED_IN_CONSUMERS
+        MITRE_FRAMEWORKS
       );
       if (Object.keys(bucketsByFramework).length === 0) {
         throw new Error('MITRE data is unavailable');
       }
 
       const threatMappings = formatMitreMapping(mitreSelectionResult, bucketsByFramework);
+      // Selections for a framework whose data failed to load are dropped by the formatter, so
+      // surface them instead of silently reporting fewer mappings.
+      const warnings = getSelectedFrameworks(mitreSelectionResult)
+        .filter((framework) => !bucketsByFramework[framework])
+        .map(
+          (framework) =>
+            `MITRE ${THREAT_FRAMEWORK_DISPLAY_NAME[framework]} data is unavailable; its selected mappings were not added`
+        );
 
       events?.reportProgress(
         `Identified ${threatMappings.length} MITRE mapping(s) with ${threatMappings.reduce(
@@ -191,6 +259,7 @@ export const addMitreMappingsNode = ({
         rule: {
           threat: threatMappings,
         },
+        ...(warnings.length > 0 ? { warnings } : {}),
       };
     } catch (error) {
       events?.reportProgress(`Failed to add MITRE mappings: ${error.message}`);

@@ -18,6 +18,8 @@ import {
   SEEDED_ATLAS_ENTITIES,
   SEEDED_ATLAS_FRAMEWORK_VERSION,
   SEEDED_ENTERPRISE_ENTITIES,
+  SEEDED_ICS_ENTITIES,
+  SEEDED_ICS_FRAMEWORK_VERSION,
   SEEDED_MITRE_FRAMEWORK_VERSION,
   SEEDED_MITRE_INDEX,
 } from '../fixtures/mitre_fixtures';
@@ -27,7 +29,7 @@ import { createSystemIndicesEsClient } from '../fixtures/system_indices_es_clien
  * Calls the entities route for one framework and asserts it serves exactly the
  * seeded ids for that framework: nothing missing, nothing extra. The route
  * resolves the latest version per framework, and the seeded versions (enterprise
- * 99.0, atlas 9999.0) each exceed their bundled artifact version, so each
+ * 99.0, atlas and ics 9999.0) each exceed their bundled artifact version, so each
  * response must be exactly its fixture set.
  */
 const verifyFrameworkServesSeededIds = async (
@@ -70,12 +72,12 @@ const verifyFrameworkServesSeededIds = async (
     throw new Error(
       `[managed-mitre setup] Verification failed — route returned unexpected ${framework} IDs not in the seeded set: ${extra.join(
         ', '
-      )}. Version resolution may not have selected the seeded version for '${framework}' (enterprise ${SEEDED_MITRE_FRAMEWORK_VERSION}, atlas ${SEEDED_ATLAS_FRAMEWORK_VERSION}).`
+      )}. Version resolution may not have selected the seeded version for '${framework}' (enterprise ${SEEDED_MITRE_FRAMEWORK_VERSION}, atlas ${SEEDED_ATLAS_FRAMEWORK_VERSION}, ics ${SEEDED_ICS_FRAMEWORK_VERSION}).`
     );
   }
 };
 
-// Seeds synthetic MITRE entities (enterprise 99.0, atlas 9999.0) into
+// Seeds synthetic MITRE entities (enterprise 99.0, atlas and ics 9999.0) into
 // `.kibana_security_solution` once before all workers start. Each version sorts above the
 // bundled release of its framework so the managed API resolves only the seeded set for each framework.
 // Seeding is global because the saved-object type is space-agnostic.
@@ -89,7 +91,7 @@ globalSetupHook(
     }
 
     log.info(
-      `[managed-mitre setup] Indexing ${SEEDED_MITRE_FRAMEWORK_VERSION} (enterprise) and ${SEEDED_ATLAS_FRAMEWORK_VERSION} (atlas) fixture entities into ${SEEDED_MITRE_INDEX}`
+      `[managed-mitre setup] Indexing ${SEEDED_MITRE_FRAMEWORK_VERSION} (enterprise), ${SEEDED_ATLAS_FRAMEWORK_VERSION} (atlas) and ${SEEDED_ICS_FRAMEWORK_VERSION} (ics) fixture entities into ${SEEDED_MITRE_INDEX}`
     );
 
     const seederClient = await createSystemIndicesEsClient(esClient, config);
@@ -117,14 +119,15 @@ globalSetupHook(
       //   3. All seeded IDs round-trip through the saved-object transform.
       //   4. No extra entities are returned — the seeded version is the only one served per
       //      framework, so each response must be exactly that framework's seeded documents
-      //      (five enterprise, three atlas) and never the other framework's.
+      //      (five enterprise, three atlas, three ics) and never the other framework's.
       // Without this, seeding failures surface as cryptic UI locator timeouts
       // rather than a clear setup error.
       await verifyFrameworkServesSeededIds(kbnClient, 'enterprise', SEEDED_ENTERPRISE_ENTITIES);
       await verifyFrameworkServesSeededIds(kbnClient, 'atlas', SEEDED_ATLAS_ENTITIES);
+      await verifyFrameworkServesSeededIds(kbnClient, 'ics', SEEDED_ICS_ENTITIES);
 
       log.info(
-        `[managed-mitre setup] Verification passed — route returned exactly the ${SEEDED_ENTERPRISE_ENTITIES.length} seeded enterprise and ${SEEDED_ATLAS_ENTITIES.length} seeded atlas entities`
+        `[managed-mitre setup] Verification passed — route returned exactly the ${SEEDED_ENTERPRISE_ENTITIES.length} seeded enterprise, ${SEEDED_ATLAS_ENTITIES.length} seeded atlas and ${SEEDED_ICS_ENTITIES.length} seeded ics entities`
       );
     } finally {
       await seederClient.close();
