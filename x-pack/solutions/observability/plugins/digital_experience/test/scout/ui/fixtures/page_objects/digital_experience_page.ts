@@ -63,6 +63,15 @@ export class DigitalExperiencePage {
   public readonly otelOverviewSessionsTrend: Locator;
   public readonly otelOverviewPageLoads: Locator;
   public readonly otelOverviewTopPages: Locator;
+  public readonly otelOverviewApdexThreshold: Locator;
+  public readonly otelOverviewExperienceScore: Locator;
+  public readonly otelOverviewExperienceScoreTrend: Locator;
+  public readonly apdexThresholdEdit: Locator;
+  public readonly apdexThresholdInput: Locator;
+  public readonly apdexThresholdSave: Locator;
+  public readonly topPageApdex: Locator;
+  public readonly applicationsSessionApdexHeader: Locator;
+  public readonly sessionsExperienceFilter: Locator;
   public readonly otelOverviewBreakdowns: Locator;
   public readonly otelOverviewCountries: Locator;
   public readonly errorsTab: Locator;
@@ -197,6 +206,21 @@ export class DigitalExperiencePage {
     this.otelOverviewSessionsTrend = page.getByTestId('digitalExperienceOverviewSessionsTrend');
     this.otelOverviewPageLoads = page.getByTestId('digitalExperienceOverviewPageLoads');
     this.otelOverviewTopPages = page.getByTestId('digitalExperienceOverviewTopPages');
+    this.otelOverviewApdexThreshold = page.getByTestId('digitalExperienceOverviewApdexThreshold');
+    this.otelOverviewExperienceScore = page.getByTestId(
+      'digitalExperienceOverviewExperienceScoreValue'
+    );
+    this.otelOverviewExperienceScoreTrend = page.getByTestId(
+      'digitalExperienceOverviewExperienceScoreTrend'
+    );
+    this.apdexThresholdEdit = page.getByTestId('digitalExperienceOverviewApdexEdit');
+    this.apdexThresholdInput = page.getByTestId('digitalExperienceApdexThresholdInput');
+    this.apdexThresholdSave = page.getByTestId('digitalExperienceApdexThresholdSave');
+    this.topPageApdex = page.getByTestId('digitalExperienceTopPageApdex');
+    this.applicationsSessionApdexHeader = page.getByRole('columnheader', {
+      name: /Session Apdex/,
+    });
+    this.sessionsExperienceFilter = page.getByTestId('digitalExperienceSessionsExperienceFilter');
     this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');
     this.otelOverviewCountries = page.getByTestId('digitalExperienceOverviewCountries');
     this.errorsTab = page.getByTestId('digitalExperienceTab-errors');
@@ -494,6 +518,33 @@ export class DigitalExperiencePage {
     return this.applicationsTable.rows.filter({
       has: this.page.getByRole('link', { name: serviceName, exact: true }),
     });
+  }
+
+  /** The Session Apdex cell of a row: its score and "T = …" line. */
+  applicationExperienceScore(serviceName: string): Locator {
+    return this.applicationRow(serviceName).getByTestId('digitalExperienceExperienceScore');
+  }
+
+  /** The Apdex cell of a top page's row, found by its path. */
+  topPageApdexOf(path: string): Locator {
+    return this.otelOverviewTopPages
+      .getByRole('row')
+      .filter({ has: this.overviewTopPageFilter(path) })
+      .getByTestId('digitalExperienceTopPageApdex');
+  }
+
+  /** Narrows the sessions to one experience rating by its label, e.g. `Frustrated`. */
+  async selectSessionsExperience(rating: string): Promise<void> {
+    await this.sessionsExperienceFilter.click();
+    await this.page
+      .getByTestId('digitalExperienceSessionsExperienceFilterList')
+      .getByRole('option', { name: rating, exact: true })
+      .click();
+  }
+
+  /** The Experience badge of a session's row, by rating (`good`, `tolerating`, `frustrated`). */
+  sessionExperience(rating: 'good' | 'tolerating' | 'frustrated'): Locator {
+    return this.page.getByTestId(`digitalExperienceSessionExperience-${rating}`);
   }
 
   /** The source badge of a row, rendered from the same source its application link points at. */

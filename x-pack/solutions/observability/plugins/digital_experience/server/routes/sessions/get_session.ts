@@ -23,6 +23,7 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { dateRangeQuery, termQuery } from '@kbn/es-query';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../common/apdex';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
   clusterOfIndex,
@@ -560,7 +561,7 @@ interface LoadedSummary {
 
 const loadSummary = async (
   client: ElasticsearchClient,
-  { serviceName, sessionId, indices }: SessionParams
+  { serviceName, sessionId, indices, apdexThresholdMs = DEFAULT_APDEX_THRESHOLD_MS }: SessionParams
 ): Promise<LoadedSummary | null> => {
   const summaryResponse = await client.search<StoredSessionDocument>({
     index: indices.browserSessions,
@@ -589,7 +590,7 @@ const loadSummary = async (
     }
     return null;
   }
-  const session = toSessionSummary(doc, hit._index);
+  const session = toSessionSummary(doc, hit._index, apdexThresholdMs);
   const startMs = Date.parse(session.startTime);
   return {
     session,
@@ -614,6 +615,8 @@ interface SessionParams {
   sessionId: string;
   /** The index expressions the session's summary is looked up in: all the clusters searched. */
   indices: DigitalExperienceIndices;
+  /** The application's Apdex threshold the rating is computed with; only the detail reads the rating. */
+  apdexThresholdMs?: number;
 }
 
 interface Skeleton extends BuiltPageVisits {

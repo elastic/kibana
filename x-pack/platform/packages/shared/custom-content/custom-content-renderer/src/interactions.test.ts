@@ -13,10 +13,20 @@ import {
   readInteraction,
   scopeInteractionAttributes,
   type ReadInteractionOptions,
+  type ResultColumn,
+  type ResultColumns,
 } from './interactions';
 
 const NONCE = '0123456789abcdef';
-const columns = new Set(['host.name', 'count']);
+// `host.name` comes from two queries, so a click on it carries both.
+const HOST_COLUMNS: ResultColumn[] = [
+  { query: 'FROM logs | STATS count = COUNT(*) BY host.name', type: 'keyword' },
+  { query: 'FROM metrics | STATS hosts = COUNT(*) BY host.name', type: 'keyword' },
+];
+const columns: ResultColumns = new Map([
+  ['host.name', HOST_COLUMNS],
+  ['count', [{ query: 'FROM logs | STATS count = COUNT(*) BY host.name', type: 'long' }]],
+]);
 
 type Attributes = Record<string, string>;
 
@@ -88,12 +98,13 @@ describe('hasInteractionElements', () => {
 });
 
 describe('readInteraction', () => {
-  it('reads a filter from the element, or from a descendant of it', () => {
+  it('reads a filter from the element, or from a descendant of it, with the columns of that name', () => {
     expect(read(render(FILTER_HOST))).toEqual({
       action: 'filter',
       field: 'host.name',
       value: 'a',
       negate: false,
+      columns: HOST_COLUMNS,
     });
   });
 
@@ -128,7 +139,7 @@ describe('readInteraction', () => {
   it('drops an oversized field name even when it is a column', () => {
     const field = 'f'.repeat(MAX_INTERACTION_FIELD_LENGTH + 1);
     const target = render({ ...FILTER_HOST, 'data-cc-field': field });
-    expect(read(target, { columns: new Set([field]) })).toBeUndefined();
+    expect(read(target, { columns: new Map([[field, HOST_COLUMNS]]) })).toBeUndefined();
   });
 
   it.each(['constructor', '__proto__'])(
@@ -200,6 +211,7 @@ describe('readInteraction', () => {
       field: 'host.name',
       value: 'a',
       negate: false,
+      columns: HOST_COLUMNS,
     });
   });
 });

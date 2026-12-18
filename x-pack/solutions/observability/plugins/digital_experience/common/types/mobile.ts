@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ExperienceCounts } from '../experience_score';
 import type { HangDurationBin } from '../mobile/freezes';
 import type { MobileFilterName } from '../mobile/mobile_filters';
 import type { FacetBucket, SessionTimelineEvent } from '../sessions';
@@ -282,6 +283,10 @@ export interface MobileKpisResponse {
   crashFreeSessions: ComparedValue;
   /** Share of installations without a crash, 0 to 1; `null` without installations. */
   crashFreeUsers: ComparedValue;
+  /** The Session Apdex of the sessions, 0 to 1; `null` without sessions. */
+  experienceScore: ComparedValue;
+  /** The sessions of each rating in the time range. */
+  experienceCounts: ExperienceCounts;
   /** Exceptions per session. */
   errorRate: ComparedValue;
   /** Share of HTTP requests with a known outcome that failed, 0 to 1; `null` without requests. */

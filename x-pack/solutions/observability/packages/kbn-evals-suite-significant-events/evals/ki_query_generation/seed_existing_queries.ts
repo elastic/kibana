@@ -53,7 +53,6 @@ export const seedExistingQueries = async ({
         'kibana.space_ids': ['default'],
         query: {
           esql: query.esql,
-          query_type: query.type,
           severity_score: query.severity_score,
           rule_backed: false,
           features: [],

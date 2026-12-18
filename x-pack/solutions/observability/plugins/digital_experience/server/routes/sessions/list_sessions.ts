@@ -12,7 +12,9 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../common/apdex';
 import { CORE_WEB_VITALS } from '../../../common/core_web_vitals';
+import { webExperienceRating, type ExperienceRating } from '../../../common/experience_rating';
 import { partitionFilterValues, type FilterValue } from '../../../common/filter_values';
 import { clusterOfIndex, type DigitalExperienceIndices } from '../../../common/indices';
 import {
@@ -35,6 +37,7 @@ import {
   type TermsAggregation,
 } from '../../lib/helpers/aggregations';
 import { environmentFilter, sortEnvironments } from '../../lib/helpers/environment';
+import { webExperienceQuery } from '../../lib/helpers/experience_rating';
 import { numberOr, stringOrNull, totalHitsOf } from '../../lib/helpers/values';
 import { sessionOverlapFilters } from '../../lib/helpers/session_overlap';
 import { summarySearchQuery } from '../../lib/helpers/wildcard';
@@ -85,10 +88,14 @@ export interface SessionListFilters {
   minDurationMs?: number;
   /** Exclusive upper bound of the session duration. */
   maxDurationMs?: number;
+  /** Sessions with this rating at the application's Apdex threshold. */
+  experience?: ExperienceRating;
 }
 
 export interface ListSessionsParams {
   serviceName: string;
+  /** The application's Apdex threshold, the default when left out. */
+  apdexThresholdMs?: number;
   start: string;
   end: string;
   /** All environments when left out. */
@@ -224,11 +231,16 @@ const sessionFilters = (
     visitedPage,
     minDurationMs,
     maxDurationMs,
+    experience,
     ...issues
   }: SessionListFilters = {},
-  { withIssues = true }: { withIssues?: boolean } = {}
+  {
+    withIssues = true,
+    apdexThresholdMs = DEFAULT_APDEX_THRESHOLD_MS,
+  }: { withIssues?: boolean; apdexThresholdMs?: number } = {}
 ): QueryDslQueryContainer[] => [
   ...(withIssues ? issueFilters(issues) : []),
+  ...(experience ? [webExperienceQuery(experience, apdexThresholdMs)] : []),
   ...(withReplay ? [WITH_REPLAY] : []),
   ...(withoutUser ? [WITHOUT_USER] : []),
   ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
@@ -250,16 +262,26 @@ const sessionFilters = (
 
 /** The listed sessions: selected filters and facets. */
 const listedFilter = (
-  { facets, filters }: Pick<ListSessionsParams, 'facets' | 'filters'>,
+  {
+    facets,
+    filters,
+    apdexThresholdMs,
+  }: Pick<ListSessionsParams, 'facets' | 'filters' | 'apdexThresholdMs'>,
   exclude?: FacetName,
   options?: { withIssues?: boolean }
 ): QueryDslQueryContainer => ({
-  bool: { filter: [...sessionFilters(filters, options), ...facetFilters(facets, exclude)] },
+  bool: {
+    filter: [
+      ...sessionFilters(filters, { ...options, apdexThresholdMs }),
+      ...facetFilters(facets, exclude),
+    ],
+  },
 });
 
 /** Keep the same denominator as issue filters are combined. */
-const unselectedFilter = (params: Pick<ListSessionsParams, 'facets' | 'filters'>) =>
-  listedFilter(params, undefined, { withIssues: false });
+const unselectedFilter = (
+  params: Pick<ListSessionsParams, 'facets' | 'filters' | 'apdexThresholdMs'>
+) => listedFilter(params, undefined, { withIssues: false });
 
 const KPI_AGGS = {
   with_js_errors: { filter: WITH_JS_ERRORS },
@@ -370,7 +392,11 @@ export const buildPreviousKpisRequest = (
 });
 
 /** The summary a stored document holds, found in `index`, whose cluster prefix names where it lives. */
-export const toSessionSummary = (doc: StoredSessionDocument, index?: string): SessionSummary => {
+export const toSessionSummary = (
+  doc: StoredSessionDocument,
+  index: string | undefined,
+  apdexThresholdMs: number
+): SessionSummary => {
   const webVitals = emptyWebVitals();
   for (const vital of CORE_WEB_VITALS) {
     webVitals[vital] = numberOr(doc.web_vitals?.[vital], null);
@@ -420,6 +446,19 @@ export const toSessionSummary = (doc: StoredSessionDocument, index?: string): Se
       city: stringOrNull(doc.geo?.city),
     },
     webVitals,
+    experience: webExperienceRating(
+      {
+        jsErrorCount: numberOr(doc.js_error_count, 0),
+        rageClickCount: numberOr(doc.rage_click_count, 0),
+        deadClickCount: numberOr(doc.dead_click_count, 0),
+        failedRequestCount: numberOr(doc.http_failed_request_count, 0),
+        loadTimeP75Ms: numberOr(doc.load_time?.p75, null),
+        lcp: webVitals.lcp,
+        inp: webVitals.inp,
+        cls: webVitals.cls,
+      },
+      apdexThresholdMs
+    ),
   };
 };
 
@@ -450,15 +489,19 @@ const kpiCountsOf = (
 
 export const parseListSessionsResponse = (
   response: SearchResponse<StoredSessionDocument, ListSessionsAggs>,
-  { page, perPage }: Pick<ListSessionsParams, 'page' | 'perPage'>,
+  {
+    page,
+    perPage,
+    apdexThresholdMs = DEFAULT_APDEX_THRESHOLD_MS,
+  }: Pick<ListSessionsParams, 'page' | 'perPage' | 'apdexThresholdMs'>,
   previous: SearchResponse<StoredSessionDocument, KpiAggs> | undefined
-): SessionListResponse => {
+): Omit<SessionListResponse, 'apdexThreshold'> => {
   const aggs = response.aggregations;
 
   return {
     // A summary without ids can't be opened; the task skips empty ids, so this is defensive.
     sessions: response.hits.hits.flatMap(({ _source: doc, _index: index }) =>
-      doc?.session?.id && doc.service?.name ? [toSessionSummary(doc, index)] : []
+      doc?.session?.id && doc.service?.name ? [toSessionSummary(doc, index, apdexThresholdMs)] : []
     ),
     total: totalHitsOf(response.hits.total),
     environments: sortEnvironments(bucketKeys(aggs?.environments)),
@@ -483,7 +526,7 @@ export const parseListSessionsResponse = (
 export const listSessions = async (
   client: ElasticsearchClient,
   params: ListSessionsParams & { summariesFrom: number | null; comparisonLagMs?: number }
-): Promise<SessionListResponse> => {
+): Promise<Omit<SessionListResponse, 'apdexThreshold'>> => {
   const period = previousPeriodOf(params);
   const compare = params.summariesFrom !== null && Date.parse(period.start) >= params.summariesFrom;
   const [response, previous] = await Promise.all([
