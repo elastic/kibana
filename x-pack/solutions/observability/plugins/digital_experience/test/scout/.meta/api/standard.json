@@ -1,5 +1,5 @@
 {
-  "sha1": "3630e5e6e5aa5606e2711c201b9e5ffcc6cf8d2e",
+  "sha1": "34629d8a73c78553495bb0d6ea8d7ffc1098e660",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1791,6 +1791,20 @@
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/partial_index_access.spec.ts",
         "line": 111,
         "column": 35
+      }
+    },
+    {
+      "id": "fdffb0a4ce5e01e-574c23fe0024e36",
+      "title": "Digital Experience browser release regression follows rollouts without being derailed by stray builds or confusing cached versions with new ones",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/release_regression.spec.ts",
+        "line": 31,
+        "column": 25
       }
     },
     {
