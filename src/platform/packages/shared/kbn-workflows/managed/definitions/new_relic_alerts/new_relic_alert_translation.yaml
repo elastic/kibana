@@ -7,7 +7,8 @@ triggers:
 # One run at a time per issue: overlapping notifications would each open their own episode.
 settings:
   concurrency:
-    key: "{{ event.body.id }}"
+    # Groups are shared by every workflow of the space, so the key carries the workflow id.
+    key: "system-new-relic-alert-translation:{{ event.body.id }}"
     strategy: queue
     max: 1
 steps:

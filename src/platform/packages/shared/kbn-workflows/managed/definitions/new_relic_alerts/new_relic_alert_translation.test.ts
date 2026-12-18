@@ -40,7 +40,7 @@ describe('New Relic alert translation managed workflow', () => {
 
   it('runs the notifications of one issue one at a time', () => {
     expect(workflow.settings.concurrency).toEqual({
-      key: '{{ event.body.id }}',
+      key: `${NEW_RELIC_ALERT_TRANSLATION_WORKFLOW.id}:{{ event.body.id }}`,
       strategy: 'queue',
       max: 1,
     });
