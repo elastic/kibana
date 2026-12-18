@@ -74,13 +74,23 @@ const getErrorMessage = (error: unknown) =>
 const toTraceIds = (traceId: StoredRound['trace_id']): string[] =>
   (Array.isArray(traceId) ? traceId : traceId ? [traceId] : []).filter(Boolean);
 
+const toNewSteps = (
+  steps: Array<Record<string, unknown>>,
+  earlierSteps: Array<Record<string, unknown>>
+) =>
+  steps.filter(
+    (step, index) =>
+      index >= earlierSteps.length || JSON.stringify(step) !== JSON.stringify(earlierSteps[index])
+  );
+
 const subtractUsage = (total?: number, earlier?: number): number | undefined =>
   total === undefined ? undefined : Math.max(0, total - (earlier ?? 0));
 
 /**
  * What a turn added to a round. A turn that answers a prompt resumes the round that asked,
- * and Agent Builder merges both into it, so only what came after the earlier result is this
- * turn's. The step that asked stays with the turn that reported it.
+ * and Agent Builder merges both into it, so only what changed since the earlier result is
+ * this turn's: new steps, and earlier steps it completed in place, such as the results of a
+ * confirmed tool call or the answers to a question.
  */
 const toTurnContent = (
   round: StoredRound | undefined,
@@ -92,7 +102,7 @@ const toTurnContent = (
   const earlierUsage = earlier?.model_usage;
   return {
     reply: round.response?.message,
-    steps: (round.steps ?? []).slice(earlier?.steps?.length ?? 0),
+    steps: toNewSteps(round.steps ?? [], earlier?.steps ?? []),
     traceIds: toTraceIds(round.trace_id).filter((traceId) => !earlierTraceIds.has(traceId)),
     prompts: round.status === 'awaiting_prompt' ? (round.pending_prompts ?? []) : [],
     ...(usage
@@ -193,14 +203,16 @@ export const agentBuilderTarget = ({
     let reportedRound: StoredRound | undefined;
 
     // The conversation's last round is an earlier turn's unless this turn created it, or
-    // resumed it by answering its prompt.
+    // resumed it by answering its prompt. `found` is false when this turn's round can't be read.
     const readTurnContent = async (resumesPrompt: boolean) => {
       const round = await readRound(targetConversationId).catch(() => undefined);
       const isReported = round?.id !== undefined && round.id === reportedRound?.id;
-      if (!round || (isReported && !resumesPrompt)) return toTurnContent(undefined, undefined);
+      if (!round || (isReported && !resumesPrompt)) {
+        return { found: false, content: toTurnContent(undefined, undefined) };
+      }
       const earlier = isReported ? reportedRound : undefined;
       reportedRound = round;
-      return toTurnContent(round, earlier);
+      return { found: true, content: toTurnContent(round, earlier) };
     };
 
     const sendTurn = async ({
@@ -253,7 +265,7 @@ export const agentBuilderTarget = ({
         log?.warning(`[agentBuilderTarget] Turn ${executionId} passed its deadline; aborting`);
         await abort(executionId);
         return {
-          ...(await readTurnContent(resumesPrompt)),
+          ...(await readTurnContent(resumesPrompt)).content,
           status: 'aborted',
           error: 'The turn passed its deadline',
         };
@@ -264,12 +276,12 @@ export const agentBuilderTarget = ({
       if (!isStored(stream)) {
         await abort(executionId);
         return {
-          ...(await readTurnContent(resumesPrompt)),
+          ...(await readTurnContent(resumesPrompt)).content,
           status: 'failed',
           error: `Lost the connection to execution ${executionId} after ${maxReconnects} reconnects without progress`,
         };
       }
-      const content = await readTurnContent(resumesPrompt);
+      const { found, content } = await readTurnContent(resumesPrompt);
       if (stream.terminal === 'error') {
         return stream.error?.code === REQUEST_ABORTED_CODE
           ? { ...content, status: 'aborted', error: 'The turn was interrupted' }
@@ -278,6 +290,13 @@ export const agentBuilderTarget = ({
               status: 'failed',
               error: stream.error?.message ?? 'Agent Builder reported an error',
             };
+      }
+      if (!found) {
+        return {
+          ...content,
+          status: 'failed',
+          error: `Execution ${executionId} finished but its stored round could not be read`,
+        };
       }
       return { ...content, status: 'completed' };
     };

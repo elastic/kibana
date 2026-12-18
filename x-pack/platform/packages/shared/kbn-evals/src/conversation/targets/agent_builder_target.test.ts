@@ -286,20 +286,25 @@ describe('agentBuilderTarget', () => {
     });
   });
 
-  it('reports only what a turn that answers a prompt added to the resumed round', async () => {
+  it('reports only what a turn that answers a prompt changed in the resumed round', async () => {
+    const lookup = { type: 'tool_call', tool_call_id: 'c1', tool_id: 'find', results: ['rule-1'] };
+    const pendingDelete = { type: 'tool_call', tool_call_id: 'c2', tool_id: 'delete', results: [] };
     const paused = {
       id: 'round-1',
       status: 'awaiting_prompt',
       pending_prompts: [{ id: 'p1', type: 'confirmation' }],
-      steps: [{ type: 'tool_call', tool_id: 'delete' }],
+      steps: [lookup, pendingDelete],
       trace_id: 'trace-1',
       model_usage: { input_tokens: 100, output_tokens: 10 },
     };
+    // On resume Agent Builder fills the confirmed call's results in place.
+    const confirmedDelete = { ...pendingDelete, results: ['deleted'] };
+    const summary = { type: 'reasoning', reasoning: 'Done' };
     const resumed = {
       id: 'round-1',
       status: 'completed',
       response: { message: 'Deleted.' },
-      steps: [...paused.steps, { type: 'tool_call', tool_id: 'confirm' }],
+      steps: [lookup, confirmedDelete, summary],
       trace_id: ['trace-1', 'trace-2'],
       model_usage: { input_tokens: 250, output_tokens: 30 },
     };
@@ -323,10 +328,25 @@ describe('agentBuilderTarget', () => {
     expect(answered).toEqual({
       status: 'completed',
       reply: 'Deleted.',
-      steps: [{ type: 'tool_call', tool_id: 'confirm' }],
+      steps: [confirmedDelete, summary],
       traceIds: ['trace-2'],
       prompts: [],
       usage: { inputTokens: 150, outputTokens: 20, cachedInputTokens: undefined },
+    });
+  });
+
+  it("records a finished turn whose stored round can't be read as failed", async () => {
+    const client = createClient({
+      getConversation: jest.fn().mockRejectedValue(new Error('Service Unavailable')),
+    });
+    const session = await startSession(client);
+
+    expect(await sendTurn(session)).toEqual({
+      status: 'failed',
+      error: 'Execution exec-1 finished but its stored round could not be read',
+      steps: [],
+      traceIds: [],
+      prompts: [],
     });
   });
 
