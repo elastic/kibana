@@ -1346,6 +1346,27 @@ describe('Execution Routes', () => {
       });
     });
 
+    it('answers an empty token with the invalid link page, not a redirect', async () => {
+      const h = handler('GET', path)!;
+      const request = {
+        params: { executionId: 'ex-1', stepId: 'step-exec-1' },
+        query: { token: '' },
+        basePath: '',
+      };
+
+      const result = await h(mockContext, request as any, mockResponse as any);
+
+      expect(mockResponse.redirected).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        status: 401,
+        options: {
+          bypassErrorFormat: true,
+          headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+        },
+      });
+      expect(result.body).toContain('This workflow response link is no longer valid');
+    });
+
     it('keeps its published token contract: an empty token is valid input', () => {
       const querySchema = routeHandlers[`GET:${path}`]?.querySchema;
       expect(() => querySchema?.validate({ token: '' })).not.toThrow();

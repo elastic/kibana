@@ -32,6 +32,7 @@ import {
 import { FORM_INVALID_INPUT_MESSAGE } from '../../../forms/form_submission';
 import type { WorkflowsRequestHandlerContext } from '../../../types';
 import { ExternalResumeError } from '../../external_resume/external_resume_error';
+import { resolveExternalResumeCredentials } from '../../external_resume/external_resume_service';
 import type { RouteDependencies } from '../types';
 import { API_VERSION } from '../utils/route_constants';
 import { withAvailabilityCheck } from '../utils/with_availability_check';
@@ -59,8 +60,8 @@ const externalResumeFormQuerySchema = schema.object({
   }),
 });
 
-// The public form route keeps its published contract: an empty token is valid input, and the
-// form app rejects it after the redirect.
+// The public form route keeps its published contract: an empty token passes validation, and the
+// handler answers it with the invalid link page, as before the form app.
 const legacyExternalResumeFormQuerySchema = schema.object({
   token: schema.string({
     maxLength: MAX_HITL_EXTERNAL_RESUME_TOKEN_LENGTH,
@@ -125,7 +126,7 @@ const jsonError = (
  * in notifications that are already sent keep working.
  */
 export function registerExternalResumeFormRoute(deps: RouteDependencies) {
-  const { router } = deps;
+  const { router, logger } = deps;
 
   router.versioned
     .get({
@@ -153,11 +154,17 @@ export function registerExternalResumeFormRoute(deps: RouteDependencies) {
       },
       async (context, request, response) => {
         const { executionId, stepId } = request.params;
+        let token: string;
+        try {
+          ({ token } = resolveExternalResumeCredentials(request.query));
+        } catch (error) {
+          return handleExternalResumeError(response, error, logger);
+        }
         const formPath = fillExternalResumePath(EXTERNAL_RESUME_FORM_APP_PATH, {
           executionId,
           stepId,
         });
-        const query = new URLSearchParams({ token: request.query.token });
+        const query = new URLSearchParams({ token });
         return response.redirected({
           headers: {
             location: `${request.basePath}${formPath}?${query.toString()}`,
