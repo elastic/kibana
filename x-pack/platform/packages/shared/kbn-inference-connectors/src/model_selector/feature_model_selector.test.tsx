@@ -321,26 +321,6 @@ describe('FeatureModelSelector', () => {
     });
   });
 
-  describe('notice', () => {
-    it('shows the feature compatibility notice', async () => {
-      renderSelector([first], { selectedConnectorId: 'first' });
-      await openPopover();
-
-      expect(screen.getByTestId('inferenceModelSelectorNotice')).toHaveTextContent(
-        'Models shown based on feature compatibility.'
-      );
-    });
-
-    it('hides the notice once it is dismissed', async () => {
-      renderSelector([first], { selectedConnectorId: 'first' });
-      await openPopover();
-
-      fireEvent.click(screen.getByTestId('inferenceModelSelectorNoticeDismissButton'));
-
-      expect(screen.queryByTestId('inferenceModelSelectorNotice')).not.toBeInTheDocument();
-    });
-  });
-
   describe('sections', () => {
     const sonnet = createConnector({
       connectorId: 'sonnet',

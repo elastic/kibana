@@ -15,7 +15,6 @@ import type { AIConnector } from '../types';
 import { useDefaultConnectorSelection } from './use_default_connector_selection';
 import { ModelSelectorButton } from './model_selector_button';
 import { ModelSelectorHeader } from './model_selector_header';
-import { ModelSelectorNotice } from './model_selector_notice';
 import { ModelSelectorList } from './model_selector_list';
 import { ModelSelectorFooter } from './model_selector_footer';
 
@@ -49,8 +48,6 @@ export const FeatureModelSelector = ({
 }: FeatureModelSelectorProps) => {
   const { euiTheme } = useEuiTheme();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
-  const [isNoticeVisible, setIsNoticeVisible] = useState(true);
-
   const {
     data = NO_CONNECTORS,
     isLoading: isLoadingConnectors,
@@ -112,12 +109,6 @@ export const FeatureModelSelector = ({
       data-test-subj={dataTestSubj}
     >
       <ModelSelectorHeader manageUrl={manageUrl} data-test-subj={dataTestSubj} />
-      {isNoticeVisible && (
-        <ModelSelectorNotice
-          onDismiss={() => setIsNoticeVisible(false)}
-          data-test-subj={dataTestSubj}
-        />
-      )}
       <ModelSelectorList
         connectors={connectors}
         selectedConnectorId={selectedConnectorId}

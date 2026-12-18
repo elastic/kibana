@@ -112,7 +112,7 @@ export const ModelSelectorList = ({
     >
       {(list, search) => (
         <>
-          <EuiPanel color="transparent" hasShadow={false} paddingSize="s">
+          <EuiPanel color="transparent" hasBorder={false} paddingSize="s">
             {search}
           </EuiPanel>
           {list}
