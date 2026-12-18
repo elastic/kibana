@@ -20,6 +20,7 @@ export const FIPS_140_3_IMAGE = 'family/kibana-fips-140-3-ubuntu-2404';
 export const FIPS_140_2_IMAGE = 'family/kibana-fips-140-2-ubuntu-2404';
 
 // constrain AgentImageConfig to the type that doesn't have the `queue` property
+// THROWAWAY: comment-only change so the PR diff is not empty (an empty diff is skippable and runs no CI).
 export const DEFAULT_AGENT_IMAGE_CONFIG: BuildkiteAgentTargetingRule = {
   provider: 'gcp',
   image: 'family/kibana-ubuntu-2404',
@@ -27,6 +28,8 @@ export const DEFAULT_AGENT_IMAGE_CONFIG: BuildkiteAgentTargetingRule = {
   // Boot disk (GB). Without it the agent manager provisions 100 GB. PR jobs peak at ~66 GB, so
   // 85 GB leaves ample headroom. Steps that need more set their own `diskSizeGb`.
   diskSizeGb: 85,
+  // THROWAWAY: opts the VM into Citadel enforced egress (gobld binds the secure tag).
+  citadelEnforced: 'true',
 };
 
 const getFIPSImage = () => {

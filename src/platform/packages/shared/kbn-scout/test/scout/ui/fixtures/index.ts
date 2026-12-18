@@ -23,8 +23,14 @@ type ScoutUseOptions = NonNullable<ReturnType<typeof createPlaywrightConfig>['us
 interface ProxyFixtures {
   /** A local site and a stand-in proxy, with the proxy variables a Citadel job exports. */
   citadelJob: { siteUrls: Record<Scheme, string>; reached: Reached; env: Record<string, string> };
-  /** Visits the site in a browser launched with the given options and returns what each visit reached. */
-  visitSite: (launchOptions?: ScoutUseOptions['launchOptions']) => Promise<Record<Scheme, string>>;
+  /**
+   * Visits the site in a browser launched with the given options and proxy, and returns what each
+   * visit reached.
+   */
+  visitSite: (
+    launchOptions?: ScoutUseOptions['launchOptions'],
+    proxy?: ScoutUseOptions['proxy']
+  ) => Promise<Record<Scheme, string>>;
 }
 
 export const test = baseTest.extend<ProxyFixtures>({
@@ -87,7 +93,7 @@ export const test = baseTest.extend<ProxyFixtures>({
   visitSite: async ({ playwright, citadelJob }, use) => {
     const { siteUrls, reached, env } = citadelJob;
 
-    await use(async (launchOptions = {}) => {
+    await use(async (launchOptions = {}, proxy) => {
       const browser = await playwright.chromium.launch({
         ...launchOptions,
         // Set explicitly: Playwright would otherwise fill it in from this run's own config.
@@ -95,7 +101,8 @@ export const test = baseTest.extend<ProxyFixtures>({
         args: [...(launchOptions.args ?? []), `--host-resolver-rules=MAP ${SITE_HOST} 127.0.0.1`],
       });
       try {
-        const page = await browser.newPage();
+        // The proxy is set explicitly too: the page would otherwise take it from this run's config.
+        const page = await browser.newPage({ proxy });
         await page.goto(siteUrls.http);
         // This visit always fails, as nothing here speaks TLS. What it reached is what counts.
         await page.goto(siteUrls.https).catch(() => undefined);

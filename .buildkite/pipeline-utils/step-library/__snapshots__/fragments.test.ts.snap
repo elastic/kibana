@@ -3,6 +3,7 @@
 exports[`pull_request fragments merge_queue 1`] = `
 {
   "agents": {
+    "citadelEnforced": "true",
     "diskSizeGb": 85,
     "image": "family/kibana-ubuntu-2404",
     "imageProject": "elastic-images-prod",

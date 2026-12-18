@@ -19,7 +19,7 @@ import { SCOUT_SERVERS_ROOT } from '@kbn/scout-info';
 import type { ScoutPlaywrightOptions, ScoutTestOptions } from '../types';
 import { VALID_CONFIG_MARKER } from '../types';
 import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../../common/constants';
-import { getBrowserEnvWithoutProxy } from '../utils/browser_env';
+import { getBrowserEnvWithoutProxy, getBrowserProxy } from '../utils/browser_env';
 
 const DEFAULT_CI_RETRIES = 1;
 
@@ -148,11 +148,12 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
       ? ['--host-resolver-rules=MAP localhost [::1]']
       : []),
   ];
-  // Chromium strips credentials embedded in HTTP(S)_PROXY, so it cannot use
-  // Citadel's per-job authenticated proxy URL. Keep only the browser direct;
-  // the Playwright runner and the rest of the job remain proxied.
-  // The headless shell ignores --no-proxy-server, so hide the proxy variables from it.
+  // Chromium strips credentials embedded in HTTP(S)_PROXY, so it cannot read Citadel's per-job
+  // authenticated proxy URL from the environment. Pass the proxy to Playwright explicitly instead,
+  // which sends the credentials itself, and hide the variables so the browser does not also try
+  // them. The headless shell ignores --no-proxy-server, hence hiding rather than disabling.
   const browserEnv = getBrowserEnvWithoutProxy();
+  const browserProxy = getBrowserProxy();
   const launchOptions = {
     ...(chromiumArgs.length > 0 ? { args: chromiumArgs } : {}),
     ...(browserEnv ? { env: browserEnv } : {}),
@@ -198,6 +199,7 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
       // storageState: './output/reports/state.json', // Store session state (like cookies)
       timezoneId: 'GMT',
       ignoreHTTPSErrors: true,
+      ...(browserProxy ? { proxy: browserProxy } : {}),
       ...(Object.keys(launchOptions).length > 0 ? { launchOptions } : {}),
     },
 
