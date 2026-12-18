@@ -51,7 +51,7 @@ const esClientWith = (parts: {
   ({
     fieldCaps: parts.fieldCaps,
     indices: { getAlias: parts.getAlias ?? jest.fn() },
-  } as unknown as EsClient);
+  }) as unknown as EsClient;
 
 const httpOk = jest.fn(async () => ({ response: { status: 200 } })) as never;
 

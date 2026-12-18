@@ -34,9 +34,9 @@ import {
 const read = (relativePath: string) => readFileSync(join(__dirname, '..', relativePath), 'utf8');
 
 const WORKER_YAML =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning_worker.yaml';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection/tuning_sweep.yaml';
 const REVIEW_YAML =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning_review.yaml';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection/tuning_review.yaml';
 
 const readWorker = () => readFileSync(join(__dirname, WORKER_YAML), 'utf8');
 const readReview = () => readFileSync(join(__dirname, REVIEW_YAML), 'utf8');
@@ -80,7 +80,7 @@ const schemaBranches = (): Map<string, string> => {
   consts.forEach((match, index) => {
     const start = match.index ?? 0;
     const end =
-      index + 1 < consts.length ? consts[index + 1].index ?? schema.length : schema.length;
+      index + 1 < consts.length ? (consts[index + 1].index ?? schema.length) : schema.length;
     branches.set(match[1], schema.slice(start, end));
   });
   return branches;
@@ -153,6 +153,7 @@ describe('rule-tuning coverage characterization', () => {
       'change_type',
       'summary',
       'exception_entries',
+      'exception_name',
       ...shared,
     ]);
     expect(requiredFields(branches.get('query') ?? '')).toEqual([

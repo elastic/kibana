@@ -27,9 +27,9 @@ const SECONDS_PER_FIXTURE = 233; // measured: 6 fixtures ran 1396s wall on a smo
 const read = (relativePath: string) => readFileSync(join(__dirname, '..', relativePath), 'utf8');
 
 const REVIEW_YAML =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning_review.yaml';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection/tuning_review.yaml';
 const WORKER_YAML =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning_worker.yaml';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection/tuning_sweep.yaml';
 
 const readReview = () => readFileSync(join(__dirname, REVIEW_YAML), 'utf8');
 const readWorker = () => readFileSync(join(__dirname, WORKER_YAML), 'utf8');

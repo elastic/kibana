@@ -14,7 +14,7 @@ const workerWith = (steps: Array<{ stepId: string; output?: unknown; error?: unk
     id: 'exec-worker-1',
     status: 'completed',
     stepExecutions: steps,
-  } as unknown as WorkflowExecutionDto);
+  }) as unknown as WorkflowExecutionDto;
 
 const outputStep = (output: Record<string, unknown>, error?: string) => ({
   stepId: WORKER_OUTPUT_STEP_ID,

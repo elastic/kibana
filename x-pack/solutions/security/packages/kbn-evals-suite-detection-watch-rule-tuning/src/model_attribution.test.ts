@@ -61,7 +61,7 @@ const probe = (over: Partial<RuleTuningVerdict> = {}): RuleTuningVerdict =>
     executionStatus: 'completed',
     stepExecutions: [{ stepId: DIAGNOSE_STEP_ID, output: { conversation_id: 'conv-1' } }],
     ...over,
-  } as unknown as RuleTuningVerdict);
+  }) as unknown as RuleTuningVerdict;
 
 const traceEsWith = (models: Array<{ model: string; chats: number }>) =>
   ({
@@ -74,7 +74,7 @@ const traceEsWith = (models: Array<{ model: string; chats: number }>) =>
         values: models.map(({ model, chats }) => [model, chats]),
       })),
     },
-  } as unknown as EsClient);
+  }) as unknown as EsClient;
 
 const pinClientWith = ({ readBack }: { readBack: string | null }) => {
   const update = jest.fn(async () => undefined);
@@ -195,7 +195,7 @@ const putBody = (request: jest.Mock) =>
   };
 
 const WORKFLOW_DEFINITIONS =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection';
 
 /** Every inference feature a workflow YAML resolves via `connector-id-by-feature` (scalar or list). */
 const tiersResolvedBy = (yamlFile: string): string[] => {
@@ -214,7 +214,7 @@ describe('PINNED_INFERENCE_FEATURE_IDS', () => {
   // The tiers were renamed agentic/fast/reasoning -> efficient/balanced/frontier while this list
   // kept the old ids: the pin read back fine, and the review kept calling claude-5-sonnet in
   // every candidate cell. Derive the contract from the workflows so a rename fails here.
-  it.each(['rule_tuning_worker.yaml', 'rule_tuning_review.yaml'])(
+  it.each(['tuning_sweep.yaml', 'tuning_review.yaml'])(
     'covers every tier %s resolves a model through',
     (yamlFile) => {
       expect(PINNED_INFERENCE_FEATURE_IDS).toEqual(
@@ -224,7 +224,7 @@ describe('PINNED_INFERENCE_FEATURE_IDS', () => {
   );
 
   it('finds the review tier, so the check above cannot pass vacuously', () => {
-    expect(tiersResolvedBy('rule_tuning_review.yaml').length).toBeGreaterThan(0);
+    expect(tiersResolvedBy('tuning_review.yaml').length).toBeGreaterThan(0);
   });
 });
 

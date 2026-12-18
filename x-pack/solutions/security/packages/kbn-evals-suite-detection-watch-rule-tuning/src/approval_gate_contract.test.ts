@@ -32,7 +32,7 @@ import { ACKNOWLEDGED_TAG, APPLIED_TAG, DISMISSED_TAG, REVIEWED_TAG } from './co
 const read = (relativePath: string) => readFileSync(join(__dirname, '..', relativePath), 'utf8');
 
 const REVIEW_YAML =
-  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning_review.yaml';
+  '../../../../../../src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/detection/tuning_review.yaml';
 
 const readReview = () => readFileSync(join(__dirname, REVIEW_YAML), 'utf8');
 
@@ -46,7 +46,7 @@ const stepBlocks = (): Map<string, string> => {
   const blocks = new Map<string, string>();
   names.forEach((match, index) => {
     const start = match.index ?? 0;
-    const end = index + 1 < names.length ? names[index + 1].index ?? yaml.length : yaml.length;
+    const end = index + 1 < names.length ? (names[index + 1].index ?? yaml.length) : yaml.length;
     blocks.set(match[1].trim(), yaml.slice(start, end));
   });
   return blocks;

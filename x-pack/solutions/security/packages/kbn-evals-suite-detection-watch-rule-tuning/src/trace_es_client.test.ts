@@ -19,7 +19,7 @@ interface TraceFixtures {
       dependencies: { esClient: EsClient; log: { info: jest.Mock } },
       use: (client: EsClient) => Promise<void>
     ) => Promise<void>,
-    { scope: string }
+    { scope: string },
   ];
 }
 
