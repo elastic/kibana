@@ -7,7 +7,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { epmRouteService, isVerificationError } from '../../services';
 import type {
@@ -182,7 +182,7 @@ export const useGetPackageInfoByKeyQuery = (
   );
 
   const response = useQuery<GetInfoResponse, RequestError>(
-    [pkgName, pkgVersion, options],
+    [pkgName, pkgVersion, options, ignoreUnverifiedQueryParam],
     () =>
       sendRequestForRq<GetInfoResponse>({
         path: epmRouteService.getInfoPath(pkgName, pkgVersion),
@@ -203,17 +203,27 @@ export const useGetPackageInfoByKeyQuery = (
     }
   );
 
-  const confirm = async () => {
+  const verificationError =
+    !ignoreUnverifiedQueryParam && response.error && isVerificationError(response.error)
+      ? response.error
+      : undefined;
+
+  const confirmRef = useRef(async () => {});
+  confirmRef.current = async () => {
     const forceInstall = await confirmOpenUnverified(pkgName);
 
     if (forceInstall) {
+      // The query key includes this param, so confirming fetches the package again
       setIgnoreUnverifiedQueryParam(true);
     }
   };
 
-  if (response?.error && isVerificationError(response?.error)) {
-    confirm();
-  }
+  // Ask once for each verification error, not on every render
+  useEffect(() => {
+    if (verificationError) {
+      confirmRef.current();
+    }
+  }, [verificationError]);
 
   return response;
 };
