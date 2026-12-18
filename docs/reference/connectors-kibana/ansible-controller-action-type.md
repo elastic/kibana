@@ -41,7 +41,10 @@ Token
 Server CA certificate (PEM)
 :   Optional. The CA certificate in PEM format that the connector uses to verify the server certificate.
 
-:::{include} _snippets/upload-ca-certificate.md
+    :::{include} _snippets/upload-ca-certificate.md
+    :::
+
+:::{include} _snippets/verification-mode.md
 :::
 
 ## Test connectors [ansible-controller-action-configuration]

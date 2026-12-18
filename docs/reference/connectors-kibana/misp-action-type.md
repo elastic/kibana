@@ -28,7 +28,10 @@ Authentication
 CA certificate (PEM)
 :   If a private certificate authority (CA) signed the MISP server certificate, provide the CA certificate in PEM format. For a self-signed certificate, common on local Docker instances, provide the certificate itself.
 
-:::{include} _snippets/upload-ca-certificate.md
+    :::{include} _snippets/upload-ca-certificate.md
+    :::
+
+:::{include} _snippets/verification-mode.md
 :::
 
 ## Available actions [misp-available-actions]

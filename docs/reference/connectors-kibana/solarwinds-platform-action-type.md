@@ -28,7 +28,10 @@ Username and password
 CA certificate (PEM)
 :   SWIS uses a self-signed certificate by default. To verify it, provide the certificate itself in PEM format. If a private certificate authority (CA) signed the server certificate, provide the CA certificate instead.
 
-:::{include} _snippets/upload-ca-certificate.md
+    :::{include} _snippets/upload-ca-certificate.md
+    :::
+
+:::{include} _snippets/verification-mode.md
 :::
 
 ## Available actions [solarwinds-platform-available-actions]
