@@ -7,6 +7,7 @@
 
 import React, { lazy, Suspense, useState } from 'react';
 import {
+  EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
   EuiCode,
@@ -166,29 +167,42 @@ export const SetupSourceSelection = ({
           )
           .map((rec) => (
             <React.Fragment key={rec.id}>
-              <EuiText size="s">
-                <strong>{rec.title}</strong>
-                <p>
-                  {rec.description} <EuiCode>{rec.esql}</EuiCode>
-                </p>
-              </EuiText>
-              <EuiButtonEmpty
-                disabled={disabled}
-                data-test-subj="nightshiftSetupSourceReview"
-                size="s"
-                onClick={() =>
-                  setEditing({
-                    draftId: rec.id,
-                    initialValues: { ...rec, description: rec.description ?? '' },
-                  })
-                }
-                {...getEbtProps({
-                  action: NIGHTSHIFT_EBT_ACTIONS.REVIEW_DRAFT_SOURCE,
-                  element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-                })}
+              <EuiFlexGroup
+                alignItems="center"
+                justifyContent="flexEnd"
+                responsive={false}
+                wrap
+                gutterSize="m"
               >
-                {review}
-              </EuiButtonEmpty>
+                <EuiFlexItem css={{ minInlineSize: 'min(100%, 16rem)' }}>
+                  <EuiText size="s">
+                    <strong>{rec.title}</strong>
+                    <p>
+                      {rec.description} <EuiCode>{rec.esql}</EuiCode>
+                    </p>
+                  </EuiText>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiButton
+                    fill={drafts.length === 0}
+                    disabled={disabled}
+                    data-test-subj="nightshiftSetupSourceReview"
+                    size="s"
+                    onClick={() =>
+                      setEditing({
+                        draftId: rec.id,
+                        initialValues: { ...rec, description: rec.description ?? '' },
+                      })
+                    }
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.REVIEW_DRAFT_SOURCE,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+                    })}
+                  >
+                    {review}
+                  </EuiButton>
+                </EuiFlexItem>
+              </EuiFlexGroup>
               <EuiHorizontalRule margin="m" />
             </React.Fragment>
           ))}

@@ -117,9 +117,10 @@ it('restores edited settings when auto-investigation is switched back on and lea
   const view = selectSources();
   await editConfiguration();
   fireEvent.click(screen.getByRole('switch'));
-  expect(screen.queryByTestId('nightshiftDetectionSetupSummary')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  expect(screen.getByText('High')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
   fireEvent.click(screen.getByRole('switch'));
+  expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
   expect(screen.getByText('High')).toBeInTheDocument();
   expect(screen.queryByText('Critical')).not.toBeInTheDocument();
   view.unmount();

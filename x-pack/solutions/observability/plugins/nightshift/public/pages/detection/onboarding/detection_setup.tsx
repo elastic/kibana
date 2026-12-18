@@ -278,7 +278,7 @@ const InvestigationChoice = ({
   const { euiTheme } = useEuiTheme();
   return (
     <section aria-label={labels.autoInvestigate}>
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
+      <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
         <EuiTitle size="s">
           <h2>{labels.autoInvestigate}</h2>
         </EuiTitle>
@@ -295,81 +295,81 @@ const InvestigationChoice = ({
           })}
         />
       </EuiFlexGroup>
-      {checked && (
-        <>
-          <EuiSpacer size="s" />
-          <EuiPanel hasBorder data-test-subj="nightshiftDetectionSetupSummary">
-            <EuiFlexGroup alignItems="center" responsive={false} gutterSize="m">
-              <EuiIcon type="significantEvents" size="xl" aria-hidden={true} />
-              <EuiFlexItem>
-                <EuiText size="s">
-                  <strong>
-                    {i18n.translate('xpack.nightshift.detectionSetup.triggerSummary', {
-                      defaultMessage: 'Investigate significant events',
+      <EuiSpacer size="s" />
+      <EuiPanel
+        hasBorder
+        data-test-subj="nightshiftDetectionSetupSummary"
+        css={!checked && { opacity: 0.5, pointerEvents: 'none' }}
+      >
+        <EuiFlexGroup alignItems="center" responsive={false} gutterSize="m">
+          <EuiIcon type="significantEvents" size="xl" aria-hidden={true} />
+          <EuiFlexItem>
+            <EuiText size="s">
+              <strong>
+                {i18n.translate('xpack.nightshift.detectionSetup.triggerSummary', {
+                  defaultMessage: 'Investigate significant events',
+                })}
+              </strong>
+            </EuiText>
+            <EuiSpacer size="xs" />
+            <EuiFlexGroup alignItems="center" responsive={false} wrap gutterSize="s">
+              {severities?.length ? (
+                <>
+                  <EuiText size="s" color="subdued">
+                    {i18n.translate('xpack.nightshift.detectionSetup.severityLabel', {
+                      defaultMessage: 'Severity',
                     })}
-                  </strong>
+                  </EuiText>
+                  {severities.map((severity) => (
+                    <EuiFlexGroup
+                      key={severity}
+                      alignItems="center"
+                      gutterSize="xs"
+                      responsive={false}
+                      css={{ flex: '0 0 auto' }}
+                    >
+                      <EuiIcon
+                        type={SEVERITY_TILE_ICON[severity].type}
+                        color={euiTheme.colors[SEVERITY_TILE_ICON_COLORS[severity].color]}
+                        css={
+                          SEVERITY_TILE_ICON[severity].rotateUp
+                            ? { transform: 'rotate(-90deg)' }
+                            : undefined
+                        }
+                        aria-hidden={true}
+                      />
+                      <EuiText size="s">{getSeverityLabel(severity)}</EuiText>
+                    </EuiFlexGroup>
+                  ))}
+                </>
+              ) : (
+                <EuiText size="s" color="subdued">
+                  {i18n.translate('xpack.nightshift.detectionSetup.anySeverity', {
+                    defaultMessage: 'Any severity',
+                  })}
                 </EuiText>
-                <EuiSpacer size="xs" />
-                <EuiFlexGroup alignItems="center" responsive={false} wrap gutterSize="s">
-                  {severities?.length ? (
-                    <>
-                      <EuiText size="s" color="subdued">
-                        {i18n.translate('xpack.nightshift.detectionSetup.severityLabel', {
-                          defaultMessage: 'Severity',
-                        })}
-                      </EuiText>
-                      {severities.map((severity) => (
-                        <EuiFlexGroup
-                          key={severity}
-                          alignItems="center"
-                          gutterSize="xs"
-                          responsive={false}
-                          css={{ flex: '0 0 auto' }}
-                        >
-                          <EuiIcon
-                            type={SEVERITY_TILE_ICON[severity].type}
-                            color={euiTheme.colors[SEVERITY_TILE_ICON_COLORS[severity].color]}
-                            css={
-                              SEVERITY_TILE_ICON[severity].rotateUp
-                                ? { transform: 'rotate(-90deg)' }
-                                : undefined
-                            }
-                            aria-hidden={true}
-                          />
-                          <EuiText size="s">{getSeverityLabel(severity)}</EuiText>
-                        </EuiFlexGroup>
-                      ))}
-                    </>
-                  ) : (
-                    <EuiText size="s" color="subdued">
-                      {i18n.translate('xpack.nightshift.detectionSetup.anySeverity', {
-                        defaultMessage: 'Any severity',
-                      })}
-                    </EuiText>
-                  )}
-                </EuiFlexGroup>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  size="s"
-                  iconType="pencil"
-                  disabled={disabled}
-                  onClick={() => setEditing(true)}
-                  data-test-subj="nightshiftDetectionSetupEdit"
-                  {...getEbtProps({
-                    action: NIGHTSHIFT_EBT_ACTIONS.EDIT_AUTOMATION,
-                    element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-                  })}
-                >
-                  {i18n.translate('xpack.nightshift.detectionSetup.edit', {
-                    defaultMessage: 'Edit',
-                  })}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
+              )}
             </EuiFlexGroup>
-          </EuiPanel>
-        </>
-      )}
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              size="s"
+              iconType="pencil"
+              disabled={disabled || !checked}
+              onClick={() => setEditing(true)}
+              data-test-subj="nightshiftDetectionSetupEdit"
+              {...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.EDIT_AUTOMATION,
+                element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+              })}
+            >
+              {i18n.translate('xpack.nightshift.detectionSetup.edit', {
+                defaultMessage: 'Edit',
+              })}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiPanel>
       {editing && (
         <Suspense fallback={<EuiLoadingSpinner />}>
           <CreateAutomationFlyout
