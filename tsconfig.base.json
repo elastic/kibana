@@ -2325,6 +2325,8 @@
       "@kbn/response-ops-scheduling-types/*": ["./x-pack/platform/packages/shared/response-ops/scheduling-types/*"],
       "@kbn/response-stream-plugin": ["./examples/response_stream"],
       "@kbn/response-stream-plugin/*": ["./examples/response_stream/*"],
+      "@kbn/responsive-examples-plugin": ["./examples/responsive_examples"],
+      "@kbn/responsive-examples-plugin/*": ["./examples/responsive_examples/*"],
       "@kbn/restorable-state": ["./src/platform/packages/shared/kbn-restorable-state"],
       "@kbn/restorable-state/*": ["./src/platform/packages/shared/kbn-restorable-state/*"],
       "@kbn/rison": ["./src/platform/packages/shared/kbn-rison"],

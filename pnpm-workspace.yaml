@@ -247,6 +247,7 @@ packages:
   - 'examples/pubsub_example'
   - 'examples/resizable_layout_examples'
   - 'examples/response_stream'
+  - 'examples/responsive_examples'
   - 'examples/routing_example'
   - 'examples/saved_objects'
   - 'examples/screenshot_mode_example'

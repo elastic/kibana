@@ -1,0 +1,14 @@
+{
+  "type": "plugin",
+  "id": "@kbn/responsive-examples-plugin",
+  "owner": "@elastic/appex-sharedux",
+  "description": "Example app exercising EuiBreakpointContainer edge cases (push flyouts, portals, nested containers, cross-root scopes, sticky/fixed positioning)",
+  "group": "platform",
+  "visibility": "private",
+  "plugin": {
+    "id": "responsiveExamples",
+    "server": false,
+    "browser": true,
+    "requiredPlugins": ["developerExamples"]
+  }
+}

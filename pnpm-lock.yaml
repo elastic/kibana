@@ -3314,6 +3314,9 @@ importers:
       '@kbn/response-stream-plugin':
         specifier: workspace:*
         version: link:examples/response_stream
+      '@kbn/responsive-examples-plugin':
+        specifier: workspace:*
+        version: link:examples/responsive_examples
       '@kbn/restorable-state':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-restorable-state
@@ -7127,6 +7130,8 @@ importers:
   examples/resizable_layout_examples: {}
 
   examples/response_stream: {}
+
+  examples/responsive_examples: {}
 
   examples/routing_example: {}
 
