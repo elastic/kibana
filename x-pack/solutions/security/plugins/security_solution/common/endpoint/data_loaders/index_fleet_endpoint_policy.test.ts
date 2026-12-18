@@ -37,7 +37,8 @@ const createKbnClient = ({
     if (path === AGENT_POLICY_API_ROUTES.DELETE_PATTERN) {
       return deleteAgentPolicy();
     }
-    if (path === PACKAGE_POLICY_API_ROUTES.CREATE_PATTERN) {
+    // Fleet's create and list routes share a path: tell them apart by method.
+    if (path === PACKAGE_POLICY_API_ROUTES.CREATE_PATTERN && method === 'POST') {
       return createPackagePolicy();
     }
     if (path === PACKAGE_POLICY_API_ROUTES.LIST_PATTERN && method === 'GET') {
@@ -104,6 +105,11 @@ describe('indexFleetEndpointPolicy', () => {
 
     await expect(index(kbnClient, createLog())).rejects.toThrow('Conflict');
 
+    expect(
+      requestsTo(request, PACKAGE_POLICY_API_ROUTES.LIST_PATTERN).filter(
+        ({ method }) => method === 'GET'
+      )
+    ).toHaveLength(1);
     expect(requestsTo(request, AGENT_POLICY_API_ROUTES.DELETE_PATTERN)).toHaveLength(1);
   });
 
