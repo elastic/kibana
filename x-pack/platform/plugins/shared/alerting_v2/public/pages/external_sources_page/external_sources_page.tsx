@@ -11,7 +11,7 @@ import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { experimentalBadge } from '../../components/experimental_badge';
-import { CreateExternalSourceFlyout } from '../../components/external_source_form/create_external_source_flyout';
+import { ExternalSourceFlyout } from '../../components/external_source_form/external_source_flyout';
 import { ExternalSourcesTable } from '../../components/external_sources/external_sources_table';
 import {
   ALERTS_PRIVILEGE_LABEL,
@@ -104,7 +104,7 @@ export const ExternalSourcesPage = () => {
       />
       <EuiSpacer size="m" />
       <ExternalSourcesTable items={sources} isLoading={isLoading} error={error} />
-      {isFlyoutOpen && <CreateExternalSourceFlyout onClose={closeFlyout} onDone={closeFlyout} />}
+      {isFlyoutOpen && <ExternalSourceFlyout onClose={closeFlyout} onDone={closeFlyout} />}
     </div>
   );
 };

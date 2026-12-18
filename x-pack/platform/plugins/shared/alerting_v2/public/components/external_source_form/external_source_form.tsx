@@ -36,9 +36,13 @@ const TYPE_OPTIONS: Array<EuiComboBoxOptionOption<ExternalSourceType>> = EXTERNA
 );
 interface ExternalSourceFormProps {
   isDisabled?: boolean;
+  isEditMode?: boolean;
 }
 
-export const ExternalSourceForm = ({ isDisabled = false }: ExternalSourceFormProps) => {
+export const ExternalSourceForm = ({
+  isDisabled = false,
+  isEditMode = false,
+}: ExternalSourceFormProps) => {
   const { control } = useFormContext<ExternalSourceFormState>();
   const http = useService(CoreStart('http'));
   const kind = useWatch({ control, name: 'kind' });
@@ -68,7 +72,7 @@ export const ExternalSourceForm = ({ isDisabled = false }: ExternalSourceFormPro
             <EuiComboBox<ExternalSourceType>
               fullWidth
               isClearable={false}
-              isDisabled={isDisabled}
+              isDisabled={isDisabled || isEditMode}
               isInvalid={!!error}
               data-test-subj="externalSourceTypeInput"
               placeholder={i18n.translate(
@@ -93,7 +97,7 @@ export const ExternalSourceForm = ({ isDisabled = false }: ExternalSourceFormPro
           <KindSelect
             value={value}
             onChange={onChange}
-            disabled={isDisabled}
+            disabled={isDisabled || isEditMode}
             data-test-subj="externalSourceKindInput"
           />
         )}

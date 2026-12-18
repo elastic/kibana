@@ -25,14 +25,8 @@ jest.mock('../../components/external_sources/external_sources_table', () => ({
   ExternalSourcesTable: () => <div data-test-subj="mockExternalSourcesTable" />,
 }));
 
-jest.mock('../../components/external_source_form/create_external_source_flyout', () => ({
-  CreateExternalSourceFlyout: ({
-    onClose,
-    onDone,
-  }: {
-    onClose: () => void;
-    onDone: () => void;
-  }) => (
+jest.mock('../../components/external_source_form/external_source_flyout', () => ({
+  ExternalSourceFlyout: ({ onClose, onDone }: { onClose: () => void; onDone: () => void }) => (
     <div data-test-subj="mockCreateExternalSourceFlyout">
       <button type="button" data-test-subj="mockFlyoutClose" onClick={onClose}>
         close

@@ -29,11 +29,48 @@ describe('fetchExternalSources', () => {
     http.get.mockResolvedValue({ items: [externalSource('1')], total: 1, page: 1, per_page: 100 });
 
     await expect(fetchExternalSources(http)).resolves.toEqual([
-      { id: '1', name: 'Source 1', type: 'datadog', connectorId: 'connector-1' },
+      {
+        id: '1',
+        name: 'Source 1',
+        type: 'datadog',
+        kind: 'alert',
+        description: undefined,
+        tags: [],
+        routingTags: [],
+        connectorId: 'connector-1',
+      },
     ]);
     expect(http.get).toHaveBeenCalledTimes(1);
     expect(http.get).toHaveBeenCalledWith(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
       query: { page: 1, per_page: 100, sort_field: 'name', sort_order: 'asc' },
+    });
+  });
+
+  it('maps the description, tags and routing tags of an external source', async () => {
+    const http = httpServiceMock.createStartContract();
+    http.get.mockResolvedValue({
+      items: [
+        {
+          ...externalSource('1'),
+          metadata: {
+            name: 'Source 1',
+            description: 'Owned by SRE',
+            tags: ['prod'],
+            routing_tags: ['sre'],
+          },
+        },
+      ],
+      total: 1,
+      page: 1,
+      per_page: 100,
+    });
+
+    const [source] = await fetchExternalSources(http);
+
+    expect(source).toMatchObject({
+      description: 'Owned by SRE',
+      tags: ['prod'],
+      routingTags: ['sre'],
     });
   });
 

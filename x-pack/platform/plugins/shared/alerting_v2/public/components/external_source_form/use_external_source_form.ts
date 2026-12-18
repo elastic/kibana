@@ -7,22 +7,28 @@
 
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import { DEFAULT_EXTERNAL_SOURCE_FORM_STATE, hasSourceType } from './form_utils';
+import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
+import { DEFAULT_EXTERNAL_SOURCE_FORM_STATE, hasSourceType, toFormState } from './form_utils';
 import type { ExternalSourceFormState, ExternalSourceFormValues } from './types';
 
 interface UseExternalSourceFormParams {
+  /** The external source being edited; omitted when connecting a new one. */
+  initialValues?: ExternalSourceListItem;
   onSubmit: (values: ExternalSourceFormValues) => void | Promise<void>;
 }
 
 /**
  * Each field validates itself through its `Controller` rules in `ExternalSourceForm`. The type
- * rule rejects `null`, so a valid submit always has a type.
+ * rule rejects `null`, so a valid submit always has a type. An edit can be submitted only once a
+ * value changed, so saving never writes an unchanged source.
  */
-export const useExternalSourceForm = ({ onSubmit }: UseExternalSourceFormParams) => {
-  const methods = useForm<ExternalSourceFormState>({
-    mode: 'onBlur',
-    defaultValues: DEFAULT_EXTERNAL_SOURCE_FORM_STATE,
-  });
+export const useExternalSourceForm = ({ initialValues, onSubmit }: UseExternalSourceFormParams) => {
+  const isEditMode = initialValues !== undefined;
+  const defaultValues = useMemo(
+    () => (initialValues ? toFormState(initialValues) : DEFAULT_EXTERNAL_SOURCE_FORM_STATE),
+    [initialValues]
+  );
+  const methods = useForm<ExternalSourceFormState>({ mode: 'onBlur', defaultValues });
   const handleSubmit = useMemo(
     () =>
       methods.handleSubmit(async (values) => {
@@ -32,6 +38,7 @@ export const useExternalSourceForm = ({ onSubmit }: UseExternalSourceFormParams)
       }),
     [methods, onSubmit]
   );
+  const { isValid, isDirty } = methods.formState;
 
-  return { methods, handleSubmit, canSubmit: methods.formState.isValid };
+  return { methods, handleSubmit, canSubmit: isEditMode ? isValid && isDirty : isValid };
 };
