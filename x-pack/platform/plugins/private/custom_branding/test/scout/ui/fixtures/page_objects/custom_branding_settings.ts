@@ -15,9 +15,15 @@ export class CustomBrandingSettingsPage {
   }
 
   async navigateToGlobalSettings() {
-    await this.page.gotoApp('management/kibana/settings');
-    await this.page.testSubj.click('settings-tab-global-settings');
-    await this.page.testSubj.locator('managementSettingsTitle').waitFor({ state: 'visible' });
+    const globalTab = this.page.testSubj.locator('settings-tab-global-settings');
+    await this.page.gotoApp('management/kibana/settings', {
+      params: { query: 'xpackCustomBranding' },
+      readyWhen: globalTab,
+    });
+    await globalTab.click();
+    await globalTab
+      .and(this.page.getByRole('tab', { selected: true }))
+      .waitFor({ state: 'visible' });
   }
 
   async setPageTitle(title: string) {

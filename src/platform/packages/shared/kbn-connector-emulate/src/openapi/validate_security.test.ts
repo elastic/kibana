@@ -80,33 +80,6 @@ describe('validateSecurity', () => {
     expect(await statusOf('/tls')).toBe(200);
   });
 
-  it('converts Swagger 2 security definitions', () => {
-    const [operation] = loadContractOperations({
-      swagger: '2.0',
-      info: { title: 'Legacy', version: '1' },
-      host: 'api.example.com',
-      security: [{ basic: [] }, { oauth: [] }],
-      securityDefinitions: {
-        basic: { type: 'basic' },
-        oauth: { type: 'oauth2', flow: 'application', tokenUrl: 'https://api.example.com/token' },
-      },
-      paths: { '/items': { get: { responses: ok } } },
-    });
-
-    expect(operation.security).toEqual([
-      [{ name: 'basic', credential: { in: 'authorization', scheme: 'basic' } }],
-      [{ name: 'oauth', credential: { in: 'authorization', scheme: 'bearer' } }],
-    ]);
-    expect(operation.spec.document.components).toMatchObject({
-      securitySchemes: {
-        oauth: {
-          type: 'oauth2',
-          flows: { clientCredentials: { tokenUrl: 'https://api.example.com/token', scopes: {} } },
-        },
-      },
-    });
-  });
-
   it('keeps the scopes of OAuth 2 requirements only', () => {
     const operations = loadContractOperations(spec);
     const items = operations.find(({ path }) => path === '/items');

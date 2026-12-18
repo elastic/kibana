@@ -9,7 +9,6 @@ import path from 'path';
 import { deleteSLOParamsSchema } from '@kbn/slo-schema';
 import { DeleteSLO } from '../services';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const deleteSLORoute = createSloServerRoute({
   endpoint: 'DELETE /api/observability/slos/{id} 2023-10-31',
@@ -27,9 +26,7 @@ export const deleteSLORoute = createSloServerRoute({
     },
   },
   params: deleteSLOParamsSchema,
-  handler: async ({ response, params, logger, request, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
-
+  handler: async ({ response, params, logger, request, getScopedClients }) => {
     const {
       scopedClusterClient,
       repository,
