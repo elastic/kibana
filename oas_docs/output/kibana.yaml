@@ -35606,6 +35606,9 @@ paths:
         > You cannot add and remove the same assignee in the same request.
 
         Select the alerts with `ids` or with a `query`. Send exactly one of the two.
+
+        A `query` can match at most 10,000 alerts. If it matches more, the response is a 400 with
+        `attributes.code` set to `ALERT_SELECTION_OVER_LIMIT`, and no alert changes.
       operationId: SetAlertAssignees
       requestBody:
         content:
@@ -35628,8 +35631,10 @@ paths:
               examples:
                 add:
                   value:
+                    affected_count: 1
                     batches: 1
                     deleted: 0
+                    errors: []
                     failures: []
                     noops: 0
                     requests_per_second: -1
@@ -35643,13 +35648,72 @@ paths:
                     total: 1
                     updated: 1
                     version_conflicts: 0
+                partialFailure:
+                  summary: Two alerts are updated and one alert fails
+                  value:
+                    affected_count: 2
+                    batches: 1
+                    deleted: 0
+                    errors:
+                      - id: 681c2a707335aa7df5f349b70013d87254746191712ecf0ced9b3e2d538503a6
+                        message: rejected execution of coordinating operation
+                        status_code: 429
+                    failures:
+                      - cause:
+                          reason: rejected execution of coordinating operation
+                          type: es_rejected_execution_exception
+                        id: 681c2a707335aa7df5f349b70013d87254746191712ecf0ced9b3e2d538503a6
+                        index: .internal.alerts-security.alerts-default-000001
+                        status: 429
+                    noops: 0
+                    requests_per_second: -1
+                    retries:
+                      bulk: 0
+                      search: 0
+                    throttled_millis: 0
+                    throttled_until_millis: 0
+                    timed_out: false
+                    took: 81
+                    total: 3
+                    updated: 2
+                    version_conflicts: 0
               schema:
                 additionalProperties: true
-                description: Elasticsearch update by query response
+                description: Elasticsearch update by query response, with `affected_count` and `errors`
                 type: object
+                properties:
+                  affected_count:
+                    description: The number of alerts that the request updated.
+                    minimum: 0
+                    type: integer
+                  errors:
+                    description: The alerts that the request did not update, with one entry for each alert. An alert that had a version conflict is not in this list when `conflicts` is `proceed`. Elasticsearch gives only the count of such alerts, in `version_conflicts`. Elasticsearch stops the update at the first failure. An alert that it did not process is not updated and is not in this list, so compare `affected_count` with `total`.
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          description: The alert document ID.
+                          type: string
+                        message:
+                          description: The cause of the failure.
+                          type: string
+                        status_code:
+                          description: The HTTP status code of the failure.
+                          type: integer
+                      required:
+                        - id
+                        - status_code
+                        - message
+                    type: array
+                required:
+                  - affected_count
+                  - errors
           description: |
-            Indicates a successful call. The body matches an Elasticsearch update-by-query response
-            (for example `took`, `updated`, `failures`).
+            Indicates a successful call. The body is an Elasticsearch update-by-query response
+            (for example `took`, `updated`, `failures`) with two more fields: `affected_count`
+            and `errors`. For a `query` request, the response is a 200 also when a part of the
+            alerts failed. If the update had failures and no alert changed, or the request used
+            `ids`, the response has the status of the failure.
         '400':
           content:
             application/json:
@@ -35659,8 +35723,18 @@ paths:
                     error: Bad Request
                     message: '[request body].ids: at least one alert id is required to update assignees'
                     statusCode: 400
+                selectionOverLimit:
+                  summary: The query matches more than 10,000 alerts
+                  value:
+                    attributes:
+                      code: ALERT_SELECTION_OVER_LIMIT
+                      limit: 10000
+                    error: Bad Request
+                    message: The query matches more than 10000 alerts. Make the selection smaller.
+                    statusCode: 400
               schema:
                 oneOf:
+                  - $ref: '#/components/schemas/Security_Detections_API_AlertSelectionOverLimitError'
                   - $ref: '#/components/schemas/Security_Detections_API_PlatformErrorResponse'
                   - $ref: '#/components/schemas/Security_Detections_API_SiemErrorResponse'
           description: Invalid input data response
@@ -213216,6 +213290,35 @@ components:
         type: string
       minItems: 1
       type: array
+    Security_Detections_API_AlertSelectionOverLimitError:
+      description: The `query` matches more alerts than one request can update. No alert changes.
+      type: object
+      properties:
+        attributes:
+          type: object
+          properties:
+            code:
+              description: A stable code that a client can read to identify this error.
+              enum:
+                - ALERT_SELECTION_OVER_LIMIT
+              type: string
+            limit:
+              description: The most alerts that a `query` can match.
+              type: integer
+          required:
+            - code
+            - limit
+        error:
+          type: string
+        message:
+          type: string
+        statusCode:
+          type: integer
+      required:
+        - statusCode
+        - error
+        - message
+        - attributes
     Security_Detections_API_AlertsIndex:
       deprecated: true
       description: (deprecated) Has no effect.
