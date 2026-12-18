@@ -126,6 +126,10 @@
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
 - [Cloudflare](/reference/connectors-kibana/cloudflare-action-type.md): Block or challenge attackers at the Cloudflare edge, manage WAF custom rules, IP lists and DNS records, purge the cache, and read firewall events.
 
+**Cloud security**
+
+- [Upwind Security](/reference/connectors-kibana/upwind-action-type.md): Investigate threat detections, stories, and events, cloud assets, and configuration, vulnerability, and attack surface findings in Upwind.
+
 **Threat intelligence**
 
 - [AbuseIPDB](/reference/connectors-kibana/abuseipdb-action-type.md): Check IP reputation and report abusive IPs.

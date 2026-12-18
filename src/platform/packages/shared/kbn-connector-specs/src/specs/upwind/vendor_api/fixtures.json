@@ -1,0 +1,435 @@
+{
+  "listDetections": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "status": ["OPEN", "ARCHIVED"],
+      "severity": "HIGH",
+      "minLastSeenTime": "2026-11-01T00:00:00Z"
+    }
+  },
+  "getDetection": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "detectionId": "det-0001"
+    }
+  },
+  "updateDetection": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "detectionId": "det-0001"
+    },
+    "responses": [
+      {
+        "method": "GET",
+        "path": "/v1/organizations/{organization-id}/threat-detections/{detection-id}",
+        "status": 200,
+        "body": {
+          "id": "det-0001",
+          "status": "OPEN",
+          "severity": "HIGH"
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/organizations/{organization-id}/threat-detections/{detection-id}",
+        "status": 200,
+        "body": {
+          "id": "det-0001",
+          "status": "ARCHIVED",
+          "severity": "HIGH"
+        }
+      }
+    ]
+  },
+  "listThreatEvents": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "page": 1,
+      "perPage": 50,
+      "severity": "CRITICAL"
+    }
+  },
+  "searchStories": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "conditions": [
+        {
+          "field": "status",
+          "operator": "eq",
+          "value": ["OPEN"]
+        }
+      ],
+      "limit": 10
+    },
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/threats/stories/search"
+      }
+    ]
+  },
+  "getStory": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "storyId": "story-0001"
+    }
+  },
+  "updateStories": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "storyId": "story-0001",
+      "status": "ARCHIVE",
+      "statusReason": "False positive",
+      "detectionsAction": "KEEP"
+    },
+    "responses": [
+      {
+        "method": "GET",
+        "path": "/v2/organizations/{organization-id}/threats/stories/{story-id}",
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "story-0001",
+              "status": "OPEN",
+              "severity": "HIGH"
+            }
+          ]
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v2/organizations/{organization-id}/threats/stories/bulk",
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "story-0001",
+              "status": "ARCHIVED",
+              "status_reason": "False positive"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "getAsset": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "assetId": "asset-0001"
+    }
+  },
+  "searchAssets": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "conditions": [
+        {
+          "field": "cloud_provider",
+          "operator": "eq",
+          "value": ["aws"]
+        }
+      ],
+      "limit": 20
+    },
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/inventory/catalog/assets/search"
+      }
+    ]
+  },
+  "updateAsset": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "assetId": "asset-0001",
+      "customTags": [
+        {
+          "key": "owner",
+          "value": "secops"
+        }
+      ]
+    },
+    "responses": [
+      {
+        "method": "PATCH",
+        "path": "/v2/organizations/{organization-id}/inventory/assets/{id}",
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "asset-0001",
+              "name": "web-01"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "searchConfigurationFindings": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "conditions": [
+        {
+          "field": "status",
+          "operator": "eq",
+          "value": ["fail"]
+        }
+      ],
+      "limit": 50
+    },
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/configurations/findings/search"
+      }
+    ]
+  },
+  "getConfigurationFinding": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "findingId": "cfg-0001"
+    }
+  },
+  "listVulnerabilityFindings": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "conditions": [
+        {
+          "field": "severity",
+          "operator": "in",
+          "value": ["CRITICAL", "HIGH"]
+        }
+      ],
+      "limit": 50
+    },
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/vulnerabilities/findings/search"
+      }
+    ]
+  },
+  "getVulnerabilityFinding": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "findingId": "vuln-0001"
+    }
+  },
+  "searchApiEndpoints": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "conditions": [
+        {
+          "field": "has_internet_ingress",
+          "operator": "eq",
+          "value": [true]
+        }
+      ],
+      "limit": 50
+    },
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/api-security/endpoints/search"
+      }
+    ]
+  },
+  "searchAsmFindings": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "conditions": [
+        {
+          "field": "type",
+          "operator": "eq",
+          "value": ["cloud_exposure"]
+        }
+      ],
+      "limit": 50
+    },
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/asm/findings/search"
+      }
+    ]
+  },
+  "createMalwareIndicators": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "indicators": [
+        {
+          "hash": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+          "action": "detect",
+          "reason": "Seen in incident 42"
+        }
+      ]
+    },
+    "responses": [
+      {
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/threats/management/indicators/malware/search",
+        "status": 200,
+        "body": {
+          "items": [],
+          "metadata": {}
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/threats/management/indicators/malware/bulk",
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "hash": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+              "hash_type": "sha1",
+              "action": "detect"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "searchMalwareIndicators": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "conditions": [
+        {
+          "field": "hash",
+          "operator": "eq",
+          "value": ["da39a3ee5e6b4b0d3255bfef95601890afd80709"]
+        }
+      ]
+    },
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/threats/management/indicators/malware/search"
+      }
+    ]
+  },
+  "listPolicies": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "conditions": [
+        {
+          "field": "is_enabled",
+          "operator": "eq",
+          "value": [true]
+        }
+      ],
+      "limit": 50
+    },
+    "queries": [
+      {
+        "source": "v2",
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/threats/policies/search"
+      }
+    ]
+  },
+  "updatePolicy": {
+    "config": {
+      "region": "US",
+      "organizationId": "org_fixture01"
+    },
+    "input": {
+      "policyId": "pol-0001",
+      "isEnabled": true
+    },
+    "responses": [
+      {
+        "method": "POST",
+        "path": "/v2/organizations/{organization-id}/threats/policies/search",
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "policy_id": "pol-0001",
+              "name": "Crypto mining",
+              "is_enabled": false
+            }
+          ],
+          "metadata": {}
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v2/organizations/{organization-id}/threats/policies/bulk",
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "policy_id": "pol-0001",
+              "is_enabled": true
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
