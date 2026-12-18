@@ -7,7 +7,6 @@
 
 import React, { useMemo, useEffect, useCallback, useState, useRef } from 'react';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
@@ -26,66 +25,70 @@ import { removeAttachmentById } from './remove_attachment_by_id';
 import { AgentBuilderServicesContext } from '../agent_builder_services_context';
 import { StreamingProvider } from '../streaming/streaming_context';
 import { ConversationStreamService } from '../../../services/events';
-import type { AgentBuilderInternalService } from '../../../services/types';
 import { useConversationActions } from './use_conversation_actions';
 import { ConversationChangeNotifier } from './conversation_change_notifier';
 import { usePersistedConversationId } from '../../hooks/use_persisted_conversation_id';
 import { useEffectiveSpaceDefaultAgent } from '../../hooks/use_space_default_agent';
 import { useLastAgentId } from '../../hooks/use_last_agent_id';
-import { useSpaceId } from '../../hooks/use_space_id';
+import { useAgentId, useConversation } from '../../hooks/use_conversation';
+import { useAgentBuilderAgents } from '../../hooks/agents/use_agents';
+import { RestrictedConversationGuard } from './restricted_conversation_guard';
+import { useActiveSpace } from '../../hooks/use_active_space';
 import { ActiveSpaceProvider } from '../active_space_context';
 import { RedirectLoading } from '../../components/redirects/redirect_loading';
 import { refreshListsOnAgentChanges } from '../../utils/refresh_lists_on_agent_changes';
 
 /**
- * Picks the agent of the chat: restricted (non-`manageAgents`) users get their space's default
+ * Picks the agent for a new chat: restricted (non-`manageAgents`) users get their space's default
  * agent, others the agent of the page, else the same agent as a new chat in the full app.
+ * Without a known space, the last used agent (stored per space) is skipped.
  */
-export const PinnedConversationProvider: React.FC<
-  React.PropsWithChildren<{ baseValue: NonNullable<React.ContextType<typeof ConversationContext>> }>
-> = ({ baseValue, children }) => {
+export const EmbeddableAgentProvider: React.FC<
+  React.PropsWithChildren<{
+    baseValue: NonNullable<React.ContextType<typeof ConversationContext>>;
+    isSpaceKnown: boolean;
+  }>
+> = ({ baseValue, isSpaceKnown, children }) => {
   const { effectiveDefaultAgentId, isRestricted, isReady } = useEffectiveSpaceDefaultAgent();
   const { agentId: lastAgentId } = useLastAgentId();
   const value = useMemo(() => {
     if (isRestricted && effectiveDefaultAgentId) {
       return { ...baseValue, agentId: effectiveDefaultAgentId };
     }
-    return { ...baseValue, agentId: baseValue.agentId ?? lastAgentId };
-  }, [baseValue, isRestricted, effectiveDefaultAgentId, lastAgentId]);
+    const fallbackAgentId = isSpaceKnown
+      ? lastAgentId
+      : (effectiveDefaultAgentId ?? agentBuilderDefaultAgentId);
+    return { ...baseValue, agentId: baseValue.agentId ?? fallbackAgentId };
+  }, [baseValue, isRestricted, effectiveDefaultAgentId, isSpaceKnown, lastAgentId]);
   return (
     <ConversationContext.Provider value={value}>
-      <ConversationChangeNotifier />
-      {isReady ? children : <RedirectLoading />}
+      {isReady ? (
+        <RestrictedConversationGuard>
+          <ConversationChangeNotifier />
+          {children}
+        </RestrictedConversationGuard>
+      ) : (
+        <RedirectLoading />
+      )}
     </ConversationContext.Provider>
   );
 };
 
 /**
- * Waits for the active space, so the last used agent is read from the key of that space.
- */
-const EmbeddableActiveSpaceProvider: React.FC<
-  React.PropsWithChildren<{ spaces?: SpacesPluginStart }>
-> = ({ spaces, children }) => {
-  const activeSpaceId = useSpaceId(spaces);
-  const spaceId = spaces ? activeSpaceId : DEFAULT_SPACE_ID;
-  if (!spaceId) {
-    return <RedirectLoading />;
-  }
-  return <ActiveSpaceProvider spaceId={spaceId}>{children}</ActiveSpaceProvider>;
-};
-
-/**
- * Reports the chat opening once, with the agent of a new chat after it is resolved.
+ * Reports the chat opening once, with the agent of the open chat. A restored chat is waited for.
  */
 const InappChatOpenReporter: React.FC<{
   coreStart: CoreStart;
-  agentService: AgentBuilderInternalService['agentService'];
-}> = ({ coreStart, agentService }) => {
-  const { agentId = agentBuilderDefaultAgentId } = useConversationContext();
-  const hasFiredChatOpenRef = useRef(false);
+  hasReportedRef: React.MutableRefObject<boolean>;
+}> = ({ coreStart, hasReportedRef }) => {
+  const { conversationId } = useConversationContext();
+  const { agents, error: agentsError } = useAgentBuilderAgents();
+  const { isFetched, isError } = useConversation();
+  const agentId = useAgentId() ?? agentBuilderDefaultAgentId;
+  const isWaitingForConversation = Boolean(conversationId) && !isFetched && !isError;
   useEffect(() => {
-    if (hasFiredChatOpenRef.current) return;
-    hasFiredChatOpenRef.current = true;
+    if (hasReportedRef.current || isWaitingForConversation) return;
+    hasReportedRef.current = true;
 
     let kibanaApp: string | undefined;
     const sub = coreStart.application.currentAppId$.subscribe((appId) => {
@@ -93,22 +96,20 @@ const InappChatOpenReporter: React.FC<{
     });
     sub.unsubscribe();
 
-    void agentService
-      .list()
-      .then((agents) => {
-        coreStart.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.InappChatOpen, {
-          agent_id: agentId,
-          kibana_app: kibanaApp ?? 'unknown',
-          agent_count: agents.length,
-        });
-      })
-      .catch(() => {
-        coreStart.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.InappChatOpen, {
-          agent_id: agentId,
-          kibana_app: kibanaApp ?? 'unknown',
-        });
-      });
-  }, [coreStart.analytics, coreStart.application.currentAppId$, agentId, agentService]);
+    coreStart.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.InappChatOpen, {
+      agent_id: agentId,
+      kibana_app: kibanaApp ?? 'unknown',
+      ...(agentsError ? {} : { agent_count: agents.length }),
+    });
+  }, [
+    coreStart.analytics,
+    coreStart.application.currentAppId$,
+    agentId,
+    agents,
+    agentsError,
+    hasReportedRef,
+    isWaitingForConversation,
+  ]);
   return null;
 };
 
@@ -155,6 +156,13 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
 
   // Create a QueryClient per instance to ensure cache isolation between multiple embeddable conversations
   const queryClient = useMemo(() => new QueryClient(), []);
+  // Kept here so a remount of the chat (behind the restricted guard) does not report again.
+  const hasReportedChatOpenRef = useRef(false);
+  // Waited for, so the last used agent is read from the key of the active space.
+  const { spaces } = services.startDependencies;
+  const activeSpace = useActiveSpace(spaces);
+  // Without the Spaces plugin there is only the default space.
+  const isSpaceKnown = !spaces || activeSpace.space !== undefined;
   const conversationStreamService = useMemo(() => new ConversationStreamService(), []);
   useEffect(() => {
     return () => {
@@ -359,15 +367,22 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
         <QueryClientProvider client={queryClient}>
           <AgentBuilderServicesContext.Provider value={services}>
             <StreamingProvider conversationStreamService={conversationStreamService}>
-              <EmbeddableActiveSpaceProvider spaces={services.startDependencies.spaces}>
-                <PinnedConversationProvider baseValue={conversationContextValue}>
-                  <InappChatOpenReporter
-                    coreStart={coreStart}
-                    agentService={services.agentService}
-                  />
-                  {children}
-                </PinnedConversationProvider>
-              </EmbeddableActiveSpaceProvider>
+              {activeSpace.isLoading ? (
+                <RedirectLoading />
+              ) : (
+                <ActiveSpaceProvider spaceId={activeSpace.space?.id ?? DEFAULT_SPACE_ID}>
+                  <EmbeddableAgentProvider
+                    baseValue={conversationContextValue}
+                    isSpaceKnown={isSpaceKnown}
+                  >
+                    <InappChatOpenReporter
+                      coreStart={coreStart}
+                      hasReportedRef={hasReportedChatOpenRef}
+                    />
+                    {children}
+                  </EmbeddableAgentProvider>
+                </ActiveSpaceProvider>
+              )}
             </StreamingProvider>
           </AgentBuilderServicesContext.Provider>
         </QueryClientProvider>

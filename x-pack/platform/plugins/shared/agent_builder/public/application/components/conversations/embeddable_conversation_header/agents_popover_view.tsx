@@ -79,8 +79,9 @@ export const AgentsPopoverView: React.FC<AgentsPopoverViewProps> = ({
     _event: unknown,
     changedOption: AgentOption
   ) => {
-    const { checked, key: newAgentId } = changedOption;
-    if (checked === 'on' && newAgentId) {
+    // A click on the checked agent unchecks it: start a new chat with it anyway.
+    const { key: newAgentId } = changedOption;
+    if (newAgentId) {
       setAgentId?.(newAgentId);
       onClose();
     }

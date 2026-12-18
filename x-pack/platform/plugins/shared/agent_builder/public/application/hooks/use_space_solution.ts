@@ -5,34 +5,12 @@
  * 2.0.
  */
 
-import { useEffect, useState } from 'react';
 import type { SolutionView } from '@kbn/spaces-plugin/common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
+import { useActiveSpace } from './use_active_space';
 
 /** Active space Solution View; `undefined` while loading, `classic` when unset. */
 export const useSpaceSolution = (spaces?: SpacesPluginStart): SolutionView | undefined => {
-  const [solution, setSolution] = useState<SolutionView>();
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!spaces) {
-      setSolution('classic');
-      return () => {
-        cancelled = true;
-      };
-    }
-    spaces
-      .getActiveSpace()
-      .then((space) => {
-        if (!cancelled) setSolution(space.solution ?? 'classic');
-      })
-      .catch(() => {
-        if (!cancelled) setSolution('classic');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [spaces]);
-
-  return solution;
+  const { isLoading, space } = useActiveSpace(spaces);
+  return isLoading ? undefined : (space?.solution ?? 'classic');
 };

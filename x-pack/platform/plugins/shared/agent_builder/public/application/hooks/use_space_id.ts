@@ -4,17 +4,8 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { useState, useEffect } from 'react';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
+import { useActiveSpace } from './use_active_space';
 
-export const useSpaceId = (spaces?: SpacesPluginStart) => {
-  const [spaceId, setSpaceId] = useState<string>();
-
-  useEffect(() => {
-    if (spaces) {
-      spaces.getActiveSpace().then((space) => setSpaceId(space.id));
-    }
-  }, [spaces]);
-
-  return spaceId;
-};
+export const useSpaceId = (spaces?: SpacesPluginStart): string | undefined =>
+  useActiveSpace(spaces).space?.id;

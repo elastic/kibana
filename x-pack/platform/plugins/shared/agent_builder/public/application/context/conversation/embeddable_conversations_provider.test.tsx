@@ -23,7 +23,7 @@ import { useConversationContext } from './conversation_context';
 import { useActiveSpaceId } from '../active_space_context';
 import {
   EmbeddableConversationsProvider,
-  PinnedConversationProvider,
+  EmbeddableAgentProvider,
 } from './embeddable_conversations_provider';
 
 const mockUseEffectiveSpaceDefaultAgent = jest.fn();
@@ -33,6 +33,17 @@ jest.mock('../../hooks/use_space_default_agent', () => ({
 const mockUseLastAgentId = jest.fn(() => ({ agentId: 'elastic-ai-agent', isReady: true }));
 jest.mock('../../hooks/use_last_agent_id', () => ({
   useLastAgentId: () => mockUseLastAgentId(),
+}));
+const mockUseConversation = jest.fn(() => ({
+  conversation: undefined,
+  isFetched: false,
+  isFetching: false,
+  isError: false,
+}));
+const mockUseAgentId = jest.fn((): string | undefined => undefined);
+jest.mock('../../hooks/use_conversation', () => ({
+  useConversation: () => mockUseConversation(),
+  useAgentId: () => mockUseAgentId(),
 }));
 jest.mock('./use_conversation_actions', () => ({
   useConversationActions: () => ({
@@ -115,6 +126,7 @@ const renderEmbeddableProvider = ({
   children = <ContextSpy />,
   conversationStarters,
   activeSpaceId,
+  spaceLookupFails = false,
   agentId = AGENT_ID,
 }: {
   sessionTag?: string;
@@ -122,6 +134,7 @@ const renderEmbeddableProvider = ({
   children?: React.ReactNode;
   conversationStarters?: readonly ConversationStarter[];
   activeSpaceId?: string;
+  spaceLookupFails?: boolean;
   agentId?: string | null;
 } = {}) => {
   let callbacks: EmbeddableConversationCallbacks | undefined;
@@ -131,9 +144,11 @@ const renderEmbeddableProvider = ({
     agentService: { list: jest.fn().mockResolvedValue([]) },
     conversationsService: { get: getConversation },
     eventsService: {},
-    startDependencies: activeSpaceId
-      ? { spaces: { getActiveSpace: jest.fn().mockResolvedValue({ id: activeSpaceId }) } }
-      : {},
+    startDependencies: spaceLookupFails
+      ? { spaces: { getActiveSpace: jest.fn().mockRejectedValue(new Error('network')) } }
+      : activeSpaceId
+        ? { spaces: { getActiveSpace: jest.fn().mockResolvedValue({ id: activeSpaceId }) } }
+        : {},
   } as unknown as AgentBuilderInternalService;
 
   const { unmount } = render(
@@ -187,10 +202,17 @@ const baseValue = { agentId: 'elastic-ai-agent' } as NonNullable<
   React.ContextType<typeof ConversationContext>
 >;
 
-describe('PinnedConversationProvider', () => {
+describe('EmbeddableAgentProvider', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseLastAgentId.mockReturnValue({ agentId: 'elastic-ai-agent', isReady: true });
+    mockUseAgentId.mockReturnValue(undefined);
+    mockUseConversation.mockReturnValue({
+      conversation: undefined,
+      isFetched: false,
+      isFetching: false,
+      isError: false,
+    });
   });
 
   it('pins a restricted user to the effective space default agent', () => {
@@ -201,9 +223,9 @@ describe('PinnedConversationProvider', () => {
     });
 
     render(
-      <PinnedConversationProvider baseValue={baseValue}>
+      <EmbeddableAgentProvider baseValue={baseValue} isSpaceKnown>
         <AgentIdConsumer />
-      </PinnedConversationProvider>
+      </EmbeddableAgentProvider>
     );
 
     expect(screen.getByText('agent:siemens-agent')).toBeInTheDocument();
@@ -217,9 +239,9 @@ describe('PinnedConversationProvider', () => {
     });
 
     render(
-      <PinnedConversationProvider baseValue={baseValue}>
+      <EmbeddableAgentProvider baseValue={baseValue} isSpaceKnown>
         <AgentIdConsumer />
-      </PinnedConversationProvider>
+      </EmbeddableAgentProvider>
     );
 
     expect(screen.getByText('agent:elastic-ai-agent')).toBeInTheDocument();
@@ -234,9 +256,9 @@ describe('PinnedConversationProvider', () => {
     mockUseLastAgentId.mockReturnValue({ agentId: 'siemens-agent', isReady: true });
 
     render(
-      <PinnedConversationProvider baseValue={{ ...baseValue, agentId: undefined }}>
+      <EmbeddableAgentProvider baseValue={{ ...baseValue, agentId: undefined }} isSpaceKnown>
         <AgentIdConsumer />
-      </PinnedConversationProvider>
+      </EmbeddableAgentProvider>
     );
 
     expect(screen.getByText('agent:siemens-agent')).toBeInTheDocument();
@@ -250,9 +272,9 @@ describe('PinnedConversationProvider', () => {
     });
 
     render(
-      <PinnedConversationProvider baseValue={baseValue}>
+      <EmbeddableAgentProvider baseValue={baseValue} isSpaceKnown>
         <AgentIdConsumer />
-      </PinnedConversationProvider>
+      </EmbeddableAgentProvider>
     );
 
     expect(screen.getByText('loading-spinner')).toBeInTheDocument();
@@ -264,6 +286,13 @@ describe('EmbeddableConversationsProvider agent and space', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseLastAgentId.mockReturnValue({ agentId: 'elastic-ai-agent', isReady: true });
+    mockUseAgentId.mockReturnValue(undefined);
+    mockUseConversation.mockReturnValue({
+      conversation: undefined,
+      isFetched: false,
+      isFetching: false,
+      isError: false,
+    });
     mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
       effectiveDefaultAgentId: null,
       isRestricted: false,
@@ -285,8 +314,8 @@ describe('EmbeddableConversationsProvider agent and space', () => {
     expect(await screen.findByText('agent:siemens-agent')).toBeInTheDocument();
   });
 
-  it('reports the chat opening with the agent the chat uses', async () => {
-    mockUseLastAgentId.mockReturnValue({ agentId: 'siemens-agent', isReady: true });
+  it('reports the chat opening with the agent of the open chat', async () => {
+    mockUseAgentId.mockReturnValue('siemens-agent');
 
     const { coreStart } = renderEmbeddableProvider({ agentId: null });
 
@@ -298,7 +327,62 @@ describe('EmbeddableConversationsProvider agent and space', () => {
     );
   });
 
-  it('does not report the chat opening before the agent is known', async () => {
+  it('waits for a restored chat before reporting the chat opening', async () => {
+    seedPersistedConversation(TAG_A, 'conversation-a');
+    mockUseAgentId.mockReturnValue('hey');
+    mockUseConversation.mockReturnValue({
+      conversation: undefined,
+      isFetched: false,
+      isFetching: true,
+      isError: false,
+    });
+
+    const { coreStart, getConversation } = renderEmbeddableProvider({
+      children: <AgentIdConsumer />,
+    });
+
+    await waitFor(() => expect(getConversation).toHaveBeenCalled());
+    expect(coreStart.analytics.reportEvent).not.toHaveBeenCalled();
+  });
+
+  it('reports the chat opening once a restored chat fails to load', async () => {
+    seedPersistedConversation(TAG_A, 'conversation-a');
+    mockUseConversation.mockReturnValue({
+      conversation: undefined,
+      isFetched: false,
+      isFetching: false,
+      isError: true,
+    });
+
+    const { coreStart } = renderEmbeddableProvider();
+
+    await waitFor(() =>
+      expect(coreStart.analytics.reportEvent).toHaveBeenCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.InappChatOpen,
+        expect.objectContaining({ agent_id: 'elastic-ai-agent' })
+      )
+    );
+    expect(coreStart.analytics.reportEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the chat with the space default when the space lookup fails', async () => {
+    mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
+      effectiveDefaultAgentId: 'siemens-agent',
+      isRestricted: false,
+      isReady: true,
+    });
+    mockUseLastAgentId.mockReturnValue({ agentId: 'agent-of-another-space', isReady: true });
+
+    renderEmbeddableProvider({
+      agentId: null,
+      spaceLookupFails: true,
+      children: <AgentIdConsumer />,
+    });
+
+    expect(await screen.findByText('agent:siemens-agent')).toBeInTheDocument();
+  });
+
+  it('does not report the chat opening before the agents and space settings load', async () => {
     mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
       effectiveDefaultAgentId: null,
       isRestricted: false,
@@ -322,6 +406,13 @@ describe('EmbeddableConversationsProvider initial message', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseLastAgentId.mockReturnValue({ agentId: 'elastic-ai-agent', isReady: true });
+    mockUseAgentId.mockReturnValue(undefined);
+    mockUseConversation.mockReturnValue({
+      conversation: undefined,
+      isFetched: false,
+      isFetching: false,
+      isError: false,
+    });
     localStorage.clear();
     mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
       effectiveDefaultAgentId: null,
@@ -400,6 +491,13 @@ describe('EmbeddableConversationsProvider conversation starters', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseLastAgentId.mockReturnValue({ agentId: 'elastic-ai-agent', isReady: true });
+    mockUseAgentId.mockReturnValue(undefined);
+    mockUseConversation.mockReturnValue({
+      conversation: undefined,
+      isFetched: false,
+      isFetching: false,
+      isError: false,
+    });
     localStorage.clear();
     mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
       effectiveDefaultAgentId: null,
@@ -440,6 +538,13 @@ describe('EmbeddableConversationsProvider list refresh', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseLastAgentId.mockReturnValue({ agentId: 'elastic-ai-agent', isReady: true });
+    mockUseAgentId.mockReturnValue(undefined);
+    mockUseConversation.mockReturnValue({
+      conversation: undefined,
+      isFetched: false,
+      isFetching: false,
+      isError: false,
+    });
     localStorage.clear();
     mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
       effectiveDefaultAgentId: null,
@@ -475,6 +580,13 @@ describe('EmbeddableConversationsProvider removeAttachments', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseLastAgentId.mockReturnValue({ agentId: 'elastic-ai-agent', isReady: true });
+    mockUseAgentId.mockReturnValue(undefined);
+    mockUseConversation.mockReturnValue({
+      conversation: undefined,
+      isFetched: false,
+      isFetching: false,
+      isError: false,
+    });
     localStorage.clear();
     mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
       effectiveDefaultAgentId: null,
