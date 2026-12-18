@@ -692,6 +692,51 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       );
     });
 
+    describe('the process_parent check', () => {
+      const processParentCheck = (): string => {
+        const message = String(analyze?.with?.message);
+        const [, check = ''] =
+          /\n\s*(3\. process_parent[\s\S]*?)(?=\n\s*4\. network_destination)/.exec(message) ?? [];
+        return check.replace(/\s+/g, ' ').trim();
+      };
+
+      it('says the parent name is caller-controlled, by masquerading or PID spoofing', () => {
+        expect(processParentCheck()).toContain(
+          'process.parent.name is caller-controlled: a renamed or copied binary can carry any name (masquerading, T1036.005), and parent PID spoofing (T1134.004) can make a genuine process the recorded parent.'
+        );
+      });
+
+      it('treats a management-style parent as neutral when the real parent pid is set', () => {
+        expect(processParentCheck()).toContain(
+          'process.parent.Ext.real.pid is set only when the process that created the child differs from the recorded parent, so a management-style parent is neutral whenever it is set.'
+        );
+      });
+
+      it('contradicts only when the parent is shown to be genuine', () => {
+        expect(processParentCheck()).toContain(
+          'contradicts only when the same event also shows the parent is genuine: its executable is at the vendor install path and its code signature is trusted.'
+        );
+      });
+
+      it('treats a name without that evidence as neutral', () => {
+        expect(processParentCheck()).toContain(
+          'A management-looking name alone, with no executable, an unexpected path, or an unsigned or untrusted signature, is neutral.'
+        );
+      });
+
+      it('treats a management-style parent the attack or the events call spoofed as neutral', () => {
+        expect(processParentCheck()).toContain(
+          'A management-style parent that the Attack Discovery or an event calls spoofed or masquerading is neutral.'
+        );
+      });
+
+      it('keeps an office program or browser as support whatever the attack says', () => {
+        expect(processParentCheck()).toContain(
+          'An office program or browser supports, whatever the Attack Discovery says about it.'
+        );
+      });
+    });
+
     it('accepts a path of pivots as alert linkage', () => {
       expect(String(analyze?.with?.message)).toContain(
         'Report the strongest pivot; it does not decide the verdict.'
@@ -1059,6 +1104,18 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
           })
         ).toBe(true);
       });
+    });
+
+    it('returns the parent path and signature the process_parent check needs', () => {
+      expect(analysis.consts?.event_fields).toEqual(
+        expect.arrayContaining([
+          'process.parent.name',
+          'process.parent.executable',
+          'process.parent.code_signature.status',
+          'process.parent.code_signature.subject_name',
+          'process.parent.Ext.real.pid',
+        ])
+      );
     });
 
     it('reads the same field list in all four event searches', () => {

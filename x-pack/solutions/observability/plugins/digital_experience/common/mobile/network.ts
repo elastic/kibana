@@ -492,6 +492,7 @@ export const MOBILE_REQUEST_FILTER_COLUMNS: Readonly<Record<MobileFilterName, st
   device: 'request_device',
   network: 'request_network',
   country: 'request_country',
+  screen: 'request_screen',
 };
 
 /**
@@ -505,7 +506,8 @@ export const mobileRequestFilterSource = (
   filters: MobilePanelFilters,
   options: MobileRequestOptions
 ): ComposerQuery => {
-  const { release, os, osVersion, device, network, country } = MOBILE_REQUEST_FILTER_COLUMNS;
+  const { release, os, osVersion, device, network, country, screen } =
+    MOBILE_REQUEST_FILTER_COLUMNS;
   return mobileHttpRequestSpans(filters, options).pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`
     .pipe`EVAL
       ${esql.col(release)} = ${MOBILE_FILTER_VALUES.release()},
@@ -513,7 +515,8 @@ export const mobileRequestFilterSource = (
       ${esql.col(osVersion)} = ${mobileColumn('osVersion')},
       ${esql.col(device)} = ${MOBILE_FILTER_VALUES.device()},
       ${esql.col(network)} = ${MOBILE_FILTER_VALUES.network()},
-      ${esql.col(country)} = ${MOBILE_FILTER_VALUES.country()}`;
+      ${esql.col(country)} = ${MOBILE_FILTER_VALUES.country()},
+      ${esql.col(screen)} = ${MOBILE_FILTER_VALUES.screen()}`;
 };
 
 /**

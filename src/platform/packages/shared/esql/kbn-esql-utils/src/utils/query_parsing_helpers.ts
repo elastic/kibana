@@ -14,18 +14,19 @@ import {
   isColumn,
   WrappingPrettyPrinter,
   BasicPrettyPrinter,
+  isSource,
   isStringLiteral,
 } from '@elastic/esql';
 import {
   CommandNames,
   esqlCommandRegistry,
   getPromqlBracketsToClose,
+  INDEX_PATTERN_COMMANDS,
   TRANSFORMATIONAL_COMMANDS,
 } from '@kbn/esql-language';
 import type { PromQLLabel } from '@elastic/esql';
 import type {
   ESQLAstItem,
-  ESQLSource,
   ESQLFunction,
   ESQLColumn,
   ESQLCommand,
@@ -34,6 +35,7 @@ import type {
   ESQLCommandOption,
   ESQLAstForkCommand,
   ESQLAstQueryExpression,
+  ESQLAstEqlCommand,
 } from '@elastic/esql/types';
 import type { VariableNamePrefix } from '@kbn/esql-types';
 import { type ESQLControlVariable, ESQLVariableType } from '@kbn/esql-types';
@@ -49,8 +51,9 @@ const TRAILING_CLOSERS_REGEX = /[\s)\]}]+$/;
 export function getRemoteClustersFromESQLQuery(esql?: string): string[] | undefined {
   if (!esql) return undefined;
   const { root } = Parser.parse(esql);
-  const sourceCommand = root.commands.find(({ name }) => ['from', 'ts'].includes(name));
-  const args = (sourceCommand?.args ?? []) as ESQLSource[];
+  const sourceCommand = root.commands.find(({ name }) => INDEX_PATTERN_COMMANDS.includes(name));
+  // Only the sources: the EQL query string can contain a colon too.
+  const args = (sourceCommand?.args ?? []).filter(isSource);
 
   const clustersSet = new Set<string>();
 
@@ -226,10 +229,32 @@ export function convertTimeseriesCommandToFrom(esql?: string): string {
   return BasicPrettyPrinter.print(newRoot);
 }
 
+const EQL_DEFAULT_TIMESTAMP_FIELD = '@timestamp';
+
+// The field an EQL source command sorts its events by: its `timestamp_field` option, or the default.
+const getEqlTimestampField = (commands: ESQLCommand[]): string | undefined => {
+  const eqlCommand = commands.find(({ name }) => name === 'eql') as ESQLAstEqlCommand | undefined;
+  if (!eqlCommand) {
+    return undefined;
+  }
+
+  const timestampEntry = eqlCommand.namedParameters?.entries.find(
+    ({ key }) => isStringLiteral(key) && key.valueUnquoted.toLowerCase() === 'timestamp_field'
+  );
+
+  if (!timestampEntry) {
+    return EQL_DEFAULT_TIMESTAMP_FIELD;
+  }
+
+  // A parameter or an incomplete value can't tell the field, and the default would be a guess.
+  return isStringLiteral(timestampEntry.value) ? timestampEntry.value.valueUnquoted : undefined;
+};
+
 /**
  * Parses the ES|QL query and returns the column used with `?_tstart`/`?_tend` named params.
  * Queries that use TBUCKET, which always buckets on `@timestamp`, or PromQL, resolve to
- * `@timestamp` without named params. Returns `undefined` when the query contains no time filter.
+ * `@timestamp` without named params, and EQL to its timestamp field. Returns `undefined` when the
+ * query contains no time filter.
  *
  * Use this for synchronous/server-side contexts where only local parsing is needed.
  * For client-side code with HTTP access that also needs the `@timestamp` detection
@@ -245,10 +270,11 @@ export const parseTimeFieldFromESQLQuery = (esql: string) => {
     visitFunction: (node) => functions.push(node),
   });
 
-  // TBUCKET always buckets on @timestamp, used when no named params point to a field
-  const implicitTimeField = functions.some(({ name }) => name === 'tbucket')
-    ? '@timestamp'
-    : undefined;
+  // EQL sorts its events by its timestamp field and TBUCKET always buckets on @timestamp,
+  // used when no named params point to a field
+  const implicitTimeField =
+    getEqlTimestampField(root.commands) ??
+    (functions.some(({ name }) => name === 'tbucket') ? '@timestamp' : undefined);
 
   const params = Walker.params(commands);
   const timeNamedParam = params.find(

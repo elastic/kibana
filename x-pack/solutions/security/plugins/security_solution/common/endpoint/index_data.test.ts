@@ -8,7 +8,9 @@
 import type { Client } from '@elastic/elasticsearch';
 import type { KbnClient } from '@kbn/test';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { indexHostsAndAlerts } from './index_data';
+import type { DeleteByQueryResponse } from '@elastic/elasticsearch/lib/api/types';
+import type { IndexedHostsAndAlertsResponse } from './index_data';
+import { deleteIndexedHostsAndAlerts, indexHostsAndAlerts } from './index_data';
 import type { IndexedHostsResponse } from './data_loaders/index_endpoint_hosts';
 import {
   deleteIndexedEndpointHosts,
@@ -20,14 +22,22 @@ import {
   waitForMetadataTransformsReady,
 } from './utils/transforms';
 import { getEndpointPackageInfo } from './utils/package';
+import { enableFleetServerIfNecessary } from './data_loaders/index_fleet_server';
+import type { IndexedFleetAgentResponse } from './data_loaders/index_fleet_agent';
+import { deleteIndexedFleetAgents } from './data_loaders/index_fleet_agent';
 
 jest.mock('./data_loaders/index_endpoint_hosts');
 jest.mock('./utils/transforms');
 jest.mock('./utils/package');
 jest.mock('./data_loaders/setup_fleet_for_endpoint');
 jest.mock('./data_loaders/index_fleet_server');
+jest.mock('./data_loaders/index_fleet_agent');
 
 const packageVersion = '9.0.0';
+const fleetServerAgent = {
+  agents: [{ local_metadata: { elastic: { agent: { id: 'fleet-server-1' } } } }],
+  fleetAgentsIndex: '.fleet-agents',
+} as unknown as IndexedFleetAgentResponse;
 const client = {} as Client;
 const kbnClient = {} as KbnClient;
 const logger = {
@@ -74,6 +84,8 @@ describe('indexHostsAndAlerts', () => {
     jest.mocked(stopMetadataTransforms).mockResolvedValue(undefined);
     jest.mocked(startMetadataTransforms).mockResolvedValue(undefined);
     jest.mocked(indexEndpointHostDocs).mockRejectedValue(seedingError);
+    jest.mocked(enableFleetServerIfNecessary).mockResolvedValue(undefined);
+    jest.mocked(deleteIndexedFleetAgents).mockResolvedValue({ agents: undefined });
   });
 
   afterEach(() => {
@@ -129,6 +141,20 @@ describe('indexHostsAndAlerts', () => {
     );
   });
 
+  it('deletes the Fleet Server agent it indexed when host seeding fails', async () => {
+    jest.mocked(enableFleetServerIfNecessary).mockResolvedValue(fleetServerAgent);
+
+    await expect(runIndexHostsAndAlerts(true)).rejects.toBe(seedingError);
+
+    expect(deleteIndexedFleetAgents).toHaveBeenCalledWith(client, fleetServerAgent);
+  });
+
+  it('does not delete a Fleet Server agent it did not index when host seeding fails', async () => {
+    await expect(runIndexHostsAndAlerts(true)).rejects.toBe(seedingError);
+
+    expect(deleteIndexedFleetAgents).not.toHaveBeenCalled();
+  });
+
   describe('when host seeding succeeds', () => {
     beforeEach(() => {
       jest.mocked(indexEndpointHostDocs).mockResolvedValue({
@@ -160,6 +186,29 @@ describe('indexHostsAndAlerts', () => {
       }
     );
 
+    it('returns the Fleet Server agent it indexed apart from the endpoint agents', async () => {
+      jest.mocked(enableFleetServerIfNecessary).mockResolvedValue(fleetServerAgent);
+
+      const response = await runIndexHostsAndAlerts(true);
+
+      expect(response.fleetServerAgent).toBe(fleetServerAgent);
+      expect(response.agents).toEqual([{ agent: { id: 'agent-1' } }]);
+      expect(startMetadataTransforms).toHaveBeenCalledWith(client, ['agent-1'], packageVersion);
+    });
+
+    it('does not return a Fleet Server agent when one already existed', async () => {
+      const response = await runIndexHostsAndAlerts(true);
+
+      expect(response).not.toHaveProperty('fleetServerAgent');
+    });
+
+    it('does not index a Fleet Server agent without fleet', async () => {
+      const response = await runIndexHostsAndAlerts(false);
+
+      expect(enableFleetServerIfNecessary).not.toHaveBeenCalled();
+      expect(response).not.toHaveProperty('fleetServerAgent');
+    });
+
     it('does not touch the metadata transforms without fleet, regardless of the flag', async () => {
       await runIndexHostsAndAlerts(false);
 
@@ -167,5 +216,54 @@ describe('indexHostsAndAlerts', () => {
       expect(stopMetadataTransforms).not.toHaveBeenCalled();
       expect(startMetadataTransforms).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('deleteIndexedHostsAndAlerts', () => {
+  const indexedData = {
+    hosts: [],
+    agents: [],
+  } as unknown as IndexedHostsAndAlertsResponse;
+  const fleetServerDelete = { deleted: 1 } as DeleteByQueryResponse;
+
+  beforeEach(() => {
+    jest.mocked(deleteIndexedEndpointHosts).mockResolvedValue({
+      hosts: undefined,
+      policyResponses: undefined,
+      agents: undefined,
+      responses: undefined,
+      actions: undefined,
+      endpointActionRequests: undefined,
+      endpointActionResponses: undefined,
+      integrationPolicies: undefined,
+      agentPolicies: undefined,
+    });
+    jest.mocked(deleteIndexedFleetAgents).mockResolvedValue({ agents: fleetServerDelete });
+  });
+
+  afterEach(() => {
+    jest.resetAllMocks();
+  });
+
+  it('deletes the Fleet Server agent the seed indexed, after the endpoint hosts', async () => {
+    const response = await deleteIndexedHostsAndAlerts(client, kbnClient, {
+      ...indexedData,
+      fleetServerAgent,
+    });
+
+    expect(deleteIndexedFleetAgents).toHaveBeenCalledTimes(1);
+    expect(deleteIndexedFleetAgents).toHaveBeenCalledWith(client, fleetServerAgent);
+    expect(jest.mocked(deleteIndexedEndpointHosts).mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(deleteIndexedFleetAgents).mock.invocationCallOrder[0]
+    );
+    expect(response.fleetServerAgents).toBe(fleetServerDelete);
+  });
+
+  it('leaves Fleet Server agents alone when the seed did not index one', async () => {
+    const response = await deleteIndexedHostsAndAlerts(client, kbnClient, indexedData);
+
+    expect(deleteIndexedEndpointHosts).toHaveBeenCalledWith(client, kbnClient, indexedData);
+    expect(deleteIndexedFleetAgents).not.toHaveBeenCalled();
+    expect(response.fleetServerAgents).toBeUndefined();
   });
 });

@@ -8,20 +8,16 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import {
-  convertDiscovery,
-  convertHtmlReference,
-  convertSmithy,
-  convertSwagger2,
-  isDiscoveryDocument,
-  isSmithyModel,
-} from '@kbn/connector-emulate';
+import { convertDiscovery, isDiscoveryDocument } from '../convert/discovery/convert_discovery';
+import { convertHtmlReference } from '../convert/html';
+import { convertSmithy, isSmithyModel } from '../convert/smithy';
+import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import { bundleSpec } from './bundle_spec';
-import { isJsonObject } from '../json_pointer';
 import { loadMarkdownReference } from './load_markdown_reference';
-import type { ManifestSource } from '../manifest';
-import { isHtmlFormat, isMarkdownFormat } from '../manifest';
+import type { ManifestSource } from '../common/manifest';
+import { isHtmlFormat, isMarkdownFormat } from '../common/manifest';
 import { parseSpecText } from './parse_spec_text';
+import { isRecord } from '../../../lib/is_record';
 
 export interface LoadedVendorSpec {
   /** The format the vendor publishes. */
@@ -39,7 +35,7 @@ export interface VendorSpecSource {
 }
 
 const apiVersionOf = ({ info }: OpenApiDocument): { apiVersion?: string } => {
-  const version = isJsonObject(info) ? info.version : undefined;
+  const version = isRecord(info) ? info.version : undefined;
   return typeof version === 'string' ? { apiVersion: version } : {};
 };
 

@@ -25,13 +25,10 @@ type StepControlKind =
 
 interface StepControlDescription {
   tag: string;
-  role: string | null;
+  /** The kind the field is declared with (`StepFieldKind`), from the attribute of its row. */
+  fieldKind: string | null;
   mode: string | null;
   language: string | null;
-  inputType: string | null;
-  tags: boolean;
-  singleCombo: boolean;
-  keyValue: boolean;
   sourceToggle: boolean;
   hasExpand: boolean;
 }
@@ -61,16 +58,22 @@ const toDottedPath = (expression: string): string =>
 
 /** What kind of control a step form field is, from what the page shows of it. */
 const classifyControl = (control: StepControlDescription): StepControlKind => {
-  if (control.keyValue) return 'keyvalue';
+  if (control.fieldKind === 'key-value') return 'keyvalue';
   if (control.mode) return control.language === 'json' ? 'json' : 'text';
   // Editors that are always mounted (no read mode): ES|QL, and the JSON + Liquid source of data.parseJson.
   if (control.language === 'esql' || control.language === 'json-liquid') return 'esql';
-  if (control.role === 'switch') return 'switch';
-  if (control.tag === 'INPUT' && control.inputType === 'number') return 'number';
-  if (control.singleCombo) return 'dropdown';
-  if (control.tags) return 'tags';
-  if (control.tag === 'INPUT') return 'text-input';
-  return 'dropdown';
+  switch (control.fieldKind) {
+    case 'boolean':
+      return 'switch';
+    case 'number':
+      return 'number';
+    case 'list':
+      return 'tags';
+    case 'select':
+    case 'connector-id':
+      return 'dropdown';
+  }
+  return control.tag === 'INPUT' ? 'text-input' : 'dropdown';
 };
 
 /**
@@ -83,6 +86,11 @@ export class StepFormDriver {
 
   constructor(private readonly page: ScoutPage) {
     this.addOptionalFieldButton = this.page.testSubj.locator('workflowStepConfigAddOptionalField');
+  }
+
+  /** The row of a step config field: it names the field's path, its kind, and the value of a dropdown. */
+  private fieldRow(fieldPath: string): Locator {
+    return this.page.locator(`[data-field-path="${fieldPath}"]`);
   }
 
   /** Locator for a step config field by its YAML path (e.g. `with.index`). */
@@ -125,23 +133,18 @@ export class StepFormDriver {
 
   private async describeControl(fieldPath: string): Promise<StepControlDescription | null> {
     return this.page.evaluate((id) => {
-      const subject = (suffix: string) =>
-        document.querySelector(`[data-test-subj="workflowStepConfigField-${id}${suffix}"]`);
-      const el = subject('');
+      const el = document.querySelector(`[data-test-subj="workflowStepConfigField-${id}"]`);
       if (!el) return null;
+      const row = document.querySelector(`[data-field-path="${id}"]`);
       return {
         tag: el.tagName,
-        role: el.getAttribute('role'),
+        fieldKind: row?.getAttribute('data-field-kind') ?? null,
         mode: el.getAttribute('data-mode'),
         language: el.getAttribute('data-language'),
-        inputType: el.getAttribute('type'),
-        tags: !!el.querySelector('[data-test-subj="comboBoxSearchInput"]'),
-        singleCombo: !!el.querySelector('.euiComboBox__inputWrap--plainText'),
-        keyValue: !!subject('-add'),
-        sourceToggle: !!subject('-source'),
-        hasExpand: !!el
-          .closest('.workflowStepConfigFieldRow')
-          ?.querySelector('[data-test-subj="workflowStepConfigDataReferenceExpand"]'),
+        sourceToggle: !!document.querySelector(
+          `[data-test-subj="workflowStepConfigField-${id}-source"]`
+        ),
+        hasExpand: !!row?.querySelector('[data-test-subj="workflowStepConfigDataReferenceExpand"]'),
       };
     }, fieldPath);
   }
@@ -242,11 +245,7 @@ export class StepFormDriver {
   ): Promise<void> {
     const field = this.stepField(fieldPath);
     if ((text.includes('\n') || forceExpand) && description.hasExpand) {
-      await this.page
-        .locator('.workflowStepConfigFieldRow')
-        .filter({ has: field })
-        .getByTestId('workflowStepConfigDataReferenceExpand')
-        .click();
+      await this.fieldRow(fieldPath).getByTestId('workflowStepConfigDataReferenceExpand').click();
       await this.writeInSubFlyout(text);
       return;
     }
@@ -280,12 +279,7 @@ export class StepFormDriver {
   ): Promise<void> {
     const field = this.stepField(fieldPath);
     // Choosing a variant can already have set it (the `type` of a union), and its list does not offer the chosen option again.
-    const selected = await field.evaluate(
-      (el) =>
-        el.querySelector('input')?.value ||
-        (el.textContent ?? '').match(/Selected\. (.*?)\. Press Backspace/)?.[1]
-    );
-    if (selected === value) return;
+    if ((await this.fieldRow(fieldPath).getAttribute('data-field-value')) === value) return;
     // The list of the previous dropdown can still be open, and a click then only closes it. Escape closes a list,
     // but with none open it closes the panel.
     if (await this.isOptionListOpen()) await this.page.keyboard.press('Escape');
@@ -307,10 +301,13 @@ export class StepFormDriver {
       if ((await search.count()) > 0) {
         await search.fill(value);
         await search.press('Enter');
-        const typed = await field.evaluate(
-          (el) => el.querySelector('input')?.value || el.textContent || ''
-        );
-        if (typed.includes(value)) return;
+        const isTyped = await expect(this.fieldRow(fieldPath))
+          .toHaveAttribute('data-field-value', value, { timeout: OPTIONAL_MENU_TIMEOUT })
+          .then(
+            () => true,
+            () => false
+          );
+        if (isTyped) return;
       }
       if (await this.isOptionListOpen()) await this.page.keyboard.press('Escape');
       throw new Error(`no option "${value}"`);

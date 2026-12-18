@@ -8,6 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { z } from '@kbn/zod/v4';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../../../common/mobile/crash_fingerprint';
 import { CRASH_GROUP_KINDS } from '../../../common/mobile/crash_groups';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
@@ -71,8 +72,8 @@ export const mobileSeriesParams = () =>
 /** Validated search inputs shared by mobile time-series handlers. */
 export interface MobileSeriesSearch {
   esClient: TracedElasticsearchClient;
-  /** The mobile summaries the series reads, remote clusters' included. */
-  indices: MobileSummaryIndices;
+  /** The mobile summaries and the OTel logs and traces the series reads, remote clusters' included. */
+  indices: MobileSummaryIndices & Pick<DigitalExperienceIndices, 'logs' | 'traces'>;
   filters: MobilePanelFilters;
   start: number;
   end: number;
