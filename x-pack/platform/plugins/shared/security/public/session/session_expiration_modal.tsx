@@ -9,6 +9,7 @@ import {
   EuiButton,
   EuiFlexGroup,
   EuiIcon,
+  EuiLiveAnnouncer,
   EuiModal,
   EuiModalBody,
   EuiModalFooter,
@@ -26,6 +27,7 @@ import { FormattedMessage, FormattedRelativeTime } from '@kbn/i18n-react';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 
 import type { SessionState } from './session_timeout';
+import { getTimeLeft, useSessionExpirationAnnouncement } from './use_session_expiration_reminder';
 import type { StartServices } from '..';
 import { SESSION_GRACE_PERIOD_MS } from '../../common/constants';
 
@@ -42,18 +44,25 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
 }) => {
   const state = useObservable(sessionState$);
   const [{ loading }, extend] = useAsyncFn(onExtend);
+  const announcedSecondsLeft = useSessionExpirationAnnouncement(state, {
+    announceOnOpen: true,
+  });
 
   if (!state || !state.expiresInMs) {
     return null;
   }
 
   const timeoutSeconds = Math.max(state.expiresInMs - SESSION_GRACE_PERIOD_MS, 0) / 1000;
+  const extendButtonLabel = i18n.translate('xpack.security.sessionExpirationModal.extendButton', {
+    defaultMessage: 'Stay logged in',
+  });
+  const announcement =
+    announcedSecondsLeft === undefined ? undefined : getTimeLeft(announcedSecondsLeft);
 
   return (
     <EuiModal
       onClose={onClose}
       initialFocus="[data-test-subj=session-expiration-extend-button]"
-      role="dialog"
       aria-labelledby="session-expiration-modal-title"
     >
       <EuiModalHeader>
@@ -79,6 +88,22 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
             timeout: <FormattedRelativeTime value={timeoutSeconds} updateIntervalInSeconds={1} />,
           }}
         />
+        {/*
+          Announces the warning when the modal opens, then the reminders. VoiceOver skips the
+          modal's description and ignores live regions outside an open modal, so it lives here.
+        */}
+        <EuiLiveAnnouncer
+          clearAfterMs={10000}
+          data-test-subj="session-expiration-modal-announcement"
+        >
+          {announcement
+            ? i18n.translate('xpack.security.sessionExpirationModal.announcement', {
+                defaultMessage:
+                  'Session timeout. You will be logged out in {unit, select, minute {{count, plural, one {# minute} other {# minutes}}} other {{count, plural, one {# second} other {# seconds}}}}. Select "{extendButtonLabel}" to keep working.',
+                values: { unit: announcement.unit, count: announcement.count, extendButtonLabel },
+              })
+            : ''}
+        </EuiLiveAnnouncer>
       </EuiModalBody>
 
       <EuiModalFooter>
@@ -90,10 +115,7 @@ export const SessionExpirationModal: FunctionComponent<SessionExpirationModalPro
             data-test-subj="session-expiration-extend-button"
             autoFocus
           >
-            <FormattedMessage
-              id="xpack.security.sessionExpirationModal.extendButton"
-              defaultMessage="Stay logged in"
-            />
+            {extendButtonLabel}
           </EuiButton>
         </EuiFlexGroup>
       </EuiModalFooter>
