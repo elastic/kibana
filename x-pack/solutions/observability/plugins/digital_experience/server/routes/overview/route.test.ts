@@ -17,7 +17,6 @@ import type {
 } from '../../../common/types/overview';
 import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { getSummariesReach } from '../../services/sessions/summaries_reach';
-import { getRemoteSummariesSpan } from '../../services/sessions/remote_summaries_span';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
 import {
@@ -33,10 +32,6 @@ jest.mock('../../lib/apdex/apdex_thresholds', () => ({
 jest.mock('./otel/get_otel_overview');
 jest.mock('./otel/get_otel_overview_kpis');
 jest.mock('../../services/sessions/summaries_reach');
-jest.mock('../../services/sessions/remote_summaries_span', () => ({
-  ...jest.requireActual('../../services/sessions/remote_summaries_span'),
-  getRemoteSummariesSpan: jest.fn(),
-}));
 
 const mockedOtel = jest.mocked(getOtelOverview);
 
@@ -160,7 +155,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
 
     await runHandler();
 
-    expect(getApdexThreshold).toHaveBeenCalledWith(SO_CLIENT, 'shop');
+    expect(getApdexThreshold).toHaveBeenCalledWith(SO_CLIENT, 'shop', expect.anything());
     expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ apdexThreshold: saved }));
   });
 
@@ -178,20 +173,18 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ summaries: REACH }));
   });
 
-  it("reads the events when remote clusters are searched, as this cluster's task says nothing of theirs, and scores where every cluster holds the summaries", async () => {
+  it("reads the events when remote clusters are searched, as this cluster's task says nothing of theirs", async () => {
     jest.mocked(getSummariesReach).mockResolvedValue(REACH);
-    const remote = { from: REACH.from + 1, until: REACH.until - 1 };
-    jest.mocked(getRemoteSummariesSpan).mockResolvedValue(remote);
 
     await runHandler({ core: remoteClustersCore(), sessionsServices: withSummaries });
 
     expect(mockedOtel).toHaveBeenCalledWith(
       expect.objectContaining({
         summaries: null,
-        scoredSummaries: expect.objectContaining({ from: remote.from, until: remote.until }),
         indices: expect.objectContaining({ remoteClusters: ['*'] }),
       })
     );
+    expect(getSummariesReach).not.toHaveBeenCalled();
   });
 
   it('converts the ISO range to epoch milliseconds and passes an abort signal', async () => {
@@ -621,16 +614,13 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
     expect(getOtelOverviewKpis).toHaveBeenCalledWith(expect.objectContaining({ summaries: REACH }));
   });
 
-  it('reads the events when remote clusters are searched, and scores only where every cluster holds the summaries', async () => {
+  it('reads the events when remote clusters are searched', async () => {
     jest.mocked(getSummariesReach).mockResolvedValue(REACH);
-    jest.mocked(getRemoteSummariesSpan).mockResolvedValue(null);
 
     await runKpis(remoteClustersCore(), async () => ({ taskManager: {} }));
 
-    // The remotes' summaries can't be read: no score.
-    expect(getOtelOverviewKpis).toHaveBeenCalledWith(
-      expect.objectContaining({ summaries: null, scoredSummaries: null })
-    );
+    expect(getOtelOverviewKpis).toHaveBeenCalledWith(expect.objectContaining({ summaries: null }));
+    expect(getSummariesReach).not.toHaveBeenCalled();
   });
 
   it('takes the percentiles the Overview offers, and the page filters', () => {

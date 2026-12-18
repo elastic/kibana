@@ -183,13 +183,11 @@ const kpisRoute = createDigitalExperienceServerRoute({
         toApplicationSearch({ params, context, request, logger }),
         getSessionsServices(),
       ]);
-    const { elasticsearch } = await context.core;
     const { comparisonFrom, scoredFrom } = await getMobileSummariesCoverage(
       taskManager,
       logger,
       end,
-      indices,
-      elasticsearch.client.asCurrentUser
+      indices
     );
     const [kpis, isPartial] = await Promise.all([
       getMobileKpis({

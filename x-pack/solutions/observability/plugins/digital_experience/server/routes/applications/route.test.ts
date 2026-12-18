@@ -15,7 +15,7 @@ import { hasPartialReadAccess } from './get_partial_access';
 import { getMobileApplications } from './mobile/get_mobile_applications';
 import { getSessionsApplications } from './otel/get_sessions_applications';
 import { APPLICATIONS_ENDPOINT, applicationsRouteRepository } from './route';
-import { getScoredSummariesReach } from '../../lib/helpers/get_summaries_reach_for';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 
 jest.mock('./classic/get_classic_applications');
 jest.mock('./otel/get_sessions_applications');
@@ -112,15 +112,13 @@ describe('GET /internal/digital_experience/applications', () => {
       sessionsOverTime: null,
     });
     jest.mocked(getMobileApplications).mockResolvedValue({ applications: [], environments: [] });
-    jest.mocked(getScoredSummariesReach).mockResolvedValue(LOCAL_REACH);
+    jest.mocked(getSummariesReachFor).mockResolvedValue(LOCAL_REACH);
   });
 
-  it("scores the web applications on the score's reach, and reads their thresholds from the space's settings", async () => {
+  it("rates the web applications on the view's reach, and reads their thresholds from the space's settings", async () => {
     await runHandler({ isServerless: false }).result;
 
     const [[{ summaries, getApdexThresholds }]] = mockedOtel.mock.calls;
-    // The score's reach, which with remote clusters also needs where their summaries start.
-    expect(getScoredSummariesReach).toHaveBeenCalledWith(expect.objectContaining({ esClient: {} }));
     await expect(summaries).resolves.toBe(LOCAL_REACH);
 
     const thresholdOf = await getApdexThresholds(['shop-web']);

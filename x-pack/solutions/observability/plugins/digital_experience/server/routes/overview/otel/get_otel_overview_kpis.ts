@@ -276,8 +276,6 @@ interface KpisSearch {
   application: Omit<ApplicationSearch, 'start' | 'end' | 'filters' | 'esClient'>;
   previousPeriod: { start: number; end: number };
   summaries: SummariesReach | null;
-  /** How far this cluster's summaries reach, which the Session Apdex goes by. */
-  scoredSummaries: SummariesReach | null;
 }
 
 /** The KPIs of both periods from the events, with the KQL query applied. */
@@ -359,10 +357,9 @@ const getSummariesKpis = async ({
 
 /**
  * The sessions by rating of both periods, from the summaries whichever source the other KPIs come
- * from: a session is rated whole, so only `canScoreSessions` gates it, on this cluster's reach even
- * with remote clusters searched. The previous period needs the summaries to hold every session of it
- * (`comparisonFrom`), so a stale checkpoint never shows as a drop. Without a read of the summaries
- * there is no Session Apdex, which is not an error.
+ * from: a session is rated whole, so only `canScoreSessions` gates it. The previous period needs the
+ * summaries to hold every session of it (`comparisonFrom`), so a stale checkpoint never shows as a
+ * drop. Without a read of the summaries there is no Session Apdex, which is not an error.
  */
 const getSessionApdex = async ({
   esClient,
@@ -373,13 +370,12 @@ const getSessionApdex = async ({
   application,
   previousPeriod,
   summaries,
-  scoredSummaries,
 }: KpisSearch): Promise<{
   current: ExperienceCounts;
   samples: number;
   previous: ExperienceCounts | null;
 } | null> => {
-  if (!canScoreSessions(start, scoredSummaries, filters, application.kuery)) {
+  if (!canScoreSessions(start, summaries, filters, application.kuery)) {
     return null;
   }
   const params = {
@@ -412,7 +408,6 @@ export const getOtelOverviewKpis = async ({
   apdexThreshold = DEFAULT_APDEX_THRESHOLD,
   kueryText,
   summaries,
-  scoredSummaries = summaries,
   ...application
 }: ApplicationSearch & {
   percentile?: OverviewPercentile;
@@ -422,8 +417,6 @@ export const getOtelOverviewKpis = async ({
   kueryText?: string;
   /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
   summaries: SummariesReach | null;
-  /** How far this cluster's summaries reach for the Session Apdex, `summaries` by default. */
-  scoredSummaries?: SummariesReach | null;
 }): Promise<ApplicationOverviewKpisResponse> => {
   const previousPeriod = getPreviousPeriod(start, end);
   const search = {
@@ -436,7 +429,6 @@ export const getOtelOverviewKpis = async ({
     application,
     previousPeriod,
     summaries,
-    scoredSummaries,
   };
   const [{ current, previous }, eventsCoverage, apdex] = await Promise.all([
     getSummariesKpis(search).then((kpis) => kpis ?? getEventsKpis(search)),

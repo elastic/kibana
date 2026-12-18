@@ -493,41 +493,6 @@ describe('getOtelOverview', () => {
         expect(JSON.stringify(metrics?.pageLoads?.filter)).not.toContain('@timestamp');
       });
 
-      it("scores the trend on this cluster's reach when the view reads no summaries, as with remote clusters", async () => {
-        const esClient = setup({ logs: logsAggregations({ trend: [trendBucket(start, 5, 400)] }) });
-        esClient.search.mockResolvedValueOnce({
-          aggregations: {
-            before: { weight: { value: 0 } },
-            started: {
-              doc_count: 10,
-              loadTime: { values: [] },
-              trend: {
-                buckets: [trendBucket(start, 10, null, { good: 8, tolerating: 2, frustrated: 0 })],
-              },
-            },
-            // Each started bucket has its ended one, which the sessions trend reads alongside.
-            ended: { trend: { buckets: [trendBucket(start, 10, null)] } },
-          },
-        } as never);
-
-        const { overview } = await getOtelOverview({
-          esClient,
-          ...history,
-          summaries: null,
-          scoredSummaries: history.summaries,
-        });
-
-        // The page loads come from the events, the Session Apdex from this cluster's summaries.
-        expect(overview.trendFromSummaries).toBeUndefined();
-        expect(overview.trend).toEqual([
-          { timestamp: start, pageLoads: 5, loadTimePercentileMs: 400, experienceScore: 0.9 },
-        ]);
-        expect(esClient.search.mock.calls.map(([request]) => request?.index)).toEqual([
-          LOCAL_INDICES.browserSessions,
-          LOCAL_INDICES.logs,
-        ]);
-      });
-
       it('uses retained picker options alongside page URLs from events', async () => {
         const esClient = withTrend();
         esClient.search.mockResolvedValueOnce(pickerResponse as never);

@@ -30,10 +30,7 @@ import type {
 import { MAX_TREND_VERSIONS } from '../../../common/versions';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
-import {
-  getSummariesReachFor,
-  getViewAndScoreReaches,
-} from '../../lib/helpers/get_summaries_reach_for';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
@@ -145,13 +142,8 @@ const overviewRoute = createDigitalExperienceServerRoute({
       getIndices(context.core, logger),
     ]);
     // Read on every request, so a changed T applies to past data at once.
-    const [{ summaries, scoredSummaries }, apdexThreshold] = await Promise.all([
-      getViewAndScoreReaches({
-        indices,
-        esClient: elasticsearch.client.asCurrentUser,
-        getSessionsServices,
-        logger,
-      }),
+    const [summaries, apdexThreshold] = await Promise.all([
+      getSummariesReachFor({ indices, getSessionsServices, logger }),
       getApdexThreshold(savedObjects.client, serviceName, logger),
     ]);
     const esClient = elasticsearch.client.asCurrentUser;
@@ -170,7 +162,6 @@ const overviewRoute = createDigitalExperienceServerRoute({
       histogram: { interval: getHistogramInterval(start, end), timeZone },
       signal,
       summaries,
-      scoredSummaries,
       indices,
     });
   },
@@ -222,15 +213,10 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
     getSessionsServices,
   }): Promise<ApplicationOverviewKpisResponse> => {
     const search = await toApplicationSearch({ params, context, request, logger });
-    const { elasticsearch, savedObjects } = await context.core;
+    const { savedObjects } = await context.core;
     // Read on every request, so a changed T applies to past data at once.
-    const [{ summaries, scoredSummaries }, apdexThreshold] = await Promise.all([
-      getViewAndScoreReaches({
-        indices: search.indices,
-        esClient: elasticsearch.client.asCurrentUser,
-        getSessionsServices,
-        logger,
-      }),
+    const [summaries, apdexThreshold] = await Promise.all([
+      getSummariesReachFor({ indices: search.indices, getSessionsServices, logger }),
       getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
     ]);
     return getOtelOverviewKpis({
@@ -239,7 +225,6 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
       percentile: params.query.percentile,
       kueryText: params.query.kuery,
       summaries,
-      scoredSummaries,
     });
   },
 });
