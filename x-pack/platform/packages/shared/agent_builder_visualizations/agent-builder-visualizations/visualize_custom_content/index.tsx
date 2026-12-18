@@ -69,6 +69,8 @@ export interface VisualizeCustomContentProps {
   esqlQueries: readonly string[];
   timeRange?: TimeRange;
   searchContext?: SearchContext;
+  /** A copy of a dashboard panel, which is on a dashboard already, so it has no save button. */
+  isLinkedCopy?: boolean;
   registerActionButtons?: InlineRenderCallbacks['registerActionButtons'];
 }
 
@@ -85,6 +87,7 @@ export const VisualizeCustomContent = ({
   esqlQueries,
   timeRange,
   searchContext,
+  isLinkedCopy = false,
   registerActionButtons,
 }: VisualizeCustomContentProps) => {
   const { application, unifiedSearch, embeddable } = services;
@@ -144,7 +147,7 @@ export const VisualizeCustomContent = ({
   // Nothing to save before a template exists.
   const actionButtons = useMemo<ActionButton[]>(
     () =>
-      template
+      template && !isLinkedCopy
         ? [
             {
               label: saveButtonLabel,
@@ -156,7 +159,7 @@ export const VisualizeCustomContent = ({
             },
           ]
         : [],
-    [canWriteDashboards, openSaveModal, template]
+    [canWriteDashboards, isLinkedCopy, openSaveModal, template]
   );
 
   useEffect(() => {

@@ -107,6 +107,7 @@ export const InlineVisualization = ({
             esqlQueries={esqlQueries}
             timeRange={timeRange}
             searchContext={searchContext}
+            isLinkedCopy={Boolean(context?.dashboard_attachment_id)}
             registerActionButtons={registerActionButtons}
           />
         );
