@@ -75,4 +75,4 @@ The connector has the following actions:
 1. In Controller / AWX, create a dedicated automation user with execute permissions on the job templates the connector should use.
 2. Create a personal access token for that user (User → Tokens), or an OAuth2 application token.
 3. If the server uses a private CA, retrieve the CA certificate as PEM.
-4. In {{kib}}, enter the API server URL, API base path, and token. If you retrieved a CA certificate, [configure it for the connector](#ansible-controller-connector-authentication).
+4. In {{kib}}, enter the API server URL, API base path, and token. If the server uses a private CA, [configure the CA certificate](#ansible-controller-connector-authentication).

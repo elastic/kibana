@@ -99,4 +99,4 @@ Use a **permanent** Argo CD API token — either a local account token or a proj
    - API: `POST /api/v1/account/{name}/token` with body `{"id":"kibana-connector","expiresIn":0}` (authenticate once with a session only to mint the token; discard the session afterward).
 3. Or create a project-scoped role token (`POST /api/v1/projects/{project}/roles/{role}/token`) for least privilege.
 4. If Argo CD uses a private CA, retrieve the server CA certificate as PEM.
-5. In {{kib}}, enter the API server URL and the permanent token. If you retrieved a CA certificate, [configure it for the connector](#argocd-connector-authentication).
+5. In {{kib}}, enter the API server URL and the permanent token. If Argo CD uses a private CA, [configure the CA certificate](#argocd-connector-authentication).
