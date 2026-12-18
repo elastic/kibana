@@ -40,9 +40,6 @@ Token
 Server CA certificate (PEM)
 :   Optional. The connector uses this PEM-encoded CA certificate to verify the Argo CD server certificate. Leave this field empty if you use the system trust store or turn off verification.
 
-Verification mode
-:   How to verify the server TLS certificate: `full` (verify certificate and hostname, the default), `certificate` (verify certificate only), or `none` (disable verification, not recommended).
-
 :::{include} _snippets/upload-ca-certificate.md
 :::
 

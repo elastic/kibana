@@ -41,9 +41,6 @@ Token
 Server CA certificate (PEM)
 :   Optional. The CA certificate in PEM format that the connector uses to verify the server certificate.
 
-Verification mode
-:   How to verify the server TLS certificate: `full` (default), `certificate`, or `none` (not recommended).
-
 :::{include} _snippets/upload-ca-certificate.md
 :::
 

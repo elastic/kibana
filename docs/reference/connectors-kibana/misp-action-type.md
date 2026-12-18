@@ -25,8 +25,8 @@ MISP URL
 Authentication
 :   Automation API key. {{kib}} sends the key as `Authorization: <key>`. Do not add a `Bearer` prefix. MISP rejects that form. Create the key from **Administration → List Auth Keys**.
 
-CA certificate (PEM) and verification mode
-:   Use **full** to verify the MISP server certificate and hostname. If a private certificate authority (CA) signed the server certificate, provide the CA certificate in PEM format. For a self-signed certificate, common on local Docker instances, provide the certificate itself. Setting verification mode to **none** turns off certificate verification.
+CA certificate (PEM)
+:   If a private certificate authority (CA) signed the MISP server certificate, provide the CA certificate in PEM format. For a self-signed certificate, common on local Docker instances, provide the certificate itself.
 
 :::{include} _snippets/upload-ca-certificate.md
 :::

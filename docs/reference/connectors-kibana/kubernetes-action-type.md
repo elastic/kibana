@@ -35,9 +35,6 @@ The connector supports four authentication methods. All of them share two option
 Cluster CA certificate (PEM)
 :   Optional. The connector uses the cluster's certificate authority (CA) certificate in PEM format to verify the API server certificate. Leave this field empty if you use the system trust store or turn off verification.
 
-Verification mode
-:   How to verify the API server TLS certificate: `full` (verify certificate and hostname, the default), `certificate` (verify certificate only), or `none` (disable verification, not recommended).
-
 :::{include} _snippets/upload-ca-certificate.md
 :::
 
