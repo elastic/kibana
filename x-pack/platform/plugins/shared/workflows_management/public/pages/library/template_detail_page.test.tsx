@@ -16,7 +16,6 @@ import { getTestProvider } from '../../shared/mocks/test_providers';
 
 const mockSetWorkflowsBreadcrumbs = jest.fn();
 let mockOnLoaded: ((template: TemplateBody) => void) | undefined;
-let mockShowGraphPreview: boolean | undefined;
 const mockUseTemplate = jest.fn();
 
 jest.mock('@kbn/workflows-ui', () => ({
@@ -25,14 +24,11 @@ jest.mock('@kbn/workflows-ui', () => ({
   TemplateDetail: ({
     slug,
     onLoaded,
-    showGraphPreview,
   }: {
     slug: string;
     onLoaded: (template: TemplateBody) => void;
-    showGraphPreview: boolean;
   }) => {
     mockOnLoaded = onLoaded;
-    mockShowGraphPreview = showGraphPreview;
     return <div data-test-subj="mockTemplateDetail">{slug}</div>;
   },
 }));
@@ -77,7 +73,6 @@ describe('LibraryTemplateDetailPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockOnLoaded = undefined;
-    mockShowGraphPreview = undefined;
     mockUseTemplate.mockReturnValue({ error: null, isLoadingError: false });
   });
 
@@ -102,16 +97,6 @@ describe('LibraryTemplateDetailPage', () => {
     expect(mockSetWorkflowsBreadcrumbs).toHaveBeenLastCalledWith([
       { text: 'Template library', href: '/app/workflows/library' },
     ]);
-  });
-
-  it('always enables the graph preview in the template detail', () => {
-    const services = buildEnabledServices();
-
-    render(<LibraryTemplateDetailPage {...routeProps('first-template')} />, {
-      wrapper: getTestProvider({ services }),
-    });
-
-    expect(mockShowGraphPreview).toBe(true);
   });
 
   it('renders the not-found page when the template does not exist', () => {

@@ -24,6 +24,7 @@ const NON_FACET_FILTER_KEYS = [
   'withoutUser',
   'frustrationTarget',
   'frustrationPage',
+  'visitedPage',
   'duration',
 ] as const satisfies ReadonlyArray<keyof SessionsListUrlQuery>;
 
@@ -44,6 +45,8 @@ export interface SessionsListState {
   withoutUser: boolean;
   frustrationTarget?: string;
   frustrationPage?: string;
+  /** A page the sessions viewed, as Top pages names it. */
+  visitedPage?: string;
   duration?: DurationBucket;
   sortField: SessionSortField;
   sortDirection: 'asc' | 'desc';
@@ -67,6 +70,7 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   withoutUser: query.withoutUser ?? false,
   frustrationTarget: query.frustrationTarget,
   frustrationPage: query.frustrationPage,
+  visitedPage: query.visitedPage,
   duration: query.duration,
   sortField: query.sortField ?? 'start_time',
   sortDirection: query.sortDirection ?? 'desc',
