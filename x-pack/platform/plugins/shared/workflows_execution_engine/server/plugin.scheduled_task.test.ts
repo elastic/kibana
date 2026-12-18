@@ -70,6 +70,7 @@ jest.mock('./concurrency/maybe_schedule_dormant_queued_run', () => ({
 }));
 
 jest.mock('./concurrency/concurrency_queue_drainer', () => ({
+  drainQueuedConcurrencyGroups: jest.fn().mockResolvedValue(undefined),
   maybeDrainConcurrencyQueueBeforeEnqueue: jest.fn().mockResolvedValue(undefined),
 }));
 

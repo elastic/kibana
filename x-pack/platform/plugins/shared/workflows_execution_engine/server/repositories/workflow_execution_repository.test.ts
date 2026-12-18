@@ -1485,6 +1485,44 @@ describe('WorkflowExecutionRepository', () => {
     });
   });
 
+  describe('getQueuedConcurrencyGroups', () => {
+    it('returns each queued group with the settings of its oldest queued execution', async () => {
+      const concurrency = { key: 'group-a', strategy: 'queue', max: 2 };
+      const oldestHit = (source: Record<string, unknown>) => ({
+        oldest: { hits: { hits: [{ _id: 'exec', _source: source }] } },
+      });
+      workflowExecutionsDataClient.search.mockResolvedValue(
+        asSearchResponse({
+          hits: { hits: [] },
+          aggregations: {
+            groups: {
+              buckets: [
+                oldestHit({
+                  spaceId: 'default',
+                  concurrencyGroupKey: 'group-a',
+                  workflowDefinition: { settings: { concurrency } },
+                }),
+                oldestHit({ spaceId: 'default', concurrencyGroupKey: 'group-b' }),
+              ],
+            },
+          },
+        })
+      );
+
+      const result = await repository.getQueuedConcurrencyGroups();
+
+      expect(workflowExecutionsDataClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          size: 0,
+          query: { bool: { filter: [{ term: { status: ExecutionStatus.QUEUED } }] } },
+        })
+      );
+      expect(result).toEqual([
+        { spaceId: 'default', concurrencyGroupKey: 'group-a', concurrencySettings: concurrency },
+      ]);
+    });
+  });
+
   describe('tryCasPromoteQueuedWorkflowExecutionToPending', () => {
     it('returns true when the bulk updater flips queued → pending', async () => {
       workflowExecutionsDataClient.bulk.mockResolvedValue(

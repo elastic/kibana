@@ -37,6 +37,9 @@ export const setConcurrencyGroupLock = (lock: ConcurrencyGroupLock | undefined):
 
 export const getConcurrencyGroupLock = (): ConcurrencyGroupLock | undefined => activeLock;
 
+/** Runs `fn` without the caller's held group locks, for work that can outlive the caller. */
+export const withoutHeldConcurrencyGroupLocks = <T>(fn: () => T): T => heldGroupLocks.exit(fn);
+
 /** Stable Elasticsearch id. The raw group key is user data and may not be a legal document id. */
 export const concurrencyGroupLockId = (spaceId: string, concurrencyGroupKey: string): string => {
   const digest = createHash('sha256').update(`${spaceId}\0${concurrencyGroupKey}`).digest('hex');
