@@ -126,6 +126,7 @@ describe('AdditionalOptionsFields', () => {
             config={mockConfig}
             allowContextWindowLength={false}
             allowTemperature={false}
+            allowMaxTokens={false}
             selectedTaskType={textEmbeddingTask}
             taskTypeOptions={textEmbeddingTaskTypeOptions}
           />
@@ -133,6 +134,61 @@ describe('AdditionalOptionsFields', () => {
       );
 
       expect(container.querySelector('hr')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('maxTokens', () => {
+    it('should render maxTokens field when selectedTaskType is chat_completion', () => {
+      render(
+        <MockFormProvider>
+          <AdditionalOptionsFields
+            config={{
+              ...mockConfig,
+              maxTokens: 2048,
+            }}
+            allowMaxTokens={true}
+            selectedTaskType={CHAT_COMPLETION_TASK_TYPE}
+            taskTypeOptions={chatCompletionTaskTypeOptions}
+          />
+        </MockFormProvider>
+      );
+
+      expect(screen.getByTestId('configuration-formrow-maxTokensSettings')).toBeInTheDocument();
+      expect(screen.getByTestId('maxTokensSettingsNumber')).toHaveValue(2048);
+    });
+
+    it('should hide maxTokens field when allowMaxTokens is false', () => {
+      render(
+        <MockFormProvider>
+          <AdditionalOptionsFields
+            config={mockConfig}
+            allowMaxTokens={false}
+            selectedTaskType={CHAT_COMPLETION_TASK_TYPE}
+            taskTypeOptions={chatCompletionTaskTypeOptions}
+          />
+        </MockFormProvider>
+      );
+
+      expect(
+        screen.queryByTestId('configuration-formrow-maxTokensSettings')
+      ).not.toBeInTheDocument();
+    });
+
+    it('should hide maxTokens field when selectedTaskType is not a completion task', () => {
+      render(
+        <MockFormProvider>
+          <AdditionalOptionsFields
+            config={mockConfig}
+            allowMaxTokens={true}
+            selectedTaskType={textEmbeddingTask}
+            taskTypeOptions={textEmbeddingTaskTypeOptions}
+          />
+        </MockFormProvider>
+      );
+
+      expect(
+        screen.queryByTestId('configuration-formrow-maxTokensSettings')
+      ).not.toBeInTheDocument();
     });
   });
 });
