@@ -609,7 +609,7 @@ After every entry, each open issue of a connector that no longer has a `vendor_a
 - `api_types`: the format of each source, plus `mcp` when actions call an MCP server no source describes; for an exempt connector, its `apiType`. `api_type_actions` counts the actions that call each (monday.com: 11 MCP, 7 GraphQL).
 - `total_actions`: every action the connector declares, the denominator to measure coverage against. `api_type_actions` can't stand in for it: an action that calls two kinds of API counts under both, and an action whose requests the manifest only lists as unmatched falls into a bucket just when those requests are MCP (urlscan.io declares 7 actions and buckets 3).
 - `auth_methods` and `auth_summary`: its auth types.
-- `emulatable`, `emulation_blocker` and `oauth_emulation`: whether the emulator can serve it, and what stops it. An auth type that sends a static credential, or declares the token requests it sends (`tokenRequests`), is served; others, such as `ears` and AWS signing, are reported as `unchecked_auth`.
+- `emulatable`, `emulation_blocker` and `oauth_emulation`: whether the emulator can serve it, and what stops it. An auth type that sends a static credential, signs its requests with a secret the emulator doesn't check (AWS Signature V4, Azure shared keys, Duo and Cortex XDR keys), or declares the token requests it sends (`tokenRequests`), is served; others, such as `ears`, are reported as `unchecked_auth`.
 - `response_source` and `realistic_responses`: where its emulator responses come from.
 - `drift_checkable` and `drift_protection`: whether it has a vendor spec to check for drift.
 - `availability`, `available_in_workflows` and `available_in_agent_builder`: where it is available.

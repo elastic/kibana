@@ -13,6 +13,7 @@ import type { ExemptApiType, VendorApiExemption } from './exemptions';
 import type { ManifestSource, VendorApiManifest } from '../../shared/common/manifest';
 import { isHtmlFormat, isMarkdownFormat } from '../../shared/common/manifest';
 import { findAuthTypeSpec } from '../../shared/common/auth_type_specs';
+import { SIGNING_AUTH_TYPES } from '../../shared/common/signing_auth_types';
 import { isTestAction } from '../contract/recorded_actions';
 
 export type CoverageDirection = 'outbound' | 'inbound' | 'both';
@@ -38,8 +39,8 @@ export type CoverageApiType =
 /**
  * What stops the emulator from standing in for a connector in a Scout test: `no_vendor_spec` (no
  * manifest, so nothing to serve), or `unchecked_auth`, an auth type that neither sends a static
- * credential nor declares the token requests the emulator answers (`ears`, AWS signing, Azure
- * shared key, relay). `none` means nothing stops it.
+ * credential, signs requests with a secret the emulator doesn't check, nor declares the token
+ * requests the emulator answers (`ears`, relay). `none` means nothing stops it.
  */
 export type EmulationBlocker = 'none' | 'no_vendor_spec' | 'unchecked_auth';
 
@@ -189,7 +190,7 @@ const STATIC_CREDENTIAL_AUTH_TYPES = new Set([
 ]);
 
 const isEmulatedAuthType = ({ type, requestsTokens }: AuthTypeFact): boolean =>
-  requestsTokens || STATIC_CREDENTIAL_AUTH_TYPES.has(type);
+  requestsTokens || STATIC_CREDENTIAL_AUTH_TYPES.has(type) || SIGNING_AUTH_TYPES.has(type);
 
 /** A connector that accepts several auth types is as testable as its best one. */
 export const getEmulationBlocker = ({

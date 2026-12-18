@@ -319,7 +319,11 @@ describe('getEmulationBlocker', () => {
     ['none', true, []],
     ['none', true, [staticCredential('ears'), oauth]],
     ['unchecked_auth', true, [staticCredential('ears')]],
-    ['unchecked_auth', true, [staticCredential('aws_credentials')]],
+    ['none', true, [staticCredential('aws_credentials')]],
+    ['none', true, [staticCredential('azure_shared_key')]],
+    ['none', true, [staticCredential('duo_hmac')]],
+    ['none', true, [staticCredential('cortex_xdr_advanced_key')]],
+    ['unchecked_auth', true, [staticCredential('aws_iam_role')]],
   ])('reports %s', (expected, emulated, authTypes) => {
     expect(getEmulationBlocker({ emulated, facts: { authTypes } })).toBe(expected);
   });

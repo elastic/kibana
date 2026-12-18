@@ -25,6 +25,7 @@ const AXIOS_LEGACY_CONSUMERS = [
   'src/platform/packages/shared/kbn-connector-specs/**/*.{js,mjs,ts,tsx}',
   'src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/record_connectors/contract/create_contract_context.ts',
   'src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/shared/common/connector_oauth_endpoints.test.ts',
+  'src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/shared/common/signing_auth_emulation.test.ts',
   'src/platform/packages/shared/kbn-cypress-test-helper/**/*.{js,mjs,ts,tsx}',
   'src/platform/packages/shared/kbn-dev-utils/src/axios/**/*.{js,mjs,ts,tsx}',
   'x-pack/examples/alerting_example/server/rule_types/**/*.{js,mjs,ts,tsx}',
