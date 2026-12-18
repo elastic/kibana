@@ -46,6 +46,14 @@ describe('AttachmentBadge', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('a-very-long-screenshot-name.png');
   });
 
+  it('has no native title next to the tooltip', () => {
+    renderBadge('a-very-long-screenshot-name.png');
+
+    expect(
+      screen.getByText('a-very-long-screenshot-name.png').closest('.euiBadge')
+    ).not.toHaveAttribute('title');
+  });
+
   it('does not show a tooltip when the label fits', async () => {
     mockLabelWidths({ scrollWidth: 100, clientWidth: 100 });
     renderBadge('photo.png');

@@ -135,7 +135,7 @@ export const useUserMessageMarkdownPlugins = ({
 
         if (parsed && MENTION_SCHEME === parsed.scheme) {
           return (
-            <EuiBadge color="hollow" css={styles.hollowBadge} tabIndex={0}>
+            <EuiBadge color="hollow" css={styles.hollowBadge}>
               {children}
             </EuiBadge>
           );

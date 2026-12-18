@@ -44,6 +44,7 @@ export const AttachmentBadge: React.FC<AttachmentBadgeProps> = ({
       <EuiBadge
         color="hollow"
         iconType={iconType}
+        title={undefined}
         css={styles.hollowBadge}
         tabIndex={0}
         onMouseEnter={handleMouseEnter}

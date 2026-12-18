@@ -311,6 +311,16 @@ describe('UserMessageText', () => {
       });
     });
 
+    it('does not make a mention badge a keyboard stop, as it has nothing to do', () => {
+      renderWithProvider(
+        <UserMessageText text="[@Julian Rosado](mention://u_julian_0?kind=user) look" />
+      );
+
+      expect(screen.getByText('@Julian Rosado').closest('.euiBadge')).not.toHaveAttribute(
+        'tabindex'
+      );
+    });
+
     it('darkens a mention badge while it is hovered', () => {
       renderWithProvider(
         <UserMessageText text="[@Julian Rosado](mention://u_julian_0?kind=user) look" />
