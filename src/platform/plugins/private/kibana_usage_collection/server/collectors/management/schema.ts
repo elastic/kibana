@@ -194,6 +194,13 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
     type: 'boolean',
     _meta: { description: 'Enables AlertZero for this space.' },
   },
+  'securitySolution:alertzeroHuntTechnologyGate': {
+    type: 'boolean',
+    _meta: {
+      description:
+        'Skips the Hunt Watch hunt for a report when this space has no data for its technology.',
+    },
+  },
   'search:includeFrozen': {
     type: 'boolean',
     _meta: { description: 'Non-default value of setting.' },
