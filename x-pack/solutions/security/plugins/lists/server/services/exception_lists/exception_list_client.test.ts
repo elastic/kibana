@@ -6,6 +6,7 @@
  */
 
 import { httpServerMock } from '@kbn/core/server/mocks';
+import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 
 import { getExceptionListItemSchemaMock } from '../../../common/schemas/response/exception_list_item_schema.mock';
 import { getExceptionListSchemaMock } from '../../../common/schemas/response/exception_list_schema.mock';
@@ -16,6 +17,7 @@ import type { ExtensionPointCallbackDataArgument } from '../extension_points';
 import {
   getCreateExceptionListItemOptionsMock,
   getExceptionListClientMock,
+  getExceptionListItemSavedObject,
   getExceptionListSavedObjectClientMock,
   getUpdateExceptionListItemOptionsMock,
   toReadable,
@@ -144,9 +146,22 @@ describe('exception_list_client', () => {
       (methodName, callExceptionListClientMethod, getExtensionPointCallback) => {
         describe('and server extension points are enabled', () => {
           beforeEach(() => {
+            // Stored items belong to the endpoint list so that the endpoint list item methods operate on them
+            const savedObjectsClient = getExceptionListSavedObjectClientMock();
+            const endpointListItem = getExceptionListItemSavedObject({
+              list_id: ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id,
+            });
+            savedObjectsClient.get.mockResolvedValue(endpointListItem);
+            savedObjectsClient.find.mockResolvedValue({
+              page: 1,
+              per_page: 1,
+              saved_objects: [{ ...endpointListItem, score: 1 }],
+              total: 1,
+            });
+
             exceptionListClient = new ExceptionListClient({
               request: kibanaRequest,
-              savedObjectsClient: getExceptionListSavedObjectClientMock(),
+              savedObjectsClient,
               serverExtensionsClient:
                 extensionPointStorageContext.extensionPointStorage.getClient(),
               user: 'elastic',
@@ -609,6 +624,88 @@ describe('exception_list_client', () => {
         expect(result.errors[0].message).toContain('malformed [blockedLists]');
         expect(savedObjectsClient.delete).not.toHaveBeenCalled();
         expect(extensionPointStorageContext.logger.error).toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('endpoint list item methods and items from other lists', () => {
+    const endpointListId = ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id;
+    let savedObjectsClient: ReturnType<typeof getExceptionListSavedObjectClientMock>;
+    let exceptionListClient: ExceptionListClient;
+
+    const mockStoredItem = (listId: string): void => {
+      const savedObject = getExceptionListItemSavedObject({ list_id: listId });
+      savedObjectsClient.get.mockResolvedValue(savedObject);
+      savedObjectsClient.find.mockResolvedValue({
+        page: 1,
+        per_page: 1,
+        saved_objects: [{ ...savedObject, score: 1 }],
+        total: 1,
+      });
+    };
+
+    beforeEach(() => {
+      savedObjectsClient = getExceptionListSavedObjectClientMock();
+      exceptionListClient = new ExceptionListClient({
+        enableServerExtensionPoints: false,
+        request: httpServerMock.createKibanaRequest(),
+        savedObjectsClient,
+        serverExtensionsClient: createExtensionPointStorageMock().extensionPointStorage.getClient(),
+        user: 'elastic',
+      });
+    });
+
+    describe.each([
+      ['id', { id: 'so-1', itemId: undefined }],
+      ['itemId', { id: undefined, itemId: 'item-1' }],
+    ])('when the item is referenced by %s', (_, reference) => {
+      const updateOptions = (): Parameters<ExceptionListClient['updateEndpointListItem']>[0] => ({
+        ...getUpdateExceptionListItemOptionsMock(),
+        ...reference,
+      });
+
+      describe('and the item belongs to another list', () => {
+        beforeEach(() => mockStoredItem('endpoint_trusted_apps'));
+
+        it('getEndpointListItem returns null', async () => {
+          await expect(exceptionListClient.getEndpointListItem(reference)).resolves.toBeNull();
+        });
+
+        it('updateEndpointListItem returns null and does not update the item', async () => {
+          await expect(
+            exceptionListClient.updateEndpointListItem(updateOptions())
+          ).resolves.toBeNull();
+          expect(savedObjectsClient.update).not.toHaveBeenCalled();
+        });
+
+        it('deleteEndpointListItem returns null and does not delete the item', async () => {
+          await expect(exceptionListClient.deleteEndpointListItem(reference)).resolves.toBeNull();
+          expect(savedObjectsClient.delete).not.toHaveBeenCalled();
+        });
+      });
+
+      describe('and the item belongs to the endpoint list', () => {
+        beforeEach(() => mockStoredItem(endpointListId));
+
+        it('getEndpointListItem returns the item', async () => {
+          await expect(exceptionListClient.getEndpointListItem(reference)).resolves.toEqual(
+            expect.objectContaining({ list_id: endpointListId })
+          );
+        });
+
+        it('updateEndpointListItem updates the item', async () => {
+          await expect(
+            exceptionListClient.updateEndpointListItem(updateOptions())
+          ).resolves.not.toBeNull();
+          expect(savedObjectsClient.update).toHaveBeenCalledTimes(1);
+        });
+
+        it('deleteEndpointListItem deletes the item', async () => {
+          await expect(exceptionListClient.deleteEndpointListItem(reference)).resolves.toEqual(
+            expect.objectContaining({ list_id: endpointListId })
+          );
+          expect(savedObjectsClient.delete).toHaveBeenCalledTimes(1);
+        });
       });
     });
   });
