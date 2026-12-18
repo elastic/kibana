@@ -28,6 +28,8 @@ import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { useLicense } from '../../../../common/hooks/use_license';
 import { useUpsellingMessage } from '../../../../common/hooks/use_upselling';
 import { useBulkGetUserProfiles } from '../../../../common/components/user_profiles/use_bulk_get_user_profiles';
+import { useGetCurrentUserProfile } from '../../../../common/components/user_profiles/use_get_current_user_profile';
+import { useSuggestUsers } from '../../../../common/components/user_profiles/use_suggest_users';
 import { UsersAvatarsPanel } from '../../../../common/components/user_profiles/users_avatars_panel';
 import { useSetAlertAssignees } from '../../../../common/components/toolbar/bulk_actions/use_set_alert_assignees';
 import { useAlertsPrivileges } from '../../../../detections/containers/detection_engine/alerts/use_alerts_privileges';
@@ -43,9 +45,10 @@ import {
 
 const UpdateAssigneesButton: FC<{
   isDisabled: boolean;
+  isLoading: boolean;
   toolTipMessage: string;
   togglePopover: () => void;
-}> = memo(({ togglePopover, isDisabled, toolTipMessage }) => (
+}> = memo(({ togglePopover, isDisabled, isLoading, toolTipMessage }) => (
   <EuiToolTip position="bottom" content={toolTipMessage}>
     <EuiButtonIcon
       aria-label="Update assignees"
@@ -53,6 +56,7 @@ const UpdateAssigneesButton: FC<{
       iconType={'plusCircle'}
       onClick={togglePopover}
       isDisabled={isDisabled}
+      isLoading={isLoading}
     />
   </EuiToolTip>
 ));
@@ -158,6 +162,16 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
     [eventId, hasAlertsUpdate, isPlatinumPlus, isRemoteDocument]
   );
 
+  // Load the popover's users up front, and open it only after the first answer (users or an error).
+  // EuiPopover keeps the side it opened on, so a list that fills in later grows off a short screen.
+  const { isFetched: isSuggestedUsersFetched } = useSuggestUsers({
+    searchTerm: '',
+    enabled: showAssignees && !isUpdateDisabled,
+  });
+  const { isFetched: isCurrentUserProfileFetched } = useGetCurrentUserProfile();
+  const isWaitingForUsers =
+    isPopoverOpen && !(isSuggestedUsersFetched && isCurrentUserProfileFetched);
+
   const updateAssigneesPopover = useMemo(
     () => (
       <EuiPopover
@@ -173,6 +187,7 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
           <UpdateAssigneesButton
             togglePopover={handleButtonClick}
             isDisabled={isUpdateDisabled}
+            isLoading={isWaitingForUsers}
             toolTipMessage={
               upsellingMessage ??
               i18n.translate(
@@ -184,7 +199,7 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
             }
           />
         }
-        isOpen={isPopoverOpen}
+        isOpen={isPopoverOpen && !isWaitingForUsers}
         panelStyle={{
           minWidth: ASSIGNEES_PANEL_WIDTH,
         }}
@@ -203,6 +218,7 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
       handleButtonClick,
       isPopoverOpen,
       isUpdateDisabled,
+      isWaitingForUsers,
       searchInputId,
       togglePopover,
       upsellingMessage,
