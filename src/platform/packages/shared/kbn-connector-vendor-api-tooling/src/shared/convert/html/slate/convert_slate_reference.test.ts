@@ -164,6 +164,86 @@ describe('convertSlateReference', () => {
     ]);
   });
 
+  describe('card layout', () => {
+    const row = (...cells: string[]) =>
+      `<tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`;
+    const cardTable = (headers: string[], ...rows: string[]) =>
+      `<div class="table-responsive"><table><thead><tr>${headers
+        .map((header) => `<th>${header}</th>`)
+        .join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+    const card = `<html><body>
+<section id="check-endpoint"><h3>Check an IP address</h3>
+<p><span class="badge">GET</span> <code>https://api.abuseipdb.com/api/v2/check</code></p>
+<h4 id="check-parameters">Parameters</h4>
+${cardTable(
+  ['Field', 'In', 'Type', 'Required', 'Default', 'Constraints', 'Description'],
+  row('<code>ipAddress</code>', 'query', 'string', 'yes', '', '', '<p>An address.</p>'),
+  row('<code>maxAgeInDays</code>', 'query', 'integer', 'no', '30', '<div>1–365</div>', '')
+)}
+<h4>Responses</h4>
+<h4>Example request</h4>
+<pre><code class="language-bash">curl -G https://api.abuseipdb.com/api/v2/check</code></pre>
+<h4>Example response <code>200</code></h4>
+<pre><code class="language-json">{"data": {"ipAddress": "1.2.3.4"}}</code></pre>
+</section>
+<section id="report-endpoint"><h3>Report an IP address</h3>
+<p><span class="badge">POST</span> <code>https://api.abuseipdb.com/api/v2/report</code></p>
+<h4 id="report-parameters">Parameters</h4><p>None.</p>
+<h4>Request body</h4>
+<p>Content type: <code>application/x-www-form-urlencoded, application/json</code></p>
+${cardTable(
+  ['Field', 'Type', 'Required', 'Default', 'Constraints', 'Description'],
+  row('<code>ip</code>', 'string', 'yes', '', '', ''),
+  row('<code>comment</code>', 'string, nullable', 'no', '', '<div>max length 1024</div>', '')
+)}
+<h4>Example response <code>200</code></h4>
+<pre><code class="language-json">{"data": {"abuseConfidenceScore": 52}}</code></pre>
+</section></body></html>`;
+
+    it('reads the method, URL, parameters, body and example of each section', () => {
+      const { paths: cardDocumentPaths, servers } = convertSlateReference({
+        format: 'abuseipdb-html',
+        html: card,
+      });
+      const cardPaths = cardDocumentPaths as Record<string, Record<string, ConvertedOperation>>;
+      expect(servers).toEqual([{ url: 'https://api.abuseipdb.com/api/v2' }]);
+      expect(Object.keys(cardPaths)).toEqual(['/check', '/report']);
+      expect(cardPaths['/check'].get).toMatchObject({
+        operationId: 'check-endpoint',
+        summary: 'Check an IP address',
+        parameters: [
+          {
+            name: 'ipAddress',
+            in: 'query',
+            required: true,
+            description: 'An address.',
+            schema: { type: 'string' },
+          },
+          {
+            name: 'maxAgeInDays',
+            in: 'query',
+            required: false,
+            schema: { type: 'integer', default: 30, minimum: 1, maximum: 365 },
+          },
+        ],
+        responses: { '200': { content: { 'application/json': { example: { data: {} } } } } },
+      });
+      expect(cardPaths['/report'].post).toMatchObject({
+        parameters: [],
+        requestBody: {
+          content: {
+            'application/x-www-form-urlencoded': {
+              schema: {
+                required: ['ip'],
+                properties: { ip: { type: 'string' }, comment: { maxLength: 1024 } },
+              },
+            },
+          },
+        },
+      });
+    });
+  });
+
   it('takes the version it is given', () => {
     expect(
       convertSlateReference({ format: 'abuseipdb-html', html: page, version: '2' })

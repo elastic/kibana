@@ -95,6 +95,23 @@ const parseExample = (text: string): unknown =>
 
 const NUMBER_TEXT = /^-?\d[\d,]*$/;
 
+// The scalar types a `type` column names, as its first word: `string, nullable` is a string.
+const TYPE_NAMES = ['integer', 'number', 'boolean', 'string'] as const;
+type TypeName = (typeof TYPE_NAMES)[number];
+
+const typeOf = (text: string): TypeName | undefined =>
+  TYPE_NAMES.find((name) => text.toLowerCase().startsWith(name));
+
+// A `constraints` cell: a `1–365` range, or `max length 1024`.
+const readConstraints = (text: string) => {
+  const range = /(-?\d+)\s*[–-]\s*(-?\d+)/.exec(text);
+  const maxLength = /max(?:imum)? length\s+(\d+)/i.exec(text)?.[1];
+  return {
+    ...(range ? { minimum: Number(range[1]), maximum: Number(range[2]) } : {}),
+    ...(maxLength ? { maxLength: Number(maxLength) } : {}),
+  };
+};
+
 const numberOf = (text: string): number | undefined =>
   NUMBER_TEXT.test(text) ? Number(text.replace(/,/g, '')) : undefined;
 
@@ -123,59 +140,151 @@ const readParameterTable = ($: CheerioAPI, table: Cheerio<AnyNode>) => {
         const index = headers.indexOf(header);
         return index < 0 ? '' : (cells[index] ?? '');
       };
-      const minimum = numberOf(cell('min'));
-      const maximum = numberOf(cell('max'));
+      const constraints = readConstraints(cell('constraints'));
+      const minimum = numberOf(cell('min')) ?? constraints.minimum;
+      const maximum = numberOf(cell('max')) ?? constraints.maximum;
       const defaultText = cell('default');
       const defaultValue = numberOf(defaultText);
+      const declaredType = typeOf(cell('type'));
       const integer = [minimum, maximum, defaultValue].some((value) => value !== undefined);
       const required =
         /^(yes|required)$/i.test(cell('required')) || /^required$/i.test(defaultText);
       const description = cell('description');
       const schema: JsonSchema = {
-        type: integer ? 'integer' : 'string',
+        type: declaredType ?? (integer ? 'integer' : 'string'),
         ...(minimum !== undefined ? { minimum } : {}),
         ...(maximum !== undefined ? { maximum } : {}),
+        ...(constraints.maxLength !== undefined ? { maxLength: constraints.maxLength } : {}),
         ...(integer && defaultValue !== undefined ? { default: defaultValue } : {}),
       };
-      return { name: cells[0], required, schema, ...(description ? { description } : {}) };
+      const location = cell('in').toLowerCase();
+      return {
+        name: cells[0],
+        required,
+        schema,
+        ...(location ? { location } : {}),
+        ...(description ? { description } : {}),
+      };
     });
 };
 
-const toOperation = ($: CheerioAPI, heading: Cheerio<AnyNode>, curl: CurlExample) => {
-  const section = heading.nextUntil('h1');
-  const fields = section
-    .filter('table')
-    .toArray()
-    .flatMap((table) => readParameterTable($, $(table)) ?? []);
-  // A response example; error examples, which hold only `errors`, aren't the success response.
-  const examples = section
-    .filter('.highlight')
-    .toArray()
-    .map((block) => parseExample($(block).text()))
-    .filter((example) => isRecord(example) && !('errors' in example && !('data' in example)));
+type Field = NonNullable<ReturnType<typeof readParameterTable>>[number];
 
-  const inQuery = curl.method === 'get' || curl.method === 'delete';
-  const parameters = inQuery
-    ? fields.map(({ name, required, schema, description }) => ({
-        name,
-        in: 'query',
-        required,
-        ...(description ? { description } : {}),
-        schema,
-      }))
-    : [];
-  const requiredFields = fields.filter(({ required }) => required).map(({ name }) => name);
+/** What one endpoint's section gives, however the page lays it out. */
+interface EndpointParts {
+  readonly id: string | undefined;
+  readonly summary: string;
+  readonly curl: CurlExample | undefined;
+  /** Parameters, with where each goes when the page says so. */
+  readonly fields: readonly (Field & { readonly body?: boolean })[];
+  /** The texts of the JSON blocks that may be response examples. */
+  readonly examples: readonly string[];
+  /** The request body's media type, when the page states it. */
+  readonly contentType?: string;
+}
+
+const isSuccessExample = (example: unknown): boolean =>
+  isRecord(example) && !('errors' in example && !('data' in example));
+
+// The classic Slate layout: an `h1` per endpoint, followed by its siblings up to the next `h1`.
+const readSlateSection = (
+  $: CheerioAPI,
+  heading: Cheerio<AnyNode>
+): { id: string | undefined; summary: string; curlText: string } & Pick<
+  EndpointParts,
+  'fields' | 'examples'
+> => {
+  const section = heading.nextUntil('h1');
+  return {
+    id: heading.attr('id'),
+    summary: textOf(heading),
+    curlText: curlOf($, section),
+    fields: section
+      .filter('table')
+      .toArray()
+      .flatMap((table) => readParameterTable($, $(table)) ?? []),
+    examples: section
+      .filter('.highlight')
+      .toArray()
+      .map((block) => $(block).text()),
+  };
+};
+
+// The newer layout: a `section` per endpoint with the method and URL in a badge row, parameter and
+// request body tables under `h4`s, and the examples in `pre code` blocks beside them.
+const readCardSection = ($: CheerioAPI, section: Cheerio<AnyNode>): EndpointParts => {
+  const method = textOf(section.find('.badge').first()).toLowerCase();
+  const url = textOf(section.find('.badge').first().parent().find('code').first());
+  // Response schemas are tables too, so only those under the `Parameters` and `Request body` headings count.
+  const tablesUnder = (title: string) =>
+    section
+      .find('h4')
+      .filter((_, h4) => textOf($(h4)) === title)
+      .nextUntil('h4', '.table-responsive')
+      .find('table');
+  const bodyHeading = section.find('h4').filter((_, h4) => textOf($(h4)) === 'Request body');
+  const readTables = (tables: Cheerio<AnyNode>, body: boolean) =>
+    tables
+      .toArray()
+      .flatMap((table) =>
+        (readParameterTable($, $(table)) ?? []).map((field) => ({ ...field, body }))
+      );
+  const fields = [
+    ...readTables(tablesUnder('Parameters'), false),
+    ...readTables(tablesUnder('Request body'), true),
+  ];
+  const contentType = textOf(bodyHeading.nextAll('p').first().find('code').first());
+  return {
+    id: section.attr('id'),
+    summary: textOf(section.find('h3').first()),
+    curl: url ? { method, url, multipart: false } : undefined,
+    fields,
+    // The `200` example is the one under the `Example response` heading.
+    examples: section
+      .find('h4')
+      .filter((_, h4) => /^Example response\s+2\d\d$/.test(textOf($(h4))))
+      .toArray()
+      .map((h4) => $(h4).nextAll('pre').first().text()),
+    ...(contentType ? { contentType: contentType.split(',')[0].trim() } : {}),
+  };
+};
+
+const toOperation = ({
+  id,
+  summary,
+  curl,
+  fields,
+  examples: exampleTexts,
+  contentType,
+}: EndpointParts) => {
+  const examples = exampleTexts.map(parseExample).filter(isSuccessExample);
+
+  const inQuery = curl?.method === 'get' || curl?.method === 'delete';
+  const isBody = (field: (typeof fields)[number]) => field.body ?? !inQuery;
+  const parameters = fields
+    .filter((field) => !isBody(field))
+    .map(({ name, required, schema, description, location }) => ({
+      name,
+      in: location ?? 'query',
+      required,
+      ...(description ? { description } : {}),
+      schema,
+    }));
+  const bodyFields = fields.filter(isBody);
+  const requiredFields = bodyFields.filter(({ required }) => required).map(({ name }) => name);
+  const mediaType =
+    contentType ?? (curl?.multipart ? 'multipart/form-data' : 'application/x-www-form-urlencoded');
   const requestBody =
-    inQuery || fields.length === 0
+    bodyFields.length === 0
       ? undefined
       : {
           required: true,
           content: {
-            [curl.multipart ? 'multipart/form-data' : 'application/x-www-form-urlencoded']: {
+            [mediaType]: {
               schema: {
                 type: 'object',
                 properties: Object.fromEntries(
-                  fields.map(({ name, schema, description }) => [
+                  bodyFields.map(({ name, schema, description }) => [
                     name,
                     { ...schema, ...(description ? { description } : {}) },
                   ])
@@ -186,9 +295,8 @@ const toOperation = ($: CheerioAPI, heading: Cheerio<AnyNode>, curl: CurlExample
           },
         };
 
-  const summary = textOf(heading);
   return {
-    operationId: heading.attr('id'),
+    operationId: id,
     ...(summary ? { summary } : {}),
     parameters,
     ...(requestBody ? { requestBody } : {}),
@@ -208,8 +316,8 @@ const toOperation = ($: CheerioAPI, heading: Cheerio<AnyNode>, curl: CurlExample
 };
 
 /**
- * Converts a vendor's Slate API reference to an OpenAPI 3.0 document. Each endpoint section gives
- * its method and URL in a curl example, its parameters in a `field` table, and example responses.
+ * Converts a vendor's Slate API reference, or its newer card layout, to an OpenAPI 3.0 document.
+ * Each endpoint section gives its method and URL in a curl example or a badge row, its parameters in a `field` table, and example responses.
  * GET and DELETE parameters are sent in the query, others in a form body. Response schemas are
  * inferred from the examples, merged when there are several. A page with no endpoints is an error.
  */
@@ -222,23 +330,31 @@ export const convertSlateReference = ({
   const $ = load(html);
   const paths: Record<string, Record<string, unknown>> = {};
 
-  $('h1[id]')
-    .toArray()
-    .forEach((element) => {
-      const heading = $(element);
-      if (!endpointSection.test(heading.attr('id') ?? '')) {
-        return;
-      }
-      const curl = readCurl(curlOf($, heading.nextUntil('h1')));
-      if (!curl || !curl.url.startsWith(`${server}/`)) {
-        return;
-      }
-      const path = curl.url.slice(server.length).replace(/[?#].*$/, '');
-      const item = paths[path] ?? {};
-      if (!(curl.method in item)) {
-        paths[path] = { ...item, [curl.method]: toOperation($, heading, curl) };
-      }
-    });
+  const sections: EndpointParts[] = [
+    ...$('h1[id]')
+      .toArray()
+      .filter((element) => endpointSection.test($(element).attr('id') ?? ''))
+      .map((element) => {
+        const { curlText, ...parts } = readSlateSection($, $(element));
+        return { ...parts, curl: readCurl(curlText) };
+      }),
+    ...$('section[id]')
+      .toArray()
+      .filter((element) => endpointSection.test($(element).attr('id') ?? ''))
+      .map((element) => readCardSection($, $(element))),
+  ];
+
+  sections.forEach((parts) => {
+    const { curl } = parts;
+    if (!curl || !curl.url.startsWith(`${server}/`)) {
+      return;
+    }
+    const path = curl.url.slice(server.length).replace(/[?#].*$/, '');
+    const item = paths[path] ?? {};
+    if (!(curl.method in item)) {
+      paths[path] = { ...item, [curl.method]: toOperation(parts) };
+    }
+  });
 
   // A landing page served with a 200, or a layout change that breaks the selectors above, would
   // otherwise load as an API with no endpoints, and drift would report them all missing.
