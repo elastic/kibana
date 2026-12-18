@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { showEuiComboBoxOptions } from '@elastic/eui/es/test/rtl';
 import { TemplateSelectorV2 } from './template_selector_v2';
@@ -83,7 +83,7 @@ describe('TemplateSelectorV2', () => {
     );
     await showEuiComboBoxOptions();
     await user.click(await screen.findByText('Template Two'));
-    expect(onChange).toHaveBeenCalledWith({ templateId: 'tmpl-2', templateVersion: '3' });
+    expect(onChange).toHaveBeenCalledWith({ templateId: 'tmpl-2', templateVersion: 'latest' });
   });
 
   it('calls onChange with null/null when "No template selected" is chosen', async () => {
@@ -204,5 +204,117 @@ describe('TemplateSelectorV2', () => {
       />
     );
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  describe('version select', () => {
+    const versionSelectTestId = 'cases-connector-template-version-select';
+
+    it('is hidden when no template is selected', () => {
+      render(
+        <TemplateSelectorV2
+          templateId={null}
+          templateVersion={null}
+          templates={templates}
+          isLoadingTemplates={false}
+          onChange={onChange}
+        />
+      );
+      expect(screen.queryByTestId(versionSelectTestId)).not.toBeInTheDocument();
+    });
+
+    it('is hidden for a legacy rule with no stored version', () => {
+      render(
+        <TemplateSelectorV2
+          templateId="tmpl-2"
+          templateVersion={null}
+          templates={templates}
+          isLoadingTemplates={false}
+          onChange={onChange}
+        />
+      );
+      expect(screen.queryByTestId(versionSelectTestId)).not.toBeInTheDocument();
+    });
+
+    it('offers Latest plus every version and selects Latest', () => {
+      render(
+        <TemplateSelectorV2
+          templateId="tmpl-2"
+          templateVersion="latest"
+          templates={templates}
+          isLoadingTemplates={false}
+          onChange={onChange}
+        />
+      );
+      const select = screen.getByTestId(versionSelectTestId);
+      expect(select).toHaveValue('latest');
+      expect(
+        within(select)
+          .getAllByRole<HTMLOptionElement>('option')
+          .map(({ value }) => value)
+      ).toEqual(['latest', '3', '2', '1']);
+    });
+
+    it('keeps a stored pin selectable when it is outside the known range', () => {
+      render(
+        <TemplateSelectorV2
+          templateId="tmpl-1"
+          templateVersion="4"
+          templates={templates}
+          isLoadingTemplates={false}
+          onChange={onChange}
+        />
+      );
+      const select = screen.getByTestId(versionSelectTestId);
+      expect(select).toHaveValue('4');
+      expect(
+        within(select)
+          .getAllByRole<HTMLOptionElement>('option')
+          .map(({ value }) => value)
+      ).toEqual(['latest', '4', '1']);
+    });
+
+    it('calls onChange with the chosen pinned version', async () => {
+      render(
+        <TemplateSelectorV2
+          templateId="tmpl-2"
+          templateVersion="latest"
+          templates={templates}
+          isLoadingTemplates={false}
+          onChange={onChange}
+        />
+      );
+      await user.selectOptions(screen.getByTestId(versionSelectTestId), '2');
+      expect(onChange).toHaveBeenCalledWith({ templateId: 'tmpl-2', templateVersion: '2' });
+    });
+
+    it('warns when pinned to an outdated version', () => {
+      render(
+        <TemplateSelectorV2
+          templateId="tmpl-2"
+          templateVersion="1"
+          templates={templates}
+          isLoadingTemplates={false}
+          onChange={onChange}
+        />
+      );
+      expect(screen.getByText(/pinned to version 1/)).toBeInTheDocument();
+    });
+
+    it('says future updates are not applied when pinned to the newest version', () => {
+      render(
+        <TemplateSelectorV2
+          templateId="tmpl-2"
+          templateVersion="3"
+          templates={templates}
+          isLoadingTemplates={false}
+          onChange={onChange}
+        />
+      );
+      expect(
+        screen.getByText(
+          'This rule is pinned to version 3. Future template updates are not applied.'
+        )
+      ).toBeInTheDocument();
+    });
   });
 });

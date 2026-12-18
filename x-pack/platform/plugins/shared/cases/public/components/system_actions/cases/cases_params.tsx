@@ -109,7 +109,7 @@ export const CasesParamsFieldsComponent: React.FunctionComponent<
 
   const isTemplatesV2Enabled = KibanaServices.getConfig()?.templates?.enabled ?? false;
 
-  const { timeWindow, reopenClosedCases, groupingBy, templateId } = useMemo(
+  const { timeWindow, reopenClosedCases, groupingBy, templateId, templateVersion } = useMemo(
     () =>
       actionParams.subActionParams ?? {
         timeWindow: `${DEFAULT_TIME_WINDOW}`,
@@ -303,8 +303,8 @@ export const CasesParamsFieldsComponent: React.FunctionComponent<
     () => [
       {
         value: 'inherit',
-        // When a v2 template is selected the executor resolves its pinned version server-side
-        // (params.templateVersion), so the client-side latest copy may differ. Avoid showing a
+        // When a v2 template is selected the executor resolves it server-side at run time (a pinned
+        // version or the newest one), so the client-side copy may differ. Avoid showing a
         // potentially wrong value; fall back to the unambiguous space-only label instead.
         text:
           isTemplatesV2Enabled && templateId
@@ -351,6 +351,7 @@ export const CasesParamsFieldsComponent: React.FunctionComponent<
         {isTemplatesV2Enabled ? (
           <TemplateSelectorV2
             templateId={templateId ?? null}
+            templateVersion={templateVersion ?? null}
             templates={v2TemplatesData?.templates ?? []}
             isLoadingTemplates={isLoadingV2Templates}
             legacyTemplates={currentConfiguration.templates}
@@ -455,6 +456,7 @@ export const CasesParamsFieldsComponent: React.FunctionComponent<
           {isTemplatesV2Enabled ? (
             <TemplateSelectorV2
               templateId={templateId ?? null}
+              templateVersion={templateVersion ?? null}
               templates={v2TemplatesData?.templates ?? []}
               isLoadingTemplates={isLoadingV2Templates}
               legacyTemplates={currentConfiguration.templates}
