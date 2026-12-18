@@ -6,13 +6,14 @@
  */
 
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, waitFor } from '@testing-library/react';
 import { AlertEpisodesTagFilter } from './tag_filter';
 import * as inlineFilterPopoverModule from './inline_filter_popover';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import { createMockSpaces } from '../../hooks/test_utils';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import * as useFetchEpisodeTagOptionsModule from '../../hooks/use_fetch_episode_tag_options';
+import { TAG_FILTER_SEARCH_LIMIT } from '../../constants';
 import userEvent from '@testing-library/user-event';
 
 const InlineFilterPopoverSpy = jest.spyOn(inlineFilterPopoverModule, 'InlineFilterPopover');
@@ -51,7 +52,7 @@ describe('TagFilter', () => {
   describe('rendering', () => {
     it('renders the filter button with correct label', () => {
       render(<AlertEpisodesTagFilter {...defaultProps} />);
-      expect(screen.getByText('Alert tags')).toBeInTheDocument();
+      expect(screen.getByText('Tags')).toBeInTheDocument();
     });
 
     it('shows hasActiveFilters when tags are selected', () => {
@@ -103,6 +104,136 @@ describe('TagFilter', () => {
       });
 
       expect(onTagsChange).toHaveBeenCalledWith(undefined);
+    });
+  });
+
+  describe('search', () => {
+    const lastOptions = () => InlineFilterPopoverSpy.mock.lastCall?.[0].options;
+
+    beforeEach(() => {
+      mockUseFetchEpisodeTagOptions.mockImplementation(
+        ({ search }) =>
+          ({
+            data: search ? ['prod-rule', 'production'] : ['alpha', 'prod-alert'],
+            isLoading: false,
+          }) as unknown as ReturnType<
+            typeof useFetchEpisodeTagOptionsModule.useFetchEpisodeTagOptions
+          >
+      );
+    });
+
+    it('searches alert and rule tags with the debounced text', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.(' prod ');
+      });
+
+      await waitFor(() =>
+        expect(mockUseFetchEpisodeTagOptions).toHaveBeenCalledWith(
+          expect.objectContaining({ search: 'prod' })
+        )
+      );
+      await waitFor(() =>
+        expect(lastOptions()).toEqual([
+          { label: 'prod-alert', value: 'prod-alert' },
+          { label: 'prod-rule', value: 'prod-rule' },
+          { label: 'production', value: 'production' },
+        ])
+      );
+    });
+
+    it('keeps selected tags listed while searching', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} selectedTags={['alpha']} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('prod');
+      });
+
+      await waitFor(() =>
+        expect(lastOptions()).toEqual([
+          { label: 'alpha', value: 'alpha' },
+          { label: 'prod-alert', value: 'prod-alert' },
+          { label: 'prod-rule', value: 'prod-rule' },
+          { label: 'production', value: 'production' },
+        ])
+      );
+    });
+
+    it('keeps a selected tag listed when it is not among the default options', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} selectedTags={['rule-only']} />);
+      await openPopover();
+
+      expect(lastOptions()).toEqual([
+        { label: 'rule-only', value: 'rule-only' },
+        { label: 'alpha', value: 'alpha' },
+        { label: 'prod-alert', value: 'prod-alert' },
+      ]);
+    });
+
+    it('lists the given rule tags after the alert tags without a search', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} ruleTags={['prod-alert', 'team-a']} />);
+      await openPopover();
+
+      expect(lastOptions()).toEqual([
+        { label: 'alpha', value: 'alpha' },
+        { label: 'prod-alert', value: 'prod-alert' },
+        { label: 'team-a', value: 'team-a' },
+      ]);
+      expect(screen.getByTestId('test-tag-filter-button')).toHaveTextContent('3');
+    });
+
+    it('matches the given rule tags locally while searching', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} ruleTags={['Team-A', 'team-b']} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('team-a');
+      });
+
+      expect(lastOptions()).toEqual([{ label: 'Team-A', value: 'Team-A' }]);
+    });
+
+    it('ranks exact matches, then prefix matches, then matches anywhere', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} ruleTags={['api-prod', 'Prod']} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('prod');
+      });
+
+      expect(lastOptions()).toEqual([
+        { label: 'Prod', value: 'Prod' },
+        { label: 'prod-alert', value: 'prod-alert' },
+        { label: 'api-prod', value: 'api-prod' },
+      ]);
+    });
+
+    it('keeps an exact match that only the search returns ahead of the option cap', async () => {
+      const partialMatches = Array.from(
+        { length: TAG_FILTER_SEARCH_LIMIT },
+        (_, index) => `api-prod-${index}`
+      );
+      mockUseFetchEpisodeTagOptions.mockImplementation(
+        ({ search }) =>
+          ({
+            data: search ? ['prod'] : partialMatches,
+            isLoading: false,
+          }) as unknown as ReturnType<
+            typeof useFetchEpisodeTagOptionsModule.useFetchEpisodeTagOptions
+          >
+      );
+      render(<AlertEpisodesTagFilter {...defaultProps} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('prod');
+      });
+
+      await waitFor(() => expect(lastOptions()?.[0]).toEqual({ label: 'prod', value: 'prod' }));
+      expect(lastOptions()).toHaveLength(TAG_FILTER_SEARCH_LIMIT);
     });
   });
 });

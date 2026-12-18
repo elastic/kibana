@@ -24,6 +24,7 @@ import { useFetchAlertingEpisodesQuery } from '@kbn/alerting-v2-episodes-ui/hook
 import { ALERT_EPISODES_LIST_PAGE_SIZE } from '@kbn/alerting-v2-episodes-ui/constants';
 import { useInvalidateEpisodeQueries } from '@kbn/alerting-v2-episodes-ui/hooks/use_invalidate_episode_queries';
 import { useAlertingRulesCache } from '@kbn/alerting-v2-episodes-ui/hooks/use_alerting_rules_cache';
+import { getListedRuleTags } from '@kbn/alerting-v2-episodes-ui/utils/get_listed_rule_tags';
 import { EpisodesKpis } from '@kbn/alerting-v2-episodes-ui/components/episodes_kpis';
 import { EpisodesHistogram } from '@kbn/alerting-v2-episodes-ui/components/episodes_histogram';
 import { EpisodesTable } from '@kbn/alerting-v2-episodes-ui/components/episodes_table';
@@ -129,6 +130,11 @@ export const AlertsListPage = () => {
     return options;
   }, [rulesCache, episodesData]);
 
+  const ruleTags = useMemo(
+    () => getListedRuleTags(episodesData ?? [], rulesCache),
+    [episodesData, rulesCache]
+  );
+
   const assigneeUids = useMemo(
     () => [
       ...new Set(
@@ -203,6 +209,7 @@ export const AlertsListPage = () => {
             timeRange={timeRange}
             onTimeChange={handleTimeChange}
             ruleOptions={ruleOptions}
+            ruleTags={ruleTags}
             assigneeUids={assigneeUids}
             onRefresh={invalidateEpisodeQueries}
             isLoading={isLoading}
