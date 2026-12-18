@@ -8,6 +8,7 @@
 import { firstValueFrom, lastValueFrom, of, toArray } from 'rxjs';
 import type { BaseMessage } from '@langchain/core/messages';
 import { loggerMock } from '@kbn/logging-mocks';
+import { serializeToolResults } from '@kbn/agent-builder-genai-utils/langchain';
 import type {
   ChatAgentEvent,
   CompactionCursor,
@@ -122,7 +123,7 @@ const renderStateOf = (ids: string[]): ToolRenderStateMap =>
         toolName: 'platform_tool',
         kind: 'server' as const,
         cycle: index + 1,
-        content: JSON.stringify({ results: rawResults(id) }),
+        content: serializeToolResults(rawResults(id)),
       },
     ])
   );

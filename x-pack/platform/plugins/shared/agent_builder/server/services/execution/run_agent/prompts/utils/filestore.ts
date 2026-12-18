@@ -44,7 +44,7 @@ export const getFileSystemInstructions = ({
 
   Each tool call is a folder "/tool_calls/{tool_name}_{tool_call_id}/" containing:
   - "meta.json" (tool id, params, and a manifest of the result files)
-  - the result file(s): "result.json" for a single result, or "result_1.json" … "result_N.json" when the call returned multiple results.
+  - "result.txt" for plain text or "result.json" for structured data. Multiple results are numbered from 1, e.g. "result_1.json", "result_2.txt".
 
   #### /skills
 

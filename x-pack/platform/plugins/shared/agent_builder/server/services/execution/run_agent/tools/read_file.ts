@@ -8,7 +8,7 @@
 import { z } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
 import { internalTools } from '@kbn/agent-builder-common/tools';
-import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
+import { createErrorResult, createTextResult } from '@kbn/agent-builder-server';
 import type { InternalBuiltinToolDefinition } from '@kbn/agent-builder-server/tools';
 import {
   estimateTokens,
@@ -43,14 +43,10 @@ export const createReadFileTool = ({
           results: [createErrorResult(`read_file '${path}': ${(err as Error).message}`)],
         };
       }
-      let truncated = false;
       if (estimateTokens(content) > SAFEGUARD_TOKEN_COUNT) {
-        content = truncateTokens(content, SAFEGUARD_TOKEN_COUNT);
-        truncated = true;
+        content = `${truncateTokens(content, SAFEGUARD_TOKEN_COUNT)}\n\n[File content truncated]`;
       }
-      return {
-        results: [createOtherResult({ path, content, ...(truncated ? { truncated: true } : {}) })],
-      };
+      return { results: [createTextResult(content)] };
     },
   };
 };

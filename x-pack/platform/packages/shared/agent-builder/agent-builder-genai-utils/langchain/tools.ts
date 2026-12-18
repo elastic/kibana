@@ -11,7 +11,7 @@ import type { StructuredTool } from '@langchain/core/tools';
 import { tool as toTool } from '@langchain/core/tools';
 import type { Logger } from '@kbn/logging';
 import type { ChatAgentEvent, DynamicToolDefinition, ToolResult } from '@kbn/agent-builder-common';
-import { ChatEventType } from '@kbn/agent-builder-common';
+import { ChatEventType, isOtherResult, isTextResult } from '@kbn/agent-builder-common';
 import type {
   AgentBuilderToolEvent,
   AgentEventEmitterFn,
@@ -70,6 +70,20 @@ export interface BuildToolContentParams {
 
 export type BuildToolContentFn = (params: BuildToolContentParams) => string;
 
+/** Render model-facing content without changing the structured tool artifact. */
+export const serializeToolResults = (results: ToolResult[]): string => {
+  if (results.length === 1) {
+    const [result] = results;
+    if (isTextResult(result)) {
+      return result.data.content;
+    }
+    if (isOtherResult(result)) {
+      return JSON.stringify(result.data) ?? 'null';
+    }
+  }
+  return JSON.stringify({ results });
+};
+
 /** The description the model sees for a tool, natively bound or dynamic. */
 const getToolLlmDescription = async (tool: ExecutableTool): Promise<string> =>
   tool.getLlmDescription
@@ -99,7 +113,7 @@ export const toolToLangchain = async ({
   logger,
   sendEvent,
   addIntentParam = false,
-  buildContent = ({ results }) => JSON.stringify({ results }),
+  buildContent = ({ results }) => serializeToolResults(results),
 }: {
   tool: ExecutableTool;
   toolId?: string;

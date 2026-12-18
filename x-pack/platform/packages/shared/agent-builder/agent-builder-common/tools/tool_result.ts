@@ -16,6 +16,7 @@ export enum ToolResultType {
   query = 'query',
   visualization = 'visualization',
   other = 'other',
+  text = 'text',
   error = 'error',
   fileReference = 'file_reference',
   image = 'image',
@@ -31,6 +32,7 @@ interface ToolResultTypeDataMap {
   [ToolResultType.error]: ErrorResultData;
   [ToolResultType.fileReference]: FileReferenceResultData;
   [ToolResultType.other]: OtherResultData;
+  [ToolResultType.text]: TextResultData;
   [ToolResultType.image]: ImageResultData;
 }
 
@@ -174,6 +176,14 @@ export type OtherResult<T extends Object = Record<string, unknown>> = ToolResult
   T
 >;
 
+// text
+
+export interface TextResultData {
+  content: string;
+}
+
+export type TextResult = ToolResultMixin<ToolResultType.text>;
+
 // error
 
 export interface ErrorResultData {
@@ -215,6 +225,16 @@ export const isOtherResult = <T extends Object = Record<string, unknown>>(
   result: ToolResult
 ): result is OtherResult<T> => {
   return result.type === ToolResultType.other;
+};
+
+export const isTextResult = (result: ToolResult): result is TextResult => {
+  return (
+    result.type === ToolResultType.text &&
+    typeof result.data === 'object' &&
+    result.data !== null &&
+    'content' in result.data &&
+    typeof result.data.content === 'string'
+  );
 };
 
 export const isErrorResult = (result: ToolResult): result is ErrorResult => {

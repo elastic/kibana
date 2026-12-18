@@ -6,7 +6,7 @@
  */
 
 import { randomInt } from 'crypto';
-import type { ErrorResult, OtherResult } from '@kbn/agent-builder-common';
+import type { ErrorResult, OtherResult, TextResult } from '@kbn/agent-builder-common';
 import { NON_INTERACTIVE_DECLINED_REASON, ToolResultType } from '@kbn/agent-builder-common';
 
 const charset = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -56,3 +56,9 @@ export const createOtherResult = <T extends Object>(data: T): OtherResult<T> => 
     data,
   };
 };
+
+export const createTextResult = (content: string): TextResult => ({
+  tool_result_id: getToolResultId(),
+  type: ToolResultType.text,
+  data: { content },
+});

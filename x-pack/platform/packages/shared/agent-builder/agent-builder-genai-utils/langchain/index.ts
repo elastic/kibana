@@ -42,6 +42,7 @@ export {
 } from './messages';
 export {
   toolToLangchain,
+  serializeToolResults,
   renderDynamicToolDefinition,
   INTENT_PARAM,
   toolIdentifierFromToolCall,

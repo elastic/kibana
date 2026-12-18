@@ -424,21 +424,7 @@ describe('prepareMessages', () => {
     expect((toolCallAIMessage as AIMessage).tool_calls![0].id).toBe('call-1');
     // ToolMessage type guard is not imported, so just check property
     expect((toolCallToolMessage as ToolMessage).tool_call_id).toBe('call-1');
-    expect(toolCallToolMessage.content).toEqual(
-      wrapToolResultContent(
-        JSON.stringify({
-          results: [
-            {
-              tool_result_id: 'result-1',
-              type: ToolResultType.other,
-              data: {
-                some: 'result1',
-              },
-            },
-          ],
-        })
-      )
-    );
+    expect(toolCallToolMessage.content).toEqual(wrapToolResultContent('{"some":"result1"}'));
     expect(isAIMessage(assistantMessage)).toBe(true);
     expect(assistantMessage.content).toBe('done!');
     expect(isHumanMessage(nextHumanMessage)).toBe(true);
@@ -497,15 +483,7 @@ describe('prepareMessages', () => {
     expect((toolCallAIMessage as AIMessage).tool_calls).toHaveLength(1);
     expect((toolCallAIMessage as AIMessage).tool_calls![0].id).toBe('call-2');
     expect((toolCallToolMessage as ToolMessage).tool_call_id).toBe('call-2');
-    expect(toolCallToolMessage.content).toEqual(
-      wrapToolResultContent(
-        JSON.stringify({
-          results: [
-            { tool_result_id: 'result-2', type: ToolResultType.other, data: { some: 'result1' } },
-          ],
-        })
-      )
-    );
+    expect(toolCallToolMessage.content).toEqual(wrapToolResultContent('{"some":"result1"}'));
     expect(isAIMessage(secondAssistantMessage)).toBe(true);
     expect(secondAssistantMessage.content).toBe('done with bar');
     expect(isHumanMessage(lastHumanMessage)).toBe(true);
@@ -1002,7 +980,7 @@ describe('prepareMessages', () => {
           ]),
         })
       );
-      expect(content.results[0].data).toEqual({
+      expect(content).toEqual({
         original: 'data',
         transformedBy: 'custom',
         toolId: 'search',
@@ -1060,9 +1038,7 @@ describe('prepareMessages', () => {
         (toolResultMessage.content as string).replace(/^<tool_result>|<\/tool_result>$/g, '')
       );
 
-      // Should have one aggregated result
-      expect(content.results).toHaveLength(1);
-      expect(content.results[0].data).toEqual({
+      expect(content).toEqual({
         count: 2,
         toolId: 'search',
       });
