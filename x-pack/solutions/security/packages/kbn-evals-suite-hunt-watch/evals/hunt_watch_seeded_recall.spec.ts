@@ -6,17 +6,17 @@
  */
 
 import { tags } from '@kbn/evals';
-import { evaluate } from '../../src/evaluate';
-import { buildLabels } from '../../src/datasets/labels';
-import { loadManifest, loadSamples } from '../../src/fixtures/load_corpus';
-import { buildReportSpecs, PAYLOAD_HASHES } from '../../src/fixtures/report_documents';
+import { evaluate } from '../src/seeded_recall/evaluate';
+import { buildLabels } from '../src/seeded_recall/datasets/labels';
+import { loadManifest, loadSamples } from '../src/seeded_recall/fixtures/load_corpus';
+import { buildReportSpecs, PAYLOAD_HASHES } from '../src/seeded_recall/fixtures/report_documents';
 import {
   HUNT_REPORTS_PER_PHASE,
   corpusGateAlertsDeltaMustBeZero,
   phaseOrder,
-} from '../../src/harness/phases';
-import { alertsIndexForSpace, huntWatchSpaceId } from '../../src/harness/space';
-import { PhaseSeeder, type PhaseBuckets } from '../../src/harness/seeder';
+} from '../src/seeded_recall/harness/phases';
+import { alertsIndexForSpace, huntWatchSpaceId } from '../src/seeded_recall/harness/space';
+import { PhaseSeeder, type PhaseBuckets } from '../src/seeded_recall/harness/seeder';
 import {
   buildExamples,
   c3aFailure,
@@ -27,15 +27,15 @@ import {
   toInvalidRecord,
   toRunRecord,
   type ControlFailure,
-} from '../../src/harness/examples';
-import { createCleanValidityEvaluator } from '../../src/evaluators/clean_validity';
+} from '../src/seeded_recall/harness/examples';
+import { createCleanValidityEvaluator } from '../src/seeded_recall/evaluators/clean_validity';
 import {
   createSeededHitRecallTier1Evaluator,
   createSeededHitRecallTier2Evaluator,
   createFalseHitRateEvaluator,
-} from '../../src/evaluators/recall_false_hits';
-import type { HuntRunRecord } from '../../src/evaluators/run_record';
-import type { Phase } from '../../src/types';
+} from '../src/seeded_recall/evaluators/recall_false_hits';
+import type { HuntRunRecord } from '../src/seeded_recall/evaluators/run_record';
+import type { Phase } from '../src/seeded_recall/types';
 
 const GREP_TITLE =
   'hunt watch seeded-recall sweep runs E0, E+ and E- through the production Worker';

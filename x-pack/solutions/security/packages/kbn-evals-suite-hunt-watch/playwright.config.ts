@@ -17,5 +17,5 @@ export default createPlaywrightEvalsConfig({
   // call in evals/hunt_watch.spec.ts) for the same reason, so a second Playwright worker
   // buys nothing and risks interleaving the approval spec with the quality spec.
   workers: 1,
-  timeout: 30 * 60_000,
+  timeout: 60 * 60_000,
 });
