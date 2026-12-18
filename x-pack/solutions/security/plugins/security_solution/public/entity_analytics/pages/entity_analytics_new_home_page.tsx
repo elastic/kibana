@@ -28,7 +28,7 @@ import { isNoneGroup } from '@kbn/grouping';
 import { EntityType, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import useUpdateEffect from 'react-use/lib/useUpdateEffect';
 import { PageLoader } from '../../common/components/page_loader';
-import { SecurityPageName } from '../../app/types';
+import type { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { EntitySearchBar } from '../components/home/entity_search_bar';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
@@ -246,10 +246,6 @@ const ROWS_SELECTOR_TITLE = i18n.translate(
   { defaultMessage: 'Rows' }
 );
 
-const PAGE_TITLE = i18n.translate('xpack.securitySolution.entityAnalytics.homePage.pageTitle', {
-  defaultMessage: 'Entity analytics',
-});
-
 const NEEDS_ATTENTION_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.tiles.needsAttentionTitle',
   { defaultMessage: 'Entities that need your attention' }
@@ -270,7 +266,15 @@ const getReadAccess = ({
   return isLoading ? undefined : canRead;
 };
 
-export const EntityAnalyticsNewHomePage: React.FC = () => {
+interface EntityAnalyticsNewHomePageProps {
+  pageName: SecurityPageName;
+  title: string;
+}
+
+export const EntityAnalyticsNewHomePage: React.FC<EntityAnalyticsNewHomePageProps> = ({
+  pageName,
+  title,
+}) => {
   const riskEngineReadPrivileges = useMissingRiskEnginePrivileges({ readonly: true });
   const entityEnginePrivilegesQuery = useEntityEnginePrivileges();
   const anomalyPrivilegesQuery = useAnomalyPrivileges();
@@ -351,18 +355,20 @@ export const EntityAnalyticsNewHomePage: React.FC = () => {
         <>
           <SecuritySolutionPageWrapper data-test-subj="entityAnalyticsNewHomePage">
             <NoPrivileges
-              pageName={PAGE_TITLE.toLowerCase()}
+              pageName={title.toLowerCase()}
               docLinkSelector={(docLinks) =>
                 docLinks.securitySolution.entityAnalytics.riskScorePrerequisites
               }
             />
           </SecuritySolutionPageWrapper>
-          <SpyRoute pageName={SecurityPageName.entityAnalyticsHomePage} />
+          <SpyRoute pageName={pageName} />
         </>
       ) : (
         <EntityAnalyticsNewHomePageContent
           readAccess={readAccess}
           canReadTimeline={canReadTimeline}
+          pageName={pageName}
+          pageTitle={title}
         />
       )}
     </>
@@ -372,7 +378,9 @@ export const EntityAnalyticsNewHomePage: React.FC = () => {
 const EntityAnalyticsNewHomePageContent: React.FC<{
   readAccess: ReadAccess;
   canReadTimeline: boolean;
-}> = ({ readAccess, canReadTimeline }) => {
+  pageName: SecurityPageName;
+  pageTitle: string;
+}> = ({ readAccess, canReadTimeline, pageName, pageTitle }) => {
   const spaceId = useSpaceId();
   const {
     dataView,
@@ -1543,12 +1551,14 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
 
   if (isDataViewLoading || entityStoreStatusLoading || entityStoreInstalling) return <PageLoader />;
   if (isDataViewError) return <DataViewErrorComponent />;
-  if (entityStoreDisabled) return <EntityStoreDisabledEmptyPrompt />;
+  if (entityStoreDisabled) return <EntityStoreDisabledEmptyPrompt title={pageTitle} />;
 
   return (
     <>
       {/* Unwrapped: a wrapper would stop the header from sticking. */}
-      {!isGridFullScreen && <EntityAnalyticsHomeHeader onStartTour={productTour.startTour} />}
+      {!isGridFullScreen && (
+        <EntityAnalyticsHomeHeader title={pageTitle} onStartTour={productTour.startTour} />
+      )}
       <SecuritySolutionPageWrapper noPadding data-test-subj="entityAnalyticsNewHomePage">
         <div
           className="entityAnalyticsSearchSection"
@@ -1737,7 +1747,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
           onEnd={productTour.endTour}
         />
       )}
-      <SpyRoute pageName={SecurityPageName.entityAnalyticsHomePage} />
+      <SpyRoute pageName={pageName} />
     </>
   );
 };

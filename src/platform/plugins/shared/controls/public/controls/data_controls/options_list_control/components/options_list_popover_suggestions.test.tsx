@@ -108,4 +108,47 @@ describe('Options list popover', () => {
     fireEvent.scroll(suggestionsComponent.getByTestId('optionsList--scrollListener'));
     expect(contextMock.componentApi.requestSize$.getValue()).toBe(MAX_OPTIONS_LIST_REQUEST_SIZE);
   });
+
+  describe('selections that are not in the available options', () => {
+    const mountWithUnlistedSelection = (
+      displaySettings: OptionsListDisplaySettings,
+      invalidSelections: string[] = []
+    ) => {
+      const contextMock = getOptionsListContextMock();
+      contextMock.componentApi.setAvailableOptions(take(allOptions, 2));
+      contextMock.componentApi.setSelectedOptions(['moo', 'honk']);
+      contextMock.componentApi.setInvalidSelections(new Set(invalidSelections));
+      const component = mountComponent({
+        ...contextMock,
+        displaySettings: { hide_exists: true, ...displaySettings },
+      });
+      return { contextMock, component };
+    };
+
+    test('are listed as selected, without a count, when the action bar is hidden', async () => {
+      const { contextMock, component } = mountWithUnlistedSelection({ hide_action_bar: true });
+
+      const unlisted = await component.findByTestId('optionsList-control-selection-honk');
+      expect(unlisted).toBeChecked();
+      expect(unlisted).toHaveTextContent(/^honk$/);
+      expect(await component.findAllByRole('option')).toHaveLength(3);
+
+      fireEvent.click(unlisted);
+      expect(contextMock.componentApi.makeSelection).toHaveBeenCalledWith('honk', false);
+    });
+
+    test('are not listed when the action bar is shown', async () => {
+      const { component } = mountWithUnlistedSelection({});
+
+      expect(await component.findAllByRole('option')).toHaveLength(2);
+      expect(component.queryByTestId('optionsList-control-selection-honk')).not.toBeInTheDocument();
+    });
+
+    test('are not listed again when they are invalid selections', async () => {
+      const { component } = mountWithUnlistedSelection({ hide_action_bar: true }, ['honk']);
+
+      expect(await component.findAllByRole('option')).toHaveLength(2);
+      expect(component.queryByTestId('optionsList-control-selection-honk')).not.toBeInTheDocument();
+    });
+  });
 });

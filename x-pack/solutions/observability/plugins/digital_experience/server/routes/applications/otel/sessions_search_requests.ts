@@ -6,14 +6,17 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../../common/apdex';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { SESSION_SAMPLING_RATE } from '../../../../common/session_sampling';
+import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import { p75Of } from '../../../lib/helpers/aggregations';
 import {
-  scaledSummarySum,
   sessionWeightRuntimeMappings,
   sessionWeightSum,
+  summaryWeightSum,
 } from '../../../lib/otel/session_weight';
 import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
@@ -30,9 +33,46 @@ export interface SearchParams {
   histogram: HistogramParams;
   /** The index expressions the summaries are read from. */
   indices: DigitalExperienceIndices;
+  /** The Apdex threshold of each application. */
+  apdexThresholdOf: ApdexThresholdResolver;
 }
 
 const ENVIRONMENT_FIELD = 'environment';
+
+/** The key of the experience aggregation of the applications with a saved threshold `thresholdMs`. */
+export const savedExperienceAggregationKey = (thresholdMs: number): `savedExperience_${number}` =>
+  `savedExperience_${thresholdMs}`;
+
+/**
+ * The session ratings of the applications with a saved Apdex threshold, which rates their sessions:
+ * per distinct threshold, a bucket per application that saved it and has sessions in the range.
+ * Asked for once per saved application rather than under every application, so the buckets are
+ * bounded by the services with sessions in the range, not by every saved setting.
+ */
+const savedExperienceAggregations = ({ savedThresholds }: ApdexThresholdResolver) => {
+  const servicesByThreshold = new Map<number, string[]>();
+  for (const [serviceName, thresholdMs] of savedThresholds) {
+    const serviceNames = servicesByThreshold.get(thresholdMs);
+    if (serviceNames) {
+      serviceNames.push(serviceName);
+    } else {
+      servicesByThreshold.set(thresholdMs, [serviceName]);
+    }
+  }
+  return Object.fromEntries(
+    [...servicesByThreshold].map(([thresholdMs, serviceNames]) => [
+      savedExperienceAggregationKey(thresholdMs),
+      {
+        terms: {
+          field: 'service.name',
+          include: serviceNames,
+          size: serviceNames.length,
+        },
+        aggs: { experience: webExperienceAggregation(thresholdMs) },
+      },
+    ])
+  );
+};
 
 type SessionsSearchRequest = estypes.SearchRequest & {
   index: string;
@@ -40,7 +80,7 @@ type SessionsSearchRequest = estypes.SearchRequest & {
   track_total_hits: boolean;
 };
 
-const PAGE_LOADS = scaledSummarySum('page_load_count');
+const PAGE_LOADS = summaryWeightSum('page_load_count');
 
 /** Both searches read the same applications: the cap keeps those with the most page loads. */
 const applicationsTerms = {
@@ -91,6 +131,7 @@ export const sessionsSearch = ({
   environment,
   histogram,
   indices,
+  apdexThresholdOf,
 }: SearchParams): SessionsSearchRequest => {
   const startedInRange: estypes.QueryDslQueryContainer = {
     range: { start_time: { gte: new Date(start).toISOString() } },
@@ -117,17 +158,20 @@ export const sessionsSearch = ({
                 aggs: { weight: sessionWeightSum() },
               },
               pageLoads: PAGE_LOADS,
-              jsErrors: scaledSummarySum('js_error_count'),
-              httpRequests: scaledSummarySum('http_request_count'),
-              failedHttpRequests: scaledSummarySum('http_failed_request_count'),
+              jsErrors: summaryWeightSum('js_error_count'),
+              httpRequests: summaryWeightSum('http_request_count'),
+              failedHttpRequests: summaryWeightSum('http_failed_request_count'),
               lcp: summedVitalAggs(CORE_WEB_VITAL.lcp),
               inp: summedVitalAggs(CORE_WEB_VITAL.inp),
               cls: summedVitalAggs(CORE_WEB_VITAL.cls),
               fcp: summedVitalAggs(CORE_WEB_VITAL.fcp),
               ttfb: summedVitalAggs(CORE_WEB_VITAL.ttfb),
+              // At the default T: an application with its own T reads `savedExperience_<T>` instead.
+              experience: webExperienceAggregation(DEFAULT_APDEX_THRESHOLD_MS),
               lastSeen: { max: { field: 'end_time' } },
             },
           },
+          ...savedExperienceAggregations(apdexThresholdOf),
           // Only the sessions that started in the range are bucketed: a bucket holds them from its
           // start, so an overlapping session that started in the first bucket but before the
           // range would count as having started in it.
@@ -158,7 +202,7 @@ export const sessionsVitalsSearch = ({
   end,
   environment,
   indices,
-}: Omit<SearchParams, 'histogram'>): SessionsSearchRequest => ({
+}: Omit<SearchParams, 'histogram' | 'apdexThresholdOf'>): SessionsSearchRequest => ({
   ...overlappingSessions({
     start,
     end,

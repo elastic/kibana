@@ -25,6 +25,7 @@ import type { SessionsListUrlQuery } from '../../../../utils/sessions_list_query
 import type { BarListItem } from '../../../../components/bar_list';
 import { BarList } from '../../../../components/bar_list';
 import { countryName } from '../../../../utils/country_name';
+import { browserIcon, deviceIcon, osIcon } from '../../../../components/client_icons';
 import { FILTER_EBT_ELEMENTS } from './overview_filter_labels';
 
 /** The filters the breakdowns can set by a click on a row. */
@@ -52,11 +53,27 @@ const filterLabel = (name: string, isSelected: boolean) => {
 export interface BreakdownItemsParams {
   /** The Overview's filters, to tell which rows are selected. */
   filters: OverviewFilters;
+  /** Whether the theme is dark, which some icons have a variant for. */
+  isDarkMode?: boolean;
   /** The sessions of the application, narrowed by the given filters. */
   sessionsHref: (query: SessionsListUrlQuery) => string;
   /** Includes the value in the filter, or removes it when it is included already. */
   onSelectFilter: (filter: BreakdownFilterName, value: string) => void;
 }
+
+/** The icon of a value of a breakdown, `null` for a value or a breakdown without one. */
+const iconOf = (filter: BreakdownFilterName, name: string, dark: boolean) => {
+  switch (filter) {
+    case 'browser':
+      return browserIcon(name);
+    case 'os':
+      return osIcon(name, dark);
+    case 'device':
+      return deviceIcon(name);
+    default:
+      return null;
+  }
+};
 
 /**
  * The rows of a breakdown: a click on a name filters the Overview by it, or takes the filter off
@@ -64,7 +81,7 @@ export interface BreakdownItemsParams {
  * the usage events).
  */
 export const breakdownItems = (
-  { filters, sessionsHref, onSelectFilter }: BreakdownItemsParams,
+  { filters, sessionsHref, onSelectFilter, isDarkMode = false }: BreakdownItemsParams,
   items: Breakdowns['browsers'],
   filter: BreakdownFilterName,
   sessionsLinkElement?: string
@@ -73,11 +90,21 @@ export const breakdownItems = (
     const isSelected = (filters[filter] ?? []).some(
       ({ value, exclude }) => value === name && !exclude
     );
+    const icon = iconOf(filter, name, isDarkMode);
     return {
       key: name,
       value: pageLoads,
       label: (
         <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+          {icon && (
+            <EuiFlexItem
+              grow={false}
+              css={{ display: 'flex' }}
+              data-test-subj={`digitalExperienceOverviewBreakdownIcon-${filter}`}
+            >
+              {icon}
+            </EuiFlexItem>
+          )}
           <EuiFlexItem grow={false} className="eui-textTruncate">
             <EuiLink
               color={isSelected ? 'primary' : 'text'}

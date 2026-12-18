@@ -8,6 +8,7 @@
 import { pick, pickBy } from 'lodash';
 import { encode, safeDecode } from '@kbn/rison';
 import { lazySchema, z } from '@kbn/zod/v4';
+import { EXPERIENCE_RATINGS } from './experience_rating';
 import { SESSION_FACETS_PARAM_MAX_LENGTH, sessionFacetsParamIssue } from './session_facets';
 import {
   SESSIONS_LIST_MAX_FACET_LENGTHS,
@@ -33,6 +34,7 @@ const sessionViewSchema = lazySchema(() =>
       entryPage: text(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
       facets: text(SESSION_FACETS_PARAM_MAX_LENGTH),
       duration: z.enum(['under10s', '10sTo1m', '1mTo5m', '5mTo30m', 'over30m']).optional(),
+      experience: z.enum(EXPERIENCE_RATINGS).optional(),
       withJsErrors: z.boolean().optional(),
       withFailedRequests: z.boolean().optional(),
       withFrustration: z.boolean().optional(),
@@ -40,6 +42,7 @@ const sessionViewSchema = lazySchema(() =>
       withoutUser: z.boolean().optional(),
       frustrationTarget: text(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
       frustrationPage: text(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+      visitedPage: text(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
     })
     .refine((query) => !query.facets || !sessionFacetsParamIssue(query.facets, query))
 );

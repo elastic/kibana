@@ -60,17 +60,35 @@ export const sessionWeightSum = () => ({
   sum: { field: SESSION_WEIGHT_FIELD },
 });
 
-const SUMMARY_WEIGHT_SCRIPT = `
-  double rate = doc[params.rate].size() > 0 ? doc[params.rate].value : 1.0;
-  return rate > 0 && rate <= 1 ? _value / rate : _value;
+/**
+ * The rule of a session summary's weight: `1 / rate` for a rate in (0, 1], else 1. An index that
+ * doesn't map the rate field reads as no rate, instead of failing the search.
+ */
+const SUMMARY_WEIGHT_RATE = `
+  double rate = doc.containsKey(params.rate) && doc[params.rate].size() > 0
+    ? doc[params.rate].value
+    : 1.0;
+  boolean valid = rate > 0 && rate <= 1;
 `;
 
-/** A sum over a numeric session-summary counter scaled by `1 / session.sampling_rate`. */
-export const scaledSummarySum = (field: string): estypes.AggregationsAggregationContainer => ({
+const SUMMARY_SESSIONS_SCRIPT = `${SUMMARY_WEIGHT_RATE}
+  return valid ? 1 / rate : 1.0;
+`;
+
+const SUMMARY_FIELD_SCRIPT = `${SUMMARY_WEIGHT_RATE}
+  return valid ? _value / rate : _value;
+`;
+
+/**
+ * A `sum` over session summaries, each weighted by `1 / session.sampling_rate` (1 without a rate
+ * or with one outside of (0, 1]). Without `field` it counts the sessions the summaries stand for;
+ * with one it scales that field's value (e.g. `page_load_count`).
+ */
+export const summaryWeightSum = (field?: string): estypes.AggregationsAggregationContainer => ({
   sum: {
-    field,
+    ...(field && { field }),
     script: {
-      source: SUMMARY_WEIGHT_SCRIPT,
+      source: field ? SUMMARY_FIELD_SCRIPT : SUMMARY_SESSIONS_SCRIPT,
       params: { rate: SESSION_SAMPLING_RATE },
     },
   },

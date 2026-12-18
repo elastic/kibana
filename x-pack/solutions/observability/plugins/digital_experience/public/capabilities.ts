@@ -36,6 +36,10 @@ export const canManageRemoteClusters = (capabilities: Capabilities): boolean =>
 export const canSaveViews = (capabilities: Capabilities): boolean =>
   Boolean(capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]);
 
+/** Whether the user can change an application's Apdex threshold, granted with `all`. */
+export const canSetApdexThreshold = (capabilities: Capabilities): boolean =>
+  Boolean(capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]);
+
 /**
  * Whether the user has Digital Experience `all` (save), which permits stopping (disabling) and
  * deleting existing scheduled reports even without Actions connector privileges.

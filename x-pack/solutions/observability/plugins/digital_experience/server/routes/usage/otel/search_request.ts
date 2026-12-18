@@ -8,13 +8,18 @@
 import { termQuery, termsQuery } from '@kbn/es-query';
 import { OTEL_EVENT_NAME, SESSION_ID, URL_FULL } from '@kbn/apm-types';
 import { CORE_WEB_VITAL, type CoreWebVital } from '../../../../common/core_web_vitals';
-import { SOURCE_URL_TEMPLATE_FIELD } from '../../../../common/otel_source_fields';
+import {
+  SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD,
+  SOURCE_URL_TEMPLATE_FIELD,
+} from '../../../../common/otel_source_fields';
 import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import { p75Of } from '../../../lib/helpers/aggregations';
+import { apdexAggregation } from '../../../lib/helpers/apdex';
 import {
   BROWSER_CSS_SELECTOR,
   BROWSER_TAG_NAME,
   EVENT_EXCEPTION,
+  EVENT_NAVIGATION,
   EVENT_NAVIGATION_TIMING,
   EVENT_USER_ACTION_CLICK,
   EVENT_WEB_VITAL,
@@ -52,6 +57,19 @@ import type { ApplicationSearchParams } from '../../application_tab_route';
  * vitals and errors need not be those loaded the most.
  */
 const PAGE_CANDIDATES_PER_ROW = 3;
+
+/** A full page load: the navigation timing of a document. */
+const PAGE_LOAD = { term: { [OTEL_EVENT_NAME]: EVENT_NAVIGATION_TIMING } };
+
+/** An in-app route change: a navigation that stayed in the same document, with no load time. */
+const ROUTE_CHANGE = {
+  bool: {
+    filter: [
+      { term: { [OTEL_EVENT_NAME]: EVENT_NAVIGATION } },
+      { term: { [SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD]: true } },
+    ],
+  },
+};
 
 /** The 75th percentile of one web vital among the events of a page. */
 const pageVital = (vital: CoreWebVital) => ({
@@ -101,6 +119,8 @@ export interface UsageSearchOptions {
   withSegments?: boolean;
   /** Read the breakdowns and their segments, which the session summaries can give instead. */
   withBreakdowns?: boolean;
+  /** The application's Apdex target T in milliseconds, which each top page is scored at. */
+  apdexThresholdMs: number;
 }
 
 /**
@@ -117,6 +137,7 @@ export const usageSearch = ({
   filters = {},
   withSegments = false,
   withBreakdowns = true,
+  apdexThresholdMs,
   indices,
   ...application
 }: ApplicationSearchParams & UsageSearchOptions) => {
@@ -133,6 +154,7 @@ export const usageSearch = ({
         filter: [
           ...applicationDocuments(application),
           ...termsQuery(OTEL_EVENT_NAME, [
+            EVENT_NAVIGATION,
             EVENT_NAVIGATION_TIMING,
             EVENT_USER_ACTION_CLICK,
             ...FRUSTRATION_EVENTS,
@@ -156,17 +178,6 @@ export const usageSearch = ({
           },
           aggs: {
             weight: sessionWeightSum(),
-            topPages: {
-              terms: {
-                field: filterFieldOf('pageUrl'),
-                size: PAGE_LIST_ROWS,
-                order: { weight: 'desc' as const },
-              },
-              aggs: {
-                weight: sessionWeightSum(),
-                loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END),
-              },
-            },
             ...(withBreakdowns
               ? {
                   browsers: breakdownTermsAgg(filterFieldOf('browser'), TOP_ROWS),
@@ -181,6 +192,42 @@ export const usageSearch = ({
                   cities: breakdownTermsAgg(CITY_FIELD, PAGE_LIST_ROWS),
                 }
               : {}),
+          },
+        },
+        // The pages with the most views: full page loads and in-app route changes together, so a
+        // single-page app's page reached mostly by route changes is ranked by all of its views
+        pageViews: {
+          filter: {
+            bool: {
+              filter: [
+                { bool: { should: [PAGE_LOAD, ROUTE_CHANGE], minimum_should_match: 1 } },
+                ...pageLoadFilters(filters),
+              ],
+            },
+          },
+          aggs: {
+            pages: {
+              // Ranked by the views the sessions stand for, so a sampled session counts for more
+              terms: {
+                field: filterFieldOf('pageUrl'),
+                size: PAGE_LIST_ROWS,
+                order: { weight: 'desc' as const },
+              },
+              aggs: {
+                weight: sessionWeightSum(),
+                pageLoads: {
+                  filter: PAGE_LOAD,
+                  aggs: {
+                    weight: sessionWeightSum(),
+                    loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END),
+                    apdex: apdexAggregation(NAVIGATION_TIMING_LOAD_EVENT_END, apdexThresholdMs),
+                  },
+                },
+                routeChanges: { filter: ROUTE_CHANGE, aggs: { weight: sessionWeightSum() } },
+                // Named by its route, which its web vitals and JS errors are joined on
+                routed: { filter: { exists: { field: SOURCE_URL_TEMPLATE_FIELD } } },
+              },
+            },
           },
         },
         // The web vitals and JS errors of the top pages, joined to them by the route: they carry

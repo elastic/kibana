@@ -24,6 +24,7 @@ import type {
 } from './types';
 import { findLensReference } from './utils';
 import { stripInheritedContext } from './helpers';
+import { getApiChartType, withLensPanelTransformContext } from './transform_error';
 
 /**
  * Transform from Lens Stored State to Lens API format
@@ -89,14 +90,18 @@ export const getTransformOut = (
       throw new Error(`Lens "${chartType}" chart type is not supported`);
     }
 
+    const lensAttributes = {
+      ...injectedAttributes,
+      visualizationType: injectedAttributes.visualizationType ?? LENS_UNKNOWN_VIS,
+    };
     const {
       title: attributesTitle, // attributes title is only a legacy fallback (see below)
       description: attributesDescription,
       ...apiConfig
-    } = builder.toAPIFormat({
-      ...injectedAttributes,
-      visualizationType: injectedAttributes.visualizationType ?? LENS_UNKNOWN_VIS,
-    });
+    } = withLensPanelTransformContext(
+      { direction: 'to_api', chartType: getApiChartType(builder, lensAttributes) },
+      () => builder.toAPIFormat(lensAttributes)
+    );
 
     // For by-value panels the panel-level title/description take precedence and the
     // attributes title/description are ignored. Legacy by-value panels, however, were

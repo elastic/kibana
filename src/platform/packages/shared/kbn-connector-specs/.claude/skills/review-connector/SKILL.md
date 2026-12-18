@@ -149,7 +149,9 @@ See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/tes
 - **Unmatched requests** (`manifest.json` `unmatched`): each `reason` links the vendor's docs for the
   endpoint, or a follow-up issue. Check the request isn't a connector bug (a typo in the path, a wrong API
   version prefix): compare it with the vendor's docs. If the docs document the endpoint, an overlay action
-  adding it is better than an `unmatched` entry, as the contract test then checks the request too.
+  adding it is better than an `unmatched` entry, as the contract test then checks the request too. An
+  entry whose `reason` says the vendor removed or retired the endpoint needs `"status": "removed"`, or
+  the drift check shows the broken action as not checked.
 - **Pagination** (`manifest.json` `pagination`): for each descriptor, check the vendor's docs for the page
   selector parameter, the page size parameter, where the next cursor or link sits and what marks the
   last page. The contract test only checks that a descriptor is declared and doesn't page with it, so it

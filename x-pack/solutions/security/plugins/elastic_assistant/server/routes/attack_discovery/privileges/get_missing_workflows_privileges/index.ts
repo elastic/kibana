@@ -8,16 +8,18 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { AttackDiscoveryMissingFeaturePrivileges } from '@kbn/elastic-assistant-common';
-import { WORKFLOWS_MANAGEMENT_FEATURE_ID, WorkflowsManagementApiActions } from '@kbn/workflows';
+import {
+  WORKFLOWS_MANAGEMENT_FEATURE_ID,
+  WorkflowsManagementOperationPrivileges,
+} from '@kbn/workflows';
 
 /**
- * The workflows API action privileges Attack Discovery 2.0 requires, paired with
- * the short privilege name surfaced to callers (matching the `read` / `execute`
- * naming used by the least-privilege route matrix).
+ * The workflows operations Attack Discovery 2.0 requires, paired with the short privilege name
+ * surfaced to callers (matching the `execute` naming used by the least-privilege route matrix).
+ * The API actions each operation needs come from the shared `WorkflowsManagementOperationPrivileges`.
  */
-const REQUIRED_WORKFLOWS_API_PRIVILEGES = [
-  { apiPrivilege: WorkflowsManagementApiActions.read, privilege: 'read' },
-  { apiPrivilege: WorkflowsManagementApiActions.execute, privilege: 'execute' },
+const REQUIRED_WORKFLOWS_OPERATIONS = [
+  { apiPrivileges: WorkflowsManagementOperationPrivileges.execute, privilege: 'execute' },
 ] as const;
 
 export interface GetMissingWorkflowsPrivilegesParams {
@@ -27,29 +29,26 @@ export interface GetMissingWorkflowsPrivilegesParams {
 }
 
 /**
- * Reports which of the workflows privileges (`workflowsManagement:read` /
- * `workflowsManagement:execute`) required by Attack Discovery 2.0 the principal
- * behind `request` is missing in `spaceId`. Returns an empty array when all
- * required workflows privileges are held, or a single
- * `AttackDiscoveryMissingFeaturePrivileges` entry (keyed by the workflows
- * management feature id) enumerating the missing privileges otherwise.
+ * Reports which of the workflows privileges (`workflowsManagement:execute`) required by Attack
+ * Discovery 2.0 the principal behind `request` is missing in `spaceId`. Returns an empty array
+ * when all required workflows privileges are held, or a single
+ * `AttackDiscoveryMissingFeaturePrivileges` entry (keyed by the workflows management feature id)
+ * enumerating the missing privileges otherwise.
  */
 export const getMissingWorkflowsPrivileges = async ({
   authz,
   request,
   spaceId,
 }: GetMissingWorkflowsPrivilegesParams): Promise<AttackDiscoveryMissingFeaturePrivileges[]> => {
-  const requiredKibanaActions = REQUIRED_WORKFLOWS_API_PRIVILEGES.map(
-    ({ apiPrivilege, privilege }) => ({
-      kibanaAction: authz.actions.api.get(apiPrivilege),
-      privilege,
-    })
-  );
+  const requiredOperations = REQUIRED_WORKFLOWS_OPERATIONS.map(({ apiPrivileges, privilege }) => ({
+    kibanaActions: apiPrivileges.map((apiPrivilege) => authz.actions.api.get(apiPrivilege)),
+    privilege,
+  }));
 
   const { hasAllRequested, privileges } = await authz
     .checkPrivilegesWithRequest(request)
     .atSpace(spaceId, {
-      kibana: requiredKibanaActions.map(({ kibanaAction }) => kibanaAction),
+      kibana: requiredOperations.flatMap(({ kibanaActions }) => kibanaActions),
     });
 
   if (hasAllRequested) {
@@ -60,8 +59,10 @@ export const getMissingWorkflowsPrivileges = async ({
     privileges.kibana.filter(({ authorized }) => !authorized).map(({ privilege }) => privilege)
   );
 
-  const missingPrivileges = requiredKibanaActions
-    .filter(({ kibanaAction }) => unauthorizedKibanaActions.has(kibanaAction))
+  const missingPrivileges = requiredOperations
+    .filter(({ kibanaActions }) =>
+      kibanaActions.some((kibanaAction) => unauthorizedKibanaActions.has(kibanaAction))
+    )
     .map(({ privilege }) => privilege);
 
   if (missingPrivileges.length === 0) {

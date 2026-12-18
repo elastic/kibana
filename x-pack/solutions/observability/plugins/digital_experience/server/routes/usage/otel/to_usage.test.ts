@@ -61,7 +61,8 @@ const logs = (
   },
   frustration: Partial<Aggregations['frustration']> = {},
   pageSignals: Aggregations['pageSignals'] = { doc_count: 0, pages: termsAggregate([]) },
-  segmentSignals: Partial<Aggregations['segmentSignals']> = {}
+  segmentSignals: Partial<Aggregations['segmentSignals']> = {},
+  pageViews: Aggregations['pageViews'] = { doc_count: 0, pages: termsAggregate([]) }
 ): UsageAggregations => {
   return {
     ...NO_ENVIRONMENTS,
@@ -70,7 +71,6 @@ const logs = (
       pageLoads: {
         doc_count: 0,
         weight: w(0),
-        topPages: termsAggregate([]),
         browsers: termsAggregate([]),
         operatingSystems: termsAggregate([]),
         devices: termsAggregate([]),
@@ -80,6 +80,7 @@ const logs = (
       clicks,
       frustration: { ...EMPTY_FRUSTRATION, ...frustration },
       pageSignals,
+      pageViews,
       segmentSignals: {
         doc_count: 0,
         browsers: termsAggregate([]),
@@ -94,7 +95,27 @@ const logs = (
   };
 };
 
-const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
+type PageApdex = Aggregations['pageViews']['pages']['buckets'][number]['pageLoads']['apdex'];
+
+/** The bands as Elasticsearch returns them, under `buckets`, unlike the keyed `range` type infers. */
+const apdexBuckets = (satisfied = 0, tolerating = 0, frustrated = 0): PageApdex =>
+  ({
+    buckets: {
+      satisfied: { doc_count: satisfied },
+      tolerating: { doc_count: tolerating },
+      frustrated: { doc_count: frustrated },
+    },
+  }) as unknown as PageApdex;
+
+const NO_SIGNALS = {
+  lcpP75Ms: null,
+  inpP75Ms: null,
+  clsP75: null,
+  lcpSamples: null,
+  inpSamples: null,
+  clsSamples: null,
+  jsErrors: null,
+};
 const NO_SEGMENT_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
 
 const EMPTY = {
@@ -120,44 +141,88 @@ describe('toUsage', () => {
     expect(toUsage(logs())).toEqual(EMPTY);
   });
 
+  /** A page of the most viewed, by its page loads and route changes, named by its route or not. */
+  const viewedPage = (
+    key: string,
+    {
+      pageLoads = 0,
+      routeChanges = 0,
+      pageLoadsWeight = pageLoads,
+      routeChangesWeight = routeChanges,
+      loadTime = null,
+      apdex = apdexBuckets(),
+      routed = true,
+    }: {
+      pageLoads?: number;
+      routeChanges?: number;
+      /** The views the recorded ones stand for, extrapolated for sampling; the same by default. */
+      pageLoadsWeight?: number;
+      routeChangesWeight?: number;
+      loadTime?: number | null;
+      apdex?: ReturnType<typeof apdexBuckets>;
+      routed?: boolean;
+    }
+  ) => ({
+    key,
+    doc_count: pageLoads + routeChanges,
+    weight: w(pageLoadsWeight + routeChangesWeight),
+    pageLoads: {
+      doc_count: pageLoads,
+      weight: w(pageLoadsWeight),
+      loadTime: percentile(loadTime),
+      apdex,
+    },
+    routeChanges: { doc_count: routeChanges, weight: w(routeChangesWeight) },
+    routed: { doc_count: routed ? pageLoads + routeChanges : 0 },
+  });
+  const withPages = (
+    pages: Array<ReturnType<typeof viewedPage>>,
+    pageSignals?: Aggregations['pageSignals']
+  ) => logs({}, undefined, {}, pageSignals, {}, { doc_count: 0, pages: termsAggregate(pages) });
+
   it('maps the top pages with their p75 load time, null without a timed load', () => {
     const usage = toUsage(
-      logs({
-        topPages: termsAggregate([
-          {
-            key: 'https://shop/',
-            doc_count: 4,
-            weight: w(4),
-            loadTime: percentile(1200.5),
-          },
-          {
-            key: 'https://shop/cart',
-            doc_count: 1,
-            weight: w(1),
-            loadTime: percentile(null),
-          },
-        ]),
-      })
+      withPages([
+        viewedPage('https://shop/', {
+          pageLoads: 4,
+          loadTime: 1200.5,
+          apdex: apdexBuckets(2, 1, 1),
+          routed: false,
+        }),
+        viewedPage('https://shop/cart', { pageLoads: 1, routed: false }),
+      ])
     );
 
     expect(usage.topPages).toEqual([
-      { url: 'https://shop/', pageLoads: 4, loadTimeP75Ms: 1200.5, ...NO_SIGNALS },
-      { url: 'https://shop/cart', pageLoads: 1, loadTimeP75Ms: null, ...NO_SIGNALS },
+      {
+        url: 'https://shop/',
+        pageLoads: 4,
+        routeChanges: 0,
+        loadTimeP75Ms: 1200.5,
+        apdex: 0.625,
+        apdexSamples: 4,
+        ...NO_SIGNALS,
+      },
+      {
+        url: 'https://shop/cart',
+        pageLoads: 1,
+        routeChanges: 0,
+        loadTimeP75Ms: null,
+        apdex: null,
+        apdexSamples: 0,
+        ...NO_SIGNALS,
+      },
     ]);
   });
 
   it('adds the web vitals and JS errors of each page, by its route, and none to a page without', () => {
     const usage = toUsage(
-      logs(
-        {
-          topPages: termsAggregate([
-            { key: '/products/{slug}', doc_count: 4, weight: w(4), loadTime: percentile(1200) },
-            // A page of an app without routes: its vitals and errors carry no URL to join on.
-            { key: 'https://shop/cart', doc_count: 2, weight: w(2), loadTime: percentile(900) },
-          ]),
-        },
-        undefined,
-        {},
+      withPages(
+        [
+          viewedPage('/products/{slug}', { pageLoads: 4, loadTime: 1200 }),
+          // A page of an app without routes: its vitals and errors carry no URL to join on.
+          viewedPage('https://shop/cart', { pageLoads: 2, loadTime: 900, routed: false }),
+        ],
         {
           doc_count: 12,
           pages: termsAggregate([
@@ -178,13 +243,76 @@ describe('toUsage', () => {
       {
         url: '/products/{slug}',
         pageLoads: 4,
+        routeChanges: 0,
         loadTimeP75Ms: 1200,
+        apdex: null,
+        apdexSamples: 0,
         lcpP75Ms: 2100,
         inpP75Ms: 180,
         clsP75: null,
+        // The measurements, which the percentiles and the rating need enough of
+        lcpSamples: 4,
+        inpSamples: 2,
+        clsSamples: 4,
         jsErrors: 0,
       },
-      { url: 'https://shop/cart', pageLoads: 2, loadTimeP75Ms: 900, ...NO_SIGNALS },
+      {
+        url: 'https://shop/cart',
+        pageLoads: 2,
+        routeChanges: 0,
+        loadTimeP75Ms: 900,
+        apdex: null,
+        apdexSamples: 0,
+        ...NO_SIGNALS,
+      },
+    ]);
+  });
+
+  it('measures no vital or error of a routed page with none in the range, instead of not knowing', () => {
+    const [page] = toUsage(withPages([viewedPage('/checkout', { pageLoads: 3 })])).topPages;
+
+    expect(page).toMatchObject({
+      lcpP75Ms: null,
+      lcpSamples: 0,
+      inpSamples: 0,
+      clsSamples: 0,
+      jsErrors: 0,
+    });
+  });
+
+  it('does not know the vitals of a routed page outside the routes with the most of them', () => {
+    const [page] = toUsage(
+      withPages([viewedPage('/checkout', { pageLoads: 3 })], {
+        doc_count: 500,
+        pages: { ...termsAggregate([]), sum_other_doc_count: 500 },
+      })
+    ).topPages;
+
+    expect(page).toMatchObject(NO_SIGNALS);
+  });
+
+  it('counts the route changes of each page apart from its page loads, in the order of views', () => {
+    const pages = toUsage(
+      withPages([
+        // Reached mostly by route changes: the most viewed page, with few page loads
+        viewedPage('/products/{slug}', { pageLoads: 3, routeChanges: 9000, loadTime: 1200 }),
+        viewedPage('/', { pageLoads: 500, loadTime: 900 }),
+        viewedPage('/account/orders/{id}', { routeChanges: 40 }),
+      ])
+    ).topPages;
+
+    expect(
+      pages.map(({ url, pageLoads, routeChanges, loadTimeP75Ms }) => [
+        url,
+        pageLoads,
+        routeChanges,
+        loadTimeP75Ms,
+      ])
+    ).toEqual([
+      ['/products/{slug}', 3, 9000, 1200],
+      ['/', 500, 0, 900],
+      // Reached only by route changes: no page load and no load time
+      ['/account/orders/{id}', 0, 40, null],
     ]);
   });
 
@@ -506,9 +634,6 @@ describe('toUsage', () => {
         {
           doc_count: 3,
           weight: w(9.4),
-          topPages: termsAggregate([
-            { key: '/checkout', doc_count: 2, weight: w(6.6), loadTime: percentile(800) },
-          ]),
           browsers: termsAggregate([{ key: 'Chrome', doc_count: 3, weight: w(9.4) }]),
         },
         {
@@ -556,6 +681,19 @@ describe('toUsage', () => {
               jsErrors: { doc_count: 2, weight: w(5.6) },
             },
           ]),
+        },
+        {
+          doc_count: 3,
+          pages: termsAggregate([
+            // 2 loads at 0.25 and 0.5 (weight 6.6), and 1 route change at 0.5 (weight 2)
+            viewedPage('/checkout', {
+              pageLoads: 2,
+              pageLoadsWeight: 6.6,
+              routeChanges: 1,
+              routeChangesWeight: 2,
+              loadTime: 800,
+            }),
+          ]),
         }
       )
     );
@@ -568,10 +706,16 @@ describe('toUsage', () => {
       {
         url: '/checkout',
         pageLoads: 7,
+        routeChanges: 2,
         loadTimeP75Ms: 800,
+        apdex: null,
+        apdexSamples: 0,
         lcpP75Ms: 1800,
         inpP75Ms: null,
         clsP75: null,
+        lcpSamples: 1,
+        inpSamples: 0,
+        clsSamples: 0,
         jsErrors: 6,
       },
     ]);

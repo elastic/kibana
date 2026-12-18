@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
+import type { SearchRequest, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters } from '../../../../common/overview_filters';
@@ -17,8 +17,11 @@ import { sessionWeightRuntimeMappings, sessionWeightSum } from '../../../lib/ote
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { summaryFilterClauses } from './summary_filters';
 
-/** How many entry pages the Overview holds, which its table pages through. */
-export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS;
+/**
+ * How many entry pages are read: more than Top pages lists, so a page of its list is rarely outside
+ * them, as the pages sessions start on the most are among those viewed the most.
+ */
+export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS * 3;
 
 interface WeightAgg {
   value: number | null;
@@ -31,9 +34,40 @@ interface EntryPageBucket {
   bounced: { doc_count: number; weight: WeightAgg };
 }
 
-interface EntryPagesAggs {
-  entry_pages: Omit<CountedTermsAggregation, 'buckets'> & { buckets: EntryPageBucket[] };
+interface EntryPageTerms {
+  pages: Omit<CountedTermsAggregation, 'buckets'> & {
+    buckets: EntryPageBucket[];
+    sum_other_doc_count?: number;
+  };
 }
+
+interface EntryPagesAggs {
+  matching: {
+    doc_count: number;
+    by_route: EntryPageTerms & { doc_count: number };
+    by_path: EntryPageTerms & { doc_count: number };
+    with_routes: { doc_count: number };
+  };
+}
+
+/**
+ * The sessions that started on each page, and those of them that bounced, extrapolated for
+ * sampling (`sessionWeightSum`).
+ */
+const entryPageTerms = (field: string) => ({
+  pages: {
+    terms: { field, size: ENTRY_PAGES_SIZE, order: { weight: 'desc' as const } },
+    aggs: {
+      weight: sessionWeightSum(),
+      bounced: {
+        filter: { term: { bounced: true } },
+        aggs: { weight: sessionWeightSum() },
+      },
+    },
+  },
+});
+
+const HAS_ENTRY_ROUTE = { exists: { field: 'entry_route' } };
 
 export const buildEntryPagesRequest = ({
   serviceName,
@@ -50,11 +84,13 @@ export const buildEntryPagesRequest = ({
   filters?: OverviewFilters;
   /** The index expressions the summaries are read from. */
   indices: DigitalExperienceIndices;
-}) => ({
+}): SearchRequest => ({
   index: indices.browserSessions,
   ignore_unavailable: true,
   allow_no_indices: true,
   size: 0,
+  // Whether there are summaries at all: with none, the pages' entries are not known rather than 0
+  track_total_hits: 1,
   allow_partial_search_results: false,
   runtime_mappings: sessionWeightRuntimeMappings(SESSION_SAMPLING_RATE),
   query: {
@@ -66,26 +102,65 @@ export const buildEntryPagesRequest = ({
           end: new Date(end).toISOString(),
           environment,
         }),
-        { exists: { field: 'entry_page' } },
-        ...summaryFilterClauses(filters),
+        {
+          bool: {
+            should: [HAS_ENTRY_ROUTE, { exists: { field: 'entry_page' } }],
+            minimum_should_match: 1,
+          },
+        },
       ],
     },
   },
   aggs: {
-    entry_pages: {
-      terms: { field: 'entry_page', size: ENTRY_PAGES_SIZE, order: { weight: 'desc' as const } },
+    // The summaries of the filters: those that match none still say summaries exist
+    matching: {
+      filter: { bool: { filter: summaryFilterClauses(filters) } },
       aggs: {
-        weight: sessionWeightSum(),
-        bounced: {
-          filter: { term: { bounced: true } },
-          aggs: { weight: sessionWeightSum() },
+        // Summaries that name pages by route; every one written since has its journey's routes
+        with_routes: { filter: { exists: { field: 'journey_routes' } } },
+        // Each page named as Top pages names it: by its route, or by its path without one
+        by_route: { filter: HAS_ENTRY_ROUTE, aggs: entryPageTerms('entry_route') },
+        // Summaries written before they named pages by route have the path only
+        by_path: {
+          filter: { bool: { must_not: [HAS_ENTRY_ROUTE] } },
+          aggs: entryPageTerms('entry_page'),
         },
       },
     },
   },
 });
 
-/** The pages the application's sessions started on, from the session summaries. */
+/**
+ * The pages of both lists, a page in both counted once, with the most sessions first: a range
+ * with summaries written before and after the routes has a page's sessions in both.
+ */
+const mergeEntryPages = (
+  lists: EntryPageBucket[][]
+): ApplicationEntryPagesResponse['entryPages'] => {
+  const pages = new Map<string, { sessions: number; bounced: number }>();
+  for (const { key, weight, bounced } of lists.flat()) {
+    const page = String(key);
+    const counted = pages.get(page) ?? { sessions: 0, bounced: 0 };
+    pages.set(page, {
+      sessions: counted.sessions + (weight.value ?? 0),
+      bounced: counted.bounced + (bounced.weight.value ?? 0),
+    });
+  }
+  return [...pages]
+    .map(([page, { sessions, bounced }]) => ({
+      page,
+      sessions: Math.round(sessions),
+      bounceRate: sessions > 0 ? bounced / sessions : 0,
+    }))
+    .sort((a, b) => b.sessions - a.sessions || a.page.localeCompare(b.page));
+};
+
+const isComplete = (terms?: EntryPageTerms) => (terms?.pages.sum_other_doc_count ?? 0) === 0;
+
+/**
+ * The pages the application's sessions started on, from the session summaries, named as Top pages
+ * names them.
+ */
 export const getEntryPages = async (
   client: ElasticsearchClient,
   params: Parameters<typeof buildEntryPagesRequest>[0],
@@ -95,16 +170,15 @@ export const getEntryPages = async (
     buildEntryPagesRequest(params),
     { signal }
   );
-  const aggs = response.aggregations;
+  const aggs = response.aggregations?.matching;
+  const total = response.hits.total;
   return {
-    entryPages: (aggs?.entry_pages.buckets ?? []).map((bucket) => {
-      const weight = bucket.weight.value ?? 0;
-      const bouncedWeight = bucket.bounced.weight.value ?? 0;
-      return {
-        page: String(bucket.key),
-        sessions: Math.round(weight),
-        bounceRate: weight > 0 ? bouncedWeight / weight : 0,
-      };
-    }),
+    hasSummaries: (typeof total === 'number' ? total : (total?.value ?? 0)) > 0,
+    entryPages: mergeEntryPages([
+      aggs?.by_route.pages.buckets ?? [],
+      aggs?.by_path.pages.buckets ?? [],
+    ]),
+    isComplete: isComplete(aggs?.by_route) && isComplete(aggs?.by_path),
+    summariesWithoutRoutes: (aggs?.doc_count ?? 0) > 0 && aggs?.with_routes.doc_count === 0,
   };
 };
