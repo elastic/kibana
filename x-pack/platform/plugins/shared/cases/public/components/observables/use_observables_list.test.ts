@@ -71,6 +71,33 @@ describe('useObservablesList', () => {
     );
   });
 
+  it('lists only the observables another case also holds, from the first page, at the page size asked for', () => {
+    const { result, rerender } = renderHook(
+      ({ inCommonWithCaseId }: { inCommonWithCaseId: string }) =>
+        useObservablesList({
+          caseId: CASE_ID,
+          inCommonWithCaseId,
+          enabled: true,
+          defaultPageSize: 25,
+        }),
+      { initialProps: { inCommonWithCaseId: 'other-case-1' } }
+    );
+
+    expect(lastParams().params).toEqual({
+      perPage: 25,
+      inCommonWithCaseId: 'other-case-1',
+      sortField: 'createdAt',
+      sortOrder: 'desc',
+    });
+
+    act(() => result.current.goToNextPage());
+    rerender({ inCommonWithCaseId: 'other-case-2' });
+
+    expect(result.current.pageIndex).toBe(0);
+    expect(lastParams().params).toEqual(expect.not.objectContaining({ cursor: expect.anything() }));
+    expect(lastParams().params.inCommonWithCaseId).toBe('other-case-2');
+  });
+
   it('moves to the next page with its cursor and back to the first', () => {
     const { result } = renderHook(() => useObservablesList({ caseId: CASE_ID, enabled: true }));
 
