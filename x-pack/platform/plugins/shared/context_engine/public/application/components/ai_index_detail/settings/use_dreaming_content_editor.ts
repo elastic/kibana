@@ -7,7 +7,13 @@
 
 import { isEqual } from 'lodash';
 import { useCallback, useMemo, useState } from 'react';
-import type { AiIndexDreamingConfig, DreamingEntities } from '../../../../../common/dreaming';
+import {
+  DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION,
+  maintenanceConfigOf,
+  type AiIndexDreamingConfig,
+  type DreamingEntities,
+  type MaintenanceConflictResolution,
+} from '../../../../../common/dreaming';
 import {
   CUSTOM_TEMPLATE_ID,
   buildDreamingTemplateConfig,
@@ -34,6 +40,8 @@ export interface DreamingContentEditor {
   setDraft: (next: DreamingConfigDraft) => void;
   instructions: string;
   setInstructions: (next: string) => void;
+  conflictResolution: MaintenanceConflictResolution;
+  setConflictResolution: (next: MaintenanceConflictResolution) => void;
   suggestedEntities: DreamingEntities | undefined;
   templates: readonly LoadedDreamingTemplate[];
   templatesError: Error | undefined;
@@ -77,10 +85,15 @@ export const useDreamingContentEditor = (
   const savedInstructions = dreaming.instructions ?? '';
   const [editedDraft, setDraft] = useState<DreamingConfigDraft>();
   const [editedInstructions, setInstructions] = useState<string>();
+  const [editedConflictResolution, setConflictResolution] =
+    useState<MaintenanceConflictResolution>();
   const [startingPoint, setStartingPoint] = useState<string>();
 
   const draft = editedDraft ?? savedDraft;
   const instructions = editedInstructions ?? savedInstructions;
+  const savedConflictResolution =
+    dreaming.maintenance?.conflict_resolution ?? DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION;
+  const conflictResolution = editedConflictResolution ?? savedConflictResolution;
   const suggestedId = matchingTemplateId(dreaming, templates);
   const suggestedEntities =
     templates.find(({ id }) => id === suggestedId)?.dreaming.entities ?? undefined;
@@ -105,8 +118,9 @@ export const useDreamingContentEditor = (
 
   const typesChanged = editedDraft !== undefined && !sameTypes(editedDraft, savedDraft);
   const instructionsChanged = instructions !== savedInstructions;
+  const conflictResolutionChanged = conflictResolution !== savedConflictResolution;
   const dirtyCount = isSetUp
-    ? Number(typesChanged) + Number(instructionsChanged)
+    ? Number(typesChanged) + Number(instructionsChanged) + Number(conflictResolutionChanged)
     : startingPoint !== undefined || typesChanged || instructionsChanged
       ? 1
       : 0;
@@ -116,6 +130,7 @@ export const useDreamingContentEditor = (
   const discard = useCallback(() => {
     setDraft(undefined);
     setInstructions(undefined);
+    setConflictResolution(undefined);
     setStartingPoint(undefined);
   }, []);
 
@@ -135,6 +150,13 @@ export const useDreamingContentEditor = (
       enabled: isSetUp ? dreaming.enabled : true,
       ...(trimmed && { instructions: trimmed }),
       ...typesOfDraft(draft),
+      ...(conflictResolutionChanged && {
+        maintenance: {
+          ...dreaming.maintenance,
+          enabled: maintenanceConfigOf(dreaming.maintenance).enabled,
+          conflict_resolution: conflictResolution,
+        },
+      }),
     };
     const isSaved = await saveConfig({ aiIndexId, config });
     if (isSaved) {
@@ -144,6 +166,8 @@ export const useDreamingContentEditor = (
   }, [
     aiIndexId,
     budgetOnFirstSave,
+    conflictResolution,
+    conflictResolutionChanged,
     discard,
     draft,
     dreaming,
@@ -158,6 +182,8 @@ export const useDreamingContentEditor = (
     setDraft,
     instructions,
     setInstructions,
+    conflictResolution,
+    setConflictResolution,
     suggestedEntities,
     templates,
     templatesError: error,

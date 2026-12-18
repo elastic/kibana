@@ -17,6 +17,11 @@ import RELATIONSHIPS_YAML from './relationships.yaml';
 import RELATIONSHIPS_BATCH_YAML from './relationships_batch.yaml';
 import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValues } from '../../types';
 
+export {
+  CONTEXT_ENGINE_ACTION_RESOLVE_REVIEW_ITEM_WORKFLOW,
+  CONTEXT_ENGINE_ACTION_RESOLVE_REVIEW_ITEM_WORKFLOW_ID,
+} from './actions/action_resolve_review_item';
+
 export const CONTEXT_ENGINE_FEEDBACK_ANALYSIS_WORKFLOW_ID =
   'system-context-engine-feedback-analysis';
 

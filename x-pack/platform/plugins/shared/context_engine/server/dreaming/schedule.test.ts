@@ -187,7 +187,7 @@ describe('createDreamingScheduleService', () => {
         entityTypes: dreaming.entities.nodes,
         relationshipTypes: dreaming.relationships,
         maintenanceIntervalMinutes: 1440,
-        maintenanceMode: 'report',
+        maintenanceMode: 'apply',
         maintenanceConflictResolution: 'auto',
       },
     });
@@ -395,7 +395,7 @@ describe('createDreamingScheduleService', () => {
       }
     });
 
-    it('installs and attaches the relationships workflow last, to link what dreaming wrote', async () => {
+    it('installs and attaches the relationships workflow after dreaming, to link what it wrote', async () => {
       await createService(workflowsManagement).reconcile({
         aiIndex: aiIndex(),
         spaceId: SPACE,
@@ -411,11 +411,13 @@ describe('createDreamingScheduleService', () => {
         CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
         CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
         CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
+        CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
       ]);
       expect(aiIndexService.addAutomation.mock.calls.map(([, , { value }]) => value)).toEqual([
         `${CONTEXT_ENGINE_DREAMING_WORKFLOW_ID}-${suffix}`,
         traceWorkflowId,
         relationshipsWorkflowId,
+        maintenanceWorkflowIdFor('support', SPACE),
       ]);
     });
 
@@ -468,10 +470,10 @@ describe('createDreamingScheduleService', () => {
     const maintaining = (maintenance: Record<string, unknown> = {}) =>
       aiIndex({ dreaming: { ...dreaming, maintenance: { enabled: true, ...maintenance } } });
 
-    it('maintains only an AI index that dreams with maintenance on', () => {
+    it('maintains an AI index that dreams, unless maintenance is off', () => {
       expect(shouldMaintain(maintaining())).toBe(true);
+      expect(shouldMaintain(aiIndex())).toBe(true);
       expect(shouldMaintain(maintaining({ enabled: false }))).toBe(false);
-      expect(shouldMaintain(aiIndex())).toBe(false);
       expect(
         shouldMaintain(
           aiIndex({ dreaming: { ...dreaming, enabled: false, maintenance: { enabled: true } } })

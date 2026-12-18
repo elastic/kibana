@@ -113,7 +113,7 @@ describe('knobValuesOf', () => {
       dreaming: false,
       learnEvery: '24h',
       linkRelationships: true,
-      tidyUp: { enabled: false, every: '24h', mode: 'report' },
+      tidyUp: { enabled: true, every: '24h', mode: 'apply' },
     });
   });
 

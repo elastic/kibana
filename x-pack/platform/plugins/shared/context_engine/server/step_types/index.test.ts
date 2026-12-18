@@ -29,6 +29,7 @@ describe('registerStepDefinitions', () => {
       checkWritePrivilege: async () => true,
       ...telemetry,
       verifyKi: jest.fn(),
+      getProposalsProvider: () => undefined,
       feedbackAnalysis: {
         getAiIndexService: () => ({}) as AiIndexService,
         getImprovementsService: () => ({}) as ImprovementsServiceApi,
@@ -64,6 +65,7 @@ describe('registerStepDefinitions', () => {
       'context-engine.applyDreamRelationships',
       'context-engine.gatherMaintenance',
       'context-engine.applyMaintenanceChanges',
+      'context-engine.resolveReviewItem',
       'context-engine.recordMaintenanceRun',
       'context-engine.getDreamingCursor',
       'context-engine.setDreamingCursor',
