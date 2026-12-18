@@ -7,10 +7,10 @@
 
 import Boom from '@hapi/boom';
 
-import type { Type } from '@kbn/config-schema';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { LicenseCheck } from '@kbn/licensing-types';
+import type { ZodType } from '@kbn/zod/v4';
 
 import { defineInvalidateApiKeysRoutes } from './invalidate';
 import { routeDefinitionParamsMock } from '../index.mock';
@@ -51,7 +51,7 @@ describe('Invalidate API keys', () => {
       const mockRequest = httpServerMock.createKibanaRequest({
         method: 'post',
         path: '/internal/security/api_key/invalidate',
-        body: payload !== undefined ? (validate as any).body.validate(payload) : undefined,
+        body: payload !== undefined ? (validate?.body as ZodType).parse(payload) : undefined,
         headers,
       });
 
@@ -71,46 +71,46 @@ describe('Invalidate API keys', () => {
   };
 
   describe('request validation', () => {
-    let requestBodySchema: Type<any>;
+    let requestBodySchema: ZodType;
     beforeEach(() => {
       const mockRouteDefinitionParams = routeDefinitionParamsMock.create();
       defineInvalidateApiKeysRoutes(mockRouteDefinitionParams);
 
       const [[{ validate }]] = mockRouteDefinitionParams.router.post.mock.calls;
-      requestBodySchema = (validate as any).body;
+      requestBodySchema = validate?.body as ZodType;
     });
 
     test('requires both isAdmin and apiKeys parameters', () => {
-      expect(() =>
-        requestBodySchema.validate({}, {}, 'request body')
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[request body.apiKeys]: expected value of type [array] but got [undefined]"`
-      );
+      expect(requestBodySchema.safeParse({}).success).toBe(false);
+      expect(requestBodySchema.safeParse({ apiKeys: [] }).success).toBe(false);
+      expect(requestBodySchema.safeParse({ apiKeys: {}, isAdmin: true }).success).toBe(false);
+      expect(
+        requestBodySchema.safeParse({
+          apiKeys: [{ id: 'some-id', name: 'some-name', unknown: 'some-unknown' }],
+          isAdmin: true,
+        }).success
+      ).toBe(false);
+    });
 
-      expect(() =>
-        requestBodySchema.validate({ apiKeys: [] }, {}, 'request body')
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[request body.isAdmin]: expected value of type [boolean] but got [undefined]"`
-      );
-
-      expect(() =>
-        requestBodySchema.validate({ apiKeys: {}, isAdmin: true }, {}, 'request body')
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[request body.apiKeys]: expected value of type [array] but got [Object]"`
-      );
-
-      expect(() =>
-        requestBodySchema.validate(
-          {
-            apiKeys: [{ id: 'some-id', name: 'some-name', unknown: 'some-unknown' }],
-            isAdmin: true,
-          },
-          {},
-          'request body'
-        )
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[request body.apiKeys.0.unknown]: Additional properties are not allowed ('unknown' was unexpected)"`
-      );
+    test('keeps array limits and config-schema coercions', () => {
+      expect(
+        requestBodySchema.safeParse({
+          apiKeys: Array.from({ length: 1001 }, () => ({ id: 'id', name: 'name' })),
+          isAdmin: true,
+        }).success
+      ).toBe(false);
+      expect(
+        requestBodySchema.parse({
+          apiKeys: '[{"id":"id","name":"name"}]',
+          isAdmin: 'TRUE',
+        })
+      ).toEqual({ apiKeys: [{ id: 'id', name: 'name' }], isAdmin: true });
+      expect(
+        requestBodySchema.parse({
+          apiKeys: [{ id: 'i'.repeat(257), name: 'n'.repeat(257) }],
+          isAdmin: false,
+        })
+      ).toEqual({ apiKeys: [{ id: 'i'.repeat(257), name: 'n'.repeat(257) }], isAdmin: false });
     });
   });
 

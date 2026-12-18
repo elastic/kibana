@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import type { ApiKey } from '@kbn/security-plugin-types-common';
+import { boundedString, z } from '@kbn/zod/v4';
 
+import { booleanFromStringSchema, parseJsonString } from './validation_helpers';
 import type { RouteDefinitionParams } from '..';
 import { wrapError, wrapIntoCustomErrorResponse } from '../../errors';
 import { createLicensedRouteHandler } from '../licensed_route_handler';
@@ -28,12 +29,32 @@ export function defineInvalidateApiKeysRoutes({ router }: RouteDefinitionParams)
         },
       },
       validate: {
-        body: schema.object({
-          apiKeys: schema.arrayOf(schema.object({ id: schema.string(), name: schema.string() }), {
-            maxSize: 1000,
-          }),
-          isAdmin: schema.boolean(),
-        }),
+        body: z.preprocess(
+          parseJsonString,
+          z.strictObject({
+            apiKeys: z.preprocess(
+              parseJsonString,
+              z
+                .array(
+                  z.preprocess(
+                    parseJsonString,
+                    z.strictObject({
+                      id: boundedString.warn({
+                        maxLength: 256,
+                        label: 'security.api_key.invalidate.apiKeys.id',
+                      }),
+                      name: boundedString.warn({
+                        maxLength: 256,
+                        label: 'security.api_key.invalidate.apiKeys.name',
+                      }),
+                    })
+                  )
+                )
+                .max(1000)
+            ),
+            isAdmin: booleanFromStringSchema,
+          })
+        ),
       },
     },
     createLicensedRouteHandler(async (context, request, response) => {
