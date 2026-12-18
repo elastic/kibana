@@ -25,14 +25,6 @@ const EXTERNAL_SOURCES_PAGE_TITLE = i18n.translate('xpack.alertingV2.externalSou
   defaultMessage: 'External sources',
 });
 
-const PRIVILEGES_EXPLANATION = i18n.translate(
-  'xpack.alertingV2.externalSources.connectSourcePrivilegesExplanation',
-  {
-    defaultMessage:
-      'External sources use connectors to receive events from 3rd party platforms and write alerts.',
-  }
-);
-
 const getMissingPrivilegesTooltip = ({
   canWriteAlerts,
   canCreateConnectors,
@@ -44,14 +36,13 @@ const getMissingPrivilegesTooltip = ({
   if (missingPrivileges.length === 0) {
     return undefined;
   }
-  const askAdministrator = i18n.translate(
-    'xpack.alertingV2.externalSources.connectSourceMissingPrivilegesContent',
-    {
-      defaultMessage: 'Ask your administrator for: {privileges}',
-      values: { privileges: missingPrivileges.join(', ') },
-    }
-  );
-  return `${PRIVILEGES_EXPLANATION} ${askAdministrator}`;
+  return i18n.translate('xpack.alertingV2.externalSources.connectSourceMissingPrivilegesContent', {
+    defaultMessage:
+      'External sources use connectors to receive events from 3rd party platforms and write alerts. Ask your administrator for: {privileges}',
+    values: {
+      privileges: new Intl.ListFormat(i18n.getLocale(), { type: 'unit' }).format(missingPrivileges),
+    },
+  });
 };
 
 const getExternalSourcesMenu = ({
